@@ -1560,6 +1560,47 @@ def test_manager_busy_explains_that_an_earlier_test_may_still_be_cleaning_up():
     )
 
 
+def test_an_error_that_ends_a_test_says_a_new_test_can_start_in_a_few_seconds():
+    """Feature 008, FR-017: the failed test's slot is free again within 30 s."""
+    import shutil
+    import subprocess
+
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+
+    node = shutil.which("node")
+    assert node is not None, "prepared_node_required"
+    scenario = """
+const elements = {};
+const document = {getElementById: name => (elements[name] ||= {textContent: "", disabled: false})};
+const window = {AudioContext: undefined, isSecureContext: true,
+    location: {protocol: "https:", origin: "https://manager.fixture.example"}};
+const engine = new CallerTestEngine({begin: () => {}, control: () => {}});
+const hint = () => elements["test-error-hint"].textContent;
+const expected = "You can start a new test in a few seconds.";
+engine.snapshot = {sessionId: "test-fixture"};
+engine.report("ended", "unavailable", "complete");
+if (elements["test-error"].textContent !== "Unavailable" || hint() !== expected)
+    throw Error("missing_restart_hint");
+engine.report("ended", "stopped", "complete");
+if (hint() !== "") throw Error("hint_after_stop");
+engine.report("busy", "manager_busy", "complete");
+if (hint() !== "") throw Error("hint_for_busy");
+engine.snapshot = {};
+engine.report("unavailable", "permission_denied", null);
+if (hint() !== "") throw Error("hint_before_admission");
+console.log("restart-hint-pass");
+"""
+    result = subprocess.run(
+        [node],
+        input=BUDGET_CODE + ENGINE_CODE + scenario,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0 and "restart-hint-pass" in result.stdout, result.stderr[-2000:]
+
+
 def test_browser_bridge_pins_ready_and_waits_for_confirmed_end_before_restart():
     import shutil
     import subprocess

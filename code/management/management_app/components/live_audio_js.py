@@ -610,6 +610,10 @@ class CallerTestEngine {
             lifetime_expired: "Test expired", idle_expired: "Idle expired",
             auth_expired: "Permission expired"};
         this.write("error", this.playbackUnavailable ? "Playback unavailable" : errors[code] || "");
+        // An admitted test that ended with an error frees its slot within 30 s (FR-017).
+        const failed = Boolean(this.snapshot.sessionId) && code in errors &&
+            code !== "manager_busy" && ["ended", "unavailable", "cleanup_pending"].includes(status);
+        this.write("error-hint", failed ? "You can start a new test in a few seconds." : "");
         this.events.control(JSON.stringify(this.snapshot));
         const active = ["permission", "starting", "ready", "stopping", "cleanup_pending"]
             .includes(status);

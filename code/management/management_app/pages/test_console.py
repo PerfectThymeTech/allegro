@@ -221,6 +221,14 @@ def console_controls() -> rx.Component:
                 min_height="24px",
                 overflow_wrap="anywhere",
             ),
+            # Under an error that ended a test: the slot is free again within 30 s (FR-017).
+            rx.el.div(
+                id="test-error-hint",
+                role="status",
+                color="#58615c",
+                font_size="14px",
+                overflow_wrap="anywhere",
+            ),
             rx.el.form(
                 rx.el.label("Message", html_for="test-text", font_size="14px", font_weight="600"),
                 rx.el.textarea(

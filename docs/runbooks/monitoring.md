@@ -7,7 +7,7 @@ from the environment alerts below, which the deployment configures in the worksp
 
 | Fixed Reason | Trigger | Accountable Response |
 |--------------|---------|----------------------|
-| `cleanup_uncertain` | Unconfirmed cleanup strictly beyond ten seconds, using the earliest observed cleanup start | Repository runtime maintainer and reviewed environment owner inspect Strong authority/attempt watermarks and exact resource-specific proof; keep the slot occupied. |
+| `cleanup_uncertain` | Unconfirmed cleanup strictly beyond ten seconds, using the earliest observed cleanup start | Repository runtime maintainer and reviewed environment owner inspect Strong authority/attempt watermarks and exact resource-specific proof. Since feature 008 the sweep releases such a slot 20 s after its fence; a slot still held after 30 s is a defect (see [slow slot release](#slow-slot-release)). |
 | `dependency_failures` | Three consecutive dependency-unavailable observations within sixty seconds; a success resets the streak | Owning service maintainer checks the reviewed dependency/identity/configuration boundary; do not retry an uncertain business attempt. |
 | `latency_high` | Backend first-text p95 exceeds two seconds with at least twenty samples within five minutes | Runtime maintainer reviews bounded timing counts and declared action waits; backend timing is not physical audible latency. |
 
@@ -56,8 +56,8 @@ feed the `test.alert` classification.
 | Event | Service | Fields | Read it when |
 |-------|---------|--------|--------------|
 | `test.admission.failure` | Runtime | `error_class`, `error_code` | A session start failed: for example `authority_unavailable` names a stalled authority read. A refused start (`manager_busy`, `capacity_unavailable`) also logs `test.admission` with reason `denied`; repeated `manager_busy` for one manager after its test ended points at a held slot (see [scaling](scaling.md)) |
-| `test.live.failure` | Runtime | `error_class`, `error_code` | A voice start failed before GPT-Live confirmed a session (`test.admission.failure` then says `live_unavailable`), or GPT-Live did not confirm the close when the session ended (`test.cleanup` `cleanup_pending`). For a start, `error_code` names the stage (`identity`, `connect`, `send_start`, `await_started`, `bind`), an HTTP status of the connect (`connect_http_429`), a rejected first event (`changed_live_configuration`) or the provider's error code (`provider_rate_limit_exceeded`). For a close it is the rejected event's code (`unsupported_live_event`, `live_provider_error`) or `close_send`, `close_await_closed` or `close_confirm`, with the socket's close code when the provider dropped it (`close_await_closed_ws_1006`). Either holds the slot until the runtime releases it, at most a minute after the [recovery](scaling.md#instance-loss-and-dependency-failure) grace; `test.cleanup` with reason `recovered` records the release. GPT-Live can also end a running voice test (`test.session.failure` `live_unavailable`): `error_code` is then the rejected event's code, `read` or `read_ws_<close code>` for a lost socket, or `closed_<reason>` when the provider closed the session (`closed_expired`) |
-| `test.model.failure` | Runtime | `error_class`, `error_code` | A model call failed (`test.work.failure` then usually says `model_unavailable`). `error_code` is the provider's HTTP status with its error code when it answered (`http_503`, `http_400_content_filter`), a fixed code of the runtime (`model_response_limit`), or else the stage that failed: `identity` (token), `admission` (recording or dispatching the attempt) or `request` (no answer, for example `APIConnectionError`). Without a provider answer the attempt settles 60 s after the request started (see [scaling](scaling.md)) |
+| `test.live.failure` | Runtime | `error_class`, `error_code` | A voice start failed before GPT-Live confirmed a session (`test.admission.failure` then says `live_unavailable`), or GPT-Live did not confirm the close when the session ended (`test.cleanup` `cleanup_pending`). For a start, `error_code` names the stage (`identity`, `connect`, `send_start`, `await_started`, `bind`), an HTTP status of the connect (`connect_http_429`), a rejected first event (`changed_live_configuration`) or the provider's error code (`provider_rate_limit_exceeded`). For a close it is the rejected event's code (`unsupported_live_event`, `live_provider_error`) or `close_send`, `close_await_closed` or `close_confirm`, with the socket's close code when the provider dropped it (`close_await_closed_ws_1006`). An unconfirmed close no longer holds the slot: after 5 s the runtime closes the socket itself and releases the slot as unconfirmed (`test.cleanup` reason `unconfirmed`, `test.slot` `failure` `live_unconfirmed`; see [slot release](scaling.md#slot-release-after-a-failure)). GPT-Live can also end a running voice test (`test.session.failure` `live_unavailable`): `error_code` is then the rejected event's code, `read` or `read_ws_<close code>` for a lost socket, or `closed_<reason>` when the provider closed the session (`closed_expired`) |
+| `test.model.failure` | Runtime | `error_class`, `error_code` | A model call failed (`test.work.failure` then usually says `model_unavailable`). `error_code` is the provider's HTTP status with its error code when it answered (`http_503`, `http_400_content_filter`), a fixed code of the runtime (`model_response_limit`), or else the stage that failed: `identity` (token), `admission` (recording or dispatching the attempt) or `request` (no answer, for example `APIConnectionError`). Without a provider answer the attempt settles 60 s after the request started, or is cancelled when the test's close spends its 10 s budget (see [scaling](scaling.md)) |
 | `test.work.failure` | Runtime | `error_class`, `error_code` | A text or speech work item failed: for example `model_unavailable` names a failed model call. `model_unavailable`, `work_deadline_exceeded` and `work_busy` end only that item; other codes end the session |
 | `test.speech.unobserved` | Runtime | `end_ms`, `since_first_frame_ms`, `since_last_frame_ms` | Speech did not renew the idle limit: the first rejected transcript of a generation |
 | `test.session.failure` | Runtime | `error_class`, `error_code`; for `playback_credit_exhausted` also `pending_bytes`, `since_played_ms`, `since_client_ms` | An error ended a running voice session, which the browser shows as "Unavailable": for example `live_unavailable` names a failed Live segment and `speech_transition_unavailable` a failed agent change. `playback_credit_exhausted` means the browser acknowledged no played audio for 8 s; a small `since_client_ms` with a large `since_played_ms` points at the browser's playback (for example a Bluetooth headset switching profile), both large at the network or relay |
@@ -70,6 +70,38 @@ that is not a fixed code (a message or value) is left out.
 
 Library request logs (Azure SDK HTTP lines with headers, `httpx`, the runtime's access log) are kept at warning
 level, so the container logs hold the structured application events and library warnings only.
+
+## Slot Release Events
+
+Since feature 008 every failed test frees its slot within 30 s (see
+[slot release](scaling.md#slot-release-after-a-failure)). Two content-free events record it:
+
+| Event | Outcome and reason | Fields | Meaning |
+|-------|--------------------|--------|---------|
+| `test.slot` | `success`, `released` | `failure` (`live_start`, `live_connection`, `live_unconfirmed`, `model`, `state_store`, `browser`, `restart`, `cleanup`, `other`), `unconfirmed` (`true`/`false`), `by` (`close`, `sweep_fenced`, `sweep_owner`); measurement `slot_release_seconds` from the failure to the release | A failed test's slot was released |
+| `test.cleanup` | `failure`, `unconfirmed` | `unconfirmed` (`live`, `model`, `live+model`) | A release used `released_unconfirmed` evidence: GPT-Live did not confirm the close within 5 s, or a model request was cancelled at the close deadline |
+
+### Slow slot release
+
+The `slow-slot-release` log alert fires when any `test.slot` has `slot_release_seconds` above 30 in the
+15-minute window (evaluated every 5 minutes; owner: the runtime on-call). To respond:
+
+1. Find the event and read `by` and `failure`:
+
+   ```kusto
+   ContainerAppConsoleLogs_CL
+   | where Log_s has "slot_release_seconds"
+   | extend entry = parse_json(Log_s)
+   | where todouble(entry["value"]) > 30
+   | project TimeGenerated, failure = tostring(entry["failure"]), by_ = tostring(entry["by"]), seconds = todouble(entry["value"])
+   ```
+
+2. `by` `sweep_owner` points at a replica that stopped writing heartbeats (restart, crash, a long store
+   outage); check the `replicas` and `restarts` alerts. `by` `sweep_fenced` means the close could not release the
+   slot (store outage or a failure during cleanup); check `test.cleanup` and `test.admission.failure` around it.
+3. Check that no slot is still held: run `python -m caller_runtime.recovery` (preview) in the runtime container.
+   A slot it lists is a defect: report it with the session's events (see
+   [instance loss](scaling.md#instance-loss-and-dependency-failure)).
 
 ## Frontend and Status Events
 

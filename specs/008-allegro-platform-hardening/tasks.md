@@ -100,7 +100,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 ### Tests for User Story 1
 
-- [ ] T011 [P] [US1] Write `code/backend/tests/integration/test_slot_release_failures.py` (new). It drives both modalities through the real admission service, an in-memory authority repository and a fake clock. One case per failure kind:
+- [X] T011 [P] [US1] Write `code/backend/tests/integration/test_slot_release_failures.py` (new). It drives both modalities through the real admission service, an in-memory authority repository and a fake clock. One case per failure kind:
   - voice start fails;
   - Live connection lost or failing;
   - `session.closed` never arrives;
@@ -111,67 +111,67 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - failure during cleanup.
 
   Each case asserts that the slot is gone within 30 s of the failure and that a new permit for the same manager is admitted. It also asserts that "Another test is active" (`manager_busy`) is never returned after the release (SC-001, SC-002).
-- [ ] T012 [P] [US1] Add to `code/backend/tests/unit/test_admission.py`:
+- [X] T012 [P] [US1] Add to `code/backend/tests/unit/test_admission.py`:
   - `heartbeat` writes only its own `owners` entry and prunes entries older than 1 hour;
   - `fence_for_cleanup` sets `fencedAt`;
   - `release` accepts `released_unconfirmed` after local disposal;
   - writes from a released session fail with `session_stale`;
   - limits stay one slot per manager and 5 slots (FR-018).
-- [ ] T013 [P] [US1] Add to `code/backend/tests/unit/test_recovery.py`:
+- [X] T013 [P] [US1] Add to `code/backend/tests/unit/test_recovery.py`:
   - the sweep releases slots fenced ≥ 20 s ago;
   - it fences and releases slots whose owner heartbeat is ≥ 20 s old;
   - it never touches an unfenced slot whose owner was seen in the last 20 s (G5);
   - the manual recovery keeps the "fenced and expired 5 minutes" rule;
   - settlements use the `released-unconfirmed-` reference.
-- [ ] T014 [P] [US1] Add to `code/backend/tests/contract/test_gpt_live.py`:
+- [X] T014 [P] [US1] Add to `code/backend/tests/contract/test_gpt_live.py`:
   - ping interval 10 s, timeout 5 s;
   - `close()` waits at most 5 s for `session.closed`, then closes the socket and reports `live` as unconfirmed.
 
   Add to `code/backend/tests/contract/test_voice_endpoint.py`: 10 s without any client frame ends the voice test as a lost browser connection, and a page that streams capture audio or pings never hits it.
-- [ ] T015 [P] [US1] Add to `code/backend/tests/unit/test_observability.py`:
+- [X] T015 [P] [US1] Add to `code/backend/tests/unit/test_observability.py`:
   - `test.slot` `released` with `failure` in `live_start, live_connection, live_unconfirmed, model, state_store, browser, restart, cleanup, other`, `unconfirmed` (bool), `by` in `close, sweep_fenced, sweep_owner`, and measurement `slot_release_seconds`;
   - `test.cleanup` reason `unconfirmed` with `unconfirmed` in `live, model, live+model`;
   - no content in any of them.
-- [ ] T016 [P] [US1] Write `code/backend/tests/load/test_slot_release_capacity.py` (new). It runs 5 concurrent voice sessions at the slot limit with injected failures of every kind, and asserts:
+- [X] T016 [P] [US1] Write `code/backend/tests/load/test_slot_release_capacity.py` (new). It runs 5 concurrent voice sessions at the slot limit with injected failures of every kind, and asserts:
   - every slot is released within 30 s;
   - ETag conflicts are retried and counted;
   - no extra `capacity_unavailable` or `manager_busy` refusals (Constitution VI).
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] In `code/backend/src/caller_runtime/services/admission.py`:
+- [X] T017 [US1] In `code/backend/src/caller_runtime/services/admission.py`:
   - add `heartbeat(now)`;
   - set `fencedAt` in `fence_for_cleanup`;
   - accept `released_unconfirmed` evidence in `release`;
   - add `sweep(now)`: release slots fenced ≥ 20 s ago, and fence then release slots whose owner was not seen for ≥ 20 s. Reuse the recovery settlement rules.
 
   All writes stay ETag-conditioned with up to 4 attempts.
-- [ ] T018 [US1] In `code/backend/src/caller_runtime/recovery.py`, share the candidate and settlement rules with `admission.sweep`:
+- [X] T018 [US1] In `code/backend/src/caller_runtime/recovery.py`, share the candidate and settlement rules with `admission.sweep`:
   - fenced ≥ 20 s;
   - owner stale ≥ 20 s;
   - settlement reference `released-unconfirmed-` for unconfirmed resources.
 
   Keep the 5-minute rule for the manual command only. Update the module docstring: the runtime now sweeps every 5 s, and a candidate found by the manual command is a defect. The docstring keeps "never creates or deletes the authority item"; a rollback deletes it by hand (T027).
-- [ ] T019 [US1] In `code/backend/src/caller_runtime/adapters/gpt_live.py`:
+- [X] T019 [US1] In `code/backend/src/caller_runtime/adapters/gpt_live.py`:
   - set `ping_interval=10` (timeout stays 5);
   - in `GptLiveSession.close`, wait at most 5 s for `session.closed` after `session.close`, then close the socket and return an unconfirmed result instead of raising.
-- [ ] T020 [US1] In `ConversationExecutor.close` (`code/backend/src/caller_runtime/services/conversation.py`), keep the 10 s deadline. When GPT-Live or a model attempt is unconfirmed at the deadline:
+- [X] T020 [US1] In `ConversationExecutor.close` (`code/backend/src/caller_runtime/services/conversation.py`), keep the 10 s deadline. When GPT-Live or a model attempt is unconfirmed at the deadline:
   1. cancel the model attempt locally;
   2. settle the unconfirmed attempts with a `released-unconfirmed-` reference;
   3. build `CleanupEvidence(kind="released_unconfirmed", unconfirmed=[...])`;
   4. release, instead of leaving the slot in `cleanup_pending`.
 
   Emit `test.cleanup` `unconfirmed`.
-- [ ] T021 [US1] In `code/backend/src/caller_runtime/composition.py`:
+- [X] T021 [US1] In `code/backend/src/caller_runtime/composition.py`:
   - replace the 60 s `release_live_slots` loop with a 5 s `admission.sweep` loop (`RELEASE_SWEEP_SECONDS = 5`);
   - add a heartbeat task that writes every 10 s while this owner holds a slot;
   - keep the shutdown order (fence, close with 10 s), so a SIGTERM releases through T020.
-- [ ] T022 [US1] In `code/backend/src/caller_runtime/api/voice.py`, end the voice test as a lost browser connection after 10 s without any client frame (use `VoiceWire.client_at`). Map the failure to the `browser` category.
-- [ ] T023 [US1] In `code/backend/src/caller_runtime/services/text_conversation.py`, make sure every failure path fences before the shielded `close()`, so the text slot is released by T020, or by the sweep within 25 s.
-- [ ] T024 [US1] In `code/backend/src/caller_runtime/observability.py`, add `test.slot` with the closed sets of T015 and measurement `slot_release_seconds`, plus the `test.cleanup` reason `unconfirmed`. Emit `test.slot` from `close` (T020) and `sweep` (T017) with the failure category mapped from the ending error.
-- [ ] T025 [P] [US1] Management: after an `error` that ends a test, show "You can start a new test in a few seconds." under the error in `code/management/management_app/state/test_console.py` and `code/management/management_app/components/live_audio_js.py` (FR-017). Add the case to `code/management/tests/unit/test_test_console.py`.
-- [ ] T026 [P] [US1] Add the "slot release above 30 s" query alert of [observability.md](contracts/observability.md#alert-slot-release-above-30-s-sc-001) to `local.query_alerts` in `code/infra/terraform/modules/monitoring/main.tf`, with a test in `code/infra/terraform/modules/monitoring/tests/monitoring.tftest.hcl`.
-- [ ] T027 [P] [US1] Document the slot release in `docs/runbooks/scaling.md`:
+- [X] T022 [US1] In `code/backend/src/caller_runtime/api/voice.py`, end the voice test as a lost browser connection after 10 s without any client frame (use `VoiceWire.client_at`). Map the failure to the `browser` category.
+- [X] T023 [US1] In `code/backend/src/caller_runtime/services/text_conversation.py`, make sure every failure path fences before the shielded `close()`, so the text slot is released by T020, or by the sweep within 25 s.
+- [X] T024 [US1] In `code/backend/src/caller_runtime/observability.py`, add `test.slot` with the closed sets of T015 and measurement `slot_release_seconds`, plus the `test.cleanup` reason `unconfirmed`. Emit `test.slot` from `close` (T020) and `sweep` (T017) with the failure category mapped from the ending error.
+- [X] T025 [P] [US1] Management: after an `error` that ends a test, show "You can start a new test in a few seconds." under the error in `code/management/management_app/state/test_console.py` and `code/management/management_app/components/live_audio_js.py` (FR-017). Add the case to `code/management/tests/unit/test_test_console.py`.
+- [X] T026 [P] [US1] Add the "slot release above 30 s" query alert of [observability.md](contracts/observability.md#alert-slot-release-above-30-s-sc-001) to `local.query_alerts` in `code/infra/terraform/modules/monitoring/main.tf`, with a test in `code/infra/terraform/modules/monitoring/tests/monitoring.tftest.hcl`.
+- [X] T027 [P] [US1] Document the slot release in `docs/runbooks/scaling.md`:
   - the four mechanisms and the per-failure worst cases;
   - the slot state diagram from [data-model.md](data-model.md#slot-state);
   - manual recovery as a defect signal;

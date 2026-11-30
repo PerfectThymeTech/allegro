@@ -127,11 +127,10 @@ The speech step behaves like the Test page with an open microphone in a quiet ro
 silence on every capture credit and acknowledges every output frame as played, for 6 seconds from the first
 frame (the runtime's 5-second greeting deadline plus a margin), and then stops the session. GPT-Live speaks
 only while caller audio arrives. A stop while the Welcome greeting is still being written is answered
-`cleanupStatus: pending` until that request finishes; a stop while the greeting is still pending at GPT-Live
-has left its Live closure unconfirmed on int (`speech-session: stop_not_confirmed`, `cleanup_uncertain`).
-Recover such a slot before the next run, as described in
-[scaling](scaling.md#instance-loss-and-dependency-failure); otherwise the journey is refused as
-`manager_busy` and reports `text-conversation: model_error`.
+`cleanupStatus: pending` until that request finishes; a stop whose Live closure GPT-Live does not confirm
+within 5 s is released as unconfirmed. Since feature 008 the runtime frees either slot within 30 s (see
+[slot release](scaling.md#slot-release-after-a-failure)); wait that long before the next run, otherwise the
+journey is refused as `manager_busy` and reports `text-conversation: model_error`.
 
 ## 6. Repeatability
 

@@ -63,6 +63,14 @@ run changes nothing, and periodically to find drift.
 `destroy: true` plans the removal of `app_environment` or `bootstrap` and still needs the protected apply. It is
 refused for `state`. Remove `app_environment` before `bootstrap`.
 
+## Administrative steps
+
+Steps outside Terraform, each documented, owned and verified (Constitution Principle VIII):
+
+| Step | When | Owner | Runbook |
+|------|------|-------|---------|
+| Delete the test authority item `browser-test-authority-v1` | Only to roll the runtime back past feature 008 (authority 1.1.0), with no test active | Platform owner | [Runtime rollback across authority 1.1.0](scaling.md#runtime-rollback-across-authority-110) |
+
 ## Offline verification and cost
 
 ```powershell
