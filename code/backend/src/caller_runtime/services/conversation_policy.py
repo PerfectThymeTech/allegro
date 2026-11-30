@@ -254,6 +254,11 @@ class SpeechSegments:
             raise PermissionError("live_unavailable")
         return self._current
 
+    @property
+    def owned(self) -> GptLiveSession:
+        """The session for cleanup, failed or not: its socket must be closed at the end."""
+        return self._current
+
     async def _fail(self) -> None:
         self._failed = True
         try:

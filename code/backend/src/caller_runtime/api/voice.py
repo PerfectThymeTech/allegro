@@ -34,7 +34,7 @@ from caller_runtime.api.connection import (
     verify_permit,
 )
 from caller_runtime.domain.conversation import Identifier, Metadata, StartPermit, WorkBudget
-from caller_runtime.observability import Telemetry, sanitize_correlation_id
+from caller_runtime.observability import Telemetry, sanitize_correlation_id, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import PROGRESS_STATES, ConversationExecutor
 from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
@@ -48,6 +48,9 @@ SUBPROTOCOL = "caller.voice.v1"
 PLAYBACK_WAIT_SECONDS = 8.0
 # Live generated a 100-s answer within seconds; reading must not wait for it to play out.
 PLAYBACK_QUEUE_BYTES = 120 * 48000
+# The browser streams capture audio and pings, so this long without any frame means it is gone
+# (feature 008, R7.4).
+CLIENT_SILENCE_SECONDS = 10.0
 
 
 # Live's transcript clock is not the forwarded audio: with the microphone paused for 25 s it ran 4 s
@@ -658,6 +661,9 @@ def create_router(
         stopped = asyncio.Event()
         pre_auth_counted = False
         verified_actor: str | None = None
+        # The closed category and loop time of the failure that ended the test, if any.
+        failure: str | None = None
+        failed_at: float | None = None
 
         def release_pre_auth() -> None:
             nonlocal pre_auth, pre_auth_counted, verified_actor
@@ -1055,6 +1061,17 @@ def create_router(
 
             reader = asyncio.create_task(read())
             tasks.add(reader)
+            reading_since = time.monotonic()
+
+            async def browser_alive() -> None:
+                while True:
+                    last = wire.client_at if wire.client_at is not None else reading_since
+                    remaining = last + CLIENT_SILENCE_SECONDS - time.monotonic()
+                    if remaining <= 0:
+                        raise PermissionError("browser_silent")
+                    await asyncio.sleep(remaining)
+
+            tasks.add(asyncio.create_task(browser_alive()))
             completed, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             if watcher in completed and reader not in completed:
                 watcher.result()
@@ -1082,8 +1099,15 @@ def create_router(
             await socket.close(code=1000, reason="stopped")
         except WebSocketDisconnect:
             terminate_local()
+            failure, failed_at = "browser", asyncio.get_running_loop().time()
         except Exception as error:
             terminate_local()
+            failure, failed_at = (
+                slot_failure(error.code if isinstance(error, AdmissionError) else error.args[0])
+                if isinstance(error, AdmissionError) or error.args
+                else "other",
+                asyncio.get_running_loop().time(),
+            )
             if session is not None:
                 activity = telemetry() if callable(telemetry) else telemetry
                 activity.diagnostic(
@@ -1108,6 +1132,6 @@ def create_router(
                 await asyncio.wait(tasks | greeters)
             wire.dispose()
             if session is not None:
-                await session.close()
+                await session.close(failure=failure, failed_at=failed_at)
 
     return router

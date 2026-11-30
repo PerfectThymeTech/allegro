@@ -45,6 +45,7 @@ TEST_OPERATIONS = frozenset(
         "test.progress",
         "test.handover",
         "test.history",
+        "test.slot",
     }
 )
 TEST_MEASUREMENTS = {
@@ -69,6 +70,7 @@ TEST_MEASUREMENTS = {
     ),
     "test.greeting": frozenset({"greeting_seconds"}),
     "test.speech_parts": frozenset({"parts", "dropped_parts"}),
+    "test.slot": frozenset({"slot_release_seconds"}),
     "history.store": frozenset({"store_seconds"}),
     "status.probe": frozenset({"text_probe_seconds", "voice_probe_seconds"}),
 }
@@ -123,11 +125,29 @@ TEST_REASONS = frozenset(
         "condensed",
         "limit",
         "recovered",
+        "released",
+        "unconfirmed",
     }
 )
 ROLES = frozenset({"welcome", "routing", "goodbye", "ordinary"})
 HANDOVER_PATHS = frozenset({"peer", "direct", "routing", "lifecycle"})
 HISTORY_RANGES = frozenset({"<16", "16-64", "64-128", "128-192", ">=192"})
+# Why a test's slot had to be released (feature 008, FR-029) and who released it.
+SLOT_FAILURES = frozenset(
+    {
+        "live_start",
+        "live_connection",
+        "live_unconfirmed",
+        "model",
+        "state_store",
+        "browser",
+        "restart",
+        "cleanup",
+        "other",
+    }
+)
+SLOT_RELEASERS = frozenset({"close", "sweep_fenced", "sweep_owner"})
+UNCONFIRMED_SETS = frozenset({"live", "model", "live+model"})
 # Closed, content-free fields per event; `bool` marks a yes/no field (FR-018).
 TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool]]] = {
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
@@ -139,6 +159,8 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool]]] = {
     },
     "test.history": {"history_kib": HISTORY_RANGES},
     "test.latency": {"path": HANDOVER_PATHS},
+    "test.slot": {"failure": SLOT_FAILURES, "unconfirmed": bool, "by": SLOT_RELEASERS},
+    "test.cleanup": {"unconfirmed": UNCONFIRMED_SETS},
 }
 OPERATIONS = (
     frozenset(
@@ -194,6 +216,32 @@ def sanitize_correlation_id(value: str | None) -> str:
         if not value.startswith(("sk-", "AKIA", "eyJ")):
             return value
     return uuid4().hex
+
+
+def slot_failure(code: object) -> str:
+    """The closed failure category of a test that ended with this internal code."""
+    if not isinstance(code, str):
+        return "other"
+    if code in {"browser_disconnected", "browser_silent", "client_cancelled"}:
+        return "browser"
+    if code in {"live_closure_unverified"}:
+        return "live_unconfirmed"
+    if code in {"live_unavailable", "live_context_unavailable", "speech_transition_unavailable"}:
+        return "live_connection"
+    if code.startswith("live_"):
+        return "live_start"
+    if code in {
+        "model_unavailable",
+        "model_output_limit",
+        "model_identity_unavailable",
+        "work_deadline_exceeded",
+    }:
+        return "model"
+    if code in {"authority_unavailable", "authority_conflict", "history_unavailable"}:
+        return "state_store"
+    if code == "test_runtime_unavailable":
+        return "restart"
+    return "other"
 
 
 class MemoryExporter(SpanExporter):

@@ -4,8 +4,9 @@
 ETag-conditioned). It admits a start permit once, tracks the epoch and generation of each slot, and
 records every external attempt before it is dispatched and its settlement afterwards, so cleanup can
 prove nothing was left running. Failures raise `AdmissionError` with an internal code; callers map
-it to a public code and never see storage detail. There is no force-clear: a slot is released only
-with verified cleanup evidence or when its deadlines pass.
+it to a public code and never see storage detail. There is no force-clear: a slot is released with
+verified cleanup evidence, or by the sweep (`recovery.py`) once it was fenced 20 s ago or its
+owner's heartbeat is 20 s old. Every write by an owner that holds a slot refreshes its heartbeat.
 """
 
 import asyncio
@@ -17,6 +18,8 @@ from typing import Any, Protocol, TypeVar
 from uuid import uuid4
 
 from caller_runtime.adapters.admission_repository import (
+    OWNER_RETENTION,
+    OWNER_STALE,
     AuthorityConflict,
     AuthoritySnapshot,
     AuthorityUnavailable,
@@ -25,6 +28,7 @@ from caller_runtime.adapters.admission_repository import (
 from caller_runtime.domain.configuration import RevisionCache, RevisionSnapshot, encoded
 from caller_runtime.domain.conversation import (
     MAX_WORK_SECONDS,
+    UNCONFIRMED_PREFIX,
     AttemptIntent,
     CleanupEvidence,
     ClosureReceipt,
@@ -34,8 +38,10 @@ from caller_runtime.domain.conversation import (
     TestAuthority,
     TestSlot,
     WorkBudget,
+    cleanup_kind,
     utc,
 )
+from caller_runtime.recovery import Released, candidates, release
 from caller_runtime.services.cleanup import CleanupReceiptVerifier
 
 OperationResult = TypeVar("OperationResult")
@@ -86,6 +92,8 @@ class TestAdmissionService:
         self._last_clock: tuple[datetime, float] | None = None
         self._locks: dict[str, asyncio.Lock] = {}
         self._terminal: dict[str, asyncio.Event] = {}
+        # When each session of this owner ended locally, for the sweep (feature 008, R7).
+        self._ended: dict[str, datetime] = {}
         self._startup: dict[str, datetime] = {}
         self._pins: dict[str, RevisionSnapshot] = {}
         self._cleanup_verifier = cleanup_verifier
@@ -101,10 +109,30 @@ class TestAdmissionService:
         self._media = None
         try:
             return await self.repository.replace(
-                current, candidate, deadline=deadline, writer=self.owner_id
+                current,
+                self._heartbeat(current, candidate),
+                deadline=deadline,
+                writer=self.owner_id,
             )
         finally:
             self._writes += 1
+
+    def _heartbeat(self, current: AuthoritySnapshot, candidate: TestAuthority) -> TestAuthority:
+        """Refresh this owner's heartbeat while it holds a slot, and prune the others."""
+        high = candidate.utc_high_water
+        holders = {slot.owner_id for slot in current.authority.slots}
+        owners = {
+            owner: seen
+            for owner, seen in candidate.owners.items()
+            if owner != self.owner_id
+            and seen >= high - OWNER_RETENTION
+            and (owner in holders or seen >= high - OWNER_STALE)
+        }
+        if any(slot.owner_id == self.owner_id for slot in candidate.slots):
+            owners[self.owner_id] = high
+        if owners == candidate.owners:
+            return candidate
+        return candidate.model_copy(update={"owners": owners})
 
     async def _media_snapshot(self) -> AuthoritySnapshot:
         async with self._media_lock:
@@ -632,8 +660,14 @@ class TestAdmissionService:
                 if progress.settlement_ref != settlement_ref:
                     raise AdmissionError("settlement_conflict")
                 return slot
-            if (intent.kind == "live") != (closure is not None):
+            # Without a receipt, a Live attempt is settled only at release, behind the fence.
+            unconfirmed = settlement_ref.startswith(UNCONFIRMED_PREFIX)
+            if (intent.kind == "live" and closure is None and not unconfirmed) or (
+                intent.kind != "live" and closure is not None
+            ):
                 raise AdmissionError("closure_evidence_required")
+            if unconfirmed and not slot.terminal_fence:
+                raise AdmissionError("terminal_fence_required")
             document = slot.model_dump(mode="json", by_alias=True)
             document["resources"][intent.kind].update(
                 settled=intent.number, settlementRef=settlement_ref
@@ -657,16 +691,9 @@ class TestAdmissionService:
             return await self._change(intent.session_id, intent.owner_epoch, deadline, mutate)
 
     def _cleanup_matches(self, slot: TestSlot, evidence: CleanupEvidence, now: datetime) -> bool:
-        expected = (
-            "speech_session_closed"
-            if slot.live_ever_attempted
-            else "no_external_attempt"
-            if slot.attempted_through == 0
-            else "work_disposed"
-        )
         return (
             slot.terminal_fence
-            and evidence.kind == expected
+            and evidence.kind == cleanup_kind(slot)
             and evidence.session_id == slot.session_id
             and evidence.mode == slot.mode
             and evidence.owner_id == slot.owner_id
@@ -695,6 +722,7 @@ class TestAdmissionService:
         local_fence = self._terminal.get(session_id)
         if local_fence is not None:
             local_fence.set()
+            self._ended_now(session_id)
         try:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
@@ -870,6 +898,7 @@ class TestAdmissionService:
 
     def _forget(self, session_id: str) -> None:
         self._startup.pop(session_id, None)
+        self._ended.pop(session_id, None)
         self._pins.pop(session_id, None)
         self._terminal.pop(session_id, None)
         self._locks.pop(session_id, None)
@@ -954,11 +983,63 @@ class TestAdmissionService:
         terminal = self._terminal.get(session_id)
         if terminal is not None:
             terminal.set()
+            self._ended_now(session_id)
+
+    def _ended_now(self, session_id: str) -> None:
+        if session_id not in self._ended:
+            try:
+                self._ended[session_id] = utc(self._utc_now())
+            except ValueError, TypeError, AttributeError, OverflowError:
+                pass
+
+    async def heartbeat(self) -> bool:
+        """Write this owner's heartbeat; False when it holds no slot and has no entry to clear."""
+        deadline = self._deadline()
+        try:
+            for _attempt in range(4):
+                current = await self.repository.read(deadline=deadline)
+                authority = current.authority
+                if self.owner_id not in authority.owners and not any(
+                    slot.owner_id == self.owner_id for slot in authority.slots
+                ):
+                    return False
+                document, _now = self._document(current)
+                try:
+                    await self._replace(
+                        current,
+                        TestAuthority.model_validate_json(encoded(document)),
+                        deadline=deadline,
+                    )
+                except AuthorityConflict:
+                    continue
+                return True
+            raise AdmissionError("authority_conflict")
+        except AuthorityUnavailable:
+            raise AdmissionError("authority_unavailable") from None
+
+    async def sweep(self) -> list[Released]:
+        """Release slots fenced 20 s ago and slots of owners not seen for 20 s (any replica)."""
+        deadline = self._deadline()
+        try:
+            current = await self.repository.read(deadline=deadline)
+            _document, now = self._document(current)
+            chosen = candidates(current.authority, now, alive=self.owner_id, ended=self._ended)
+            if not chosen:
+                return []
+            for session_id in chosen:
+                # A swept session of this owner must stop at once; its close finds it released.
+                self.fence_local(session_id)
+            return await release(self.repository, self._replace, now=now, chosen=chosen)
+        except AuthorityConflict:
+            raise AdmissionError("authority_conflict") from None
+        except AuthorityUnavailable:
+            raise AdmissionError("authority_unavailable") from None
 
     async def mark_terminal(self, session_id: str, owner_epoch: int) -> TestSlot:
         if session_id not in self._locks:
             raise AdmissionError("stale_owner")
         self._terminal[session_id].set()
+        self._ended_now(session_id)
         deadline = self._deadline()
 
         def mutate(slot: TestSlot, now: datetime) -> TestSlot:

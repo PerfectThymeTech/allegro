@@ -1,22 +1,24 @@
-"""One-off release of test slots that cleanup could not prove free.
+"""Release of test slots whose test failed or whose owner is gone: the sweep and its manual form.
 
-Two failures left a slot held for good, so the same manager got `manager_busy`:
+The runtime sweeps the authority every 5 s on every replica (`TestAdmissionService.sweep`) with
+the rules here, so a failed test frees its slot within 30 s without an operator:
 
-- a model request that outlived its work budget was never settled (before the background drain);
-- a voice session that failed during an agent change left a Live attempt whose closure the
-  provider never confirmed to this runtime (before the fixes for speech agent changes).
+- a slot fenced at least 20 s ago (its own close should have released it within 10 s);
+- an unfenced slot whose owner's heartbeat is at least 20 s old (a restart, deployment or crash);
+  the sweep fences it first. A slot of the sweeping owner itself is never treated as orphaned,
+  unless its session ended locally 20 s ago and the fence never reached the store.
 
-This releases only slots that are fenced, expired at least five minutes ago, whose capability
-attempts are settled and that hold an unsettled model or Live attempt. A Live socket cannot
-outlive its session: the runtime closes it when the session ends and the provider closes it when
-the runtime is gone. A provider-bound attempt is settled with a closure receipt marked by a
-`live-recovered-` settlement reference, so the release keeps the store's evidence rules. An
-unbound Live attempt never got a provider session (its start failed and closed the socket), so
-no receipt can exist: such a slot is removed without one, which the store allows only here. It
-never creates or deletes the authority item and never touches a slot that is still live.
-Preview mode, the default, lists the candidates and writes nothing. The runtime applies the same
-rule on its own, once a minute, to slots held only by a Live attempt: a voice start that failed
-or a close GPT-Live never confirmed.
+A release settles every model or Live attempt that is still open with a `released-unconfirmed-`
+reference: GPT-Live closes a session whose socket closed, and a model request cannot outlive its
+cap. The slot then carries cleanup evidence of the kind its history allows (`released_unconfirmed`
+names what was not confirmed) and is removed in a second write, so the store's evidence rules
+hold. A slot with an open capability attempt is left alone: a tool call cannot be cancelled.
+
+`python -m caller_runtime.recovery [--apply]` stays for operators. It applies the same rules plus
+the old one (fenced and expired at least 5 minutes ago). After feature 008 it should find
+nothing: a slot it finds is a defect to report (`docs/runbooks/scaling.md`). It never creates or
+deletes the authority item; a rollback deletes it by hand (`docs/runbooks/scaling.md`). Preview
+mode, the default, lists the candidates and writes nothing.
 
 Run inside the runtime container, where the managed identity can reach the private store:
 `python -m caller_runtime.recovery` (preview) or `python -m caller_runtime.recovery --apply`.
@@ -25,175 +27,204 @@ Run inside the runtime container, where the managed identity can reach the priva
 import argparse
 import asyncio
 import sys
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import Any, Final, Literal
 from uuid import uuid4
 
 from caller_runtime.adapters.admission_repository import (
+    OWNER_STALE,
     AuthorityConflict,
     AuthoritySnapshot,
     TestAdmissionRepository,
 )
 from caller_runtime.domain.configuration import encoded
 from caller_runtime.domain.conversation import (
+    UNCONFIRMED_PREFIX,
     CleanupEvidence,
-    ClosureReceipt,
-    ResourceKind,
+    Mode,
     TestAuthority,
     TestSlot,
+    cleanup_kind,
+    unconfirmed_kinds,
     utc,
 )
 
 GRACE: Final = timedelta(minutes=5)
+FENCED_RELEASE: Final = timedelta(seconds=20)
 RECOVERY_PREFIX: Final = "recovery-"
-SETTLED_KINDS: Final[tuple[ResourceKind, ...]] = ("capability",)
+SweptBy = Literal["sweep_fenced", "sweep_owner"]
+Replace = Callable[..., Awaitable[AuthoritySnapshot]]
 
 
-def _recovered(slot: TestSlot) -> bool:
-    evidence = slot.cleanup_evidence
-    return evidence is not None and evidence.disposal_ref.startswith(RECOVERY_PREFIX)
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    by: SweptBy
+    # When the failure happened as far as the store knows: the fence or the last heartbeat.
+    failed_at: datetime
 
 
-def _unsettled(slot: TestSlot, kind: ResourceKind) -> bool:
-    return slot.resources[kind].attempted > slot.resources[kind].settled
-
-
-def _live_releasable(slot: TestSlot) -> bool:
-    # Only a provider-bound attempt can carry a closure receipt; an unbound one never started.
-    attempt = slot.resources["live"].attempt
-    return attempt is not None and attempt.provider_session_id is not None
-
-
-def held_by_live(slot: TestSlot) -> bool:
-    """A slot held only by a Live attempt, or whose release a recovery already began."""
-    return not _unsettled(slot, "model") and (_unsettled(slot, "live") or _recovered(slot))
+@dataclass(frozen=True, slots=True)
+class Released:
+    session_id: str
+    mode: Mode
+    by: SweptBy
+    # What the release settled without the provider's confirmation: `live`, `model` or both.
+    unconfirmed: tuple[str, ...]
+    failed_at: datetime
 
 
 def candidates(
-    authority: TestAuthority, now: datetime, *, live_only: bool = False
-) -> list[TestSlot]:
+    authority: TestAuthority,
+    now: datetime,
+    *,
+    alive: str | None = None,
+    manual: bool = False,
+    ended: Mapping[str, datetime] | None = None,
+) -> dict[str, Candidate]:
+    """The slots a sweep releases; `alive` is the sweeping owner, never treated as gone.
+
+    `ended` holds the sessions of the sweeping owner that ended locally and when: if the store
+    was unavailable while they closed, their fence never reached it.
+    """
     now = utc(now)
-    found = []
+    found: dict[str, Candidate] = {}
     for slot in authority.slots:
-        if (
-            slot.terminal_fence
-            and now >= min(slot.expires_at, slot.auth_expires_at, slot.idle_expires_at) + GRACE
-            and not any(_unsettled(slot, kind) for kind in SETTLED_KINDS)
-            and (_unsettled(slot, "model") or _unsettled(slot, "live") or _recovered(slot))
-            and (not live_only or held_by_live(slot))
-        ):
-            found.append(slot)
+        capability = slot.resources["capability"]
+        if capability.attempted > capability.settled:
+            continue
+        if slot.terminal_fence:
+            fenced = slot.fenced_at or authority.utc_high_water
+            expired = min(slot.expires_at, slot.auth_expires_at, slot.idle_expires_at) + GRACE
+            if now - fenced >= FENCED_RELEASE or (manual and now >= expired):
+                found[slot.session_id] = Candidate("sweep_fenced", fenced)
+        elif slot.owner_id != alive:
+            seen = authority.owners.get(slot.owner_id)
+            if seen is None or now - seen >= OWNER_STALE:
+                found[slot.session_id] = Candidate("sweep_owner", seen or slot.started_at)
+        elif ended is not None and slot.session_id in ended:
+            if now - ended[slot.session_id] >= FENCED_RELEASE:
+                found[slot.session_id] = Candidate("sweep_fenced", ended[slot.session_id])
     return found
 
 
-def _settled(slot: TestSlot, now: datetime) -> dict[str, Any]:
-    if _recovered(slot):
-        return slot.model_dump(mode="json", by_alias=True)
+def step(slot: TestSlot, now: datetime) -> dict[str, Any] | None:
+    """The slot one step closer to removal, or None when it already carries evidence."""
+    if slot.cleanup_evidence is not None:
+        return None
     document = slot.model_dump(mode="json", by_alias=True)
-    reference = ""
-    closure = slot.closure_receipt
-    if _unsettled(slot, "model"):
-        reference = "model-recovered-" + uuid4().hex
-        document["resources"]["model"].update(
-            settled=slot.resources["model"].attempted, settlementRef=reference
+    if not slot.terminal_fence:
+        document.update(
+            phase="ending",
+            terminalFence=True,
+            fencedAt=now.isoformat(),
+            generation=min(slot.generation + 1, 2**32 - 1),
         )
-    attempt = slot.resources["live"].attempt
-    if _unsettled(slot, "live") and attempt is not None and attempt.provider_session_id is not None:
-        reference = "live-recovered-" + uuid4().hex
-        # Recorded by recovery, not the provider: the `live-recovered-` reference says so.
-        closure = ClosureReceipt(
-            sessionId=slot.session_id,
-            providerSessionId=attempt.provider_session_id,
-            ownerId=slot.owner_id,
-            ownerEpoch=slot.owner_epoch,
-            generation=attempt.generation,
-            observedAt=now,
-            provenanceRef=attempt.provenance_ref,
-            reason="expired",
-            voiceSeconds=0,
-            authenticated=True,
-        )
-        document["resources"]["live"].update(
-            settled=slot.resources["live"].attempted, settlementRef=reference
-        )
-        document["closureReceipt"] = closure.model_dump(mode="json", by_alias=True)
-        document["closedThroughGeneration"] = attempt.generation
+        return document
+    reference = "settled-" + uuid4().hex
+    for kind in ("model", "live"):
+        progress = slot.resources[kind]
+        if progress.attempted > progress.settled:
+            reference = UNCONFIRMED_PREFIX + uuid4().hex
+            document["resources"][kind].update(settled=progress.attempted, settlementRef=reference)
+    document["settledThrough"] = slot.attempted_through
+    settled = TestSlot.model_validate_json(encoded(document))
+    kind = cleanup_kind(settled)
+    unconfirmed = unconfirmed_kinds(settled)
+    evidence = CleanupEvidence(
+        kind=kind,
+        sessionId=settled.session_id,
+        mode=settled.mode,
+        ownerId=settled.owner_id,
+        ownerEpoch=settled.owner_epoch,
+        attemptWatermark=settled.attempted_through,
+        observedAt=now,
+        disposalRef=RECOVERY_PREFIX + uuid4().hex,
+        settlementRef=reference if settled.attempted_through else None,
+        closure=settled.closure_receipt
+        if settled.live_ever_attempted and "live" not in unconfirmed
+        else None,
+        unconfirmed=unconfirmed if kind == "released_unconfirmed" else None,
+    )
     document.update(
-        phase="cleanup_pending",
-        settledThrough=slot.attempted_through,
-        cleanupEvidence=CleanupEvidence(
-            kind="speech_session_closed" if slot.live_ever_attempted else "work_disposed",
-            sessionId=slot.session_id,
-            mode=slot.mode,
-            ownerId=slot.owner_id,
-            ownerEpoch=slot.owner_epoch,
-            attemptWatermark=slot.attempted_through,
-            observedAt=now,
-            disposalRef=RECOVERY_PREFIX + uuid4().hex,
-            settlementRef=reference,
-            closure=closure if slot.live_ever_attempted else None,
-        ).model_dump(mode="json", by_alias=True),
+        phase="cleanup_pending", cleanupEvidence=evidence.model_dump(mode="json", by_alias=True)
     )
     return document
 
 
-async def release_stuck_slots(
+async def release(
     repository: TestAdmissionRepository,
+    replace: Replace,
     *,
     now: datetime,
-    apply: bool,
-    live_only: bool = False,
-) -> list[str]:
-    """Return the session ids that match; with `apply`, release them (idempotent).
-
-    `live_only` limits it to slots held only by a Live attempt, which the runtime releases on
-    its own.
-    """
+    chosen: dict[str, Candidate],
+) -> list[Released]:
+    """Fence, settle and remove the chosen slots; ETag-conditioned, up to 4 conflicts."""
     now = utc(now)
-    for _attempt in range(4):
+    pending = dict(chosen)
+    released: list[Released] = []
+    conflicts = 0
+    # Fence, evidence and removal: three writes per slot at most, plus the conflicts.
+    for _write in range(3 + 4):
+        if not pending:
+            break
         current = await repository.read(deadline=asyncio.get_running_loop().time() + 10)
-        found = candidates(current.authority, now, live_only=live_only)
-        released = [slot.session_id for slot in found]
-        if not apply or not found:
-            return released
-        chosen = set(released)
-        unbound = frozenset(
-            slot.session_id
-            for slot in found
-            if _unsettled(slot, "live") and not _live_releasable(slot)
-        )
-        document = current.authority.model_dump(mode="json", by_alias=True)
-        document["utcHighWater"] = max(current.authority.utc_high_water, now).isoformat()
-        document["slots"] = [
-            _settled(slot, now)
-            if slot.session_id in chosen
-            else slot.model_dump(mode="json", by_alias=True)
-            for slot in current.authority.slots
-            if slot.session_id not in unbound
-        ]
+        authority = current.authority
+        present = {slot.session_id: slot for slot in authority.slots if slot.session_id in pending}
+        # A slot already gone was released by its owner or another replica.
+        pending = {key: value for key, value in pending.items() if key in present}
+        if not pending:
+            break
+        stamp = max(now, authority.utc_high_water)
+        document = authority.model_dump(mode="json", by_alias=True)
+        document["utcHighWater"] = stamp.isoformat()
+        changes = {session_id: step(slot, stamp) for session_id, slot in present.items()}
+        removing = all(change is None for change in changes.values())
+        if removing:
+            document["slots"] = [
+                entry for entry in document["slots"] if entry["sessionId"] not in present
+            ]
+        else:
+            document["slots"] = [
+                changes.get(entry["sessionId"]) or entry for entry in document["slots"]
+            ]
         try:
-            # A slot is removable only once it carries settled cleanup evidence; an unbound Live
-            # attempt can never carry a receipt, so its slot goes in this first write.
-            settled: AuthoritySnapshot = await repository.replace(
+            await replace(
                 current,
                 TestAuthority.model_validate_json(encoded(document)),
                 deadline=asyncio.get_running_loop().time() + 10,
-                released=unbound,
             )
-            if chosen - unbound:
-                remaining = settled.authority.model_dump(mode="json", by_alias=True)
-                remaining["slots"] = [
-                    entry for entry in remaining["slots"] if entry["sessionId"] not in chosen
-                ]
-                await repository.replace(
-                    settled,
-                    TestAuthority.model_validate_json(encoded(remaining)),
-                    deadline=asyncio.get_running_loop().time() + 10,
-                )
         except AuthorityConflict:
+            conflicts += 1
+            if conflicts >= 4:
+                raise
             continue
-        return released
-    raise AuthorityConflict()
+        if removing:
+            for session_id, slot in present.items():
+                released.append(
+                    Released(
+                        session_id=session_id,
+                        mode=slot.mode,
+                        by=pending[session_id].by,
+                        unconfirmed=tuple(unconfirmed_kinds(slot)),
+                        failed_at=pending[session_id].failed_at,
+                    )
+                )
+            break
+    return released
+
+
+async def release_stuck_slots(
+    repository: TestAdmissionRepository, *, now: datetime, apply: bool
+) -> list[str]:
+    """Return the session ids that match; with `apply`, release them (idempotent)."""
+    current = await repository.read(deadline=asyncio.get_running_loop().time() + 10)
+    chosen = candidates(current.authority, now, manual=True)
+    if not apply or not chosen:
+        return list(chosen)
+    released = await release(repository, repository.replace, now=now, chosen=chosen)
+    return [item.session_id for item in released]
 
 
 async def _main(apply: bool) -> int:

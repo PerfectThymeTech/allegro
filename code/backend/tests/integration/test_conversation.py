@@ -594,7 +594,7 @@ def test_composition_owns_authenticated_refresh_without_model_or_default_identit
         telemetry.close()
 
 
-def test_the_running_runtime_releases_slots_held_only_by_a_live_attempt(
+def test_the_running_runtime_sweeps_fenced_and_orphaned_slots_after_twenty_seconds(
     reviewed_runtime_options, signed_test_permit, admission_case, runtime_revision_v2
 ):
     import asyncio
@@ -668,23 +668,45 @@ def test_the_running_runtime_releases_slots_held_only_by_a_live_attempt(
         failed = await started(1, bound=False)
         unconfirmed = await started(2, bound=True)
         model = await started(3, bound=False, kind="model")
+        # A slot of another owner that stopped writing heartbeats (a restart): never fenced.
+        orphan = (await service.reserve(permit(4, actor="manager-4", mode="text"))).session_id
         async with runtime.running(telemetry):
-            # Within the grace nothing is released.
-            assert await runtime.release_live_slots() == []
-            clock.advance(3600)
-            assert await runtime.release_live_slots() == [failed, unconfirmed]
-            assert await runtime.release_live_slots() == []
+            # Fenced and last seen 0 s ago: nothing is released yet.
+            assert await runtime.sweep_slots() == []
+            clock.advance(20)
+            released = {item.session_id: item for item in await runtime.sweep_slots()}
+            assert set(released) == {failed, unconfirmed, model, orphan}
+            assert {key: item.by for key, item in released.items()} == {
+                failed: "sweep_fenced",
+                unconfirmed: "sweep_fenced",
+                model: "sweep_fenced",
+                orphan: "sweep_owner",
+            }
+            assert released[model].unconfirmed == ("model",)
+            assert released[unconfirmed].unconfirmed == ("live",)
+            assert released[orphan].unconfirmed == ()
+            assert await runtime.sweep_slots() == []
         remaining = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority
-        # An unsettled model attempt stays for the operator's recovery.
-        assert [slot.session_id for slot in remaining.slots] == [model]
-        released = [
-            (e["outcome"], e["reason_code"], e["kind"])
+        assert remaining.slots == []
+        slots = [
+            (e["by"], e["failure"], e["unconfirmed"], float(e["value"]))
             for e in telemetry.events
-            if e["event"] == "test.cleanup" and e.get("reason_code") == "recovered"
+            if e["event"] == "test.slot"
         ]
-        assert released == [("success", "recovered", "voice")] * 2
+        assert sorted(slots) == [
+            ("sweep_fenced", "cleanup", "true", 20.0),
+            ("sweep_fenced", "cleanup", "true", 20.0),
+            ("sweep_fenced", "cleanup", "true", 20.0),
+            ("sweep_owner", "restart", "false", 20.0),
+        ]
+        unconfirmed_events = sorted(
+            e["unconfirmed"]
+            for e in telemetry.events
+            if e["event"] == "test.cleanup" and e.get("reason_code") == "unconfirmed"
+        )
+        assert unconfirmed_events == ["live", "live", "model"]
 
     try:
         asyncio.run(scenario())
@@ -791,8 +813,11 @@ def test_composed_runtime_prepares_same_pinned_backend_and_resource_aware_cleanu
 
     from caller_runtime.composition import ConversationRuntime, RuntimeOptions
     from caller_runtime.observability import Telemetry
+    from caller_runtime.services import conversation
     from caller_runtime.services.admission import AdmissionError
 
+    # A request without a definite outcome is cut 0.5 s after the close began, not 7 s.
+    monkeypatch.setattr(conversation, "CLOSE_SECONDS", conversation.RELEASE_RESERVE_SECONDS + 0.5)
     public, sign, clock, assertion = signed_test_permit
     old_service, repository, container, controlled_clock, permit, cache = admission_case
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
@@ -906,17 +931,24 @@ def test_composed_runtime_prepares_same_pinned_backend_and_resource_aware_cleanu
                     await runtime.start(permit(1, mode=mode), emit=emit)
                 if runtime._cleanup_tasks:
                     await asyncio.gather(*tuple(runtime._cleanup_tasks))
+                if conversation._LATE_CLEANUPS:
+                    await asyncio.gather(*tuple(conversation._LATE_CLEANUPS))
                 slots = (
                     await repository.read(deadline=asyncio.get_running_loop().time() + 1)
                 ).authority.slots
                 assert len(requests) == (0 if outcome in {"stale", "construction"} else 1)
                 assert not sockets and not any(message["type"] == "ready" for message in messages)
                 if outcome == "unknown":
-                    assert len(slots) == 1 and slots[0].terminal_fence
-                    assert (
-                        slots[0].resources["model"].attempted == 1
-                        and slots[0].resources["model"].settled == 0
-                    )
+                    # A request without a definite outcome is cancelled at the close deadline
+                    # and released as unconfirmed, so the slot is free again (FR-016).
+                    assert not slots
+                    cleanup = [
+                        event
+                        for event in telemetry.events
+                        if event["event"] == "test.cleanup"
+                        and event.get("reason_code") == "unconfirmed"
+                    ]
+                    assert [event["unconfirmed"] for event in cleanup] == ["model"]
                 elif outcome == "unsupported_deployment":
                     # A 4xx answer proves the provider finished the request, so cleanup can release.
                     assert controls["prepare_statuses"] == [404]

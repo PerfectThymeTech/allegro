@@ -33,7 +33,13 @@ from openai import APIStatusError, AsyncOpenAI
 from openai.types.responses import Response
 from openai.types.responses.response_prompt_param import ResponsePromptParam
 
-from caller_runtime.domain.conversation import AttemptIntent, TestSlot, WorkBudget, utc
+from caller_runtime.domain.conversation import (
+    UNCONFIRMED_PREFIX,
+    AttemptIntent,
+    TestSlot,
+    WorkBudget,
+    utc,
+)
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.admission import (
     AdmissionError,
@@ -199,6 +205,8 @@ class FoundryTextAdapter:
         self.reasoning_effort = reasoning_effort
         self._drains: set[asyncio.Task[None]] = set()
         self._detached: set[AsyncOpenAI] = set()
+        # Attempts left running after their budget, until they settle: id -> (intent, settled).
+        self._open: dict[str, tuple[AttemptIntent, asyncio.Event]] = {}
         self.binding_hash = hashlib.sha256(
             json.dumps(
                 {"endpoint": self.endpoint, "deployment": deployment, "mode": "responses"},
@@ -230,6 +238,32 @@ class FoundryTextAdapter:
         """Wait until every request left running after its budget has finished or been cut."""
         while self._drains:
             await asyncio.wait(tuple(self._drains))
+
+    async def settle_abandoned(self, *, within: float = 1.0) -> bool:
+        """Cancel every request still running after its budget and settle it as unconfirmed.
+
+        Called by the close at its deadline, behind the fence (FR-016). True when an attempt
+        was settled this way.
+        """
+        self._closed = True
+        drains = tuple(self._drains)
+        for drain in drains:
+            drain.cancel()
+        if drains:
+            await asyncio.wait(drains, timeout=within)
+        settled = False
+        for attempt_id, (intent, done) in tuple(self._open.items()):
+            if done.is_set():
+                self._open.pop(attempt_id, None)
+                continue
+            reference = UNCONFIRMED_PREFIX + uuid4().hex
+            if self._settlement_observer is not None:
+                self._settlement_observer.record(intent, reference)
+            await self.admission.settle_attempt(intent, settlement_ref=reference)
+            done.set()
+            self._open.pop(attempt_id, None)
+            settled = True
+        return settled
 
     def _observe_call(self, success: bool) -> None:
         if self._call_observer is not None:
@@ -638,6 +672,8 @@ class FoundryTextAdapter:
     ) -> None:
         self._detached.add(client)
         self._active_operations += 1
+        if not settled.is_set():
+            self._open[intent.attempt_id] = (intent, settled)
         drain = asyncio.create_task(self._drain(pending, client, intent, cap, settled))
         for tasks in (self._drains, _DRAINS):
             tasks.add(drain)
@@ -674,11 +710,23 @@ class FoundryTextAdapter:
                 await asyncio.sleep(max(0.0, cap - loop.time()))
                 try:
                     await self._settle(intent, "model-abandoned-")
+                    settled.set()
                 except Exception:
                     pass
+        except asyncio.CancelledError:
+            # The close cut the request at its deadline; it is settled there as unconfirmed.
+            pending.cancel()
+            try:
+                async with asyncio.timeout(1):
+                    await self._dispose_client(client)
+            except BaseException:
+                pass
+            raise
         finally:
             self._detached.discard(client)
             self._active_operations -= 1
+            if settled.is_set():
+                self._open.pop(intent.attempt_id, None)
 
     async def _stream(
         self,

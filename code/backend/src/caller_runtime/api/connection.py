@@ -200,6 +200,8 @@ INTERNAL_ERRORS: dict[str, PublicError] = {
             for name in (
                 "attempt_already_dispatched",
                 "authority_conflict",
+                # The browser sent no frame for 10 s; it is gone and sees no detail.
+                "browser_silent",
                 "cleanup_authority_required",
                 "cleanup_observation_capacity",
                 "cleanup_owner_already_registered",
@@ -212,6 +214,7 @@ INTERNAL_ERRORS: dict[str, PublicError] = {
                 "live_segment_not_closed",
                 "settlement_conflict",
                 "stale_cleanup_observation",
+                "terminal_fence_required",
                 "work_queue_closed",
             )
         },

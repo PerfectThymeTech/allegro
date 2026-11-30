@@ -726,3 +726,93 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
         assert len(telemetry.events) == 15 and "synthetic-private" not in caplog.text
     finally:
         telemetry.close()
+
+
+def test_slot_release_and_unconfirmed_cleanup_events_use_closed_sets(caplog):
+    """Feature 008 (FR-029): `test.slot` and the `unconfirmed` cleanup reason, without content."""
+    from caller_runtime.observability import SLOT_FAILURES, slot_failure
+
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        assert SLOT_FAILURES == {
+            "live_start",
+            "live_connection",
+            "live_unconfirmed",
+            "model",
+            "state_store",
+            "browser",
+            "restart",
+            "cleanup",
+            "other",
+        }
+        for failure in sorted(SLOT_FAILURES):
+            for by in ("close", "sweep_fenced", "sweep_owner"):
+                telemetry.event(
+                    "test.slot",
+                    "success",
+                    mode="speech",
+                    reason="released",
+                    measurement="slot_release_seconds",
+                    value=12.5,
+                    fields={"failure": failure, "unconfirmed": True, "by": by},
+                )
+        for unconfirmed in ("live", "model", "live+model"):
+            telemetry.event(
+                "test.cleanup",
+                "failure",
+                mode="text",
+                reason="unconfirmed",
+                fields={"unconfirmed": unconfirmed},
+            )
+        events = telemetry.events
+        slot = [event for event in events if event["event"] == "test.slot"]
+        assert len(slot) == 27
+        assert set(slot[0]) == {
+            "timestamp",
+            "severity",
+            "service",
+            "environment",
+            "event",
+            "outcome",
+            "correlation_id",
+            "trace_id",
+            "span_id",
+            "kind",
+            "reason_code",
+            "failure",
+            "unconfirmed",
+            "by",
+            "measurement",
+            "value",
+        }
+        assert (slot[0]["unconfirmed"], slot[0]["measurement"]) == ("true", "slot_release_seconds")
+        for name, fields in (
+            ("test.slot", {"failure": "synthetic-private"}),
+            ("test.slot", {"by": "operator"}),
+            ("test.slot", {"unconfirmed": "yes"}),
+            ("test.cleanup", {"unconfirmed": "capability"}),
+            ("test.slot", {"transcript": "synthetic-private"}),
+        ):
+            with pytest.raises(ValueError, match="unsafe_test_field"):
+                telemetry.event(name, "success", mode="speech", reason="released", fields=fields)
+        with pytest.raises(ValueError, match="unsafe_test_measurement"):
+            telemetry.event(
+                "test.slot",
+                "success",
+                mode="speech",
+                reason="released",
+                measurement="cleanup_seconds",
+                value=1,
+            )
+        assert "synthetic-private" not in caplog.text
+        # Internal error codes map to the closed categories; anything else is `other`.
+        assert slot_failure("browser_silent") == "browser"
+        assert slot_failure("live_closure_unverified") == "live_unconfirmed"
+        assert slot_failure("live_unavailable") == "live_connection"
+        assert slot_failure("live_identity_unavailable") == "live_start"
+        assert slot_failure("model_unavailable") == "model"
+        assert slot_failure("authority_unavailable") == "state_store"
+        assert slot_failure("synthetic private text") == "other"
+        assert slot_failure(None) == "other"
+    finally:
+        telemetry.close()

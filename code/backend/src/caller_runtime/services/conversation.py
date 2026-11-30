@@ -28,7 +28,7 @@ from jsonschema import Draft202012Validator
 
 from caller_runtime.adapters.capability_client import ConversationCapabilityClient
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
-from caller_runtime.adapters.gpt_live import GptLiveSession
+from caller_runtime.adapters.gpt_live import GptLiveAdapter, GptLiveSession
 from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
@@ -118,6 +118,10 @@ BOUNDED_WORK_FAILURES = frozenset(
 )
 # Cleanup retried once a detached model request has finished, held strongly until done.
 _LATE_CLEANUPS: set[asyncio.Task[None]] = set()
+# The close keeps this much of its 10 s for settling, observing and releasing; GPT-Live and
+# model requests get the rest, then count as unconfirmed (FR-016).
+CLOSE_SECONDS = 10.0
+RELEASE_RESERVE_SECONDS = 3.0
 
 
 class TaskClarity(Metadata):
@@ -222,6 +226,17 @@ class ConversationExecutor:
         self._sdk_drained = True
         self._prepare_attempted = False
         self._owned_live: tuple[GptLiveSession, ...] = ()
+        # The adapter that started the Live session, so a failed start can be settled.
+        self.live_adapter: GptLiveAdapter | None = None
+        # What the close settled without the provider's confirmation (FR-016).
+        self._unconfirmed: set[str] = set()
+        # When the first close began; a model request still running is cancelled after the
+        # close's own budget (`_abandon`), so the slot is released within 10 s.
+        self._close_started: float | None = None
+        self._abandon = False
+        # The failure that ended the test, its loop time, and whether its release was reported.
+        self._failure: tuple[str, float] | None = None
+        self._slot_reported = False
         if cleanup_observations is not None:
             cleanup_observations.register(policy.slot, disposed=self._disposal_ready)
         if self._telemetry is not None and policy.slot.ready_at is not None:
@@ -1619,6 +1634,11 @@ class ConversationExecutor:
     def ended(self) -> bool:
         return self._failed
 
+    @property
+    def failure_category(self) -> str | None:
+        """The closed category of the failure that ended this test, if one did."""
+        return None if self._failure is None else self._failure[0]
+
     def _context_bytes(self, values: list[Any]) -> int:
         """The bytes of a model input plus everything else this conversation holds in memory."""
         rendered = (
@@ -1663,19 +1683,27 @@ class ConversationExecutor:
         self.policy.admission.fence_local(self.policy.slot.session_id)
         owned = set(self._owned_live) | set(self._speech.values())
         if self.speech_segments is not None:
-            try:
-                owned.add(self.speech_segments.current)
-            except PermissionError:
-                pass
+            owned.add(self.speech_segments.owned)
         self._owned_live = tuple(owned)
         for segment in self._owned_live:
             segment.retire_output()
         self._purge()
 
-    async def close(self, *, deadline: float | None = None) -> bool:
+    async def close(
+        self,
+        *,
+        deadline: float | None = None,
+        failure: str | None = None,
+        failed_at: float | None = None,
+    ) -> bool:
+        """Release the slot within 10 s; `failure` names the closed category of a failed test."""
         self.fence()
         started = asyncio.get_running_loop().time()
-        boundary = asyncio.get_running_loop().time() + 10
+        if self._close_started is None:
+            self._close_started = started
+        if failure is not None and self._failure is None:
+            self._failure = failure, started if failed_at is None else failed_at
+        boundary = asyncio.get_running_loop().time() + CLOSE_SECONDS
         if deadline is not None:
             if type(deadline) not in (int, float) or not math.isfinite(deadline):
                 raise ValueError("invalid_cleanup_deadline")
@@ -1712,18 +1740,78 @@ class ConversationExecutor:
                 reason="stopped" if result else "cleanup_pending",
                 correlation_id=self._cleanup_correlation,
             )
+            if result and self._unconfirmed:
+                self._telemetry.event(
+                    "test.cleanup",
+                    "failure",
+                    mode=self.policy.slot.mode,
+                    reason="unconfirmed",
+                    correlation_id=self._cleanup_correlation,
+                    fields={"unconfirmed": "+".join(sorted(self._unconfirmed))},
+                )
             self._reported_cleanup = result
+        if result and self._failure is None and self._unconfirmed:
+            # A stop whose end the provider never confirmed is a failure of its own (R7).
+            self._failure = (
+                "live_unconfirmed" if "live" in self._unconfirmed else "model",
+                self._close_started or started,
+            )
+        if result and self._failure is not None and not self._slot_reported:
+            self._slot_reported = True
+            if self._telemetry is not None:
+                category, failed_at = self._failure
+                self._telemetry.event(
+                    "test.slot",
+                    "success",
+                    mode=self.policy.slot.mode,
+                    reason="released",
+                    correlation_id=self._cleanup_correlation,
+                    measurement="slot_release_seconds",
+                    value=max(0.0, asyncio.get_running_loop().time() - failed_at),
+                    fields={
+                        "failure": category,
+                        "unconfirmed": bool(self._unconfirmed),
+                        "by": "close",
+                    },
+                )
         if not result and self._late_cleanup is None and self.text_adapter.draining:
-            # A model request left running after its budget holds the slot until it finishes;
-            # retry cleanup then instead of leaving the slot held for good.
-            self._late_cleanup = asyncio.create_task(self._close_after_drain())
+            # A model request left running after its budget holds the slot until it finishes,
+            # or until the close's budget is spent: then it is cancelled and the slot released
+            # as unconfirmed. The caller does not wait for it.
+            self._late_cleanup = asyncio.create_task(
+                self._close_after_drain(
+                    (self._close_started or started) + CLOSE_SECONDS - RELEASE_RESERVE_SECONDS
+                )
+            )
             _LATE_CLEANUPS.add(self._late_cleanup)
             self._late_cleanup.add_done_callback(_LATE_CLEANUPS.discard)
         return result
 
-    async def _close_after_drain(self) -> None:
+    async def _settle_unconfirmed(self) -> None:
+        """Settle what the provider never confirmed: Live closes, failed starts, model requests."""
+        settles: list[tuple[str, Callable[[], Awaitable[bool]]]] = [
+            *(("live", segment.settle_unconfirmed) for segment in self._owned_live),
+        ]
+        if self.live_adapter is not None:
+            settles.append(("live", self.live_adapter.settle_failed_starts))
+        if self._abandon or not self.text_adapter.draining:
+            settles.append(("model", self.text_adapter.settle_abandoned))
+        for kind, settle in settles:
+            try:
+                if await settle():
+                    self._unconfirmed.add(kind)
+            except Exception:
+                # The sweep settles it once the slot was fenced 20 s ago.
+                pass
+
+    async def _close_after_drain(self, until: float) -> None:
         try:
-            await self.text_adapter.drained()
+            try:
+                async with asyncio.timeout_at(until):
+                    await self.text_adapter.drained()
+            except TimeoutError:
+                pass
+            self._abandon = True
             async with self._closing:
                 if self._cleanup_result is False:
                     self._cleanup_result = None
@@ -1739,10 +1827,7 @@ class ConversationExecutor:
                 self._failed = True
                 owned = set(self._owned_live) | set(self._speech.values())
                 if self.speech_segments is not None:
-                    try:
-                        owned.add(self.speech_segments.current)
-                    except PermissionError:
-                        pass
+                    owned.add(self.speech_segments.owned)
                 self._owned_live = tuple(owned)
                 for segment in self._owned_live:
                     segment.retire_output()
@@ -1787,11 +1872,17 @@ class ConversationExecutor:
                         await self.text_adapter.close()
                     except Exception:
                         pass
+                    # GPT-Live and running model requests get until the reserve; whatever is
+                    # still unconfirmed then is closed or cancelled here and settled as such.
+                    held = max(
+                        asyncio.get_running_loop().time(), deadline - RELEASE_RESERVE_SECONDS
+                    )
                     for segment in self._owned_live:
                         try:
-                            await segment.close(deadline=deadline)
+                            await segment.close(deadline=held)
                         except Exception:
                             pass
+                    await self._settle_unconfirmed()
                     current = await self.policy.admission.repository.read(deadline=deadline)
                     slot = next(
                         (

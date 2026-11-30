@@ -25,6 +25,9 @@ ResourceKind = Literal["model", "capability", "live"]
 SlotPhase = Literal["starting", "active", "closing", "ending", "cleanup_pending"]
 ClosingReason = Literal["inactivity", "time_limit", "other"]
 UnconfirmedKind = Literal["live", "model"]
+CleanupKind = Literal[
+    "no_external_attempt", "work_disposed", "speech_session_closed", "released_unconfirmed"
+]
 # Admission and readiness get 10 s. A text turn gets 20 s for its model rounds (agent changes and
 # progress updates add rounds) and still fits the management relay's 35 s per turn with admission.
 # A speech delegation gets a longer, configurable budget (default 30 s, never above 60 s) because
@@ -173,9 +176,7 @@ class CleanupObservation(Metadata):
 
 
 class CleanupEvidence(Metadata):
-    kind: Literal[
-        "no_external_attempt", "work_disposed", "speech_session_closed", "released_unconfirmed"
-    ]
+    kind: CleanupKind
     session_id: Identifier = Field(alias="sessionId")
     mode: Mode
     owner_id: Identifier = Field(alias="ownerId")
@@ -387,8 +388,7 @@ class TestSlot(Metadata):
             if evidence.kind == "speech_session_closed" and evidence.closure != receipt:
                 raise ValueError("wrong_segment_cleanup_evidence")
             if evidence.kind == "released_unconfirmed":
-                kinds: tuple[UnconfirmedKind, ...] = ("live", "model")
-                expected = {kind for kind in kinds if settled_unconfirmed(self.resources[kind])}
+                expected = set(unconfirmed_kinds(self))
                 if set(evidence.unconfirmed or ()) != expected:
                     raise ValueError("wrong_unconfirmed_resources")
                 if evidence.closure != (None if "live" in expected else receipt):
@@ -418,6 +418,21 @@ class TestSlot(Metadata):
             valid = closing.close_by <= min(self.expires_at, self.auth_expires_at) - CLOSING_MARGIN
         if not valid:
             raise ValueError("invalid_closing_deadline")
+
+
+def unconfirmed_kinds(slot: TestSlot) -> list[UnconfirmedKind]:
+    """The resources of a slot settled at release without the provider's confirmation."""
+    kinds: tuple[UnconfirmedKind, ...] = ("live", "model")
+    return [kind for kind in kinds if settled_unconfirmed(slot.resources[kind])]
+
+
+def cleanup_kind(slot: TestSlot) -> CleanupKind:
+    """The only cleanup evidence kind a slot's attempt history allows."""
+    if unconfirmed_kinds(slot):
+        return "released_unconfirmed"
+    if slot.live_ever_attempted:
+        return "speech_session_closed"
+    return "no_external_attempt" if slot.attempted_through == 0 else "work_disposed"
 
 
 class TestAuthority(Metadata):

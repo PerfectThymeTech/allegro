@@ -1986,7 +1986,8 @@ def test_gpt_live_connection_confirms_intent_and_exact_started_binding_before_au
         assert options["token"] == "synthetic-live-token"
         assert options["max_size"] == 256 * 1024 and options["max_queue"] == 1
         # Reads pause while playback credit is exhausted, so the pong deadline outlasts that wait.
-        assert options["ping_interval"] == 20 and options["ping_timeout"] == 5
+        # A ping every 10 s notices a dead connection within 15 s (feature 008, R7.4).
+        assert options["ping_interval"] == 10 and options["ping_timeout"] == 5
         assert options["proxy"] is None and options["compression"] is None
         assert options["ssl"].check_hostname
         return socket
@@ -2450,8 +2451,9 @@ def test_an_unconfirmed_live_close_names_its_stage_and_fixed_code(live_case, mon
                 raise Dropped("synthetic private close detail")
 
             monkeypatch.setattr(socket, "recv", dropped)
-        with pytest.raises(PermissionError, match="live_closure_unverified"):
-            await segment.close()
+        # The socket is closed locally and the close reports the session as unconfirmed.
+        assert await segment.close() is None
+        assert segment.unconfirmed and segment.disposed
         failures = [e for e in telemetry.events if e["event"] == "test.live.failure"]
         assert [(e["error_class"], e["error_code"]) for e in failures] == [
             ("ValueError", "unsupported_live_event")
@@ -2462,7 +2464,7 @@ def test_an_unconfirmed_live_close_names_its_stage_and_fixed_code(live_case, mon
         slot = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
-        # Unconfirmed: the slot stays held until the recovery rule releases it.
+        # The close itself never settles; the release does it behind the fence (FR-016).
         assert slot.resources["live"].attempted > slot.resources["live"].settled
 
     try:
@@ -3612,3 +3614,123 @@ def test_a_released_unconfirmed_slot_is_removed_only_after_its_evidence_is_writt
     assert not transition(authority_document([fenced]), empty)
     assert transition(authority_document([fenced]), authority_document([recorded]))
     assert transition(authority_document([recorded]), empty)
+
+
+# --- slot release operations (feature 008, US1) --------------------------------------------
+
+
+def test_heartbeat_writes_only_its_own_entry_and_prunes_old_ones(admission_case):
+    from caller_runtime.domain.configuration import encoded
+    from caller_runtime.domain.conversation import TestAuthority
+
+    service, repository, container, clock, permit, cache = admission_case
+
+    async def scenario():
+        deadline = asyncio.get_running_loop().time() + 1
+        current = await repository.initialize(now=clock.utc_now(), deadline=deadline)
+        # An entry of a replica that stopped an hour ago, without a slot.
+        document = current.authority.model_dump(mode="json", by_alias=True)
+        document["owners"] = {"replica-gone": clock.utc_now().isoformat()}
+        await repository.replace(
+            current,
+            TestAuthority.model_validate_json(encoded(document)),
+            deadline=deadline,
+            writer="replica-gone",
+        )
+        # No slot and no entry: nothing to write.
+        assert await service.heartbeat() is False
+        slot = await service.reserve(permit(1))
+        # The reservation itself recorded the owner's heartbeat.
+        assert (await repository.read(deadline=deadline)).authority.owners == {
+            "replica-gone": clock.utc_now(),
+            service.owner_id: clock.utc_now(),
+        }
+        clock.advance(3601)
+        assert await service.heartbeat() is True
+        assert (await repository.read(deadline=deadline)).authority.owners == {
+            service.owner_id: clock.utc_now()
+        }
+        fenced = await service.mark_terminal(slot.session_id, slot.owner_epoch)
+        assert fenced.fenced_at == clock.utc_now()
+        assert fenced.phase == "ending"
+
+    asyncio.run(scenario())
+
+
+def test_release_accepts_unconfirmed_evidence_only_after_local_disposal(admission_case):
+    from caller_runtime.domain.conversation import UNCONFIRMED_PREFIX, WorkBudget
+    from caller_runtime.services.admission import AdmissionError
+    from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
+
+    service, repository, container, clock, permit, cache = admission_case
+    disposal = [False]
+    observations = CleanupObservations(owner_id=service.owner_id, utc_now=clock.utc_now)
+    service._cleanup_verifier = ResourceCleanupVerifier(
+        observe=observations.observe, utc_now=clock.utc_now
+    )
+
+    async def disposed():
+        return disposal[0]
+
+    async def scenario():
+        deadline = asyncio.get_running_loop().time() + 1
+        await repository.initialize(now=clock.utc_now(), deadline=deadline)
+        slot = await service.reserve(permit(1))
+        observations.register(slot, disposed=disposed)
+        slot = await service.mark_ready(slot.session_id, slot.owner_epoch)
+        now = clock.utc_now()
+        work = WorkBudget(now, now + timedelta(seconds=10))
+        intent = await service.begin_attempt(
+            slot.session_id,
+            slot.owner_epoch,
+            kind="model",
+            binding_hash="a" * 64,
+            generation=slot.generation,
+            work=work,
+        )
+        reference = UNCONFIRMED_PREFIX + "0001"
+        # Unconfirmed settlement is refused before the fence.
+        with pytest.raises(AdmissionError, match="terminal_fence_required"):
+            await service.settle_attempt(intent, settlement_ref=reference)
+        await service.mark_terminal(slot.session_id, slot.owner_epoch)
+        observations.record(intent, reference)
+        terminal = await service.settle_attempt(intent, settlement_ref=reference)
+        # The model request is not disposed yet: no release.
+        assert await observations.observe(terminal, deadline) is None
+        disposal[0] = True
+        observed = await observations.observe(terminal, deadline)
+        evidence = ResourceCleanupVerifier.evidence(terminal, observed)
+        assert (evidence.kind, evidence.unconfirmed) == ("released_unconfirmed", ["model"])
+        assert await service.release(slot.session_id, slot.owner_epoch, evidence)
+        assert (await repository.read(deadline=deadline)).authority.slots == []
+        # A released session cannot write again; its writes are stale (G3).
+        with pytest.raises(AdmissionError, match="stale_owner"):
+            await service.check_media(slot.session_id, slot.owner_epoch, generation=2)
+        from caller_runtime.api.connection import public_error
+
+        assert public_error("stale_owner").reason == "session_stale"
+
+    asyncio.run(scenario())
+
+
+def test_limits_stay_one_slot_per_manager_and_five_slots(admission_case):
+    from caller_runtime.services.admission import AdmissionError
+
+    service, repository, container, clock, permit, cache = admission_case
+
+    async def scenario():
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        for number in range(1, 6):
+            await service.reserve(permit(number, actor=f"manager-{number}"))
+        with pytest.raises(AdmissionError, match="manager_busy"):
+            await service.reserve(permit(6, actor="manager-1"))
+        with pytest.raises(AdmissionError, match="capacity_unavailable"):
+            await service.reserve(permit(7, actor="manager-7"))
+        authority = (
+            await repository.read(deadline=asyncio.get_running_loop().time() + 1)
+        ).authority
+        assert len(authority.slots) == 5 and set(authority.owners) == {service.owner_id}
+
+    asyncio.run(scenario())
