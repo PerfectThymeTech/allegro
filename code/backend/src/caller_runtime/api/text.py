@@ -166,6 +166,7 @@ def create_router(
             return failure(public_error_for(error))
 
         events: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue(maxsize=64)
+        finished = asyncio.Event()
         gone = False
         outcome: list[PublicError] = []
 
@@ -187,9 +188,11 @@ def create_router(
             except BaseException as error:
                 outcome.append(public_error_for(error))
             finally:
+                finished.set()
                 try:
                     events.put_nowait(None)
                 except asyncio.QueueFull:
+                    # The stream ends once it has read the queue empty (`finished`).
                     pass
 
         task = asyncio.create_task(run())
@@ -204,6 +207,8 @@ def create_router(
                 item = first
                 while item is not None:
                     yield frame(item)
+                    if finished.is_set() and events.empty():
+                        break
                     item = await events.get()
                 if outcome:
                     yield error_frame(outcome[0])

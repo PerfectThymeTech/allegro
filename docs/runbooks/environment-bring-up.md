@@ -22,7 +22,7 @@ How to bring up, verify, change, recover and remove an environment such as `int`
 | Directory rights | A directory administrator for the identity objects (app registrations, roles, role assignments, and consent for the Graph read permission `Application.Read.All`; Privileged Role Administrator or Global Administrator), and a group that will hold the editor and tester roles (`identity.user_group_id`) |
 | Model | Quota in the subscription for the text model and `gpt-live-1` under the deployment types in `app_environment.model`, in an allowed region. Terraform creates the Foundry account and both deployments |
 | GitHub | One environment named `<env>`, limited to protected branches, with required reviewers and self-review prevented; secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `MANAGEMENT_SIGNIN_SECRET` in it; the variable `TF_PLAN_CONTAINER` (`tfplans`) |
-| Local | Terraform 1.17.0 (the pinned binary prepared by the tools), Python through `uv`, PowerShell 7, Azure CLI, Docker for the security scan |
+| Local | Terraform 1.17.2 (the pinned binary prepared by the tools), Python through `uv`, PowerShell 7, Azure CLI, Docker for the security scan |
 
 ## 1. Offline checks
 

@@ -7,13 +7,14 @@ on Windows, not a native Ubuntu or remote CI result.
 
 Docker Desktop 29.9.2 is now available with a Linux x86-64 engine. The original runtime
 candidate built, but its actual image scan identified high-severity `CVE-2026-85091` in
-Debian zlib with no listed Debian fix. Both services now use the same Python 3.12.15 release
-on digest-pinned Alpine 3.23. Actual runtime images and the management build stage pass
-Docker Scout 1.27.0 with no detected vulnerabilities; no findings were suppressed.
+Debian zlib with no listed Debian fix. Both services then moved to the same Python release
+on digest-pinned Alpine (3.12.15 on Alpine 3.23 at that time). Those runtime images and the
+management build stage passed Docker Scout 1.27.0 with no detected vulnerabilities; no findings
+were suppressed.
 
-Both Dockerfiles resolve Python 3.12.15 and uv 0.13.4 from official digest-pinned images.
-Management also uses digest-pinned Node 24.22.0 during build. Digests were resolved from
-official registries on 2026-10-23. Python dependencies use independent locks and the approved
+Both Dockerfiles resolve Python 3.15.2 on Alpine 3.24 and uv 0.13.10 from official digest-pinned
+images. Management also uses digest-pinned Node 24.22.3 during build. Digests were resolved from
+official registries on 2026-11-30. Python dependencies use independent locks and the approved
 Python feed; frontend packages use the approved npm feed with normal certificate validation.
 
 Initial Bookworm candidates were rejected after editor image diagnostics reported nine high
@@ -23,8 +24,9 @@ Bundled npm packages flagged in the Node source image are absent from the actual
 the complete builder, including installed frontend dependencies, was scanned separately.
 
 Build-stage scanning identified `CVE-2026-112942` in Vite 8.3.2 and `CVE-2008-0888` in
-standalone unzip. The frontend lock/override now selects Vite 8.3.3 through the approved
-registry; BusyBox's existing unzip applet replaces the unnecessary standalone package.
+standalone unzip. A frontend lock override then selected Vite 8.3.3. Reflex 0.11.0 pins Vite
+8.3.4 itself, so feature 008 removed the override; BusyBox's existing unzip applet replaces the
+unnecessary standalone package.
 Advisory data can change, so rerun the security gate rather than treating this result as permanent.
 
 Build contexts are each service directory. Host environments, generated frontend output,

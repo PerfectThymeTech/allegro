@@ -286,9 +286,7 @@ def test_the_time_limit_goodbye_cancels_the_open_request_and_drops_its_answer(
         while (lead - clock.utc_now()).total_seconds() > 60:
             clock.advance(60)
             now = clock.utc_now()
-            wait_for(
-                lambda now=now: (authority_slots(endpoint)[0].last_user_at or NEVER) >= now
-            )
+            wait_for(lambda now=now: (authority_slots(endpoint)[0].last_user_at or NEVER) >= now)
             browser.command({"type": "ping", "nonce": "alive"})
         clock.advance((lead - clock.utc_now()).total_seconds())
         # The Goodbye agent cannot write while the cancelled request still holds the model, so

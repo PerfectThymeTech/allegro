@@ -9,11 +9,11 @@ decoded under the same size and shape limits as plain public reads.
 
 import asyncio
 import logging
-from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.types import PaginatedRequestParams, RequestParamsMeta
 
 from management_app.adapters.public_tools import PublicReadTransport, decode_result
 from management_app.services.capability_policy import AuthorizedCapability
@@ -40,13 +40,12 @@ class McpTransport(PublicReadTransport):
                     async with streamable_http_client(selected.destination, http_client=client) as (
                         reader,
                         writer,
-                        _session_id,
                     ):
                         remaining = deadline - asyncio.get_running_loop().time()
                         async with ClientSession(
                             reader,
                             writer,
-                            read_timeout_seconds=timedelta(seconds=max(0.001, remaining)),
+                            read_timeout_seconds=max(0.001, remaining),
                             logging_callback=discard_server_log,
                         ) as session:
                             await session.initialize()
@@ -54,13 +53,17 @@ class McpTransport(PublicReadTransport):
                             matches = 0
                             seen: set[str] = set()
                             for _page in range(4):
-                                catalog = await session.list_tools(cursor=cursor)
+                                catalog = await session.list_tools(
+                                    params=None
+                                    if cursor is None
+                                    else PaginatedRequestParams(cursor=cursor)
+                                )
                                 if len(catalog.tools) > 256:
                                     raise ValueError("oversized_mcp_catalog")
                                 matches += sum(
                                     tool.name == selected.action_id for tool in catalog.tools
                                 )
-                                cursor = catalog.nextCursor
+                                cursor = catalog.next_cursor
                                 if cursor is None:
                                     break
                                 if cursor in seen:
@@ -68,15 +71,14 @@ class McpTransport(PublicReadTransport):
                                 seen.add(cursor)
                             if cursor is not None or matches != 1:
                                 raise ValueError("reviewed_mcp_action_unavailable")
+                            meta = cast(RequestParamsMeta, {"requestId": request_id})
                             result = await session.call_tool(
-                                selected.action_id,
-                                arguments=selected.inputs,
-                                meta={"requestId": request_id},
+                                selected.action_id, arguments=selected.inputs, meta=meta
                             )
-                            if result.isError:
+                            if result.is_error:
                                 raise ValueError("mcp_action_failed")
-                            if result.structuredContent is not None:
-                                return decode_result(encoded(result.structuredContent))
+                            if result.structured_content is not None:
+                                return decode_result(encoded(result.structured_content))
                             if len(result.content) == 1 and result.content[0].type == "text":
                                 return decode_result(result.content[0].text.encode("utf-8"))
                             raise ValueError("unsupported_mcp_result")

@@ -57,7 +57,7 @@ only serve the exact files the lock names. From `code/e2e`:
 
 ```powershell
 uv export --frozen --no-header --no-emit-package caller-runtime --no-emit-package caller-management --no-emit-package caller-e2e --output-file $env:TEMP\e2e-requirements.txt
-uv venv --python 3.12 .venv
+uv venv --python 3.15.2 .venv
 uv pip install --python .venv\Scripts\python.exe --require-hashes --no-deps -r $env:TEMP\e2e-requirements.txt
 uv pip install --python .venv\Scripts\python.exe --no-deps ..\backend ..\management
 .\.venv\Scripts\python.exe -m pytest tests -q -p no:cacheprovider

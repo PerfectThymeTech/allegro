@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
+import httpx2
 import reflex as rx
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
 from fastapi import FastAPI
@@ -178,7 +179,8 @@ class ManagementResources:
     readiness: ReadinessPort
     close: Callable[[], Awaitable[None]]
     resolver: Resolver = resolve_public
-    network: httpx.AsyncBaseTransport | None = None
+    # Reviewed tool calls go through the MCP SDK, which needs an httpx2 transport.
+    network: httpx2.AsyncBaseTransport | None = None
     tests: ManagementTestResources | None = field(default=None, repr=False)
     test_alert_sink: Callable[[dict[str, str]], None] | None = field(default=None, repr=False)
 

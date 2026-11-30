@@ -70,12 +70,12 @@ jobs:
       TF_VAR_management_signin_secret: ${{ inputs.root == 'app_environment' && secrets.MANAGEMENT_SIGNIN_SECRET || '' }}
     steps:
       - name: Check out exact source
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up pinned uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.10"
           enable-cache: false
@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: uv run --project code/tools --locked python code/tools/scripts/terraform_delivery.py --operation guard --environment "$DEPLOY_ENVIRONMENT" --root "$DEPLOY_ROOT" --plan-container "$PLAN_CONTAINER"
       - name: Authenticate to Azure with OIDC
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -128,12 +128,12 @@ jobs:
       TF_VAR_management_signin_secret: ${{ inputs.root == 'app_environment' && secrets.MANAGEMENT_SIGNIN_SECRET || '' }}
     steps:
       - name: Check out exact planned source
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up pinned uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.10"
           enable-cache: false
@@ -144,7 +144,7 @@ jobs:
         shell: bash
         run: uv run --project code/tools --locked python code/tools/scripts/terraform_delivery.py --operation guard --environment "$DEPLOY_ENVIRONMENT" --root "$DEPLOY_ROOT" --plan-container "$PLAN_CONTAINER"
       - name: Authenticate to Azure with OIDC
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -157,7 +157,7 @@ jobs:
       # The first sign-in's OIDC assertion expires during a long apply; Graph and app tokens need a fresh one.
       - name: Authenticate to Azure again for the environment check
         if: inputs.root == 'app_environment' && !inputs.destroy
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}

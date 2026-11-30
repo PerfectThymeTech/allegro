@@ -707,7 +707,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         node = next(
             step for step in job["steps"] if step.get("uses", "").startswith("actions/setup-node@")
         )
-        assert node["with"]["node-version"] == "24.22.0"
+        assert node["with"]["node-version"] == "24.22.3"
         for step in job["steps"]:
             if "uses" in step:
                 assert re.fullmatch(r"[a-zA-Z0-9_/-]+@[0-9a-f]{40}", step["uses"])
