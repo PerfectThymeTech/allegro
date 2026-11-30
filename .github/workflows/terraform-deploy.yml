@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   plan:
-    if: github.repository == 'marvinbuss/caller-ai' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1430241032' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ${{ fromJSON(inputs.runner_labels) }}
     timeout-minutes: 60
     # One GitHub environment per deployment environment, so one federated credential covers every root.

@@ -35,6 +35,9 @@ ROOTS = {
     "app_environment": BASE / "app_environment",
 }
 SIGNIN_SECRET_VARIABLE = "TF_VAR_management_signin_secret"  # pragma: allowlist secret
+# The repository's ID survives a rename; its `owner/name` builds the GitHub API URLs (feature 008).
+REPOSITORY_ID = "1430241032"
+REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 # Terraform cannot plan a root whose azurerm backend is uninitialized, so creation uses local state.
 LOCAL_BACKEND_OVERRIDE = "state_create_override.tf"
 
@@ -202,17 +205,26 @@ def load_inputs(
         raise ValueError("terraform_delivery_inputs_invalid") from None
 
 
+def repository(values: dict[str, str]) -> str:
+    """The running repository's `owner/name` from `GITHUB_REPOSITORY`, checked before any URL."""
+    value = values.get("GITHUB_REPOSITORY", "")
+    if REPOSITORY.fullmatch(value) is None or value.split("/")[1] in {".", ".."}:
+        raise ValueError("invalid_repository")
+    return value
+
+
 def require_context(
     inputs: DeliveryInputs, operation: str, values: dict[str, str] | None = None
 ) -> dict[str, str]:
     """Require trusted manual GitHub/main/OIDC context before any deployment I/O."""
     values = dict(os.environ) if values is None else values
     try:
+        repository(values)
         if (
             operation not in {"plan", "apply"}
             or values.get("GITHUB_ACTIONS") != "true"
             or values.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
-            or values.get("GITHUB_REPOSITORY") != "marvinbuss/caller-ai"
+            or values.get("GITHUB_REPOSITORY_ID") != REPOSITORY_ID
             or values.get("GITHUB_REF") != "refs/heads/main"
             or values.get("TF_DEPLOYMENT_ENVIRONMENT") != inputs.environment
             or not values.get("ACTIONS_ID_TOKEN_REQUEST_URL")
@@ -352,11 +364,12 @@ def verify_environment_protection(
     try:
         if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,90}", name) is None:
             raise ValueError("invalid_protected_environment")
+        api = "https://api.github.com/repos/" + repository(values)
         with httpx.Client(
             timeout=30, verify=True, trust_env=False, follow_redirects=False
         ) as client:
             branch = client.get(
-                "https://api.github.com/repos/marvinbuss/caller-ai/branches/main",
+                api + "/branches/main",
                 headers={
                     "Authorization": "Bearer " + values["GITHUB_TOKEN"],
                     "Accept": "application/vnd.github+json",
@@ -366,7 +379,7 @@ def verify_environment_protection(
             if len(branch.content) > 65536 or branch.json().get("protected") is not True:
                 raise ValueError("unprotected_main_branch")
             response = client.get(
-                "https://api.github.com/repos/marvinbuss/caller-ai/environments/" + name,
+                api + "/environments/" + name,
                 headers={
                     "Authorization": "Bearer " + values["GITHUB_TOKEN"],
                     "Accept": "application/vnd.github+json",

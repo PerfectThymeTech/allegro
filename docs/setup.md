@@ -19,6 +19,13 @@ Dependency and browser preparation may use the internet. Once prepared, local ap
 verification must require no Azure login, Cosmos emulator, phone number, model endpoint or
 external-service credentials. Do not disable TLS verification to resolve download failures.
 
+The repository is `marvinbuss/allegro` (formerly `marvinbuss/caller-ai`; GitHub redirects the old address).
+Point an existing clone at the new name once:
+
+```text
+git remote set-url origin https://github.com/marvinbuss/allegro.git
+```
+
 ## Published Browser Test Setup
 
 Maintained guidance lives at repository-root `docs/`; application contracts remain under

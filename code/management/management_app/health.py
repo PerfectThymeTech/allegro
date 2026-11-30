@@ -34,7 +34,7 @@ def create_health_api(
     *,
     metrics: ManagementMetrics | None = None,
 ) -> FastAPI:
-    api = FastAPI(title="Caller AI Management", docs_url=None, redoc_url=None)
+    api = FastAPI(title="Allegro Management", docs_url=None, redoc_url=None)
     api.state.ready = False
     api.state.metrics = metrics
     dependency_port = (

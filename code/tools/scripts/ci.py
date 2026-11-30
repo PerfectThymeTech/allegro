@@ -325,7 +325,11 @@ def check() -> None:
         "--files",
         *files,
     )
-    for script in ("validate_environment.py", "check_terraform_structure.py"):
+    for script in (
+        "validate_environment.py",
+        "check_terraform_structure.py",
+        "check_product_name.py",
+    ):
         run(
             "uv",
             "run",

@@ -62,7 +62,7 @@ def create_app(
                 metrics_port.close()
 
     application = FastAPI(
-        title="Caller AI Runtime",
+        title="Allegro Runtime",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,

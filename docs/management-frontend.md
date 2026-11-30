@@ -42,9 +42,12 @@ flowchart LR
 - The frame asks `GET /auth/session?page=<id>` before it renders, which also records `ui.page_view`.
   Without a session every route shows the login view; the sign-in link carries `returnTo` with
   the current page, and only exact page routes are accepted as return targets.
-- The top bar holds the logo (`assets/caller-ai-logo.svg`, mark `assets/caller-ai-mark.svg`),
+- The top bar holds the mark and the product name **Allegro**, linking to the dashboard. The login
+  page shows the full logo with the "Allegro" wordmark. The asset files keep their names
+  (`assets/caller-ai-logo.svg`, mark `assets/caller-ai-mark.svg`). The top bar also holds
   **User Profile** (name, account and roles, read-only), **User Settings** ("Coming soon") and
   **Sign out**. Sign-out ends the server session and clears the tab's session storage.
+- Every page title ends with `| Allegro` (for example `Status | Allegro`).
 - Five minutes before the session ends a warning offers **Stay signed in**. It extends the
   session while the sign-in token allows; when the token itself is about to end, it signs in
   again and returns to the same page. Open drafts live in the server-side state of this tab,

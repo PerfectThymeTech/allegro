@@ -16,7 +16,7 @@ concurrency:
 jobs:
   publish:
     name: Publish ${{ matrix.image }}
-    if: github.repository == 'marvinbuss/caller-ai'
+    if: github.repository_id == '1430241032'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

@@ -1,6 +1,6 @@
 # Architecture
 
-The runtime and management service are independently packaged Python applications with
+Allegro consists of two services. The runtime and management service are independently packaged Python applications with
 separate locks, settings and telemetry ownership. The runtime serves two conversation endpoints
 (text and voice); management owns configuration, publication, capability authorization and the
 browser console. Management data is never a shared private database.

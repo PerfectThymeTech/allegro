@@ -1,6 +1,6 @@
 # Repository Layout
 
-Caller AI has two independent Python applications: a FastAPI conversation-runtime service (text
+Allegro has two independent Python applications: a FastAPI conversation-runtime service (text
 and voice endpoints) and a
 Reflex management application. Each owns its dependency lock and environment. The initial
 delivery is a credential-free local foundation. Default startup still has no live call

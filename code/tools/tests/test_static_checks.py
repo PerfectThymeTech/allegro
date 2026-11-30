@@ -1008,6 +1008,51 @@ def test_ci_file_scan_covers_root_docs_navigation_and_feature_artifacts(monkeypa
     )
     checked = next(command for command in commands if "pre-commit" in command)
     assert {"docs/setup.md", "README.md", "specs/002-feature/spec.md"} <= set(checked)
+    # Feature 008 (SC-007): the product name guard runs with every check.
+    assert any(command[-1] == "code/tools/scripts/check_product_name.py" for command in commands)
+
+
+@pytest.fixture
+def product_name(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import check_product_name
+
+    return check_product_name
+
+
+def test_the_old_product_name_fails_outside_the_historical_records(product_name, tmp_path):
+    # Built from parts, so this file never holds the old name.
+    old = "Caller" + " AI"
+    files = {
+        "README.md": f"# {old}\n",
+        "docs/setup.md": "Allegro setup.\nSee the " + old.upper() + " notes.\n",
+        "code/app.py": f'TITLE = "{old.lower()} runtime"\n',
+        "specs/008-feature/spec.md": f"Renamed from {old}.\n",
+        "docs/acceptance/int.md": f"Accepted as {old}.\n",
+        "docs/clean.md": "Allegro, the caller-ai repository and the caller's AI agent.\n",
+    }
+    for name, text in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    found = product_name.findings([*files, "missing.md"], tmp_path)
+    assert found == [("README.md", 1), ("docs/setup.md", 2), ("code/app.py", 1)]
+
+
+def test_the_product_name_guard_reports_lines_without_their_text(product_name, monkeypatch, capsys):
+    old = "Caller" + " AI"
+    monkeypatch.setattr(product_name, "tracked", lambda: ["README.md"])
+    monkeypatch.setattr(product_name, "findings", lambda paths: [("README.md", 1)])
+    assert product_name.main() == 1
+    output = capsys.readouterr().out
+    assert "README.md:1: old product name" in output and old not in output
+    assert json.loads(output.splitlines()[-1]) == {"result": "product_name_found", "lines": 1}
+    monkeypatch.setattr(product_name, "findings", lambda paths: [])
+    assert product_name.main() == 0
+
+
+def test_the_repository_holds_the_old_product_name_only_in_historical_records(product_name):
+    assert product_name.findings(product_name.tracked()) == []
 
 
 def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch):

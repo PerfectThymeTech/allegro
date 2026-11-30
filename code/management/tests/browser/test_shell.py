@@ -21,7 +21,7 @@ def test_responsive_login_without_session(page: Page, shell_url: str, width: int
     )
     page.set_viewport_size({"width": width, "height": 900})
     page.goto(shell_url, wait_until="networkidle")
-    expect(page.get_by_role("img", name="Caller AI")).to_be_visible()
+    expect(page.get_by_role("img", name="Allegro")).to_be_visible()
     sign_in = page.get_by_role("link", name="Sign in", exact=True)
     expect(sign_in).to_be_visible()
     expect(sign_in).to_have_attribute("href", "/auth/login?returnTo=%2F")

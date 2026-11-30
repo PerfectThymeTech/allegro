@@ -1,4 +1,4 @@
-"""Login page: the full Caller AI logo and one sign-in button, nothing else.
+"""Login page: the full Allegro logo and one sign-in button, nothing else.
 
 The button starts the organization's single sign-on with `returnTo` set to the page that was
 requested, so a deep link returns there after sign-in. A failed or cancelled sign-in, or an
@@ -20,13 +20,13 @@ def login_view() -> rx.Component:
             rx.vstack(
                 rx.image(
                     src="/caller-ai-logo.svg",
-                    alt="Caller AI",
+                    alt="Allegro",
                     width="240px",
                     height="auto",
                     data_testid="login-logo",
                 ),
                 rx.text(
-                    "Sign in with your organization account to manage Caller AI.",
+                    "Sign in with your organization account to manage Allegro.",
                     color=COLORS["text-muted"],
                     text_align="center",
                 ),

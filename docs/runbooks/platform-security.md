@@ -15,6 +15,14 @@ are in [Security](../security.md).
 No other client secret, certificate or key exists. Federated credentials and managed identities are used
 wherever the platform supports them.
 
+The deployment identity trusts one federated credential per GitHub environment: issuer
+`https://token.actions.githubusercontent.com`, subject `repo:marvinbuss/allegro:environment:<env>`, audience
+`api://AzureADTokenExchange`, named `github-allegro-<env>`. Only a workflow job that runs in that protected
+environment of this repository gets a token. `Set-DeploymentFederation.ps1` adds and removes it (owner of the app
+registration or Application Administrator); during a repository rename the credentials of the old and the new
+name exist side by side for a short time (see
+[Renaming the repository](terraform-delivery.md#renaming-the-repository)).
+
 ## Roles
 
 ```mermaid

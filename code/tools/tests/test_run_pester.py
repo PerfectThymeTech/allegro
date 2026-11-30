@@ -33,5 +33,8 @@ def test_a_missing_powershell_fails_without_claiming_success(monkeypatch):
 
 def test_the_identity_tests_exist_and_ci_runs_them():
     root = SCRIPTS.parents[2]
-    assert (root / "code/infra/scripts/identity/tests/Initialize-Identity.Tests.ps1").is_file()
+    tests = root / "code/infra/scripts/identity/tests"
+    for name in ("Initialize-Identity", "Set-DeploymentFederation"):
+        assert (tests / f"{name}.Tests.ps1").is_file(), name
+        assert (tests.parent / f"{name}.ps1").is_file(), name
     assert "run_pester.py" in (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")

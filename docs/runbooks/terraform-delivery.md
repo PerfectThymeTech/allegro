@@ -43,12 +43,19 @@ flowchart TD
 
 One GitHub environment exists per deployment environment, named exactly like it (`int`). The plan and apply
 jobs of every root run in it, so the deployment identity needs one federated credential with the subject
-`repo:marvinbuss/caller-ai:environment:<env>`. The environment requires reviewers who are not the author of the
+`repo:marvinbuss/allegro:environment:<env>` (`repo:marvinbuss/caller-ai:environment:<env>` until the repository
+is renamed, see [Renaming the repository](#renaming-the-repository)). `Set-DeploymentFederation.ps1` adds or
+removes it. The environment requires reviewers who are not the author of the
 run, so a reviewer approves both the plan job and, after reading the plan, the apply job. The delivery script
 verifies that the environment exists and, for an apply, that review is
 required and self-review is prevented; it also requires the `main` branch to be protected. Workflows run only
 from `main`, only on manual dispatch, and use short-lived OIDC tokens (`id-token: write`, `contents: read`). No
 long-lived secret authenticates to Azure.
+
+The workflows and the delivery script check the repository by its ID (`github.repository_id == '1430241032'`,
+`GITHUB_REPOSITORY_ID`), which stays the same when the repository is renamed; a fork has another ID and never
+deploys. The script builds the GitHub API addresses for the branch and environment checks from
+`GITHUB_REPOSITORY` (`owner/name`, validated before use), so they follow the current name.
 
 The `MANAGEMENT_SIGNIN_SECRET` environment secret is passed only to the `app_environment` root, as a sensitive
 variable through the environment, and is never printed.
@@ -70,6 +77,43 @@ Steps outside Terraform, each documented, owned and verified (Constitution Princ
 | Step | When | Owner | Runbook |
 |------|------|-------|---------|
 | Delete the test authority item `browser-test-authority-v1` | Only to roll the runtime back past feature 008 (authority 1.1.0), with no test active | Platform owner | [Runtime rollback across authority 1.1.0](scaling.md#runtime-rollback-across-authority-110) |
+| Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (owner of the app registration, or Application Administrator) | [Renaming the repository](#renaming-the-repository) |
+
+## Renaming the repository
+
+The product is called Allegro; the repository moves from `marvinbuss/caller-ai` to `marvinbuss/allegro`. The
+workflows and the delivery script are guarded by the repository ID, so they keep working. Container images keep
+their path `ghcr.io/marvinbuss/caller-ai/*` ([image publishing](image-publishing.md)). Only the federated
+credential names the repository. The owner runs the steps in this order:
+
+1. Merge the change that guards by repository ID (feature 008).
+2. Add the credential for the new name (preview first without `-Apply`):
+
+   ```powershell
+   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -ApplicationId <deployment app id> -Repository marvinbuss/allegro -Environment int -Apply
+   ```
+
+3. Rename the repository to `allegro` in its GitHub settings. GitHub redirects the old address.
+4. Verify:
+   - CI runs on `main`;
+   - the `images` workflow publishes to `ghcr.io/marvinbuss/caller-ai/*`;
+   - `terraform-deploy` plans and applies on `int` (re-enable public access of the state account right before,
+     see [Terraform state](terraform-state.md));
+   - the alert `runbook_url` (`https://github.com/marvinbuss/allegro/blob/main/docs/runbooks/monitoring.md`)
+     opens.
+5. Remove the credential of the old name:
+
+   ```powershell
+   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -ApplicationId <deployment app id> -Repository marvinbuss/caller-ai -Environment int -Remove -Apply
+   ```
+
+   The script removes only `github-caller-ai-int` with the old subject. A credential for the old subject that was
+   created by hand under another name is listed in the app registration's "Certificates & secrets" page; remove it
+   there.
+6. Everyone updates their clone: `git remote set-url origin https://github.com/marvinbuss/allegro.git`.
+
+The script previews without `-Apply`, changes nothing when the credential already matches (or is already gone),
+stops with exit code 1 when a credential of that name has another subject, and makes at most one change per run.
 
 ## Offline verification and cost
 

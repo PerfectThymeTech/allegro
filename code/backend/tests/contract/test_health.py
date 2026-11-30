@@ -43,6 +43,13 @@ def test_local_health_contract(route: str, schema: str) -> None:
     assert app.state.ready is False
 
 
+def test_the_runtime_and_its_contract_are_titled_allegro() -> None:
+    # Feature 008 (FR-007): the product name; the old one is built from parts.
+    assert create_app(Settings()).title == "Allegro Runtime"
+    assert CONTRACT["info"]["title"] == "Allegro Foundation Health Contract"
+    assert ("Caller" + " AI") not in json.dumps(CONTRACT)
+
+
 @pytest.mark.parametrize("correlation", ["bad value/secret", "x" * 65, ""])
 def test_untrusted_correlation_is_replaced(correlation: str) -> None:
     with TestClient(create_app(Settings())) as client:

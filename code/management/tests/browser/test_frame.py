@@ -1,5 +1,6 @@
 """The authenticated frame in a real browser: login gate, roles, navigation, session and profile."""
 
+import re
 import ssl
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -10,8 +11,11 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect
 
 pytestmark = pytest.mark.browser
 
+# The product name (feature 008); the old one is built from parts so this file never contains it.
+NAME = "Allegro"
+OLD_NAME = "Caller" + " AI"
 PAGES = {
-    "/": "Welcome to Caller AI",
+    "/": "Welcome to Allegro",
     "/communities": "Community and Agent",
     "/test": "Test",
     "/status": "Status",
@@ -121,7 +125,9 @@ def test_without_session_every_route_shows_only_login(browser: Browser, frame_ho
         ),
     )
     page.goto(frame_host["ui"] + route, wait_until="networkidle")
-    expect(page.get_by_role("img", name="Caller AI")).to_be_visible()
+    expect(page.get_by_role("img", name=NAME)).to_be_visible()
+    expect(page).to_have_title("Sign in | Allegro" if route == "/login" else re.compile(NAME))
+    assert OLD_NAME not in page.content() and OLD_NAME not in page.title()
     expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
     assert page.get_by_role("navigation").count() == 0
     assert page.get_by_role("heading", name=PAGES.get(route, "none"), exact=True).count() == 0
@@ -152,7 +158,7 @@ def test_sign_in_reaches_the_first_page_quickly(browser: Browser, frame_host):
         with page.expect_request("**/auth/callback"):
             page.get_by_role("link", name="Sign in", exact=True).click()
         started = time.monotonic()
-        expect(page.get_by_role("heading", name="Welcome to Caller AI", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name=PAGES["/"], exact=True)).to_be_visible()
         durations.append(time.monotonic() - started)
         context.close()
     assert max(durations) < 5, durations
@@ -181,7 +187,7 @@ def test_failed_sign_in_returns_to_login_with_a_retry_message(browser: Browser, 
 )
 def test_sidebar_follows_the_roles(browser: Browser, frame_host, roles, entries):
     context, page = signed_in(browser, frame_host, roles=roles)
-    expect(page.get_by_role("heading", name="Welcome to Caller AI", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name=PAGES["/"], exact=True)).to_be_visible()
     assert visible_nav(page) == entries
     for route, heading in PAGES.items():
         page_id = ROUTE_PAGES[route]
@@ -209,8 +215,10 @@ def test_every_page_is_one_selection_away_and_marked_current(browser: Browser, f
     navigation = page.get_by_role("navigation", name="Main")
     for page_id, label in NAV.items():
         navigation.get_by_role("link", name=label, exact=True).click()
-        heading = "Welcome to Caller AI" if page_id == "dashboard" else label
+        heading = PAGES["/"] if page_id == "dashboard" else label
         expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+        expect(page).to_have_title(label + " | " + NAME)
+        assert OLD_NAME not in page.content()
         current = navigation.locator("[aria-current='page']")
         expect(current).to_have_count(1)
         expect(current).to_have_text(label)
@@ -230,7 +238,7 @@ def test_sign_out_returns_to_login_and_ends_the_session(browser: Browser, frame_
 def test_responsive_frame(browser: Browser, frame_host, width):
     context, page = signed_in(browser, frame_host)
     page.set_viewport_size({"width": width, "height": 900})
-    expect(page.get_by_role("heading", name="Welcome to Caller AI", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name=PAGES["/"], exact=True)).to_be_visible()
     menu = page.get_by_role("button", name="Menu", exact=True)
     sidebar = page.locator("#caller-sidebar")
     if width < 768:
@@ -245,7 +253,7 @@ def test_responsive_frame(browser: Browser, frame_host, width):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.tagName !== 'BODY'")
-    expect(page.get_by_role("link", name="Caller AI", exact=True)).to_have_attribute("href", "/")
+    expect(page.get_by_role("link", name=NAME, exact=True)).to_have_attribute("href", "/")
     context.close()
 
 
@@ -281,7 +289,7 @@ def test_keyboard_only_walkthrough_reaches_every_page_with_visible_focus(
 ):
     context, page = signed_in(browser, frame_host, user="frame-two")
     try:
-        expect(page.get_by_role("heading", name="Welcome to Caller AI", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name=PAGES["/"], exact=True)).to_be_visible()
         for page_id, label in NAV.items():
             if page_id == "dashboard":
                 continue

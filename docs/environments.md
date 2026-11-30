@@ -1,6 +1,6 @@
 # Environments
 
-Caller AI runs in named environments. The first one is `int`, an internal test environment on Azure
+Allegro runs in named environments. The first one is `int`, an internal test environment on Azure
 Container Apps. This guide explains how an environment is described, deployed and checked, what it
 deliberately does not do, and which parts the project operates by hand. Step-by-step operation is in the
 [environment bring-up runbook](runbooks/environment-bring-up.md).

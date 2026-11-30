@@ -1,7 +1,7 @@
 [project]
 name = "caller-tools"
 version = "0.1.0"
-description = "Development and verification tooling for Caller AI"
+description = "Development and verification tooling for Allegro"
 requires-python = ">=3.14,<3.15"
 dependencies = [
   "pre-commit>=4.2,<5",

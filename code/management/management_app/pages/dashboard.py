@@ -52,7 +52,7 @@ def dashboard_content() -> rx.Component:
     return cast(
         rx.Component,
         rx.vstack(
-            rx.heading("Welcome to Caller AI", size="7"),
+            rx.heading("Welcome to Allegro", size="7"),
             rx.text("Choose where to start.", color=COLORS["text-muted"]),
             rx.grid(
                 *cards,

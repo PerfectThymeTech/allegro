@@ -356,13 +356,13 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 ### Tests for User Story 6
 
-- [ ] T073 [P] [US6] Add to `code/management/tests/browser/test_frame.py` and `code/management/tests/unit/test_frame_components.py`: the header, logo alt text, aria label, every page title (`… | Allegro`) and the sign-in page show "Allegro" and never "Caller AI".
-- [ ] T074 [P] [US6] Create `code/tools/scripts/check_product_name.py`. It fails when the old product name (case-insensitive) appears in a tracked file outside `specs/` and `docs/acceptance/`. The checker and its tests build the name from parts (for example `"Caller" + " AI"`), so they never contain it literally and need no exclusion. Add it to `ci.py check` in `code/tools/scripts/ci.py`, with tests in `code/tools/tests/test_static_checks.py` (SC-007).
-- [ ] T075 [P] [US6] Add to `code/tools/tests/test_terraform_delivery.py`:
+- [X] T073 [P] [US6] Add to `code/management/tests/browser/test_frame.py` and `code/management/tests/unit/test_frame_components.py`: the header, logo alt text, aria label, every page title (`… | Allegro`) and the sign-in page show "Allegro" and never "Caller AI".
+- [X] T074 [P] [US6] Create `code/tools/scripts/check_product_name.py`. It fails when the old product name (case-insensitive) appears in a tracked file outside `specs/` and `docs/acceptance/`. The checker and its tests build the name from parts (for example `"Caller" + " AI"`), so they never contain it literally and need no exclusion. Add it to `ci.py check` in `code/tools/scripts/ci.py`, with tests in `code/tools/tests/test_static_checks.py` (SC-007).
+- [X] T075 [P] [US6] Add to `code/tools/tests/test_terraform_delivery.py`:
   - `GITHUB_REPOSITORY_ID == "1430241032"` is required;
   - API URLs are built from `GITHUB_REPOSITORY` for both `marvinbuss/caller-ai` and `marvinbuss/allegro`;
   - an invalid repository value is refused.
-- [ ] T076 [P] [US6] Write `code/infra/scripts/identity/tests/Set-DeploymentFederation.Tests.ps1` (new) with the existing `FakeAz.ps1`:
+- [X] T076 [P] [US6] Write `code/infra/scripts/identity/tests/Set-DeploymentFederation.Tests.ps1` (new) with the existing `FakeAz.ps1`:
   - preview changes nothing;
   - adding an identical credential and removing a missing one are no-ops;
   - a same-named credential with another subject stops with exit code 1;
@@ -372,40 +372,40 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 ### Implementation for User Story 6
 
-- [ ] T077 [P] [US6] Change the management display text to "Allegro":
+- [X] T077 [P] [US6] Change the management display text to "Allegro":
   - the header text and aria label in `code/management/management_app/components/frame.py`;
   - the page titles in `code/management/management_app/management_app.py`;
   - the logo alt text, sign-in sentence and docstring in `code/management/management_app/pages/login.py`;
   - the API title `Allegro Management` in `code/management/management_app/health.py`.
-- [ ] T078 [P] [US6] Change the wordmark in `code/management/assets/caller-ai-logo.svg` to one word "Allegro" in the current two-tone style, and the `<title>` of both `caller-ai-logo.svg` and `caller-ai-mark.svg`. Keep the file names (FR-011).
-- [ ] T079 [P] [US6] Change the runtime and contract display text:
+- [X] T078 [P] [US6] Change the wordmark in `code/management/assets/caller-ai-logo.svg` to one word "Allegro" in the current two-tone style, and the `<title>` of both `caller-ai-logo.svg` and `caller-ai-mark.svg`. Keep the file names (FR-011).
+- [X] T079 [P] [US6] Change the runtime and contract display text:
   - `title="Allegro Runtime"` in `code/backend/src/caller_runtime/main.py`;
   - the module docstring in `code/backend/src/caller_runtime/__init__.py`;
   - the title `Allegro Foundation Health Contract` in `code/contracts/foundation.openapi.json`;
   - the descriptions in `code/backend/pyproject.toml` and `code/tools/pyproject.toml`.
 
   Update any contract test that compares the titles (`code/backend/tests/contract/test_health.py`, `code/management/tests/`).
-- [ ] T080 [US6] Replace the repository-name guards with `github.repository_id == '1430241032'` in `.github/workflows/images.yml` and `.github/workflows/terraform-deploy.yml`. Keep `IMAGE: ghcr.io/marvinbuss/caller-ai/${{ matrix.image }}`.
-- [ ] T081 [US6] In `code/tools/scripts/terraform_delivery.py`:
+- [X] T080 [US6] Replace the repository-name guards with `github.repository_id == '1430241032'` in `.github/workflows/images.yml` and `.github/workflows/terraform-deploy.yml`. Keep `IMAGE: ghcr.io/marvinbuss/caller-ai/${{ matrix.image }}`.
+- [X] T081 [US6] In `code/tools/scripts/terraform_delivery.py`:
   - check `GITHUB_REPOSITORY_ID == "1430241032"`;
   - build the branch-protection and environment API URLs from `GITHUB_REPOSITORY`, validated against `^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`.
 
   T075 passes.
-- [ ] T082 [US6] Create `code/infra/scripts/identity/Set-DeploymentFederation.ps1` per [delivery.md](contracts/delivery.md#set-deploymentfederationps1-administrative-script-constitution-viii):
+- [X] T082 [US6] Create `code/infra/scripts/identity/Set-DeploymentFederation.ps1` per [delivery.md](contracts/delivery.md#set-deploymentfederationps1-administrative-script-constitution-viii):
   - parameters `-ApplicationId`, `-Repository`, `-Environment`, `-Remove`, `-Apply` (without `-Apply` it only previews);
   - credential name `github-<name>-<environment>`; idempotent; one Graph call per run;
   - it states the required rights and prints the result.
 
   T076 passes.
-- [ ] T083 [US6] Set `runbook_url` in `code/infra/environments/int/int.tfvars.json` to `https://github.com/marvinbuss/allegro/blob/main/docs/runbooks/monitoring.md`.
-- [ ] T084 [P] [US6] Replace "Caller AI" with "Allegro" in `README.md`, `docs/environments.md`, `docs/repository-layout.md`, `docs/architecture.md` and `docs/management-frontend.md`. Replace `github.com/marvinbuss/caller-ai` links with `github.com/marvinbuss/allegro` in `docs/` outside `docs/acceptance/` and in `README.md`. Leave `docs/acceptance/` and `specs/` unchanged (FR-008).
-- [ ] T085 [P] [US6] Update the runbooks for the rename:
+- [X] T083 [US6] Set `runbook_url` in `code/infra/environments/int/int.tfvars.json` to `https://github.com/marvinbuss/allegro/blob/main/docs/runbooks/monitoring.md`. *(The environment validator's secret heuristic flagged the address as a long encoded value; https addresses are now checked part by part, with a test.)*
+- [X] T084 [P] [US6] Replace "Caller AI" with "Allegro" in `README.md`, `docs/environments.md`, `docs/repository-layout.md`, `docs/architecture.md` and `docs/management-frontend.md`. Replace `github.com/marvinbuss/caller-ai` links with `github.com/marvinbuss/allegro` in `docs/` outside `docs/acceptance/` and in `README.md`. Leave `docs/acceptance/` and `specs/` unchanged (FR-008).
+- [X] T085 [P] [US6] Update the runbooks for the rename:
   - `docs/runbooks/terraform-delivery.md`: repository ID guards; the federated credential subject for `marvinbuss/allegro`; a new section "Renaming the repository" with the six steps of [delivery.md](contracts/delivery.md#rename-steps-runbook-docsrunbooksterraform-deliverymd-renaming-the-repository);
   - `docs/runbooks/environment-bring-up.md`: the subject and the script, with its owner;
   - `docs/runbooks/image-publishing.md` and `docs/containers.md`: image paths unchanged after the rename;
   - `docs/runbooks/platform-security.md`: the federated credential;
   - `docs/setup.md`: `git remote set-url origin https://github.com/marvinbuss/allegro.git`.
-- [ ] T086 [US6] Verify that constitution 2.3.0 is adopted in `.specify/memory/constitution.md` before the merge. It is adopted separately with `/speckit-constitution` and maintainer approval, before implementation starts. Check that it contains:
+- [X] T086 [US6] Verify that constitution 2.3.0 is adopted in `.specify/memory/constitution.md` before the merge. It is adopted separately with `/speckit-constitution` and maintainer approval, before implementation starts. Check that it contains:
   - "Allegro" in the title and the architecture section;
   - the Principle VIII paragraph: "A one-time manual data-plane step during a rollback, such as deleting a stored item that an earlier release cannot read, MAY be performed by an operator when the rollback runbook documents its preconditions, exact steps, verification and owner.";
   - version 2.3.0 (MINOR) and its last-amended date;

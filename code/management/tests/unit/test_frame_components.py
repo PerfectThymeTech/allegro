@@ -102,3 +102,45 @@ def test_unknown_page_is_refused():
 
     with pytest.raises(ValueError, match="unknown_page"):
         frame("admin", lambda: rx.text("content"))
+
+
+# Feature 008 (FR-007): the product is called Allegro. The old name is built from parts.
+OLD_NAME = "Caller" + " AI"
+
+
+def test_the_header_and_the_sign_in_page_name_allegro():
+    import reflex as rx
+
+    from management_app.components.frame import frame
+    from management_app.pages.login import login_page
+
+    header = str(frame("dashboard", lambda: rx.text("content")).render())
+    assert '"Allegro"' in header and "aria-label" in header.replace("ariaLabel", "aria-label")
+    login = str(login_page().render())
+    assert '"Allegro"' in login and "manage Allegro" in login
+    for rendered in (header, login):
+        assert OLD_NAME.lower() not in rendered.lower()
+
+
+def test_every_page_title_ends_with_allegro():
+    import ast
+    import inspect
+
+    from management_app import management_app
+
+    titles = [
+        node.value.value
+        for node in ast.walk(ast.parse(inspect.getsource(management_app)))
+        if isinstance(node, ast.keyword)
+        and node.arg == "title"
+        and isinstance(node.value, ast.Constant)
+    ]
+    assert len(titles) == 7
+    assert all(title == "Allegro" or title.endswith(" | Allegro") for title in titles), titles
+
+
+def test_the_management_api_is_titled_allegro_management():
+    from management_app.health import create_health_api
+    from management_app.settings import Settings
+
+    assert create_health_api(Settings()).title == "Allegro Management"
