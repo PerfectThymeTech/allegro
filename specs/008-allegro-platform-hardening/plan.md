@@ -80,7 +80,7 @@ There is no new container. In Azure, the text model deployment is replaced and o
 | Goodbye | Goodbye agent budget 5 s; at most two short sentences; parts ≤ 500 bytes |
 | Remarks | Closed cue list; ≤ 500 bytes; no caller or model text in cues; at most 10 per wait (work budget 30 s) |
 | Authority | ≤ 5 slots, ≤ 16 owners, ≤ 128 KiB; about 1 write per second at most at the slot limit (heartbeats and idle renewals) |
-| Waiting sound | One sentence in the shipped voice platform rules; no setting, cue or filter; kept only if the P4 listening check passes |
+| Waiting sound | One sentence in the shipped voice instructions (GPT-Live prompt); no setting, cue or filter; kept only if the P4 listening check passes |
 | Model | `gpt-6.2-sol` DataZoneStandard 50 (50K TPM, 50 RPM); reasoning `low` and output limits unchanged |
 | Versions | Python 3.15 (applications) and 3.14 (tools); Node 24.x; Terraform 1.17.x |
 | Compatibility | Configuration 2.0.0–2.3.0 load unchanged. The runtime reads authority 1.0.0 and 1.1.0; a rollback first deletes the authority item by hand (runbook step, R15). Management accepts the old and new `ended` codes during the rollout. |
@@ -112,7 +112,7 @@ There is no new container. In Azure, the text model deployment is replaced and o
 | A failed session reusing a released slot | Released slots are removed; later writes fail with `session_stale`; the local fence stops work (FR-018). |
 | A replica sweeping a live session of another replica | Only slots fenced for 20 s or whose owner was not seen for 20 s; ETag conditions on every write (G5). |
 | Prompt injection through the goodbye or remarks | Cues and the fallback guidance are a closed list of application text. The Goodbye agent runs without tools and with the existing untrusted-history rules (feature 007). |
-| Waiting sound with words, or reaching the record | The prompt asks for a wordless sound; the P4 listening check requires no words and no sound text in the transcript, otherwise the sentence is removed. Editors can drop it in custom voice platform rules. |
+| Waiting sound with words, or reaching the record | The prompt asks for a wordless sound; the P4 listening check requires no words and no sound text in the transcript, otherwise the sentence is removed. Editors can drop it in custom voice instructions. |
 | Federated credential for the wrong repository | The script takes explicit repository and environment, previews by default and refuses a same-named credential with another subject. The old subject is removed after verification. Workflow guards by repository ID stop forks. |
 | Dependency upgrades introducing vulnerabilities or behavior changes | Audits (pip-audit, OSV, Trivy) on every upgrade step; full CI; the keep-back rule with the dependency record; exceptions are time-limited with an owner. |
 | Data residency of the new model | DataZoneStandard processes within the EU data zone, which is not wider than today's GlobalStandard. |
@@ -150,7 +150,7 @@ code/backend/
 │   │   ├── session_end.py          # new: closing triggers, goodbye, delivery check, end (R9)
 │   │   ├── wait_feedback.py        # new: remark schedule and cue list (R10)
 │   │   ├── listening.py            # new: busy/listening state and idle renewal (R8)
-│   │   ├── modality_defaults.py    # waiting-sound sentence in the voice platform rules (R11)
+│   │   ├── modality_defaults.py    # waiting-sound sentence in the voice instructions (R11)
 │   │   └── delegation_update.py    # no community-name fallback
 │   ├── adapters/gpt_live.py        # ping 10 s; 5 s close confirmation, then local close
 │   ├── api/voice.py                # ended codes, client silence, closing input gate
@@ -202,7 +202,7 @@ README.md, docs/                    # see the documentation deliverables
 |----------|--------|
 | `docs/conversation-endpoints.md` | Graceful server-side end with the Mermaid sequence; the idle time rule; waits with remarks and the background sound, with the Mermaid sequence; the `ended` codes |
 | `docs/management-frontend.md` | End status rows; "Allegro" |
-| `docs/configuration-guide.md`, `docs/runbooks/communities.md` | Required community descriptions; the waiting-sound sentence in the default voice platform rules |
+| `docs/configuration-guide.md`, `docs/runbooks/communities.md` | Required community descriptions; the waiting-sound sentence in the default voice instructions |
 | `docs/runbooks/scaling.md` | Slot release mechanisms with the state diagram, the 30 s guarantee, sweep and heartbeat, manual recovery as a defect signal, and the manual rollback step with its preconditions, verification and owner |
 | `docs/runbooks/monitoring.md` | `test.slot`, `test.session.end`, `test.wait`, `test.cleanup` `unconfirmed`; the slow-slot-release alert and response |
 | `docs/runbooks/platform.md` | Text model `gpt-6.2-sol` (DataZoneStandard, quota note, deprecation date) and switching back |

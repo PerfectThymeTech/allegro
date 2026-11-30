@@ -249,11 +249,11 @@ With the waiting sound in use, it fills the gaps (FR-024: ≤ 5 s of silence). W
 
 **Decision** (analysis of 2026-11-28): the background sound is **only an instruction in the existing GPT-Live voice prompt**. There is no audio file, no Test page sound, no setting, no sound cue from the runtime and no transcript filtering. If the voice model does not handle it well, the instruction is removed and the feature is dropped.
 
-- **The instruction**: one sentence added to the shipped voice platform rules (`services/modality_defaults.py`, byte-equal with management `services/default_prompts.py`):
+- **The instruction**: one sentence added at the end of the shipped voice instructions, the GPT-Live prompt (`VOICE_INSTRUCTIONS` in `services/modality_defaults.py`, byte-equal with management `services/default_prompts.py`). The voice platform rules are not used: they go to the text agents, which write words only.
 
   > Waiting sound: while you wait for the result of a request you handed to the application, fill the pauses between your remarks with a soft, quiet, wordless background sound, such as gentle keyboard typing or a calm office hum. Never say words while making it, and stop at once when the caller speaks or the result arrives.
 
-  Editors who replace the voice platform rules decide whether to keep it (FR-027).
+  Editors who replace the voice instructions decide whether to keep it (FR-027).
 - **What the runtime does**: nothing beyond the remarks of R10. The waiting sound counts as GPT-Live output, so the voice session stays busy while it plays (R8).
 - **Check (P4, listening on int)**: after the deployment, listen with loudspeakers during five waits of about 25 s, in English and in German. In two of them, speak over the sound. It stays only if all of the following hold:
   - the sound is soft and wordless in 5 of 5 waits;

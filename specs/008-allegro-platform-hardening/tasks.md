@@ -292,40 +292,40 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 ### Tests for User Story 3
 
-- [ ] T057 [P] [US3] Write `code/backend/tests/unit/test_wait_feedback.py` (new) with a fake clock:
+- [X] T057 [P] [US3] Write `code/backend/tests/unit/test_wait_feedback.py` (new) with a fake clock:
   - the first remark at 2.5 s, then "every 10 s after the last remark or agent progress report"; an agent `still_working` report restarts the timer;
   - no remark while the caller speaks, or while GPT-Live speaks words (an output transcript delta in the last 0.5 s); output audio without a transcript, such as the waiting sound, does not delay a remark;
   - remark cues rotate, no cue repeats twice in a row, at most 10 remarks per wait;
   - end reasons `answer`, `failed`, `cancelled`, `budget`, `closing`; no remark after the end;
   - a wait answered before 2.5 s gets no remark;
   - cue texts are constants, ≤ 500 bytes, with no caller or model text.
-- [ ] T058 [P] [US3] Write `code/backend/tests/integration/test_voice_wait_feedback.py` (new) with a scripted GPT-Live double. During a wait, remarks are appended as `session.commentary.append` with the delegation id. They stop at the answer, are cancelled at a time-limit closing, and give way to the failure line when the work fails (FR-028).
-- [ ] T059 [P] [US3] Add to `code/backend/tests/unit/test_observability.py`: `test.wait` with `remarks` (0–10), measurements `wait_seconds` and `first_remark_seconds`, the end reasons, and no content.
-- [ ] T060 [P] [US3] Add to `code/backend/tests/contract/test_modality_defaults.py` and `code/management/tests/unit/test_default_prompts.py`: the shipped voice platform rules contain the waiting-sound sentence of [research R11](research.md#r11-waiting-sound-in-the-voice-prompt), byte-equal between runtime and management.
+- [X] T058 [P] [US3] Write `code/backend/tests/integration/test_voice_wait_feedback.py` (new) with a scripted GPT-Live double. During a wait, remarks are appended as `session.commentary.append` with the delegation id. They stop at the answer, are cancelled at a time-limit closing, and give way to the failure line when the work fails (FR-028).
+- [X] T059 [P] [US3] Add to `code/backend/tests/unit/test_observability.py`: `test.wait` with `remarks` (0–10), measurements `wait_seconds` and `first_remark_seconds`, the end reasons, and no content.
+- [X] T060 [P] [US3] Add to `code/backend/tests/contract/test_modality_defaults.py` and `code/management/tests/unit/test_default_prompts.py`: the shipped voice instructions (the GPT-Live prompt) contain the waiting-sound sentence of [research R11](research.md#r11-waiting-sound-in-the-voice-prompt), byte-equal between runtime and management. *(Corrected during implementation: the voice platform rules go to the text agents, not to GPT-Live.)*
 
 ### Implementation for User Story 3
 
-- [ ] T061 [US3] Add the waiting-sound sentence of [research R11](research.md#r11-waiting-sound-in-the-voice-prompt) to the shipped voice platform rules in `code/backend/src/caller_runtime/services/modality_defaults.py`. No setting and no other code for the sound (FR-027).
-- [ ] T062 [P] [US3] Add the same sentence, byte-equal, to the default voice platform rules in `code/management/management_app/services/default_prompts.py`.
-- [ ] T063 [US3] Create `code/backend/src/caller_runtime/services/wait_feedback.py`:
+- [X] T061 [US3] Add the waiting-sound sentence of [research R11](research.md#r11-waiting-sound-in-the-voice-prompt) to the shipped voice instructions (`VOICE_INSTRUCTIONS`) in `code/backend/src/caller_runtime/services/modality_defaults.py`. No setting and no other code for the sound (FR-027).
+- [X] T062 [P] [US3] Add the same sentence, byte-equal, to the default voice instructions in `code/management/management_app/services/default_prompts.py`.
+- [X] T063 [US3] Create `code/backend/src/caller_runtime/services/wait_feedback.py`:
   - the `WaitFeedback` scheduler of T057, one per open delegation;
   - "speaking words" for GPT-Live = an output transcript delta in the last 0.5 s; output audio without a transcript never delays a remark;
   - the closed remark cue list (one short sentence, the conversation's language, wording different from earlier remarks, no results or promises);
   - remarks sent as `session.commentary.append` with the delegation id;
   - `cancel(reason)` for session closing.
-- [ ] T064 [US3] Integrate `WaitFeedback` in `code/backend/src/caller_runtime/services/conversation.py`:
+- [X] T064 [US3] Integrate `WaitFeedback` in `code/backend/src/caller_runtime/services/conversation.py`:
   - start it at `session.delegation.created`;
   - feed it agent `still_working` reports, caller speech and the first answer output;
   - end it on failure, cancellation and the 30 s budget, keeping the existing failure line (FR-028).
-- [ ] T065 [US3] In `code/backend/src/caller_runtime/services/session_end.py`, cancel an open `WaitFeedback` with reason `closing` when a time-limit closing begins.
-- [ ] T066 [US3] Add `test.wait` to `code/backend/src/caller_runtime/observability.py` and emit it from `wait_feedback.py`:
+- [X] T065 [US3] In `code/backend/src/caller_runtime/services/session_end.py`, cancel an open `WaitFeedback` with reason `closing` when a time-limit closing begins.
+- [X] T066 [US3] Add `test.wait` to `code/backend/src/caller_runtime/observability.py` and emit it from `wait_feedback.py`:
   - end reasons as the reason;
   - field `remarks`;
   - measurements `wait_seconds` and `first_remark_seconds`;
   - `failure` for `failed` and `budget`.
-- [ ] T067 [P] [US3] Document the waiting-sound sentence in `docs/configuration-guide.md`: what it does, that it is the only source of the sound, and that editors who replace the voice platform rules decide whether to keep it.
-- [ ] T068 [P] [US3] Document waits in `docs/conversation-endpoints.md`: the Mermaid wait sequence from [voice-session.md](contracts/voice-session.md#wait-sequence), the remark schedule, and the waiting sound as a voice prompt instruction.
-- [ ] T069 [P] [US3] Document `test.wait` and its query in `docs/runbooks/monitoring.md`.
+- [X] T067 [P] [US3] Document the waiting-sound sentence in `docs/configuration-guide.md`: what it does, that it is the only source of the sound, and that editors who replace the voice instructions decide whether to keep it.
+- [X] T068 [P] [US3] Document waits in `docs/conversation-endpoints.md`: the Mermaid wait sequence from [voice-session.md](contracts/voice-session.md#wait-sequence), the remark schedule, and the waiting sound as a voice prompt instruction.
+- [X] T069 [P] [US3] Document `test.wait` and its query in `docs/runbooks/monitoring.md`.
 
 **Checkpoint**: US3 tests pass. Waits give spoken remarks, and the voice prompt asks for the waiting sound. Whether the sentence stays is decided by P4 (T099).
 

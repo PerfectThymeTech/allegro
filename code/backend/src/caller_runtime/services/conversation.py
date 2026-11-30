@@ -14,6 +14,7 @@ import asyncio
 import hashlib
 import json
 import math
+import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -76,6 +77,7 @@ from caller_runtime.services.greeting import (
 from caller_runtime.services.handover_rules import Destination
 from caller_runtime.services.listening import ListeningState
 from caller_runtime.services.speech_parts import QUIET_HANDOVER, dropped_note, split_reply
+from caller_runtime.services.wait_feedback import EndReason, WaitFeedback
 from caller_runtime.settings import (
     REASONING_EFFORT,
     TRANSCRIPTION_WAIT_SECONDS,
@@ -96,6 +98,13 @@ PROGRESS_STATES = (
 )
 FINAL_STATES = frozenset({"completed", "failed", "cancellation_confirmed"})
 HISTORY_STATES = FINAL_STATES | {"waiting_for_input"}
+# A spoken progress state that answers the caller ends the voice wait's remarks (R10).
+WAIT_ENDS: dict[str, EndReason] = {
+    "completed": "answer",
+    "waiting_for_input": "answer",
+    "failed": "failed",
+    "cancellation_confirmed": "cancelled",
+}
 STILL_WORKING_REPEAT_SECONDS = 10.0
 PROGRESS_ROUNDS = 6
 PROGRESS_SCHEMA: dict[str, Any] = {
@@ -254,6 +263,10 @@ class ConversationExecutor:
         self.context_limit = False
         # What the close settled without the provider's confirmation (FR-016).
         self._unconfirmed: set[str] = set()
+        # Open voice waits by task id, their remark runners, and the next remark cue (R10).
+        self._waits: dict[str, WaitFeedback] = {}
+        self._wait_tasks: set[asyncio.Task[None]] = set()
+        self._next_cue = 0
         # When the first close began; a model request still running is cancelled after the
         # close's own budget (`_abandon`), so the slot is released within 10 s.
         self._close_started: float | None = None
@@ -625,7 +638,56 @@ class ConversationExecutor:
                 except Exception:
                     pass
                 self._delegation_ready[task_id] = unambiguous
+                self._start_wait(task_id, delegation_id, accepted.receipt.work)
             return accepted
+
+    def _start_wait(self, task_id: str, delegation_id: str, work: WorkBudget) -> None:
+        """Remarks for this delegation until its answer, failure, budget or closing (R10)."""
+        wait = WaitFeedback(
+            started=time.monotonic(),
+            cue=self._next_cue,
+            telemetry=self._telemetry,
+            correlation_id=self._cleanup_correlation,
+        )
+        self._waits[task_id] = wait
+
+        async def say(cue: str) -> None:
+            segment = self._speech.get(task_id)
+            if (
+                segment is None
+                or self._failed
+                or self._closing_started
+                or segment.intent.generation != self.policy.slot.generation
+            ):
+                return
+            async with asyncio.timeout(1):
+                await segment.append_context(delegation_id, cue)
+            # Another open wait counts this remark as progress, so remarks never pile up.
+            heard = time.monotonic()
+            for other in self._waits.values():
+                if other is not wait:
+                    other.progress(heard)
+
+        task = asyncio.create_task(
+            wait.run(time.monotonic, say, over=lambda: work.remaining(self.utc_now()) <= 0)
+        )
+        self._wait_tasks.add(task)
+        task.add_done_callback(self._wait_tasks.discard)
+
+    def end_waits(self, reason: EndReason, task_id: str | None = None) -> None:
+        """End one open voice wait, or all of them, with `reason`; ended waits stay ended."""
+        now = time.monotonic()
+        for key in list(self._waits) if task_id is None else [task_id]:
+            wait = self._waits.pop(key, None)
+            if wait is not None:
+                wait.end(reason, now)
+                self._next_cue = wait.next_cue
+
+    def _waits_progress(self) -> None:
+        """An agent progress report was spoken: every open wait restarts its timer."""
+        now = time.monotonic()
+        for wait in self._waits.values():
+            wait.progress(now)
 
     async def accept_transcript(
         self, event: dict[str, Any], *, generation: int, input_audio_accepted: bool
@@ -671,6 +733,14 @@ class ConversationExecutor:
             raise PermissionError("transcript_limit")
         if speaker == "caller" and input_audio_accepted and event["delta"].strip():
             await self._renew_idle(generation)
+        if event["delta"].strip():
+            # Words of either side hold back a due remark; audio alone never does (R10).
+            heard = time.monotonic()
+            for wait in self._waits.values():
+                if speaker == "assistant":
+                    wait.words(heard)
+                elif input_audio_accepted:
+                    wait.caller(heard)
         # One entry per caller turn or assistant response: deltas merge until the speaker changes.
         if self._open_speech is not None and self._open_speech[0] != speaker:
             self.flush_speech()
@@ -1123,9 +1193,14 @@ class ConversationExecutor:
                     self._progress_event("failure", "stale")
                     return
                 segment, delegation_id = self.speech_segments.current, None
+            ending = WAIT_ENDS.get(state)
+            if ending is not None:
+                self.end_waits(ending, item.receipt.task_id)
             for part in split_reply(message):
                 if part.strip():
                     await segment.append_context(delegation_id, part, work=item.receipt.work)
+            if state == "still_working":
+                self._waits_progress()
             await emit(
                 {"type": "progress", "state": state, "text": message, "generation": slot.generation}
             )
@@ -1210,6 +1285,7 @@ class ConversationExecutor:
             segment = self._speech.get(item.receipt.task_id)
             if segment is None:
                 raise PermissionError("clarification_required")
+            self.end_waits("answer", item.receipt.task_id)
             await segment.append_context(
                 item.receipt.delegation_id, "Please clarify your request.", work=item.receipt.work
             )
@@ -1498,6 +1574,8 @@ class ConversationExecutor:
         if self._closing_started:
             # The goodbye is being said; an answer that arrives now is dropped (R9).
             raise PermissionError("session_closing")
+        # The answer's first output ends the wait's remarks (R10).
+        self.end_waits("answer", item.receipt.task_id)
         parts = [part for part in split_reply(reply) if part.strip()] or [reply]
         work = item.receipt.work
         sent = 0
@@ -1649,13 +1727,24 @@ class ConversationExecutor:
             progress = self._progress[item.receipt.task_id] = ProgressState()
             failed_here = False
             ending = False
+            executed = False
             try:
                 await self._execute(item, emit)
+                executed = True
             except Exception as error:
                 code = (
                     error.args[0]
                     if isinstance(error, (PermissionError, AdmissionError)) and error.args
                     else None
+                )
+                # The wait's remarks stop before the failure line (R10, FR-028).
+                self.end_waits(
+                    "closing"
+                    if self._closing_started
+                    else "budget"
+                    if isinstance(error, TimeoutError) or code == "work_deadline_exceeded"
+                    else "failed",
+                    item.receipt.task_id,
                 )
                 # Only a failure bounded to this item keeps the session; anything else ends it.
                 ending = not isinstance(error, TimeoutError) and code not in BOUNDED_WORK_FAILURES
@@ -1690,6 +1779,8 @@ class ConversationExecutor:
                         self._progress_event("failure", "fallback_line")
                         await self._tell_live(item, WORK_FAILED_LINE)
             finally:
+                # A run that returned has answered; one cancelled from outside was cancelled.
+                self.end_waits("answer" if executed else "cancelled", item.receipt.task_id)
                 self.queue.finish(item.receipt)
                 self._speech.pop(item.receipt.task_id, None)
                 self._progress.pop(item.receipt.task_id, None)
@@ -1758,6 +1849,9 @@ class ConversationExecutor:
     def _purge(self) -> None:
         self.queue.close()
         for task in self._update_watches:
+            task.cancel()
+        self.end_waits("cancelled")
+        for task in self._wait_tasks:
             task.cancel()
         self.history.clear()
         self._item_entries.clear()

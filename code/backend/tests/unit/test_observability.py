@@ -886,3 +886,84 @@ def test_server_side_end_events_use_closed_sets_without_content(caplog):
         assert "Thank you for calling" not in caplog.text
     finally:
         telemetry.close()
+
+
+def test_wait_events_carry_the_count_and_the_times_without_content(caplog):
+    """Feature 008 (FR-029): `test.wait` names how a voice wait ended, its remarks and times."""
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        for reason in ("answer", "failed", "cancelled", "budget", "closing"):
+            for remarks in range(11):
+                telemetry.event(
+                    "test.wait",
+                    "failure" if reason in {"failed", "budget"} else "success",
+                    mode="speech",
+                    reason=reason,
+                    measurement="wait_seconds",
+                    value=12.75,
+                    fields={"remarks": str(remarks)}
+                    | ({"first_remark_seconds": 2.5} if remarks else {}),
+                )
+        waits = [event for event in telemetry.events if event["event"] == "test.wait"]
+        assert len(waits) == 55
+        assert set(waits[-1]) == {
+            "timestamp",
+            "severity",
+            "service",
+            "environment",
+            "event",
+            "outcome",
+            "correlation_id",
+            "trace_id",
+            "span_id",
+            "kind",
+            "reason_code",
+            "remarks",
+            "first_remark_seconds",
+            "measurement",
+            "value",
+        }
+        assert (waits[-1]["measurement"], waits[-1]["value"]) == ("wait_seconds", "12.75")
+        assert waits[-1]["first_remark_seconds"] == "2.5"
+        assert "first_remark_seconds" not in waits[0] and waits[0]["remarks"] == "0"
+        assert {event["remarks"] for event in waits} == {str(count) for count in range(11)}
+        for fields in (
+            {"remarks": "11"},
+            {"remarks": 3},
+            {"remarks": "Let the caller know you are still working."},
+            {"first_remark_seconds": "2.5"},
+            {"first_remark_seconds": True},
+            {"first_remark_seconds": -1.0},
+            {"first_remark_seconds": float("nan")},
+            {"first_remark_seconds": 601.0},
+            {"cue": "synthetic-private"},
+            {"sound": "played"},
+        ):
+            with pytest.raises(ValueError, match="unsafe_test_field"):
+                telemetry.event(
+                    "test.wait", "success", mode="speech", reason="answer", fields=fields
+                )
+        for measurement in ("first_remark_seconds", "goodbye_seconds"):
+            with pytest.raises(ValueError, match="unsafe_test_measurement"):
+                telemetry.event(
+                    "test.wait",
+                    "success",
+                    mode="speech",
+                    reason="answer",
+                    measurement=measurement,
+                    value=1,
+                )
+        # A numeric field belongs to `test.wait` only.
+        with pytest.raises(ValueError, match="unsafe_test_field"):
+            telemetry.event(
+                "test.session.end",
+                "success",
+                mode="speech",
+                reason="inactivity",
+                fields={"first_remark_seconds": 2.5},
+            )
+        with pytest.raises(ValueError):
+            telemetry.event("test.wait", "success", mode="speech", reason="remark_spoken")
+        assert "still working" not in caplog.text
+    finally:
+        telemetry.close()

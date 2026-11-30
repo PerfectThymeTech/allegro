@@ -149,6 +149,8 @@ async def end_session(
     closed = await admission.begin_closing(slot.session_id, slot.owner_epoch, reason=reason)
     closing = closed.closing
     assert closing is not None
+    # An open wait's remarks stop before the goodbye (R10).
+    session.end_waits("closing")
     deadline = started + max(
         0.0,
         (closing.close_by - utc(utc_now())).total_seconds() - CLOSE_BY_MARGIN_SECONDS,

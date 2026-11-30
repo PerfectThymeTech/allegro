@@ -1,0 +1,202 @@
+"""The caller hears that the work goes on (feature 008, US3, R10, FR-024 to FR-029).
+
+The cases run the composed runtime with the scripted GPT-Live double. The remark timetable is
+shortened (first remark after 0.3 s, then every 0.4 s), so a wait of about a second has remarks.
+"""
+
+import asyncio
+import base64
+import time
+from datetime import timedelta
+
+import pytest
+
+from tests.contract.test_voice_endpoint import (
+    authority_slots,
+    provider_event,
+    release_model,
+    wait_for,
+)
+from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.integration.test_voice_session_end import (
+    GOODBYE,
+    caller_says,
+    end_events,
+    forwarded,
+    said,
+    speak,
+    start,
+)
+from tests.unit.test_admission import admission_case as admission_case
+from tests.unit.test_admission import authority_store as authority_store
+from tests.unit.test_admission import live_case as live_case
+from tests.unit.test_admission import signed_test_permit as signed_test_permit
+from tests.unit.test_conversation import text_execution_case as text_execution_case
+
+ANSWER = "Synthetic shared streamed reply"
+
+
+@pytest.fixture(autouse=True)
+def quick_remarks(monkeypatch):
+    from caller_runtime.services import conversation, wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
+    monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 0.4)
+    monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", 0.1)
+    # A goodbye request cut off by its 5 s budget is abandoned at the close, not 7 s later.
+    monkeypatch.setattr(conversation, "CLOSE_SECONDS", conversation.RELEASE_RESERVE_SECONDS + 0.5)
+
+
+def delegate(endpoint, delegation_id):
+    provider_event(
+        endpoint,
+        {
+            "type": "session.delegation.created",
+            "delegation": {"id": delegation_id, "type": "delegation", "target": "client"},
+            "offset_ms": 40,
+        },
+    )
+
+
+def commentary(provider, delegation_id):
+    return [
+        event["content"]
+        for event in provider.sent
+        if event["type"] == "session.commentary.append" and event["delegation_id"] == delegation_id
+    ]
+
+
+def remarks(provider, delegation_id):
+    from caller_runtime.services.wait_feedback import REMARK_CUES
+
+    return [text for text in commentary(provider, delegation_id) if text in REMARK_CUES]
+
+
+def wait_events(endpoint):
+    return [
+        event
+        for event in endpoint.client.app.state.telemetry.events
+        if event["event"] == "test.wait"
+    ]
+
+
+def hang_up(browser):
+    """Stop the call; a work error (`cleanupStatus` active) before `ended` is skipped."""
+    browser.command({"type": "stop"})
+    while True:
+        events = browser.until_ended()
+        if events[-1]["type"] == "ended":
+            return events[-1]
+        assert events[-1].get("cleanupStatus") == "active", events
+
+
+def asked(endpoint, browser, provider, delegation_id):
+    """The caller asks something; GPT-Live delegates it and the answer is being written."""
+    endpoint.controls["prepare"] = False
+    browser.capture()
+    wait_for(lambda: forwarded(provider) == 1)
+    caller_says(endpoint, "Synthetic caller request")
+    delegate(endpoint, delegation_id)
+    wait_for(endpoint.entered.is_set)
+
+
+def test_remarks_fill_the_wait_and_stop_at_the_answer(endpoint):
+    from caller_runtime.services.wait_feedback import REMARK_CUES
+
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, "delegation-wait")
+        wait_for(lambda: remarks(provider, "delegation-wait"))
+        # The waiting sound is output audio without a transcript: remarks go on over it.
+        provider_event(
+            endpoint,
+            {
+                "type": "session.output_audio.delta",
+                "delta": base64.b64encode(b"\x07\0" * 480).decode(),
+            },
+        )
+        wait_for(lambda: len(remarks(provider, "delegation-wait")) >= 3)
+        release_model(endpoint)
+        wait_for(lambda: ANSWER in commentary(provider, "delegation-wait"))
+        time.sleep(0.9)
+        spoken = commentary(provider, "delegation-wait")
+        # Remarks only while waiting, each with the delegation id; the answer ends them.
+        assert spoken[-1] == ANSWER and spoken.count(ANSWER) == 1
+        cues = spoken[:-1]
+        assert len(cues) >= 3 and all(cue in REMARK_CUES for cue in cues)
+        assert all(first != second for first, second in zip(cues, cues[1:], strict=False))
+        assert hang_up(browser)["code"] == "stopped"
+    wait_for(lambda: wait_events(endpoint))
+    [event] = wait_events(endpoint)
+    assert (event["outcome"], event["reason_code"], event["kind"]) == ("success", "answer", "voice")
+    assert int(event["remarks"]) == len(cues)
+    assert 0.3 <= float(event["first_remark_seconds"]) < 2
+    assert event["measurement"] == "wait_seconds" and float(event["value"]) >= 0.3
+    assert not any(cue in str(endpoint.client.app.state.telemetry.events) for cue in REMARK_CUES)
+
+
+def test_a_failed_request_ends_the_remarks_and_the_failure_line_is_spoken(endpoint, monkeypatch):
+    from caller_runtime.services.conversation import WORK_FAILED_LINE, ConversationExecutor
+    from caller_runtime.services.wait_feedback import REMARK_CUES
+
+    async def failing(self, item, emit):
+        await asyncio.sleep(1.2)
+        raise PermissionError("model_unavailable")
+
+    monkeypatch.setattr(ConversationExecutor, "_execute", failing)
+    endpoint.controls["greeting"], endpoint.controls["greeting_block"] = "Unused", True
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        delegate(endpoint, "delegation-failing")
+        wait_for(lambda: WORK_FAILED_LINE in commentary(provider, "delegation-failing"))
+        time.sleep(0.9)
+        spoken = commentary(provider, "delegation-failing")
+        # The existing failure line comes last (FR-028); no remark follows it.
+        assert spoken[-1] == WORK_FAILED_LINE and spoken.count(WORK_FAILED_LINE) == 1
+        assert spoken[:-1] and all(cue in REMARK_CUES for cue in spoken[:-1])
+        release_model(endpoint)
+        assert hang_up(browser)["code"] == "stopped"
+    [event] = wait_events(endpoint)
+    assert (event["outcome"], event["reason_code"]) == ("failure", "failed")
+    assert int(event["remarks"]) == len(spoken) - 1
+
+
+def test_a_server_side_end_cancels_the_remarks(endpoint, admission_case):
+    from caller_runtime.services.session_end import FALLBACK_CANCELLED_GOODBYE
+
+    clock = admission_case[3]
+    endpoint.controls.update(goodbye=GOODBYE, clarity=True, stream_block=True)
+    signed_in_until = clock.utc_now() + timedelta(seconds=40)
+    with endpoint.connect() as socket:
+        browser, provider = start(
+            endpoint, socket, permit={"authExpiresAt": signed_in_until.isoformat()}
+        )
+        asked(endpoint, browser, provider, "delegation-closing")
+        wait_for(lambda: remarks(provider, "delegation-closing"))
+        # 25 s before the sign-in expires the service ends the call (`other`), within the
+        # request's 30 s budget.
+        lead = signed_in_until - timedelta(seconds=25)
+        clock.advance((lead - clock.utc_now()).total_seconds() + 0.5)
+        wait_for(lambda: said(provider, FALLBACK_CANCELLED_GOODBYE))
+        assert authority_slots(endpoint)[0].closing.reason == "other"
+        time.sleep(0.9)
+        release_model(endpoint)
+        speak(endpoint, "I could not finish that in this call. Goodbye!")
+        events = browser.until_ended()
+        assert (events[-1]["type"], events[-1]["code"]) == ("ended", "ended_by_server"), events
+    sent = [
+        (event["type"], event["delegation_id"], event["content"])
+        for event in provider.sent
+        if event["type"] == "session.commentary.append"
+    ]
+    goodbye = sent.index(("session.commentary.append", None, FALLBACK_CANCELLED_GOODBYE))
+    # Every remark came before the goodbye, and the dropped answer was never spoken.
+    assert [entry for entry in sent[goodbye:] if entry[1] == "delegation-closing"] == []
+    assert ANSWER not in commentary(provider, "delegation-closing")
+    [event] = wait_events(endpoint)
+    assert (event["outcome"], event["reason_code"]) == ("success", "closing")
+    assert int(event["remarks"]) == len(remarks(provider, "delegation-closing")) >= 1
+    [end] = end_events(endpoint)
+    assert (end["reason_code"], end["cancelled_wait"]) == ("other", "true")

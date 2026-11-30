@@ -47,6 +47,7 @@ TEST_OPERATIONS = frozenset(
         "test.history",
         "test.slot",
         "test.session.end",
+        "test.wait",
     }
 )
 TEST_MEASUREMENTS = {
@@ -73,6 +74,7 @@ TEST_MEASUREMENTS = {
     "test.speech_parts": frozenset({"parts", "dropped_parts"}),
     "test.slot": frozenset({"slot_release_seconds"}),
     "test.session.end": frozenset({"goodbye_seconds"}),
+    "test.wait": frozenset({"wait_seconds"}),
     "history.store": frozenset({"store_seconds"}),
     "status.probe": frozenset({"text_probe_seconds", "voice_probe_seconds"}),
 }
@@ -132,6 +134,10 @@ TEST_REASONS = frozenset(
         "inactivity",
         "time_limit",
         "other",
+        "answer",
+        "cancelled",
+        "budget",
+        "closing",
     }
 )
 ROLES = frozenset({"welcome", "routing", "goodbye", "ordinary"})
@@ -154,8 +160,10 @@ SLOT_FAILURES = frozenset(
 SLOT_RELEASERS = frozenset({"close", "sweep_fenced", "sweep_owner"})
 UNCONFIRMED_SETS = frozenset({"live", "model", "live+model"})
 GOODBYES = frozenset({"delivered", "fallback", "not_delivered"})
-# Closed, content-free fields per event; `bool` marks a yes/no field (FR-018).
-TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool]]] = {
+WAIT_REMARKS = frozenset(str(count) for count in range(11))
+# Closed, content-free fields per event; `bool` marks a yes/no field and `float` a number of
+# seconds from 0 to 600 (FR-018).
+TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
     "test.delegation": {
         "first_role": ROLES,
@@ -168,6 +176,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool]]] = {
     "test.slot": {"failure": SLOT_FAILURES, "unconfirmed": bool, "by": SLOT_RELEASERS},
     "test.cleanup": {"unconfirmed": UNCONFIRMED_SETS},
     "test.session.end": {"goodbye": GOODBYES, "cancelled_wait": bool},
+    "test.wait": {"remarks": WAIT_REMARKS, "first_remark_seconds": float},
 }
 OPERATIONS = (
     frozenset(
@@ -379,7 +388,7 @@ class Telemetry:
         reason: str | None = None,
         measurement: str | None = None,
         value: int | float | None = None,
-        fields: Mapping[str, str | bool] | None = None,
+        fields: Mapping[str, str | bool | float] | None = None,
     ) -> None:
         if name not in EVENTS:
             raise ValueError("unsafe_event_name")
@@ -411,11 +420,22 @@ class Telemetry:
         allowed = TEST_FIELDS.get(name, {})
         for key, item in (fields or {}).items():
             accepted = allowed.get(key)
-            if accepted is None or (
-                type(item) is not bool
-                if accepted is bool
-                else not isinstance(item, str) or item not in accepted
-            ):
+            if accepted is None:
+                raise ValueError("unsafe_test_field")
+            if accepted is bool:
+                safe = type(item) is bool
+            elif accepted is float:
+                safe = (
+                    isinstance(item, (int, float))
+                    and not isinstance(item, bool)
+                    and math.isfinite(item)
+                    and 0 <= item <= 600
+                )
+            else:
+                safe = (
+                    isinstance(item, str) and isinstance(accepted, frozenset) and item in accepted
+                )
+            if not safe:
                 raise ValueError("unsafe_test_field")
         if self._closed:
             return

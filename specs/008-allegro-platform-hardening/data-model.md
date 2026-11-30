@@ -74,7 +74,7 @@ stateDiagram-v2
 
 ## Voice prompt
 
-The shipped voice platform rules get one sentence, the waiting-sound instruction of [research R11](research.md#r11-waiting-sound-in-the-voice-prompt). It is byte-equal in `services/modality_defaults.py` (runtime) and `services/default_prompts.py` (management). There is no setting.
+The shipped voice instructions (the GPT-Live prompt) get one sentence at their end, the waiting-sound instruction of [research R11](research.md#r11-waiting-sound-in-the-voice-prompt). It is byte-equal in `services/modality_defaults.py` (runtime) and `services/default_prompts.py` (management). There is no setting.
 
 ## Configuration (management)
 

@@ -423,6 +423,69 @@ sequenceDiagram
     R->>L: session.commentary.append (progress, reply parts)
 ```
 
+### Waits
+
+While a delegated request is being worked on, the caller hears that the work goes on:
+
+| Time since the delegation | If no answer output yet |
+|---------------------------|-------------------------|
+| 0 s | the quiet update (thinking, see above) |
+| 2.5 s | the first spoken remark |
+| every 10 s after the last remark or agent progress report | another remark, at most 10 per wait |
+
+- **Remarks.** The runtime appends one cue from a closed list as `session.commentary.append` with
+  the delegation id, and GPT-Live says it in the language of the conversation. Each cue asks for
+  one short sentence, worded differently from earlier remarks, with no results and no promises
+  ("Let the caller know you are still working on their request. …"). The cues rotate and never
+  repeat back to back. No caller or model text goes into a cue.
+- **Never over words.** A remark that is due while the caller speaks or GPT-Live speaks words
+  (a transcript delta in the last 0.5 seconds) waits until both are quiet. Output audio without a
+  transcript, such as the waiting sound, does not hold it back.
+- **Progress counts.** An agent's `still_working` update restarts the 10-second timer, so remarks
+  and updates do not pile up.
+- **End.** The wait ends at the answer's first output (or a `completed`, `waiting_for_input`,
+  `failed` or `cancellation_confirmed` update), when the work fails (the fixed failure line is
+  then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
+  when a [server-side end](#server-side-end) begins.
+- **Waiting sound.** The shipped voice instructions end with one sentence that asks GPT-Live to
+  fill the pauses between remarks with a soft, quiet, wordless background sound (for example
+  gentle keyboard typing) and to stop at once when the caller speaks or the result arrives. It is
+  the only source of the sound: there is no audio file, setting or runtime cue. Editors who
+  replace the voice instructions decide whether to keep it (see
+  [configuration guide](configuration-guide.md#voice-and-text-behavior-schema-220)). The sound
+  is ordinary GPT-Live output, so the call stays busy while it plays (see [idle time](#idle-time)).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Test page
+    participant R as Runtime
+    participant W as WaitFeedback
+    participant T as Text agents
+    participant L as GPT-Live
+    L-->>R: delegation.created
+    R->>T: work (budget 30 s)
+    R->>L: thinking.append(quiet note)
+    R->>W: start(delegation)
+    opt the voice prompt's waiting-sound instruction is followed
+        L-->>R: soft wordless sound in the pauses (decided by GPT-Live)
+        R-->>B: audio, like any output
+    end
+    W->>L: +2.5 s commentary(remark cue 1) → first remark
+    loop every 10 s while no answer
+        W->>L: commentary(next remark cue) when nobody is speaking words
+    end
+    T-->>R: result
+    R->>L: commentary(answer parts)
+    L-->>R: answer audio (GPT-Live stops the sound)
+    R-->>B: answer audio and transcript
+    W->>W: end (answer)
+```
+
+The runtime reports each wait as `test.wait` with the end reason (`answer`, `failed`,
+`cancelled`, `budget` or `closing`), the number of remarks, `wait_seconds` and
+`first_remark_seconds`, without content (see [monitoring](runbooks/monitoring.md#waits)).
+
 ### Idle time
 
 A voice call counts idle time only while the caller is expected to respond. The call is

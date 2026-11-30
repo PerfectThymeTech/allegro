@@ -104,6 +104,35 @@ The `slow-slot-release` log alert fires when any `test.slot` has `slot_release_s
    A slot it lists is a defect: report it with the session's events (see
    [instance loss](scaling.md#instance-loss-and-dependency-failure)).
 
+### Waits
+
+Every voice delegation records how its wait ended (feature 008, see
+[waits](../conversation-endpoints.md#waits)). The event carries no cue, transcript or answer text.
+
+| Event | Outcome and reason | Fields | Meaning |
+|-------|--------------------|--------|---------|
+| `test.wait` | `success` for `answer`, `cancelled` and `closing`; `failure` for `failed` and `budget` | `remarks` (`0` to `10`), `first_remark_seconds` (only when a remark was spoken); measurement `wait_seconds` from the delegation to the end | A voice wait ended: at the answer, a failure, a cancellation, the 30 s work budget or the start of a server-side end |
+
+The waiting sound is not in telemetry: the runtime does not know when GPT-Live makes it. It is
+checked by listening (research R11 of feature 008).
+
+**SC-004 (the caller hears that the work goes on).** The first remark comes within 5 seconds and
+a new one every 10 seconds:
+
+```kusto
+ContainerAppConsoleLogs_CL
+| where Log_s has "test.wait"
+| extend entry = parse_json(Log_s)
+| where tostring(entry["event"]) == "test.wait"
+| summarize n = count(), p90_first_remark = percentile(todouble(entry["first_remark_seconds"]), 90),
+    remarks = avg(todouble(entry["remarks"])) by reason = tostring(entry["reason_code"])
+```
+
+`p90_first_remark` above 5 seconds means remarks are held back by speech (long caller turns or
+long GPT-Live sentences) or the runtime is overloaded. Many `budget` ends point at slow agents or
+tools (compare `test.latency` `work_seconds`); many `failed` ends at the model or the
+capabilities (compare `test.work.failure`).
+
 ## Frontend and Status Events
 
 The management frontend and the status checks add these events (feature 005). Every field and value comes

@@ -26,7 +26,7 @@ There is no new message for waits: the waiting sound, if the voice model makes i
 | Purpose | Event | Content |
 |---------|-------|---------|
 | Progress remark | `session.commentary.append` with the open `delegation_id` | One cue from a closed list of application-authored guidance: one short sentence, in the conversation's language, different wording from earlier remarks, no results or promises. No caller or model text is copied into it. ≤ 500 bytes. |
-| Waiting-sound instruction | voice platform rules (shipped default) | The sentence from [research R11](../research.md#r11-waiting-sound-in-the-voice-prompt), byte-equal in runtime and management. The runtime sends nothing else for the sound. |
+| Waiting-sound instruction | voice instructions (shipped default GPT-Live prompt) | The sentence from [research R11](../research.md#r11-waiting-sound-in-the-voice-prompt), byte-equal in runtime and management. The runtime sends nothing else for the sound. |
 | Goodbye | `session.commentary.append`, `delegation_id: null` | The Goodbye agent's text, split like the greeting (`split_reply`), each part ≤ 500 bytes |
 | Fallback goodbye | `session.commentary.append`, `delegation_id: null` | "End the call now: thank the caller and say goodbye in one short sentence, in the language of the conversation." |
 | Closing | caller audio | Not forwarded after `closing` begins. Capture credit continues, so the browser does not stall. |

@@ -1,5 +1,6 @@
 """Contracts for the int probes of features 007 and 008: preview, closed lines, synthetic texts."""
 
+import ast
 import json
 import socket
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 import pytest
 
 PROBES = Path(__file__).resolve().parents[1] / "scripts" / "probes"
+RUNTIME = Path(__file__).resolve().parents[2] / "backend" / "src"
 NAMES = (
     "live_instructions_append",
     "reasoning_minimal",
@@ -216,6 +218,38 @@ def test_wait_probe_options_are_validated(probes):
     for argv in (["--delays", "0"], ["--delays", "x"], ["--languages", "fr"]):
         with pytest.raises(SystemExit):
             timing.parse(argv)
+
+
+def module_names(path):
+    """The names a module assigns at its top level."""
+    names = set()
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+        names |= {target.id for target in targets if isinstance(target, ast.Name)}
+    return names
+
+
+@pytest.mark.quick
+def test_wait_probe_imports_the_runtimes_cues_timetable_and_fallback_goodbye():
+    # T003: the probe speaks exactly what the runtime speaks, so it imports it from the runtime.
+    imported = {}
+    for node in ast.walk(ast.parse((PROBES / "wait_feedback_timing.py").read_text("utf-8"))):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("caller_runtime"):
+            imported.setdefault(node.module, set()).update(alias.name for alias in node.names)
+    assert imported == {
+        "caller_runtime.services.wait_feedback": {
+            "FIRST_REMARK_SECONDS",
+            "REMARK_CUES",
+            "REMARK_EVERY_SECONDS",
+        },
+        "caller_runtime.services.session_end": {"FALLBACK_GOODBYE"},
+        # The shipped voice instructions, with the waiting-sound sentence (R11).
+        "caller_runtime.services.modality_defaults": {"VOICE_INSTRUCTIONS"},
+        "caller_runtime.composition": {"LIVE_DELEGATION_SUFFIX"},
+    }
+    for module, names in imported.items():
+        path = RUNTIME.joinpath(*module.split(".")).with_suffix(".py")
+        assert names <= module_names(path), module
 
 
 @pytest.mark.quick

@@ -373,6 +373,16 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   empty" (or text).
 - **Quiet update on delegation** (stored key `quietHandover`) is on by default. Switched off, the
   speaking model gets no quiet note when it hands a request to the agents.
+- **Waiting sound.** The shipped voice instructions end with one sentence: "Waiting sound: while
+  you wait for the result of a request you handed to the application, fill the pauses between
+  your remarks with a soft, quiet, wordless background sound, such as gentle keyboard typing or a
+  calm office hum. Never say words while making it, and stop at once when the caller speaks or the
+  result arrives." It asks GPT-Live to make a quiet background sound while the agents work, between
+  the spoken remarks of a wait (see [waits](conversation-endpoints.md#waits)). This sentence is the
+  only source of the sound: there is no audio file, no setting and no sound from the runtime or
+  the Test page. Editors who replace the voice instructions decide whether to keep it; without it,
+  the caller hears silence between the remarks. The sound is played like any assistant audio, so
+  the Test page loudspeaker switch silences it.
 - Users with only the tester role never receive these texts.
 - New values apply to conversations started after publication; a running conversation keeps the
   revision it started with.

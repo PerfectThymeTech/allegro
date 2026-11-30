@@ -36,7 +36,7 @@ Runtime (`code/backend`): `.\.venv\Scripts\python.exe -m pytest -q -p no:cachepr
 | `tests/contract/test_voice_endpoint.py` | New `ended` codes; 10 s client silence ends the test; Live ping 10 s | FR-022 |
 | `tests/unit/test_delegation_update.py` | No name fallback; description always used | FR-013 |
 | `tests/unit/test_configuration_cache.py` | Blank description in a stored revision still loads | FR-014 |
-| `tests/contract/test_modality_defaults.py` | The waiting-sound sentence in the shipped voice platform rules | FR-026 |
+| `tests/contract/test_modality_defaults.py` | The waiting-sound sentence in the shipped voice instructions | FR-026 |
 | `tests/unit/test_observability.py` | `test.slot`, `test.session.end`, `test.wait`, `test.cleanup` `unconfirmed`: closed sets, no content | FR-029 |
 | `tests/load/test_slot_release_capacity.py` (new) | 5 concurrent voice sessions with waits, goodbyes and injected failures at the slot limit; every slot released within 30 s; authority conflicts retried; no extra refusals | Constitution VI, SC-001 |
 | `tests/unit/test_live_settings.py` | Text deployment name `gpt-6.2-sol` accepted | FR-001 |
@@ -47,7 +47,7 @@ Management (`code/management`): `.\.venv\Scripts\python.exe -m pytest -q -p no:c
 |-----------|--------|--------------|
 | `tests/contract/test_configuration_api.py` | Blank description refused on save and publish, naming each community | FR-012, SC-008 |
 | `tests/browser/test_configuration_editor.py` | "Description (required)" label and `aria-required`; error under the field | FR-012 |
-| `tests/unit/test_default_prompts.py` | The waiting-sound sentence in the voice platform rules, byte-equal with the runtime copy | FR-026, FR-027 |
+| `tests/unit/test_default_prompts.py` | The waiting-sound sentence in the voice instructions, byte-equal with the runtime copy | FR-026, FR-027 |
 | `tests/browser/test_test_page.py` | `ended` status rows; the goodbye shown as an assistant row | FR-022 |
 | `tests/integration/test_live_test_console.py`, `tests/unit/test_test_console.py` | Relay passes the new `ended` codes; older runtime frames still accepted | Rollout |
 | `tests/browser/test_frame.py`, `tests/unit/test_frame_components.py` | Header, logo, browser titles and sign-in page show "Allegro" | FR-007 |
