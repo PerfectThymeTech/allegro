@@ -71,7 +71,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 - [ ] T007 Probe P2: push the branch and run CI and the image builds of `.github/workflows/images.yml` (build only on a branch). For each application that fails on 3.15 because a compiled dependency has no cp315 musllinux wheel:
   1. revert that application and `code/e2e` to 3.14;
   2. record the package, the missing wheel and the revisit trigger under R14 in `specs/008-allegro-platform-hardening/research.md`, and in the dependency record written by T055.
-- [ ] T008 [P] Write failing tests in `code/backend/tests/unit/test_conversation_slot.py` (new) for the authority shape of [data-model.md](data-model.md#test-authority-runtime-cosmos-browser-test-authority-v1):
+- [X] T008 [P] Write failing tests in `code/backend/tests/unit/test_conversation_slot.py` (new) for the authority shape of [data-model.md](data-model.md#test-authority-runtime-cosmos-browser-test-authority-v1):
   - `schemaVersion` `"1.0.0"` and `"1.1.0"` load;
   - `owners` "At most 16 entries";
   - phase `closing` with `closing.reason` in `inactivity | time_limit | other`;
@@ -79,8 +79,8 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - `fencedAt` "required when `terminalFence` is true";
   - `terminalFence` stays true exactly in `ending` and `cleanup_pending`; `closing` is not terminal;
   - `CleanupEvidence` kind `released_unconfirmed` with `unconfirmed` "Not empty", values `live | model`, and `closure` null when `live` is unconfirmed.
-- [ ] T009 Implement the authority 1.1.0 shape in `code/backend/src/caller_runtime/domain/conversation.py` to pass T008. Writers write `"1.1.0"`. `lastUserAt` keeps its name; its docstring says it is the idle clock start (R8).
-- [ ] T010 Extend `verify_transition` in `code/backend/src/caller_runtime/adapters/admission_repository.py` for the new fields:
+- [X] T009 Implement the authority 1.1.0 shape in `code/backend/src/caller_runtime/domain/conversation.py` to pass T008. Writers write `"1.1.0"`. `lastUserAt` keeps its name; its docstring says it is the idle clock start (R8).
+- [X] T010 Extend `verify_transition` in `code/backend/src/caller_runtime/adapters/admission_repository.py` for the new fields:
   - allowed transitions `active → closing`, `closing → ending`, plus the existing ones;
   - `fencedAt` is set exactly once on entering `ending`;
   - an owner may change only its own `owners` entry, except the pruning of entries older than 1 hour;

@@ -2718,8 +2718,8 @@ def test_admission_retains_exact_pin_when_publication_refreshes_during_reservati
         replace = repository.replace
         refreshed = []
 
-        async def change_publication(current, candidate, *, deadline):
-            result = await replace(current, candidate, deadline=deadline)
+        async def change_publication(current, candidate, *, deadline, **options):
+            result = await replace(current, candidate, deadline=deadline, **options)
             if not refreshed:
                 cache.install(runtime_revision_v2(2), etag='"published-second"')
                 refreshed.append(True)
@@ -3165,7 +3165,11 @@ def test_terminal_fence_rejects_new_external_attempt_history(
     async def scenario():
         deadline = asyncio.get_running_loop().time() + 1
         current = await repository.initialize(now=conversation_clock.utc_now(), deadline=deadline)
-        slot = slot_document | {"phase": "ending", "terminalFence": True}
+        slot = slot_document | {
+            "phase": "ending",
+            "terminalFence": True,
+            "fencedAt": conversation_clock.utc_now().isoformat(),
+        }
         document = current.authority.model_dump(mode="json", by_alias=True)
         document["slots"] = [slot]
         current = await repository.replace(
@@ -3411,7 +3415,9 @@ def test_persisted_cleanup_evidence_must_match_terminal_slot_history(
 
     from caller_runtime.domain.conversation import TestSlot
 
-    slot_document.update(phase="ending", terminalFence=True)
+    slot_document.update(
+        phase="ending", terminalFence=True, fencedAt=conversation_clock.utc_now().isoformat()
+    )
     evidence = {
         "kind": "no_external_attempt",
         "sessionId": slot_document["sessionId"],
@@ -3446,7 +3452,7 @@ def test_authority_requires_fixed_private_partition_and_bounded_slots(
     document = {
         "id": "browser-test-authority-v1",
         "sessionId": "browser-test-authority-v1",
-        "schemaVersion": "1.0.0",
+        "schemaVersion": "1.1.0",
         "utcHighWater": conversation_clock.utc_now().isoformat(),
         "slots": [],
         "consumedNonces": {},
@@ -3465,3 +3471,144 @@ def test_authority_requires_fixed_private_partition_and_bounded_slots(
     }
     with pytest.raises(ValidationError):
         TestAuthority.model_validate_json(json.dumps(document))
+
+
+# --- authority 1.1.0 transitions (feature 008) ---------------------------------------------
+
+
+def transition(before, after, **options):
+    """Run `verify_transition` on two authority documents; True when it is allowed."""
+    from caller_runtime.adapters.admission_repository import AuthorityConflict, verify_transition
+    from caller_runtime.domain.conversation import TestAuthority
+
+    try:
+        verify_transition(
+            TestAuthority.load(json.dumps(before)), TestAuthority.load(json.dumps(after)), **options
+        )
+    except AuthorityConflict:
+        return False
+    return True
+
+
+def test_slot_phases_move_only_forward_through_closing_and_ending():
+    from tests.unit.test_conversation_slot import at, authority_document, closing, slot_document
+
+    active = slot_document()
+    closed = slot_document(phase="closing", closing=closing("inactivity", 120, 135))
+    ending = slot_document(
+        phase="ending",
+        terminalFence=True,
+        fencedAt=at(130),
+        closing=closing("inactivity", 120, 135),
+        generation=2,
+    )
+    starting = slot_document(phase="starting", readyAt=None)
+    documents = {
+        name: authority_document([value])
+        for name, value in (
+            ("starting", starting),
+            ("active", active),
+            ("closing", closed),
+            ("ending", ending),
+        )
+    }
+    assert transition(documents["active"], documents["closing"])
+    assert transition(documents["closing"], documents["ending"])
+    assert transition(
+        documents["active"], documents["ending"] | {"slots": [ending | {"closing": None}]}
+    )
+    for before, after in (
+        ("closing", "active"),
+        ("active", "starting"),
+        ("starting", "closing"),
+        ("ending", "closing"),
+    ):
+        assert not transition(documents[before], documents[after]), (before, after)
+
+
+def test_fence_time_and_closing_record_are_written_once():
+    from tests.unit.test_conversation_slot import at, authority_document, closing, slot_document
+
+    closed = slot_document(phase="closing", closing=closing("inactivity", 120, 135))
+    ending = slot_document(
+        phase="ending",
+        terminalFence=True,
+        fencedAt=at(130),
+        closing=closing("inactivity", 120, 135),
+        generation=2,
+    )
+    before = authority_document([ending])
+    assert transition(before, before)
+    assert not transition(before, authority_document([ending | {"fencedAt": at(131)}]))
+    assert not transition(
+        before, authority_document([ending | {"closing": closing("inactivity", 120, 134)}])
+    )
+    assert not transition(
+        authority_document([closed]),
+        authority_document([closed | {"closing": closing("inactivity", 121, 135)}]),
+    )
+
+
+def test_the_idle_clock_is_frozen_once_closing_begins():
+    from tests.unit.test_conversation_slot import at, authority_document, closing, slot_document
+
+    closed = slot_document(phase="closing", closing=closing("inactivity", 120, 135))
+    renewed = closed | {"lastUserAt": at(125), "idleExpiresAt": at(245)}
+    assert not transition(authority_document([closed]), authority_document([renewed]))
+    active = slot_document()
+    assert transition(
+        authority_document([active]),
+        authority_document([active | {"lastUserAt": at(100), "idleExpiresAt": at(220)}]),
+    )
+
+
+def test_an_owner_changes_only_its_own_heartbeat_and_others_are_only_pruned():
+    from tests.unit.test_conversation_slot import at, authority_document, slot_document
+
+    held = slot_document(ownerId="owner-a")
+    before = authority_document([held], owners={"owner-a": at(690), "owner-b": at(695)})
+
+    def after(owners, high_water=700):
+        return authority_document([held], owners=owners, utcHighWater=at(high_water))
+
+    # Its own entry: refreshed, removed, never moved back.
+    assert transition(before, after({"owner-a": at(700), "owner-b": at(695)}), writer="owner-a")
+    assert transition(before, after({"owner-b": at(695)}), writer="owner-a")
+    assert not transition(before, after({"owner-a": at(680), "owner-b": at(695)}), writer="owner-a")
+    # Another owner's entry: never written, never added.
+    assert not transition(before, after({"owner-a": at(700), "owner-b": at(700)}), writer="owner-a")
+    assert not transition(
+        before,
+        after({"owner-a": at(700), "owner-b": at(695), "owner-c": at(700)}),
+        writer="owner-a",
+    )
+    assert not transition(before, after({"owner-a": at(700), "owner-b": at(695)}))
+    # Pruned: older than one hour, or stale beyond 20 s while the owner holds no slot.
+    assert not transition(before, after({"owner-a": at(690)}, 710), writer="owner-c")
+    assert transition(before, after({"owner-a": at(690)}, 716), writer="owner-c")
+    assert not transition(before, after({"owner-b": at(695)}, 4289), writer="owner-c")
+    assert transition(before, after({"owner-b": at(695)}, 4291), writer="owner-c")
+
+
+def test_a_released_unconfirmed_slot_is_removed_only_after_its_evidence_is_written():
+    from tests.unit.test_conversation_slot import (
+        UNCONFIRMED,
+        authority_document,
+        evidence,
+        unconfirmed_live_slot,
+    )
+
+    fenced = unconfirmed_live_slot()
+    recorded = unconfirmed_live_slot(
+        phase="cleanup_pending",
+        cleanupEvidence=evidence(
+            "released_unconfirmed",
+            unconfirmed=["live"],
+            attemptWatermark=1,
+            settlementRef=UNCONFIRMED,
+        ),
+    )
+    empty = authority_document([])
+    assert not transition(authority_document([fenced]), empty)
+    assert transition(authority_document([fenced]), authority_document([recorded]))
+    assert transition(authority_document([recorded]), empty)

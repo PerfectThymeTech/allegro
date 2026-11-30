@@ -4,12 +4,17 @@ Everything here is bounded metadata, never conversation content; models forbid e
 frozen and hide input in validation errors. `StartPermit` encodes the timing rules the whole runtime
 relies on: a 10 s admission window, a permit lifetime of at most 30 s, and a session lifetime of
 600 s with a 120 s idle limit. Naive datetimes are rejected because every deadline is UTC.
+
+The authority is schema 1.1.0: it adds owner heartbeats, the `closing` phase of a graceful
+server-side end, the time a slot was fenced, and release with unconfirmed resources.
+`TestAuthority.load` reads a stored 1.0.0 document as 1.1.0, so every write is 1.1.0.
 """
 
 import hashlib
+import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
@@ -17,6 +22,9 @@ Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Mode = Literal["text", "speech"]
 ResourceKind = Literal["model", "capability", "live"]
+SlotPhase = Literal["starting", "active", "closing", "ending", "cleanup_pending"]
+ClosingReason = Literal["inactivity", "time_limit", "other"]
+UnconfirmedKind = Literal["live", "model"]
 # Admission and readiness get 10 s. A text turn gets 20 s for its model rounds (agent changes and
 # progress updates add rounds) and still fits the management relay's 35 s per turn with admission.
 # A speech delegation gets a longer, configurable budget (default 30 s, never above 60 s) because
@@ -25,6 +33,14 @@ WORK_SECONDS = 10
 TEXT_WORK_SECONDS = 20
 SPEECH_WORK_SECONDS = 30
 MAX_WORK_SECONDS = 60
+# An idle goodbye may run this long past the idle limit; any other goodbye ends 1 s before the
+# session's hard deadline.
+CLOSING_GRACE: Final = timedelta(seconds=15)
+CLOSING_MARGIN: Final = timedelta(seconds=1)
+# The settlement reference of an attempt that was cancelled or closed locally without the
+# provider's confirmation, at release.
+UNCONFIRMED_PREFIX: Final = "released-unconfirmed-"
+MAX_OWNERS: Final = 16
 
 
 def utc(value: datetime) -> datetime:
@@ -157,7 +173,9 @@ class CleanupObservation(Metadata):
 
 
 class CleanupEvidence(Metadata):
-    kind: Literal["no_external_attempt", "work_disposed", "speech_session_closed"]
+    kind: Literal[
+        "no_external_attempt", "work_disposed", "speech_session_closed", "released_unconfirmed"
+    ]
     session_id: Identifier = Field(alias="sessionId")
     mode: Mode
     owner_id: Identifier = Field(alias="ownerId")
@@ -167,18 +185,56 @@ class CleanupEvidence(Metadata):
     disposal_ref: Identifier = Field(alias="disposalRef")
     settlement_ref: Identifier | None = Field(default=None, alias="settlementRef")
     closure: ClosureReceipt | None = None
+    # Only with `released_unconfirmed`: what was closed or cancelled locally without the
+    # provider's confirmation (`live`: no `session.closed` within 5 s; `model`: unsettled at the
+    # close deadline).
+    unconfirmed: list[UnconfirmedKind] | None = Field(default=None, max_length=2)
 
     @model_validator(mode="after")
     def resource_specific(self) -> Self:
         if self.kind == "speech_session_closed":
             if self.mode != "speech" or self.closure is None or self.settlement_ref is None:
                 raise ValueError("speech_closure_evidence_required")
+        elif self.kind == "released_unconfirmed":
+            if not self.unconfirmed or len(set(self.unconfirmed)) != len(self.unconfirmed):
+                raise ValueError("unconfirmed_resources_required")
+            if self.attempt_watermark == 0 or self.settlement_ref is None:
+                raise ValueError("unconfirmed_settlement_evidence_required")
+            if self.closure is not None and ("live" in self.unconfirmed or self.mode != "speech"):
+                raise ValueError("unexpected_live_closure_evidence")
+            if "live" in self.unconfirmed and self.mode != "speech":
+                raise ValueError("text_cannot_allocate_live")
         elif self.closure is not None:
             raise ValueError("unexpected_live_closure_evidence")
+        if self.kind != "released_unconfirmed" and self.unconfirmed is not None:
+            raise ValueError("unexpected_unconfirmed_resources")
         if self.kind == "no_external_attempt" and self.attempt_watermark != 0:
             raise ValueError("attempted_work_is_not_zero_allocation")
         if self.kind == "work_disposed" and self.settlement_ref is None:
             raise ValueError("work_settlement_evidence_required")
+        return self
+
+
+def settled_unconfirmed(progress: ResourceProgress) -> bool:
+    """The resource's last attempt was settled at release without the provider's confirmation."""
+    return (
+        progress.attempted > 0
+        and progress.settled == progress.attempted
+        and (progress.settlement_ref or "").startswith(UNCONFIRMED_PREFIX)
+    )
+
+
+class SlotClosing(Metadata):
+    """A graceful server-side end in progress: the goodbye must finish by `closeBy`."""
+
+    reason: ClosingReason
+    started_at: AwareTime = Field(alias="startedAt")
+    close_by: AwareTime = Field(alias="closeBy")
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if self.close_by <= self.started_at:
+            raise ValueError("invalid_closing_deadline")
         return self
 
 
@@ -208,10 +264,16 @@ class TestSlot(Metadata):
     idle_expires_at: AwareTime = Field(alias="idleExpiresAt")
     # From the admitting revision's `conversationSettings`; fixed for the session's life.
     idle_seconds: int = Field(default=120, alias="idleSeconds", ge=30, le=120)
+    # The idle clock start: the caller's last speech, the last change from busy to listening, or
+    # a renewal while busy (the name is kept from authority 1.0.0).
     last_user_at: AwareTime | None = Field(default=None, alias="lastUserAt")
-    phase: Literal["starting", "active", "ending", "cleanup_pending"] = "starting"
+    phase: SlotPhase = "starting"
     ready_at: AwareTime | None = Field(default=None, alias="readyAt")
     terminal_fence: bool = Field(default=False, alias="terminalFence")
+    # Set once, when the slot enters `ending`; the sweep releases a slot fenced 20 s ago.
+    fenced_at: AwareTime | None = Field(default=None, alias="fencedAt")
+    # Set in `closing` and kept through `ending` and `cleanup_pending` for the record.
+    closing: SlotClosing | None = None
     generation: int = Field(default=1, ge=1, le=2**32 - 1)
     agent_epoch: int = Field(default=1, alias="agentEpoch", ge=1)
     active_agent_id: Identifier = Field(alias="activeAgentId")
@@ -248,6 +310,11 @@ class TestSlot(Metadata):
             raise ValueError("late_initial_readiness")
         if self.terminal_fence != (self.phase in {"ending", "cleanup_pending"}):
             raise ValueError("invalid_terminal_fence")
+        if (self.fenced_at is not None) != self.terminal_fence or (
+            self.fenced_at is not None and self.fenced_at < self.started_at
+        ):
+            raise ValueError("invalid_fence_time")
+        self._valid_closing()
         if set(self.resources) != {"model", "capability", "live"}:
             raise ValueError("missing_resource_history")
         unresolved = []
@@ -263,6 +330,8 @@ class TestSlot(Metadata):
                 raise ValueError("foreign_attempt_history")
             if progress.attempted > progress.settled:
                 unresolved.append(progress.attempted)
+            if settled_unconfirmed(progress) and not self.terminal_fence:
+                raise ValueError("unconfirmed_settlement_before_fence")
         attempted = max(progress.attempted for progress in self.resources.values())
         settled = min(unresolved) - 1 if unresolved else attempted
         if self.attempted_through != attempted or self.settled_through != settled:
@@ -292,7 +361,11 @@ class TestSlot(Metadata):
                 or self.closed_through_generation != receipt.generation
             ):
                 raise ValueError("foreign_live_closure")
-        elif self.live_ever_attempted and live.settled == live.attempted:
+        elif (
+            self.live_ever_attempted
+            and live.settled == live.attempted
+            and not settled_unconfirmed(live)
+        ):
             raise ValueError("missing_live_closure")
         evidence = self.cleanup_evidence
         if evidence is not None:
@@ -313,7 +386,38 @@ class TestSlot(Metadata):
                 raise ValueError("live_closure_evidence_required")
             if evidence.kind == "speech_session_closed" and evidence.closure != receipt:
                 raise ValueError("wrong_segment_cleanup_evidence")
+            if evidence.kind == "released_unconfirmed":
+                kinds: tuple[UnconfirmedKind, ...] = ("live", "model")
+                expected = {kind for kind in kinds if settled_unconfirmed(self.resources[kind])}
+                if set(evidence.unconfirmed or ()) != expected:
+                    raise ValueError("wrong_unconfirmed_resources")
+                if evidence.closure != (None if "live" in expected else receipt):
+                    raise ValueError("wrong_segment_cleanup_evidence")
         return self
+
+    def _valid_closing(self) -> None:
+        closing = self.closing
+        if closing is None:
+            if self.phase == "closing":
+                raise ValueError("missing_closing")
+            return
+        if (
+            self.phase in {"starting", "active"}
+            or self.ready_at is None
+            or closing.started_at < self.ready_at
+            or closing.close_by > self.expires_at
+            or (self.fenced_at is not None and self.fenced_at < closing.started_at)
+        ):
+            raise ValueError("invalid_closing")
+        if closing.reason == "inactivity":
+            latest = self.idle_expires_at + CLOSING_GRACE
+            valid = closing.close_by <= latest
+        elif closing.reason == "time_limit":
+            valid = closing.close_by == self.expires_at - CLOSING_MARGIN
+        else:
+            valid = closing.close_by <= min(self.expires_at, self.auth_expires_at) - CLOSING_MARGIN
+        if not valid:
+            raise ValueError("invalid_closing_deadline")
 
 
 class TestAuthority(Metadata):
@@ -321,10 +425,36 @@ class TestAuthority(Metadata):
     ttl: Literal[-1] = -1
     id: Literal["browser-test-authority-v1"]
     session_id: Literal["browser-test-authority-v1"] = Field(alias="sessionId")
-    schema_version: Literal["1.0.0"] = Field(alias="schemaVersion")
+    schema_version: Literal["1.1.0"] = Field(alias="schemaVersion")
     utc_high_water: AwareTime = Field(alias="utcHighWater")
+    # Owner id -> last heartbeat. An owner writes its entry every 10 s while it holds a slot.
+    owners: dict[Identifier, AwareTime] = Field(default_factory=dict, max_length=MAX_OWNERS)
     slots: list[TestSlot] = Field(max_length=5)
     consumed_nonces: dict[Digest, AwareTime] = Field(alias="consumedNonces", max_length=100)
+
+    @classmethod
+    def load(cls, content: str | bytes) -> Self:
+        """Validate a stored document; a 1.0.0 document is read as 1.1.0.
+
+        A 1.0.0 document has no heartbeats, and its fenced slots count as fenced at the
+        high-water mark. The upgrade runs on the parsed document so the model stays strict JSON.
+        """
+        document = json.loads(content)
+        if (
+            isinstance(document, dict)
+            and document.get("schemaVersion") == "1.0.0"
+            and "owners" not in document
+        ):
+            document["schemaVersion"] = "1.1.0"
+            for slot in document.get("slots") or ():
+                if (
+                    isinstance(slot, dict)
+                    and slot.get("terminalFence") is True
+                    and "fencedAt" not in slot
+                ):
+                    slot["fencedAt"] = document.get("utcHighWater")
+            content = json.dumps(document, separators=(",", ":"))
+        return cls.model_validate_json(content)
 
     @model_validator(mode="after")
     def bounded_authority(self) -> Self:
@@ -332,11 +462,17 @@ class TestAuthority(Metadata):
             raise ValueError("duplicate_test_session")
         if len({slot.actor_key for slot in self.slots}) != len(self.slots):
             raise ValueError("duplicate_test_actor")
+        if any(seen > self.utc_high_water for seen in self.owners.values()):
+            raise ValueError("future_authority_observation")
         for slot in self.slots:
             observations = [slot.started_at]
             observations += [
-                value for value in (slot.last_user_at, slot.ready_at) if value is not None
+                value
+                for value in (slot.last_user_at, slot.ready_at, slot.fenced_at)
+                if value is not None
             ]
+            if slot.closing is not None:
+                observations.append(slot.closing.started_at)
             observations += [
                 progress.attempt.recorded_at
                 for progress in slot.resources.values()

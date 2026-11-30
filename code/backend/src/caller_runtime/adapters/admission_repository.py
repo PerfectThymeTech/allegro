@@ -12,7 +12,7 @@ import asyncio
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Final
 
 from azure.core import MatchConditions
@@ -26,6 +26,17 @@ AUTHORITY_ID: Final = "browser-test-authority-v1"
 COSMOS_METADATA = frozenset({"_etag", "_rid", "_self", "_attachments", "_ts"})
 # 10 s plus rounding: on Windows loop.time() ticks every 15.6 ms, so (t + 10) - t can exceed 10.
 MAX_BUDGET_SECONDS: Final = 10.001
+PHASES: Final[dict[str, frozenset[str]]] = {
+    "starting": frozenset({"starting", "active", "ending"}),
+    "active": frozenset({"active", "closing", "ending"}),
+    "closing": frozenset({"closing", "ending"}),
+    "ending": frozenset({"ending", "cleanup_pending"}),
+    "cleanup_pending": frozenset({"cleanup_pending"}),
+}
+# Any write may prune a heartbeat older than an hour. A heartbeat older than the 20 s liveness
+# window of an owner that holds no slot may also go, so a full map never blocks a live owner.
+OWNER_RETENTION: Final = timedelta(hours=1)
+OWNER_STALE: Final = timedelta(seconds=20)
 
 
 class AuthorityUnavailable(RuntimeError):
@@ -57,7 +68,7 @@ def snapshot(document: Mapping[str, Any]) -> AuthoritySnapshot:
     content = encoded(clean)
     if len(content) > 128 * 1024:
         raise AuthorityUnavailable()
-    model = TestAuthority.model_validate_json(content)
+    model = TestAuthority.load(content)
     return AuthoritySnapshot(etag, model.model_dump_json(by_alias=True).encode("utf-8"))
 
 
@@ -77,8 +88,32 @@ def unbound_live_only(slot: TestSlot) -> bool:
     )
 
 
+def verify_owners(current: TestAuthority, candidate: TestAuthority, writer: str | None) -> None:
+    """A writer changes only its own heartbeat; others' heartbeats are only ever pruned."""
+    holders = {slot.owner_id for slot in current.slots}
+    for owner, seen in current.owners.items():
+        updated = candidate.owners.get(owner)
+        if owner == writer:
+            if updated is not None and updated < seen:
+                raise AuthorityConflict()
+            continue
+        if updated == seen:
+            continue
+        prunable = seen < candidate.utc_high_water - OWNER_RETENTION or (
+            owner not in holders and seen < candidate.utc_high_water - OWNER_STALE
+        )
+        if updated is not None or not prunable:
+            raise AuthorityConflict()
+    if any(owner not in current.owners and owner != writer for owner in candidate.owners):
+        raise AuthorityConflict()
+
+
 def verify_transition(
-    current: TestAuthority, candidate: TestAuthority, *, released: frozenset[str] = frozenset()
+    current: TestAuthority,
+    candidate: TestAuthority,
+    *,
+    released: frozenset[str] = frozenset(),
+    writer: str | None = None,
 ) -> None:
     if candidate.utc_high_water < current.utc_high_water:
         raise AuthorityConflict()
@@ -87,6 +122,7 @@ def verify_transition(
         for digest, expiry in current.consumed_nonces.items()
     ):
         raise AuthorityConflict()
+    verify_owners(current, candidate, writer)
     incoming = {slot.session_id: slot for slot in candidate.slots}
     immutable = (
         "actor_key",
@@ -121,9 +157,13 @@ def verify_transition(
             or (previous.terminal_fence and not updated.terminal_fence)
             or (previous.live_ever_attempted and not updated.live_ever_attempted)
             or updated.closed_through_generation < previous.closed_through_generation
+            or updated.phase not in PHASES[previous.phase]
+            # Set once, on entering `ending`; the closing record never changes once written.
+            or (previous.fenced_at is not None and updated.fenced_at != previous.fenced_at)
+            or (previous.closing is not None and updated.closing != previous.closing)
         ):
             raise AuthorityConflict()
-        if previous.terminal_fence and (
+        if (previous.terminal_fence or previous.phase == "closing") and (
             updated.active_agent_id != previous.active_agent_id
             or updated.active_community_id != previous.active_community_id
             or updated.last_user_at != previous.last_user_at
@@ -197,7 +237,7 @@ class TestAdmissionRepository:
             model = TestAuthority(
                 id=AUTHORITY_ID,
                 sessionId=AUTHORITY_ID,
-                schemaVersion="1.0.0",
+                schemaVersion="1.1.0",
                 utcHighWater=now,
                 slots=[],
                 consumedNonces={},
@@ -224,11 +264,12 @@ class TestAdmissionRepository:
         *,
         deadline: float,
         released: frozenset[str] = frozenset(),
+        writer: str | None = None,
     ) -> AuthoritySnapshot:
         try:
             self._budget(deadline)
             checked = TestAuthority.model_validate_json(candidate.model_dump_json(by_alias=True))
-            verify_transition(current.authority, checked, released=released)
+            verify_transition(current.authority, checked, released=released, writer=writer)
             async with asyncio.timeout_at(deadline):
                 document = await self._container.replace_item(
                     item=AUTHORITY_ID,

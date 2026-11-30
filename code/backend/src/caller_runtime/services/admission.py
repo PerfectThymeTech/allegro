@@ -100,7 +100,9 @@ class TestAdmissionService:
         self._writes += 1
         self._media = None
         try:
-            return await self.repository.replace(current, candidate, deadline=deadline)
+            return await self.repository.replace(
+                current, candidate, deadline=deadline, writer=self.owner_id
+            )
         finally:
             self._writes += 1
 
@@ -704,11 +706,12 @@ class TestAdmissionService:
                     raise AdmissionError("stale_owner")
                 if slot.terminal_fence:
                     return slot
-                document, _now = self._document(current)
+                document, now = self._document(current)
                 updated = slot.model_dump(mode="json", by_alias=True)
                 updated.update(
                     phase="ending",
                     terminalFence=True,
+                    fencedAt=now.isoformat(),
                     generation=min(slot.generation + 1, 2**32 - 1),
                 )
                 document["slots"] = [
@@ -963,7 +966,10 @@ class TestAdmissionService:
                 return slot
             document = slot.model_dump(mode="json", by_alias=True)
             document.update(
-                phase="ending", terminalFence=True, generation=min(slot.generation + 1, 2**32 - 1)
+                phase="ending",
+                terminalFence=True,
+                fencedAt=now.isoformat(),
+                generation=min(slot.generation + 1, 2**32 - 1),
             )
             return TestSlot.model_validate_json(encoded(document))
 
