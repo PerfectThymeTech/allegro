@@ -337,9 +337,9 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 **Independent Test**: After the upgrade, the feature 007 acceptance set A1–A9 by voice and by text on int passes as before, on `gpt-6.2-sol`, with the reasoning setting unchanged.
 
-- [ ] T070 [P] [US4] Update the fixtures in `code/infra/terraform/modules/model-access/tests/model_access.tftest.hcl` and `code/infra/terraform/app_environment/tests/composition.tftest.hcl` to `gpt-6.2-sol`, `2026-11-17`, `DataZoneStandard`, 50, and add a run that keeps the rollback values (`gpt-6.1-sol`, `2026-09-29`, `GlobalStandard`, 50) valid. Update `code/backend/tests/unit/test_live_settings.py` and `code/tools/tests/test_probes.py` to accept `gpt-6.2-sol`.
-- [ ] T071 [US4] Set `app_environment.model.text` in `code/infra/environments/int/int.tfvars.json` to `{ "deployment": "gpt-6.2-sol", "model": "gpt-6.2-sol", "version": "2026-11-17", "sku": "DataZoneStandard", "capacity": 50 }`. Leave the reasoning setting and the output limits as they are (FR-002). `validate_environment.py` and `verify_terraform.py check` pass.
-- [ ] T072 [P] [US4] Document in `docs/runbooks/platform.md`:
+- [X] T070 [P] [US4] Update the fixtures in `code/infra/terraform/modules/model-access/tests/model_access.tftest.hcl` and `code/infra/terraform/app_environment/tests/composition.tftest.hcl` to `gpt-6.2-sol`, `2026-11-17`, `DataZoneStandard`, 50, and add a run that keeps the rollback values (`gpt-6.1-sol`, `2026-09-29`, `GlobalStandard`, 50) valid. Update `code/backend/tests/unit/test_live_settings.py` and `code/tools/tests/test_probes.py` to accept `gpt-6.2-sol`.
+- [X] T071 [US4] Set `app_environment.model.text` in `code/infra/environments/int/int.tfvars.json` to `{ "deployment": "gpt-6.2-sol", "model": "gpt-6.2-sol", "version": "2026-11-17", "sku": "DataZoneStandard", "capacity": 50 }`. Leave the reasoning setting and the output limits as they are (FR-002). `validate_environment.py` and `verify_terraform.py check` pass.
+- [X] T072 [P] [US4] Document in `docs/runbooks/platform.md`:
   - the text model `gpt-6.2-sol` with DataZoneStandard and why (the GlobalStandard quota is used by `ais-axzl2jktdnrbe`);
   - the deprecation date 2027-11-17;
   - "Switching the text model back", with the rollback values and the rerun of the infrastructure deployment.

@@ -26,6 +26,32 @@ The data store's containers are `configuration`, `configuration-audit`, `call-se
 `text-conversations`. Time to live comes from the environment file: audit and session containers expire after the
 configured period, text history is governed per item by the runtime, and configuration never expires.
 
+## Text model
+
+Every text model use (the working agents, greetings, goodbyes, condensing and the clarity check) runs on the
+`app_environment.model.text` deployment. In `int` (feature 008) it is:
+
+```json
+"text": { "deployment": "gpt-6.2-sol", "model": "gpt-6.2-sol", "version": "2026-11-17", "sku": "DataZoneStandard", "capacity": 50 }
+```
+
+- **DataZoneStandard**, not GlobalStandard: the subscription's GlobalStandard quota for `gpt-6.2-sol` is used up
+  by the deployment `reference` in the account `ais-axzl2jktdnrbe`, which this project does not manage.
+  DataZoneStandard processes requests inside the EU data zone. Capacity 50 keeps the earlier 50,000 tokens and
+  50 requests per minute. The reasoning setting and the output limits are unchanged.
+- **Deprecation**: `gpt-6.2-sol` version `2026-11-17` is deprecated on **2027-11-17**, earlier than
+  `gpt-6.1-sol` (2028-03-11). Plan the next model change before that date.
+
+### Switching the text model back
+
+1. Set `app_environment.model.text` in `code/infra/environments/<env>/<env>.tfvars.json` back to
+   `{ "deployment": "gpt-6.1-sol", "model": "gpt-6.1-sol", "version": "2026-09-29", "sku": "GlobalStandard", "capacity": 50 }`.
+   The module tests keep these values valid.
+2. Merge the change and rerun the infrastructure deployment (`terraform-deploy.yml`, see
+   [Terraform delivery](terraform-delivery.md)). The plan replaces the text deployment and changes the runtime's
+   `CALLER_TEXT_DEPLOYMENT`, which starts a new runtime revision.
+3. Check the Status page: the text model is reachable. Run a short text and voice conversation.
+
 ## What is not built here
 
 The sign-in registration, its roles and the runtime identity are not created by Terraform. The identity script

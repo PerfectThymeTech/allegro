@@ -291,11 +291,11 @@ def test_settings_accept_only_azure_ai_origins(probes):
         "CALLER_LIVE_ENDPOINT": "https://live.services.ai.azure.com/",
         "CALLER_LIVE_VOICE": "marin",
         "CALLER_TEXT_ENDPOINT": "https://text.openai.azure.com",
-        "CALLER_TEXT_DEPLOYMENT": "gpt-6.1-sol",
+        "CALLER_TEXT_DEPLOYMENT": "gpt-6.2-sol",
     }
     settings = common.settings(values)
     assert settings.live_endpoint == "https://live.services.ai.azure.com"
-    assert settings.text_deployment == "gpt-6.1-sol"
+    assert settings.text_deployment == "gpt-6.2-sol"
     for name, bad in (
         ("CALLER_LIVE_ENDPOINT", "http://live.services.ai.azure.com"),
         ("CALLER_TEXT_ENDPOINT", "https://example.com"),

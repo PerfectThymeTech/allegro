@@ -77,9 +77,13 @@ def test_live_startup_accepts_a_complete_set(monkeypatch: pytest.MonkeyPatch) ->
     load(monkeypatch, complete()).validate_startup()
 
 
-def test_a_deployment_name_may_contain_dots(monkeypatch: pytest.MonkeyPatch) -> None:
-    values = {**complete(), "CALLER_TEXT_DEPLOYMENT": "gpt-6.1-sol"}
-    assert load(monkeypatch, values).live().text_deployment == "gpt-6.1-sol"
+@pytest.mark.parametrize("deployment", ["gpt-6.2-sol", "gpt-6.1-sol"])
+def test_a_deployment_name_may_contain_dots(
+    monkeypatch: pytest.MonkeyPatch, deployment: str
+) -> None:
+    # The current text model and its rollback value (feature 008, R1).
+    values = {**complete(), "CALLER_TEXT_DEPLOYMENT": deployment}
+    assert load(monkeypatch, values).live().text_deployment == deployment
 
 
 def test_local_mode_needs_no_other_setting(monkeypatch: pytest.MonkeyPatch) -> None:

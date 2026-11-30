@@ -8,10 +8,10 @@ variables {
   runtime_principal_id = "00000000-0000-4000-8000-000000000010"
 
   text = {
-    deployment = "gpt-6.1-sol"
-    model      = "gpt-6.1-sol"
-    version    = "2026-09-29"
-    sku        = "GlobalStandard"
+    deployment = "gpt-6.2-sol"
+    model      = "gpt-6.2-sol"
+    version    = "2026-11-17"
+    sku        = "DataZoneStandard"
     capacity   = 50
   }
 
@@ -52,12 +52,12 @@ run "creates_both_deployments_pinned" {
   command = plan
 
   assert {
-    condition     = azurerm_cognitive_deployment.text.name == "gpt-6.1-sol" && azurerm_cognitive_deployment.text.model[0].name == "gpt-6.1-sol" && azurerm_cognitive_deployment.text.model[0].version == "2026-09-29" && azurerm_cognitive_deployment.text.model[0].format == "OpenAI"
+    condition     = azurerm_cognitive_deployment.text.name == "gpt-6.2-sol" && azurerm_cognitive_deployment.text.model[0].name == "gpt-6.2-sol" && azurerm_cognitive_deployment.text.model[0].version == "2026-11-17" && azurerm_cognitive_deployment.text.model[0].format == "OpenAI"
     error_message = "The text deployment follows the variable file."
   }
 
   assert {
-    condition     = azurerm_cognitive_deployment.text.sku[0].name == "GlobalStandard" && azurerm_cognitive_deployment.text.sku[0].capacity == 50
+    condition     = azurerm_cognitive_deployment.text.sku[0].name == "DataZoneStandard" && azurerm_cognitive_deployment.text.sku[0].capacity == 50
     error_message = "The text deployment type and capacity follow the variable file."
   }
 
@@ -81,8 +81,28 @@ run "grants_the_runtime_least_privilege_model_access" {
   }
 
   assert {
-    condition     = output.name == "aif-caller-test" && output.text_deployment == "gpt-6.1-sol" && output.live_deployment == "gpt-live-1"
+    condition     = output.name == "aif-caller-test" && output.text_deployment == "gpt-6.2-sol" && output.live_deployment == "gpt-live-1"
     error_message = "The outputs name the account and both deployments."
+  }
+}
+
+run "the_rollback_text_model_stays_valid" {
+  command = plan
+
+  # Switching the text model back (docs/runbooks/platform.md) uses these values.
+  variables {
+    text = {
+      deployment = "gpt-6.1-sol"
+      model      = "gpt-6.1-sol"
+      version    = "2026-09-29"
+      sku        = "GlobalStandard"
+      capacity   = 50
+    }
+  }
+
+  assert {
+    condition     = azurerm_cognitive_deployment.text.name == "gpt-6.1-sol" && azurerm_cognitive_deployment.text.model[0].version == "2026-09-29" && azurerm_cognitive_deployment.text.sku[0].name == "GlobalStandard" && azurerm_cognitive_deployment.text.sku[0].capacity == 50
+    error_message = "The rollback values of the text model must stay valid."
   }
 }
 
@@ -102,9 +122,9 @@ run "identical_deployments_are_rejected" {
   variables {
     text = {
       deployment = "gpt-live-1"
-      model      = "gpt-6.1-sol"
-      version    = "2026-09-29"
-      sku        = "GlobalStandard"
+      model      = "gpt-6.2-sol"
+      version    = "2026-11-17"
+      sku        = "DataZoneStandard"
       capacity   = 50
     }
   }
@@ -133,9 +153,9 @@ run "unknown_deployment_type_is_rejected" {
 
   variables {
     text = {
-      deployment = "gpt-6.1-sol"
-      model      = "gpt-6.1-sol"
-      version    = "2026-09-29"
+      deployment = "gpt-6.2-sol"
+      model      = "gpt-6.2-sol"
+      version    = "2026-11-17"
       sku        = "Premium"
       capacity   = 50
     }
