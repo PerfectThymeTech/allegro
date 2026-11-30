@@ -10,6 +10,8 @@ direction, `ENGINE_CODE` is the test engine that owns the socket, devices and st
 
 import json
 
+from management_app.state.test_console import SERVER_END_ROWS
+
 WORKLET_CODE = """
 class CallerPCM extends AudioWorkletProcessor {
     constructor() {
@@ -262,13 +264,18 @@ CONTROL_CODE = r"""
         }
         if (["error", "ended"].includes(value.type)) {
             // The backend's public error codes (docs/conversation-endpoints.md), shown unchanged.
-            const codes = {stopped: "stopped", unauthorized: value.reason === "session_expired" ?
+            const codes = {stopped: "stopped", inactivity: "inactivity",
+                time_limit: "time_limit", ended_by_server: "ended_by_server",
+                unauthorized: value.reason === "session_expired" ?
                 "lifetime_expired" : "permission_denied", forbidden: "permission_denied",
                 settings_not_supported: "invalid_input", limit_exceeded: "invalid_input",
                 capacity_unavailable: value.reason === "manager_busy" ? "manager_busy" :
                 "unavailable", invalid_request: "invalid_input",
                 upstream_unavailable: "unavailable", internal_error: "unavailable"};
-            if (!(value.code in codes) || (value.type === "ended") !== (value.code === "stopped") ||
+            // `ended` is a normal end: the tester stopped, or the service ended the call.
+            const ended = ["stopped", "inactivity", "time_limit", "ended_by_server"];
+            if (!(value.code in codes) ||
+                (value.type === "ended") !== ended.includes(value.code) ||
                 !["active", "complete", "pending"].includes(value.cleanupStatus) ||
                 !identifier(value.correlationId))
                 throw Error("invalid_terminal");
@@ -583,7 +590,10 @@ BUDGET_CODE += """
 WORKLET_SOURCE_CODE = "const CALLER_WORKLET_SOURCE = " + json.dumps(WORKLET_CODE) + ";"
 
 ENGINE_CODE = (
-    r"""
+    "const SERVER_ENDS = "
+    + json.dumps(SERVER_END_ROWS)
+    + ";\n"
+    + r"""
 class CallerTestEngine {
     constructor(events) {
         this.events = events; this.budget = new CallerAudioBudget(); this.epoch = 0;
@@ -731,6 +741,8 @@ class CallerTestEngine {
         if (!this.terminal || this.snapshot.cleanupStatus === "pending" ||
             !["text", "speech"].includes(mode)) return;
         this.terminal = false; const epoch = ++this.epoch;
+        // A kept conversation of a call the service ended goes with the next test.
+        this.purge();
         this.mode = mode; this.snapshot = {}; this.authenticated = false;
         this.playbackUnavailable = false; this.outputMuted = false;
         this.clientSequence = this.serverSequence = 0;
@@ -940,7 +952,14 @@ class CallerTestEngine {
         this.terminal = true; this.abort?.abort();
         for (const timer of [this.startTimer, this.writerTimer, this.watchTimer,
             this.cleanupTimer]) clearTimeout(timer);
-        this.disposeMedia(); this.purge();
+        this.disposeMedia();
+        // A call the service ended keeps its conversation, goodbye included, and says why it
+        // ended (FR-022). The next start or a mode change clears it.
+        const why = SERVER_ENDS[code];
+        if (why) {
+            this.pending.clear(); this.reply.clear(); this.queue = [];
+            try { this.status(why, ""); } catch { this.purge(); }
+        } else this.purge();
         this.socket?.close(1000, "stopped"); this.socket = null;
         this.report(code === "manager_busy" && !this.snapshot.sessionId ? "busy" :
             cleanupStatus === "complete" ? "ended" : "cleanup_pending",

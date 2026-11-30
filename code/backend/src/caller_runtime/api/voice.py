@@ -33,11 +33,20 @@ from caller_runtime.api.connection import (
     public_error_for,
     verify_permit,
 )
-from caller_runtime.domain.conversation import Identifier, Metadata, StartPermit, WorkBudget
+from caller_runtime.domain.conversation import (
+    ClosingReason,
+    Identifier,
+    Metadata,
+    StartPermit,
+    WorkBudget,
+)
+from caller_runtime.domain.shared_history import HISTORY_LIMIT
 from caller_runtime.observability import Telemetry, sanitize_correlation_id, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import PROGRESS_STATES, ConversationExecutor
 from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
+from caller_runtime.services.listening import ListeningState
+from caller_runtime.services.session_end import Delivery, EndRecord, due, end_session
 from caller_runtime.services.speech_parts import split_reply
 
 PATH = "/v1/conversations/voice"
@@ -51,6 +60,15 @@ PLAYBACK_QUEUE_BYTES = 120 * 48000
 # The browser streams capture audio and pings, so this long without any frame means it is gone
 # (feature 008, R7.4).
 CLIENT_SILENCE_SECONDS = 10.0
+# `ended` codes: the tester stopped, or the service ended the call after a goodbye (R9).
+ENDED_CODES = frozenset({"stopped", "inactivity", "time_limit", "ended_by_server"})
+# How often the voice session checks whether the service must end it.
+END_CHECK_SECONDS = 0.25
+# The caller's speech brings the history this close to its limit: the service says goodbye while
+# there is still room for it (R9, `other`).
+CONTEXT_END_BYTES = HISTORY_LIMIT - 16 * 1024
+# Closes of voice sessions whose handler was cancelled, held strongly until they finish.
+_CLOSES: set[asyncio.Future[bool]] = set()
 
 
 # Live's transcript clock is not the forwarded audio: with the microphone paused for 25 s it ran 4 s
@@ -202,7 +220,7 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         if public.reason is not None:
             checked["reason"] = public.reason
         checked.setdefault("cleanupStatus", "active" if public.reason == "work_busy" else "pending")
-    if kind == "ended" and checked["code"] != "stopped":
+    if kind == "ended" and checked["code"] not in ENDED_CODES:
         raise PermissionError("invalid_server_control")
     if kind in {"error", "ended"}:
         if checked["cleanupStatus"] not in {"active", "complete", "pending"}:
@@ -791,6 +809,69 @@ def create_router(
             )
             async with asyncio.timeout_at(admission_deadline):
                 await wire._outbound.join()
+            closing = False
+            playback = PlaybackQueue(PLAYBACK_QUEUE_BYTES)
+            # The newest slot the authority watcher saw, and a server-side end asked for by the
+            # session itself (the conversation reached its size limit).
+            latest = [slot]
+            end_requested: list[ClosingReason] = []
+
+            async def renew() -> datetime | None:
+                try:
+                    renewed = await session.policy.admission.renew_idle(
+                        slot.session_id, slot.owner_epoch, generation=slot.generation
+                    )
+                except AdmissionError as error:
+                    if error.code == "session_closing":
+                        return None
+                    raise
+                return renewed.idle_expires_at
+
+            listening = ListeningState(
+                renew=renew,
+                idle_deadline=slot.idle_expires_at,
+                pending_bytes=lambda: wire.audio.pending_bytes + playback.retained_bytes,
+                working=lambda: session.working,
+            )
+            session.listening = listening
+            delivery = Delivery(lambda: wire.audio.pending_bytes + playback.retained_bytes)
+            tasks.add(asyncio.create_task(listening.run(stopped)))
+
+            def stop_caller_audio() -> None:
+                nonlocal closing
+                closing = True
+
+            async def ender() -> EndRecord:
+                """Say goodbye and end when the service must end the call (R9)."""
+                while True:
+                    await asyncio.sleep(END_CHECK_SECONDS)
+                    if session.context_limit and not end_requested:
+                        end_requested.append("other")
+                    reason = (
+                        end_requested[0]
+                        if end_requested
+                        else due(
+                            latest[0],
+                            utc_now(),
+                            listening=listening.listening,
+                            idle_deadline=listening.idle_deadline,
+                        )
+                    )
+                    segments = session.speech_segments
+                    if reason is None or segments is None:
+                        continue
+                    return await end_session(
+                        session=session,
+                        segment=segments.current,
+                        reason=reason,
+                        delivery=delivery,
+                        utc_now=utc_now,
+                        stop_caller_audio=stop_caller_audio,
+                        telemetry=activity,
+                    )
+
+            ending = asyncio.create_task(ender())
+            tasks.add(ending)
 
             async def work() -> None:
                 while True:
@@ -804,6 +885,7 @@ def create_router(
             tasks.add(asyncio.create_task(work()))
 
             async def observed(current: Any) -> None:
+                latest[0] = current
                 if await workload_identity.require_runtime(socket) != principal:
                     raise PermissionError("workload_identity_changed")
 
@@ -850,6 +932,13 @@ def create_router(
                 """Have the Welcome agent write the greeting; never send it after the deadline."""
                 loop = asyncio.get_running_loop()
                 deadline = greeting.expires_at
+                listening.producing(True)
+                try:
+                    await greet_once(loop, deadline)
+                finally:
+                    listening.producing(False)
+
+            async def greet_once(loop: asyncio.AbstractEventLoop, deadline: float) -> None:
                 try:
                     async with asyncio.timeout_at(deadline):
                         now = utc_now()
@@ -913,6 +1002,8 @@ def create_router(
                     kind = event["type"]
                     if kind == "session.output_audio.delta":
                         greeting_output()
+                        listening.output()
+                        delivery.output()
                         playback.put(generation, event["pcm"])
                     elif kind in {
                         "session.input_transcript.delta",
@@ -926,6 +1017,8 @@ def create_router(
                         input_speech = observed and event["end_ms"] > speech_end.get(generation, -1)
                         if kind == "session.output_transcript.delta":
                             greeting_output()
+                            listening.output()
+                            delivery.output()
                         elif input_speech and event["delta"].strip():
                             skip_greeting()
                             session.interrupt_speech()
@@ -961,8 +1054,9 @@ def create_router(
                                 generation=generation,
                                 accepted=True,
                             )
-                            if session.retained_bytes > 256 * 1024:
-                                raise PermissionError("conversation_context_limit")
+                            if session.retained_bytes > CONTEXT_END_BYTES and not end_requested:
+                                # The service ends the call with a goodbye (R9, `other`).
+                                end_requested.append("other")
                         for offset in range(0, len(event["delta"]), 512):
                             await wire.emit(
                                 {
@@ -977,21 +1071,28 @@ def create_router(
                                 }
                             )
                     elif kind == "session.delegation.created":
+                        if closing:
+                            # The goodbye is under way; no new request is taken (R9).
+                            continue
                         skip_greeting()
                         session.interrupt_speech()
                         # The caller's words usually arrive after this; the work item takes them.
-                        await session.submit_delegation(
-                            segments.current,
-                            event,
-                            task_text=None,
-                            unambiguous=False,
-                            requires_clarity_check=True,
-                        )
+                        try:
+                            await session.submit_delegation(
+                                segments.current,
+                                event,
+                                task_text=None,
+                                unambiguous=False,
+                                requires_clarity_check=True,
+                            )
+                        except PermissionError as error:
+                            if error.args[:1] == ("session_closing",):
+                                continue
+                            raise
                         work_ready.set()
 
             if session.speech_segments is None:
                 raise PermissionError("speech_transition_unavailable")
-            playback = PlaybackQueue(PLAYBACK_QUEUE_BYTES)
 
             async def play() -> None:
                 while True:
@@ -1020,6 +1121,9 @@ def create_router(
                         if accepted is None:
                             continue
                         sequence, pcm = accepted
+                        if closing:
+                            # Credited but not forwarded: the goodbye is not interrupted (R9).
+                            continue
                         current_segment = session.speech_segments.current
                         if current_segment.intent.generation != wire.audio.generation:
                             raise PermissionError("stale_generation")
@@ -1073,13 +1177,18 @@ def create_router(
 
             tasks.add(asyncio.create_task(browser_alive()))
             completed, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            if watcher in completed and reader not in completed:
-                watcher.result()
-                raise AdmissionError("terminal")
-            for finished in finished_in_priority(completed, reader=reader, watcher=watcher):
-                finished.result()
-            if reader not in completed:
-                raise AdmissionError("terminal")
+            ended_code = "stopped"
+            if ending in completed and not ending.cancelled() and ending.exception() is None:
+                # The service ended the call after its goodbye.
+                ended_code = ending.result().code
+            else:
+                if watcher in completed and reader not in completed:
+                    watcher.result()
+                    raise AdmissionError("terminal")
+                for finished in finished_in_priority(completed, reader=reader, watcher=watcher):
+                    finished.result()
+                if reader not in completed:
+                    raise AdmissionError("terminal")
             stopped.set()
             background = (tasks | greeters) - {writer, reader}
             for task in background:
@@ -1090,16 +1199,21 @@ def create_router(
             await wire.emit(
                 {
                     "type": "ended",
-                    "code": "stopped",
+                    "code": ended_code,
                     "cleanupStatus": "complete" if released else "pending",
                 }
             )
             async with asyncio.timeout(1):
                 await wire._outbound.join()
-            await socket.close(code=1000, reason="stopped")
+            await socket.close(code=1000, reason=ended_code)
         except WebSocketDisconnect:
             terminate_local()
             failure, failed_at = "browser", asyncio.get_running_loop().time()
+        except asyncio.CancelledError:
+            # The server cancelled the handler after the browser left (or at shutdown).
+            if failure is None:
+                failure, failed_at = "browser", asyncio.get_running_loop().time()
+            raise
         except Exception as error:
             terminate_local()
             failure, failed_at = (
@@ -1127,11 +1241,20 @@ def create_router(
             release_pre_auth()
             for task in tasks | greeters:
                 task.cancel()
-            # Not gather: it re-raises a child's bare CancelledError, which hides a server cancel.
-            if tasks or greeters:
-                await asyncio.wait(tasks | greeters)
-            wire.dispose()
-            if session is not None:
-                await session.close(failure=failure, failed_at=failed_at)
+            try:
+                # Not gather: it re-raises a child's bare CancelledError, which hides a server
+                # cancel.
+                if tasks or greeters:
+                    await asyncio.wait(tasks | greeters)
+            finally:
+                wire.dispose()
+                if session is not None:
+                    # A cancelled handler still releases its slot (R7): the close runs on.
+                    closing_task = asyncio.ensure_future(
+                        session.close(failure=failure, failed_at=failed_at)
+                    )
+                    _CLOSES.add(closing_task)
+                    closing_task.add_done_callback(_CLOSES.discard)
+                    await asyncio.shield(closing_task)
 
     return router

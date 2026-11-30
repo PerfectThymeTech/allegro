@@ -420,6 +420,19 @@ class TestSlot(Metadata):
             raise ValueError("invalid_closing_deadline")
 
 
+def closing_deadline(slot: TestSlot, reason: ClosingReason, now: datetime) -> datetime:
+    """When a graceful end must be over (FR-020); the latest `closeBy` the slot allows.
+
+    `other` is also bounded to 15 s from now (the conversation's size limit).
+    """
+    if reason == "inactivity":
+        return min(slot.idle_expires_at + CLOSING_GRACE, slot.expires_at)
+    if reason == "time_limit":
+        return slot.expires_at - CLOSING_MARGIN
+    hard = min(slot.expires_at, slot.auth_expires_at) - CLOSING_MARGIN
+    return min(hard, utc(now) + CLOSING_GRACE)
+
+
 def unconfirmed_kinds(slot: TestSlot) -> list[UnconfirmedKind]:
     """The resources of a slot settled at release without the provider's confirmation."""
     kinds: tuple[UnconfirmedKind, ...] = ("live", "model")

@@ -516,6 +516,42 @@ class FoundryTextAdapter:
             raise PermissionError("model_unavailable")
         return text
 
+    async def goodbye(
+        self,
+        slot: TestSlot,
+        work: WorkBudget,
+        *,
+        instructions: str,
+        inputs: list[TResponseInputItem],
+    ) -> str:
+        """Ask the Goodbye agent for a short, tool-free goodbye from the shared history (R9)."""
+        if self._closed:
+            raise PermissionError("model_unavailable")
+        self._settings(instructions, inputs, ModelSettings(), [], [], None, None, None)
+
+        async def request(client: AsyncOpenAI) -> Response:
+            return await client.responses.create(
+                model=self.deployment,
+                instructions=instructions,
+                input=inputs,
+                store=False,
+                reasoning={"effort": "low"},
+                max_output_tokens=GREETING_OUTPUT_TOKENS,
+            )
+
+        response = await self._attempt(slot, work, request)
+        if self._telemetry is not None and response.usage is not None:
+            self._telemetry.model_usage(
+                mode=slot.mode,
+                input_tokens=response.usage.input_tokens,
+                output_tokens=response.usage.output_tokens,
+                reasoning_tokens=_reasoning_tokens(response.usage),
+            )
+        text = response.output_text.strip() if response.status == "completed" else ""
+        if not text or len(text.encode("utf-8")) > 4096:
+            raise PermissionError("model_unavailable")
+        return text
+
     async def condense(
         self,
         slot: TestSlot,

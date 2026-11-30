@@ -31,6 +31,7 @@ from caller_runtime.domain.conversation import (
     UNCONFIRMED_PREFIX,
     AttemptIntent,
     CleanupEvidence,
+    ClosingReason,
     ClosureReceipt,
     Mode,
     ResourceKind,
@@ -39,6 +40,7 @@ from caller_runtime.domain.conversation import (
     TestSlot,
     WorkBudget,
     cleanup_kind,
+    closing_deadline,
     utc,
 )
 from caller_runtime.recovery import Released, candidates, release
@@ -94,6 +96,8 @@ class TestAdmissionService:
         self._terminal: dict[str, asyncio.Event] = {}
         # When each session of this owner ended locally, for the sweep (feature 008, R7).
         self._ended: dict[str, datetime] = {}
+        # Sessions in `closing` whose goodbye may still use the text model (feature 008, R9).
+        self._goodbye: set[str] = set()
         self._startup: dict[str, datetime] = {}
         self._pins: dict[str, RevisionSnapshot] = {}
         self._cleanup_verifier = cleanup_verifier
@@ -341,8 +345,18 @@ class TestAdmissionService:
         if slot.terminal_fence or self._terminal.get(slot.session_id, asyncio.Event()).is_set():
             raise AdmissionError("terminal")
         checked = now + timedelta(seconds=self._skew)
-        if checked >= min(slot.auth_expires_at, slot.expires_at, slot.idle_expires_at):
+        closing = slot.closing if slot.phase == "closing" else None
+        # A graceful end runs until `closeBy`, past the idle limit; only the goodbye's work may
+        # start in it (feature 008, R9).
+        limit = slot.idle_expires_at if closing is None else closing.close_by
+        if checked >= min(slot.auth_expires_at, slot.expires_at, limit):
             raise AdmissionError("session_expired")
+        if (
+            closing is not None
+            and work is not None
+            and (slot.session_id not in self._goodbye or work.work_accepted_at < closing.started_at)
+        ):
+            raise AdmissionError("session_closing")
         if slot.ready_at is None:
             if media:
                 raise AdmissionError("session_not_ready")
@@ -429,6 +443,8 @@ class TestAdmissionService:
                 raise AdmissionError("stale_generation")
             if kind == "live" and slot.mode != "speech":
                 raise AdmissionError("mode_mismatch")
+            if slot.phase == "closing" and kind != "model":
+                raise AdmissionError("session_closing")
             progress = slot.resources[kind]
             if progress.attempted != progress.settled:
                 # One unsettled attempt per resource kind keeps cleanup evidence unambiguous.
@@ -495,6 +511,85 @@ class TestAdmissionService:
             return TestSlot.model_validate_json(encoded(document))
 
         return await self._change(session_id, owner_epoch, deadline, mutate)
+
+    async def renew_idle(self, session_id: str, owner_epoch: int, *, generation: int) -> TestSlot:
+        """Restart a voice test's idle clock (`lastUserAt` = now); refused once it is closing.
+
+        Called on caller speech, on each change from busy to listening and every 10 s while busy
+        (R8). Text keeps `user_activity`.
+        """
+        if session_id not in self._locks or session_id not in self._startup:
+            raise AdmissionError("stale_owner")
+        deadline = min(self._deadline(), asyncio.get_running_loop().time() + 1)
+
+        def mutate(slot: TestSlot, now: datetime) -> TestSlot:
+            if slot.phase == "closing":
+                raise AdmissionError("session_closing")
+            self._business(slot, now, None, media=True)
+            if slot.mode != "speech" or slot.phase != "active":
+                raise AdmissionError("mode_mismatch")
+            if slot.generation != generation:
+                raise AdmissionError("stale_generation")
+            document = slot.model_dump(mode="json", by_alias=True)
+            document.update(
+                lastUserAt=now.isoformat(),
+                idleExpiresAt=min(
+                    now + timedelta(seconds=slot.idle_seconds), slot.expires_at
+                ).isoformat(),
+            )
+            return TestSlot.model_validate_json(encoded(document))
+
+        return await self._change(session_id, owner_epoch, deadline, mutate)
+
+    async def begin_closing(
+        self,
+        session_id: str,
+        owner_epoch: int,
+        *,
+        reason: ClosingReason,
+        close_by: datetime | None = None,
+    ) -> TestSlot:
+        """`active` → `closing`: no new work but the goodbye's, which must end by `closeBy`.
+
+        `closeBy` follows the slot's rules (`closing_deadline`); a given one may only be earlier.
+        """
+        if session_id not in self._locks or session_id not in self._startup:
+            raise AdmissionError("stale_owner")
+        deadline = min(self._deadline(), asyncio.get_running_loop().time() + 2)
+
+        def mutate(slot: TestSlot, now: datetime) -> TestSlot:
+            if slot.terminal_fence or self._terminal.get(session_id, asyncio.Event()).is_set():
+                raise AdmissionError("terminal")
+            if slot.phase != "active":
+                raise AdmissionError("session_not_active")
+            ends = closing_deadline(slot, reason, now)
+            if close_by is not None:
+                ends = min(ends, utc(close_by))
+            checked = now + timedelta(seconds=self._skew)
+            if checked >= min(slot.auth_expires_at, slot.expires_at, ends):
+                raise AdmissionError("session_expired")
+            document = slot.model_dump(mode="json", by_alias=True)
+            document.update(
+                phase="closing",
+                closing={
+                    "reason": reason,
+                    "startedAt": now.isoformat(),
+                    "closeBy": ends.isoformat(),
+                },
+            )
+            try:
+                return TestSlot.model_validate_json(encoded(document))
+            except ValueError:
+                raise AdmissionError("invalid_closing") from None
+
+        async with self._locks[session_id]:
+            closed = await self._change(session_id, owner_epoch, deadline, mutate)
+        self._goodbye.add(session_id)
+        return closed
+
+    def goodbye_done(self, session_id: str) -> None:
+        """The goodbye has its text: no more work may start in this closing session."""
+        self._goodbye.discard(session_id)
 
     async def transition(
         self,
@@ -899,6 +994,7 @@ class TestAdmissionService:
     def _forget(self, session_id: str) -> None:
         self._startup.pop(session_id, None)
         self._ended.pop(session_id, None)
+        self._goodbye.discard(session_id)
         self._pins.pop(session_id, None)
         self._terminal.pop(session_id, None)
         self._locks.pop(session_id, None)

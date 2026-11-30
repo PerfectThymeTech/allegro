@@ -163,10 +163,15 @@ def verify_transition(
             or (previous.closing is not None and updated.closing != previous.closing)
         ):
             raise AuthorityConflict()
-        if (previous.terminal_fence or previous.phase == "closing") and (
+        if previous.terminal_fence and (
             updated.active_agent_id != previous.active_agent_id
             or updated.active_community_id != previous.active_community_id
-            or updated.last_user_at != previous.last_user_at
+        ):
+            raise AuthorityConflict()
+        # In `closing` the idle clock is frozen; only the handover to Goodbye may still move the
+        # agent (R9 step 4), which also drops a late answer by its agent epoch.
+        if (previous.terminal_fence or previous.phase == "closing") and (
+            updated.last_user_at != previous.last_user_at
             or updated.idle_expires_at != previous.idle_expires_at
         ):
             raise AuthorityConflict()

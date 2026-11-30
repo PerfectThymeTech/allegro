@@ -234,8 +234,10 @@ described above.
 replaces the oldest entries with an account until the history is below 128 KiB. Every handover,
 every progress entry and the user's reply to a question or to a waiting update stay verbatim.
 The client gets `history.condensed`. If condensing fails or cannot get below the limits, the
-conversation ends with `limit_exceeded` and reason `conversation_context_limit`; in voice the
-caller first hears "This conversation became too long. Please start a new one."
+text conversation ends with `limit_exceeded` and reason `conversation_context_limit`. A voice
+call ends with a goodbye instead (`ended_by_server`, see
+[Server-side end](#server-side-end)); it also ends that way when the caller's speech brings the
+history within 16 KiB of its 256 KiB limit.
 
 ## Handovers
 
@@ -342,9 +344,15 @@ the caller interrupts the voice assistant by speaking.
 
 Text submission is not part of the voice protocol. Any failure sends one `error` message
 (`{"type": "error", "code": "...", "reason": "..."}`) and closes with the matching 4xxx code. A
-normal `stop` ends with `ended` (`cleanupStatus` is `complete` once the slot is released) and
-close code 1000. Voice sessions store nothing; audio, transcripts and provider bodies stay
-volatile and are disposed when the session closes.
+normal end sends `ended` (`cleanupStatus` is `complete` once the slot is released) and closes
+with code 1000. Its `code` says why: `stopped` (the tester stopped), or `inactivity`,
+`time_limit` or `ended_by_server` when the service ended the call after a goodbye (see
+[Server-side end](#server-side-end)). Voice sessions store nothing; audio, transcripts and
+provider bodies stay volatile and are disposed when the session closes.
+
+The client must send a frame at least every 10 seconds (capture audio, `audio.played`, `ping` or
+another control). After 10 seconds without one, the runtime ends the call as a lost browser
+connection. The Test page sends capture frames continuously and pings while muted.
 
 ### Speaking model and working agents
 
@@ -414,6 +422,79 @@ sequenceDiagram
     A-->>R: answer
     R->>L: session.commentary.append (progress, reply parts)
 ```
+
+### Idle time
+
+A voice call counts idle time only while the caller is expected to respond. The call is
+**busy** while a delegation is in flight, GPT-Live output arrived in the last 0.5 seconds, the
+browser has not yet played all output, or a greeting or goodbye is being produced. Otherwise it
+is **listening**. The idle clock (`idleTimeoutSeconds`, 30 to 120 seconds) restarts on caller
+speech, each time the call changes from busy to listening, and every 10 seconds while busy. A
+long wait or a long answer therefore never ends the call; the idle limit counts from the end of
+the answer.
+
+### Server-side end
+
+When the service has to end a voice call, it says goodbye first instead of cutting the call:
+
+| Reason | Starts when | Must end by | `ended` code |
+|--------|-------------|-------------|--------------|
+| Inactivity | the idle limit is reached while listening | idle limit + 15 s, never after the call's time limit | `inactivity` |
+| Time limit | 25 s before the call's 10-minute limit | 1 s before the limit | `time_limit` |
+| Other | 25 s before the manager's sign-in expires, or the conversation reaches its size limit | 15 s later, and 1 s before the sign-in or call limit | `ended_by_server` |
+
+The runtime moves the slot to `closing`, stops forwarding caller audio (capture is still
+credited, so the browser does not stall) and stops taking requests. For the time limit and
+`other`, a request still running is cancelled and its late answer is dropped. The Goodbye agent
+of the published configuration then writes a goodbye of at most two sentences from the shared
+history, with low reasoning effort, no tools and 5 seconds; its note names the reason and, after
+a cancelled request, says that the request could not be finished. Without text after 5 seconds,
+the runtime sends a fixed guidance instead ("End the call now: thank the caller and say goodbye
+in one short sentence, in the language of the conversation.", or a variant naming the cancelled
+request). GPT-Live speaks it in the language of the conversation. The goodbye counts as
+delivered when its output arrived and the browser has played everything for 0.5 seconds. The
+call then closes normally and the client gets `ended` with the code above. If the deadline comes
+first, the call ends anyway and the goodbye is recorded as not delivered. The goodbye's
+transcript is relayed as an assistant `transcript.delta` and is part of the shared history.
+
+A broken GPT-Live connection, a lost browser and a runtime restart skip the goodbye and end
+with `error`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Test page
+    participant M as Management relay
+    participant R as Runtime
+    participant A as Test authority
+    participant G as Goodbye agent (text model)
+    participant L as GPT-Live
+    Note over R: idle limit reached while listening,<br/>or expiresAt − 25 s
+    R->>A: begin_closing(reason, closeBy)
+    R->>R: cancel an open wait
+    R->>R: stop forwarding caller audio
+    R->>R: lifecycle handover → Goodbye (quiet)
+    R->>G: write goodbye (reason, history), budget 5 s
+    alt goodbye text within 5 s
+        G-->>R: goodbye text
+        R->>L: commentary.append(goodbye parts)
+    else no text after 5 s
+        R->>L: commentary.append(fixed goodbye guidance)
+    end
+    L-->>R: output audio and transcript
+    R-->>M: audio
+    M-->>B: audio (played, acknowledged)
+    Note over R: delivered: output seen and playback drained 0.5 s<br/>or closeBy reached
+    R->>L: session.close
+    L-->>R: session.closed (or 5 s timeout → local close)
+    R->>A: release (verified or released_unconfirmed)
+    R-->>M: ended (inactivity | time_limit | ended_by_server)
+    M-->>B: ended → status row
+```
+
+The runtime reports each server-side end as `test.session.end` with the reason, `goodbye`
+(`delivered`, `fallback` or `not_delivered`), `cancelled_wait` and `goodbye_seconds`, without
+content (see [monitoring](runbooks/monitoring.md)).
 
 ## Status endpoint
 

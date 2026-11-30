@@ -19,6 +19,14 @@ from reflex_base.registry import RegistrationContext
 from management_app.models.test_session import ConsoleSnapshot, Mode
 from management_app.reflex_security import ReflexEventGuard
 
+# The status row the Test page shows when the service ended a voice test after its goodbye, by
+# `ended` code (feature 008, FR-022). The snapshot carries the code; the row is page text only.
+SERVER_END_ROWS = {
+    "inactivity": "The call ended because there was no response.",
+    "time_limit": "The call reached its time limit and ended.",
+    "ended_by_server": "The call was ended by the service.",
+}
+
 
 @dataclass(slots=True)
 class ConsoleControl:

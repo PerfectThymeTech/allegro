@@ -114,6 +114,22 @@ limit; the reply length applies to text replies and delegated work, not to spoke
 has its own draft and publishes only `conversationSettings` on top of the active revision. When
 the runtime cannot be reached the settings are read-only with an explanation.
 
+## Test Page Endings
+
+A test the tester stops clears its conversation. A voice call the service ended after a goodbye
+(see [server-side end](conversation-endpoints.md#server-side-end)) keeps its conversation, the
+goodbye included, and adds a status row that says why it ended:
+
+| `ended` code | Status row |
+|--------------|------------|
+| `inactivity` | The call ended because there was no response. |
+| `time_limit` | The call reached its time limit and ended. |
+| `ended_by_server` | The call was ended by the service. |
+
+The conversation stays until the next start or a mode change. A test that failed shows its error
+and "You can start a new test in a few seconds.", because the runtime frees a failed test's slot
+within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state/test_console.py`.
+
 ## Tests
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the

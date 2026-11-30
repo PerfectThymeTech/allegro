@@ -816,3 +816,73 @@ def test_slot_release_and_unconfirmed_cleanup_events_use_closed_sets(caplog):
         assert slot_failure(None) == "other"
     finally:
         telemetry.close()
+
+
+def test_server_side_end_events_use_closed_sets_without_content(caplog):
+    """Feature 008 (FR-029): `test.session.end` names the reason and the goodbye, nothing more."""
+    from caller_runtime.observability import GOODBYES
+
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        assert GOODBYES == {"delivered", "fallback", "not_delivered"}
+        for reason in ("inactivity", "time_limit", "other"):
+            for goodbye in sorted(GOODBYES):
+                for cancelled in (False, True):
+                    telemetry.event(
+                        "test.session.end",
+                        "failure" if goodbye == "not_delivered" else "success",
+                        mode="speech",
+                        reason=reason,
+                        measurement="goodbye_seconds",
+                        value=6.5,
+                        fields={"goodbye": goodbye, "cancelled_wait": cancelled},
+                    )
+        ended = [event for event in telemetry.events if event["event"] == "test.session.end"]
+        assert len(ended) == 18
+        assert set(ended[0]) == {
+            "timestamp",
+            "severity",
+            "service",
+            "environment",
+            "event",
+            "outcome",
+            "correlation_id",
+            "trace_id",
+            "span_id",
+            "kind",
+            "reason_code",
+            "goodbye",
+            "cancelled_wait",
+            "measurement",
+            "value",
+        }
+        assert {(event["reason_code"], event["outcome"]) for event in ended} >= {
+            ("inactivity", "success"),
+            ("time_limit", "failure"),
+            ("other", "success"),
+        }
+        assert {event["cancelled_wait"] for event in ended} == {"true", "false"}
+        for fields in (
+            {"goodbye": "Thank you for calling, goodbye."},
+            {"goodbye": "spoken"},
+            {"cancelled_wait": "yes"},
+            {"text": "synthetic-private"},
+        ):
+            with pytest.raises(ValueError, match="unsafe_test_field"):
+                telemetry.event(
+                    "test.session.end", "success", mode="speech", reason="inactivity", fields=fields
+                )
+        with pytest.raises(ValueError, match="unsafe_test_measurement"):
+            telemetry.event(
+                "test.session.end",
+                "success",
+                mode="speech",
+                reason="inactivity",
+                measurement="greeting_seconds",
+                value=1,
+            )
+        with pytest.raises(ValueError):
+            telemetry.event("test.session.end", "success", mode="speech", reason="goodbye_said")
+        assert "Thank you for calling" not in caplog.text
+    finally:
+        telemetry.close()

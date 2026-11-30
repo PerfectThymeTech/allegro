@@ -47,7 +47,15 @@ def slot_events(endpoint):
 
 def released(endpoint, *, failure, by="close", unconfirmed=None):
     """Wait until the authority holds no slot; return the one matching `test.slot` event."""
-    wait_for(lambda: not authority_slots(endpoint), timeout=10)
+    try:
+        wait_for(lambda: not authority_slots(endpoint), timeout=RELEASE_LIMIT_SECONDS)
+    except AssertionError:
+        names = [
+            (event["event"], event.get("reason_code"), event.get("error_code"))
+            for event in endpoint.client.app.state.telemetry.events
+            if event["event"].startswith("test.")
+        ]
+        raise AssertionError(("slot_not_released", names, authority_slots(endpoint))) from None
     wait_for(lambda: slot_events(endpoint), timeout=5)
     events = slot_events(endpoint)
     assert len(events) == 1, events

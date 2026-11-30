@@ -191,11 +191,11 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 ### Tests for User Story 2
 
-- [ ] T028 [P] [US2] Write `code/backend/tests/unit/test_listening_state.py` (new) for `services/listening.py`:
+- [X] T028 [P] [US2] Write `code/backend/tests/unit/test_listening_state.py` (new) for `services/listening.py`:
   - busy while a delegation is in flight, output arrived in the last 0.5 s, playback is pending (`pending_bytes > 0`), or a greeting or goodbye is being produced;
   - busy → listening calls `renew_idle`; while busy, `renew_idle` runs every 10 s;
   - a 30 s wait plus a 10 s answer with a 30 s idle limit never reaches the idle limit.
-- [ ] T029 [P] [US2] Write `code/backend/tests/integration/test_voice_session_end.py` (new), with a scripted GPT-Live double and a fake clock:
+- [X] T029 [P] [US2] Write `code/backend/tests/integration/test_voice_session_end.py` (new), with a scripted GPT-Live double and a fake clock:
   - the idle goodbye starts at the limit and ends within 15 s; `ended` `inactivity`;
   - the time-limit goodbye starts at `expiresAt` − 25 s and ends before `expiresAt`; `ended` `time_limit`;
   - the Goodbye agent's text is used when ready within 5 s, otherwise the fallback guidance;
@@ -206,12 +206,12 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - a broken GPT-Live connection and a restart end without a goodbye (FR-023, Q6);
   - delivered = output seen and playback drained for 0.5 s;
   - the goodbye's spoken transcript is in the shared history and relayed as assistant `transcript.delta` (FR-022).
-- [ ] T030 [P] [US2] Add to `code/backend/tests/unit/test_admission.py`:
+- [X] T030 [P] [US2] Add to `code/backend/tests/unit/test_admission.py`:
   - `renew_idle` is refused outside `active`;
   - `begin_closing` only from `active` and with valid `closeBy`;
   - in `closing`, gates use `closeBy` and refuse new attempts except the goodbye's model attempt.
-- [ ] T031 [P] [US2] Add to `code/backend/tests/contract/test_voice_endpoint.py`: the `ended` `code` accepts exactly `stopped`, `inactivity`, `time_limit`, `ended_by_server`. Add to `code/backend/tests/unit/test_observability.py`: `test.session.end` with reasons `inactivity`, `time_limit`, `other`, `goodbye` in `delivered, fallback, not_delivered`, `cancelled_wait` (bool) and measurement `goodbye_seconds`, without content.
-- [ ] T032 [P] [US2] Add to `code/management/tests/integration/test_live_test_console.py` and `code/management/tests/unit/test_test_console.py`: the relay passes the four `ended` codes and closes the browser socket with 1000. Add to `code/management/tests/browser/test_test_page.py` the status rows:
+- [X] T031 [P] [US2] Add to `code/backend/tests/contract/test_voice_endpoint.py`: the `ended` `code` accepts exactly `stopped`, `inactivity`, `time_limit`, `ended_by_server`. Add to `code/backend/tests/unit/test_observability.py`: `test.session.end` with reasons `inactivity`, `time_limit`, `other`, `goodbye` in `delivered, fallback, not_delivered`, `cancelled_wait` (bool) and measurement `goodbye_seconds`, without content.
+- [X] T032 [P] [US2] Add to `code/management/tests/integration/test_live_test_console.py` and `code/management/tests/unit/test_test_console.py`: the relay passes the four `ended` codes and closes the browser socket with 1000. Add to `code/management/tests/browser/test_test_page.py` the status rows:
   - "The call ended because there was no response.";
   - "The call reached its time limit and ended.";
   - "The call was ended by the service."
@@ -220,35 +220,35 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 ### Implementation for User Story 2
 
-- [ ] T033 [US2] In `code/backend/src/caller_runtime/services/admission.py`:
+- [X] T033 [US2] In `code/backend/src/caller_runtime/services/admission.py`:
   - add `renew_idle(session, now)`: sets `lastUserAt = now`, refused in `closing`, `ending` and `cleanup_pending`;
   - add `begin_closing(session, reason, closeBy)` with the `closeBy` rules of T008;
   - make the deadline checks in `closing` use `closeBy` instead of `idleExpiresAt` and refuse every new attempt except the goodbye's model attempt.
 
   Text keeps `user_activity`.
-- [ ] T034 [US2] Create `code/backend/src/caller_runtime/services/listening.py` with the busy/listening state of T028. It is fed by delegation start and end, GPT-Live output deltas, `AudioFlow.pending_bytes`, and greeting and goodbye production. It calls `admission.renew_idle` on busy → listening and every 10 s while busy.
-- [ ] T035 [US2] Add `goodbye_text(reason, budget, cancelled_request)` to `code/backend/src/caller_runtime/services/conversation.py`:
+- [X] T034 [US2] Create `code/backend/src/caller_runtime/services/listening.py` with the busy/listening state of T028. It is fed by delegation start and end, GPT-Live output deltas, `AudioFlow.pending_bytes`, and greeting and goodbye production. It calls `admission.renew_idle` on busy → listening and every 10 s while busy.
+- [X] T035 [US2] Add `goodbye_text(reason, budget, cancelled_request)` to `code/backend/src/caller_runtime/services/conversation.py`:
   - it runs the Goodbye agent of the published configuration with the shared history, no tools, low effort and a 5 s budget;
   - the application note says: the reason; "say a short goodbye of at most two sentences"; and, when `cancelled_request`, that the request could not be finished in this call;
   - it records a quiet `lifecycle` handover to Goodbye in the shared history.
-- [ ] T036 [US2] Create `code/backend/src/caller_runtime/services/session_end.py`:
+- [X] T036 [US2] Create `code/backend/src/caller_runtime/services/session_end.py`:
   - **triggers**: inactivity when the idle limit is reached while listening; `time_limit` at `expiresAt` − 25 s; `other` at `authExpiresAt` − 25 s or on `conversation_context_limit`;
   - **steps 1–9 of research R9**, with the fallback constant "End the call now: thank the caller and say goodbye in one short sentence, in the language of the conversation.";
   - **delivery check**: output seen and `pending_bytes == 0` for 0.5 s, bounded by `closeBy`;
   - **normal close**, then the `ended` code.
 
   It returns the server-side end record (`reason`, `startedAt`, `closeBy`, `goodbye`, `cancelledWait`).
-- [ ] T037 [US2] Wire the session end into `code/backend/src/caller_runtime/api/voice.py`:
+- [X] T037 [US2] Wire the session end into `code/backend/src/caller_runtime/api/voice.py`:
   - feed `listening` from the voice and play tasks;
   - start `session_end` from the watcher instead of failing with `session_expired` while the GPT-Live connection works;
   - stop forwarding caller audio to GPT-Live in `closing`, while still crediting capture;
   - allow the four `ended` codes in `server_control`;
   - keep the error path for broken connections and shutdown.
-- [ ] T038 [US2] In `code/backend/src/caller_runtime/services/conversation.py`, route caller speech to `admission.renew_idle` for voice (keep `user_activity` for text) and refuse new delegations once `closing` begins.
-- [ ] T039 [US2] Add `test.session.end` (reasons `inactivity`, `time_limit`, `other`; fields `goodbye`, `cancelled_wait`; measurement `goodbye_seconds`; `failure` when not delivered) to `code/backend/src/caller_runtime/observability.py`, and emit it from `session_end.py`.
-- [ ] T040 [P] [US2] Management relay: accept and pass through the `ended` codes `inactivity`, `time_limit` and `ended_by_server` in `code/management/management_app/adapters/relay_frames.py` and `code/management/management_app/adapters/test_session_client.py`, and close the browser with 1000. Keep accepting an older runtime's frames.
-- [ ] T041 [P] [US2] Test page: in `code/management/management_app/components/live_audio_js.py`, change the rule "`ended` ⇔ `stopped`" to "`ended` ⇔ one of the four codes". Add the status rows of T032 through `code/management/management_app/state/test_console.py`.
-- [ ] T042 [P] [US2] Document in `docs/conversation-endpoints.md` the graceful server-side end with the Mermaid sequence from [voice-session.md](contracts/voice-session.md#server-side-end-sequence), the idle time rule and the `ended` codes (FR-030). Document the end status rows in `docs/management-frontend.md`.
+- [X] T038 [US2] In `code/backend/src/caller_runtime/services/conversation.py`, route caller speech to `admission.renew_idle` for voice (keep `user_activity` for text) and refuse new delegations once `closing` begins.
+- [X] T039 [US2] Add `test.session.end` (reasons `inactivity`, `time_limit`, `other`; fields `goodbye`, `cancelled_wait`; measurement `goodbye_seconds`; `failure` when not delivered) to `code/backend/src/caller_runtime/observability.py`, and emit it from `session_end.py`.
+- [X] T040 [P] [US2] Management relay: accept and pass through the `ended` codes `inactivity`, `time_limit` and `ended_by_server` in `code/management/management_app/adapters/relay_frames.py` and `code/management/management_app/adapters/test_session_client.py`, and close the browser with 1000. Keep accepting an older runtime's frames.
+- [X] T041 [P] [US2] Test page: in `code/management/management_app/components/live_audio_js.py`, change the rule "`ended` ⇔ `stopped`" to "`ended` ⇔ one of the four codes". Add the status rows of T032 through `code/management/management_app/state/test_console.py`.
+- [X] T042 [P] [US2] Document in `docs/conversation-endpoints.md` the graceful server-side end with the Mermaid sequence from [voice-session.md](contracts/voice-session.md#server-side-end-sequence), the idle time rule and the `ended` codes (FR-030). Document the end status rows in `docs/management-frontend.md`.
 
 **Checkpoint**: US2 tests pass. Server-side ends speak a goodbye; idle never fires during a wait or an answer.
 

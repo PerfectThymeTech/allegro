@@ -125,6 +125,10 @@ class ConsoleSnapshot(TestMetadata):
     code: (
         Literal[
             "stopped",
+            # The service ended a voice test after its goodbye (feature 008, FR-022).
+            "inactivity",
+            "time_limit",
+            "ended_by_server",
             "manager_busy",
             "unavailable",
             "permission_denied",

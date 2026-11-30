@@ -46,6 +46,7 @@ TEST_OPERATIONS = frozenset(
         "test.handover",
         "test.history",
         "test.slot",
+        "test.session.end",
     }
 )
 TEST_MEASUREMENTS = {
@@ -71,6 +72,7 @@ TEST_MEASUREMENTS = {
     "test.greeting": frozenset({"greeting_seconds"}),
     "test.speech_parts": frozenset({"parts", "dropped_parts"}),
     "test.slot": frozenset({"slot_release_seconds"}),
+    "test.session.end": frozenset({"goodbye_seconds"}),
     "history.store": frozenset({"store_seconds"}),
     "status.probe": frozenset({"text_probe_seconds", "voice_probe_seconds"}),
 }
@@ -127,6 +129,9 @@ TEST_REASONS = frozenset(
         "recovered",
         "released",
         "unconfirmed",
+        "inactivity",
+        "time_limit",
+        "other",
     }
 )
 ROLES = frozenset({"welcome", "routing", "goodbye", "ordinary"})
@@ -148,6 +153,7 @@ SLOT_FAILURES = frozenset(
 )
 SLOT_RELEASERS = frozenset({"close", "sweep_fenced", "sweep_owner"})
 UNCONFIRMED_SETS = frozenset({"live", "model", "live+model"})
+GOODBYES = frozenset({"delivered", "fallback", "not_delivered"})
 # Closed, content-free fields per event; `bool` marks a yes/no field (FR-018).
 TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool]]] = {
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
@@ -161,6 +167,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool]]] = {
     "test.latency": {"path": HANDOVER_PATHS},
     "test.slot": {"failure": SLOT_FAILURES, "unconfirmed": bool, "by": SLOT_RELEASERS},
     "test.cleanup": {"unconfirmed": UNCONFIRMED_SETS},
+    "test.session.end": {"goodbye": GOODBYES, "cancelled_wait": bool},
 }
 OPERATIONS = (
     frozenset(

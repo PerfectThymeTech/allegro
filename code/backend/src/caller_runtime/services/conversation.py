@@ -74,6 +74,7 @@ from caller_runtime.services.greeting import (
     VOICE_GREETING_INPUT,
 )
 from caller_runtime.services.handover_rules import Destination
+from caller_runtime.services.listening import ListeningState
 from caller_runtime.services.speech_parts import QUIET_HANDOVER, dropped_note, split_reply
 from caller_runtime.settings import (
     REASONING_EFFORT,
@@ -122,6 +123,24 @@ _LATE_CLEANUPS: set[asyncio.Task[None]] = set()
 # model requests get the rest, then count as unconfirmed (FR-016).
 CLOSE_SECONDS = 10.0
 RELEASE_RESERVE_SECONDS = 3.0
+# Why the service ends a voice test, as the Goodbye agent is told (R9).
+GOODBYE_REASONS = {
+    "inactivity": "The caller has not responded for a while.",
+    "time_limit": "The call has reached its time limit.",
+    "other": "The service has to end the call now.",
+}
+
+
+def goodbye_note(reason: str, cancelled_request: bool) -> str:
+    """The application note for the Goodbye agent: the reason and the shape of the goodbye."""
+    note = (
+        "The call is ending. "
+        + GOODBYE_REASONS.get(reason, GOODBYE_REASONS["other"])
+        + " Say a short goodbye of at most two sentences, in the language of the conversation."
+    )
+    if cancelled_request:
+        note += " Say that the caller's last request could not be finished in this call."
+    return note
 
 
 class TaskClarity(Metadata):
@@ -228,6 +247,11 @@ class ConversationExecutor:
         self._owned_live: tuple[GptLiveSession, ...] = ()
         # The adapter that started the Live session, so a failed start can be settled.
         self.live_adapter: GptLiveAdapter | None = None
+        # The voice session's listening state, fed by the voice endpoint (R8).
+        self.listening: ListeningState | None = None
+        self._closing_started = False
+        # A voice conversation reached its size limit: the service ends it with a goodbye (R9).
+        self.context_limit = False
         # What the close settled without the provider's confirmation (FR-016).
         self._unconfirmed: set[str] = set()
         # When the first close began; a model request still running is cancelled after the
@@ -548,6 +572,9 @@ class ConversationExecutor:
                 or type(requires_clarity_check) is not bool
             ):
                 raise PermissionError("mode_mismatch")
+            if self._closing_started:
+                # The test is saying goodbye; GPT-Live's late delegations are not taken.
+                raise PermissionError("session_closing")
             try:
                 if (
                     event["type"] != "session.delegation.created"
@@ -643,12 +670,7 @@ class ConversationExecutor:
                 pass
             raise PermissionError("transcript_limit")
         if speaker == "caller" and input_audio_accepted and event["delta"].strip():
-            await self.policy.admission.user_activity(
-                self.policy.slot.session_id,
-                self.policy.slot.owner_epoch,
-                generation=generation,
-                mode="speech",
-            )
+            await self._renew_idle(generation)
         # One entry per caller turn or assistant response: deltas merge until the speaker changes.
         if self._open_speech is not None and self._open_speech[0] != speaker:
             self.flush_speech()
@@ -658,6 +680,65 @@ class ConversationExecutor:
         if speaker == "caller":
             self._caller_end_ms = max(self._caller_end_ms, float(event["end_ms"]))
             self._caller_heard.set()
+
+    async def _renew_idle(self, generation: int) -> None:
+        """Caller speech restarts the idle clock; once the test is closing it no longer does."""
+        try:
+            slot = await self.policy.admission.renew_idle(
+                self.policy.slot.session_id, self.policy.slot.owner_epoch, generation=generation
+            )
+        except AdmissionError as error:
+            if error.code == "session_closing":
+                return
+            raise
+        if self.listening is not None:
+            self.listening.renewed(slot.idle_expires_at)
+
+    @property
+    def working(self) -> bool:
+        """A delegation is accepted or running."""
+        return self.queue.busy
+
+    def begin_closing(self) -> bool:
+        """Refuse new delegations; a running one is dropped. True if one was running.
+
+        The running item fails at its next admission gate (only the goodbye's work may start
+        after closing began) and nothing of it is spoken.
+        """
+        self._closing_started = True
+        cancelled = self.queue.busy
+        self.queue.close()
+        return cancelled
+
+    async def goodbye_text(self, reason: str, work: WorkBudget, *, cancelled_request: bool) -> str:
+        """Have the published Goodbye agent write a short goodbye (R9, FR-021).
+
+        The agent gets the shared history, its own instructions, no tools and an application
+        note with the reason. A quiet `lifecycle` handover to Goodbye is applied first.
+        """
+        slot = self.policy.slot
+        if slot.mode != "speech":
+            raise PermissionError("mode_mismatch")
+        record = await self.policy.end_lifecycle(work)
+        if record is not None:
+            self._handover_event(record)
+        goodbye = next(
+            agent
+            for agent in self.policy.snapshot.for_runtime()["agents"]
+            if agent["agentId"] == self.policy.visibility.lifecycle_target("goodbye")
+        )
+        if self._open_speech is not None:
+            self.flush_speech()
+        inputs = [
+            *self.history.render(),
+            {"role": "developer", "content": goodbye_note(reason, cancelled_request)},
+        ]
+        return await self.text_adapter.goodbye(
+            self.policy.slot,
+            work,
+            instructions=agent_instructions(goodbye, "speech", self.policy.snapshot.for_runtime()),
+            inputs=cast(Any, inputs),
+        )
 
     async def _await_transcript(self, item: WorkItem) -> None:
         """Wait up to the transcription wait for the caller's transcript to reach the delegation
@@ -1414,6 +1495,9 @@ class ConversationExecutor:
         acknowledgement or 2 s; an interruption drops the rest into one quiet note. Returns the
         parts sent and the parts dropped."""
         # A blank reply goes to the adapter unchanged, which refuses it as before.
+        if self._closing_started:
+            # The goodbye is being said; an answer that arrives now is dropped (R9).
+            raise PermissionError("session_closing")
         parts = [part for part in split_reply(reply) if part.strip()] or [reply]
         work = item.receipt.work
         sent = 0
@@ -1525,6 +1609,8 @@ class ConversationExecutor:
 
     async def _tell_live(self, item: WorkItem, content: str) -> None:
         """Best effort: give the Live model a fixed line for this delegation."""
+        if self._closing_started:
+            return
         segment = self._speech.get(item.receipt.task_id)
         if segment is None:
             return
@@ -1573,6 +1659,13 @@ class ConversationExecutor:
                 )
                 # Only a failure bounded to this item keeps the session; anything else ends it.
                 ending = not isinstance(error, TimeoutError) and code not in BOUNDED_WORK_FAILURES
+                if code == "conversation_context_limit" and self.policy.slot.mode == "speech":
+                    # The voice endpoint ends the call with a goodbye (R9, `other`).
+                    self.context_limit = True
+                    ending = False
+                if self._closing_started:
+                    # Cancelled by the goodbye (R9): it ends quietly, the session goes on.
+                    ending = False
                 if ending:
                     self._failed = True
                 failed_here = True
@@ -1583,15 +1676,14 @@ class ConversationExecutor:
                         error=type(error).__name__,
                         code=code,
                     )
+                if self._closing_started or self.context_limit:
+                    return True
                 await self._work_error(
                     emit,
                     item.receipt.task_id,
                     active=not ending,
                     code=code if code == "conversation_context_limit" else "work_unavailable",
                 )
-                if code == "conversation_context_limit" and item.receipt.delegation_id:
-                    # The caller hears why the call ends (R11).
-                    await self._tell_live(item, condensing.LIMIT_MESSAGE)
                 if not ending:
                     # The fixed line only stands in when the agent reported no final state.
                     if not progress.final_reported and item.receipt.delegation_id is not None:

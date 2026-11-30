@@ -254,6 +254,11 @@ class DelegationQueue:
         self._executing = None
 
     @property
+    def busy(self) -> bool:
+        """A delegation is accepted or running."""
+        return self._pending is not None or self._executing is not None
+
+    @property
     def retained_bytes(self) -> int:
         return self._history_bytes + sum(
             len(item.text.encode("utf-8"))

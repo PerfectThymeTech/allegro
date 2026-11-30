@@ -14,6 +14,10 @@ from typing import Any
 
 from management_app.api.configuration import unique_object
 
+# Why a test ended normally: the tester stopped it, or the service ended it after a goodbye
+# (feature 008, FR-030). An older runtime sends only `stopped`, which stays valid.
+ENDED_CODES = frozenset({"stopped", "inactivity", "time_limit", "ended_by_server"})
+
 
 class RelayLimit(PermissionError):
     """A control or audio frame exceeded its declared bound."""

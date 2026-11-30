@@ -240,7 +240,11 @@ def test_the_limit_message_is_the_documented_text():
     assert NOTICE == "Older parts of this conversation were condensed."
 
 
-def test_in_voice_the_caller_hears_why_the_call_ends(live_case, text_execution_case, small_limits):
+def test_in_voice_the_size_limit_asks_for_the_goodbye_end(
+    live_case, text_execution_case, small_limits
+):
+    # Feature 008 (R9): the voice endpoint ends the call with the Goodbye agent (`other`)
+    # instead of failing it with `conversation_context_limit`.
     from caller_runtime.services.condensing import LIMIT_MESSAGE
     from tests.integration.test_voice_delegation_context import delegate, say, voice
 
@@ -255,10 +259,9 @@ def test_in_voice_the_caller_hears_why_the_call_ends(live_case, text_execution_c
         await delegate(controller, segment, socket, 100_100, "One more question.")
         await controller.process_next(emit=emit)
         told = [e["content"] for e in socket.sent if e["type"] == "session.commentary.append"]
-        assert told == [LIMIT_MESSAGE]
-        errors = [message for message in messages if message["type"] == "error"]
-        assert [error["code"] for error in errors] == ["conversation_context_limit"]
-        assert controller._failed
+        assert LIMIT_MESSAGE not in told
+        assert not [message for message in messages if message["type"] == "error"]
+        assert controller.context_limit and not controller._failed
         await segment.close()
         await adapter.close()
 

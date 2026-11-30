@@ -80,6 +80,7 @@ Since feature 008 every failed test frees its slot within 30 s (see
 |-------|--------------------|--------|---------|
 | `test.slot` | `success`, `released` | `failure` (`live_start`, `live_connection`, `live_unconfirmed`, `model`, `state_store`, `browser`, `restart`, `cleanup`, `other`), `unconfirmed` (`true`/`false`), `by` (`close`, `sweep_fenced`, `sweep_owner`); measurement `slot_release_seconds` from the failure to the release | A failed test's slot was released |
 | `test.cleanup` | `failure`, `unconfirmed` | `unconfirmed` (`live`, `model`, `live+model`) | A release used `released_unconfirmed` evidence: GPT-Live did not confirm the close within 5 s, or a model request was cancelled at the close deadline |
+| `test.session.end` | `success` when the goodbye was heard, `failure` when not; reason `inactivity`, `time_limit` or `other` | `goodbye` (`delivered`, `fallback`, `not_delivered`), `cancelled_wait` (`true`/`false`); measurement `goodbye_seconds` from the start of `closing` to the end of the goodbye | The service ended a voice call after a goodbye (see [server-side end](../conversation-endpoints.md#server-side-end)). Many `fallback` or `not_delivered` mean the Goodbye agent is slow or GPT-Live did not speak in time |
 
 ### Slow slot release
 

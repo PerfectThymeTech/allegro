@@ -3557,6 +3557,20 @@ def test_the_idle_clock_is_frozen_once_closing_begins():
     closed = slot_document(phase="closing", closing=closing("inactivity", 120, 135))
     renewed = closed | {"lastUserAt": at(125), "idleExpiresAt": at(245)}
     assert not transition(authority_document([closed]), authority_document([renewed]))
+    # The handover to Goodbye still moves the agent while closing.
+    goodbye = closed | {"activeAgentId": "goodbye", "agentEpoch": 2}
+    assert transition(authority_document([closed]), authority_document([goodbye]))
+    fenced = slot_document(
+        phase="ending",
+        terminalFence=True,
+        fencedAt=at(130),
+        closing=closing("inactivity", 120, 135),
+        generation=2,
+    )
+    assert not transition(
+        authority_document([fenced]),
+        authority_document([fenced | {"activeAgentId": "goodbye"}]),
+    )
     active = slot_document()
     assert transition(
         authority_document([active]),
@@ -3732,5 +3746,181 @@ def test_limits_stay_one_slot_per_manager_and_five_slots(admission_case):
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority
         assert len(authority.slots) == 5 and set(authority.owners) == {service.owner_id}
+
+    asyncio.run(scenario())
+
+
+# --- graceful server-side end (feature 008, US2) -------------------------------------------
+
+
+async def ready_slot(service, permit, number, mode="speech"):
+    slot = await service.reserve(permit(number, actor=f"manager-{number}", mode=mode))
+    return await service.mark_ready(slot.session_id, slot.owner_epoch)
+
+
+def test_renew_idle_restarts_the_clock_only_for_an_active_voice_test(admission_case):
+    from caller_runtime.services.admission import AdmissionError
+
+    service, repository, container, clock, permit, cache = admission_case
+
+    async def scenario():
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        text = await ready_slot(service, permit, 1, mode="text")
+        with pytest.raises(AdmissionError, match="mode_mismatch"):
+            await service.renew_idle(text.session_id, text.owner_epoch, generation=text.generation)
+        starting = await service.reserve(permit(2, actor="manager-2", mode="speech"))
+        with pytest.raises(AdmissionError, match="session_not_ready"):
+            await service.renew_idle(
+                starting.session_id, starting.owner_epoch, generation=starting.generation
+            )
+        slot = await ready_slot(service, permit, 3)
+        clock.advance(20)
+        renewed = await service.renew_idle(
+            slot.session_id, slot.owner_epoch, generation=slot.generation
+        )
+        assert renewed.last_user_at == clock.utc_now()
+        assert renewed.idle_expires_at == clock.utc_now() + timedelta(seconds=slot.idle_seconds)
+        await service.begin_closing(slot.session_id, slot.owner_epoch, reason="time_limit")
+        with pytest.raises(AdmissionError, match="session_closing"):
+            await service.renew_idle(slot.session_id, slot.owner_epoch, generation=slot.generation)
+        # `ending` and `cleanup_pending` are behind the terminal fence.
+        fenced = await service.mark_terminal(slot.session_id, slot.owner_epoch)
+        assert fenced.phase == "ending"
+        with pytest.raises(AdmissionError, match="terminal"):
+            await service.renew_idle(slot.session_id, slot.owner_epoch, generation=slot.generation)
+        other = await ready_slot(service, permit, 4)
+        await service.mark_terminal(other.session_id, other.owner_epoch)
+        with pytest.raises(AdmissionError, match="terminal"):
+            await service.renew_idle(
+                other.session_id, other.owner_epoch, generation=other.generation
+            )
+
+    asyncio.run(scenario())
+
+
+def test_begin_closing_starts_only_from_active_with_the_close_by_rules(admission_case):
+    from caller_runtime.domain.conversation import CLOSING_GRACE, CLOSING_MARGIN
+    from caller_runtime.services.admission import AdmissionError
+
+    service, repository, container, clock, permit, cache = admission_case
+
+    async def scenario():
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        starting = await service.reserve(permit(1, actor="manager-1", mode="speech"))
+        with pytest.raises(AdmissionError, match="session_not_active"):
+            await service.begin_closing(
+                starting.session_id, starting.owner_epoch, reason="inactivity"
+            )
+        idle = await ready_slot(service, permit, 2)
+        limit = await ready_slot(service, permit, 3)
+        other = await ready_slot(service, permit, 4)
+        clock.advance(5)
+        now = clock.utc_now()
+        closed = await service.begin_closing(idle.session_id, idle.owner_epoch, reason="inactivity")
+        assert closed.phase == "closing"
+        assert (closed.closing.reason, closed.closing.started_at) == ("inactivity", now)
+        assert closed.closing.close_by == idle.idle_expires_at + CLOSING_GRACE
+        # The idle clock is frozen: `closeBy` replaces the idle limit.
+        assert closed.idle_expires_at == idle.idle_expires_at
+        with pytest.raises(AdmissionError, match="session_not_active"):
+            await service.begin_closing(idle.session_id, idle.owner_epoch, reason="time_limit")
+        closed = await service.begin_closing(
+            limit.session_id, limit.owner_epoch, reason="time_limit"
+        )
+        assert closed.closing.close_by == limit.expires_at - CLOSING_MARGIN
+        # A given `closeBy` may only be earlier than the rule.
+        earlier = now + timedelta(seconds=8)
+        closed = await service.begin_closing(
+            other.session_id,
+            other.owner_epoch,
+            reason="other",
+            close_by=now + timedelta(seconds=60),
+        )
+        assert closed.closing.close_by == now + CLOSING_GRACE
+        late = await ready_slot(service, permit, 5)
+        with pytest.raises(AdmissionError, match="session_expired"):
+            await service.begin_closing(
+                late.session_id, late.owner_epoch, reason="other", close_by=now
+            )
+        closed = await service.begin_closing(
+            late.session_id, late.owner_epoch, reason="other", close_by=earlier
+        )
+        assert closed.closing.close_by == earlier
+        fenced = await service.mark_terminal(late.session_id, late.owner_epoch)
+        assert fenced.closing == closed.closing and fenced.fenced_at >= closed.closing.started_at
+
+    asyncio.run(scenario())
+
+
+def test_closing_gates_use_close_by_and_admit_only_the_goodbyes_model_attempt(admission_case):
+    from caller_runtime.domain.conversation import WorkBudget
+    from caller_runtime.services.admission import AdmissionError
+
+    service, repository, container, clock, permit, cache = admission_case
+
+    def work(seconds=5):
+        now = clock.utc_now()
+        return WorkBudget(now, now + timedelta(seconds=seconds))
+
+    async def scenario():
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        slot = await ready_slot(service, permit, 1)
+        clock.advance(slot.idle_seconds - 2)
+        before = work()
+        # The idle goodbye starts just before the idle limit.
+        clock.advance(1)
+        closed = await service.begin_closing(slot.session_id, slot.owner_epoch, reason="inactivity")
+        # Work accepted before the closing began is refused.
+        with pytest.raises(AdmissionError, match="session_closing"):
+            await service.begin_attempt(
+                slot.session_id,
+                slot.owner_epoch,
+                kind="model",
+                binding_hash="a" * 64,
+                generation=slot.generation,
+                work=before,
+            )
+        goodbye = work()
+        with pytest.raises(AdmissionError, match="session_closing"):
+            await service.begin_attempt(
+                slot.session_id,
+                slot.owner_epoch,
+                kind="live",
+                binding_hash="b" * 64,
+                generation=slot.generation,
+                work=goodbye,
+            )
+        intent = await service.begin_attempt(
+            slot.session_id,
+            slot.owner_epoch,
+            kind="model",
+            binding_hash="a" * 64,
+            generation=slot.generation,
+            work=goodbye,
+        )
+        assert intent.kind == "model"
+        service.goodbye_done(slot.session_id)
+        with pytest.raises(AdmissionError, match="session_closing"):
+            await service.begin_attempt(
+                slot.session_id,
+                slot.owner_epoch,
+                kind="model",
+                binding_hash="c" * 64,
+                generation=slot.generation,
+                work=work(),
+            )
+        # Past the idle limit, media still pass until `closeBy`.
+        clock.advance(5)
+        assert clock.utc_now() > closed.idle_expires_at
+        await service.check_output(slot.session_id, slot.owner_epoch, generation=slot.generation)
+        clock.advance((closed.closing.close_by - clock.utc_now()).total_seconds())
+        with pytest.raises(AdmissionError, match="session_expired"):
+            await service.check_media(slot.session_id, slot.owner_epoch, generation=slot.generation)
 
     asyncio.run(scenario())
