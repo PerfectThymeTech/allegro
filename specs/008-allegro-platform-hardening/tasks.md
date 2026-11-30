@@ -450,9 +450,9 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   3. run P1 (T002) in the int runtime container. If a call is refused, roll back with the values in `docs/runbooks/platform.md`.
 
   Record P1 under R14 in `specs/008-allegro-platform-hardening/research.md`.
-- [ ] T095 Extend `code/backend/tests/load/test_slot_release_capacity.py` with waits and goodbyes in the 5 concurrent sessions (remarks, `closing`). Assert no extra refusals and all slots released (Constitution VI).
-- [ ] T096 [P] Update `docs/architecture.md` with the slot lifecycle and the server-side end in the overview diagram, and `docs/capacity.md` with the authority write rate (heartbeats, idle renewals) and the remark and goodbye model use.
-- [ ] T097 Run the full checks from [quickstart.md](quickstart.md#2-automated-tests-ci): backend, management (then `git checkout -- code/management/reflex.lock`), tools, `ci.py check`, `verify_docs.py` and `audit_dependencies.py --images`. Fix anything red.
+- [X] T095 Extend `code/backend/tests/load/test_slot_release_capacity.py` with waits and goodbyes in the 5 concurrent sessions (remarks, `closing`). Assert no extra refusals and all slots released (Constitution VI).
+- [X] T096 [P] Update `docs/architecture.md` with the slot lifecycle and the server-side end in the overview diagram, and `docs/capacity.md` with the authority write rate (heartbeats, idle renewals) and the remark and goodbye model use.
+- [ ] T097 Run the full checks from [quickstart.md](quickstart.md#2-automated-tests-ci): backend, management (then `git checkout -- code/management/reflex.lock`), tools, `ci.py check`, `verify_docs.py` and `audit_dependencies.py --images`. Fix anything red. *(Local part done on 2026-11-30: backend 1077, management 1161 plus 118 browser tests, tools 541, `ci.py check`, `verify_docs.py` (136 documents, 75 diagrams) and the Python and frontend audits pass. The image audit needs the branch pushed: containers on the workstation cannot reach PyPI or npm.)*
 - [ ] T098 Run P3 (T003) on int and record it under R14. If the first remark starts later than 5 s, move the first cue from 2.5 s to 1.5 s in `services/wait_feedback.py` and rerun. If the goodbye takes longer than 15 s, shorten the goodbye note in `services/conversation.py`.
 - [ ] T099 P4, the listening check of the waiting sound (manual, int, loudspeakers): five waits of about 25 s, in English and German, speaking over the sound in two of them. The waiting-sound sentence stays only if:
   - the sound is soft and wordless in 5 of 5 waits;

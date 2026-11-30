@@ -127,6 +127,9 @@ flowchart LR
     Gateway -- "WS /v1/conversations/voice" --> Runtime
     Runtime --> History[(Text history, owner-keyed)]
     Runtime --> Authority[Runtime-owned Strong CAS admission authority]
+    Runtime -- "heartbeat 10 s, release sweep 5 s" --> Authority
+    Runtime --> Ending[Server-side end: Goodbye agent, then close]
+    Ending --> Registry
     Runtime --> Registry[One pinned configured Agents registry]
     Registry --> Text[Explicit Foundry Responses API]
     Runtime --> Live[Foundry GPT-Live client delegation]
@@ -166,6 +169,32 @@ five occupied actor slots including uncertain cleanup, stable tenant/actor hashi
 of cookies/mode, up to 100 unexpired consumed nonce digests and 128 KiB total metadata. History
 records model/capability/Live intent before I/O, exact owner/epoch and bounded attempted/settled
 watermarks. It never contains audio, transcripts, prompts or capability payloads.
+
+### Slot lifecycle and server-side end (feature 008)
+
+A failed test frees its slot within 30 seconds. The close of a failed test is bounded to 10 seconds;
+what GPT-Live or a model request does not confirm in time is settled as `released_unconfirmed`. Every
+replica writes an owner heartbeat every 10 seconds while it holds slots and sweeps the authority every
+5 seconds: it releases slots that were fenced 20 seconds ago and slots whose owner has not written a
+heartbeat for 20 seconds (a restarted or lost replica). A voice test the service ends (idle limit while
+listening, 25 seconds before the time limit or the sign-in expiry, or the conversation size limit)
+moves to `closing`: the open wait's remarks stop, caller audio is no longer forwarded, the Goodbye
+agent writes a short goodbye within 5 seconds (or a fixed guidance stands in), GPT-Live says it, and
+the session closes normally by `closeBy` with `ended` `inactivity`, `time_limit` or
+`ended_by_server`. Details are in [conversation endpoints](conversation-endpoints.md#server-side-end)
+and [scaling](runbooks/scaling.md#slot-release-after-a-failure).
+
+```mermaid
+stateDiagram-v2
+    [*] --> active: admission
+    active --> closing: idle limit, time limit, sign-in expiry or size limit
+    closing --> released: goodbye delivered or closeBy, verified close
+    active --> released: Stop, verified close
+    active --> fenced: failure (browser, GPT-Live, model, store)
+    fenced --> released: bounded close (10 s), or released_unconfirmed
+    fenced --> released: sweep after 20 s (fenced or owner without heartbeat)
+    released --> [*]
+```
 
 Stop and control loss synchronously fence business/output before awaited close or store work.
 An agent change keeps the call's one Live session and its generation; work of the replaced agent
