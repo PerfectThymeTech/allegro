@@ -2,7 +2,7 @@
 name = "caller-e2e"
 version = "0.1.0"
 description = "In-process end-to-end journey of the live runtime and management apps with fake ports"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.15,<3.16"
 dependencies = [
   "caller-runtime",
   "caller-management",
@@ -22,5 +22,5 @@ caller-management = { path = "../management" }
 testpaths = ["tests"]
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py315"
 line-length = 100

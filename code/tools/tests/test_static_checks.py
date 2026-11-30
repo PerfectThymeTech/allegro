@@ -332,7 +332,7 @@ def test_local_prepare_uses_hashed_mirror_install_without_rewriting_locks(monkey
     for name in ("backend", "management", "tools"):
         project = tmp_path / "code" / name
         project.mkdir(parents=True)
-        (project / ".python-version").write_text("3.12.15\n")
+        (project / ".python-version").write_text("3.15.2\n")
         (project / "uv.lock").write_text("unchanged-lock\n")
     ci.prepare()
     assert not any(command[:2] == ("uv", "sync") for command in commands)
@@ -1513,7 +1513,7 @@ def test_active_files_name_no_retired_endpoint_path():
             continue
         try:
             content = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
+        except UnicodeDecodeError, OSError:
             continue
         if any(retired in content for retired in RETIRED_PATHS):
             offenders.append(name)

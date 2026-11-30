@@ -53,7 +53,7 @@ class ConfigurationClient:
             ):
                 raise ValueError("invalid_configuration_origin")
             self._audience = str(UUID(audience))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ValueError("invalid_configuration_client") from None
         self._url = endpoint.rstrip("/") + "/v2/runtime/configuration"
         self._credential, self._transport, self._cache = credential, transport, cache

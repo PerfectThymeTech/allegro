@@ -175,7 +175,7 @@ def native_test_count(output: str) -> int:
         ):
             raise ValueError("incomplete_native_tests")
         return passed
-    except (ValueError, TypeError, KeyError):
+    except ValueError, TypeError, KeyError:
         raise RuntimeError("terraform_native_tests_incomplete") from None
 
 
@@ -226,7 +226,7 @@ def scan_configuration(
             raise ValueError("no_results")
         if any(entry.get("Misconfigurations") for entry in results):
             raise ValueError("misconfiguration")
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except ValueError, KeyError, TypeError, AttributeError:
         raise RuntimeError("terraform_security_scan_failed") from None
     return len(results)
 

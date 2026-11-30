@@ -122,7 +122,7 @@ async def read_graph(request: Request) -> Document:
             raise ValueError("graph_object_required")
         encoded(document)
         return document
-    except (ValueError, TypeError, RecursionError):
+    except ValueError, TypeError, RecursionError:
         raise HTTPException(422, "invalid_configuration") from None
 
 

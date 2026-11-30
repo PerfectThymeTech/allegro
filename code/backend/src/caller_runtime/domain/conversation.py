@@ -423,7 +423,7 @@ class WorkBudget:
     work_deadline_utc: datetime
 
     @classmethod
-    def accept(cls, limits: SessionLimits, now: datetime) -> "WorkBudget":
+    def accept(cls, limits: SessionLimits, now: datetime) -> WorkBudget:
         now = limits._require(now)
         deadline = min(
             now + timedelta(seconds=10),

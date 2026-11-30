@@ -144,5 +144,5 @@ def to_tree(markdown: str) -> dict[str, Any] | None:
     try:
         root = SyntaxTreeNode(_PARSER.parse(markdown))
         return {"type": "root", "children": _children(root, 1, _Budget())}
-    except (_Unsupported, RecursionError, ValueError):
+    except _Unsupported, RecursionError, ValueError:
         return None

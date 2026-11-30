@@ -1,4 +1,4 @@
-"""Contracts for the feature 007 int probes: preview, closed result lines and synthetic texts."""
+"""Contracts for the int probes of features 007 and 008: preview, closed lines, synthetic texts."""
 
 import json
 import socket
@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 
 PROBES = Path(__file__).resolve().parents[1] / "scripts" / "probes"
-NAMES = ("live_instructions_append", "reasoning_minimal", "replay_foreign_items")
+NAMES = (
+    "live_instructions_append",
+    "reasoning_minimal",
+    "replay_foreign_items",
+    "text_model_compat",
+    "wait_feedback_timing",
+)
 TEXT_FIELDS = {"content", "instructions", "input", "description", "arguments", "output"}
 
 
@@ -18,12 +24,16 @@ def probes(monkeypatch):
     import live_instructions_append
     import reasoning_minimal
     import replay_foreign_items
+    import text_model_compat
+    import wait_feedback_timing
 
     return {
         "common": common,
         "live_instructions_append": live_instructions_append,
         "reasoning_minimal": reasoning_minimal,
         "replay_foreign_items": replay_foreign_items,
+        "text_model_compat": text_model_compat,
+        "wait_feedback_timing": wait_feedback_timing,
     }
 
 
@@ -116,13 +126,17 @@ def test_only_a_400_counts_as_a_refused_payload(probes):
 @pytest.mark.quick
 def test_every_probe_text_is_a_synthetic_constant(probes):
     common = probes["common"]
-    p1, p2, p3 = (probes[name] for name in NAMES)
+    p1, p2, p3 = (probes[name] for name in NAMES[:3])
+    compat, timing = probes["text_model_compat"], probes["wait_feedback_timing"]
     payloads = [
         p1.commentary_event(),
         p1.update_event(3),
         p2.request("deployment", "minimal"),
         p2.request("deployment", "low"),
         p3.request("deployment"),
+        compat.request("deployment"),
+        timing.commentary_event(common.GERMAN_TURN),
+        timing.commentary_event(common.GOODBYE_TEXT),
     ]
     found = [text for payload in payloads for text in texts(payload)]
     assert found
@@ -130,7 +144,78 @@ def test_every_probe_text_is_a_synthetic_constant(probes):
     start = p1.start_event("shipped instructions", "marin")
     assert texts(start) == ["shipped instructions"]
     assert start["session"]["delegation"] == {"type": "client"}
-    assert all(payload.get("store") is False for payload in payloads[2:])
+    assert timing.start_event("shipped instructions", "marin") == start
+    assert all(payload.get("store") is False for payload in payloads[2:6])
+
+
+@pytest.mark.quick
+def test_text_model_probe_calls_like_the_runtime(probes):
+    compat = probes["text_model_compat"]
+    request = compat.request("gpt-6.2-sol")
+    assert request["model"] == "gpt-6.2-sol"
+    assert request["reasoning"] == {"effort": "low"}
+    assert request["max_output_tokens"] == 256
+    assert request["store"] is False and request["stream"] is True
+    assert [tool["name"] for tool in request["tools"]] == [
+        probes["common"].TOOL_NAME,
+        probes["common"].HANDOFF_NAME,
+    ]
+    value = compat.summary(10, 10, 0, [3.0, 1.0, 2.0, 4.0, 10.0])
+    assert value["keep_model"] is True
+    assert value["first_output_p50"] == 3.0
+    assert value["first_output_p90"] == 10.0
+    assert compat.summary(10, 9, 0, [])["keep_model"] is False
+    assert compat.summary(10, 10, 1, [])["first_output_p50"] is None
+
+
+@pytest.mark.quick
+def test_wait_probe_follows_the_timetable_and_keeps_no_transcript(probes):
+    timing = probes["wait_feedback_timing"]
+    assert timing.cue_times(5, 2.5, 10) == [2.5]
+    assert timing.cue_times(25, 2.5, 10) == [2.5, 12.5, 22.5]
+    assert timing.cue_times(2, 2.5, 10) == []
+    assert timing.is_german("Einen Moment bitte, ich prüfe das noch.")
+    assert not timing.is_german("One moment please, I am still checking that.")
+    first = timing.judge_remark("en", 5, 0, 2.5, 4.1, "One moment please.", None)
+    assert first == {
+        "language": "en",
+        "delay": 5,
+        "remark": 0,
+        "latency_seconds": 1.6,
+        "speech_starts_at": 4.1,
+        "words": 3,
+        "german": False,
+        "repeated": False,
+    }
+    again = timing.judge_remark(
+        "en", 15, 1, 12.5, None, "One moment, please!", timing.fingerprint("one moment please")
+    )
+    assert again["repeated"] is True and again["latency_seconds"] is None
+    lines = []
+    probes["common"].result("P3", 0, "passed", first, lines.append)
+    assert json.loads(lines[0])["value"] == first
+    summary = timing.summarize([first, again])
+    assert summary == {
+        "waits": 1,
+        "first_remark_on_time": 1,
+        "repeated": 1,
+        "german_remarks": 0,
+        "german_expected": 0,
+    }
+    with pytest.raises(ValueError):
+        timing.commentary_event("x" * 501)
+
+
+@pytest.mark.quick
+def test_wait_probe_options_are_validated(probes):
+    timing = probes["wait_feedback_timing"]
+    options = timing.parse(["--delays", "5,15", "--languages", "en,de", "--goodbye"])
+    assert options.delays == [5.0, 15.0]
+    assert options.languages == ["en", "de"]
+    assert options.goodbye is True
+    for argv in (["--delays", "0"], ["--delays", "x"], ["--languages", "fr"]):
+        with pytest.raises(SystemExit):
+            timing.parse(argv)
 
 
 @pytest.mark.quick

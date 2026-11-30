@@ -235,7 +235,7 @@ class RevisionSnapshot:
     _content: bytes = field(repr=False)
 
     @classmethod
-    def validate(cls, document: dict[str, Any], *, etag: str) -> "RevisionSnapshot":
+    def validate(cls, document: dict[str, Any], *, etag: str) -> RevisionSnapshot:
         try:
             if not isinstance(etag, str) or not ETAG.fullmatch(etag):
                 raise ValueError("invalid_configuration_etag")
@@ -335,7 +335,7 @@ class RevisionSnapshot:
                 etag=etag,
                 _content=content,
             )
-        except (KeyError, TypeError, ValueError, PermissionError, RecursionError):
+        except KeyError, TypeError, ValueError, PermissionError, RecursionError:
             raise ValueError("invalid_configuration_snapshot") from None
 
     def for_runtime(self) -> dict[str, Any]:

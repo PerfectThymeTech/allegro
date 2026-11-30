@@ -89,7 +89,7 @@ async def payload(request: Request) -> dict[str, Any]:
             raise ValueError("object_required")
         encoded(document)
         return document
-    except (ValueError, TypeError, RecursionError):
+    except ValueError, TypeError, RecursionError:
         raise HTTPException(422, "invalid_capability_request") from None
 
 

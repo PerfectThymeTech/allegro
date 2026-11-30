@@ -34,20 +34,20 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 **Purpose**: Work on the feature branch and prepare the probes of [research.md](research.md#r13-probes).
 
-- [ ] T001 Create the branch `008-allegro-platform-hardening` from `main` (`git switch -c 008-allegro-platform-hardening`) and commit the spec, checklist, plan, research, data model, contracts and quickstart under `specs/008-allegro-platform-hardening/`.
-- [ ] T002 [P] Create `code/tools/scripts/probes/text_model_compat.py` (P1) on top of `code/tools/scripts/probes/common.py`. It sends 10 Responses calls to `CALLER_TEXT_DEPLOYMENT`, each with:
+- [X] T001 Create the branch `008-allegro-platform-hardening` from `main` (`git switch -c 008-allegro-platform-hardening`) and commit the spec, checklist, plan, research, data model, contracts and quickstart under `specs/008-allegro-platform-hardening/`.
+- [X] T002 [P] Create `code/tools/scripts/probes/text_model_compat.py` (P1) on top of `code/tools/scripts/probes/common.py`. It sends 10 Responses calls to `CALLER_TEXT_DEPLOYMENT`, each with:
   - `reasoning.effort = "low"`, `store=false` and `max_output_tokens` 256;
   - one function tool and one SDK-style handoff tool;
   - a fixed synthetic prompt.
 
   It records acceptance, refusal code and first-token latency per call, and supports `--preview`.
-- [ ] T003 [P] Create `code/tools/scripts/probes/wait_feedback_timing.py` (P3) on top of `common.py`. It starts a `gpt-live-1` session with client delegation and the shipped voice instructions. Modes:
+- [X] T003 [P] Create `code/tools/scripts/probes/wait_feedback_timing.py` (P3) on top of `common.py`. It starts a `gpt-live-1` session with client delegation and the shipped voice instructions. Modes:
   - `--delays 5,15,25`: for each delay, sends the remark cues of `services/wait_feedback.py` on its timetable (first at 2.5 s, then every 10 s until the delay) as `session.commentary.append`, and records cue-to-first-output-audio latency and the output transcript of each remark.
   - `--languages en,de`: first appends a synthetic German turn so the conversation is German, then repeats `--delays`.
   - `--goodbye`: appends a synthetic two-sentence goodbye and then the fallback guidance of `services/session_end.py`, and records the time to the last output delta.
 
   It prints one JSON line per run (`probe`, `run`, `outcome`, `value`) and supports `--preview`. Transcripts are printed only as word counts and a hash. It imports the remark cues and the fallback guidance from the runtime, so it is finished after T036 and T063; only its skeleton and `--preview` are done in Setup.
-- [ ] T004 [P] Extend `code/tools/tests/test_probes.py` for T002 and T003:
+- [X] T004 [P] Extend `code/tools/tests/test_probes.py` for T002 and T003:
   - `--preview` makes no network call;
   - output is closed JSON lines only, with no transcript text;
   - every prompt and cue is a module constant or imported from the runtime modules.
@@ -64,10 +64,10 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T005 Move the applications to Python 3.15 (research R2), with no library upgrade yet (`uv lock` without `--upgrade`):
+- [X] T005 Move the applications to Python 3.15 (research R2), with no library upgrade yet (`uv lock` without `--upgrade`):
   - **`code/backend`, `code/management`, `code/e2e`**: in each `pyproject.toml`, `requires-python = ">=3.15,<3.16"`, ruff `target-version = "py315"`, mypy `python_version = "3.15"`; `.python-version` set to the latest 3.15 patch; each `uv.lock` relocked.
   - **`code/tools`**: `requires-python = ">=3.14,<3.15"`, `py314`, `3.14`, latest 3.14 patch, `uv.lock` relocked.
-- [ ] T006 Update `code/backend/Dockerfile` and `code/management/Dockerfile` to `python:3.15.<patch>-alpine<latest>` pinned by digest, and the Python version in `.github/workflows/release.yml` (`setup-python`) and any other workflow step that names 3.12. Update the expectations in `code/tools/tests/test_management_image.py` and `code/tools/scripts/test_images.py`.
+- [X] T006 Update `code/backend/Dockerfile` and `code/management/Dockerfile` to `python:3.15.<patch>-alpine<latest>` pinned by digest, and the Python version in `.github/workflows/release.yml` (`setup-python`) and any other workflow step that names 3.12. Update the expectations in `code/tools/tests/test_management_image.py` and `code/tools/scripts/test_images.py`.
 - [ ] T007 Probe P2: push the branch and run CI and the image builds of `.github/workflows/images.yml` (build only on a branch). For each application that fails on 3.15 because a compiled dependency has no cp315 musllinux wheel:
   1. revert that application and `code/e2e` to 3.14;
   2. record the package, the missing wheel and the revisit trigger under R14 in `specs/008-allegro-platform-hardening/research.md`, and in the dependency record written by T055.

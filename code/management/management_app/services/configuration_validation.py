@@ -52,7 +52,7 @@ class ConversationLimits:
     max_output_tokens: int
 
     @classmethod
-    def from_status(cls, status: Mapping[str, Any]) -> "ConversationLimits":
+    def from_status(cls, status: Mapping[str, Any]) -> ConversationLimits:
         return cls(
             frozenset(str(voice["id"]) for voice in status["supportedVoices"]),
             int(status["limits"]["maxOutputTokens"]),
@@ -168,7 +168,7 @@ class ConfigurationValidator:
 
         try:
             size = len(encoded(payload))
-        except (TypeError, ValueError, RecursionError):
+        except TypeError, ValueError, RecursionError:
             return [self.detector.issue("configuration", "invalid_configuration", "schema")]
         errors.extend(self.detector.scan(payload))
         if any(error["rule_id"] == "document_depth" for error in errors):

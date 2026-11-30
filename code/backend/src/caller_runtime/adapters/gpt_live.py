@@ -410,7 +410,7 @@ class GptLiveAdapter:
                 or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", voice)
             ):
                 raise ValueError("invalid_binding")
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ValueError("invalid_live_binding") from None
         self._url = "https://" + (parts.netloc or "") + "/openai/v1"
         self._credential, self.admission, self.utc_now = credential, admission, utc_now
@@ -437,7 +437,7 @@ class GptLiveAdapter:
 
     async def start(
         self, slot: TestSlot, *, instructions: str, work: WorkBudget | None = None
-    ) -> "GptLiveSession":
+    ) -> GptLiveSession:
         if self._closed or slot.mode != "speech":
             raise PermissionError("mode_mismatch")
         if slot.session_id in self._sessions or len(self._sessions) >= 5:

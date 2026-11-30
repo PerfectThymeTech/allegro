@@ -357,7 +357,7 @@ def create_router(
             await operation
         except WebSocketDisconnect:
             pass
-        except (HTTPException, PermissionError, ValueError):
+        except HTTPException, PermissionError, ValueError:
             if socket.application_state != WebSocketState.DISCONNECTED:
                 await socket.close(code=1008, reason="test_permission_denied")
         except TimeoutError:

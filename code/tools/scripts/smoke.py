@@ -126,7 +126,7 @@ def wait_ready(urls: dict[str, str], instance: str, processes: list[psutil.Popen
                     if not owns_port(processes, int(urls["ui"].rsplit(":", 1)[1])):
                         raise RuntimeError("smoke_frontend_from_unowned_process")
                     return
-            except (httpx.HTTPError, ValueError, KeyError):
+            except httpx.HTTPError, ValueError, KeyError:
                 Event().wait(0.1)
     raise TimeoutError("smoke_readiness_deadline_exceeded")
 

@@ -329,7 +329,7 @@ class TextRelay:
                     await turn(text)
             except TurnFailure as error:
                 await failure(error)
-            except (TimeoutError, httpx.HTTPError):
+            except TimeoutError, httpx.HTTPError:
                 await failure(TurnFailure("upstream_unavailable", "runtime_unavailable"))
 
         async def worker() -> None:

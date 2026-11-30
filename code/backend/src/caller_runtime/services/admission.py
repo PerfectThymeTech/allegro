@@ -137,7 +137,7 @@ class TestAdmissionService:
                     raise ValueError("untrusted_clock")
             self._last_clock = (now, tick)
             return now
-        except (ValueError, TypeError, AttributeError, OverflowError):
+        except ValueError, TypeError, AttributeError, OverflowError:
             raise AdmissionError("clock_unavailable") from None
 
     def _deadline(
@@ -236,7 +236,7 @@ class TestAdmissionService:
                 try:
                     revision = self.configuration.pin()
                     graph = revision.for_runtime()
-                except (ValueError, PermissionError):
+                except ValueError, PermissionError:
                     raise AdmissionError("configuration_unavailable") from None
                 nonces = {
                     digest: expiry.isoformat()

@@ -52,7 +52,7 @@ class FakeCosmos:
         self.requested: list[tuple[str, str]] = []
         self._database = ""
 
-    def get_database_client(self, database: str) -> "FakeCosmos":
+    def get_database_client(self, database: str) -> FakeCosmos:
         self._database = database
         return self
 

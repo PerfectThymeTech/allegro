@@ -79,7 +79,7 @@ def parse_request(body: bytes) -> TextRequest:
         if not isinstance(document, dict):
             raise ValueError("invalid_control")
         value = TextRequest.model_validate(document)
-    except (ValueError, ValidationError):
+    except ValueError, ValidationError:
         raise PermissionError("invalid_control") from None
     if value.text is None:
         # A stored conversation is continued only with a message.

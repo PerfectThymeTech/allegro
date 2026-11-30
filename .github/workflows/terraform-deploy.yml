@@ -77,7 +77,7 @@ jobs:
       - name: Set up pinned uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
         with:
-          version: "0.13.4"
+          version: "0.13.10"
           enable-cache: false
       - name: Prepare pinned credential-free Terraform
         shell: bash
@@ -135,7 +135,7 @@ jobs:
       - name: Set up pinned uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
         with:
-          version: "0.13.4"
+          version: "0.13.10"
           enable-cache: false
       - name: Prepare pinned credential-free Terraform
         shell: bash

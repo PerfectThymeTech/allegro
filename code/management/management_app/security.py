@@ -714,7 +714,7 @@ def create_auth_router(
     oidc: OidcFlow,
     operation_budget: float = 5,
     test_role: str | None = None,
-    telemetry: "Telemetry | None" = None,
+    telemetry: Telemetry | None = None,
 ) -> APIRouter:
     if not 0 < operation_budget <= 5:
         raise ValueError("invalid_identity_operation_budget")

@@ -110,8 +110,8 @@ class PlaybackQueue:
 
 
 def finished_in_priority(
-    completed: Any, *, reader: "asyncio.Task[Any]", watcher: "asyncio.Task[Any]"
-) -> "list[asyncio.Task[Any]]":
+    completed: Any, *, reader: asyncio.Task[Any], watcher: asyncio.Task[Any]
+) -> list[asyncio.Task[Any]]:
     # `asyncio.wait` returns a set, so two tasks failing in one tick would otherwise pick the
     # client's error by chance: the client's own refusal first, then authority loss, then the rest.
     done = list(completed)

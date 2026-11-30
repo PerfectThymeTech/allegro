@@ -927,7 +927,7 @@ class ConfigurationEditorState(rx.State):
                 raise ValueError("restore_default_unavailable")
             draft.edit_agent(identifier, "prompt", default)
             self._changed()
-        except (StopIteration, ValueError):
+        except StopIteration, ValueError:
             self.error = "Restore default unavailable"
 
     @rx.event

@@ -584,7 +584,7 @@ class ConversationRuntime:
                 self._starting.discard(current_task)
 
     @asynccontextmanager
-    async def running(self, telemetry: Telemetry) -> AsyncIterator["ConversationRuntime"]:
+    async def running(self, telemetry: Telemetry) -> AsyncIterator[ConversationRuntime]:
         if self._used or self._running or telemetry is None:
             raise AdmissionError("test_runtime_unavailable")
         self._used = True

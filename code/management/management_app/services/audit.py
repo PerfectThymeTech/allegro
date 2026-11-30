@@ -99,7 +99,7 @@ class AuditService:
                 correlation_id=revision_id,
                 reason_code="revision_committed",
             )
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             raise ValueError("invalid_committed_revision_metadata") from None
         return await self.record(record)
 
@@ -108,6 +108,6 @@ class AuditService:
             record = AuditRecord.model_validate_json(json.dumps(committed_record))
             if record.action != "security.revoke" or record.outcome != "success":
                 raise ValueError("committed_revocation_required")
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ValueError("invalid_committed_security_metadata") from None
         return await self.record(record)

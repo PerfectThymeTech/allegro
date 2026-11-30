@@ -183,7 +183,7 @@ class FoundryTextAdapter:
                 or reasoning_effort not in REASONING_EFFORTS
             ):
                 raise ValueError("invalid_binding")
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ValueError("invalid_foundry_text_binding") from None
         self.endpoint, self.deployment = endpoint.rstrip("/"), deployment
         self.credential, self.admission, self.utc_now = credential, admission, utc_now
@@ -352,7 +352,7 @@ class FoundryTextAdapter:
                     allow_nan=False,
                 ).encode("utf-8")
             )
-        except (ValueError, TypeError, RecursionError):
+        except ValueError, TypeError, RecursionError:
             raise PermissionError("invalid_model_context") from None
         # A prompt (16 KiB) plus the modality's platform rules and agent additions fit in 36 KiB.
         if (instructions is not None and len(instructions.encode("utf-8")) > 36 * 1024) or (
@@ -707,7 +707,7 @@ class FoundryTextAdapter:
             prompt,
         )
         client: AsyncOpenAI | None = None
-        iterator: AsyncGenerator[TResponseStreamEvent, None] | None = None
+        iterator: AsyncGenerator[TResponseStreamEvent] | None = None
         intent: AttemptIntent | None = None
         dispatched: list[asyncio.Task[None]] = []
         settled = asyncio.Event()
@@ -738,7 +738,7 @@ class FoundryTextAdapter:
                 )
                 recorded = intent
                 source = iterator = cast(
-                    AsyncGenerator[TResponseStreamEvent, None],
+                    AsyncGenerator[TResponseStreamEvent],
                     delegate.stream_response(
                         system_instructions=instructions,
                         input=inputs,
@@ -814,7 +814,7 @@ class FoundryTextAdapter:
                         raise PermissionError("model_unavailable")
         except AdmissionError as error:
             raise PermissionError(error.code) from None
-        except (GeneratorExit, asyncio.CancelledError):
+        except GeneratorExit, asyncio.CancelledError:
             raise
         except PermissionError:
             raise

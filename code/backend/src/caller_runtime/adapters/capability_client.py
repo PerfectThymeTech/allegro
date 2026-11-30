@@ -64,7 +64,7 @@ class ConversationCapabilityClient:
             ):
                 raise ValueError("unapproved_origin")
             self._audience = str(UUID(audience))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ValueError("invalid_conversation_capability_binding") from None
         self._url = endpoint.rstrip("/") + "/v1/runtime/capabilities/execute"
         self._credential, self._admission, self._utc_now = credential, admission, utc_now

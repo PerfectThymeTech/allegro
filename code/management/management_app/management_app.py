@@ -42,7 +42,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     dependencies: ReadinessPort | None = None,
-    editor: "EditorServices | None" = None,
+    editor: EditorServices | None = None,
 ) -> rx.App:
     from management_app.components.frame import REDIRECTS, redirect_page
     from management_app.pages.login import login_page
@@ -122,10 +122,10 @@ def _signed_in_overlay(stateful: bool) -> rx.Component | None:
 async def create_managed_app(
     settings: Settings | None = None,
     *,
-    resources: "ManagementResourcesFactory",
-    authority: "ManagementAuthority | None",
-    request: "ManagementRequest | None" = None,
-) -> "ManagedApplication":
+    resources: ManagementResourcesFactory,
+    authority: ManagementAuthority | None,
+    request: ManagementRequest | None = None,
+) -> ManagedApplication:
     """Explicit reviewed-resource composition; no setting or fixture enables it by default."""
     if authority is None or resources is None:
         raise ValueError("explicit_management_composition_authority_required")

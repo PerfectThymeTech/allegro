@@ -452,7 +452,7 @@ class EditorDraft:
             if not isinstance(constraints, dict):
                 raise ValueError("invalid_input_constraints")
             json.dumps(constraints, allow_nan=False)
-        except (ValueError, TypeError, RecursionError):
+        except ValueError, TypeError, RecursionError:
             raise ValueError("invalid_input_constraints") from None
         assignment = next(
             (item for item in agent["capabilityAssignments"] if item["toolId"] == tool_id), None

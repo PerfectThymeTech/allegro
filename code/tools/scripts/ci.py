@@ -138,7 +138,7 @@ def local_feed_settings(values: dict[str, str]) -> dict[str, str]:
             ):
                 raise ValueError
         return settings
-    except (OSError, ValueError, TypeError):
+    except OSError, ValueError, TypeError:
         raise ValueError("local_feed_settings_invalid") from None
 
 

@@ -157,7 +157,7 @@ def verify_browser(url: str) -> None:
         code = process.wait(timeout=180)
         if code != 0:
             raise subprocess.CalledProcessError(code, command)
-    except (subprocess.TimeoutExpired, psutil.TimeoutExpired):
+    except subprocess.TimeoutExpired, psutil.TimeoutExpired:
         raise RuntimeError("image_browser_deadline_exceeded") from None
     finally:
         stop([process])
@@ -185,7 +185,7 @@ def verify_start_address(image: str) -> None:
         code = process.wait(timeout=300)
         if code != 0:
             raise subprocess.CalledProcessError(code, command)
-    except (subprocess.TimeoutExpired, psutil.TimeoutExpired):
+    except subprocess.TimeoutExpired, psutil.TimeoutExpired:
         raise RuntimeError("image_start_address_deadline_exceeded") from None
     finally:
         stop([process])

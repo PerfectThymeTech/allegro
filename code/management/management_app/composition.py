@@ -87,7 +87,7 @@ class ManagementTestRequest(BaseModel):
     max_clock_skew_seconds: float = Field(ge=0, le=1)
 
     @model_validator(mode="after")
-    def explicit_runtime(self) -> "ManagementTestRequest":
+    def explicit_runtime(self) -> ManagementTestRequest:
         endpoint = urlsplit(self.runtime_endpoint)
         UUID(self.runtime_audience)
         if (
@@ -131,7 +131,7 @@ class ManagementRequest(BaseModel):
     tests: ManagementTestRequest | None = None
 
     @model_validator(mode="after")
-    def distinct_boundaries(self) -> "ManagementRequest":
+    def distinct_boundaries(self) -> ManagementRequest:
         UUID(self.runtime_audience)
         for client in self.runtime_clients:
             UUID(client)

@@ -127,7 +127,7 @@ def get(
 def network(value: Any) -> ipaddress.IPv4Network | None:
     try:
         parsed = ipaddress.ip_network(value, strict=True)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return None
     return parsed if isinstance(parsed, ipaddress.IPv4Network) else None
 
@@ -183,7 +183,7 @@ def check_environment(data: dict[str, Any], name: str, report: Report, file: str
     for entry in cidrs:
         try:
             parsed = ipaddress.ip_network(entry, strict=True)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             report.error(file, setting, "invalid_cidr")
             continue
         if parsed.prefixlen == 0:

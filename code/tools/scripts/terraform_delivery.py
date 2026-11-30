@@ -198,7 +198,7 @@ def load_inputs(
             variables,
             plan_container,
         )
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+    except OSError, ValueError, TypeError, KeyError, AttributeError:
         raise ValueError("terraform_delivery_inputs_invalid") from None
 
 
@@ -234,7 +234,7 @@ def require_context(
             "run_id": values["GITHUB_RUN_ID"],
             "run_attempt": values["GITHUB_RUN_ATTEMPT"],
         }
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         raise ValueError("terraform_delivery_context_invalid") from None
 
 
@@ -284,7 +284,7 @@ def verify_plan(
             )
         ):
             raise ValueError("invalid_plan")
-    except (ValueError, TypeError, KeyError):
+    except ValueError, TypeError, KeyError:
         raise ValueError("terraform_plan_binding_invalid") from None
 
 
