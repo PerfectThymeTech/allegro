@@ -367,8 +367,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   request is cancelled and nothing is spoken late; `session.input` stays empty. If the caller
   speaks or a delegation arrives first, the greeting is skipped.
 - **Delegation scope.** The speaking model only decides whether to delegate. It is told what the
-  backend can do: one line per community it may delegate for (the routing description, or the
-  name when it is empty, cut to 160 characters). With `CALLER_VOICE_DELEGATION_UPDATES=false`
+  backend can do: one line per community it may delegate for (its routing description, which
+  management requires, cut to 160 characters). With `CALLER_VOICE_DELEGATION_UPDATES=false`
   (the default) this list (at most 4 KiB, headed `Delegation scope for this call:`) follows the
   voice instructions in `session.start`, within the 16 KiB the start allows. With `true`, a
   `Delegation update. This replaces all earlier delegation updates.` text of at most 2,000 bytes

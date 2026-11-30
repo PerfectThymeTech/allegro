@@ -425,16 +425,16 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 ### Tests for User Story 7
 
-- [ ] T087 [P] [US7] Add to `code/management/tests/contract/test_configuration_api.py`: save and publish refuse empty or only-whitespace `routingDescription` with `community_description_required` and the message `Community "<name>" needs a description.`, one per community. Complete configurations publish as before (SC-008).
-- [ ] T088 [P] [US7] Add to `code/management/tests/browser/test_configuration_editor.py`: the field label "Description (required)", `aria-required="true"`, and the error under the field.
-- [ ] T089 [P] [US7] Add to `code/backend/tests/unit/test_delegation_update.py` that the description is always used and the name fallback is gone. Add to `code/backend/tests/unit/test_configuration_cache.py` that a stored revision with a blank description still loads (FR-014).
+- [X] T087 [P] [US7] Add to `code/management/tests/contract/test_configuration_api.py`: save and publish refuse empty or only-whitespace `routingDescription` with `community_description_required` and the message `Community "<name>" needs a description.`, one per community. Complete configurations publish as before (SC-008). *(The API refusal carries only the path, code and rule, like every refusal; the editor builds the message from its draft.)*
+- [X] T088 [P] [US7] Add to `code/management/tests/browser/test_configuration_editor.py`: the field label "Description (required)", `aria-required="true"`, and the error under the field.
+- [X] T089 [P] [US7] Add to `code/backend/tests/unit/test_delegation_update.py` that the description is always used and the name fallback is gone. Add to `code/backend/tests/unit/test_configuration_cache.py` that a stored revision with a blank description still loads (FR-014).
 
 ### Implementation for User Story 7
 
-- [ ] T090 [US7] Add the rule `community_description_required` to `code/management/management_app/services/configuration_validation.py`, for save and publish: blank after trimming fails, with the message naming each community.
-- [ ] T091 [P] [US7] Label the field "Description (required)" with `aria-required="true"` in `code/management/management_app/pages/communities.py`.
-- [ ] T092 [P] [US7] Remove the `or community["name"]` fallback in `code/backend/src/caller_runtime/services/delegation_update.py`. Add `"minLength": 1, "pattern": "\\S"` to `routingDescription` in `code/contracts/configuration.schema.json`. Leave the runtime domain model accepting any string.
-- [ ] T093 [P] [US7] Document the required description in `docs/configuration-guide.md` and `docs/runbooks/communities.md`.
+- [X] T090 [US7] Add the rule `community_description_required` to `code/management/management_app/services/configuration_validation.py`, for save and publish: blank after trimming fails, with the message naming each community. *(Applied with `validate(..., publishing=True)` only, so reading a stored revision with a blank description still works.)*
+- [X] T091 [P] [US7] Label the field "Description (required)" with `aria-required="true"` in `code/management/management_app/pages/communities.py`.
+- [X] T092 [P] [US7] Remove the `or community["name"]` fallback in `code/backend/src/caller_runtime/services/delegation_update.py`. Add `"minLength": 1, "pattern": "\\S"` to `routingDescription` in `code/contracts/configuration.schema.json`. Leave the runtime domain model accepting any string. *(The management model carries them as schema-only metadata, because the contract test compares the schema with the model.)*
+- [X] T093 [P] [US7] Document the required description in `docs/configuration-guide.md` and `docs/runbooks/communities.md`.
 
 **Checkpoint**: US7 tests pass.
 

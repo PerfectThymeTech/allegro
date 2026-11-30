@@ -76,7 +76,7 @@ class ValidatorDouble:
     errors: list[dict] = field(default_factory=list)
     calls: int = 0
 
-    def validate(self, payload: dict) -> list[dict]:
+    def validate(self, payload: dict, *, publishing: bool = False) -> list[dict]:
         self.calls += 1
         return copy.deepcopy(self.errors)
 
@@ -551,6 +551,66 @@ def test_platform_rules_and_voice_instructions_need_the_confirmation(
     restored = copy.deepcopy(configuration_graph)
     etag = confirmed.headers["ETag"]
     problem(client.put(PATH, json=restored, headers={"If-Match": etag}), 422)
+
+
+@pytest.mark.parametrize("blank", ["", " ", "\t\n  "])
+def test_a_community_without_a_description_is_refused_on_save_and_publish(
+    validated_api, validator, configuration_graph, blank
+) -> None:
+    # Feature 008 (FR-012, SC-008): one refusal per community, naming its description field.
+    from management_app.adapters.configuration_repository import publication
+    from management_app.services.configuration_publication import ConfigurationRejected
+
+    client, repository = validated_api
+    payload = copy.deepcopy(configuration_graph)
+    for community in payload["communities"]:
+        community["routingDescription"] = blank
+    body = problem(client.put(PATH, json=payload, headers={"If-Match": ETAG}), 422)
+    assert body["code"] == "community_description_required"
+    refused = [
+        error for error in body["errors"] if error["rule_id"] == "community_description_required"
+    ]
+    assert [error["path"] for error in refused] == [
+        f"communities[{index}].routingDescription" for index in range(len(payload["communities"]))
+    ]
+    assert {error["code"] for error in refused} == {"community_description_required"}
+    # The refusal carries no submitted text; the editor names the community from its draft.
+    assert not any(community["name"] in json.dumps(body) for community in payload["communities"])
+    assert repository.publications == 0
+    with pytest.raises(ConfigurationRejected) as rejected:
+        publication(validator, payload, actor="manager-fixture", previous=None, authority=None)
+    assert {issue["rule_id"] for issue in rejected.value.issues} == {
+        "community_description_required"
+    }
+
+
+def test_one_blank_description_is_refused_and_a_complete_configuration_publishes(
+    validated_api, configuration_graph
+) -> None:
+    from management_app.services.configuration_validation import description_message
+
+    client, repository = validated_api
+    payload = copy.deepcopy(configuration_graph)
+    payload["communities"][1]["routingDescription"] = "   "
+    body = problem(client.put(PATH, json=payload, headers={"If-Match": ETAG}), 422)
+    assert [error["path"] for error in body["errors"]] == ["communities[1].routingDescription"]
+    assert description_message(payload["communities"][1]["name"]) == (
+        f'Community "{payload["communities"][1]["name"]}" needs a description.'
+    )
+    response = client.put(PATH, json=configuration_graph, headers={"If-Match": ETAG})
+    assert response.status_code == 200 and repository.publications == 1
+
+
+def test_a_stored_revision_with_a_blank_description_still_loads(
+    validator, configuration_graph
+) -> None:
+    # The rule applies to saving and publishing only, so editors can open and fix such a revision.
+    payload = copy.deepcopy(configuration_graph)
+    payload["communities"][0]["routingDescription"] = ""
+    assert validator.validate(payload) == []
+    assert [issue["path"] for issue in validator.validate(payload, publishing=True)] == [
+        "communities[0].routingDescription"
+    ]
 
 
 def test_global_prompts_and_additions_publish_without_the_confirmation(

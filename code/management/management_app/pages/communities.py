@@ -13,6 +13,7 @@ from reflex.event import EventHandler
 from reflex.vars.object import ObjectVar
 
 from management_app.pages.agents import ERRORS, field_control
+from management_app.services.configuration_validation import DESCRIPTION_REQUIRED
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 
 EDIT_COMMUNITY = cast(EventHandler, Editor.edit_community)
@@ -116,11 +117,12 @@ def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
                 width="100%",
             ),
             field_control(
-                "Routing description",
+                "Description (required)",
                 rx.el.textarea(
                     value=community["routingDescription"].to(str),
                     rows=2,
                     id=identifier + "-description",
+                    aria_required="true",
                     aria_invalid=ERRORS.contains(prefix + "routingDescription"),
                     aria_describedby=rx.cond(
                         ERRORS.contains(prefix + "routingDescription"),
@@ -135,6 +137,12 @@ def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
                 ),
                 identifier + "-description",
                 prefix + "routingDescription",
+                # Feature 008 (FR-012): a blank description names its community.
+                rx.cond(
+                    ERRORS[prefix + "routingDescription"] == DESCRIPTION_REQUIRED,
+                    'Community "' + community["name"].to(str) + '" needs a description.',
+                    "Invalid value",
+                ),
             ),
             rx.grid(
                 rx.el.label(

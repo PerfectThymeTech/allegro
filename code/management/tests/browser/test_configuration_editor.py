@@ -201,6 +201,39 @@ def test_each_forbidden_action_names_its_rule_and_changes_nothing(
         context.close()
 
 
+def test_the_community_description_is_required_and_a_blank_one_is_named(
+    browser: Browser, configuration_host
+):
+    # Feature 008 (FR-012): the field says it is required; publishing a blank one is refused.
+    context, page = open_editor(browser, configuration_host)
+    try:
+        outline(page, "alpha (Custom)").click()
+        community = page.get_by_role("group", name="Community alpha", exact=True)
+        description = community.get_by_label("Description (required)", exact=True)
+        expect(description).to_have_attribute("aria-required", "true")
+        description.fill("   ")
+        description.blur()
+        expect(status(page)).to_have_text("Unsaved")
+        page.get_by_role("button", name="Publish", exact=True).click()
+        page.get_by_role("alertdialog").get_by_role(
+            "button", name="Publish now", exact=True
+        ).click()
+        message = 'Community "alpha" needs a description.'
+        error = page.locator("#community-alpha-description-error")
+        expect(error).to_have_text(message)
+        expect(description).to_have_attribute("aria-invalid", "true")
+        expect(description).to_have_attribute(
+            "aria-describedby", "community-alpha-description-error"
+        )
+        expect(page.get_by_test_id("editor-error")).to_contain_text(message)
+        expect(status(page)).to_have_text("Unsaved")
+        with api_client(configuration_host) as client:
+            current = client.get("/v2/configuration").json()
+        assert all(row["routingDescription"].strip() for row in current["communities"])
+    finally:
+        context.close()
+
+
 def test_loading_indicator_and_retry_after_a_failed_load(browser: Browser, configuration_host):
     context = browser.new_context(ignore_https_errors=True)
     context.add_cookies(configuration_host["sessions"]["manager-two"])

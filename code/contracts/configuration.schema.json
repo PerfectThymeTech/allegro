@@ -190,6 +190,8 @@
           "type": "string"
         },
         "routingDescription": {
+          "minLength": 1,
+          "pattern": "\\S",
           "title": "Routingdescription",
           "type": "string"
         },

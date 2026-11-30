@@ -42,6 +42,13 @@ SETTING_RULES = {
     "conversationSettings.maxOutputTokens": "conversation_limit",
     "conversationSettings.idleTimeoutSeconds": "conversation_limit",
 }
+# Feature 008 (FR-012): saving and publishing need a description for every community.
+DESCRIPTION_REQUIRED = "community_description_required"
+
+
+def description_message(name: str) -> str:
+    """The editor's message for a community without a description; the API never echoes it."""
+    return f'Community "{name}" needs a description.'
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +167,10 @@ class ConfigurationValidator:
         *,
         authority_bytes: int = 0,
         previous_revision: dict[str, object] | None = None,
+        publishing: bool = False,
     ) -> list[Issue]:
+        """Issues of a graph. `publishing` adds the rules for a new revision only, so a stored
+        revision published before them still loads and can be fixed."""
         errors: list[Issue] = []
 
         def reject(path: str, code: str = "invalid_configuration", rule: str = "graph") -> None:
@@ -259,6 +269,14 @@ class ConfigurationValidator:
 
         agents = {agent.agent_id: agent for agent in graph.agents}
         communities = {community.community_id: community for community in graph.communities}
+        if publishing:
+            for index, community in enumerate(graph.communities):
+                if not community.routing_description.strip():
+                    reject(
+                        f"communities[{index}].routingDescription",
+                        DESCRIPTION_REQUIRED,
+                        DESCRIPTION_REQUIRED,
+                    )
         tools = {tool.tool_id: tool for tool in graph.tools}
         connections = {connection.connection_id: connection for connection in graph.mcp_connections}
         protected = {}

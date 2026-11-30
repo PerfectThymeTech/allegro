@@ -60,7 +60,11 @@ class Agent(ConfigurationModel):
 class Community(ConfigurationModel):
     community_id: Identifier = Field(alias="communityId")
     name: Name
-    routing_description: str = Field(alias="routingDescription")
+    # Not blank for a new revision (feature 008, FR-012). The schema states it; saving and
+    # publishing enforce it (`community_description_required`), so stored revisions still load.
+    routing_description: str = Field(
+        alias="routingDescription", json_schema_extra={"minLength": 1, "pattern": "\\S"}
+    )
     enabled: bool
     entry_agent_id: Identifier = Field(alias="entryAgentId")
     routable: bool = True

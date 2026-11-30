@@ -773,7 +773,7 @@ def test_a_failing_greeting_request_logs_deadline_without_a_fallback(endpoint):
 def routable_descriptions(revision):
     agents = {agent["agentId"]: agent for agent in revision["agents"]}
     return [
-        community["routingDescription"] or community["name"]
+        community["routingDescription"]
         for community in revision["communities"]
         if community["enabled"]
         and agents[community["entryAgentId"]]["enabled"]
