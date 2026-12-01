@@ -489,14 +489,16 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 - [ ] T106 Fill R14 (probe results) in `specs/008-allegro-platform-hardening/research.md`. Set the spec status to Implemented in `specs/008-allegro-platform-hardening/spec.md` once T100–T104 pass.
 - [X] T107 Owner, after the merge: `code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/allegro -OwnerId 34542414 -RepositoryId 1430241032 -Environment int`, first as a preview, then with `-Apply`. *(Done on 2026-12-01 with owner approval: `marvinbuss-allegro-environment-int` created on the deployment managed identity, subject `repo:marvinbuss@34542414/allegro@1430241032:environment:int`.)*
 - [X] T108 Owner: rename the repository to `allegro` in the GitHub settings. *(Done on 2026-12-01 with `gh repo rename allegro`; repository ID 1430241032 and owner ID 34542414 unchanged; the old address redirects.)*
-- [ ] T109 Verify after the rename (SC-007):
+- [X] T109 Verify after the rename (SC-007):
   - CI runs on `main`;
   - `images.yml` publishes to `ghcr.io/marvinbuss/caller-ai/runtime` and `/management` (`verify_published_images.py` passes);
   - `terraform-deploy` plans and applies on int (state account public access re-enabled right before);
   - an alert's runbook link opens.
 
   Record it in the acceptance record of T105.
-- [ ] T110 Owner: remove the old subject with `Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/caller-ai -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Remove -Apply`. Everyone runs `git remote set-url origin https://github.com/marvinbuss/allegro.git`.
+
+  *(Done on 2026-12-01, recorded under R14 until T105 is written: Foundation CI run 46693860390 and Publish Images run 46693860517 on `main` (`7528faf`) passed, and both images pull anonymously; Terraform App Environment run 46694841728 signed in with `repo:marvinbuss@34542414/allegro@1430241032:environment:int`, planned, applied and passed the environment check; the runbook link `https://github.com/marvinbuss/allegro/blob/main/docs/runbooks/monitoring.md` opens.)*
+- [X] T110 Owner: remove the old subject with `Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/caller-ai -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Remove -Apply`. Everyone runs `git remote set-url origin https://github.com/marvinbuss/allegro.git`. *(Done on 2026-12-01 with owner approval: `marvinbuss-caller-ai-environment-int` removed. The owner keeps the hand-made `github-caller-ai-int`, which the workflows do not use.)*
 
 ---
 

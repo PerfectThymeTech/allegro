@@ -32,7 +32,8 @@ and the fixed 11.0.1 drops the `makeRe` export it imports. The owner, project-ow
 exception on 2026-11-30 until **2026-12-07T16:24:38Z**, the next review date (see below).
 No critical or high finding exists, so no critical or high exception was needed.
 
-**Open**: publish the management image with `react-router` 8.5.2 and deploy it to int.
+**Open**: nothing. The int management image with `react-router` 8.5.2 (`sha-4a68de4…`) was deployed on
+2026-12-01 (Terraform App Environment run 46694841728).
 
 ## Feature 002 Current Advisory Blocker
 

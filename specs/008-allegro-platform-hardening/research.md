@@ -317,6 +317,14 @@ To be filled in during implementation (P1–P4).
   `repo:marvinbuss@34542414/caller-ai@1430241032:environment:int`, which carries the owner and repository IDs,
   and the deployment identity is a user-assigned managed identity. `Set-DeploymentFederation.ps1` was corrected
   for both before the rename (see the research table above).
+- **Second deployment and the rename, 2026-12-01.** OSV published two HIGH `react-router` advisories for
+  8.4.0 the same day; the management frontend now pins 8.5.2 (PR #77). The owner-approved credential
+  `marvinbuss-allegro-environment-int` was added (T107) and the repository renamed to `marvinbuss/allegro`
+  (T108; repository and owner IDs unchanged). From the renamed repository, CI (run 46693860390) and the image
+  build (run 46693860517) on `main` passed, and Terraform App Environment run 46694841728 signed in with
+  `repo:marvinbuss@34542414/allegro@1430241032:environment:int`, applied images `sha-4a68de4…` (27 changes,
+  as in the earlier image deployments) and passed the environment check, functional journey included
+  (T109). The old credential `marvinbuss-caller-ai-environment-int` was then removed (T110).
 
 ## R15: Rollout
 
