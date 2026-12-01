@@ -305,7 +305,14 @@ To be filled in during implementation (P1–P4).
   the planned replacement of the text deployment; PR #76 allows exactly that replacement. Terraform App
   Environment run 46554310088 planned 30 changes and applied them in one apply, the model change included.
   The environment check passed every check, including `images-running`, `model-access` and the functional
-  journey (text reply and speech session with caller audio on `gpt-6.2-sol`).
+  journey (text reply and speech session with caller audio on `gpt-6.2-sol`). Before the deploy the owner
+  confirmed that no community of the published int configuration had a blank description.
+- **P1 (`gpt-6.2-sol` compatibility), 2026-12-01: passed, model kept.** Run in the int runtime container
+  (revision `ca-caller-int-runtime--0000039`, owner-approved `az containerapp exec`, runtime managed identity,
+  probe files from commit `6cdf671` checked by SHA-256 and removed afterwards). 10 of 10 streamed Responses
+  calls with low reasoning effort, one function tool, one handoff tool, `max_output_tokens` and `store=false`
+  were accepted, 0 errors. First output p50 0.834 s and p90 1.134 s, against the `gpt-6.1-sol` baseline of
+  3.1 s and 11.6 s. No rollback.
 - **Deployment identity**: the workflows sign in with the subject
   `repo:marvinbuss@34542414/caller-ai@1430241032:environment:int`, which carries the owner and repository IDs,
   and the deployment identity is a user-assigned managed identity. `Set-DeploymentFederation.ps1` was corrected

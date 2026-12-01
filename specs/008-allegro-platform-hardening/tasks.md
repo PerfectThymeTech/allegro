@@ -444,7 +444,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 **Purpose**: Cross-cutting checks, deployment, probes, acceptance on int and the rename.
 
-- [ ] T094 With owner approval, merge and deploy (state account public access re-enabled right before the apply):
+- [X] T094 With owner approval, merge and deploy (state account public access re-enabled right before the apply):
   1. before the runtime deployment, open each community of the published int configuration in the editor and confirm none has a blank description;
   2. management first, then the runtime with no test active, with the model change of T071 in the same infrastructure apply;
   3. run P1 (T002) in the int runtime container. If a call is refused, roll back with the values in `docs/runbooks/platform.md`.
