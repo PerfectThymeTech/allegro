@@ -15,9 +15,16 @@ the latest are listed in [library decisions](library-decisions.md#versions-kept-
 | Project audits (`audit_dependencies.py`) | Passed with one approved exception: `dependency_audits_passed_with_exceptions`. pip-audit found 0 vulnerabilities in backend (77 packages), management (103) and tools (69). OSV found one finding in the 314 frontend packages: `minimatch` 10.2.6, GHSA-g3hv-75wg-m249 (Moderate). |
 | Image scan (`audit_dependencies.py --images`, Trivy) | The first CI run of the branch failed it: the backend runtime image carried the Python base image's `pip` 26.2.2, whose vendored `urllib3` 2.7.0 (CVE-2026-97687, CVE-2026-97689), `msgpack` 1.1.2 (CVE-2026-114613, GHSA-6v7p-g79w-8964) and `setuptools` 70.3.0 record (CVE-2025-47273) are HIGH. The images install with uv and never use `pip`, so every scanned stage now uninstalls it. With `pip` removed, a local Trivy 0.76.2 scan of the base image reports 0 HIGH or CRITICAL findings. The workstation cannot build the full images (its containers cannot reach PyPI or npm), so the full gate runs in CI: with `pip` removed it passed on 2026-12-01 (PR run 46542644858 and `main` run 46544629438), with 0 HIGH or CRITICAL findings in the three images, and the published images were scanned again before publishing (run 46544629333). The Trivy configuration scan of the Terraform code passed in `verify_terraform.py check`. |
 
-**Findings fixed**: the `pip` findings in the images, by removing `pip` (above). Apart from
-those and the `minimatch` finding, none were open. Reflex 0.11.0 pins Vite 8.3.4, which has no
-known advisory, so the earlier Vite 8.3.3 override was removed.
+**Findings fixed**: the `pip` findings in the images, by removing `pip` (above). On 2026-12-01 OSV
+published two HIGH advisories for `react-router` 8.4.0, the version Reflex 0.11.0 pins:
+GHSA-2rq8-3rm6-2w8f (denial of service through route-manifest path expansion during server rendering) and
+GHSA-qhgm-jj2j-75wj (prototype pollution in the vendored turbo-stream deserializer). The management frontend
+now pins the four `react-router` packages to 8.5.2 (see
+[library decisions](library-decisions.md#versions-pinned-above-reflex)); the frontend audit then finds only the
+`minimatch` exception in 315 packages. The int management image deployed on 2026-12-01 still carries 8.4.0
+until the next image is published and deployed. Apart from those and the `minimatch` finding, none were
+open. Reflex 0.11.0 pins Vite 8.3.4, which has no known advisory, so the earlier Vite 8.3.3 override was
+removed.
 
 **Exceptions**: one. `minimatch` 10.2.6 (GHSA-g3hv-75wg-m249, Moderate) stays because
 `@react-router/fs-routes` 8.4.0 to 8.5.2, required by Reflex 0.11.0, still needs `^10.2.5`,
@@ -25,7 +32,7 @@ and the fixed 11.0.1 drops the `makeRe` export it imports. The owner, project-ow
 exception on 2026-11-30 until **2026-12-07T16:24:38Z**, the next review date (see below).
 No critical or high finding exists, so no critical or high exception was needed.
 
-**Open**: nothing.
+**Open**: publish the management image with `react-router` 8.5.2 and deploy it to int.
 
 ## Feature 002 Current Advisory Blocker
 
