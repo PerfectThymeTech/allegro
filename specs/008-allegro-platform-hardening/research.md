@@ -140,7 +140,7 @@ Asset file names, package and module names (`caller_runtime`, `management_app`),
 |------------------------|----------|
 | Workflow guards `github.repository == 'marvinbuss/caller-ai'` (`images.yml`, `terraform-deploy.yml`) | Replaced by `github.repository_id == '1430241032'`. The repository ID does not change with a rename, so the guard works before and after it and still stops forks. |
 | `terraform_delivery.py` (`GITHUB_REPOSITORY` check, two hard-coded API URLs) | It checks `GITHUB_REPOSITORY_ID == "1430241032"` and builds the API URLs from `GITHUB_REPOSITORY`, so the current name is used. Tests updated. |
-| Azure sign-in of the deployment workflows (federated credential subject `repo:marvinbuss/caller-ai:environment:<env>`) | A new reviewed administrative script, `code/infra/scripts/identity/Set-DeploymentFederation.ps1` (Constitution VIII: idempotent, preview mode, Pester tests against the fake Azure CLI), adds the subject `repo:marvinbuss/allegro:environment:<env>` to the deployment identity before the rename. It removes the old subject with `-Remove` after the first successful run from the renamed repository. |
+| Azure sign-in of the deployment workflows (federated credential subject `repo:marvinbuss@34542414/caller-ai@1430241032:environment:<env>`; GitHub adds the owner and repository IDs, found at the int deployment on 2026-12-01) | A new reviewed administrative script, `code/infra/scripts/identity/Set-DeploymentFederation.ps1` (Constitution VIII: idempotent, preview mode, Pester tests against the fake Azure CLI), adds the subject `repo:marvinbuss@34542414/allegro@1430241032:environment:<env>` to the deployment identity (a user-assigned managed identity) before the rename. It removes the old subject with `-Remove` after the first successful run from the renamed repository. |
 | `runbook_url` in `int.tfvars.json` (alert descriptions) | `https://github.com/marvinbuss/allegro/blob/main/docs/runbooks/monitoring.md`, applied with the next infrastructure deployment |
 | Links in current docs and runbooks | Updated to `marvinbuss/allegro`. Recorded results under `docs/acceptance/` keep their links (FR-008); GitHub redirects them. |
 | Image paths `ghcr.io/marvinbuss/caller-ai/{runtime,management}` | Unchanged (Q1). GHCR packages are linked to the repository ID, so the renamed repository's `GITHUB_TOKEN` keeps write access. The first publication after the rename confirms it (edge case, quickstart step). |
@@ -294,6 +294,22 @@ The scripts live in `code/tools/scripts/probes/` (synthetic content only) and ru
 ## R14: Probe results
 
 To be filled in during implementation (P1–P4).
+
+- **P2 (Python 3.15 on GitHub runners), 2026-12-01: passed.** Every CI job of PR #74 passed on the final run
+  46542644858 (Windows and Ubuntu native checks, Linux image health and browser smoke, Terraform, end-to-end),
+  and again on `main` (run 46544629438). Both Alpine images build on `python:3.15.2-alpine3.24`; no compiled
+  dependency lacked a cp315 musllinux wheel, so no application fell back to 3.14. The first run found HIGH
+  findings in the base image's bundled `pip`; the images now remove it (see [security](../../docs/security.md)).
+- **Deployment (T094 step 2), 2026-12-01.** Images `sha-1500117f06a4155f6ca4fa429900a6e266a169b3` (Publish
+  Images run 46544629333). The first plan (run 46547401258) was refused because the delivery script blocked
+  the planned replacement of the text deployment; PR #76 allows exactly that replacement. Terraform App
+  Environment run 46554310088 planned 30 changes and applied them in one apply, the model change included.
+  The environment check passed every check, including `images-running`, `model-access` and the functional
+  journey (text reply and speech session with caller audio on `gpt-6.2-sol`).
+- **Deployment identity**: the workflows sign in with the subject
+  `repo:marvinbuss@34542414/caller-ai@1430241032:environment:int`, which carries the owner and repository IDs,
+  and the deployment identity is a user-assigned managed identity. `Set-DeploymentFederation.ps1` was corrected
+  for both before the rename (see the research table above).
 
 ## R15: Rollout
 

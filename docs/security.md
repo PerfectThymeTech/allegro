@@ -13,7 +13,7 @@ the latest are listed in [library decisions](library-decisions.md#versions-kept-
 | Code scanning | No analysis is configured on the repository (the API returns "no analysis found"); there is nothing to triage. |
 | Secret scanning | Disabled on the repository. The offline secret detection hook (`detect-secrets`, run by `ci.py check` on every commit and in CI) passed on all tracked and untracked files. No leaked secret was found, so nothing was revoked or rotated. |
 | Project audits (`audit_dependencies.py`) | Passed with one approved exception: `dependency_audits_passed_with_exceptions`. pip-audit found 0 vulnerabilities in backend (77 packages), management (103) and tools (69). OSV found one finding in the 314 frontend packages: `minimatch` 10.2.6, GHSA-g3hv-75wg-m249 (Moderate). |
-| Image scan (`audit_dependencies.py --images`, Trivy) | The first CI run of the branch failed it: the backend runtime image carried the Python base image's `pip` 26.2.2, whose vendored `urllib3` 2.7.0 (CVE-2026-97687, CVE-2026-97689), `msgpack` 1.1.2 (CVE-2026-114613, GHSA-6v7p-g79w-8964) and `setuptools` 70.3.0 record (CVE-2025-47273) are HIGH. The images install with uv and never use `pip`, so every scanned stage now uninstalls it. With `pip` removed, a local Trivy 0.76.2 scan of the base image reports 0 HIGH or CRITICAL findings. The workstation cannot build the full images (its containers cannot reach PyPI or npm), so the full gate runs in CI. The Trivy configuration scan of the Terraform code passed in `verify_terraform.py check`. |
+| Image scan (`audit_dependencies.py --images`, Trivy) | The first CI run of the branch failed it: the backend runtime image carried the Python base image's `pip` 26.2.2, whose vendored `urllib3` 2.7.0 (CVE-2026-97687, CVE-2026-97689), `msgpack` 1.1.2 (CVE-2026-114613, GHSA-6v7p-g79w-8964) and `setuptools` 70.3.0 record (CVE-2025-47273) are HIGH. The images install with uv and never use `pip`, so every scanned stage now uninstalls it. With `pip` removed, a local Trivy 0.76.2 scan of the base image reports 0 HIGH or CRITICAL findings. The workstation cannot build the full images (its containers cannot reach PyPI or npm), so the full gate runs in CI: with `pip` removed it passed on 2026-12-01 (PR run 46542644858 and `main` run 46544629438), with 0 HIGH or CRITICAL findings in the three images, and the published images were scanned again before publishing (run 46544629333). The Trivy configuration scan of the Terraform code passed in `verify_terraform.py check`. |
 
 **Findings fixed**: the `pip` findings in the images, by removing `pip` (above). Apart from
 those and the `minimatch` finding, none were open. Reflex 0.11.0 pins Vite 8.3.4, which has no
@@ -25,7 +25,7 @@ and the fixed 11.0.1 drops the `makeRe` export it imports. The owner, project-ow
 exception on 2026-11-30 until **2026-12-07T16:24:38Z**, the next review date (see below).
 No critical or high finding exists, so no critical or high exception was needed.
 
-**Open**: the full image gate result from the CI run with `pip` removed.
+**Open**: nothing.
 
 ## Feature 002 Current Advisory Blocker
 
