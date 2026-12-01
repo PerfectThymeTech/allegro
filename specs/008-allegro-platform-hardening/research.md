@@ -325,6 +325,15 @@ To be filled in during implementation (P1–P4).
   `repo:marvinbuss@34542414/allegro@1430241032:environment:int`, applied images `sha-4a68de4…` (27 changes,
   as in the earlier image deployments) and passed the environment check, functional journey included
   (T109). The old credential `marvinbuss-caller-ai-environment-int` was then removed (T110).
+- **P3 first run, 2026-12-01: timing not measured, rerun needed.** Owner-approved, in the int runtime
+  container (revision `ca-caller-int-runtime--0000040`), `--delays 5,15,25 --languages en,de --goodbye`, probe
+  files from `7528faf` checked by SHA-256 and removed afterwards. 6 waits and the goodbye ran with 0 errors;
+  0 of 12 remarks repeated the previous one word for word; 5 of 6 remarks in the German sessions were judged
+  German. The timings are not valid: GPT-Live streamed audio throughout every wait (the waiting sound), so the
+  probe, which timed speech by audio, saw 0 s cue-to-speech latency and held every remark and both goodbyes
+  open to its window limit (20 s and 15 s). The runtime already times remarks by the transcript; the probe now
+  does the same and is run again for T098. For P4 (T099): the sound played through every wait, including after
+  the remarks and the goodbye.
 
 ## R15: Rollout
 
