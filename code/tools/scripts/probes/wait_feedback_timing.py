@@ -5,7 +5,7 @@ instructions, feeds silent caller audio like an open microphone, and then:
 
 - `--delays 5,15,25`: for each delay, sends the runtime's remark cues on the runtime's timetable
   (first at `FIRST_REMARK_SECONDS`, then every `REMARK_EVERY_SECONDS` until the delay) as
-  `session.commentary.append`. It records the cue-to-first-audio latency of every remark, whether
+  `session.commentary.append`. It records the cue-to-first-word latency of every remark, whether
   the first remark starts within 5 s of the simulated request, and whether a remark repeats the
   previous one word for word.
 - `--languages en,de`: for `de`, first has the model speak German (a synthetic turn), then runs
@@ -14,7 +14,8 @@ instructions, feeds silent caller audio like an open microphone, and then:
   guidance, and records the time from each append to the last output.
 
 The remark cues and the fallback goodbye are imported from the runtime, so a real run needs the
-runtime's environment. Transcripts are never printed: only word counts, flags and timings.
+runtime's environment. Transcripts are never printed: only word counts, flags and timings. Speech is
+timed by the output transcript, not the audio: the waiting sound streams wordless audio in a wait.
 """
 
 import argparse
@@ -150,7 +151,7 @@ class Session:
         return event
 
     async def speak(self, content: str, limit: float) -> tuple[float | None, float | None, str]:
-        """Append one commentary; return first audio time, last output time and transcript."""
+        """Append one commentary; return first and last spoken-word time and the transcript."""
         await self.connection.send_raw(json.dumps(commentary_event(content)))
         sent = time.monotonic()
         first: float | None = None
@@ -170,12 +171,10 @@ class Session:
             if event is None:
                 continue
             kind = event.get("type")
-            if kind == "session.output_audio.delta":
+            if kind == "session.output_transcript.delta":
                 now = time.monotonic()
                 first = now if first is None else first
                 last = now
-            elif kind == "session.output_transcript.delta":
-                last = time.monotonic()
                 transcript += str(event.get("delta", ""))
         return (
             None if first is None else first - sent,
