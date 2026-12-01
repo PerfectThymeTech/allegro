@@ -27,23 +27,23 @@
 | Item | Value |
 |------|-------|
 | Purpose | Add or remove the GitHub OIDC federated credential of the deployment identity for one repository and environment |
-| Parameters | `-ApplicationId <guid>` (the deployment identity's app registration), `-Repository <owner/name>`, `-Environment <name>`, `-Remove` (switch), `-Apply` (switch; without it the script only previews and changes nothing) |
-| Credential | name `github-<name>-<environment>`, issuer `https://token.actions.githubusercontent.com`, subject `repo:<owner/name>:environment:<environment>`, audience `api://AzureADTokenExchange` |
+| Parameters | `-IdentityName <name>` and `-ResourceGroup <name>` (the deployment identity, a user-assigned managed identity), `-Subscription <guid>` (optional), `-Repository <owner/name>`, `-OwnerId <number>` and `-RepositoryId <number>` (the GitHub IDs), `-Environment <name>`, `-Remove` (switch), `-Apply` (switch; without it the script only previews and changes nothing) |
+| Credential | name `<owner>-<name>-environment-<environment>`, issuer `https://token.actions.githubusercontent.com`, subject `repo:<owner>@<owner id>/<name>@<repository id>:environment:<environment>` (GitHub's subject carries the IDs; corrected on 2026-12-01 after the int deployment showed it), audience `api://AzureADTokenExchange` |
 | Idempotence | Adding an existing identical credential and removing a missing one are no-ops; a credential with the same name but another subject stops the script with an error |
-| Rights | Owner of the app registration, or Application Administrator |
+| Rights | Managed Identity Contributor on the identity, or Owner or Contributor of its resource group |
 | Output | The credential name and subject, and whether it was created, removed or unchanged |
-| Failure | Exit code 1 with a message; no partial changes (one Graph call per run) |
+| Failure | Exit code 1 with a message; no partial changes (one Azure CLI call per run) |
 | Tests | `code/infra/scripts/identity/tests/Set-DeploymentFederation.Tests.ps1` with the existing `FakeAz.ps1` (run by `run_pester.py`) |
 
 ## Rename steps (runbook `docs/runbooks/terraform-delivery.md`, "Renaming the repository")
 
 1. Merge this feature (guards by repository ID).
-2. Owner: `Set-DeploymentFederation.ps1 -ApplicationId <id> -Repository marvinbuss/allegro -Environment int -Apply`.
+2. Owner: `Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <group> -Repository marvinbuss/allegro -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Apply`.
 3. Owner: rename the repository to `allegro` in its settings.
 4. Verify:
    - CI runs on `main`;
    - the images workflow publishes to `ghcr.io/marvinbuss/caller-ai/*`;
    - `terraform-deploy` plans and applies on int (state account public access re-enabled right before);
    - the alert `runbook_url` opens.
-5. Owner: `Set-DeploymentFederation.ps1 -ApplicationId <id> -Repository marvinbuss/caller-ai -Environment int -Remove -Apply`.
+5. Owner: `Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <group> -Repository marvinbuss/caller-ai -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Remove -Apply`.
 6. Everyone: `git remote set-url origin https://github.com/marvinbuss/allegro.git`.
