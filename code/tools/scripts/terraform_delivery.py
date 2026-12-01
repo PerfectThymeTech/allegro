@@ -3,8 +3,8 @@
 The stage name and state key come from the backend and variable files, and the protected
 deployment environment comes from the workflow input, so no stage list exists here. A plan is saved
 privately and bound to the exact source, workflow run and inputs for one day; apply refuses a
-tampered, expired or cross-run plan and any plan that deletes a resource. Output is fixed metadata
-only and plan bytes are never published.
+tampered, expired or cross-run plan and any plan that deletes a resource, except the replacement of
+the text model deployment. Output is fixed metadata only and plan bytes are never published.
 """
 
 import argparse
@@ -40,6 +40,8 @@ REPOSITORY_ID = "1430241032"
 REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 # Terraform cannot plan a root whose azurerm backend is uninitialized, so creation uses local state.
 LOCAL_BACKEND_OVERRIDE = "state_create_override.tf"
+# A model change renames the text deployment, which Azure can only replace (FR-003, FR-010).
+REPLACEABLE = frozenset({"module.model_access.azurerm_cognitive_deployment.text"})
 
 
 def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -301,7 +303,10 @@ def verify_plan(
 
 
 def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int:
-    """Count resource/output changes; deletion is allowed only for a reviewed destroy plan."""
+    """Count resource/output changes; deletion is allowed only for a reviewed destroy plan.
+
+    The one exception is replacing a resource in `REPLACEABLE`.
+    """
     changes = document.get("resource_changes", [])
     if not isinstance(changes, list):
         raise ValueError("terraform_plan_invalid")
@@ -310,6 +315,11 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
         actions = item.get("change", {}).get("actions")
         if not isinstance(actions, list) or not actions:
             raise ValueError("terraform_plan_invalid")
+        if actions in (["delete", "create"], ["create", "delete"]) and (
+            item.get("address") in REPLACEABLE
+        ):
+            count += 1
+            continue
         if "delete" in actions and not allow_delete:
             raise ValueError("terraform_destructive_plan_blocked")
         if allow_delete and actions == ["delete"]:
@@ -822,8 +832,19 @@ def main(argv: list[str] | None = None) -> int:
                     if key in report:
                         target.write(f"{key}={report[key]}\n")
         return 0
-    except Exception:
-        print(json.dumps({"result": "terraform_delivery_failed", "raw_output_suppressed": True}))
+    except Exception as error:
+        # Only the script's own fixed codes are named; tool output and other messages stay hidden.
+        code = str(error) if isinstance(error, ValueError) else ""
+        reason = code if re.fullmatch(r"[a-z][a-z0-9_]{2,63}", code) else "unclassified"
+        print(
+            json.dumps(
+                {
+                    "result": "terraform_delivery_failed",
+                    "reason": reason,
+                    "raw_output_suppressed": True,
+                }
+            )
+        )
         return 2
 
 

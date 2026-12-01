@@ -187,6 +187,38 @@ def test_delivery_blocks_destructive_plans_without_weakening_checks(delivery_cas
         module.plan_changes({"resource_changes": [{"change": {"actions": ["delete", "create"]}}]})
 
 
+def test_only_the_text_model_deployment_may_be_replaced(delivery_case):
+    module, _directory, _backend, _variables = delivery_case
+    text = "module.model_access.azurerm_cognitive_deployment.text"
+    for actions in (["delete", "create"], ["create", "delete"]):
+        change = {"address": text, "change": {"actions": actions}}
+        assert module.plan_changes({"resource_changes": [change]}) == 1
+    for address, actions in (
+        (text, ["delete"]),
+        ("module.model_access.azurerm_cognitive_deployment.live", ["delete", "create"]),
+        ("module.data_store.azurerm_cosmosdb_account.this", ["delete", "create"]),
+    ):
+        change = {"address": address, "change": {"actions": actions}}
+        with pytest.raises(ValueError, match="terraform_destructive_plan_blocked"):
+            module.plan_changes({"resource_changes": [change]})
+
+
+def test_a_failure_names_only_the_fixed_code(delivery_case, capsys, monkeypatch):
+    module, _directory, _backend, _variables = delivery_case
+    arguments = ["--environment", "dev", "--plan-container", "tfplans", "--root"]
+    assert module.main([*arguments, "unknown"]) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "terraform_delivery_arguments_invalid"
+
+    def leak(*positional, **keywords):
+        raise ValueError("Expecting value: synthetic-private-output")
+
+    monkeypatch.setattr(module, "load_inputs", leak)
+    assert module.main([*arguments, "app_environment"]) == 2
+    output = capsys.readouterr().out
+    assert json.loads(output)["reason"] == "unclassified"
+    assert "synthetic-private-output" not in output
+
+
 @pytest.fixture
 def execution_case(delivery_case, monkeypatch):
     import subprocess

@@ -35,7 +35,11 @@ flowchart TD
   the run, the inputs and a one-day window. The workflow prints the hash and the number of changes, never the plan.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`.
+  `destroy`. The one exception is the replacement of the text model deployment
+  (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
+  replace a deployment to rename it.
+- **Failure.** A failed step prints `terraform_delivery_failed` with a fixed `reason` code, for example
+  `terraform_destructive_plan_blocked`, and never the tool output.
 - **Check.** After an `app_environment` apply the job runs `check_environment.py` against the
   `environment_manifest` output and fails when a check fails.
 
