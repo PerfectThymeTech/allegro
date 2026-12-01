@@ -843,6 +843,9 @@ def test_live_gets_a_delegation_update_after_start_when_updates_are_on(
         prompts = [agent["prompt"] for agent in revision["agents"]]
         assert not any(prompt in update for prompt in prompts)
         release_model(endpoint)
+        # The released greeting request must finish first: one still running at the stop holds
+        # the slot until it drains, and the stop then reports cleanup `pending`.
+        wait_for(lambda: general_commentary(provider))
         stop(socket, ready)
 
 

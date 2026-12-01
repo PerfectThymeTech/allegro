@@ -514,6 +514,45 @@ def test_frontend_commands_always_restore_public_lock(monkeypatch, tmp_path, fai
     assert "--no-sync" in commands[1]
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("uv", "run", "--directory", "code/management", "--locked", "reflex", "init"),
+        ("uv", "run", "--directory", "code/management", "--locked", "python", "-m", "pytest"),
+    ],
+)
+def test_reflex_runs_leave_the_saved_frontend_lock_as_found(monkeypatch, tmp_path, command):
+    # Falling back to npm on the Windows runner, Reflex loosened vite to ^8.3.4 and swapped the
+    # Bun lock for npm's; the audit's checks then ran against the rewritten lock.
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from types import SimpleNamespace
+
+    import ci
+
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    directory = tmp_path / "code/management/reflex.lock"
+    directory.mkdir(parents=True)
+    (directory / "bun.lock").write_text("{}")
+    (directory / "package.json").write_text('{"devDependencies": {"vite": "8.3.4"}}')
+    commands = []
+
+    def execute(arguments, **options):
+        commands.append(arguments)
+        if len(commands) == 1:
+            (directory / "bun.lock").unlink()
+            (directory / "package-lock.json").write_text("{}")
+            (directory / "package.json").write_text('{"devDependencies": {"vite": "^8.3.4"}}')
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(ci.subprocess, "run", execute)
+    ci.run(*command)
+    assert sorted(path.name for path in directory.iterdir()) == ["bun.lock", "package.json"]
+    assert (directory / "bun.lock").read_text() == "{}"
+    package = json.loads((directory / "package.json").read_text())
+    assert package["devDependencies"]["vite"] == "8.3.4"
+    assert commands[-1][-1] == "frontend"
+
+
 @pytest.mark.parametrize("digest", ["a" * 64, "b" * 64])
 def test_python_lock_relocation_requires_matching_public_hash(publication, digest):
     original = (
@@ -572,17 +611,22 @@ def test_empty_text_is_valid(tmp_path: Path) -> None:
     assert invoke("check_whitespace.py", str(source)).returncode == 0
 
 
-def apk_installs_by_stage(dockerfile: str) -> list[list[list[str]]]:
+def commands_by_stage(dockerfile: str) -> list[list[list[str]]]:
     source = (SCRIPTS.parents[1] / dockerfile).read_text(encoding="utf-8")
     stages: list[list[list[str]]] = []
     for line in source.splitlines():
         if line.startswith("FROM "):
             stages.append([])
         elif line.startswith("RUN ") and stages:
-            command = shlex.split(line.removeprefix("RUN "))
-            if command[:3] == ["apk", "add", "--no-cache"]:
-                stages[-1].append(command)
+            stages[-1].append(shlex.split(line.removeprefix("RUN ")))
     return stages
+
+
+def apk_installs_by_stage(dockerfile: str) -> list[list[list[str]]]:
+    return [
+        [command for command in stage if command[:3] == ["apk", "add", "--no-cache"]]
+        for stage in commands_by_stage(dockerfile)
+    ]
 
 
 def test_management_build_stage_requires_patched_curl_and_libcurl() -> None:
@@ -600,6 +644,17 @@ def test_python_alpine_stages_upgrade_patched_krb5_libs(dockerfile: str, stage: 
     # The pinned Python base ships krb5-libs with HIGH CVEs; the image scan fails without this.
     installs = apk_installs_by_stage(dockerfile)[stage]
     assert ["apk", "add", "--no-cache", "--upgrade", "krb5-libs>=1.22.3-r0"] in installs
+
+
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
+def test_scanned_python_stages_remove_the_unused_base_pip(dockerfile: str, stage: int) -> None:
+    # The base pip vendors urllib3 and msgpack with HIGH CVEs; the image scan fails while it stays.
+    assert ["python", "-m", "pip", "uninstall", "--yes", "pip"] in commands_by_stage(dockerfile)[
+        stage
+    ]
 
 
 @pytest.mark.parametrize(

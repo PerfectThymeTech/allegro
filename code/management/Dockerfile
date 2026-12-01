@@ -5,6 +5,8 @@ COPY --from=uv /uv /usr/local/bin/uv
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 RUN apk add --no-cache bash 'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0' libstdc++ libatomic
 RUN apk add --no-cache --upgrade 'krb5-libs>=1.22.3-r0'
+# The base pip vendors urllib3 2.7.0 and msgpack 1.1.2 (HIGH CVEs); uv builds without it.
+RUN python -m pip uninstall --yes pip
 ARG PUBLIC_API_URL=http://caller-api-origin.invalid
 ENV UV_DEFAULT_INDEX=https://pypi.org/simple \
     NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ \
@@ -32,6 +34,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     __REFLEX_MOUNT_FRONTEND_COMPILED_APP=true
 # The pinned base still ships krb5-libs 1.22.1-r0 (HIGH CVEs); drop once the base is rebuilt.
 RUN apk add --no-cache --upgrade 'krb5-libs>=1.22.3-r0'
+# The base pip vendors urllib3 2.7.0 and msgpack 1.1.2 (HIGH CVEs); the image never uses pip.
+RUN python -m pip uninstall --yes pip
 RUN addgroup -S -g 10001 caller && adduser -S -u 10001 -G caller -h /home/caller caller
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /app/.venv /app/.venv

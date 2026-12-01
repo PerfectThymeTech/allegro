@@ -429,7 +429,9 @@ must remain intact. Export compiles the real Reflex app and prepares generated a
 
 Reflex 0.11.0, Bun 1.4.4 and Node 24.22.3 completed export on native Windows through the
 approved feeds. Reflex 0.11.0 downloads Bun 1.4.4 itself; it falls back to npm when that download
-is blocked, so prepare Bun 1.4.4 first on a restricted network. A subsequent frozen Bun install passed. Chromium installation and Linux
+is blocked, so prepare Bun 1.4.4 first on a restricted network. npm loosens the saved pins and
+replaces the Bun lock with its own, so `ci.py` puts the saved `reflex.lock/` files back after every
+Reflex command and after the management tests. A subsequent frozen Bun install passed. Chromium installation and Linux
 system-library preparation are separate requirements, not implied by that successful export.
 Provision Playwright's Linux browser libraries using the official platform prerequisites;
 any administrator-only installation must be performed by the operator, not hidden behind an
