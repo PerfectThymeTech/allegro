@@ -487,8 +487,8 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - `check_product_name.py` passes.
 - [ ] T105 [P] Write the acceptance record `docs/acceptance/allegro-platform-hardening.md` with the results of T094 and T098–T104, and the evidence queries of [observability.md](contracts/observability.md#queries-for-the-success-criteria). For the new alert, cite the alert query result of T100 and the earlier delivery evidence of the existing action group (Constitution VII).
 - [ ] T106 Fill R14 (probe results) in `specs/008-allegro-platform-hardening/research.md`. Set the spec status to Implemented in `specs/008-allegro-platform-hardening/spec.md` once T100–T104 pass.
-- [ ] T107 Owner, after the merge: `code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/allegro -OwnerId 34542414 -RepositoryId 1430241032 -Environment int`, first as a preview, then with `-Apply`.
-- [ ] T108 Owner: rename the repository to `allegro` in the GitHub settings.
+- [X] T107 Owner, after the merge: `code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/allegro -OwnerId 34542414 -RepositoryId 1430241032 -Environment int`, first as a preview, then with `-Apply`. *(Done on 2026-12-01 with owner approval: `marvinbuss-allegro-environment-int` created on the deployment managed identity, subject `repo:marvinbuss@34542414/allegro@1430241032:environment:int`.)*
+- [X] T108 Owner: rename the repository to `allegro` in the GitHub settings. *(Done on 2026-12-01 with `gh repo rename allegro`; repository ID 1430241032 and owner ID 34542414 unchanged; the old address redirects.)*
 - [ ] T109 Verify after the rename (SC-007):
   - CI runs on `main`;
   - `images.yml` publishes to `ghcr.io/marvinbuss/caller-ai/runtime` and `/management` (`verify_published_images.py` passes);
