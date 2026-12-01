@@ -38,7 +38,7 @@ def graph(runtime_revision_v2):
     """alpha → beta connected; gamma routable and unconnected; delta not routable."""
     document = copy.deepcopy(runtime_revision_v2())
     for identifier, community, description, routable in (
-        ("g-entry", "gamma", "", True),
+        ("g-entry", "gamma", "Synthetic gamma routing", True),
         ("d-entry", "delta", "Synthetic delta routing", False),
     ):
         document["agents"].append(
@@ -75,14 +75,14 @@ def test_the_update_lists_capabilities_and_replaces_earlier_updates(graph):
     parts = delegation_update(snapshot_of(graph), slot("routing", None))
     text = "".join(parts)
     assert parts[0].startswith(REPLACES)
-    # Before a community is active: all routable communities; a name only without a description.
+    # Before a community is active: all routable communities, each by its description.
     assert text == "\n".join(
         [
             REPLACES,
             "Backend tools:",
             "- Synthetic alpha routing",
             "- Synthetic beta routing",
-            "- Gamma",
+            "- Synthetic gamma routing",
             FITS,
             NO_FIT,
         ]
@@ -161,6 +161,24 @@ def test_an_update_is_needed_only_when_the_reachable_set_changes(graph):
     assert changed(snapshot, slot("b-entry", "beta"), first) == ("alpha", "beta")
 
 
+def test_the_description_is_always_used_and_never_replaced_by_the_name(graph):
+    # Feature 008 (FR-013): management refuses blank descriptions; a revision stored before that
+    # still loads, and its blank description is not replaced by the community name.
+    from caller_runtime.services.delegation_update import (
+        delegation_update,
+        static_delegation_block,
+    )
+
+    graph["communities"][2]["routingDescription"] = "   "
+    snapshot = snapshot_of(graph)
+    for text in (
+        "".join(delegation_update(snapshot, slot("routing", None))),
+        static_delegation_block(snapshot),
+    ):
+        assert "\n- \n" in text
+        assert "Gamma" not in text
+
+
 def test_the_static_block_has_the_same_lines_and_fits_the_start_instructions(graph):
     from caller_runtime.composition import live_instructions
     from caller_runtime.services.delegation_update import static_delegation_block
@@ -173,7 +191,7 @@ def test_the_static_block_has_the_same_lines_and_fits_the_start_instructions(gra
             "Backend tools:",
             "- Synthetic alpha routing",
             "- Synthetic beta routing",
-            "- Gamma",
+            "- Synthetic gamma routing",
             FITS,
             NO_FIT,
         ]

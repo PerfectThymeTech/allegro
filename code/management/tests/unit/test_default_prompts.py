@@ -40,6 +40,22 @@ def test_language_rule_is_in_voice_instructions_and_both_platform_rules():
         assert LANGUAGE_RULE in getattr(default_prompts, name), name
 
 
+def test_the_voice_instructions_end_with_the_waiting_sound_sentence():
+    # Feature 008, research R11: the only source of the waiting sound; editors who replace the
+    # voice instructions decide whether to keep it (FR-027).
+    sentence = (
+        "Waiting sound: while you wait for the result of a request you handed to the "
+        "application, fill the pauses between your remarks with a soft, quiet, wordless "
+        "background sound, such as gentle keyboard typing or a calm office hum. Never say words "
+        "while making it, and stop at once when the caller speaks or the result arrives."
+    )
+    assert default_prompts.WAITING_SOUND_RULE == sentence
+    assert default_prompts.VOICE_INSTRUCTIONS.endswith("\n- " + sentence)
+    assert default_prompts.SHIPPED["voiceInstructions"] == default_prompts.VOICE_INSTRUCTIONS
+    for name in ("VOICE_PLATFORM_RULES", "TEXT_PLATFORM_RULES"):
+        assert "Waiting sound" not in getattr(default_prompts, name), name
+
+
 def test_voice_rules_forbid_markup_and_text_rules_allow_formatting():
     voice = default_prompts.VOICE_PLATFORM_RULES
     text = default_prompts.TEXT_PLATFORM_RULES

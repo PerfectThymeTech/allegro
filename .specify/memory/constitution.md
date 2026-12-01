@@ -1,20 +1,26 @@
 <!--
 Sync Impact Report (temporary review material; remove before committing)
-Version change: 2.1.0 -> 2.2.0
-Bump rationale: Materially expand Principle VIII to allow reviewed, handover-ready scripts for
-prerequisites and administrative tasks outside Terraform; no principle is removed or redefined.
+Version change: 2.2.0 -> 2.3.0
+Bump rationale: Principle VIII gains a bounded allowance for documented manual rollback steps; the
+product name changes to Allegro. No principle is removed or redefined.
 Modified principles:
-- VIII. Terraform Infrastructure as Code: new paragraph on administrative scripts outside Terraform
+- VIII. Terraform Infrastructure as Code: new paragraph on manual rollback steps
+Modified sections:
+- Title
+- Architecture and Operational Constraints: product name
 Added principles: None
 Added sections: None
-Updated sections: None
 Removed sections: None
-Deferred placeholders and follow-up TODOs: None
+Impact on services and documents: feature 008 uses the new allowance for the runtime rollback
+(deleting the test-slot store item `browser-test-authority-v1` with no test active), documented in
+docs/runbooks/scaling.md and listed with its owner (the platform owner) in
+docs/runbooks/terraform-delivery.md. Earlier feature specifications keep their wording as
+historical records.
+Deferred placeholders and follow-up TODOs: None beyond feature 008 tasks T027 and T086.
 Dependent templates, commands, and feature specifications: Unchanged; they read this constitution
-at runtime. Feature 004 task T001 (ratification of this rule) is satisfied by this amendment once
-it is approved by the maintainers.
+at runtime.
 -->
-# Caller AI Constitution
+# Allegro Constitution
 
 ## Core Principles
 
@@ -139,6 +145,13 @@ deployment documentation with its owner. A script that meets these rules is not 
 IaC authoring tool. This keeps deployment identities free of elevated directory rights while
 the administrative steps remain reproducible and auditable.
 
+A one-time manual data-plane step during a rollback, such as deleting a stored item that an
+earlier release cannot read, MAY be performed by an operator when the rollback runbook documents
+its preconditions, exact steps, verification and owner. Such a step MUST NOT create, change or
+delete infrastructure that Terraform manages, MUST follow Principle II for any secret it touches,
+and MUST be listed with its owner in the deployment documentation. It is not an alternative IaC
+authoring tool and needs no script.
+
 ### IX. Automated Tests for Functional Correctness
 
 All new or modified executable application behavior MUST include automated code tests in the
@@ -163,7 +176,7 @@ assumed from successful code generation or manual checks.
 
 ## Architecture and Operational Constraints
 
-Caller AI is an Azure-based call-center solution in which agents and OpenAI realtime models
+Allegro is an Azure-based call-center solution in which agents and OpenAI realtime models
 handle phone calls. Designs MUST document call ownership, model and agent responsibilities,
 handoff behavior where applicable, and a defined response to telephony, service, or model failure.
 
@@ -217,4 +230,4 @@ PATCH for non-semantic clarifications and corrections. The initial adoption is v
 Exceptions MUST follow an explicit approval path in the relevant principle. Any other deviation
 requires a constitutional amendment rather than an undocumented waiver.
 
-**Version**: 2.2.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-11-05
+**Version**: 2.3.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-11-28

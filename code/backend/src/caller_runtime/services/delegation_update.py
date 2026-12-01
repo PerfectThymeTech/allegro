@@ -2,9 +2,10 @@
 
 The voice assistant only decides whether to delegate; the agents choose who handles a request.
 So it is told what the backend can do, never who: one line per reachable community, its routing
-description (its name only when the description is empty), cut to 160 characters. The reachable
-set is the active agent's own community, the communities connected from it, and the routable
-communities reachable through Routing; before a community is active it is every routable one.
+description (always; management refuses a blank one since feature 008), cut to 160 characters.
+The reachable set is the active agent's own community, the communities connected from it, and the
+routable communities reachable through Routing; before a community is active it is every routable
+one.
 
 With `CALLER_VOICE_DELEGATION_UPDATES=true` an update (at most 2,000 bytes, in parts of at most
 500 bytes at line boundaries) goes out at the start and whenever the reachable set changes. With
@@ -88,7 +89,8 @@ def _lines(snapshot: RevisionSnapshot, communities: tuple[str, ...]) -> list[str
     lines = []
     for identifier in communities:
         community = usable[identifier]
-        text = " ".join(str(community["routingDescription"]).split()) or community["name"]
+        # Always the description (feature 008, FR-013); management refuses blank ones.
+        text = " ".join(str(community["routingDescription"]).split())
         lines.append("- " + text[:LINE_CHARS])
     return lines
 

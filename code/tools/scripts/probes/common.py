@@ -1,7 +1,9 @@
-"""Shared parts of the feature 007 int probes: settings, credential, synthetic texts and results.
+"""Shared parts of the int probes: settings, credential, synthetic texts and results.
 
-The probes answer model-behavior questions P1-P3 of
-`specs/007-shared-conversation-history/research.md` (R15) before implementation. They read the
+The feature 007 probes answer model-behavior questions P1-P3 of
+`specs/007-shared-conversation-history/research.md` (R15) before implementation. The feature 008
+probes (`text_model_compat.py`, `wait_feedback_timing.py`) answer P1 and P3 of
+`specs/008-allegro-platform-hardening/research.md` (R13). They read the
 same `CALLER_*` endpoint and deployment variables as the runtime and authenticate with
 `DefaultAzureCredential`, never with keys. They run in the runtime's virtual environment, which
 has the OpenAI and Azure Identity packages, from the repository root:
@@ -61,6 +63,12 @@ FOREIGN_TOOL_ARGUMENTS = '{"order": "A-100"}'
 FOREIGN_TOOL_OUTPUT = '{"status": "shipped"}'
 HANDOFF_NAME = "transfer_to_synthetic_billing"
 HANDOFF_OUTPUT = '{"assistant": "Synthetic billing"}'
+HANDOFF_DESCRIPTION = "Hands the synthetic conversation to the synthetic billing assistant."
+GERMAN_TURN = (
+    "Sag dem Anrufer in einem kurzen Satz auf Deutsch, dass dies ein synthetischer Test ist, "
+    "und sprich ab jetzt Deutsch."
+)
+GOODBYE_TEXT = "Thank you for calling this synthetic test line. Goodbye and have a good day."
 SYNTHETIC_TEXTS = frozenset(
     {
         LONG_COMMENTARY,
@@ -71,6 +79,9 @@ SYNTHETIC_TEXTS = frozenset(
         FOREIGN_TOOL_ARGUMENTS,
         FOREIGN_TOOL_OUTPUT,
         HANDOFF_OUTPUT,
+        HANDOFF_DESCRIPTION,
+        GERMAN_TURN,
+        GOODBYE_TEXT,
         "{}",
     }
 )

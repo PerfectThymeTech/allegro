@@ -348,6 +348,18 @@ def test_schema_2_3_0_loads_and_older_revisions_still_load(cache, runtime_revisi
     assert snapshot.for_runtime()["relationships"] == document["relationships"]
 
 
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_a_stored_revision_with_a_blank_community_description_still_loads(
+    cache, runtime_revision_v2, blank
+):
+    # Feature 008 (FR-014): management now refuses blank descriptions, but the runtime keeps
+    # loading revisions published before; it accepts any string there.
+    document = schema_two_one(runtime_revision_v2(), **RESOLVED_SETTINGS)
+    document["communities"][0]["routingDescription"] = blank
+    snapshot = cache.install(rehashed(document), etag='"blank-description"')
+    assert snapshot.for_runtime()["communities"][0]["routingDescription"] == blank
+
+
 def test_agent_description_and_announce_agent_changes_are_optional(cache, runtime_revision_v2):
     document = schema_two_one(runtime_revision_v2(), **RESOLVED_SETTINGS)
     document["schemaVersion"] = "2.3.0"

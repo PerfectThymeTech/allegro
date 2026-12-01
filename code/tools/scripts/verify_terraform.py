@@ -1,6 +1,6 @@
 """Prepares the pinned Terraform binary and runs the credential-free native tests.
 
-It downloads Terraform 1.17.0 once, verifies its hash, then validates each root and runs its native
+It downloads Terraform 1.17.2 once, verifies its hash, then validates each root and runs its native
 tests with mocked providers, plus the static checks (no stage-name logic, text history owned by the
 runtime, example stage pairs). It never runs `plan` or `apply` and needs no cloud credential.
 """
@@ -175,7 +175,7 @@ def native_test_count(output: str) -> int:
         ):
             raise ValueError("incomplete_native_tests")
         return passed
-    except (ValueError, TypeError, KeyError):
+    except ValueError, TypeError, KeyError:
         raise RuntimeError("terraform_native_tests_incomplete") from None
 
 
@@ -226,7 +226,7 @@ def scan_configuration(
             raise ValueError("no_results")
         if any(entry.get("Misconfigurations") for entry in results):
             raise ValueError("misconfiguration")
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except ValueError, KeyError, TypeError, AttributeError:
         raise RuntimeError("terraform_security_scan_failed") from None
     return len(results)
 

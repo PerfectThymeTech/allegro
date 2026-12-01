@@ -42,7 +42,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     dependencies: ReadinessPort | None = None,
-    editor: "EditorServices | None" = None,
+    editor: EditorServices | None = None,
 ) -> rx.App:
     from management_app.components.frame import REDIRECTS, redirect_page
     from management_app.pages.login import login_page
@@ -76,35 +76,35 @@ def create_app(
         )
         application.app_wraps[(5, "Overlay")] = _signed_in_overlay
         application.register_lifespan_task(lifecycle, api=api, settings=configuration)
-        application.add_page(index, route="/", title="Dashboard | Caller AI")
-        application.add_page(login_page, route="/login", title="Sign in | Caller AI")
+        application.add_page(index, route="/", title="Dashboard | Allegro")
+        application.add_page(login_page, route="/login", title="Sign in | Allegro")
         if editor is not None:
             application.add_page(
                 community_agent_page,
                 route="/communities",
-                title="Community and Agent | Caller AI",
+                title="Community and Agent | Allegro",
                 on_load=ConfigurationEditorState.enter_view,
             )
             application.add_page(
                 test_console_page,
                 route="/test",
-                title="Test | Caller AI",
+                title="Test | Allegro",
                 on_load=TestConsoleState.enter_view,
             )
             application.add_page(
                 status_page,
                 route="/status",
-                title="Status | Caller AI",
+                title="Status | Allegro",
                 on_load=StatusState.load,
             )
             application.add_page(
                 settings_page,
                 route="/settings",
-                title="Settings | Caller AI",
+                title="Settings | Allegro",
                 on_load=SettingsState.load,
             )
             for old, new in REDIRECTS.items():
-                application.add_page(redirect_page(new), route=old, title="Caller AI")
+                application.add_page(redirect_page(new), route=old, title="Allegro")
     return application
 
 
@@ -122,10 +122,10 @@ def _signed_in_overlay(stateful: bool) -> rx.Component | None:
 async def create_managed_app(
     settings: Settings | None = None,
     *,
-    resources: "ManagementResourcesFactory",
-    authority: "ManagementAuthority | None",
-    request: "ManagementRequest | None" = None,
-) -> "ManagedApplication":
+    resources: ManagementResourcesFactory,
+    authority: ManagementAuthority | None,
+    request: ManagementRequest | None = None,
+) -> ManagedApplication:
     """Explicit reviewed-resource composition; no setting or fixture enables it by default."""
     if authority is None or resources is None:
         raise ValueError("explicit_management_composition_authority_required")

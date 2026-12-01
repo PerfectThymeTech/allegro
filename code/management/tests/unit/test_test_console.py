@@ -1020,6 +1020,157 @@ def test_relay_accepts_documented_bounded_work_error_message_id(active_relay_cas
     assert browser.close.await_args.kwargs["code"] == 1000
 
 
+def run_relay(client, browser, permit):
+    async def scenario():
+        try:
+            await asyncio.wait_for(
+                client.run(
+                    browser,
+                    permit=permit,
+                    signed_permit="synthetic-signed-permit",
+                    validate_current=lambda: SimpleNamespace(
+                        expires_at=permit.auth_expires_at.timestamp()
+                    ),
+                    deadline=asyncio.get_running_loop().time() + 8,
+                ),
+                3,
+            )
+        except PermissionError:
+            pass
+        await client.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("code", ["stopped", "inactivity", "time_limit", "ended_by_server"])
+def test_relay_passes_each_end_code_and_closes_the_browser_normally(active_relay_case, code):
+    # Feature 008 (FR-030): the service's end codes reach the Test page unchanged.
+    client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope = (
+        active_relay_case
+    )
+    original = runtime.recv
+
+    async def receive():
+        parsed = json.loads(await original())
+        if parsed["type"] == "ended":
+            parsed["code"] = code
+        return json.dumps(parsed)
+
+    runtime.recv = receive
+    run_relay(client, browser, permit)
+    assert [value["code"] for value in displayed if value["type"] == "ended"] == [code]
+    assert browser.close.await_args.kwargs == {"code": 1000, "reason": code}
+
+
+def test_relay_refuses_an_end_code_outside_the_contract(active_relay_case):
+    from management_app.adapters.relay_frames import ENDED_CODES
+
+    assert ENDED_CODES == {"stopped", "inactivity", "time_limit", "ended_by_server"}
+    client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope = (
+        active_relay_case
+    )
+    original = runtime.recv
+
+    async def receive():
+        parsed = json.loads(await original())
+        if parsed["type"] == "ended":
+            parsed["code"] = "session_expired"
+        return json.dumps(parsed)
+
+    runtime.recv = receive
+    run_relay(client, browser, permit)
+    assert not [value for value in displayed if value["type"] == "ended"]
+    assert browser.close.await_args.kwargs.get("code") != 1000
+
+
+@pytest.mark.parametrize("code", ["inactivity", "time_limit", "ended_by_server"])
+def test_console_state_accepts_a_server_side_end(code):
+    from management_app.state.test_console import SERVER_END_ROWS, ConsoleControl
+
+    control = ConsoleControl()
+    control.start("speech")
+    control.accept({"status": "starting", "mode": "speech"})
+    control.accept({"status": "ended", "mode": "speech", "code": code, "cleanupStatus": "complete"})
+    assert (control.snapshot.status, control.snapshot.code) == ("ended", code)
+    assert SERVER_END_ROWS == {
+        "inactivity": "The call ended because there was no response.",
+        "time_limit": "The call reached its time limit and ended.",
+        "ended_by_server": "The call was ended by the service.",
+    }
+    # A new test can start after it.
+    control.start("speech")
+
+
+def test_browser_ended_rule_takes_the_four_codes_and_keeps_the_goodbye():
+    import shutil
+    import subprocess
+
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+
+    node = shutil.which("node")
+    assert node is not None, "prepared_node_required"
+    scenario = """
+class Element {
+    constructor() { this.children = []; this.dataset = {}; this.style = {}; this.textContent = ""; }
+    append(child) { this.children.push(child); }
+    replaceChildren() { this.children = []; }
+}
+const elements = {};
+const document = {getElementById: name => elements[name] ||= new Element(),
+    createElement: () => new Element()};
+function setTimeout() { return 0; } function clearTimeout() {}
+class WebSocket { static OPEN = 1; }
+const window = {};
+function engine() {
+    const value = new CallerTestEngine({begin: () => {}, control: () => {}});
+    value.terminal = false; value.mode = "speech"; value.epoch = 1;
+    value.snapshot = {status: "ready", mode: "speech", sessionId: "fixture", generation: 1};
+    value.socket = {readyState: 1, bufferedAmount: 0, send: () => {}, close: () => {}};
+    return value;
+}
+const message = (target, sequence, value) => target.message(JSON.stringify({
+    sequence, generation: 1, sessionId: "fixture", ...value}), 1);
+const results = {};
+for (const code of ["stopped", "inactivity", "time_limit", "ended_by_server"]) {
+    elements["test-messages"] = new Element();
+    const current = engine();
+    message(current, 2, {type: "transcript.delta", speaker: "assistant",
+        fragment: "Synthetic goodbye", start_ms: 0, end_ms: 900});
+    message(current, 3, {type: "ended", code, cleanupStatus: "complete",
+        correlationId: "correlation-fixture"});
+    results[code] = [current.snapshot.status, current.snapshot.code,
+        elements["test-messages"].children.map(row => row.textContent)];
+}
+const refused = engine(); let thrown = false;
+try {
+    message(refused, 2, {type: "error", code: "inactivity", cleanupStatus: "complete",
+        correlationId: "correlation-fixture"});
+} catch { thrown = true; }
+results.error = thrown || refused.snapshot.code !== "inactivity";
+console.log(JSON.stringify(results));
+"""
+    result = subprocess.run(
+        [node],
+        input=BUDGET_CODE + ENGINE_CODE + scenario,
+        text=True,
+        capture_output=True,
+        timeout=10,
+        check=True,
+    )
+    results = json.loads(result.stdout)
+    # A stop by the tester clears the conversation as before.
+    assert results["stopped"] == ["ended", "stopped", []]
+    assert results["inactivity"] == [
+        "ended",
+        "inactivity",
+        ["Agent: Synthetic goodbye", "The call ended because there was no response."],
+    ]
+    assert results["time_limit"][2][-1] == "The call reached its time limit and ended."
+    assert results["ended_by_server"][2][-1] == "The call was ended by the service."
+    # An `error` never carries an end code.
+    assert results["error"] is True
+
+
 def test_browser_writer_pressure_and_unanswered_permission_are_bounded_and_terminal():
     import shutil
     import subprocess
@@ -1558,6 +1709,47 @@ def test_manager_busy_explains_that_an_earlier_test_may_still_be_cleaning_up():
         'manager_busy: "Another test is active or an earlier test is still being cleaned up"'
         in ENGINE_CODE
     )
+
+
+def test_an_error_that_ends_a_test_says_a_new_test_can_start_in_a_few_seconds():
+    """Feature 008, FR-017: the failed test's slot is free again within 30 s."""
+    import shutil
+    import subprocess
+
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+
+    node = shutil.which("node")
+    assert node is not None, "prepared_node_required"
+    scenario = """
+const elements = {};
+const document = {getElementById: name => (elements[name] ||= {textContent: "", disabled: false})};
+const window = {AudioContext: undefined, isSecureContext: true,
+    location: {protocol: "https:", origin: "https://manager.fixture.example"}};
+const engine = new CallerTestEngine({begin: () => {}, control: () => {}});
+const hint = () => elements["test-error-hint"].textContent;
+const expected = "You can start a new test in a few seconds.";
+engine.snapshot = {sessionId: "test-fixture"};
+engine.report("ended", "unavailable", "complete");
+if (elements["test-error"].textContent !== "Unavailable" || hint() !== expected)
+    throw Error("missing_restart_hint");
+engine.report("ended", "stopped", "complete");
+if (hint() !== "") throw Error("hint_after_stop");
+engine.report("busy", "manager_busy", "complete");
+if (hint() !== "") throw Error("hint_for_busy");
+engine.snapshot = {};
+engine.report("unavailable", "permission_denied", null);
+if (hint() !== "") throw Error("hint_before_admission");
+console.log("restart-hint-pass");
+"""
+    result = subprocess.run(
+        [node],
+        input=BUDGET_CODE + ENGINE_CODE + scenario,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0 and "restart-hint-pass" in result.stdout, result.stderr[-2000:]
 
 
 def test_browser_bridge_pins_ready_and_waits_for_confirmed_end_before_restart():

@@ -55,7 +55,7 @@ def public_destination(value: str) -> str:
             if not address.is_global:
                 raise ValueError("unsafe_destination")
         return value
-    except (TypeError, ValueError, UnicodeError):
+    except TypeError, ValueError, UnicodeError:
         raise ValueError("invalid_capability_destination") from None
 
 
@@ -203,7 +203,7 @@ class CapabilityPolicy:
             return selected
         except CapabilityInputRejected:
             raise
-        except (ValueError, KeyError, TypeError, StopIteration, RecursionError):
+        except ValueError, KeyError, TypeError, StopIteration, RecursionError:
             raise PermissionError("capability_not_allowed") from None
 
     def filter_result(
@@ -225,6 +225,6 @@ class CapabilityPolicy:
         try:
             if len(encoded(filtered)) > 64 * 1024 or self._detector.scan(filtered):
                 raise ValueError("unsafe_result")
-        except (ValueError, TypeError, RecursionError):
+        except ValueError, TypeError, RecursionError:
             raise PermissionError("unsafe_capability_result") from None
         return filtered

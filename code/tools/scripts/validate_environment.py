@@ -127,9 +127,17 @@ def get(
 def network(value: Any) -> ipaddress.IPv4Network | None:
     try:
         parsed = ipaddress.ip_network(value, strict=True)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return None
     return parsed if isinstance(parsed, ipaddress.IPv4Network) else None
+
+
+def secret_like(value: str) -> bool:
+    """Whether a value looks like key material. An https address is checked part by part: its
+    path joins short words with slashes, which is not one long encoded value."""
+    if value.startswith("https://"):
+        return any(SECRET_VALUE.search(part) for part in re.split(r"[/?&#]", value))
+    return SECRET_VALUE.search(value) is not None
 
 
 def scan_secrets(value: Any, path: str, report: Report, file: str) -> None:
@@ -142,7 +150,7 @@ def scan_secrets(value: Any, path: str, report: Report, file: str) -> None:
     elif isinstance(value, list):
         for index, child in enumerate(value):
             scan_secrets(child, f"{path}[{index}]", report, file)
-    elif isinstance(value, str) and ".image." not in f".{path}." and SECRET_VALUE.search(value):
+    elif isinstance(value, str) and ".image." not in f".{path}." and secret_like(value):
         if not (
             GUID.fullmatch(value)
             or value.startswith("/subscriptions/")
@@ -183,7 +191,7 @@ def check_environment(data: dict[str, Any], name: str, report: Report, file: str
     for entry in cidrs:
         try:
             parsed = ipaddress.ip_network(entry, strict=True)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             report.error(file, setting, "invalid_cidr")
             continue
         if parsed.prefixlen == 0:

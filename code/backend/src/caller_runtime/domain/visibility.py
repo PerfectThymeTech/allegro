@@ -94,7 +94,7 @@ class CommunityVisibility:
                 pairs.append(pair)
             if len(pairs) != len(set(pairs)):
                 raise ValueError("duplicate_relationship")
-        except (KeyError, TypeError, ValueError, RecursionError, AttributeError):
+        except KeyError, TypeError, ValueError, RecursionError, AttributeError:
             raise ValueError("invalid_configuration_snapshot") from None
         self._snapshot = snapshot
         self._revision_id = revision

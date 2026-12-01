@@ -197,6 +197,7 @@ def execution_case(delivery_case, monkeypatch):
         "GITHUB_ACTIONS": "true",
         "GITHUB_EVENT_NAME": "workflow_dispatch",
         "GITHUB_REPOSITORY": "marvinbuss/caller-ai",
+        "GITHUB_REPOSITORY_ID": "1430241032",
         "GITHUB_REF": "refs/heads/main",
         "GITHUB_SHA": "a" * 40,
         "GITHUB_RUN_ID": "123",
@@ -432,6 +433,7 @@ def test_delivery_verifies_actual_main_branch_protection(delivery_case, monkeypa
             "apply",
             {
                 "GITHUB_TOKEN": "synthetic-token",
+                "GITHUB_REPOSITORY": "marvinbuss/caller-ai",
                 "TF_DEPLOYMENT_ENVIRONMENT": "dev",
             },
         )
@@ -442,9 +444,106 @@ def test_delivery_verifies_actual_main_branch_protection(delivery_case, monkeypa
                 "apply",
                 {
                     "GITHUB_TOKEN": "synthetic-token",
+                    "GITHUB_REPOSITORY": "marvinbuss/caller-ai",
                     "TF_DEPLOYMENT_ENVIRONMENT": "dev",
                 },
             )
+
+
+def protected_api(module, monkeypatch, seen):
+    """A GitHub API double that records the paths asked for and reports full protection."""
+    import httpx
+
+    original = httpx.Client
+
+    def respond(request):
+        seen.append(request.url.path)
+        if request.url.path.endswith("/branches/main"):
+            return httpx.Response(200, json={"protected": True})
+        return httpx.Response(
+            200,
+            json={
+                "deployment_branch_policy": {"protected_branches": True},
+                "protection_rules": [
+                    {
+                        "type": "required_reviewers",
+                        "reviewers": [{"type": "Team"}],
+                        "prevent_self_review": True,
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setattr(
+        module.httpx, "Client", lambda **keywords: original(transport=httpx.MockTransport(respond))
+    )
+
+
+@pytest.mark.parametrize("repository", ["marvinbuss/caller-ai", "marvinbuss/allegro"])
+def test_the_repository_id_guards_delivery_before_and_after_the_rename(
+    execution_case, monkeypatch, repository
+):
+    # Feature 008 (R5): the guard is the repository ID; the API follows the repository's name.
+    module, inputs, values, _commands, _blobs, _execute = execution_case
+    assert module.REPOSITORY_ID == "1430241032"
+    values["GITHUB_REPOSITORY"] = repository
+    assert module.require_context(inputs, "plan", values)["run_id"] == "123"
+    seen = []
+    protected_api(module, monkeypatch, seen)
+    module.verify_environment_protection(
+        inputs,
+        "apply",
+        {
+            "GITHUB_TOKEN": "synthetic-token",
+            "GITHUB_REPOSITORY": repository,
+            "TF_DEPLOYMENT_ENVIRONMENT": "dev",
+        },
+    )
+    assert seen == [f"/repos/{repository}/branches/main", f"/repos/{repository}/environments/dev"]
+
+
+@pytest.mark.parametrize("identifier", [None, "", "1430241033", " 1430241032", "0"])
+def test_another_repository_id_is_refused(execution_case, identifier):
+    module, inputs, values, _commands, _blobs, _execute = execution_case
+    if identifier is None:
+        values.pop("GITHUB_REPOSITORY_ID")
+    else:
+        values["GITHUB_REPOSITORY_ID"] = identifier
+    with pytest.raises(ValueError, match="terraform_delivery_context_invalid"):
+        module.require_context(inputs, "plan", values)
+
+
+@pytest.mark.parametrize(
+    "repository",
+    [
+        "",
+        "marvinbuss",
+        "marvinbuss/allegro/branches",
+        "marvinbuss/..",
+        "marvin_buss/allegro",
+        "marvinbuss/allegro?x=1",
+        "https://github.com/marvinbuss/allegro",
+        "marvinbuss/allegro ",
+    ],
+)
+def test_an_invalid_repository_value_is_refused(execution_case, monkeypatch, repository):
+    module, inputs, values, _commands, _blobs, _execute = execution_case
+    values["GITHUB_REPOSITORY"] = repository
+    with pytest.raises(ValueError, match="terraform_delivery_context_invalid"):
+        module.require_context(inputs, "plan", values)
+    seen = []
+    protected_api(module, monkeypatch, seen)
+    with pytest.raises(ValueError, match="terraform_environment_unprotected"):
+        module.verify_environment_protection(
+            inputs,
+            "apply",
+            {
+                "GITHUB_TOKEN": "synthetic-token",
+                "GITHUB_REPOSITORY": repository,
+                "TF_DEPLOYMENT_ENVIRONMENT": "dev",
+            },
+        )
+    assert seen == []
 
 
 def test_output_only_plan_changes_are_not_skipped(delivery_case):
@@ -480,6 +579,9 @@ def test_reusable_workflows_keep_plan_apply_and_bootstrap_protected():
     assert "needs.plan.outputs.plan_sha256" in source
     assert "--expected-plan-sha256" in source
     assert "refs/heads/main" in source and "workflow_dispatch" in source
+    # Feature 008 (R5): guarded by the repository ID, which survives the rename.
+    assert workflow["jobs"]["plan"]["if"].startswith("github.repository_id == '1430241032' && ")
+    assert "github.repository ==" not in source
     assert "upload-artifact" not in source and "download-artifact" not in source
     assert "terraform apply" not in source and "-auto-approve" not in source
     for operation in ("plan", "apply"):
@@ -525,6 +627,7 @@ def _state_values(variables):
         "GITHUB_ACTIONS": "true",
         "GITHUB_EVENT_NAME": "workflow_dispatch",
         "GITHUB_REPOSITORY": "marvinbuss/caller-ai",
+        "GITHUB_REPOSITORY_ID": "1430241032",
         "GITHUB_REF": "refs/heads/main",
         "GITHUB_SHA": "a" * 40,
         "GITHUB_RUN_ID": "123",

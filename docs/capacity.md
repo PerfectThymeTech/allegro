@@ -65,6 +65,30 @@ measurements come from the acceptance runs on 2026-11-26, 09:04–12:00 UTC, ima
 None of these calls for the dispatch step now; the unclear voice requests are re-measured with the
 2 s wait.
 
+## Slot release, waits and goodbyes (feature 008)
+
+Feature 008 adds writes to the test authority and a little model use per voice call:
+
+| Source | Rate | Kind |
+|--------|------|------|
+| Owner heartbeat | One authority write every 10 s per replica while it holds at least one slot | Cosmos conditional replace (Strong) |
+| Release sweep | One authority read every 5 s per replica; a write only when it releases a slot | Cosmos read, rare replace |
+| Idle renewal while busy | One authority write every 10 s per voice session while a request, a greeting, a goodbye or output is in progress | Cosmos conditional replace |
+| Idle renewal on caller speech | One authority write per caller turn (unchanged) | Cosmos conditional replace |
+| Spoken remarks during a wait | The first after 2.5 s, then one every 10 s, at most 10 per request | GPT-Live commentary (output audio only); no text-model call |
+| Goodbye at a server-side end | One Goodbye-agent request per ended call (low reasoning effort, at most 256 output tokens, 5 s) | Text model |
+
+At the five-slot limit with one replica this is about 0.1 heartbeat writes, 0.2 sweep reads and up to
+0.5 idle-renewal writes per second, well within a serverless Cosmos container. A failed test frees its
+slot within 30 s, so a broken session no longer blocks capacity until a manual recovery.
+
+| Measurement | Declared | Local load test | int measurement |
+|-------------|----------|-----------------|-----------------|
+| Slot release after failures (SC-001) | Every slot of a failed test free within 30 s | 5 concurrent voice tests failing in five ways: every slot released, `slot_release_seconds` at most 30, no admission refusal, five new tests start | Pending (T100) |
+| Waits and goodbyes at the limit | No extra refusal; every slot released | 5 concurrent voice tests waiting on held requests with remarks, all ended together by a server-side goodbye (`closing`): five `test.wait` `closing`, five `test.session.end`, every slot released, five new tests start | Pending (T101, T102) |
+
+The local results come from `code/backend/tests/load/test_slot_release_capacity.py`.
+
 ## Current State
 
 Actual model cost per turn and per Live voice second, Cosmos RU demand, deployed instance and

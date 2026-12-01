@@ -1,0 +1,503 @@
+"""A voice test the service ends says goodbye first (feature 008, US2, FR-019 to FR-023, FR-030).
+
+The cases run the composed runtime with the scripted GPT-Live double and the fake clock. The clock
+is moved to the idle limit, to `expiresAt` - 25 s or to `authExpiresAt` - 25 s; the test plays the
+browser and acknowledges every audio frame it receives, like the Test page.
+"""
+
+import asyncio
+import base64
+import json
+import struct
+import time
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+from starlette.websockets import WebSocketDisconnect
+
+from tests.contract.test_voice_endpoint import (
+    authority_slots,
+    general_commentary,
+    greeting_events,
+    provider_event,
+    refusal,
+    release_model,
+    wait_for,
+)
+from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.unit.test_admission import admission_case as admission_case
+from tests.unit.test_admission import authority_store as authority_store
+from tests.unit.test_admission import live_case as live_case
+from tests.unit.test_admission import signed_test_permit as signed_test_permit
+from tests.unit.test_conversation import text_execution_case as text_execution_case
+
+GOODBYE = "Thank you for calling. Goodbye!"
+NEVER = datetime(2000, 1, 1, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def short_close(monkeypatch):
+    from caller_runtime.services import conversation
+
+    # A goodbye request cut off by its 5 s budget is abandoned at the close, not 7 s later.
+    monkeypatch.setattr(conversation, "CLOSE_SECONDS", conversation.RELEASE_RESERVE_SECONDS + 0.5)
+
+
+@pytest.fixture
+def histories(monkeypatch):
+    """The shared history (and the response in progress) of each voice session as it closes."""
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    captured = []
+    close = ConversationExecutor.close
+
+    async def recording(self, **options):
+        captured.append(json.dumps([self.history.render(), self._open_speech], default=str))
+        return await close(self, **options)
+
+    monkeypatch.setattr(ConversationExecutor, "close", recording)
+    return captured
+
+
+@pytest.fixture
+def renewals(monkeypatch):
+    """The outcome of each idle-clock renewal: `renewed` or the refusal's code."""
+    from caller_runtime.services.admission import AdmissionError, TestAdmissionService
+
+    outcomes = []
+    renew = TestAdmissionService.renew_idle
+
+    async def recording(self, *args, **options):
+        try:
+            slot = await renew(self, *args, **options)
+        except AdmissionError as error:
+            outcomes.append(error.code)
+            raise
+        outcomes.append("renewed")
+        return slot
+
+    monkeypatch.setattr(TestAdmissionService, "renew_idle", recording)
+    return outcomes
+
+
+class Browser:
+    """Plays what the runtime sends and acknowledges it, like the Test page."""
+
+    def __init__(self, socket, ready):
+        self.socket, self.ready = socket, ready
+        self.sequence = 0
+        self.audio = 0
+
+    def command(self, message):
+        self.sequence += 1
+        self.socket.send_json(
+            message | {"sequence": self.sequence, "sessionId": self.ready["sessionId"]}
+        )
+
+    def capture(self):
+        """One 20-ms frame of caller audio."""
+        self.audio += 1
+        self.socket.send_bytes(
+            struct.pack(">BII", 1, self.ready["generation"], self.audio) + b"\x05\0" * 480
+        )
+
+    def until_ended(self):
+        """Read until `ended` or `error`; return every control message."""
+        events = []
+        while True:
+            frame = self.socket.receive()
+            if frame.get("bytes") is not None:
+                _protocol, generation, sequence = struct.unpack(">BII", frame["bytes"][:9])
+                self.command(
+                    {"type": "audio.played", "generation": generation, "audioSequence": sequence}
+                )
+                continue
+            if frame.get("text") is None:
+                raise AssertionError(("closed_before_ended", events, frame))
+            event = json.loads(frame["text"])
+            events.append(event)
+            if event["type"] in {"ended", "error"}:
+                return events
+
+    def closed(self):
+        with pytest.raises(WebSocketDisconnect) as closed:
+            self.socket.receive_json()
+        return closed.value
+
+
+def start(endpoint, socket, number=1, **options):
+    socket.send_json(endpoint.message(number, **options))
+    ready = socket.receive_json()
+    assert ready["type"] == "ready", ready
+    return Browser(socket, ready), endpoint.provider_sockets[-1]
+
+
+def settle(endpoint):
+    """The greeting attempt is over and the session listens (its renewal, if any, is written)."""
+    wait_for(lambda: greeting_events(endpoint))
+    time.sleep(0.6)
+
+
+def to_idle_limit(endpoint, clock):
+    """Move the clock to half a second before the idle limit."""
+    slot = authority_slots(endpoint)[0]
+    clock.advance((slot.idle_expires_at - clock.utc_now()).total_seconds() - 0.5)
+    return slot
+
+
+def said(provider, text):
+    return [event for event in general_commentary(provider) if event["content"] == text]
+
+
+def forwarded(provider):
+    return len([e for e in provider.sent if e["type"] == "session.input_audio.append"])
+
+
+def speak(endpoint, text):
+    """GPT-Live speaks: one audio delta and its transcript."""
+    provider_event(
+        endpoint,
+        {"type": "session.output_audio.delta", "delta": base64.b64encode(b"\x07\0" * 480).decode()},
+    )
+    provider_event(
+        endpoint,
+        {
+            "type": "session.output_transcript.delta",
+            "delta": text,
+            "start_ms": 0,
+            "end_ms": 900,
+            "event_id": "event_goodbye",
+        },
+    )
+
+
+def caller_says(endpoint, text, end_ms=20):
+    provider_event(
+        endpoint,
+        {
+            "type": "session.input_transcript.delta",
+            "delta": text,
+            "start_ms": 0,
+            "end_ms": end_ms,
+            "event_id": f"event_caller_{end_ms}",
+        },
+    )
+
+
+def end_events(endpoint):
+    return [
+        event
+        for event in endpoint.client.app.state.telemetry.events
+        if event["event"] == "test.session.end"
+    ]
+
+
+def outcome(event):
+    return (event["outcome"], event["reason_code"], event["goodbye"], event["cancelled_wait"])
+
+
+def assistant_words(events):
+    return "".join(
+        event["fragment"]
+        for event in events
+        if event["type"] == "transcript.delta" and event["speaker"] == "assistant"
+    )
+
+
+def test_silence_until_the_idle_limit_ends_with_the_goodbye_agents_words(
+    endpoint, admission_case, histories, renewals
+):
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        settle(endpoint)
+        slot = to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, GOODBYE))
+        closing = authority_slots(endpoint)[0]
+        assert (closing.phase, closing.closing.reason) == ("closing", "inactivity")
+        assert closing.closing.close_by == slot.idle_expires_at + timedelta(seconds=15)
+        # While closing, caller audio is credited but not forwarded, and speech renews nothing.
+        browser.capture()
+        caller_says(endpoint, "Synthetic caller words")
+        speak(endpoint, GOODBYE)
+        events = browser.until_ended()
+        ended = events[-1]
+        assert ended["type"] == "ended", events
+        assert (ended["code"], ended["cleanupStatus"]) == ("inactivity", "complete")
+        # The goodbye reaches the transcript before the end (FR-022).
+        assert assistant_words(events) == GOODBYE
+        closed = browser.closed()
+        assert (closed.code, closed.reason) == (1000, "inactivity")
+    assert forwarded(provider) == 1
+    assert any(
+        event["type"] == "audio.credit" and event.get("acceptedAudioSequence") == 2
+        for event in events
+    )
+    assert "session_closing" in renewals
+    assert "renewed" not in renewals[renewals.index("session_closing") :]
+    assert not authority_slots(endpoint)
+    [end] = end_events(endpoint)
+    assert outcome(end) == ("success", "inactivity", "delivered", "false")
+    assert end["measurement"] == "goodbye_seconds" and 0 <= float(end["value"]) <= 15
+    assert GOODBYE not in json.dumps(endpoint.client.app.state.telemetry.events)
+    [request] = endpoint.controls["goodbye_requests"]
+    assert not request.get("tools") and request["reasoning"] == {"effort": "low"}
+    note = request["input"][-1]["content"]
+    assert "has not responded" in note and "at most two sentences" in note
+    assert "could not be finished" not in note
+    # The goodbye is part of the shared history.
+    assert GOODBYE in histories[0]
+
+
+def test_the_time_limit_goodbye_cancels_the_open_request_and_drops_its_answer(
+    endpoint, admission_case, monkeypatch
+):
+    from caller_runtime.services import listening
+    from caller_runtime.services.session_end import FALLBACK_CANCELLED_GOODBYE
+
+    monkeypatch.setattr(listening, "RENEW_EVERY_SECONDS", 0.1)
+    clock = admission_case[3]
+    endpoint.controls.update(goodbye=GOODBYE, clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        # Readiness is done; later non-streamed requests are the clarity check.
+        endpoint.controls["prepare"] = False
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        caller_says(endpoint, "Synthetic caller request")
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-limit", "type": "delegation", "target": "client"},
+                "offset_ms": 40,
+            },
+        )
+        # The answer is being written: its model request stays open.
+        wait_for(endpoint.entered.is_set)
+        expires = datetime.fromisoformat(browser.ready["expiresAt"])
+        lead = expires - timedelta(seconds=25)
+        # The open request keeps the session busy, so the idle clock is renewed as time passes.
+        while (lead - clock.utc_now()).total_seconds() > 60:
+            clock.advance(60)
+            now = clock.utc_now()
+            wait_for(lambda now=now: (authority_slots(endpoint)[0].last_user_at or NEVER) >= now)
+            browser.command({"type": "ping", "nonce": "alive"})
+        clock.advance((lead - clock.utc_now()).total_seconds())
+        # The Goodbye agent cannot write while the cancelled request still holds the model, so
+        # the fallback guidance says the request could not be finished.
+        wait_for(lambda: said(provider, FALLBACK_CANCELLED_GOODBYE))
+        closing = authority_slots(endpoint)[0]
+        assert closing.closing.reason == "time_limit"
+        assert closing.closing.close_by == expires - timedelta(seconds=1)
+        release_model(endpoint)
+        wait_for(
+            lambda: [
+                e
+                for e in endpoint.client.app.state.telemetry.events
+                if e["event"] == "test.delegation"
+            ]
+        )
+        speak(endpoint, "I could not finish that in this call. Goodbye!")
+        events = browser.until_ended()
+        ended = events[-1]
+        assert (ended["type"], ended["code"]) == ("ended", "time_limit"), events
+        assert browser.closed().code == 1000
+    # The answer that arrived after the closing began was never spoken.
+    assert not [
+        e
+        for e in provider.sent
+        if e["type"] == "session.commentary.append" and e["delegation_id"] == "delegation-limit"
+    ]
+    wait_for(lambda: not authority_slots(endpoint))
+    [end] = end_events(endpoint)
+    assert outcome(end) == ("success", "time_limit", "fallback", "true")
+
+
+@pytest.mark.parametrize("writer", ["refused", "late"])
+def test_the_fallback_guidance_stands_in_when_no_goodbye_text_is_ready(
+    endpoint, admission_case, monkeypatch, writer
+):
+    from caller_runtime.services import session_end
+
+    clock = admission_case[3]
+    if writer == "late":
+        endpoint.controls.update(goodbye=GOODBYE, goodbye_block=True)
+        monkeypatch.setattr(session_end, "GOODBYE_WRITE_SECONDS", 0.3)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, session_end.FALLBACK_GOODBYE))
+        speak(endpoint, "Goodbye!")
+        events = browser.until_ended()
+        assert (events[-1]["type"], events[-1]["code"]) == ("ended", "inactivity"), events
+    assert not said(provider, GOODBYE)
+    assert len(endpoint.controls["goodbye_requests"]) == 1
+    wait_for(lambda: not authority_slots(endpoint), timeout=10)
+    [end] = end_events(endpoint)
+    assert outcome(end) == ("success", "inactivity", "fallback", "false")
+
+
+def test_close_by_ends_the_call_and_records_the_goodbye_as_not_delivered(
+    endpoint, admission_case, monkeypatch
+):
+    from caller_runtime.domain import conversation as domain
+
+    monkeypatch.setattr(domain, "CLOSING_GRACE", timedelta(seconds=2.5))
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, GOODBYE))
+        # GPT-Live never speaks it.
+        events = browser.until_ended()
+        assert (events[-1]["type"], events[-1]["code"]) == ("ended", "inactivity"), events
+    wait_for(lambda: not authority_slots(endpoint))
+    [end] = end_events(endpoint)
+    assert outcome(end) == ("failure", "inactivity", "not_delivered", "false")
+    # It ended before `closeBy`, ahead of the authority's own check.
+    assert float(end["value"]) < 3
+
+
+def test_the_sign_in_expiry_ends_the_call_with_a_goodbye_as_ended_by_server(
+    endpoint, admission_case
+):
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    signed_in_until = clock.utc_now() + timedelta(seconds=60)
+    with endpoint.connect() as socket:
+        browser, provider = start(
+            endpoint, socket, permit={"authExpiresAt": signed_in_until.isoformat()}
+        )
+        settle(endpoint)
+        clock.advance(35.5)
+        wait_for(lambda: said(provider, GOODBYE))
+        closing = authority_slots(endpoint)[0]
+        assert closing.closing.reason == "other"
+        assert closing.closing.close_by == clock.utc_now() + timedelta(seconds=15)
+        speak(endpoint, GOODBYE)
+        events = browser.until_ended()
+        assert (events[-1]["type"], events[-1]["code"]) == ("ended", "ended_by_server"), events
+        closed = browser.closed()
+        assert (closed.code, closed.reason) == (1000, "ended_by_server")
+    [end] = end_events(endpoint)
+    assert outcome(end) == ("success", "other", "delivered", "false")
+    assert (
+        "has to end the call now"
+        in endpoint.controls["goodbye_requests"][0]["input"][-1]["content"]
+    )
+
+
+def test_the_conversation_size_limit_ends_the_call_with_a_goodbye(endpoint, monkeypatch):
+    from caller_runtime.api import voice
+
+    monkeypatch.setattr(voice, "CONTEXT_END_BYTES", 0)
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        settle(endpoint)
+        caller_says(endpoint, "Synthetic caller words")
+        wait_for(lambda: said(provider, GOODBYE))
+        assert authority_slots(endpoint)[0].closing.reason == "other"
+        speak(endpoint, GOODBYE)
+        events = browser.until_ended()
+        assert (events[-1]["type"], events[-1]["code"]) == ("ended", "ended_by_server"), events
+    [end] = end_events(endpoint)
+    assert outcome(end) == ("success", "other", "delivered", "false")
+
+
+@pytest.mark.parametrize("cause", ["live_connection", "restart"])
+def test_a_broken_connection_or_a_restart_ends_without_a_goodbye(endpoint, cause):
+    from caller_runtime.services.session_end import FALLBACK_GOODBYE
+
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+
+        async def broken():
+            if cause == "restart":
+                # What a shutdown does first: every session is fenced (Q6, R7.3).
+                for controller in tuple(endpoint.runtime._sessions.values()):
+                    controller.fence()
+                return
+
+            async def lost():
+                raise ConnectionResetError("synthetic connection lost")
+
+            provider.recv = lost
+            await provider.events.put("{}")
+
+        endpoint.client.portal.call(broken)
+        errors, _code = refusal(browser.socket)
+    assert errors
+    assert not end_events(endpoint)
+    assert "goodbye_requests" not in endpoint.controls
+    assert not said(provider, GOODBYE) and not said(provider, FALLBACK_GOODBYE)
+
+
+def slot_times(*, idle, expires=600, auth=900):
+    start = datetime(2026, 10, 30, tzinfo=UTC)
+    return start, SimpleNamespace(
+        idle_expires_at=start + timedelta(seconds=idle),
+        expires_at=start + timedelta(seconds=expires),
+        auth_expires_at=start + timedelta(seconds=auth),
+    )
+
+
+def test_due_names_the_reason_the_service_ends_a_call():
+    from caller_runtime.services.session_end import due
+
+    start, slot = slot_times(idle=120)
+
+    def at(seconds, *, listening=True, idle_deadline=slot.idle_expires_at):
+        return due(
+            slot,
+            start + timedelta(seconds=seconds),
+            listening=listening,
+            idle_deadline=idle_deadline,
+        )
+
+    assert at(118.9) is None
+    assert at(119) == "inactivity"
+    # Busy (a wait or an answer): the idle limit does not end the call.
+    assert at(119, listening=False) is None
+    # A renewal the authority watcher has not seen yet counts at once.
+    assert at(119, idle_deadline=slot.idle_expires_at + timedelta(seconds=30)) is None
+    assert at(575, listening=False) == "time_limit"
+    _start, signed_in = slot_times(idle=120, auth=300)
+    assert due(signed_in, start + timedelta(seconds=275), listening=False, idle_deadline=start) == (
+        "other"
+    )
+
+
+def test_a_goodbye_counts_as_delivered_after_its_output_has_played_for_half_a_second():
+    from caller_runtime.services.session_end import Delivery
+
+    pending = [960]
+
+    async def scenario():
+        delivery = Delivery(lambda: pending[0])
+        # Output before the goodbye began does not count.
+        delivery.output()
+        delivery.arm()
+        assert not await delivery.wait(time.monotonic() + 0.2)
+        delivery.output()
+        # Still playing in the browser.
+        assert not await delivery.wait(time.monotonic() + 0.7)
+        pending[0] = 0
+        began = time.monotonic()
+        assert await delivery.wait(began + 3)
+        return time.monotonic() - began
+
+    assert 0.45 <= asyncio.run(scenario()) < 2

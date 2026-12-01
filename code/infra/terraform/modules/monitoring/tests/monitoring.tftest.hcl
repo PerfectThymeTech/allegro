@@ -57,13 +57,18 @@ run "log_query_alerts_cover_dependency_failures_latency_and_handovers" {
   command = plan
 
   assert {
-    condition     = toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.this)) == toset(["dependency-failures", "latency", "handover-failures"])
-    error_message = "Dependency failure, latency and handover failure alerts are required (Principle VII, FR-019)."
+    condition     = toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.this)) == toset(["dependency-failures", "latency", "handover-failures", "slow-slot-release"])
+    error_message = "Dependency failure, latency, handover failure and slow slot release alerts are required (Principle VII, FR-019, SC-001)."
   }
 
   assert {
     condition     = azurerm_monitor_scheduled_query_rules_alert_v2.this["handover-failures"].criteria[0].threshold == 0
     error_message = "Handover failures alert as soon as the query returns a row."
+  }
+
+  assert {
+    condition     = azurerm_monitor_scheduled_query_rules_alert_v2.this["slow-slot-release"].criteria[0].threshold == 0 && strcontains(azurerm_monitor_scheduled_query_rules_alert_v2.this["slow-slot-release"].criteria[0].query, "todouble(entry['value']) > 30") && azurerm_monitor_scheduled_query_rules_alert_v2.this["slow-slot-release"].window_duration == "PT15M"
+    error_message = "Any slot release above 30 s in 15 minutes must alert (SC-001)."
   }
 
   assert {

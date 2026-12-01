@@ -2,12 +2,15 @@
 
 ## Scope and Prerequisites
 
-Use native Windows PowerShell or a Linux shell, Git, uv 0.13.4, and Python 3.12.15.
+Use native Windows PowerShell or a Linux shell, Git, uv 0.13.10, Python 3.15.2 for the applications
+(`code/backend`, `code/management`, `code/e2e`) and Python 3.14.10 for the development tools (`code/tools`).
+The tools stay on 3.14 because `google-re2` publishes no CPython 3.15 wheel; see
+[library decisions](library-decisions.md#versions-kept-below-the-latest).
 Each application and the development tools have independent environments and committed locks.
 Do not substitute a shared uv workspace or a WSL-only result for native Windows verification.
 Docker with Linux containers is needed later for actual image verification, not for native tests.
 
-Terraform needs no installation: the tools prepare a pinned, hash-verified Terraform 1.17.0 binary
+Terraform needs no installation: the tools prepare a pinned, hash-verified Terraform 1.17.2 binary
 (`verify_terraform.py prepare`) and run every Terraform test with mocked providers and no credential. Docker is also
 used for the pinned Trivy configuration scan in `verify_terraform.py check`. Deploying an environment is described
 in [Environment bring-up](runbooks/environment-bring-up.md).
@@ -15,6 +18,13 @@ in [Environment bring-up](runbooks/environment-bring-up.md).
 Dependency and browser preparation may use the internet. Once prepared, local application
 verification must require no Azure login, Cosmos emulator, phone number, model endpoint or
 external-service credentials. Do not disable TLS verification to resolve download failures.
+
+The repository is `marvinbuss/allegro` (formerly `marvinbuss/caller-ai`; GitHub redirects the old address).
+Point an existing clone at the new name once:
+
+```text
+git remote set-url origin https://github.com/marvinbuss/allegro.git
+```
 
 ## Published Browser Test Setup
 
@@ -380,7 +390,7 @@ artifacts before writing. Do not guess URLs or remove lock/integrity checks to m
 Run from repository root, using either native shell:
 
 ```text
-uv python install 3.12.15
+uv python install 3.15.2 3.14.10
 uv sync --project code/backend --locked --group dev
 uv sync --project code/management --locked --group dev
 uv sync --project code/tools --locked
@@ -390,7 +400,7 @@ The portable helper automatically selects local mirrors where the ignored settin
 Its bootstrap uses only standard-library Python before installing the tools dependencies:
 
 ```text
-uv run --no-project --python 3.12.15 python code/tools/scripts/ci.py prepare
+uv run --no-project --python 3.14.10 python code/tools/scripts/ci.py prepare
 ```
 
 The direct `uv sync` commands above are the public-registry/CI alternative, not the local mirror
@@ -417,8 +427,11 @@ only file bytes. The existing Python source, configuration, Python lock and Bun 
 must remain intact. Export compiles the real Reflex app and prepares generated assets under
 `.web/`; retain the saved `reflex.lock/` files and exclude `.web/` and `node_modules/` from Git.
 
-Reflex 0.10.0, Bun 1.4.2 and Node 24.22.0 completed export on native Windows through the
-approved feeds. A subsequent frozen Bun install passed. Chromium installation and Linux
+Reflex 0.11.0, Bun 1.4.4 and Node 24.22.3 completed export on native Windows through the
+approved feeds. Reflex 0.11.0 downloads Bun 1.4.4 itself; it falls back to npm when that download
+is blocked, so prepare Bun 1.4.4 first on a restricted network. npm loosens the saved pins and
+replaces the Bun lock with its own, so `ci.py` puts the saved `reflex.lock/` files back after every
+Reflex command and after the management tests. A subsequent frozen Bun install passed. Chromium installation and Linux
 system-library preparation are separate requirements, not implied by that successful export.
 Provision Playwright's Linux browser libraries using the official platform prerequisites;
 any administrator-only installation must be performed by the operator, not hidden behind an
@@ -460,8 +473,8 @@ Browser mode exercises the actual Reflex shell at 360/768/1440 widths and saves 
 under management's ignored `test-results/`. Child process trees are terminated in a `finally`
 block on success or failure. Process logs are temporary and are never committed.
 
-Management's compiled frontend requires an absolute API URL: an empty value fails Node
-prerendering in Reflex 0.10.0. Image builds accept `PUBLIC_API_URL`, defaulting to
+Management's compiled frontend requires an absolute API URL: an empty value failed Node
+prerendering when checked with Reflex 0.10.0. Image builds accept `PUBLIC_API_URL`, defaulting to
 `http://localhost:3000`. Set it to the browser-visible URL when publishing a different host
 port or deploying behind HTTPS; changing the runtime environment cannot rewrite compiled
 assets. Native development still uses Reflex CLI port overrides independently.
@@ -607,15 +620,16 @@ The initial workflow runs isolated native Windows Server 2022 and Ubuntu 24.04 j
 read-only repository permissions and no publication, deployment, cloud identity or privileged
 PR checkout. Executable helpers remain under `code/`.
 
-Action references were resolved from official repositories and runtime metadata reviewed on
-2026-10-23; all declare Node 24:
+Action references were resolved from the official repositories' latest releases on
+2026-11-30 (feature 008); each `uses:` line carries its release as a comment:
 
 | Action | Release | Pinned Commit |
 |--------|---------|---------------|
-| actions/checkout | v5 | fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 |
-| actions/setup-python | v6 | ece7cb06caefa5fff74198d8649806c4678c61a1 |
-| astral-sh/setup-uv | v7 | 37802adc94f370d6bfd71619e3f0bf239e1f3b78 |
-| actions/setup-node | v6 | 249970729cb0ef3589644e2896645e5dc5ba9c38 |
+| actions/checkout | v7.0.1 | 3d3c42e5aac5ba805825da76410c181273ba90b1 |
+| actions/setup-python | v7.1.0 | 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 |
+| astral-sh/setup-uv | v10.4.0 | 1db35dd8eee11c5894872e0b383ae6c406cf738d |
+| actions/setup-node | v7.1.0 | 949feb2413d6458794dcd2491c4babbbce0c15c1 |
+| azure/login | v3.1.0 | a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 |
 
 Local locked preparation, static checks, 49 runtime tests, 30 management tests and 25 tooling
 tests have passed on Windows. Management includes the actual responsive browser shell and

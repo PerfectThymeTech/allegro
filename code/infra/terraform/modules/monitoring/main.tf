@@ -43,6 +43,12 @@ locals {
       query     = "ContainerAppConsoleLogs_CL | where Log_s has 'test.handover' | extend entry = parse_json(Log_s) | where tostring(entry['event']) == 'test.handover' | summarize total = count(), failed = countif(tostring(entry['outcome']) == 'failure') | where total >= 10 and todouble(failed) / total > 0.2 | summarize Count = count()"
       threshold = 0
     }
+    # Any failed test whose slot took more than 30 s to free (feature 008, SC-001); runbook
+    # section "slow-slot-release".
+    slow-slot-release = {
+      query     = "ContainerAppConsoleLogs_CL | where Log_s has 'slot_release_seconds' | extend entry = parse_json(Log_s) | where tostring(entry['measurement']) == 'slot_release_seconds' | where todouble(entry['value']) > 30 | summarize Count = count()"
+      threshold = 0
+    }
   }
 }
 

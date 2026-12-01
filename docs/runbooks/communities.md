@@ -55,6 +55,13 @@ Routing receives only enabled community IDs, names, routing descriptions and eli
 references. Welcome and Goodbye have no discovery directories. Shared lifecycle identities
 are resolved by trusted code, not by unrestricted model discovery.
 
+Since feature 008 every community needs a routing description: saving or publishing a blank one
+is refused with `community_description_required`, and the editor names the community
+(`Community "<name>" needs a description.`). The runtime always uses the description and no
+longer falls back to the name. Before deploying this change, open each community of the published
+configuration in the editor and fill in any blank description; a stored revision with a blank
+one still loads, and the voice assistant would describe that community by an empty line.
+
 Since feature 007 agents hand over with SDK handoffs instead of `route_community` and the other
 application handover tools. Each agent is offered one handoff per destination the pinned graph
 allows: its colleagues along its links, the entry agent of every community its community

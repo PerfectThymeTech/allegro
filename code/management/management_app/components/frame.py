@@ -325,13 +325,13 @@ def _top_bar() -> rx.Component:
         rx.el.header(
             rx.link(
                 rx.image(src="/caller-ai-mark.svg", alt="", width="32px", height="32px"),
-                rx.text("Caller AI", weight="bold", size="4", color=COLORS["text"]),
+                rx.text("Allegro", weight="bold", size="4", color=COLORS["text"]),
                 href="/",
                 display="flex",
                 align_items="center",
                 gap="10px",
                 text_decoration="none",
-                aria_label="Caller AI",
+                aria_label="Allegro",
             ),
             rx.spacer(),
             profile_menu(),

@@ -274,6 +274,21 @@ def test_reviewed_fingerprint_digest_is_not_a_secret(base):
     assert ("app_environment.application.voice", "secret_like_value") in problems(base)
 
 
+def test_a_runbook_address_is_checked_per_url_part(base):
+    # Feature 008: the renamed repository's runbook address has a long run of letters and
+    # slashes that is no secret; a long encoded value inside a URL part still is.
+    setting = "app_environment.monitoring.alerts.runbook_url"
+    address = "https://github.com/marvinbuss/allegro/blob/main/docs/runbooks/monitoring.md"
+    mutate(base, setting, address)
+    assert problems(base) == set()
+    for value in (
+        "https://example.invalid/runbook?sig=" + "A" * 44,
+        "https://example.invalid/" + "A" * 44 + "/monitoring.md",
+    ):
+        mutate(base, setting, value)
+        assert (setting, "secret_like_value") in problems(base)
+
+
 def test_messages_never_contain_the_offending_value(base):
     secret = "-----BEGIN PRIVATE KEY-----"  # pragma: allowlist secret
     mutate(base, "app_environment.application.voice", secret)

@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import httpx
+import httpx2
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -285,7 +286,7 @@ def composition_case(composition_key, capability_graph, monkeypatch, tmp_path):
         assert request.url.host == "93.184.216.34"
         payload = json.loads(request.content)
         if "id" not in payload:
-            return httpx.Response(202)
+            return httpx2.Response(202)
         if payload["method"] == "initialize":
             result = {
                 "protocolVersion": payload["params"]["protocolVersion"],
@@ -307,7 +308,7 @@ def composition_case(composition_key, capability_graph, monkeypatch, tmp_path):
             }
         else:
             pytest.fail("unexpected_mcp_method")
-        return httpx.Response(200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result})
+        return httpx2.Response(200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result})
 
     authority = Authority()
     resolved = ManagementResources(
@@ -326,7 +327,7 @@ def composition_case(composition_key, capability_graph, monkeypatch, tmp_path):
         readiness=Ready(),
         close=close,
         resolver=resolver,
-        network=httpx.MockTransport(public_response),
+        network=httpx2.MockTransport(public_response),
     )
 
     async def resources(value, *, fingerprint, deadline):

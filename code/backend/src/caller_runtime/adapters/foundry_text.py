@@ -33,7 +33,13 @@ from openai import APIStatusError, AsyncOpenAI
 from openai.types.responses import Response
 from openai.types.responses.response_prompt_param import ResponsePromptParam
 
-from caller_runtime.domain.conversation import AttemptIntent, TestSlot, WorkBudget, utc
+from caller_runtime.domain.conversation import (
+    UNCONFIRMED_PREFIX,
+    AttemptIntent,
+    TestSlot,
+    WorkBudget,
+    utc,
+)
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.admission import (
     AdmissionError,
@@ -183,7 +189,7 @@ class FoundryTextAdapter:
                 or reasoning_effort not in REASONING_EFFORTS
             ):
                 raise ValueError("invalid_binding")
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ValueError("invalid_foundry_text_binding") from None
         self.endpoint, self.deployment = endpoint.rstrip("/"), deployment
         self.credential, self.admission, self.utc_now = credential, admission, utc_now
@@ -199,6 +205,8 @@ class FoundryTextAdapter:
         self.reasoning_effort = reasoning_effort
         self._drains: set[asyncio.Task[None]] = set()
         self._detached: set[AsyncOpenAI] = set()
+        # Attempts left running after their budget, until they settle: id -> (intent, settled).
+        self._open: dict[str, tuple[AttemptIntent, asyncio.Event]] = {}
         self.binding_hash = hashlib.sha256(
             json.dumps(
                 {"endpoint": self.endpoint, "deployment": deployment, "mode": "responses"},
@@ -230,6 +238,32 @@ class FoundryTextAdapter:
         """Wait until every request left running after its budget has finished or been cut."""
         while self._drains:
             await asyncio.wait(tuple(self._drains))
+
+    async def settle_abandoned(self, *, within: float = 1.0) -> bool:
+        """Cancel every request still running after its budget and settle it as unconfirmed.
+
+        Called by the close at its deadline, behind the fence (FR-016). True when an attempt
+        was settled this way.
+        """
+        self._closed = True
+        drains = tuple(self._drains)
+        for drain in drains:
+            drain.cancel()
+        if drains:
+            await asyncio.wait(drains, timeout=within)
+        settled = False
+        for attempt_id, (intent, done) in tuple(self._open.items()):
+            if done.is_set():
+                self._open.pop(attempt_id, None)
+                continue
+            reference = UNCONFIRMED_PREFIX + uuid4().hex
+            if self._settlement_observer is not None:
+                self._settlement_observer.record(intent, reference)
+            await self.admission.settle_attempt(intent, settlement_ref=reference)
+            done.set()
+            self._open.pop(attempt_id, None)
+            settled = True
+        return settled
 
     def _observe_call(self, success: bool) -> None:
         if self._call_observer is not None:
@@ -352,7 +386,7 @@ class FoundryTextAdapter:
                     allow_nan=False,
                 ).encode("utf-8")
             )
-        except (ValueError, TypeError, RecursionError):
+        except ValueError, TypeError, RecursionError:
             raise PermissionError("invalid_model_context") from None
         # A prompt (16 KiB) plus the modality's platform rules and agent additions fit in 36 KiB.
         if (instructions is not None and len(instructions.encode("utf-8")) > 36 * 1024) or (
@@ -466,6 +500,42 @@ class FoundryTextAdapter:
                 input=prompt,
                 store=False,
                 reasoning={"effort": self.reasoning_effort},
+                max_output_tokens=GREETING_OUTPUT_TOKENS,
+            )
+
+        response = await self._attempt(slot, work, request)
+        if self._telemetry is not None and response.usage is not None:
+            self._telemetry.model_usage(
+                mode=slot.mode,
+                input_tokens=response.usage.input_tokens,
+                output_tokens=response.usage.output_tokens,
+                reasoning_tokens=_reasoning_tokens(response.usage),
+            )
+        text = response.output_text.strip() if response.status == "completed" else ""
+        if not text or len(text.encode("utf-8")) > 4096:
+            raise PermissionError("model_unavailable")
+        return text
+
+    async def goodbye(
+        self,
+        slot: TestSlot,
+        work: WorkBudget,
+        *,
+        instructions: str,
+        inputs: list[TResponseInputItem],
+    ) -> str:
+        """Ask the Goodbye agent for a short, tool-free goodbye from the shared history (R9)."""
+        if self._closed:
+            raise PermissionError("model_unavailable")
+        self._settings(instructions, inputs, ModelSettings(), [], [], None, None, None)
+
+        async def request(client: AsyncOpenAI) -> Response:
+            return await client.responses.create(
+                model=self.deployment,
+                instructions=instructions,
+                input=inputs,
+                store=False,
+                reasoning={"effort": "low"},
                 max_output_tokens=GREETING_OUTPUT_TOKENS,
             )
 
@@ -638,6 +708,8 @@ class FoundryTextAdapter:
     ) -> None:
         self._detached.add(client)
         self._active_operations += 1
+        if not settled.is_set():
+            self._open[intent.attempt_id] = (intent, settled)
         drain = asyncio.create_task(self._drain(pending, client, intent, cap, settled))
         for tasks in (self._drains, _DRAINS):
             tasks.add(drain)
@@ -674,11 +746,23 @@ class FoundryTextAdapter:
                 await asyncio.sleep(max(0.0, cap - loop.time()))
                 try:
                     await self._settle(intent, "model-abandoned-")
+                    settled.set()
                 except Exception:
                     pass
+        except asyncio.CancelledError:
+            # The close cut the request at its deadline; it is settled there as unconfirmed.
+            pending.cancel()
+            try:
+                async with asyncio.timeout(1):
+                    await self._dispose_client(client)
+            except BaseException:
+                pass
+            raise
         finally:
             self._detached.discard(client)
             self._active_operations -= 1
+            if settled.is_set():
+                self._open.pop(intent.attempt_id, None)
 
     async def _stream(
         self,
@@ -707,7 +791,7 @@ class FoundryTextAdapter:
             prompt,
         )
         client: AsyncOpenAI | None = None
-        iterator: AsyncGenerator[TResponseStreamEvent, None] | None = None
+        iterator: AsyncGenerator[TResponseStreamEvent] | None = None
         intent: AttemptIntent | None = None
         dispatched: list[asyncio.Task[None]] = []
         settled = asyncio.Event()
@@ -738,7 +822,7 @@ class FoundryTextAdapter:
                 )
                 recorded = intent
                 source = iterator = cast(
-                    AsyncGenerator[TResponseStreamEvent, None],
+                    AsyncGenerator[TResponseStreamEvent],
                     delegate.stream_response(
                         system_instructions=instructions,
                         input=inputs,
@@ -814,7 +898,7 @@ class FoundryTextAdapter:
                         raise PermissionError("model_unavailable")
         except AdmissionError as error:
             raise PermissionError(error.code) from None
-        except (GeneratorExit, asyncio.CancelledError):
+        except GeneratorExit, asyncio.CancelledError:
             raise
         except PermissionError:
             raise

@@ -82,7 +82,7 @@ variables {
     }
     model = {
       account_name = "aif-caller-int"
-      text         = { deployment = "gpt-6.1-sol", model = "gpt-6.1-sol", version = "2026-09-29", sku = "GlobalStandard", capacity = 50 }
+      text         = { deployment = "gpt-6.2-sol", model = "gpt-6.2-sol", version = "2026-11-17", sku = "DataZoneStandard", capacity = 50 }
       live         = { deployment = "gpt-live-1", model = "gpt-live-1", version = "2026-09-10", sku = "GlobalStandard", capacity = 10 }
     }
     data_store = {
@@ -151,7 +151,7 @@ run "settings_match_the_application_contract" {
   }
 
   assert {
-    condition     = module.runtime_app.settings["CALLER_TEXT_DEPLOYMENT"] == "gpt-6.1-sol" && module.runtime_app.settings["CALLER_LIVE_REGION"] == "swedencentral" && module.runtime_app.settings["CALLER_AVAILABLE_LIVE_SESSIONS"] == "5"
+    condition     = module.runtime_app.settings["CALLER_TEXT_DEPLOYMENT"] == "gpt-6.2-sol" && module.runtime_app.settings["CALLER_LIVE_REGION"] == "swedencentral" && module.runtime_app.settings["CALLER_AVAILABLE_LIVE_SESSIONS"] == "5"
     error_message = "Runtime model settings must follow the variable file."
   }
 
@@ -318,7 +318,7 @@ run "invalid_live_region_is_rejected_naming_the_setting" {
       }
       model = {
         account_name = "aif-caller-int"
-        text         = { deployment = "gpt-6.1-sol", model = "gpt-6.1-sol", version = "2026-09-29", sku = "GlobalStandard", capacity = 50 }
+        text         = { deployment = "gpt-6.2-sol", model = "gpt-6.2-sol", version = "2026-11-17", sku = "DataZoneStandard", capacity = 50 }
         live         = { deployment = "gpt-live-1", model = "gpt-live-1", version = "2026-09-10", sku = "GlobalStandard", capacity = 10 }
       }
       data_store = {
@@ -390,7 +390,7 @@ run "an_input_token_limit_too_small_for_community_agents_is_rejected" {
       }
       model = {
         account_name = "aif-caller-int"
-        text         = { deployment = "gpt-6.1-sol", model = "gpt-6.1-sol", version = "2026-09-29", sku = "GlobalStandard", capacity = 50 }
+        text         = { deployment = "gpt-6.2-sol", model = "gpt-6.2-sol", version = "2026-11-17", sku = "DataZoneStandard", capacity = 50 }
         live         = { deployment = "gpt-live-1", model = "gpt-live-1", version = "2026-09-10", sku = "GlobalStandard", capacity = 10 }
       }
       data_store = {

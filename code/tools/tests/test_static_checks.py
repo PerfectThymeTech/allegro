@@ -332,7 +332,7 @@ def test_local_prepare_uses_hashed_mirror_install_without_rewriting_locks(monkey
     for name in ("backend", "management", "tools"):
         project = tmp_path / "code" / name
         project.mkdir(parents=True)
-        (project / ".python-version").write_text("3.12.15\n")
+        (project / ".python-version").write_text("3.15.2\n")
         (project / "uv.lock").write_text("unchanged-lock\n")
     ci.prepare()
     assert not any(command[:2] == ("uv", "sync") for command in commands)
@@ -514,6 +514,45 @@ def test_frontend_commands_always_restore_public_lock(monkeypatch, tmp_path, fai
     assert "--no-sync" in commands[1]
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("uv", "run", "--directory", "code/management", "--locked", "reflex", "init"),
+        ("uv", "run", "--directory", "code/management", "--locked", "python", "-m", "pytest"),
+    ],
+)
+def test_reflex_runs_leave_the_saved_frontend_lock_as_found(monkeypatch, tmp_path, command):
+    # Falling back to npm on the Windows runner, Reflex loosened vite to ^8.3.4 and swapped the
+    # Bun lock for npm's; the audit's checks then ran against the rewritten lock.
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from types import SimpleNamespace
+
+    import ci
+
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    directory = tmp_path / "code/management/reflex.lock"
+    directory.mkdir(parents=True)
+    (directory / "bun.lock").write_text("{}")
+    (directory / "package.json").write_text('{"devDependencies": {"vite": "8.3.4"}}')
+    commands = []
+
+    def execute(arguments, **options):
+        commands.append(arguments)
+        if len(commands) == 1:
+            (directory / "bun.lock").unlink()
+            (directory / "package-lock.json").write_text("{}")
+            (directory / "package.json").write_text('{"devDependencies": {"vite": "^8.3.4"}}')
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(ci.subprocess, "run", execute)
+    ci.run(*command)
+    assert sorted(path.name for path in directory.iterdir()) == ["bun.lock", "package.json"]
+    assert (directory / "bun.lock").read_text() == "{}"
+    package = json.loads((directory / "package.json").read_text())
+    assert package["devDependencies"]["vite"] == "8.3.4"
+    assert commands[-1][-1] == "frontend"
+
+
 @pytest.mark.parametrize("digest", ["a" * 64, "b" * 64])
 def test_python_lock_relocation_requires_matching_public_hash(publication, digest):
     original = (
@@ -572,17 +611,22 @@ def test_empty_text_is_valid(tmp_path: Path) -> None:
     assert invoke("check_whitespace.py", str(source)).returncode == 0
 
 
-def apk_installs_by_stage(dockerfile: str) -> list[list[list[str]]]:
+def commands_by_stage(dockerfile: str) -> list[list[list[str]]]:
     source = (SCRIPTS.parents[1] / dockerfile).read_text(encoding="utf-8")
     stages: list[list[list[str]]] = []
     for line in source.splitlines():
         if line.startswith("FROM "):
             stages.append([])
         elif line.startswith("RUN ") and stages:
-            command = shlex.split(line.removeprefix("RUN "))
-            if command[:3] == ["apk", "add", "--no-cache"]:
-                stages[-1].append(command)
+            stages[-1].append(shlex.split(line.removeprefix("RUN ")))
     return stages
+
+
+def apk_installs_by_stage(dockerfile: str) -> list[list[list[str]]]:
+    return [
+        [command for command in stage if command[:3] == ["apk", "add", "--no-cache"]]
+        for stage in commands_by_stage(dockerfile)
+    ]
 
 
 def test_management_build_stage_requires_patched_curl_and_libcurl() -> None:
@@ -600,6 +644,17 @@ def test_python_alpine_stages_upgrade_patched_krb5_libs(dockerfile: str, stage: 
     # The pinned Python base ships krb5-libs with HIGH CVEs; the image scan fails without this.
     installs = apk_installs_by_stage(dockerfile)[stage]
     assert ["apk", "add", "--no-cache", "--upgrade", "krb5-libs>=1.22.3-r0"] in installs
+
+
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
+def test_scanned_python_stages_remove_the_unused_base_pip(dockerfile: str, stage: int) -> None:
+    # The base pip vendors urllib3 and msgpack with HIGH CVEs; the image scan fails while it stays.
+    assert ["python", "-m", "pip", "uninstall", "--yes", "pip"] in commands_by_stage(dockerfile)[
+        stage
+    ]
 
 
 @pytest.mark.parametrize(
@@ -707,7 +762,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         node = next(
             step for step in job["steps"] if step.get("uses", "").startswith("actions/setup-node@")
         )
-        assert node["with"]["node-version"] == "24.22.0"
+        assert node["with"]["node-version"] == "24.22.3"
         for step in job["steps"]:
             if "uses" in step:
                 assert re.fullmatch(r"[a-zA-Z0-9_/-]+@[0-9a-f]{40}", step["uses"])
@@ -1008,6 +1063,51 @@ def test_ci_file_scan_covers_root_docs_navigation_and_feature_artifacts(monkeypa
     )
     checked = next(command for command in commands if "pre-commit" in command)
     assert {"docs/setup.md", "README.md", "specs/002-feature/spec.md"} <= set(checked)
+    # Feature 008 (SC-007): the product name guard runs with every check.
+    assert any(command[-1] == "code/tools/scripts/check_product_name.py" for command in commands)
+
+
+@pytest.fixture
+def product_name(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import check_product_name
+
+    return check_product_name
+
+
+def test_the_old_product_name_fails_outside_the_historical_records(product_name, tmp_path):
+    # Built from parts, so this file never holds the old name.
+    old = "Caller" + " AI"
+    files = {
+        "README.md": f"# {old}\n",
+        "docs/setup.md": "Allegro setup.\nSee the " + old.upper() + " notes.\n",
+        "code/app.py": f'TITLE = "{old.lower()} runtime"\n',
+        "specs/008-feature/spec.md": f"Renamed from {old}.\n",
+        "docs/acceptance/int.md": f"Accepted as {old}.\n",
+        "docs/clean.md": "Allegro, the caller-ai repository and the caller's AI agent.\n",
+    }
+    for name, text in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    found = product_name.findings([*files, "missing.md"], tmp_path)
+    assert found == [("README.md", 1), ("docs/setup.md", 2), ("code/app.py", 1)]
+
+
+def test_the_product_name_guard_reports_lines_without_their_text(product_name, monkeypatch, capsys):
+    old = "Caller" + " AI"
+    monkeypatch.setattr(product_name, "tracked", lambda: ["README.md"])
+    monkeypatch.setattr(product_name, "findings", lambda paths: [("README.md", 1)])
+    assert product_name.main() == 1
+    output = capsys.readouterr().out
+    assert "README.md:1: old product name" in output and old not in output
+    assert json.loads(output.splitlines()[-1]) == {"result": "product_name_found", "lines": 1}
+    monkeypatch.setattr(product_name, "findings", lambda paths: [])
+    assert product_name.main() == 0
+
+
+def test_the_repository_holds_the_old_product_name_only_in_historical_records(product_name):
+    assert product_name.findings(product_name.tracked()) == []
 
 
 def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch):
@@ -1513,7 +1613,7 @@ def test_active_files_name_no_retired_endpoint_path():
             continue
         try:
             content = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
+        except UnicodeDecodeError, OSError:
             continue
         if any(retired in content for retired in RETIRED_PATHS):
             offenders.append(name)

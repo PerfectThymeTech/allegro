@@ -1,4 +1,5 @@
-"""Runs the Pester 5 tests of the identity script; CI calls this so every step starts with uv."""
+"""Runs the Pester 5 tests of the identity scripts (`Initialize-Identity.ps1` and
+`Set-DeploymentFederation.ps1`); CI calls this so every step starts with uv."""
 
 import shutil
 import subprocess

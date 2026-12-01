@@ -42,6 +42,13 @@ SETTING_RULES = {
     "conversationSettings.maxOutputTokens": "conversation_limit",
     "conversationSettings.idleTimeoutSeconds": "conversation_limit",
 }
+# Feature 008 (FR-012): saving and publishing need a description for every community.
+DESCRIPTION_REQUIRED = "community_description_required"
+
+
+def description_message(name: str) -> str:
+    """The editor's message for a community without a description; the API never echoes it."""
+    return f'Community "{name}" needs a description.'
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +59,7 @@ class ConversationLimits:
     max_output_tokens: int
 
     @classmethod
-    def from_status(cls, status: Mapping[str, Any]) -> "ConversationLimits":
+    def from_status(cls, status: Mapping[str, Any]) -> ConversationLimits:
         return cls(
             frozenset(str(voice["id"]) for voice in status["supportedVoices"]),
             int(status["limits"]["maxOutputTokens"]),
@@ -160,7 +167,10 @@ class ConfigurationValidator:
         *,
         authority_bytes: int = 0,
         previous_revision: dict[str, object] | None = None,
+        publishing: bool = False,
     ) -> list[Issue]:
+        """Issues of a graph. `publishing` adds the rules for a new revision only, so a stored
+        revision published before them still loads and can be fixed."""
         errors: list[Issue] = []
 
         def reject(path: str, code: str = "invalid_configuration", rule: str = "graph") -> None:
@@ -168,7 +178,7 @@ class ConfigurationValidator:
 
         try:
             size = len(encoded(payload))
-        except (TypeError, ValueError, RecursionError):
+        except TypeError, ValueError, RecursionError:
             return [self.detector.issue("configuration", "invalid_configuration", "schema")]
         errors.extend(self.detector.scan(payload))
         if any(error["rule_id"] == "document_depth" for error in errors):
@@ -259,6 +269,14 @@ class ConfigurationValidator:
 
         agents = {agent.agent_id: agent for agent in graph.agents}
         communities = {community.community_id: community for community in graph.communities}
+        if publishing:
+            for index, community in enumerate(graph.communities):
+                if not community.routing_description.strip():
+                    reject(
+                        f"communities[{index}].routingDescription",
+                        DESCRIPTION_REQUIRED,
+                        DESCRIPTION_REQUIRED,
+                    )
         tools = {tool.tool_id: tool for tool in graph.tools}
         connections = {connection.connection_id: connection for connection in graph.mcp_connections}
         protected = {}

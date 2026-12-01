@@ -32,7 +32,12 @@ from management_app.adapters.backend_connection import (
     correlation_for,
 )
 from management_app.adapters.backend_errors import BACKEND_CLOSE_CODES, PUBLIC_CODES, BackendRefusal
-from management_app.adapters.relay_frames import RelayFrames, RelayLimit, parse_control
+from management_app.adapters.relay_frames import (
+    ENDED_CODES,
+    RelayFrames,
+    RelayLimit,
+    parse_control,
+)
 from management_app.adapters.text_relay import ActiveRevision, TextRelay, valid_progress
 from management_app.models.test_session import ConsoleSnapshot, StartPermit, utc
 from management_app.observability import Telemetry
@@ -397,7 +402,7 @@ class TestSessionClient:
                 if kind in {"error", "ended"}:
                     if (
                         not isinstance(value["code"], str)
-                        or value["code"] not in (PUBLIC_CODES if kind == "error" else {"stopped"})
+                        or value["code"] not in (PUBLIC_CODES if kind == "error" else ENDED_CODES)
                         or value["cleanupStatus"] not in {"active", "complete", "pending"}
                         or not isinstance(value["correlationId"], str)
                         or re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value["correlationId"]) is None
@@ -444,7 +449,7 @@ class TestSessionClient:
                 async with asyncio.timeout(1):
                     await browser.send_text(raw)
                 if kind == "ended":
-                    await browser.close(code=1000, reason="stopped")
+                    await browser.close(code=1000, reason=value["code"])
                     stopped.set()
                     return
 

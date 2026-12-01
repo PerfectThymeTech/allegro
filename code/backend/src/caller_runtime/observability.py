@@ -45,6 +45,9 @@ TEST_OPERATIONS = frozenset(
         "test.progress",
         "test.handover",
         "test.history",
+        "test.slot",
+        "test.session.end",
+        "test.wait",
     }
 )
 TEST_MEASUREMENTS = {
@@ -69,6 +72,9 @@ TEST_MEASUREMENTS = {
     ),
     "test.greeting": frozenset({"greeting_seconds"}),
     "test.speech_parts": frozenset({"parts", "dropped_parts"}),
+    "test.slot": frozenset({"slot_release_seconds"}),
+    "test.session.end": frozenset({"goodbye_seconds"}),
+    "test.wait": frozenset({"wait_seconds"}),
     "history.store": frozenset({"store_seconds"}),
     "status.probe": frozenset({"text_probe_seconds", "voice_probe_seconds"}),
 }
@@ -123,13 +129,41 @@ TEST_REASONS = frozenset(
         "condensed",
         "limit",
         "recovered",
+        "released",
+        "unconfirmed",
+        "inactivity",
+        "time_limit",
+        "other",
+        "answer",
+        "cancelled",
+        "budget",
+        "closing",
     }
 )
 ROLES = frozenset({"welcome", "routing", "goodbye", "ordinary"})
 HANDOVER_PATHS = frozenset({"peer", "direct", "routing", "lifecycle"})
 HISTORY_RANGES = frozenset({"<16", "16-64", "64-128", "128-192", ">=192"})
-# Closed, content-free fields per event; `bool` marks a yes/no field (FR-018).
-TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool]]] = {
+# Why a test's slot had to be released (feature 008, FR-029) and who released it.
+SLOT_FAILURES = frozenset(
+    {
+        "live_start",
+        "live_connection",
+        "live_unconfirmed",
+        "model",
+        "state_store",
+        "browser",
+        "restart",
+        "cleanup",
+        "other",
+    }
+)
+SLOT_RELEASERS = frozenset({"close", "sweep_fenced", "sweep_owner"})
+UNCONFIRMED_SETS = frozenset({"live", "model", "live+model"})
+GOODBYES = frozenset({"delivered", "fallback", "not_delivered"})
+WAIT_REMARKS = frozenset(str(count) for count in range(11))
+# Closed, content-free fields per event; `bool` marks a yes/no field and `float` a number of
+# seconds from 0 to 600 (FR-018).
+TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
     "test.delegation": {
         "first_role": ROLES,
@@ -139,6 +173,10 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool]]] = {
     },
     "test.history": {"history_kib": HISTORY_RANGES},
     "test.latency": {"path": HANDOVER_PATHS},
+    "test.slot": {"failure": SLOT_FAILURES, "unconfirmed": bool, "by": SLOT_RELEASERS},
+    "test.cleanup": {"unconfirmed": UNCONFIRMED_SETS},
+    "test.session.end": {"goodbye": GOODBYES, "cancelled_wait": bool},
+    "test.wait": {"remarks": WAIT_REMARKS, "first_remark_seconds": float},
 }
 OPERATIONS = (
     frozenset(
@@ -194,6 +232,32 @@ def sanitize_correlation_id(value: str | None) -> str:
         if not value.startswith(("sk-", "AKIA", "eyJ")):
             return value
     return uuid4().hex
+
+
+def slot_failure(code: object) -> str:
+    """The closed failure category of a test that ended with this internal code."""
+    if not isinstance(code, str):
+        return "other"
+    if code in {"browser_disconnected", "browser_silent", "client_cancelled"}:
+        return "browser"
+    if code in {"live_closure_unverified"}:
+        return "live_unconfirmed"
+    if code in {"live_unavailable", "live_context_unavailable", "speech_transition_unavailable"}:
+        return "live_connection"
+    if code.startswith("live_"):
+        return "live_start"
+    if code in {
+        "model_unavailable",
+        "model_output_limit",
+        "model_identity_unavailable",
+        "work_deadline_exceeded",
+    }:
+        return "model"
+    if code in {"authority_unavailable", "authority_conflict", "history_unavailable"}:
+        return "state_store"
+    if code == "test_runtime_unavailable":
+        return "restart"
+    return "other"
 
 
 class MemoryExporter(SpanExporter):
@@ -324,7 +388,7 @@ class Telemetry:
         reason: str | None = None,
         measurement: str | None = None,
         value: int | float | None = None,
-        fields: Mapping[str, str | bool] | None = None,
+        fields: Mapping[str, str | bool | float] | None = None,
     ) -> None:
         if name not in EVENTS:
             raise ValueError("unsafe_event_name")
@@ -356,11 +420,22 @@ class Telemetry:
         allowed = TEST_FIELDS.get(name, {})
         for key, item in (fields or {}).items():
             accepted = allowed.get(key)
-            if accepted is None or (
-                type(item) is not bool
-                if accepted is bool
-                else not isinstance(item, str) or item not in accepted
-            ):
+            if accepted is None:
+                raise ValueError("unsafe_test_field")
+            if accepted is bool:
+                safe = type(item) is bool
+            elif accepted is float:
+                safe = (
+                    isinstance(item, (int, float))
+                    and not isinstance(item, bool)
+                    and math.isfinite(item)
+                    and 0 <= item <= 600
+                )
+            else:
+                safe = (
+                    isinstance(item, str) and isinstance(accepted, frozenset) and item in accepted
+                )
+            if not safe:
                 raise ValueError("unsafe_test_field")
         if self._closed:
             return

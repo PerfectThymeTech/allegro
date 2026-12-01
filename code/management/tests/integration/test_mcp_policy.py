@@ -141,7 +141,7 @@ def anyio_backend():
 async def test_public_transport_pins_public_ip_and_refuses_redirects(policy_case):
     import asyncio
 
-    import httpx
+    import httpx2 as httpx
 
     from management_app.adapters.public_tools import PublicReadTransport
 
@@ -173,7 +173,7 @@ async def test_public_transport_pins_public_ip_and_refuses_redirects(policy_case
 async def test_resolved_private_address_blocks_transport_before_effect(policy_case):
     import asyncio
 
-    import httpx
+    import httpx2 as httpx
 
     from management_app.adapters.public_tools import PublicReadTransport
 
@@ -205,7 +205,7 @@ async def test_real_mcp_sdk_ignores_malicious_advertisements_and_calls_only_revi
     import json
     import secrets
 
-    import httpx
+    import httpx2 as httpx
 
     from management_app.adapters.mcp import McpTransport
 

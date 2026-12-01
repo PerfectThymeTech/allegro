@@ -98,7 +98,7 @@ def run_renderer(arguments: list[str], values: dict[str, str], log: Path) -> Non
         try:
             try:
                 result = process.wait(timeout=300)
-            except (subprocess.TimeoutExpired, psutil.TimeoutExpired):
+            except subprocess.TimeoutExpired, psutil.TimeoutExpired:
                 output.flush()
                 with log.open("rb") as diagnostic:
                     diagnostic.seek(max(0, log.stat().st_size - 16384))

@@ -14,6 +14,7 @@ import asyncio
 import hashlib
 import json
 import math
+import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -28,7 +29,7 @@ from jsonschema import Draft202012Validator
 
 from caller_runtime.adapters.capability_client import ConversationCapabilityClient
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
-from caller_runtime.adapters.gpt_live import GptLiveSession
+from caller_runtime.adapters.gpt_live import GptLiveAdapter, GptLiveSession
 from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
@@ -74,7 +75,9 @@ from caller_runtime.services.greeting import (
     VOICE_GREETING_INPUT,
 )
 from caller_runtime.services.handover_rules import Destination
+from caller_runtime.services.listening import ListeningState
 from caller_runtime.services.speech_parts import QUIET_HANDOVER, dropped_note, split_reply
+from caller_runtime.services.wait_feedback import EndReason, WaitFeedback
 from caller_runtime.settings import (
     REASONING_EFFORT,
     TRANSCRIPTION_WAIT_SECONDS,
@@ -95,6 +98,13 @@ PROGRESS_STATES = (
 )
 FINAL_STATES = frozenset({"completed", "failed", "cancellation_confirmed"})
 HISTORY_STATES = FINAL_STATES | {"waiting_for_input"}
+# A spoken progress state that answers the caller ends the voice wait's remarks (R10).
+WAIT_ENDS: dict[str, EndReason] = {
+    "completed": "answer",
+    "waiting_for_input": "answer",
+    "failed": "failed",
+    "cancellation_confirmed": "cancelled",
+}
 STILL_WORKING_REPEAT_SECONDS = 10.0
 PROGRESS_ROUNDS = 6
 PROGRESS_SCHEMA: dict[str, Any] = {
@@ -118,6 +128,28 @@ BOUNDED_WORK_FAILURES = frozenset(
 )
 # Cleanup retried once a detached model request has finished, held strongly until done.
 _LATE_CLEANUPS: set[asyncio.Task[None]] = set()
+# The close keeps this much of its 10 s for settling, observing and releasing; GPT-Live and
+# model requests get the rest, then count as unconfirmed (FR-016).
+CLOSE_SECONDS = 10.0
+RELEASE_RESERVE_SECONDS = 3.0
+# Why the service ends a voice test, as the Goodbye agent is told (R9).
+GOODBYE_REASONS = {
+    "inactivity": "The caller has not responded for a while.",
+    "time_limit": "The call has reached its time limit.",
+    "other": "The service has to end the call now.",
+}
+
+
+def goodbye_note(reason: str, cancelled_request: bool) -> str:
+    """The application note for the Goodbye agent: the reason and the shape of the goodbye."""
+    note = (
+        "The call is ending. "
+        + GOODBYE_REASONS.get(reason, GOODBYE_REASONS["other"])
+        + " Say a short goodbye of at most two sentences, in the language of the conversation."
+    )
+    if cancelled_request:
+        note += " Say that the caller's last request could not be finished in this call."
+    return note
 
 
 class TaskClarity(Metadata):
@@ -222,6 +254,26 @@ class ConversationExecutor:
         self._sdk_drained = True
         self._prepare_attempted = False
         self._owned_live: tuple[GptLiveSession, ...] = ()
+        # The adapter that started the Live session, so a failed start can be settled.
+        self.live_adapter: GptLiveAdapter | None = None
+        # The voice session's listening state, fed by the voice endpoint (R8).
+        self.listening: ListeningState | None = None
+        self._closing_started = False
+        # A voice conversation reached its size limit: the service ends it with a goodbye (R9).
+        self.context_limit = False
+        # What the close settled without the provider's confirmation (FR-016).
+        self._unconfirmed: set[str] = set()
+        # Open voice waits by task id, their remark runners, and the next remark cue (R10).
+        self._waits: dict[str, WaitFeedback] = {}
+        self._wait_tasks: set[asyncio.Task[None]] = set()
+        self._next_cue = 0
+        # When the first close began; a model request still running is cancelled after the
+        # close's own budget (`_abandon`), so the slot is released within 10 s.
+        self._close_started: float | None = None
+        self._abandon = False
+        # The failure that ended the test, its loop time, and whether its release was reported.
+        self._failure: tuple[str, float] | None = None
+        self._slot_reported = False
         if cleanup_observations is not None:
             cleanup_observations.register(policy.slot, disposed=self._disposal_ready)
         if self._telemetry is not None and policy.slot.ready_at is not None:
@@ -533,6 +585,9 @@ class ConversationExecutor:
                 or type(requires_clarity_check) is not bool
             ):
                 raise PermissionError("mode_mismatch")
+            if self._closing_started:
+                # The test is saying goodbye; GPT-Live's late delegations are not taken.
+                raise PermissionError("session_closing")
             try:
                 if (
                     event["type"] != "session.delegation.created"
@@ -583,7 +638,56 @@ class ConversationExecutor:
                 except Exception:
                     pass
                 self._delegation_ready[task_id] = unambiguous
+                self._start_wait(task_id, delegation_id, accepted.receipt.work)
             return accepted
+
+    def _start_wait(self, task_id: str, delegation_id: str, work: WorkBudget) -> None:
+        """Remarks for this delegation until its answer, failure, budget or closing (R10)."""
+        wait = WaitFeedback(
+            started=time.monotonic(),
+            cue=self._next_cue,
+            telemetry=self._telemetry,
+            correlation_id=self._cleanup_correlation,
+        )
+        self._waits[task_id] = wait
+
+        async def say(cue: str) -> None:
+            segment = self._speech.get(task_id)
+            if (
+                segment is None
+                or self._failed
+                or self._closing_started
+                or segment.intent.generation != self.policy.slot.generation
+            ):
+                return
+            async with asyncio.timeout(1):
+                await segment.append_context(delegation_id, cue)
+            # Another open wait counts this remark as progress, so remarks never pile up.
+            heard = time.monotonic()
+            for other in self._waits.values():
+                if other is not wait:
+                    other.progress(heard)
+
+        task = asyncio.create_task(
+            wait.run(time.monotonic, say, over=lambda: work.remaining(self.utc_now()) <= 0)
+        )
+        self._wait_tasks.add(task)
+        task.add_done_callback(self._wait_tasks.discard)
+
+    def end_waits(self, reason: EndReason, task_id: str | None = None) -> None:
+        """End one open voice wait, or all of them, with `reason`; ended waits stay ended."""
+        now = time.monotonic()
+        for key in list(self._waits) if task_id is None else [task_id]:
+            wait = self._waits.pop(key, None)
+            if wait is not None:
+                wait.end(reason, now)
+                self._next_cue = wait.next_cue
+
+    def _waits_progress(self) -> None:
+        """An agent progress report was spoken: every open wait restarts its timer."""
+        now = time.monotonic()
+        for wait in self._waits.values():
+            wait.progress(now)
 
     async def accept_transcript(
         self, event: dict[str, Any], *, generation: int, input_audio_accepted: bool
@@ -628,12 +732,15 @@ class ConversationExecutor:
                 pass
             raise PermissionError("transcript_limit")
         if speaker == "caller" and input_audio_accepted and event["delta"].strip():
-            await self.policy.admission.user_activity(
-                self.policy.slot.session_id,
-                self.policy.slot.owner_epoch,
-                generation=generation,
-                mode="speech",
-            )
+            await self._renew_idle(generation)
+        if event["delta"].strip():
+            # Words of either side hold back a due remark; audio alone never does (R10).
+            heard = time.monotonic()
+            for wait in self._waits.values():
+                if speaker == "assistant":
+                    wait.words(heard)
+                elif input_audio_accepted:
+                    wait.caller(heard)
         # One entry per caller turn or assistant response: deltas merge until the speaker changes.
         if self._open_speech is not None and self._open_speech[0] != speaker:
             self.flush_speech()
@@ -643,6 +750,65 @@ class ConversationExecutor:
         if speaker == "caller":
             self._caller_end_ms = max(self._caller_end_ms, float(event["end_ms"]))
             self._caller_heard.set()
+
+    async def _renew_idle(self, generation: int) -> None:
+        """Caller speech restarts the idle clock; once the test is closing it no longer does."""
+        try:
+            slot = await self.policy.admission.renew_idle(
+                self.policy.slot.session_id, self.policy.slot.owner_epoch, generation=generation
+            )
+        except AdmissionError as error:
+            if error.code == "session_closing":
+                return
+            raise
+        if self.listening is not None:
+            self.listening.renewed(slot.idle_expires_at)
+
+    @property
+    def working(self) -> bool:
+        """A delegation is accepted or running."""
+        return self.queue.busy
+
+    def begin_closing(self) -> bool:
+        """Refuse new delegations; a running one is dropped. True if one was running.
+
+        The running item fails at its next admission gate (only the goodbye's work may start
+        after closing began) and nothing of it is spoken.
+        """
+        self._closing_started = True
+        cancelled = self.queue.busy
+        self.queue.close()
+        return cancelled
+
+    async def goodbye_text(self, reason: str, work: WorkBudget, *, cancelled_request: bool) -> str:
+        """Have the published Goodbye agent write a short goodbye (R9, FR-021).
+
+        The agent gets the shared history, its own instructions, no tools and an application
+        note with the reason. A quiet `lifecycle` handover to Goodbye is applied first.
+        """
+        slot = self.policy.slot
+        if slot.mode != "speech":
+            raise PermissionError("mode_mismatch")
+        record = await self.policy.end_lifecycle(work)
+        if record is not None:
+            self._handover_event(record)
+        goodbye = next(
+            agent
+            for agent in self.policy.snapshot.for_runtime()["agents"]
+            if agent["agentId"] == self.policy.visibility.lifecycle_target("goodbye")
+        )
+        if self._open_speech is not None:
+            self.flush_speech()
+        inputs = [
+            *self.history.render(),
+            {"role": "developer", "content": goodbye_note(reason, cancelled_request)},
+        ]
+        return await self.text_adapter.goodbye(
+            self.policy.slot,
+            work,
+            instructions=agent_instructions(goodbye, "speech", self.policy.snapshot.for_runtime()),
+            inputs=cast(Any, inputs),
+        )
 
     async def _await_transcript(self, item: WorkItem) -> None:
         """Wait up to the transcription wait for the caller's transcript to reach the delegation
@@ -1027,9 +1193,14 @@ class ConversationExecutor:
                     self._progress_event("failure", "stale")
                     return
                 segment, delegation_id = self.speech_segments.current, None
+            ending = WAIT_ENDS.get(state)
+            if ending is not None:
+                self.end_waits(ending, item.receipt.task_id)
             for part in split_reply(message):
                 if part.strip():
                     await segment.append_context(delegation_id, part, work=item.receipt.work)
+            if state == "still_working":
+                self._waits_progress()
             await emit(
                 {"type": "progress", "state": state, "text": message, "generation": slot.generation}
             )
@@ -1114,6 +1285,7 @@ class ConversationExecutor:
             segment = self._speech.get(item.receipt.task_id)
             if segment is None:
                 raise PermissionError("clarification_required")
+            self.end_waits("answer", item.receipt.task_id)
             await segment.append_context(
                 item.receipt.delegation_id, "Please clarify your request.", work=item.receipt.work
             )
@@ -1399,6 +1571,11 @@ class ConversationExecutor:
         acknowledgement or 2 s; an interruption drops the rest into one quiet note. Returns the
         parts sent and the parts dropped."""
         # A blank reply goes to the adapter unchanged, which refuses it as before.
+        if self._closing_started:
+            # The goodbye is being said; an answer that arrives now is dropped (R9).
+            raise PermissionError("session_closing")
+        # The answer's first output ends the wait's remarks (R10).
+        self.end_waits("answer", item.receipt.task_id)
         parts = [part for part in split_reply(reply) if part.strip()] or [reply]
         work = item.receipt.work
         sent = 0
@@ -1510,6 +1687,8 @@ class ConversationExecutor:
 
     async def _tell_live(self, item: WorkItem, content: str) -> None:
         """Best effort: give the Live model a fixed line for this delegation."""
+        if self._closing_started:
+            return
         segment = self._speech.get(item.receipt.task_id)
         if segment is None:
             return
@@ -1548,16 +1727,34 @@ class ConversationExecutor:
             progress = self._progress[item.receipt.task_id] = ProgressState()
             failed_here = False
             ending = False
+            executed = False
             try:
                 await self._execute(item, emit)
+                executed = True
             except Exception as error:
                 code = (
                     error.args[0]
                     if isinstance(error, (PermissionError, AdmissionError)) and error.args
                     else None
                 )
+                # The wait's remarks stop before the failure line (R10, FR-028).
+                self.end_waits(
+                    "closing"
+                    if self._closing_started
+                    else "budget"
+                    if isinstance(error, TimeoutError) or code == "work_deadline_exceeded"
+                    else "failed",
+                    item.receipt.task_id,
+                )
                 # Only a failure bounded to this item keeps the session; anything else ends it.
                 ending = not isinstance(error, TimeoutError) and code not in BOUNDED_WORK_FAILURES
+                if code == "conversation_context_limit" and self.policy.slot.mode == "speech":
+                    # The voice endpoint ends the call with a goodbye (R9, `other`).
+                    self.context_limit = True
+                    ending = False
+                if self._closing_started:
+                    # Cancelled by the goodbye (R9): it ends quietly, the session goes on.
+                    ending = False
                 if ending:
                     self._failed = True
                 failed_here = True
@@ -1568,21 +1765,22 @@ class ConversationExecutor:
                         error=type(error).__name__,
                         code=code,
                     )
+                if self._closing_started or self.context_limit:
+                    return True
                 await self._work_error(
                     emit,
                     item.receipt.task_id,
                     active=not ending,
                     code=code if code == "conversation_context_limit" else "work_unavailable",
                 )
-                if code == "conversation_context_limit" and item.receipt.delegation_id:
-                    # The caller hears why the call ends (R11).
-                    await self._tell_live(item, condensing.LIMIT_MESSAGE)
                 if not ending:
                     # The fixed line only stands in when the agent reported no final state.
                     if not progress.final_reported and item.receipt.delegation_id is not None:
                         self._progress_event("failure", "fallback_line")
                         await self._tell_live(item, WORK_FAILED_LINE)
             finally:
+                # A run that returned has answered; one cancelled from outside was cancelled.
+                self.end_waits("answer" if executed else "cancelled", item.receipt.task_id)
                 self.queue.finish(item.receipt)
                 self._speech.pop(item.receipt.task_id, None)
                 self._progress.pop(item.receipt.task_id, None)
@@ -1619,6 +1817,11 @@ class ConversationExecutor:
     def ended(self) -> bool:
         return self._failed
 
+    @property
+    def failure_category(self) -> str | None:
+        """The closed category of the failure that ended this test, if one did."""
+        return None if self._failure is None else self._failure[0]
+
     def _context_bytes(self, values: list[Any]) -> int:
         """The bytes of a model input plus everything else this conversation holds in memory."""
         rendered = (
@@ -1647,6 +1850,9 @@ class ConversationExecutor:
         self.queue.close()
         for task in self._update_watches:
             task.cancel()
+        self.end_waits("cancelled")
+        for task in self._wait_tasks:
+            task.cancel()
         self.history.clear()
         self._item_entries.clear()
         self._open_speech = None
@@ -1663,19 +1869,27 @@ class ConversationExecutor:
         self.policy.admission.fence_local(self.policy.slot.session_id)
         owned = set(self._owned_live) | set(self._speech.values())
         if self.speech_segments is not None:
-            try:
-                owned.add(self.speech_segments.current)
-            except PermissionError:
-                pass
+            owned.add(self.speech_segments.owned)
         self._owned_live = tuple(owned)
         for segment in self._owned_live:
             segment.retire_output()
         self._purge()
 
-    async def close(self, *, deadline: float | None = None) -> bool:
+    async def close(
+        self,
+        *,
+        deadline: float | None = None,
+        failure: str | None = None,
+        failed_at: float | None = None,
+    ) -> bool:
+        """Release the slot within 10 s; `failure` names the closed category of a failed test."""
         self.fence()
         started = asyncio.get_running_loop().time()
-        boundary = asyncio.get_running_loop().time() + 10
+        if self._close_started is None:
+            self._close_started = started
+        if failure is not None and self._failure is None:
+            self._failure = failure, started if failed_at is None else failed_at
+        boundary = asyncio.get_running_loop().time() + CLOSE_SECONDS
         if deadline is not None:
             if type(deadline) not in (int, float) or not math.isfinite(deadline):
                 raise ValueError("invalid_cleanup_deadline")
@@ -1712,18 +1926,78 @@ class ConversationExecutor:
                 reason="stopped" if result else "cleanup_pending",
                 correlation_id=self._cleanup_correlation,
             )
+            if result and self._unconfirmed:
+                self._telemetry.event(
+                    "test.cleanup",
+                    "failure",
+                    mode=self.policy.slot.mode,
+                    reason="unconfirmed",
+                    correlation_id=self._cleanup_correlation,
+                    fields={"unconfirmed": "+".join(sorted(self._unconfirmed))},
+                )
             self._reported_cleanup = result
+        if result and self._failure is None and self._unconfirmed:
+            # A stop whose end the provider never confirmed is a failure of its own (R7).
+            self._failure = (
+                "live_unconfirmed" if "live" in self._unconfirmed else "model",
+                self._close_started or started,
+            )
+        if result and self._failure is not None and not self._slot_reported:
+            self._slot_reported = True
+            if self._telemetry is not None:
+                category, failed_at = self._failure
+                self._telemetry.event(
+                    "test.slot",
+                    "success",
+                    mode=self.policy.slot.mode,
+                    reason="released",
+                    correlation_id=self._cleanup_correlation,
+                    measurement="slot_release_seconds",
+                    value=max(0.0, asyncio.get_running_loop().time() - failed_at),
+                    fields={
+                        "failure": category,
+                        "unconfirmed": bool(self._unconfirmed),
+                        "by": "close",
+                    },
+                )
         if not result and self._late_cleanup is None and self.text_adapter.draining:
-            # A model request left running after its budget holds the slot until it finishes;
-            # retry cleanup then instead of leaving the slot held for good.
-            self._late_cleanup = asyncio.create_task(self._close_after_drain())
+            # A model request left running after its budget holds the slot until it finishes,
+            # or until the close's budget is spent: then it is cancelled and the slot released
+            # as unconfirmed. The caller does not wait for it.
+            self._late_cleanup = asyncio.create_task(
+                self._close_after_drain(
+                    (self._close_started or started) + CLOSE_SECONDS - RELEASE_RESERVE_SECONDS
+                )
+            )
             _LATE_CLEANUPS.add(self._late_cleanup)
             self._late_cleanup.add_done_callback(_LATE_CLEANUPS.discard)
         return result
 
-    async def _close_after_drain(self) -> None:
+    async def _settle_unconfirmed(self) -> None:
+        """Settle what the provider never confirmed: Live closes, failed starts, model requests."""
+        settles: list[tuple[str, Callable[[], Awaitable[bool]]]] = [
+            *(("live", segment.settle_unconfirmed) for segment in self._owned_live),
+        ]
+        if self.live_adapter is not None:
+            settles.append(("live", self.live_adapter.settle_failed_starts))
+        if self._abandon or not self.text_adapter.draining:
+            settles.append(("model", self.text_adapter.settle_abandoned))
+        for kind, settle in settles:
+            try:
+                if await settle():
+                    self._unconfirmed.add(kind)
+            except Exception:
+                # The sweep settles it once the slot was fenced 20 s ago.
+                pass
+
+    async def _close_after_drain(self, until: float) -> None:
         try:
-            await self.text_adapter.drained()
+            try:
+                async with asyncio.timeout_at(until):
+                    await self.text_adapter.drained()
+            except TimeoutError:
+                pass
+            self._abandon = True
             async with self._closing:
                 if self._cleanup_result is False:
                     self._cleanup_result = None
@@ -1739,10 +2013,7 @@ class ConversationExecutor:
                 self._failed = True
                 owned = set(self._owned_live) | set(self._speech.values())
                 if self.speech_segments is not None:
-                    try:
-                        owned.add(self.speech_segments.current)
-                    except PermissionError:
-                        pass
+                    owned.add(self.speech_segments.owned)
                 self._owned_live = tuple(owned)
                 for segment in self._owned_live:
                     segment.retire_output()
@@ -1787,11 +2058,17 @@ class ConversationExecutor:
                         await self.text_adapter.close()
                     except Exception:
                         pass
+                    # GPT-Live and running model requests get until the reserve; whatever is
+                    # still unconfirmed then is closed or cancelled here and settled as such.
+                    held = max(
+                        asyncio.get_running_loop().time(), deadline - RELEASE_RESERVE_SECONDS
+                    )
                     for segment in self._owned_live:
                         try:
-                            await segment.close(deadline=deadline)
+                            await segment.close(deadline=held)
                         except Exception:
                             pass
+                    await self._settle_unconfirmed()
                     current = await self.policy.admission.repository.read(deadline=deadline)
                     slot = next(
                         (

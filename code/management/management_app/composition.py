@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
+import httpx2
 import reflex as rx
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
 from fastapi import FastAPI
@@ -87,7 +88,7 @@ class ManagementTestRequest(BaseModel):
     max_clock_skew_seconds: float = Field(ge=0, le=1)
 
     @model_validator(mode="after")
-    def explicit_runtime(self) -> "ManagementTestRequest":
+    def explicit_runtime(self) -> ManagementTestRequest:
         endpoint = urlsplit(self.runtime_endpoint)
         UUID(self.runtime_audience)
         if (
@@ -131,7 +132,7 @@ class ManagementRequest(BaseModel):
     tests: ManagementTestRequest | None = None
 
     @model_validator(mode="after")
-    def distinct_boundaries(self) -> "ManagementRequest":
+    def distinct_boundaries(self) -> ManagementRequest:
         UUID(self.runtime_audience)
         for client in self.runtime_clients:
             UUID(client)
@@ -178,7 +179,8 @@ class ManagementResources:
     readiness: ReadinessPort
     close: Callable[[], Awaitable[None]]
     resolver: Resolver = resolve_public
-    network: httpx.AsyncBaseTransport | None = None
+    # Reviewed tool calls go through the MCP SDK, which needs an httpx2 transport.
+    network: httpx2.AsyncBaseTransport | None = None
     tests: ManagementTestResources | None = field(default=None, repr=False)
     test_alert_sink: Callable[[dict[str, str]], None] | None = field(default=None, repr=False)
 

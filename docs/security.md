@@ -1,5 +1,32 @@
 # Foundation Security Gates
 
+## Feature 008 security review
+
+Reviewed on 2026-11-30, after the feature 008 dependency upgrades (Python 3.15.2 for the
+applications, Reflex 0.11.0, MCP SDK 2, `websockets` 17, mypy 2, Terraform 1.17.2, azurerm
+5.15.0, azapi 2.14.0, current actions and image digests, Trivy 0.76.2). The versions kept below
+the latest are listed in [library decisions](library-decisions.md#versions-kept-below-the-latest).
+
+| Source | Result |
+| --- | --- |
+| Dependabot alerts | 0 open alerts. |
+| Code scanning | No analysis is configured on the repository (the API returns "no analysis found"); there is nothing to triage. |
+| Secret scanning | Disabled on the repository. The offline secret detection hook (`detect-secrets`, run by `ci.py check` on every commit and in CI) passed on all tracked and untracked files. No leaked secret was found, so nothing was revoked or rotated. |
+| Project audits (`audit_dependencies.py`) | Passed with one approved exception: `dependency_audits_passed_with_exceptions`. pip-audit found 0 vulnerabilities in backend (77 packages), management (103) and tools (69). OSV found one finding in the 314 frontend packages: `minimatch` 10.2.6, GHSA-g3hv-75wg-m249 (Moderate). |
+| Image scan (`audit_dependencies.py --images`, Trivy) | The first CI run of the branch failed it: the backend runtime image carried the Python base image's `pip` 26.2.2, whose vendored `urllib3` 2.7.0 (CVE-2026-97687, CVE-2026-97689), `msgpack` 1.1.2 (CVE-2026-114613, GHSA-6v7p-g79w-8964) and `setuptools` 70.3.0 record (CVE-2025-47273) are HIGH. The images install with uv and never use `pip`, so every scanned stage now uninstalls it. With `pip` removed, a local Trivy 0.76.2 scan of the base image reports 0 HIGH or CRITICAL findings. The workstation cannot build the full images (its containers cannot reach PyPI or npm), so the full gate runs in CI. The Trivy configuration scan of the Terraform code passed in `verify_terraform.py check`. |
+
+**Findings fixed**: the `pip` findings in the images, by removing `pip` (above). Apart from
+those and the `minimatch` finding, none were open. Reflex 0.11.0 pins Vite 8.3.4, which has no
+known advisory, so the earlier Vite 8.3.3 override was removed.
+
+**Exceptions**: one. `minimatch` 10.2.6 (GHSA-g3hv-75wg-m249, Moderate) stays because
+`@react-router/fs-routes` 8.4.0 to 8.5.2, required by Reflex 0.11.0, still needs `^10.2.5`,
+and the fixed 11.0.1 drops the `makeRe` export it imports. The owner, project-owner, renewed the
+exception on 2026-11-30 until **2026-12-07T16:24:38Z**, the next review date (see below).
+No critical or high finding exists, so no critical or high exception was needed.
+
+**Open**: the full image gate result from the CI run with `pip` removed.
+
 ## Feature 002 Current Advisory Blocker
 
 On 2026-11-02 the current hashed Python advisory checks found no known vulnerabilities in
@@ -47,6 +74,11 @@ On 2026-11-24 the window had expired again and CI failed closed. Revalidation ag
 11.0.1 on the approved mirror (`gap_confirmed=false`). The latest `@react-router/fs-routes` on the
 mirror is still 8.5.1 and still requires `^10.2.5`; the newest 10.x release is still the affected 10.2.6.
 The owner renewed the exception for a new seven-day window ending **2026-12-01T15:54:19Z**.
+
+On 2026-11-30, during the feature 008 review and before the window ended, the upgrade to Reflex
+0.11.0 did not remove the finding: the latest `@react-router/fs-routes` on the mirror is 8.5.2 and
+still requires `^10.2.5`. The owner renewed the exception for a new seven-day window ending
+**2026-12-07T16:24:38Z**, with the reason updated to Reflex 0.11.0.
 
 Each entry must bind the exact ecosystem (`npm` or `PyPI`), package, installed version,
 advisory, fixed version, accountable owner, reason and UTC verification/expiry. No wildcard
@@ -173,7 +205,7 @@ schema, unknown-coordinate and advisory failures fail the gate. Findings expose 
 package/version/advisory identifiers. This does not change the approved package registries.
 
 Image mode builds both real runtime images and management's real frontend build stage. An
-official digest-pinned Trivy 0.76.1 container scans their OS/Python/npm contents with current
+official digest-pinned Trivy 0.76.2 container scans their OS/Python/npm contents with current
 advisory data, without ignoring unfixed vulnerabilities or suppressing base findings. High or
 critical findings block acceptance. The scanner uses the local Docker API socket and an owned
 temporary cache volume; this is a trusted CI tooling operation, not an application privilege.

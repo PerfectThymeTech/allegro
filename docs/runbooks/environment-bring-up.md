@@ -18,11 +18,11 @@ How to bring up, verify, change, recover and remove an environment such as `int`
 
 | Need | Detail |
 |------|--------|
-| Azure | A tenant, one subscription for the environment, an account allowed to create resource groups and role assignments, and a deployment identity with one federated credential: issuer `https://token.actions.githubusercontent.com`, subject `repo:marvinbuss/caller-ai:environment:<env>`, audience `api://AzureADTokenExchange` |
+| Azure | A tenant, one subscription for the environment, an account allowed to create resource groups and role assignments, and a deployment identity with one federated credential: issuer `https://token.actions.githubusercontent.com`, subject `repo:marvinbuss/allegro:environment:<env>`, audience `api://AzureADTokenExchange`. The repository owner (owner of the app registration, or Application Administrator) adds it with `pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -ApplicationId <deployment app id> -Repository marvinbuss/allegro -Environment <env> -Apply`; until the repository is renamed the subject names `marvinbuss/caller-ai` (see [Renaming the repository](terraform-delivery.md#renaming-the-repository)) |
 | Directory rights | A directory administrator for the identity objects (app registrations, roles, role assignments, and consent for the Graph read permission `Application.Read.All`; Privileged Role Administrator or Global Administrator), and a group that will hold the editor and tester roles (`identity.user_group_id`) |
 | Model | Quota in the subscription for the text model and `gpt-live-1` under the deployment types in `app_environment.model`, in an allowed region. Terraform creates the Foundry account and both deployments |
 | GitHub | One environment named `<env>`, limited to protected branches, with required reviewers and self-review prevented; secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `MANAGEMENT_SIGNIN_SECRET` in it; the variable `TF_PLAN_CONTAINER` (`tfplans`) |
-| Local | Terraform 1.17.0 (the pinned binary prepared by the tools), Python through `uv`, PowerShell 7, Azure CLI, Docker for the security scan |
+| Local | Terraform 1.17.2 (the pinned binary prepared by the tools), Python through `uv`, PowerShell 7, Azure CLI, Docker for the security scan |
 
 ## 1. Offline checks
 
@@ -127,11 +127,10 @@ The speech step behaves like the Test page with an open microphone in a quiet ro
 silence on every capture credit and acknowledges every output frame as played, for 6 seconds from the first
 frame (the runtime's 5-second greeting deadline plus a margin), and then stops the session. GPT-Live speaks
 only while caller audio arrives. A stop while the Welcome greeting is still being written is answered
-`cleanupStatus: pending` until that request finishes; a stop while the greeting is still pending at GPT-Live
-has left its Live closure unconfirmed on int (`speech-session: stop_not_confirmed`, `cleanup_uncertain`).
-Recover such a slot before the next run, as described in
-[scaling](scaling.md#instance-loss-and-dependency-failure); otherwise the journey is refused as
-`manager_busy` and reports `text-conversation: model_error`.
+`cleanupStatus: pending` until that request finishes; a stop whose Live closure GPT-Live does not confirm
+within 5 s is released as unconfirmed. Since feature 008 the runtime frees either slot within 30 s (see
+[slot release](scaling.md#slot-release-after-a-failure)); wait that long before the next run, otherwise the
+journey is refused as `manager_busy` and reports `text-conversation: model_error`.
 
 ## 6. Repeatability
 

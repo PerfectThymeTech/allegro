@@ -27,12 +27,23 @@ from caller_runtime.adapters.text_history_repository import (
 )
 from caller_runtime.domain.conversation import StartPermit, WorkBudget, utc
 from caller_runtime.domain.text_history import TextConversation, new_conversation_id
-from caller_runtime.observability import Telemetry
+from caller_runtime.observability import Telemetry, slot_failure
+from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import ConversationExecutor
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 T = TypeVar("T")
 STORE_BUDGET_SECONDS = 2
+
+
+def turn_failure(error: BaseException) -> str:
+    """The closed failure category of a text turn that ended with this error."""
+    if isinstance(error, asyncio.CancelledError):
+        # The client disconnected and the request was cancelled.
+        return "browser"
+    if isinstance(error, AdmissionError):
+        return slot_failure(error.code)
+    return slot_failure(error.args[0] if error.args else None)
 
 
 class TextRuntime(Protocol):
@@ -117,6 +128,7 @@ class TextConversationService:
                 stored = loaded
         identifier = conversation_id or new_conversation_id()
         controller = await self._runtime.start(permit, emit=emit)
+        failure: str | None = None
         try:
             if stored is not None:
                 await self._resume(controller, stored.conversation)
@@ -139,21 +151,29 @@ class TextConversationService:
                 # A failed or cut-short turn writes nothing, so history never holds a half turn.
                 await self._save(controller, owner, identifier, stored, emit=emit)
             return TurnResult(identifier, completed)
+        except BaseException as error:
+            failure = turn_failure(error)
+            raise
         finally:
-            # Cleanup must finish even if the client disconnects and cancels this request.
-            await asyncio.shield(controller.close())
+            # Cleanup must finish even if the client disconnects and cancels this request. The
+            # close fences first, so a failed turn's slot is released within 10 s (R7).
+            await asyncio.shield(controller.close(failure=failure))
 
     async def _open(self, permit: StartPermit, *, emit: Emit) -> TurnResult:
         started = asyncio.get_running_loop().time()
         identifier = new_conversation_id()
         controller = await self._runtime.start(permit, emit=emit)
+        failure: str | None = None
         try:
             await emit({"type": "conversation", "conversationId": identifier})
             await controller.open_text(emit, started=started)
             await self._save(controller, permit.actor_key, identifier, None)
             return TurnResult(identifier, True)
+        except BaseException as error:
+            failure = turn_failure(error)
+            raise
         finally:
-            await asyncio.shield(controller.close())
+            await asyncio.shield(controller.close(failure=failure))
 
     async def _resume(
         self, controller: ConversationExecutor, conversation: TextConversation

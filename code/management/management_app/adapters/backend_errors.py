@@ -41,7 +41,7 @@ class BackendRefusal(PermissionError):
         self.code, self.reason = code, reason
 
     @classmethod
-    def from_message(cls, value: dict[str, Any]) -> "BackendRefusal":
+    def from_message(cls, value: dict[str, Any]) -> BackendRefusal:
         reason = value.get("reason")
         if (
             value.get("type") != "error"

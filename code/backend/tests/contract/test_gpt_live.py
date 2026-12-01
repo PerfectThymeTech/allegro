@@ -5,6 +5,10 @@ import json
 
 import pytest
 
+from tests.unit.test_admission import admission_case as admission_case
+from tests.unit.test_admission import authority_store as authority_store
+from tests.unit.test_admission import live_case as live_case
+
 
 @pytest.fixture
 def protocol():
@@ -388,5 +392,39 @@ def test_sdk_socket_refuses_cross_origin_redirects_so_the_token_stays_on_the_ori
                         token="synthetic-token",
                         proxy=None,
                     )
+
+    asyncio.run(scenario())
+
+
+def test_the_connection_pings_every_ten_seconds_with_a_five_second_timeout():
+    """A dead GPT-Live connection is noticed within 15 s (feature 008, R7.4)."""
+    import inspect
+
+    from caller_runtime.adapters import gpt_live
+
+    source = inspect.getsource(gpt_live.GptLiveAdapter.start)
+    assert "ping_interval=10," in source and "ping_timeout=5," in source
+
+
+def test_close_waits_at_most_five_seconds_for_session_closed_then_reports_unconfirmed(
+    live_case, monkeypatch
+):
+    import asyncio
+
+    from caller_runtime.adapters import gpt_live
+
+    service, repository, clock, socket, opened = live_case
+    assert gpt_live.CLOSE_CONFIRM_SECONDS == 5.0
+    monkeypatch.setattr(gpt_live, "CLOSE_CONFIRM_SECONDS", 0.2)
+
+    async def scenario():
+        _slot, session = await opened()
+        socket.close_reply = False
+        started = asyncio.get_running_loop().time()
+        assert await session.close() is None
+        assert asyncio.get_running_loop().time() - started < 2
+        # The socket is closed locally; the attempt is left for the release (FR-016).
+        assert socket.closed == 1 and session.unconfirmed and session.disposed
+        assert any(event["type"] == "session.close" for event in socket.sent)
 
     asyncio.run(scenario())

@@ -1,4 +1,4 @@
-# Caller AI
+# Allegro
 
 Two independently owned Python services: a FastAPI conversation runtime and a Reflex management
 application. Default startup is credential-free; configured browser conversations require

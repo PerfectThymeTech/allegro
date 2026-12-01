@@ -50,8 +50,8 @@ from caller_runtime.domain.conversation import (
     utc,
 )
 from caller_runtime.domain.ports import ContainerPort, CredentialPort
-from caller_runtime.observability import Telemetry
-from caller_runtime.recovery import release_stuck_slots
+from caller_runtime.observability import Telemetry, slot_failure
+from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.admission import AdmissionError, TestAdmissionService
 from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
@@ -69,8 +69,11 @@ from caller_runtime.settings import (
 AUTHORITY_CONTAINER: Final = "call-sessions"
 HISTORY_PROBE_SECONDS: Final = 10
 HISTORY_STALE_SECONDS: Final = 30
-# How often the runtime releases slots left by failed voice starts (after recovery's grace).
-RELEASE_SWEEP_SECONDS: Final = 60
+# Every replica sweeps the authority this often: slots fenced 20 s ago and slots of owners not
+# seen for 20 s are released, so a failed test frees its slot within 30 s (feature 008, R7).
+RELEASE_SWEEP_SECONDS: Final = 5
+# An owner writes its heartbeat this often while it holds a slot.
+HEARTBEAT_SECONDS: Final = 10
 LIVE_DELEGATION_SUFFIX: Final = (
     "\nDelegate reasoning, business actions and agent changes "
     "to the application-owned client. "
@@ -95,6 +98,22 @@ def live_instructions(snapshot: RevisionSnapshot, *, delegation_updates: bool = 
         return instructions
     room = 16 * 1024 - len(instructions.encode("utf-8")) - 2
     return instructions + "\n\n" + static_delegation_block(snapshot, limit=room)
+
+
+def start_failure(error: BaseException) -> str:
+    """The closed failure category of a start that failed after its slot was reserved."""
+    if isinstance(error, asyncio.CancelledError):
+        return "browser"
+    code = (
+        error.code
+        if isinstance(error, AdmissionError)
+        else error.args[0]
+        if isinstance(error, PermissionError) and error.args
+        else None
+    )
+    if isinstance(code, str) and code.startswith("live_"):
+        return "live_start"
+    return slot_failure(code)
 
 
 class RuntimeOptions(Metadata):
@@ -245,6 +264,7 @@ class ConversationRuntime:
         self._history_ok_at: float | None = None
         self._history_probe: asyncio.Task[None] | None = None
         self._release_sweep: asyncio.Task[None] | None = None
+        self._heartbeat: asyncio.Task[None] | None = None
         self._cleanup_tasks: set[asyncio.Task[None]] = set()
         self._starting: set[asyncio.Task[object]] = set()
         self._stop = asyncio.Event()
@@ -338,24 +358,42 @@ class ConversationRuntime:
             except TimeoutError:
                 continue
 
-    async def release_live_slots(self) -> list[str]:
-        """Release slots held only by a Live attempt: a failed start or an unconfirmed close.
-
-        The same rule as `python -m caller_runtime.recovery`, limited to those slots: expired at
-        least five minutes ago, fenced, model and capability settled.
-        """
-        repository = self.repository
-        if repository is None:
+    async def sweep_slots(self) -> list[Released]:
+        """Release slots fenced 20 s ago and slots whose owner was not seen for 20 s."""
+        admission, telemetry = self.admission, self._telemetry
+        if admission is None:
             return []
-        released = await release_stuck_slots(
-            repository, now=self._utc_now(), apply=True, live_only=True
-        )
-        if self._telemetry is not None:
-            for _session in released:
-                self._telemetry.event("test.cleanup", "success", mode="speech", reason="recovered")
+        released = await admission.sweep()
+        now = utc(self._utc_now())
+        for item in released:
+            controller = self._sessions.pop(item.session_id, None)
+            if telemetry is None:
+                continue
+            failure = controller.failure_category if controller is not None else None
+            telemetry.event(
+                "test.slot",
+                "success",
+                mode=item.mode,
+                reason="released",
+                measurement="slot_release_seconds",
+                value=max(0.0, (now - item.failed_at).total_seconds()),
+                fields={
+                    "failure": failure or ("restart" if item.by == "sweep_owner" else "cleanup"),
+                    "unconfirmed": bool(item.unconfirmed),
+                    "by": item.by,
+                },
+            )
+            if item.unconfirmed:
+                telemetry.event(
+                    "test.cleanup",
+                    "failure",
+                    mode=item.mode,
+                    reason="unconfirmed",
+                    fields={"unconfirmed": "+".join(sorted(item.unconfirmed))},
+                )
         return released
 
-    async def _sweep_live_slots(self, stop: asyncio.Event) -> None:
+    async def _sweep_slots(self, stop: asyncio.Event) -> None:
         while not stop.is_set():
             try:
                 async with asyncio.timeout(RELEASE_SWEEP_SECONDS):
@@ -364,17 +402,38 @@ class ConversationRuntime:
             except TimeoutError:
                 pass
             try:
-                await self.release_live_slots()
+                await self.sweep_slots()
             except Exception:
                 # The next sweep tries again; the recovery command stays the manual path.
                 continue
 
-    def _schedule_cleanup(self, controller: ConversationExecutor) -> None:
+    async def _heartbeats(self, stop: asyncio.Event) -> None:
+        while not stop.is_set():
+            try:
+                async with asyncio.timeout(HEARTBEAT_SECONDS):
+                    await stop.wait()
+                return
+            except TimeoutError:
+                pass
+            admission = self.admission
+            if admission is None:
+                continue
+            try:
+                await admission.heartbeat()
+            except Exception:
+                # A missed heartbeat is retried; after 20 s other replicas treat this owner
+                # as gone and release its slots.
+                continue
+
+    def _schedule_cleanup(
+        self, controller: ConversationExecutor, *, failure: str | None = None
+    ) -> None:
         controller.fence()
+        failed_at = asyncio.get_running_loop().time()
 
         async def cleanup() -> None:
             try:
-                released = await controller.close()
+                released = await controller.close(failure=failure, failed_at=failed_at)
                 if released:
                     self._sessions.pop(controller.policy.slot.session_id, None)
             except Exception:
@@ -384,11 +443,14 @@ class ConversationRuntime:
         self._cleanup_tasks.add(task)
         task.add_done_callback(self._cleanup_tasks.discard)
 
-    def _schedule_unstarted(self, slot: TestSlot, text: FoundryTextAdapter | None) -> None:
-        admission, observations = self.admission, self.observations
+    def _schedule_unstarted(
+        self, slot: TestSlot, text: FoundryTextAdapter | None, *, failure: str
+    ) -> None:
+        admission, observations, telemetry = self.admission, self.observations, self._telemetry
         if admission is None or observations is None:
             return
         admission.fence_local(slot.session_id)
+        failed_at = asyncio.get_running_loop().time()
 
         async def disposed() -> bool:
             return text is None or text.disposed
@@ -417,6 +479,16 @@ class ConversationRuntime:
                         ResourceCleanupVerifier.evidence(terminal, observed),
                     ):
                         observations.forget(slot.session_id)
+                        if telemetry is not None:
+                            telemetry.event(
+                                "test.slot",
+                                "success",
+                                mode=slot.mode,
+                                reason="released",
+                                measurement="slot_release_seconds",
+                                value=max(0.0, asyncio.get_running_loop().time() - failed_at),
+                                fields={"failure": failure, "unconfirmed": False, "by": "close"},
+                            )
             except Exception:
                 pass
 
@@ -529,7 +601,7 @@ class ConversationRuntime:
                         telemetry=telemetry,
                         call_observer=lambda ok: self.status.record_call("voice", ok),
                     )
-
+                    controller.live_adapter = live
                     segment = await live.start(
                         slot,
                         instructions=live_instructions(
@@ -571,9 +643,9 @@ class ConversationRuntime:
                     else None,
                 )
             if controller is not None:
-                self._schedule_cleanup(controller)
+                self._schedule_cleanup(controller, failure=start_failure(error))
             elif slot is not None:
-                self._schedule_unstarted(slot, text)
+                self._schedule_unstarted(slot, text, failure=start_failure(error))
             if isinstance(error, asyncio.CancelledError):
                 raise
             raise AdmissionError(
@@ -584,7 +656,7 @@ class ConversationRuntime:
                 self._starting.discard(current_task)
 
     @asynccontextmanager
-    async def running(self, telemetry: Telemetry) -> AsyncIterator["ConversationRuntime"]:
+    async def running(self, telemetry: Telemetry) -> AsyncIterator[ConversationRuntime]:
         if self._used or self._running or telemetry is None:
             raise AdmissionError("test_runtime_unavailable")
         self._used = True
@@ -645,7 +717,8 @@ class ConversationRuntime:
                     utc_now=self._utc_now,
                 )
                 self._history_probe = asyncio.create_task(self._probe_history(stop))
-                self._release_sweep = asyncio.create_task(self._sweep_live_slots(stop))
+                self._release_sweep = asyncio.create_task(self._sweep_slots(stop))
+                self._heartbeat = asyncio.create_task(self._heartbeats(stop))
                 self._running = True
                 refresh = asyncio.create_task(self._configuration.run(stop))
         except Exception:
@@ -667,12 +740,10 @@ class ConversationRuntime:
             if refresh is not None:
                 refresh.cancel()
                 await asyncio.gather(refresh, return_exceptions=True)
-            if self._history_probe is not None:
-                self._history_probe.cancel()
-                await asyncio.gather(self._history_probe, return_exceptions=True)
-            if self._release_sweep is not None:
-                self._release_sweep.cancel()
-                await asyncio.gather(self._release_sweep, return_exceptions=True)
+            for background in (self._history_probe, self._release_sweep, self._heartbeat):
+                if background is not None:
+                    background.cancel()
+                    await asyncio.gather(background, return_exceptions=True)
             for controller in self._sessions.values():
                 controller.fence()
             pending = tuple(task for task in self._starting if task is not asyncio.current_task())
@@ -682,8 +753,12 @@ class ConversationRuntime:
                 async with asyncio.timeout(10):
                     if pending:
                         await asyncio.gather(*pending, return_exceptions=True)
+                    # A shutdown (SIGTERM) releases through the bounded close (R7.3).
                     await asyncio.gather(
-                        *(controller.close() for controller in tuple(self._sessions.values())),
+                        *(
+                            controller.close(failure="restart")
+                            for controller in tuple(self._sessions.values())
+                        ),
                         return_exceptions=True,
                     )
                     if self._cleanup_tasks:

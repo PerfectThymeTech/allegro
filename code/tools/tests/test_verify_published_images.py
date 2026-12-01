@@ -94,3 +94,17 @@ def test_the_images_workflow_never_deletes_or_prunes_package_versions():
     for job in workflow["jobs"].values():
         assert job["permissions"] == {"contents": "read", "packages": "write"}
     assert "tag-free" in source and "anonymous-pull" in source and "--operation digest" in source
+
+
+def test_the_images_publish_only_from_this_repository_under_the_unchanged_path():
+    # Feature 008 (R5): the guard is the repository ID, so a rename keeps publishing; the
+    # package path stays `ghcr.io/marvinbuss/caller-ai/*`.
+    import yaml
+
+    path = SCRIPTS.parents[2] / ".github/workflows/images.yml"
+    source = path.read_text(encoding="utf-8")
+    workflow = yaml.load(source, Loader=yaml.BaseLoader)
+    [job] = [job for job in workflow["jobs"].values() if "if" in job]
+    assert job["if"] == "github.repository_id == '1430241032'"
+    assert "github.repository ==" not in source
+    assert job["env"]["IMAGE"] == "ghcr.io/marvinbuss/caller-ai/${{ matrix.image }}"

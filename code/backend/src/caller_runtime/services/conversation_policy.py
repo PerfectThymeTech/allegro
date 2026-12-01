@@ -196,6 +196,21 @@ class ConversationPolicy:
             self._pending_destination = pending
             return record
 
+    async def end_lifecycle(self, work: WorkBudget) -> Handover | None:
+        """The application moves the conversation to Goodbye for a server-side end (R9).
+
+        Like Welcome → Routing this is a quiet `lifecycle` move outside the agents' own
+        handovers. None when Goodbye is already active.
+        """
+        async with self._lock:
+            goodbye = self.visibility.lifecycle_target("goodbye")
+            if self.active_agent_id == goodbye:
+                return None
+            record = self.record(goodbye, "lifecycle")
+            await self._move(goodbye, self.active_community_id, work)
+            self._pending_destination = None
+            return record
+
     async def restore_position(
         self, agent_id: str, community_id: str | None, work: WorkBudget
     ) -> bool:
@@ -252,6 +267,11 @@ class SpeechSegments:
     def current(self) -> GptLiveSession:
         if self._failed:
             raise PermissionError("live_unavailable")
+        return self._current
+
+    @property
+    def owned(self) -> GptLiveSession:
+        """The session for cleanup, failed or not: its socket must be closed at the end."""
         return self._current
 
     async def _fail(self) -> None:

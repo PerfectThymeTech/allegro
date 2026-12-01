@@ -4,8 +4,9 @@
 ETag-conditioned). It admits a start permit once, tracks the epoch and generation of each slot, and
 records every external attempt before it is dispatched and its settlement afterwards, so cleanup can
 prove nothing was left running. Failures raise `AdmissionError` with an internal code; callers map
-it to a public code and never see storage detail. There is no force-clear: a slot is released only
-with verified cleanup evidence or when its deadlines pass.
+it to a public code and never see storage detail. There is no force-clear: a slot is released with
+verified cleanup evidence, or by the sweep (`recovery.py`) once it was fenced 20 s ago or its
+owner's heartbeat is 20 s old. Every write by an owner that holds a slot refreshes its heartbeat.
 """
 
 import asyncio
@@ -17,6 +18,8 @@ from typing import Any, Protocol, TypeVar
 from uuid import uuid4
 
 from caller_runtime.adapters.admission_repository import (
+    OWNER_RETENTION,
+    OWNER_STALE,
     AuthorityConflict,
     AuthoritySnapshot,
     AuthorityUnavailable,
@@ -25,8 +28,10 @@ from caller_runtime.adapters.admission_repository import (
 from caller_runtime.domain.configuration import RevisionCache, RevisionSnapshot, encoded
 from caller_runtime.domain.conversation import (
     MAX_WORK_SECONDS,
+    UNCONFIRMED_PREFIX,
     AttemptIntent,
     CleanupEvidence,
+    ClosingReason,
     ClosureReceipt,
     Mode,
     ResourceKind,
@@ -34,8 +39,11 @@ from caller_runtime.domain.conversation import (
     TestAuthority,
     TestSlot,
     WorkBudget,
+    cleanup_kind,
+    closing_deadline,
     utc,
 )
+from caller_runtime.recovery import Released, candidates, release
 from caller_runtime.services.cleanup import CleanupReceiptVerifier
 
 OperationResult = TypeVar("OperationResult")
@@ -86,6 +94,10 @@ class TestAdmissionService:
         self._last_clock: tuple[datetime, float] | None = None
         self._locks: dict[str, asyncio.Lock] = {}
         self._terminal: dict[str, asyncio.Event] = {}
+        # When each session of this owner ended locally, for the sweep (feature 008, R7).
+        self._ended: dict[str, datetime] = {}
+        # Sessions in `closing` whose goodbye may still use the text model (feature 008, R9).
+        self._goodbye: set[str] = set()
         self._startup: dict[str, datetime] = {}
         self._pins: dict[str, RevisionSnapshot] = {}
         self._cleanup_verifier = cleanup_verifier
@@ -100,9 +112,31 @@ class TestAdmissionService:
         self._writes += 1
         self._media = None
         try:
-            return await self.repository.replace(current, candidate, deadline=deadline)
+            return await self.repository.replace(
+                current,
+                self._heartbeat(current, candidate),
+                deadline=deadline,
+                writer=self.owner_id,
+            )
         finally:
             self._writes += 1
+
+    def _heartbeat(self, current: AuthoritySnapshot, candidate: TestAuthority) -> TestAuthority:
+        """Refresh this owner's heartbeat while it holds a slot, and prune the others."""
+        high = candidate.utc_high_water
+        holders = {slot.owner_id for slot in current.authority.slots}
+        owners = {
+            owner: seen
+            for owner, seen in candidate.owners.items()
+            if owner != self.owner_id
+            and seen >= high - OWNER_RETENTION
+            and (owner in holders or seen >= high - OWNER_STALE)
+        }
+        if any(slot.owner_id == self.owner_id for slot in candidate.slots):
+            owners[self.owner_id] = high
+        if owners == candidate.owners:
+            return candidate
+        return candidate.model_copy(update={"owners": owners})
 
     async def _media_snapshot(self) -> AuthoritySnapshot:
         async with self._media_lock:
@@ -137,7 +171,7 @@ class TestAdmissionService:
                     raise ValueError("untrusted_clock")
             self._last_clock = (now, tick)
             return now
-        except (ValueError, TypeError, AttributeError, OverflowError):
+        except ValueError, TypeError, AttributeError, OverflowError:
             raise AdmissionError("clock_unavailable") from None
 
     def _deadline(
@@ -236,7 +270,7 @@ class TestAdmissionService:
                 try:
                     revision = self.configuration.pin()
                     graph = revision.for_runtime()
-                except (ValueError, PermissionError):
+                except ValueError, PermissionError:
                     raise AdmissionError("configuration_unavailable") from None
                 nonces = {
                     digest: expiry.isoformat()
@@ -311,8 +345,18 @@ class TestAdmissionService:
         if slot.terminal_fence or self._terminal.get(slot.session_id, asyncio.Event()).is_set():
             raise AdmissionError("terminal")
         checked = now + timedelta(seconds=self._skew)
-        if checked >= min(slot.auth_expires_at, slot.expires_at, slot.idle_expires_at):
+        closing = slot.closing if slot.phase == "closing" else None
+        # A graceful end runs until `closeBy`, past the idle limit; only the goodbye's work may
+        # start in it (feature 008, R9).
+        limit = slot.idle_expires_at if closing is None else closing.close_by
+        if checked >= min(slot.auth_expires_at, slot.expires_at, limit):
             raise AdmissionError("session_expired")
+        if (
+            closing is not None
+            and work is not None
+            and (slot.session_id not in self._goodbye or work.work_accepted_at < closing.started_at)
+        ):
+            raise AdmissionError("session_closing")
         if slot.ready_at is None:
             if media:
                 raise AdmissionError("session_not_ready")
@@ -399,6 +443,8 @@ class TestAdmissionService:
                 raise AdmissionError("stale_generation")
             if kind == "live" and slot.mode != "speech":
                 raise AdmissionError("mode_mismatch")
+            if slot.phase == "closing" and kind != "model":
+                raise AdmissionError("session_closing")
             progress = slot.resources[kind]
             if progress.attempted != progress.settled:
                 # One unsettled attempt per resource kind keeps cleanup evidence unambiguous.
@@ -465,6 +511,85 @@ class TestAdmissionService:
             return TestSlot.model_validate_json(encoded(document))
 
         return await self._change(session_id, owner_epoch, deadline, mutate)
+
+    async def renew_idle(self, session_id: str, owner_epoch: int, *, generation: int) -> TestSlot:
+        """Restart a voice test's idle clock (`lastUserAt` = now); refused once it is closing.
+
+        Called on caller speech, on each change from busy to listening and every 10 s while busy
+        (R8). Text keeps `user_activity`.
+        """
+        if session_id not in self._locks or session_id not in self._startup:
+            raise AdmissionError("stale_owner")
+        deadline = min(self._deadline(), asyncio.get_running_loop().time() + 1)
+
+        def mutate(slot: TestSlot, now: datetime) -> TestSlot:
+            if slot.phase == "closing":
+                raise AdmissionError("session_closing")
+            self._business(slot, now, None, media=True)
+            if slot.mode != "speech" or slot.phase != "active":
+                raise AdmissionError("mode_mismatch")
+            if slot.generation != generation:
+                raise AdmissionError("stale_generation")
+            document = slot.model_dump(mode="json", by_alias=True)
+            document.update(
+                lastUserAt=now.isoformat(),
+                idleExpiresAt=min(
+                    now + timedelta(seconds=slot.idle_seconds), slot.expires_at
+                ).isoformat(),
+            )
+            return TestSlot.model_validate_json(encoded(document))
+
+        return await self._change(session_id, owner_epoch, deadline, mutate)
+
+    async def begin_closing(
+        self,
+        session_id: str,
+        owner_epoch: int,
+        *,
+        reason: ClosingReason,
+        close_by: datetime | None = None,
+    ) -> TestSlot:
+        """`active` → `closing`: no new work but the goodbye's, which must end by `closeBy`.
+
+        `closeBy` follows the slot's rules (`closing_deadline`); a given one may only be earlier.
+        """
+        if session_id not in self._locks or session_id not in self._startup:
+            raise AdmissionError("stale_owner")
+        deadline = min(self._deadline(), asyncio.get_running_loop().time() + 2)
+
+        def mutate(slot: TestSlot, now: datetime) -> TestSlot:
+            if slot.terminal_fence or self._terminal.get(session_id, asyncio.Event()).is_set():
+                raise AdmissionError("terminal")
+            if slot.phase != "active":
+                raise AdmissionError("session_not_active")
+            ends = closing_deadline(slot, reason, now)
+            if close_by is not None:
+                ends = min(ends, utc(close_by))
+            checked = now + timedelta(seconds=self._skew)
+            if checked >= min(slot.auth_expires_at, slot.expires_at, ends):
+                raise AdmissionError("session_expired")
+            document = slot.model_dump(mode="json", by_alias=True)
+            document.update(
+                phase="closing",
+                closing={
+                    "reason": reason,
+                    "startedAt": now.isoformat(),
+                    "closeBy": ends.isoformat(),
+                },
+            )
+            try:
+                return TestSlot.model_validate_json(encoded(document))
+            except ValueError:
+                raise AdmissionError("invalid_closing") from None
+
+        async with self._locks[session_id]:
+            closed = await self._change(session_id, owner_epoch, deadline, mutate)
+        self._goodbye.add(session_id)
+        return closed
+
+    def goodbye_done(self, session_id: str) -> None:
+        """The goodbye has its text: no more work may start in this closing session."""
+        self._goodbye.discard(session_id)
 
     async def transition(
         self,
@@ -630,8 +755,14 @@ class TestAdmissionService:
                 if progress.settlement_ref != settlement_ref:
                     raise AdmissionError("settlement_conflict")
                 return slot
-            if (intent.kind == "live") != (closure is not None):
+            # Without a receipt, a Live attempt is settled only at release, behind the fence.
+            unconfirmed = settlement_ref.startswith(UNCONFIRMED_PREFIX)
+            if (intent.kind == "live" and closure is None and not unconfirmed) or (
+                intent.kind != "live" and closure is not None
+            ):
                 raise AdmissionError("closure_evidence_required")
+            if unconfirmed and not slot.terminal_fence:
+                raise AdmissionError("terminal_fence_required")
             document = slot.model_dump(mode="json", by_alias=True)
             document["resources"][intent.kind].update(
                 settled=intent.number, settlementRef=settlement_ref
@@ -655,16 +786,9 @@ class TestAdmissionService:
             return await self._change(intent.session_id, intent.owner_epoch, deadline, mutate)
 
     def _cleanup_matches(self, slot: TestSlot, evidence: CleanupEvidence, now: datetime) -> bool:
-        expected = (
-            "speech_session_closed"
-            if slot.live_ever_attempted
-            else "no_external_attempt"
-            if slot.attempted_through == 0
-            else "work_disposed"
-        )
         return (
             slot.terminal_fence
-            and evidence.kind == expected
+            and evidence.kind == cleanup_kind(slot)
             and evidence.session_id == slot.session_id
             and evidence.mode == slot.mode
             and evidence.owner_id == slot.owner_id
@@ -693,6 +817,7 @@ class TestAdmissionService:
         local_fence = self._terminal.get(session_id)
         if local_fence is not None:
             local_fence.set()
+            self._ended_now(session_id)
         try:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
@@ -704,11 +829,12 @@ class TestAdmissionService:
                     raise AdmissionError("stale_owner")
                 if slot.terminal_fence:
                     return slot
-                document, _now = self._document(current)
+                document, now = self._document(current)
                 updated = slot.model_dump(mode="json", by_alias=True)
                 updated.update(
                     phase="ending",
                     terminalFence=True,
+                    fencedAt=now.isoformat(),
                     generation=min(slot.generation + 1, 2**32 - 1),
                 )
                 document["slots"] = [
@@ -867,6 +993,8 @@ class TestAdmissionService:
 
     def _forget(self, session_id: str) -> None:
         self._startup.pop(session_id, None)
+        self._ended.pop(session_id, None)
+        self._goodbye.discard(session_id)
         self._pins.pop(session_id, None)
         self._terminal.pop(session_id, None)
         self._locks.pop(session_id, None)
@@ -951,11 +1079,63 @@ class TestAdmissionService:
         terminal = self._terminal.get(session_id)
         if terminal is not None:
             terminal.set()
+            self._ended_now(session_id)
+
+    def _ended_now(self, session_id: str) -> None:
+        if session_id not in self._ended:
+            try:
+                self._ended[session_id] = utc(self._utc_now())
+            except ValueError, TypeError, AttributeError, OverflowError:
+                pass
+
+    async def heartbeat(self) -> bool:
+        """Write this owner's heartbeat; False when it holds no slot and has no entry to clear."""
+        deadline = self._deadline()
+        try:
+            for _attempt in range(4):
+                current = await self.repository.read(deadline=deadline)
+                authority = current.authority
+                if self.owner_id not in authority.owners and not any(
+                    slot.owner_id == self.owner_id for slot in authority.slots
+                ):
+                    return False
+                document, _now = self._document(current)
+                try:
+                    await self._replace(
+                        current,
+                        TestAuthority.model_validate_json(encoded(document)),
+                        deadline=deadline,
+                    )
+                except AuthorityConflict:
+                    continue
+                return True
+            raise AdmissionError("authority_conflict")
+        except AuthorityUnavailable:
+            raise AdmissionError("authority_unavailable") from None
+
+    async def sweep(self) -> list[Released]:
+        """Release slots fenced 20 s ago and slots of owners not seen for 20 s (any replica)."""
+        deadline = self._deadline()
+        try:
+            current = await self.repository.read(deadline=deadline)
+            _document, now = self._document(current)
+            chosen = candidates(current.authority, now, alive=self.owner_id, ended=self._ended)
+            if not chosen:
+                return []
+            for session_id in chosen:
+                # A swept session of this owner must stop at once; its close finds it released.
+                self.fence_local(session_id)
+            return await release(self.repository, self._replace, now=now, chosen=chosen)
+        except AuthorityConflict:
+            raise AdmissionError("authority_conflict") from None
+        except AuthorityUnavailable:
+            raise AdmissionError("authority_unavailable") from None
 
     async def mark_terminal(self, session_id: str, owner_epoch: int) -> TestSlot:
         if session_id not in self._locks:
             raise AdmissionError("stale_owner")
         self._terminal[session_id].set()
+        self._ended_now(session_id)
         deadline = self._deadline()
 
         def mutate(slot: TestSlot, now: datetime) -> TestSlot:
@@ -963,7 +1143,10 @@ class TestAdmissionService:
                 return slot
             document = slot.model_dump(mode="json", by_alias=True)
             document.update(
-                phase="ending", terminalFence=True, generation=min(slot.generation + 1, 2**32 - 1)
+                phase="ending",
+                terminalFence=True,
+                fencedAt=now.isoformat(),
+                generation=min(slot.generation + 1, 2**32 - 1),
             )
             return TestSlot.model_validate_json(encoded(document))
 

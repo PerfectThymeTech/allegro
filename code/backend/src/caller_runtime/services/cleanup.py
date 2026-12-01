@@ -15,6 +15,7 @@ from typing import Literal, Protocol
 from uuid import uuid4
 
 from caller_runtime.domain.conversation import (
+    UNCONFIRMED_PREFIX,
     AttemptIntent,
     CleanupEvidence,
     CleanupObservation,
@@ -22,7 +23,10 @@ from caller_runtime.domain.conversation import (
     ResourceKind,
     ResourceProgress,
     TestSlot,
+    cleanup_kind,
     initial_resources,
+    settled_unconfirmed,
+    unconfirmed_kinds,
     utc,
 )
 
@@ -71,7 +75,12 @@ class CleanupObservations:
             or intent.owner_epoch != record.slot.owner_epoch
         ):
             raise PermissionError("foreign_cleanup_owner")
-        if (intent.kind == "live") != (closure is not None):
+        # A Live attempt is settled by its closure receipt, or at release without one when
+        # GPT-Live never confirmed the close and the socket was closed locally.
+        unconfirmed = settlement_ref.startswith(UNCONFIRMED_PREFIX)
+        if intent.kind == "live" and closure is None and not unconfirmed:
+            raise PermissionError("invalid_cleanup_observation")
+        if intent.kind != "live" and closure is not None:
             raise PermissionError("invalid_cleanup_observation")
         progress = ResourceProgress(
             attempted=intent.number,
@@ -150,13 +159,7 @@ class ResourceCleanupVerifier:
 
     @staticmethod
     def evidence(slot: TestSlot, observed: CleanupObservation) -> CleanupEvidence:
-        kind: Literal["no_external_attempt", "work_disposed", "speech_session_closed"] = (
-            "speech_session_closed"
-            if slot.live_ever_attempted
-            else "no_external_attempt"
-            if slot.attempted_through == 0
-            else "work_disposed"
-        )
+        kind = cleanup_kind(slot)
         return CleanupEvidence(
             kind=kind,
             sessionId=slot.session_id,
@@ -168,6 +171,7 @@ class ResourceCleanupVerifier:
             disposalRef=observed.disposal_ref,
             settlementRef=observed.settlement_ref,
             closure=observed.closure,
+            unconfirmed=unconfirmed_kinds(slot) if kind == "released_unconfirmed" else None,
         )
 
     async def verify(
@@ -178,16 +182,9 @@ class ResourceCleanupVerifier:
             or not 0 < deadline - asyncio.get_running_loop().time() <= MAX_BUDGET_SECONDS
         ):
             return "unknown"
-        expected = (
-            "speech_session_closed"
-            if slot.live_ever_attempted
-            else "no_external_attempt"
-            if slot.attempted_through == 0
-            else "work_disposed"
-        )
         if (
             not slot.terminal_fence
-            or evidence.kind != expected
+            or evidence.kind != cleanup_kind(slot)
             or evidence.session_id != slot.session_id
             or evidence.mode != slot.mode
             or evidence.owner_id != slot.owner_id
@@ -225,7 +222,7 @@ class ResourceCleanupVerifier:
                     and progress.attempt.recorded_at > observed.observed_at
                 ):
                     return "rejected"
-            if slot.live_ever_attempted:
+            if slot.live_ever_attempted and not settled_unconfirmed(slot.resources["live"]):
                 live = observed.resources["live"].attempt
                 closure = observed.closure
                 if live is None or closure is None:

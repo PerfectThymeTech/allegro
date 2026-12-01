@@ -437,6 +437,18 @@ def test_delegation_queue_correlates_actual_segment_and_requires_clear_task(live
     asyncio.run(scenario())
 
 
+def goodbye_request(body):
+    """Whether a model request is the Goodbye agent's: its last input is the closing note."""
+    inputs = body.get("input")
+    return (
+        isinstance(inputs, list)
+        and bool(inputs)
+        and isinstance(inputs[-1], dict)
+        and inputs[-1].get("role") == "developer"
+        and str(inputs[-1].get("content", "")).startswith("The call is ending.")
+    )
+
+
 @pytest.fixture
 def text_execution_case(admission_case):
     from types import SimpleNamespace
@@ -469,6 +481,10 @@ def text_execution_case(admission_case):
                 )
 
         async def __aiter__(self):
+            if controls.get("stream_block"):
+                # The response has started; the answer is still being written.
+                entered.set()
+                await release.wait()
             text = (
                 "x" * 65537
                 if controls["oversized"]
@@ -498,6 +514,16 @@ def text_execution_case(admission_case):
 
     async def dispatch(request):
         body = json.loads(request.content)
+        if body.get("max_output_tokens") == 256 and goodbye_request(body):
+            # The Goodbye agent's request at a server-side end (feature 008, R9).
+            controls.setdefault("goodbye_requests", []).append(body)
+            if controls.get("goodbye_block"):
+                await asyncio.Event().wait()
+            if "goodbye" not in controls:
+                return httpx2.Response(
+                    400, json={"error": {"message": "synthetic-private-provider-response"}}
+                )
+            return httpx2.Response(200, json=model_reply(controls["goodbye"]))
         if body.get("max_output_tokens") == 256:
             # Greeting requests are kept apart so dispatch counts stay those of the work.
             controls.setdefault("greeting_requests", []).append(body)

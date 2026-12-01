@@ -79,7 +79,7 @@ class Audit:
 
 
 class Cosmos:
-    created: list["Cosmos"] = []
+    created: list[Cosmos] = []
     shared: dict[str, Any] = {}
 
     def __init__(self, endpoint: str, **keywords: Any) -> None:
@@ -89,7 +89,7 @@ class Cosmos:
         self.closed = 0
         Cosmos.created.append(self)
 
-    def get_database_client(self, database: str) -> "Cosmos":
+    def get_database_client(self, database: str) -> Cosmos:
         assert database == "caller"
         return self
 

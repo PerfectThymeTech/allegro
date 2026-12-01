@@ -19,6 +19,14 @@ from reflex_base.registry import RegistrationContext
 from management_app.models.test_session import ConsoleSnapshot, Mode
 from management_app.reflex_security import ReflexEventGuard
 
+# The status row the Test page shows when the service ended a voice test after its goodbye, by
+# `ended` code (feature 008, FR-022). The snapshot carries the code; the row is page text only.
+SERVER_END_ROWS = {
+    "inactivity": "The call ended because there was no response.",
+    "time_limit": "The call reached its time limit and ended.",
+    "ended_by_server": "The call was ended by the service.",
+}
+
 
 @dataclass(slots=True)
 class ConsoleControl:
@@ -48,7 +56,7 @@ class ConsoleControl:
             if len(encoded.encode("utf-8")) > 8192:
                 raise ValueError("console_control_limit")
             incoming = ConsoleSnapshot.model_validate_json(encoded)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise PermissionError("invalid_console_control") from None
         previous = self.snapshot
         allowed = {
@@ -186,7 +194,7 @@ class TestConsoleState(rx.State):
     async def enter_view(self) -> None:
         try:
             services = self._services()
-        except (HTTPException, PermissionError):
+        except HTTPException, PermissionError:
             self._unavailable()
             return
         self.authorized = True
@@ -208,7 +216,7 @@ class TestConsoleState(rx.State):
                 raise PermissionError("invalid_console_mode")
             self._control.start("speech" if mode == "speech" else "text")
             self._publish()
-        except (HTTPException, PermissionError):
+        except HTTPException, PermissionError:
             self._unavailable()
 
     @rx.event
@@ -222,5 +230,5 @@ class TestConsoleState(rx.State):
                 raise PermissionError("invalid_console_control")
             self._control.accept(metadata)
             self._publish()
-        except (HTTPException, PermissionError, ValueError, TypeError):
+        except HTTPException, PermissionError, ValueError, TypeError:
             self._unavailable()

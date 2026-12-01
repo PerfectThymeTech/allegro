@@ -8,6 +8,10 @@ the scans, making the packages public, rolling back and the retention rule.
 | Runtime | `code/backend/Dockerfile` | `ghcr.io/marvinbuss/caller-ai/runtime` |
 | Management | `code/management/Dockerfile` | `ghcr.io/marvinbuss/caller-ai/management` |
 
+The addresses stay the same after the repository is renamed to `allegro`: the `images` workflow sets the
+package path itself and is guarded by the repository ID (see
+[Renaming the repository](terraform-delivery.md#renaming-the-repository)). Existing tags and digests keep working.
+
 Nothing environment-specific is built into an image. Environments differ only in the settings the deployment
 gives the containers (see [Application live mode](application-live-mode.md)).
 

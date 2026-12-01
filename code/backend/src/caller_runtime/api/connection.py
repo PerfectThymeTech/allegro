@@ -114,6 +114,9 @@ INTERNAL_ERRORS: dict[str, PublicError] = {
             "handover_not_allowed": "handover_not_allowed",
             "insecure_transport": "insecure_transport",
             "terminal": "session_terminal",
+            # The voice test is saying goodbye (feature 008); nothing new may start.
+            "session_closing": "session_terminal",
+            "session_not_active": "session_terminal",
             "stale_owner": "session_stale",
             "stale_generation": "session_stale",
             "stale_agent_epoch": "session_stale",
@@ -200,6 +203,8 @@ INTERNAL_ERRORS: dict[str, PublicError] = {
             for name in (
                 "attempt_already_dispatched",
                 "authority_conflict",
+                # The browser sent no frame for 10 s; it is gone and sees no detail.
+                "browser_silent",
                 "cleanup_authority_required",
                 "cleanup_observation_capacity",
                 "cleanup_owner_already_registered",
@@ -208,10 +213,12 @@ INTERNAL_ERRORS: dict[str, PublicError] = {
                 "foreign_cleanup_owner",
                 "invalid_cleanup_evidence",
                 "invalid_cleanup_observation",
+                "invalid_closing",
                 "invalid_server_control",
                 "live_segment_not_closed",
                 "settlement_conflict",
                 "stale_cleanup_observation",
+                "terminal_fence_required",
                 "work_queue_closed",
             )
         },

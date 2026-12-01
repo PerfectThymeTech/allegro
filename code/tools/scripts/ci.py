@@ -138,7 +138,7 @@ def local_feed_settings(values: dict[str, str]) -> dict[str, str]:
             ):
                 raise ValueError
         return settings
-    except (OSError, ValueError, TypeError):
+    except OSError, ValueError, TypeError:
         raise ValueError("local_feed_settings_invalid") from None
 
 
@@ -161,16 +161,37 @@ def run(*arguments: str) -> None:
     values = environment()
     if arguments[:2] in (("uv", "export"), ("uv", "lock")):
         values["UV_DEFAULT_INDEX"] = "https://pypi.org/simple"
+    # Reflex rewrites its saved lock when it installs; falling back to npm it loosens the pins and
+    # swaps the Bun lock for npm's. Its commands and the management tests leave the lock as found.
+    saved = (
+        save_frontend_lock()
+        if "reflex" in arguments or ("code/management" in arguments and "pytest" in arguments)
+        else None
+    )
     try:
         # The management suite alone takes about 15 minutes on the Windows runner.
         subprocess.run(arguments, cwd=ROOT, env=values, check=True, timeout=1800)
     finally:
-        if "reflex" in arguments:
-            restore_frontend_lock()
+        if saved is not None:
+            restore_frontend_lock(saved)
 
 
-def restore_frontend_lock() -> None:
-    if not (ROOT / "code/management/reflex.lock/bun.lock").is_file():
+def save_frontend_lock() -> dict[Path, bytes]:
+    directory = ROOT / "code/management/reflex.lock"
+    if not directory.is_dir():
+        return {}
+    return {path: path.read_bytes() for path in directory.iterdir() if path.is_file()}
+
+
+def restore_frontend_lock(saved: dict[Path, bytes] | None = None) -> None:
+    directory = ROOT / "code/management/reflex.lock"
+    if saved is not None and directory.is_dir():
+        for path in directory.iterdir():
+            if path.is_file() and path not in saved:
+                path.unlink()
+        for path, content in saved.items():
+            path.write_bytes(content)
+    if not (directory / "bun.lock").is_file():
         return
     subprocess.run(
         [
@@ -325,7 +346,11 @@ def check() -> None:
         "--files",
         *files,
     )
-    for script in ("validate_environment.py", "check_terraform_structure.py"):
+    for script in (
+        "validate_environment.py",
+        "check_terraform_structure.py",
+        "check_product_name.py",
+    ):
         run(
             "uv",
             "run",

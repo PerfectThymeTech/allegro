@@ -96,7 +96,7 @@ class ReflexEventGuard:
 
 
 class SecureEventNamespace(EventNamespace):
-    def __init__(self, *, delegate: "EventNamespace", guard: ReflexEventGuard) -> None:
+    def __init__(self, *, delegate: EventNamespace, guard: ReflexEventGuard) -> None:
         super().__init__(namespace=delegate.namespace, app=delegate.app)
         self.delegate = delegate
         self.guard = guard
@@ -146,9 +146,7 @@ class EventAuthorizationMiddleware(Middleware):
     def __init__(self, *, guard: ReflexEventGuard) -> None:
         self.guard = guard
 
-    async def preprocess(
-        self, app: "App", state: "BaseState", event: "Event"
-    ) -> "StateUpdate | None":
+    async def preprocess(self, app: App, state: BaseState, event: Event) -> StateUpdate | None:
         from reflex.state import StateUpdate
 
         try:
@@ -164,12 +162,12 @@ class EventAuthorizationMiddleware(Middleware):
         return None
 
     async def postprocess(
-        self, app: "App", state: "BaseState", event: "Event", update: "StateUpdate"
-    ) -> "StateUpdate":
+        self, app: App, state: BaseState, event: Event, update: StateUpdate
+    ) -> StateUpdate:
         return update
 
 
-def install_reflex_security(application: "App", *, guard: ReflexEventGuard) -> None:
+def install_reflex_security(application: App, *, guard: ReflexEventGuard) -> None:
     from reflex.app import EventNamespace
 
     if application.sio is None:

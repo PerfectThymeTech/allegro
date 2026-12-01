@@ -42,9 +42,12 @@ flowchart LR
 - The frame asks `GET /auth/session?page=<id>` before it renders, which also records `ui.page_view`.
   Without a session every route shows the login view; the sign-in link carries `returnTo` with
   the current page, and only exact page routes are accepted as return targets.
-- The top bar holds the logo (`assets/caller-ai-logo.svg`, mark `assets/caller-ai-mark.svg`),
+- The top bar holds the mark and the product name **Allegro**, linking to the dashboard. The login
+  page shows the full logo with the "Allegro" wordmark. The asset files keep their names
+  (`assets/caller-ai-logo.svg`, mark `assets/caller-ai-mark.svg`). The top bar also holds
   **User Profile** (name, account and roles, read-only), **User Settings** ("Coming soon") and
   **Sign out**. Sign-out ends the server session and clears the tab's session storage.
+- Every page title ends with `| Allegro` (for example `Status | Allegro`).
 - Five minutes before the session ends a warning offers **Stay signed in**. It extends the
   session while the sign-in token allows; when the token itself is about to end, it signs in
   again and returns to the same page. Open drafts live in the server-side state of this tab,
@@ -113,6 +116,22 @@ marked. The idle timeout accepts 30 to 120 seconds and the reply length limit 1 
 limit; the reply length applies to text replies and delegated work, not to spoken output. The page
 has its own draft and publishes only `conversationSettings` on top of the active revision. When
 the runtime cannot be reached the settings are read-only with an explanation.
+
+## Test Page Endings
+
+A test the tester stops clears its conversation. A voice call the service ended after a goodbye
+(see [server-side end](conversation-endpoints.md#server-side-end)) keeps its conversation, the
+goodbye included, and adds a status row that says why it ended:
+
+| `ended` code | Status row |
+|--------------|------------|
+| `inactivity` | The call ended because there was no response. |
+| `time_limit` | The call reached its time limit and ended. |
+| `ended_by_server` | The call was ended by the service. |
+
+The conversation stays until the next start or a mode change. A test that failed shows its error
+and "You can start a new test in a few seconds.", because the runtime frees a failed test's slot
+within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state/test_console.py`.
 
 ## Tests
 

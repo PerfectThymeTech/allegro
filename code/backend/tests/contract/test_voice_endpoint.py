@@ -105,14 +105,14 @@ def endpoint(
 
     asyncio.run(initialize())
 
-    def authenticate_message(number, actor=None, mode="speech", **fields):
+    def authenticate_message(number, actor=None, mode="speech", permit=None, **fields):
         changes = {
             "actorId": actor or f"manager-{number}",
             "requestId": f"request-{number}",
             "nonce": f"{number:064x}",
             "managementSessionDigest": f"{number:064x}",
             "mode": mode,
-        }
+        } | (permit or {})
         return {
             "type": "authenticate",
             "permit": sign(changes),
@@ -136,6 +136,7 @@ def endpoint(
             repository=repository,
             controls=controls,
             release=release,
+            entered=entered,
         )
 
 
@@ -623,6 +624,19 @@ def wait_for(predicate, timeout=5.0):
         time.sleep(0.01)
 
 
+def test_ended_accepts_exactly_the_four_end_codes():
+    # Feature 008 (FR-030): the browser learns why the service ended the call.
+    from caller_runtime.api.voice import ENDED_CODES, server_control
+
+    assert ENDED_CODES == {"stopped", "inactivity", "time_limit", "ended_by_server"}
+    for code in sorted(ENDED_CODES):
+        event = {"type": "ended", "code": code, "cleanupStatus": "complete"}
+        assert server_control(event).items() >= event.items()
+    for code in ("session_expired", "idle_expired", "goodbye", "Stopped", "ended_by_client"):
+        with pytest.raises(PermissionError):
+            server_control({"type": "ended", "code": code, "cleanupStatus": "complete"})
+
+
 def general_commentary(provider):
     return [
         event
@@ -759,7 +773,7 @@ def test_a_failing_greeting_request_logs_deadline_without_a_fallback(endpoint):
 def routable_descriptions(revision):
     agents = {agent["agentId"]: agent for agent in revision["agents"]}
     return [
-        community["routingDescription"] or community["name"]
+        community["routingDescription"]
         for community in revision["communities"]
         if community["enabled"]
         and agents[community["entryAgentId"]]["enabled"]
@@ -829,6 +843,9 @@ def test_live_gets_a_delegation_update_after_start_when_updates_are_on(
         prompts = [agent["prompt"] for agent in revision["agents"]]
         assert not any(prompt in update for prompt in prompts)
         release_model(endpoint)
+        # The released greeting request must finish first: one still running at the stop holds
+        # the slot until it drains, and the stop then reports cleanup `pending`.
+        wait_for(lambda: general_commentary(provider))
         stop(socket, ready)
 
 

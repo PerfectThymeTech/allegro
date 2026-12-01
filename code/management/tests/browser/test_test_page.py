@@ -763,3 +763,44 @@ def test_custom_platform_rules_without_handover_rules_show_the_notice(
             configuration_graph,
             headers={"X-Caller-Confirm-Platform-Rules": "confirmed"},
         )
+
+
+@pytest.mark.parametrize(
+    "code,row",
+    [
+        ("inactivity", "The call ended because there was no response."),
+        ("time_limit", "The call reached its time limit and ended."),
+        ("ended_by_server", "The call was ended by the service."),
+    ],
+)
+def test_a_call_the_service_ended_shows_the_goodbye_then_why_it_ended(page: Page, code, row):
+    # Feature 008 (FR-022): the goodbye stays in the conversation, then a status row says why.
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+
+    page.set_content(
+        '<div id="test-messages" role="log" aria-label="Conversation" aria-live="polite"></div>'
+        '<p id="test-status"></p><p id="test-error"></p><p id="test-error-hint"></p>'
+    )
+    page.add_script_tag(content=BUDGET_CODE + ENGINE_CODE)
+    page.evaluate(
+        """code => {
+        const engine = new CallerTestEngine({begin: () => {}, control: () => {}});
+        engine.terminal = false; engine.mode = 'speech'; engine.epoch = 1;
+        engine.snapshot = {status: 'ready', mode: 'speech', sessionId: 'fixture', generation: 1};
+        engine.socket = {readyState: 1, bufferedAmount: 0, send: () => {}, close: () => {}};
+        engine.message(JSON.stringify({type: 'transcript.delta', sequence: 2, generation: 1,
+            sessionId: 'fixture', speaker: 'assistant', fragment: 'Thank you for calling.',
+            start_ms: 0, end_ms: 900}), 1);
+        engine.message(JSON.stringify({type: 'ended', sequence: 3, generation: 1,
+            sessionId: 'fixture', code, cleanupStatus: 'complete',
+            correlationId: 'correlation-fixture'}), 1);
+    }""",
+        code,
+    )
+    log = page.get_by_role("log", name="Conversation")
+    assert log.locator("> *").all_inner_texts() == ["Agent: Thank you for calling.", row]
+    expect(log.locator("> [data-kind='status']")).to_have_text(row)
+    expect(page.locator("#test-status")).to_have_text("ended")
+    # A normal end: no error and no retry hint.
+    expect(page.locator("#test-error")).to_have_text("")
+    expect(page.locator("#test-error-hint")).to_have_text("")

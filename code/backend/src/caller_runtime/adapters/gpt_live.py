@@ -29,6 +29,7 @@ from openai.types.websocket_connection_options import WebSocketConnectionOptions
 
 from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.conversation import (
+    UNCONFIRMED_PREFIX,
     AttemptIntent,
     ClosureReceipt,
     TestSlot,
@@ -43,6 +44,8 @@ from caller_runtime.services.admission import (
 )
 
 EVENT_LIMIT = 256 * 1024
+# GPT-Live gets this long to confirm `session.closed`; then the runtime closes the socket itself.
+CLOSE_CONFIRM_SECONDS = 5.0
 IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 CLOSE_REASONS = frozenset(
     {"close_requested", "expired", "content", "remote_hangup", "connection_lost"}
@@ -410,7 +413,7 @@ class GptLiveAdapter:
                 or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", voice)
             ):
                 raise ValueError("invalid_binding")
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ValueError("invalid_live_binding") from None
         self._url = "https://" + (parts.netloc or "") + "/openai/v1"
         self._credential, self.admission, self.utc_now = credential, admission, utc_now
@@ -419,6 +422,7 @@ class GptLiveAdapter:
         self._call_observer = call_observer
         self._telemetry = telemetry
         self._sessions: dict[str, GptLiveSession] = {}
+        self._failed_starts: list[AttemptIntent] = []
         self._closed = False
         self._logger = logging.getLogger("caller-runtime.live.transport")
         self._logger.disabled = True
@@ -437,7 +441,7 @@ class GptLiveAdapter:
 
     async def start(
         self, slot: TestSlot, *, instructions: str, work: WorkBudget | None = None
-    ) -> "GptLiveSession":
+    ) -> GptLiveSession:
         if self._closed or slot.mode != "speech":
             raise PermissionError("mode_mismatch")
         if slot.session_id in self._sessions or len(self._sessions) >= 5:
@@ -453,6 +457,7 @@ class GptLiveAdapter:
         if remaining <= 0:
             raise PermissionError("live_deadline_exceeded")
         socket: LiveSocket | None = None
+        intent: AttemptIntent | None = None
         stage = "identity"
         try:
             async with asyncio.timeout(remaining):
@@ -487,7 +492,8 @@ class GptLiveAdapter:
                         write_limit=12000,
                         open_timeout=remaining,
                         close_timeout=1,
-                        ping_interval=20,
+                        # A dead connection is noticed within 15 s (feature 008, R7).
+                        ping_interval=10,
                         # Reads pause for up to 2 s while playback credit is exhausted.
                         ping_timeout=5,
                         logger=self._logger,
@@ -530,6 +536,10 @@ class GptLiveAdapter:
                         await socket.close()
                 except Exception:
                     pass
+            if intent is not None and slot.session_id not in self._sessions:
+                # Its socket is closed, so GPT-Live ends any session it began; the close
+                # settles the attempt as unconfirmed (FR-016).
+                self._failed_starts.append(intent)
 
     def _start_failed(self, error: Exception, stage: str, rejection: str | None) -> None:
         """Name why a Live start failed: exception class and one fixed code, no provider text."""
@@ -567,6 +577,18 @@ class GptLiveAdapter:
                     *(session.close() for session in sessions), return_exceptions=True
                 )
 
+    async def settle_failed_starts(self) -> bool:
+        """Settle the attempts of failed starts as unconfirmed, behind the fence (FR-016)."""
+        settled = False
+        for intent in tuple(self._failed_starts):
+            reference = UNCONFIRMED_PREFIX + uuid4().hex
+            if self._settlement_observer is not None:
+                self._settlement_observer.record(intent, reference)
+            await self.admission.settle_attempt(intent, settlement_ref=reference)
+            self._failed_starts.remove(intent)
+            settled = True
+        return settled
+
 
 class GptLiveSession:
     def __init__(
@@ -585,6 +607,7 @@ class GptLiveSession:
         )
         self._receipt: ClosureReceipt | None = None
         self._settlement_ref: str | None = None
+        self._unconfirmed_ref: str | None = None
         self._closure_confirmed = False
         self._disposed = False
         self._transport_disposed = False
@@ -830,29 +853,42 @@ class GptLiveSession:
         except Exception:
             pass
 
-    async def close(self, *, deadline: float | None = None) -> ClosureReceipt:
+    async def close(self, *, deadline: float | None = None) -> ClosureReceipt | None:
+        """Close the session; None when GPT-Live did not confirm `session.closed` within 5 s.
+
+        Then the socket is closed here (GPT-Live ends a session whose socket closes) and the
+        attempt is left for `settle_unconfirmed` at release. A receipt whose settlement failed
+        raises, as before.
+        """
         self.retire_output()
-        deadline = min(deadline or float("inf"), asyncio.get_running_loop().time() + 10)
+        now = asyncio.get_running_loop().time()
+        deadline = min(deadline or float("inf"), now + 10)
         async with self._close_lock:
             stage = "send"
             self.protocol.rejection = None
             try:
-                async with asyncio.timeout_at(deadline):
-                    if not self.protocol.closed:
-                        await self._send({"type": "session.close"})
-                    stage = "await_closed"
-                    # Only the provider's close event proves usage ended; a dropped socket does not.
-                    while self._receipt is None:
-                        await self._receive()
+                try:
+                    async with asyncio.timeout_at(min(deadline, now + CLOSE_CONFIRM_SECONDS)):
+                        if not self.protocol.closed:
+                            await self._send({"type": "session.close"})
+                        stage = "await_closed"
+                        # Only the provider's close event proves usage ended.
+                        while self._receipt is None:
+                            await self._receive()
+                except Exception as error:
+                    if self._receipt is None:
+                        self._close_failed(error, stage)
+                if self._receipt is not None:
                     stage = "confirm"
-                    for attempt in range(3):
-                        try:
-                            await self._confirm_closure()
-                            break
-                        except Exception:
-                            if attempt == 2:
-                                raise
-                            await asyncio.sleep(0.05 * (attempt + 1))
+                    async with asyncio.timeout_at(deadline):
+                        for attempt in range(3):
+                            try:
+                                await self._confirm_closure()
+                                break
+                            except Exception:
+                                if attempt == 2:
+                                    raise
+                                await asyncio.sleep(0.05 * (attempt + 1))
             except Exception as error:
                 self._close_failed(error, stage)
                 raise PermissionError("live_closure_unverified") from None
@@ -867,8 +903,26 @@ class GptLiveSession:
                             self._transport_disposed = True
                     except Exception:
                         pass
-                if self._receipt is not None and self._transport_disposed:
+                if self._transport_disposed:
                     self.adapter._sessions.pop(self.intent.session_id, None)
-            if self._receipt is None or not self._transport_disposed:
+            if not self._transport_disposed:
                 raise PermissionError("live_closure_unverified")
             return self._receipt
+
+    @property
+    def unconfirmed(self) -> bool:
+        """The socket is closed, but GPT-Live never confirmed `session.closed`."""
+        return self._transport_disposed and self._receipt is None
+
+    async def settle_unconfirmed(self) -> bool:
+        """Settle the attempt at release, behind the fence, without a receipt (FR-016)."""
+        if not self.unconfirmed:
+            return False
+        if self._unconfirmed_ref is None:
+            self._unconfirmed_ref = UNCONFIRMED_PREFIX + uuid4().hex
+        if self.adapter._settlement_observer is not None:
+            self.adapter._settlement_observer.record(self.intent, self._unconfirmed_ref)
+        await self.adapter.admission.settle_attempt(
+            self.intent, settlement_ref=self._unconfirmed_ref
+        )
+        return True

@@ -41,7 +41,7 @@ def main() -> int:
             for filename, matches in findings.items():
                 for match in matches:
                     print(f"{filename}:{match['line_number']}: {match['type']}", file=sys.stderr)
-        except (ValueError, KeyError, TypeError):
+        except ValueError, KeyError, TypeError:
             print("Secret scanner returned an invalid result.", file=sys.stderr)
     else:
         print("Secret scanner could not complete; no clean result is claimed.", file=sys.stderr)

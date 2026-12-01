@@ -314,7 +314,7 @@ def parse_request(content: bytes) -> EnvironmentRequest:
         }:
             raise ValueError("invalid_environment_manifest")
         return EnvironmentRequest(**value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ValueError("invalid_environment_manifest") from None
 
 

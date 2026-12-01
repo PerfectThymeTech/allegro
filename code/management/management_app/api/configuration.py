@@ -58,7 +58,7 @@ class IdentityPort(Protocol):
 
 
 class ValidationPort(Protocol):
-    def validate(self, payload: Document) -> list[Issue]: ...
+    def validate(self, payload: Document, *, publishing: bool = False) -> list[Issue]: ...
 
     def confirmation_issues(self, payload: Document, previous: Document | None) -> list[Issue]: ...
 
@@ -96,6 +96,7 @@ def problem(status: int, correlation: str, issues: list[Issue] | None = None) ->
         "publication_too_large",
         "configuration_text_too_large",
         "platform_rules_unconfirmed",
+        "community_description_required",
     }
     code = next((item["code"] for item in safe if item["code"] in allowed), ERROR_CODES[status])
     return problem_response(status, correlation, code, safe)
@@ -122,7 +123,7 @@ async def read_graph(request: Request) -> Document:
             raise ValueError("graph_object_required")
         encoded(document)
         return document
-    except (ValueError, TypeError, RecursionError):
+    except ValueError, TypeError, RecursionError:
         raise HTTPException(422, "invalid_configuration") from None
 
 
@@ -234,7 +235,7 @@ def create_router(
                 if len(values) != 1 or not ETAG.fullmatch(values[0]):
                     raise HTTPException(422, "invalid_configuration_condition")
                 payload = await read_graph(request)
-                issues = validator.validate(payload)
+                issues = validator.validate(payload, publishing=True)
                 if issues:
                     raise ConfigurationRejected(issues)
                 # Platform rules and voice instructions change only with the Settings page's

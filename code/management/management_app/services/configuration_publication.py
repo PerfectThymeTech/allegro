@@ -104,6 +104,7 @@ def publication(
         payload,
         previous_revision=previous,
         authority_bytes=len(encoded(authority)) if authority else 0,
+        publishing=True,
     )
     if errors:
         raise ConfigurationRejected(errors)

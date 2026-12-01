@@ -224,7 +224,7 @@ nonempty and at most 128 characters; agent-name uniqueness is case-sensitive.
 | Published revision | Graph plus server-owned `id`, `organizationId=default`, increasing `revisionNumber`, UTC `createdAt`, verified opaque `createdBy`, canonical SHA-256 `graphHash`; immutable after publication |
 | Active pointer | `id=active`, `organizationId`, `revisionId`, `revisionNumber`, UTC `publishedAt`, server `_etag`; conditional publication base, not an editable graph field |
 | Agent | `agentId`, unique `name`, `prompt`, `enabled`, `role`, nullable `communityId`, `capabilityAssignments`, optional `description` (schema 2.3.0, at most 1 KiB of UTF-8); nonempty prompt when enabled |
-| Community | `communityId`, `name`, `routingDescription`, `enabled`, `entryAgentId`; entry is an ordinary member, and an enabled community requires an enabled entry |
+| Community | `communityId`, `name`, `routingDescription` (not blank when saved or published, feature 008), `enabled`, `entryAgentId`; entry is an ordinary member, and an enabled community requires an enabled entry |
 | Relationship | `relationshipId`, `sourceAgentId`, `targetAgentId`, `allowedContextFields`; distinct ordinary endpoints in one community, unique ordered pair, only `request_summary` and `transfer_reason` context names. Since feature 007 the context names are kept as stored but filter nothing: every agent sees the whole conversation |
 | Community connection | `connectionId`, `sourceCommunityId`, `targetCommunityId`, `allowedContextFields`; distinct existing communities and a unique ordered pair, never an implied reverse path. A connection is a direct handover to the target's entry agent; its context names are kept but ignored |
 | Layout | `communities` positions and `agentsByCommunity`; each position has `nodeId`, finite `x`/`y` within -100000 through 100000, belongs to that view and grants no permission |
@@ -281,6 +281,13 @@ settings panel under the graph.
   link from Routing to a custom community marks it routable; a custom community that nothing
   routes to is flagged **Unreachable**, and one without an enabled entry agent is flagged
   **Invalid** and blocks publishing. Deleting a community names the connections it removes first.
+- **Community description (required)**: every community needs a routing description, shown as
+  **Description (required)** in its settings. Routing chooses the community by it, and the voice
+  assistant learns what the service can do from it. Publishing a community whose description is
+  empty or only spaces is refused with `community_description_required` at
+  `communities[N].routingDescription`, and the editor shows
+  `Community "<name>" needs a description.` under the field for each such community. A revision
+  published before this rule still opens, so its descriptions can be filled in.
 - **Agents**: add, rename, enable or disable, move to another custom community and delete custom
   agents. The entry agent of a community cannot be disabled, moved or deleted until another entry
   is chosen. The settings panel shows when and by whom the agent last changed in a published
@@ -373,6 +380,16 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   empty" (or text).
 - **Quiet update on delegation** (stored key `quietHandover`) is on by default. Switched off, the
   speaking model gets no quiet note when it hands a request to the agents.
+- **Waiting sound.** The shipped voice instructions end with one sentence: "Waiting sound: while
+  you wait for the result of a request you handed to the application, fill the pauses between
+  your remarks with a soft, quiet, wordless background sound, such as gentle keyboard typing or a
+  calm office hum. Never say words while making it, and stop at once when the caller speaks or the
+  result arrives." It asks GPT-Live to make a quiet background sound while the agents work, between
+  the spoken remarks of a wait (see [waits](conversation-endpoints.md#waits)). This sentence is the
+  only source of the sound: there is no audio file, no setting and no sound from the runtime or
+  the Test page. Editors who replace the voice instructions decide whether to keep it; without it,
+  the caller hears silence between the remarks. The sound is played like any assistant audio, so
+  the Test page loudspeaker switch silences it.
 - Users with only the tester role never receive these texts.
 - New values apply to conversations started after publication; a running conversation keeps the
   revision it started with.
@@ -413,8 +430,8 @@ speaks to the user only to resolve something unclear.
   on the platform rules (this needs the platform rules confirmation), or copy the "Handover
   rules:" block of the shipped default into your custom rules.
 - **Voice assistant scope.** The speaking model only decides whether to delegate. It gets one
-  line per community it may delegate for (its routing description, or its name when the
-  description is empty), cut to 160 characters, either in its start instructions or, with
+  line per community it may delegate for (its routing description, which is required), cut to
+  160 characters, either in its start instructions or, with
   `CALLER_VOICE_DELEGATION_UPDATES=true`, as updates when the reachable communities change. No
   agent prompt or user content is included.
 - **Version.** A revision is written as `2.3.0` only when it carries a description or

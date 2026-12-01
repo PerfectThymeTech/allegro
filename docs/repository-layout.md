@@ -1,6 +1,6 @@
 # Repository Layout
 
-Caller AI has two independent Python applications: a FastAPI conversation-runtime service (text
+Allegro has two independent Python applications: a FastAPI conversation-runtime service (text
 and voice endpoints) and a
 Reflex management application. Each owns its dependency lock and environment. The initial
 delivery is a credential-free local foundation. Default startup still has no live call
@@ -35,7 +35,8 @@ conversation runtime consumes authenticated configuration contracts. No cloud cl
 
 ## Developer Platforms
 
-Support native Windows with PowerShell and Linux with a shell. Use Python 3.12 and `uv`;
+Support native Windows with PowerShell and Linux with a shell. Use `uv`, Python 3.15 for the
+applications and Python 3.14 for the development tools;
 prepare the pinned Reflex frontend tools and Chromium before browser verification. Initial
 package, frontend-tool and browser installation may require internet. Subsequent local
 startup and starter tests require no Azure resources, cloud credentials, phone number, model
@@ -56,7 +57,7 @@ Always retain normal TLS verification and run the [publication check](setup.md) 
 committing. Do not publish a lock rewritten by a local private registry.
 
 ```powershell
-uv run --no-project --python 3.12.15 python code/tools/scripts/ci.py prepare
+uv run --no-project --python 3.14.10 python code/tools/scripts/ci.py prepare
 uv run --project code/tools --no-sync python code/tools/scripts/ci.py frontend
 ```
 
@@ -65,7 +66,7 @@ smoke/editor commands. No shell activation is needed. CI ignores it; public lock
 shared contract, and local hash-checked installation never rewrites those Python locks.
 
 Native Windows dependency installation and production frontend export succeeded with
-Reflex 0.10.0, Bun 1.4.2 and Node 24.22.0. The saved `reflex.lock/` manifest and Bun lock
+Reflex 0.11.0, Bun 1.4.4 and Node 24.22.3. The saved `reflex.lock/` manifest and Bun lock
 match the generated build, and a subsequent `bun install --frozen-lockfile` passed.
 That earlier preparation used local mirrors. The publishable lock origins have since been
 relocated without dependency changes; see [setup](setup.md) for verified scope and public

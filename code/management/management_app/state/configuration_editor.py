@@ -26,6 +26,10 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.models.configuration import DESCRIPTION_LIMIT
 from management_app.services import graph_view
+from management_app.services.configuration_validation import (
+    DESCRIPTION_REQUIRED,
+    description_message,
+)
 from management_app.services.default_prompts import (
     ADDITION_LIMIT,
     GOODBYE_PROMPT,
@@ -37,6 +41,7 @@ from management_app.theme import COLORS, NODE_STYLES
 
 COMMUNITY_WIDTH, AGENT_WIDTH, AGENT_HEIGHT, GAP = 340, 150, 64, 60
 PATH_ITEM = re.compile(r"^(agents|communities|relationships|tools)\[(\d+)\]")
+DESCRIPTION_PATH = re.compile(r"communities\[(\d+)\]\.routingDescription")
 DEFAULT_PROMPTS = {"welcome": WELCOME_PROMPT, "routing": ROUTING_PROMPT, "goodbye": GOODBYE_PROMPT}
 
 
@@ -830,6 +835,18 @@ class ConfigurationEditorState(rx.State):
                     names.append(label)
         return ", ".join(names)
 
+    def _description_messages(self, errors: dict[str, str]) -> list[str]:
+        """`Community "<name>" needs a description.` for each refused blank description."""
+        if self._draft is None:
+            return []
+        rows = self._draft.graph["communities"]
+        messages = []
+        for path, code in errors.items():
+            match = DESCRIPTION_PATH.fullmatch(path)
+            if code == DESCRIPTION_REQUIRED and match and int(match.group(1)) < len(rows):
+                messages.append(description_message(rows[int(match.group(1))].get("name", "")))
+        return messages
+
     @rx.event
     async def save(self) -> AsyncIterator[None]:
         if self.busy:
@@ -889,7 +906,10 @@ class ConfigurationEditorState(rx.State):
                 self.error = (
                     "Publish conflict: another manager published. Unpublished edits retained."
                     if draft.conflict
-                    else "Publishing refused" + (": check " + named if named else "") + "."
+                    else "Publishing refused"
+                    + (": check " + named if named else "")
+                    + "."
+                    + "".join(" " + text for text in self._description_messages(self.errors))
                 )
                 self.status = "Unsaved"
             self.generation += 1
@@ -927,7 +947,7 @@ class ConfigurationEditorState(rx.State):
                 raise ValueError("restore_default_unavailable")
             draft.edit_agent(identifier, "prompt", default)
             self._changed()
-        except (StopIteration, ValueError):
+        except StopIteration, ValueError:
             self.error = "Restore default unavailable"
 
     @rx.event

@@ -27,7 +27,7 @@ from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel
 from test_images import docker
 
 SCANNER = (
-    "aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c"
+    "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
 )
 MIRROR_GAPS = ROOT / "code/dependency-mirror-gaps.yaml"
 
@@ -123,7 +123,7 @@ def load_mirror_gaps(
             identities.add(identity)
             gaps.append(MirrorGap(**{**entry, "verified_at": verified, "expires_at": expires}))
         return tuple(gaps)
-    except (OSError, ValueError, TypeError, yaml.YAMLError):
+    except OSError, ValueError, TypeError, yaml.YAMLError:
         raise RuntimeError("mirror_gap_policy_invalid") from None
 
 
@@ -218,7 +218,7 @@ def revalidate_mirror_gaps(
                         "gap_confirmed": not available,
                     }
                 )
-        except (httpx.HTTPError, ValueError, TypeError, KeyError, UnicodeError):
+        except httpx.HTTPError, ValueError, TypeError, KeyError, UnicodeError:
             raise RuntimeError("mirror_gap_revalidation_failed") from None
     return reports
 
@@ -257,7 +257,7 @@ def approved_findings(
                     "severity"
                 ) not in {"LOW", "MODERATE"}:
                     raise ValueError("ineligible_severity")
-            except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+            except httpx.HTTPError, ValueError, TypeError, AttributeError:
                 raise RuntimeError("mirror_gap_advisory_not_eligible") from None
             reviewed.add(finding["id"])
         approved += 1

@@ -16,7 +16,7 @@ concurrency:
 jobs:
   publish:
     name: Publish ${{ matrix.image }}
-    if: github.repository == 'marvinbuss/caller-ai'
+    if: github.repository_id == '1430241032'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -32,16 +32,16 @@ jobs:
             context: code/management
     env:
       IMAGE: ghcr.io/marvinbuss/caller-ai/${{ matrix.image }}
-      TRIVY: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+      TRIVY: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
     steps:
       - name: Check out source
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.13.4"
+          version: "0.13.10"
           enable-cache: false
       - name: Prepare locked tooling environment
         run: uv sync --locked --project code/tools

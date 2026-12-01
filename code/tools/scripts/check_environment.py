@@ -615,7 +615,7 @@ def journey_read(context: Context, token: str) -> None:
     try:
         document = response.json()
         agents, communities = document.get("agents"), document.get("communities")
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         agents = communities = None
     if response.status_code != 200 or not isinstance(agents, list) or not agents:
         raise JourneyFailure(step, "read_refused")
@@ -666,7 +666,7 @@ def journey_session(context: Context, token: str, mode: str, step: str, steps: A
     try:
         body = ticket.json()
         permit, path = body["permit"], body["socketPath"]
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         permit = path = None
     if ticket.status_code != 200 or not isinstance(permit, str) or not isinstance(path, str):
         raise JourneyFailure(step, "ticket_refused")
@@ -850,7 +850,7 @@ def state_isolated(context: Context) -> Check:
     for stack in ("state", "bootstrap", "app_environment"):
         try:
             keys.append(json.loads((folder / f"{stack}.azurerm.tfbackend.json").read_text())["key"])
-        except (OSError, ValueError, KeyError):
+        except OSError, ValueError, KeyError:
             return failed("state-isolated", "state", f"{stack}: backend file unreadable")
     if len(set(keys)) != len(keys):
         return failed("state-isolated", "state", "state keys are not distinct")
@@ -912,7 +912,7 @@ def run_checks(
     for check in (*CHECKS, *extra):
         try:
             outcome = check(context)
-        except (KeyError, TypeError, ValueError, IndexError, AttributeError):
+        except KeyError, TypeError, ValueError, IndexError, AttributeError:
             outcome = failed(check.__name__.replace("_", "-"), "unknown", "the check could not run")
         results.append(outcome)
     # A skipped check fails the run unless it is the only allowed skip or an unrequested option.
@@ -957,7 +957,7 @@ def main(argv: list[str] | None = None) -> int:
             test_alert=arguments.test_alert,
             tester_token=os.environ.get(arguments.tester_token_env) or None,
         )
-    except (OSError, ValueError):
+    except OSError, ValueError:
         print(json.dumps({"result": "fail", "reason": "inputs_unreadable"}))
         return 2
     extra: tuple[Callable[[Context], Check], ...] = ()

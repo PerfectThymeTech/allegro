@@ -89,7 +89,7 @@ class Cosmos:
     def __init__(self, endpoint: str, **keywords: Any) -> None:
         pass
 
-    def get_database_client(self, database: str) -> "Cosmos":
+    def get_database_client(self, database: str) -> Cosmos:
         return self
 
     def get_container_client(self, name: str) -> FailingContainer:

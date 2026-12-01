@@ -1,5 +1,6 @@
-"""Contracts for the feature 007 int probes: preview, closed result lines and synthetic texts."""
+"""Contracts for the int probes of features 007 and 008: preview, closed lines, synthetic texts."""
 
+import ast
 import json
 import socket
 from pathlib import Path
@@ -7,7 +8,14 @@ from pathlib import Path
 import pytest
 
 PROBES = Path(__file__).resolve().parents[1] / "scripts" / "probes"
-NAMES = ("live_instructions_append", "reasoning_minimal", "replay_foreign_items")
+RUNTIME = Path(__file__).resolve().parents[2] / "backend" / "src"
+NAMES = (
+    "live_instructions_append",
+    "reasoning_minimal",
+    "replay_foreign_items",
+    "text_model_compat",
+    "wait_feedback_timing",
+)
 TEXT_FIELDS = {"content", "instructions", "input", "description", "arguments", "output"}
 
 
@@ -18,12 +26,16 @@ def probes(monkeypatch):
     import live_instructions_append
     import reasoning_minimal
     import replay_foreign_items
+    import text_model_compat
+    import wait_feedback_timing
 
     return {
         "common": common,
         "live_instructions_append": live_instructions_append,
         "reasoning_minimal": reasoning_minimal,
         "replay_foreign_items": replay_foreign_items,
+        "text_model_compat": text_model_compat,
+        "wait_feedback_timing": wait_feedback_timing,
     }
 
 
@@ -116,13 +128,17 @@ def test_only_a_400_counts_as_a_refused_payload(probes):
 @pytest.mark.quick
 def test_every_probe_text_is_a_synthetic_constant(probes):
     common = probes["common"]
-    p1, p2, p3 = (probes[name] for name in NAMES)
+    p1, p2, p3 = (probes[name] for name in NAMES[:3])
+    compat, timing = probes["text_model_compat"], probes["wait_feedback_timing"]
     payloads = [
         p1.commentary_event(),
         p1.update_event(3),
         p2.request("deployment", "minimal"),
         p2.request("deployment", "low"),
         p3.request("deployment"),
+        compat.request("deployment"),
+        timing.commentary_event(common.GERMAN_TURN),
+        timing.commentary_event(common.GOODBYE_TEXT),
     ]
     found = [text for payload in payloads for text in texts(payload)]
     assert found
@@ -130,7 +146,110 @@ def test_every_probe_text_is_a_synthetic_constant(probes):
     start = p1.start_event("shipped instructions", "marin")
     assert texts(start) == ["shipped instructions"]
     assert start["session"]["delegation"] == {"type": "client"}
-    assert all(payload.get("store") is False for payload in payloads[2:])
+    assert timing.start_event("shipped instructions", "marin") == start
+    assert all(payload.get("store") is False for payload in payloads[2:6])
+
+
+@pytest.mark.quick
+def test_text_model_probe_calls_like_the_runtime(probes):
+    compat = probes["text_model_compat"]
+    request = compat.request("gpt-6.2-sol")
+    assert request["model"] == "gpt-6.2-sol"
+    assert request["reasoning"] == {"effort": "low"}
+    assert request["max_output_tokens"] == 256
+    assert request["store"] is False and request["stream"] is True
+    assert [tool["name"] for tool in request["tools"]] == [
+        probes["common"].TOOL_NAME,
+        probes["common"].HANDOFF_NAME,
+    ]
+    value = compat.summary(10, 10, 0, [3.0, 1.0, 2.0, 4.0, 10.0])
+    assert value["keep_model"] is True
+    assert value["first_output_p50"] == 3.0
+    assert value["first_output_p90"] == 10.0
+    assert compat.summary(10, 9, 0, [])["keep_model"] is False
+    assert compat.summary(10, 10, 1, [])["first_output_p50"] is None
+
+
+@pytest.mark.quick
+def test_wait_probe_follows_the_timetable_and_keeps_no_transcript(probes):
+    timing = probes["wait_feedback_timing"]
+    assert timing.cue_times(5, 2.5, 10) == [2.5]
+    assert timing.cue_times(25, 2.5, 10) == [2.5, 12.5, 22.5]
+    assert timing.cue_times(2, 2.5, 10) == []
+    assert timing.is_german("Einen Moment bitte, ich prüfe das noch.")
+    assert not timing.is_german("One moment please, I am still checking that.")
+    first = timing.judge_remark("en", 5, 0, 2.5, 4.1, "One moment please.", None)
+    assert first == {
+        "language": "en",
+        "delay": 5,
+        "remark": 0,
+        "latency_seconds": 1.6,
+        "speech_starts_at": 4.1,
+        "words": 3,
+        "german": False,
+        "repeated": False,
+    }
+    again = timing.judge_remark(
+        "en", 15, 1, 12.5, None, "One moment, please!", timing.fingerprint("one moment please")
+    )
+    assert again["repeated"] is True and again["latency_seconds"] is None
+    lines = []
+    probes["common"].result("P3", 0, "passed", first, lines.append)
+    assert json.loads(lines[0])["value"] == first
+    summary = timing.summarize([first, again])
+    assert summary == {
+        "waits": 1,
+        "first_remark_on_time": 1,
+        "repeated": 1,
+        "german_remarks": 0,
+        "german_expected": 0,
+    }
+    with pytest.raises(ValueError):
+        timing.commentary_event("x" * 501)
+
+
+@pytest.mark.quick
+def test_wait_probe_options_are_validated(probes):
+    timing = probes["wait_feedback_timing"]
+    options = timing.parse(["--delays", "5,15", "--languages", "en,de", "--goodbye"])
+    assert options.delays == [5.0, 15.0]
+    assert options.languages == ["en", "de"]
+    assert options.goodbye is True
+    for argv in (["--delays", "0"], ["--delays", "x"], ["--languages", "fr"]):
+        with pytest.raises(SystemExit):
+            timing.parse(argv)
+
+
+def module_names(path):
+    """The names a module assigns at its top level."""
+    names = set()
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+        names |= {target.id for target in targets if isinstance(target, ast.Name)}
+    return names
+
+
+@pytest.mark.quick
+def test_wait_probe_imports_the_runtimes_cues_timetable_and_fallback_goodbye():
+    # T003: the probe speaks exactly what the runtime speaks, so it imports it from the runtime.
+    imported = {}
+    for node in ast.walk(ast.parse((PROBES / "wait_feedback_timing.py").read_text("utf-8"))):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("caller_runtime"):
+            imported.setdefault(node.module, set()).update(alias.name for alias in node.names)
+    assert imported == {
+        "caller_runtime.services.wait_feedback": {
+            "FIRST_REMARK_SECONDS",
+            "REMARK_CUES",
+            "REMARK_EVERY_SECONDS",
+        },
+        "caller_runtime.services.session_end": {"FALLBACK_GOODBYE"},
+        # The shipped voice instructions, with the waiting-sound sentence (R11).
+        "caller_runtime.services.modality_defaults": {"VOICE_INSTRUCTIONS"},
+        "caller_runtime.composition": {"LIVE_DELEGATION_SUFFIX"},
+    }
+    for module, names in imported.items():
+        path = RUNTIME.joinpath(*module.split(".")).with_suffix(".py")
+        assert names <= module_names(path), module
 
 
 @pytest.mark.quick
@@ -172,11 +291,11 @@ def test_settings_accept_only_azure_ai_origins(probes):
         "CALLER_LIVE_ENDPOINT": "https://live.services.ai.azure.com/",
         "CALLER_LIVE_VOICE": "marin",
         "CALLER_TEXT_ENDPOINT": "https://text.openai.azure.com",
-        "CALLER_TEXT_DEPLOYMENT": "gpt-6.1-sol",
+        "CALLER_TEXT_DEPLOYMENT": "gpt-6.2-sol",
     }
     settings = common.settings(values)
     assert settings.live_endpoint == "https://live.services.ai.azure.com"
-    assert settings.text_deployment == "gpt-6.1-sol"
+    assert settings.text_deployment == "gpt-6.2-sol"
     for name, bad in (
         ("CALLER_LIVE_ENDPOINT", "http://live.services.ai.azure.com"),
         ("CALLER_TEXT_ENDPOINT", "https://example.com"),

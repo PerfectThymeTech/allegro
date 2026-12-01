@@ -32,7 +32,7 @@ flowchart TD
 | Work item budget | 20 s per accepted text item (all model rounds of the turn, within the relay's 35 s per turn); 30 s per speech delegation (`RuntimeOptions.speech_work_seconds`, 10–60 s); at most one running and one pending | Excess work is refused, never queued without bound. After 5 s a speech caller hears "One moment, I'm checking that." A work item that fails on its own (`model_unavailable`, `work_deadline_exceeded`, `work_busy`) reports `work_unavailable`, the caller hears "I could not finish that, please try again.", and the session stays open |
 | Model request past its budget | The caller stops waiting; the request finishes in the background for at most 60 s from its start | A completed, incomplete or failed response or a provider refusal settles the attempt and the late reply is discarded; past 60 s the request is cut and settles once its client is confirmed closed. A request that failed without a definite provider outcome (no answer, a 5xx, a broken connection) also settles 60 s after its start, and one that was never sent settles at once. New model work in that session gets `work_busy` until then. Cleanup that waited on it is retried when it finishes |
 | Session lifetime and idle time | 600 s and 120 s since the last accepted user text or verified speech | The session ends; silence and agent output do not extend either |
-| Cleanup | At most 10 s per cleanup operation; volatile context cleared within 300 s | Unconfirmed cleanup raises the `cleanup_uncertain` alert and keeps the slot |
+| Cleanup | At most 10 s per close; volatile context cleared within 300 s | What GPT-Live or a model request did not confirm by then is closed or cancelled locally and the slot is released as `released_unconfirmed` (see [slot release](#slot-release-after-a-failure)) |
 | Conversation context | 256 KiB (text turn over the limit gets HTTP 413 before streaming) | The turn fails; context is never trimmed silently |
 | Voice frames | Control 8 KiB, PCM 1,920 bytes, one 64-message writer queue, Live frames 256 KiB | The frame or session is refused with the shared close codes |
 | Text history | 30 days after the last turn, owner-keyed | Expires through item `ttl`; see [text history](text-history.md) |
@@ -64,22 +64,81 @@ work is disposed, and only then does independent verification release the slot.
 Shutdown fences new work and closes every session through the same ordered close, bounded to ten
 seconds. There is
 no reconnect: a dropped socket or a faulted provider session ends the test and the manager starts a
-new one. A closed connection, empty local state, lease expiry or TCP close alone never releases a
-slot.
+new one. The close always ends within 10 s and frees the slot: what the provider did not confirm
+is closed or cancelled locally and recorded as unconfirmed (see
+[slot release](#slot-release-after-a-failure)). The runtime ends a voice test after 10 s without any
+frame from the browser, which streams capture audio and pings.
 
 Since feature 007 a voice session makes exactly one Live attempt: an agent change keeps the Live
 session and its generation, so the slot holds one Live closure to settle at the end, whatever the
 number of handovers. The Test page's "Mute input" and "Mute output" switches act only in the
 browser (capture stops, playback is silenced); they send nothing to the runtime and change no
-slot, generation or Live session. Recovery of a slot whose Live closure was never confirmed is
-unchanged (see below).
+slot, generation or Live session.
+
+## Slot release after a failure
+
+Since feature 008 a failed test frees its slot within 30 s of the failure, without an operator
+(FR-015). Four bounded mechanisms each cover one path:
+
+1. **Bounded close with an unconfirmed release.** The close keeps its 10 s deadline. GPT-Live gets
+   at most 5 s to confirm `session.closed`; then the runtime closes the socket itself (GPT-Live
+   ends a session whose socket closes). A model request still running when the close's budget is
+   spent is cancelled locally. The open attempts are settled with a `released-unconfirmed-`
+   reference and the slot is released with cleanup evidence `released_unconfirmed`, which names
+   what was not confirmed (`live`, `model`). `test.cleanup` records reason `unconfirmed`.
+2. **Fenced but not released.** Fencing records `fencedAt`. Every replica sweeps the authority
+   every 5 s and releases any slot fenced at least 20 s ago, and any slot of its own whose session
+   ended locally 20 s ago when the store was unavailable during the close.
+3. **Owner gone** (restart, deployment, crash). Each replica writes a heartbeat
+   (`owners: {ownerId: seenAt}`) every 10 s while it holds a slot; every write it makes refreshes
+   it too. Any replica's sweep fences and releases the slots of an owner not seen for 20 s. The
+   runtime runs one replica, so after a restart the new replica releases the old one's slots. A
+   graceful shutdown (SIGTERM) fences and closes within 10 s through mechanism 1.
+4. **Faster failure detection.** The GPT-Live socket pings every 10 s (timeout 5 s). The voice
+   endpoint treats 10 s without any client frame as a lost browser connection.
+
+| Failure | Detected | Released by | Worst case |
+|---------|----------|-------------|------------|
+| Voice start fails | at once | close (1) | ≤ 10 s |
+| GPT-Live connection lost or failing | ≤ 15 s (ping) or at once (read error) | close (1) | ≤ 25 s |
+| End not confirmed by GPT-Live | 5 s after `session.close` | close (1) | ≤ 10 s |
+| Model call fails | at once | close (1) | ≤ 10 s |
+| State storage briefly unavailable | at once | close (1); if the fence or release write fails, the sweep (2) once the store is back | ≤ 25 s after the store is back |
+| Browser connection lost | at once (close) or ≤ 10 s (silence) | close (1) | ≤ 20 s |
+| Restart or deployment | SIGTERM | shutdown close (1); otherwise heartbeat (3) | ≤ 10 s; ≤ 25 s after the last heartbeat |
+| Failure during cleanup | at once | sweep (2) | ≤ 25 s |
+
+A released slot is gone from the authority: any later write by the failed session fails with
+`session_stale`, and its local fence stops new work. The limits are unchanged: one test per
+manager, five slots. A slot whose capability (tool) attempt is still open is left alone, because a
+tool call cannot be cancelled; it is released once the call settles. Each release after a failure
+logs `test.slot` with the failure category, `by` (`close`, `sweep_fenced`, `sweep_owner`) and
+`slot_release_seconds`; the [slow slot release](monitoring.md#slow-slot-release) alert fires above
+30 s.
+
+```mermaid
+stateDiagram-v2
+    [*] --> starting: reserve (permit)
+    starting --> active: ready
+    starting --> ending: start failed
+    active --> closing: idle limit / time limit / other server reason
+    active --> ending: tester stops / failure / restart / broken connection
+    closing --> ending: goodbye delivered, or closeBy reached
+    closing --> ending: failure during the goodbye
+    ending --> cleanup_pending: evidence written
+    ending --> [*]: released (verified or released_unconfirmed)
+    cleanup_pending --> [*]: released
+```
+
+In `ending`, `fencedAt` is set and the sweep releases any slot fenced 20 s ago. An owner whose
+heartbeat is older than 20 s has its `active` slots fenced and released by the sweep.
 
 ## Instance Loss and Dependency Failure
 
 | Situation | Behavior | Operator action |
 |-----------|----------|-----------------|
-| Instance restarts mid-session | The session and its volatile context are gone; its slot stays occupied because closure proof is lost | Inspect the authority item and the `cleanup_uncertain` alert; recover only through reviewed, evidence-based cleanup. Never delete the item, force-clear a slot or replay work. |
-| Slot held by a model request that was never settled (before the background-drain fix, or a request that failed without a provider outcome before the fix of 25 November 2026), by a Live attempt whose closure was never confirmed (a voice session that failed during an agent change, before the fixes of November 2026), or by a voice start that failed before GPT-Live confirmed a session (`test.live.failure`) | The same manager gets `manager_busy`, shown as "Another test is active or an earlier test is still being cleaned up" (`test.admission.failure` with `error_code` `manager_busy`), in text also while a console session is open, long after the session ended; the failed session logged `test.cleanup` `cleanup_pending` and `test.alert` `cleanup_uncertain` | With the owner's approval, run `python -m caller_runtime.recovery` inside the runtime container to preview, then `--apply`. It releases only fenced slots expired at least 5 minutes ago whose capability attempts are settled and that hold an unsettled model or Live attempt. A provider-bound Live attempt is settled with a closure receipt whose settlement reference starts with `live-recovered-`, so the release is recognizable afterwards. A slot whose Live attempt never got a provider session cannot carry a receipt; the store lets only recovery remove it without one. It never deletes the authority item or touches a live slot, and running it twice changes nothing. A slot held only by a Live attempt (a failed voice start, or a close GPT-Live never confirmed; model settled) needs no operator: every runtime replica applies the same rule to those slots once a minute, settling a provider-bound attempt with a `live-recovered-` receipt as above, and logs `test.cleanup` with reason `recovered` for each, so the manager can start again at most about 6 minutes after the slot expired. |
+| Instance restarts mid-session | The session and its volatile context are gone. The new replica's sweep fences and releases the old replica's slots 20 s after its last heartbeat (`test.slot` `by` `sweep_owner`, `failure` `restart`) | None. Never delete the item, force-clear a slot or replay work. |
+| A slot is still held after a failed test (`manager_busy`, shown as "Another test is active or an earlier test is still being cleaned up", more than 30 s after the failure) | Should not happen since feature 008: the close or the sweep releases every failed test's slot within 30 s. The [slow slot release](monitoring.md#slow-slot-release) alert or a `test.admission.failure` with `error_code` `manager_busy` shows it | Treat it as a defect and report it with the `test.slot`, `test.cleanup` and `test.live.failure` events of the session. With the owner's approval, run `python -m caller_runtime.recovery` inside the runtime container to preview, then `--apply`. It applies the sweep rules (fenced 20 s ago, owner not seen for 20 s) plus the old rule (fenced and expired at least 5 minutes ago), settles open model or Live attempts with a `released-unconfirmed-` reference and releases with `released_unconfirmed` evidence. It never deletes the authority item, never touches a slot whose owner is alive and that is not fenced, and running it twice changes nothing. |
 | Authority store unavailable or conflicting | Starts fail with `authority_unavailable` or `authority_conflict`; nothing is assumed released | Restore the store; do not bypass admission |
 | History store unavailable | `/readyz` returns 503 `history_store_unavailable`; text requests fail with `history_unavailable` and answer nothing without context | Restore the store; voice is unaffected |
 | Model, Live or management gateway unavailable | The turn or session fails with a fixed public code and cleanup runs | Check the dependency and identity; do not retry an uncertain business action |
@@ -88,14 +147,35 @@ unchanged (see below).
 ## Pause and Rollback
 
 Remove the instance from the load balancer by failing readiness or scale it down after active
-sessions end or their deadlines pass; a deployment that stops instances immediately leaves slots
-occupied until reviewed cleanup, as above. Roll back by deploying the previous image; the authority
-item, text history and configuration are versioned independently and are not rewritten by a rollout.
+sessions end or their deadlines pass; a shutdown closes and releases its sessions within 10 s, and
+the sweep releases anything left 20 s after the last heartbeat. Roll back by deploying the previous
+image; text history and configuration are versioned independently and are not rewritten by a
+rollout.
+
+### Runtime rollback across authority 1.1.0
+
+The runtime reads authority schema 1.0.0 and 1.1.0 and writes 1.1.0. A runtime from before
+feature 008 cannot read 1.1.0, so rolling the runtime back past feature 008 needs one manual
+data-plane step. Constitution 2.3.0 (Principle VIII) allows it because it is documented here, has
+an owner and is verified.
+
+- **Owner**: the platform owner.
+- **Preconditions**: no test is active. In the portal (below), the item's `slots` list is empty.
+- **Manual step** (Azure portal): the Cosmos DB account of the environment → Data Explorer → the
+  authority container `call-sessions` → the item with id and partition key
+  `browser-test-authority-v1` → Delete.
+- **Deploy** the older runtime image through the release workflow. It recreates the item empty at
+  start.
+- **Verify**: start one voice and one text test on the Test page; both reach ready and stop with
+  cleanup complete.
+
+The step is also listed as an administrative step in
+[Terraform delivery](terraform-delivery.md#administrative-steps).
 
 ## Verification
 
 ```powershell
-uv run --directory code/backend --locked --no-sync pytest tests/unit/test_admission.py tests/integration/test_conversation.py -q
+uv run --directory code/backend --locked --no-sync pytest tests/unit/test_admission.py tests/unit/test_recovery.py tests/integration/test_conversation.py tests/integration/test_slot_release_failures.py tests/load/test_slot_release_capacity.py -q
 uv run --project code/tools --locked --no-sync python code/tools/scripts/verify_terraform.py check
 uv run --project code/tools --locked --no-sync python code/tools/scripts/verify_docs.py
 ```

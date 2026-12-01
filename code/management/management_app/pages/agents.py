@@ -22,7 +22,9 @@ ENABLE_AGENT = cast(EventHandler, Editor.set_agent_enabled)
 RESTORE_PROMPT = cast(EventHandler, Editor.restore_default_prompt)
 
 
-def field_control(label: str, control: rx.Component, identifier: Any, path: Any) -> rx.Component:
+def field_control(
+    label: str, control: rx.Component, identifier: Any, path: Any, message: Any = "Invalid value"
+) -> rx.Component:
     if control.tag in {"input", "textarea"} and "on_change" in control.event_triggers:
         # Debounce typing so each keystroke is not a server round trip; blur flushes the last value.
         control = rx.debounce_input(control, debounce_timeout=200, force_notify_on_blur=True)
@@ -33,9 +35,7 @@ def field_control(label: str, control: rx.Component, identifier: Any, path: Any)
             control,
             rx.cond(
                 ERRORS.contains(path),
-                rx.el.span(
-                    "Invalid value", id=identifier + "-error", color="#a12622", font_size="13px"
-                ),
+                rx.el.span(message, id=identifier + "-error", color="#a12622", font_size="13px"),
             ),
             display="flex",
             flex_direction="column",
