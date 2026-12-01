@@ -68,7 +68,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - **`code/backend`, `code/management`, `code/e2e`**: in each `pyproject.toml`, `requires-python = ">=3.15,<3.16"`, ruff `target-version = "py315"`, mypy `python_version = "3.15"`; `.python-version` set to the latest 3.15 patch; each `uv.lock` relocked.
   - **`code/tools`**: `requires-python = ">=3.14,<3.15"`, `py314`, `3.14`, latest 3.14 patch, `uv.lock` relocked.
 - [X] T006 Update `code/backend/Dockerfile` and `code/management/Dockerfile` to `python:3.15.<patch>-alpine<latest>` pinned by digest, and the Python version in `.github/workflows/release.yml` (`setup-python`) and any other workflow step that names 3.12. Update the expectations in `code/tools/tests/test_management_image.py` and `code/tools/scripts/test_images.py`.
-- [ ] T007 Probe P2: push the branch and run CI and the image builds of `.github/workflows/images.yml` (build only on a branch). For each application that fails on 3.15 because a compiled dependency has no cp315 musllinux wheel:
+- [X] T007 Probe P2: push the branch and run CI and the image builds of `.github/workflows/images.yml` (build only on a branch). For each application that fails on 3.15 because a compiled dependency has no cp315 musllinux wheel:
   1. revert that application and `code/e2e` to 3.14;
   2. record the package, the missing wheel and the revisit trigger under R14 in `specs/008-allegro-platform-hardening/research.md`, and in the dependency record written by T055.
 - [X] T008 [P] Write failing tests in `code/backend/tests/unit/test_conversation_slot.py` (new) for the authority shape of [data-model.md](data-model.md#test-authority-runtime-cosmos-browser-test-authority-v1):
@@ -276,7 +276,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
   Fix each one in code, or record it as an exception in `docs/security.md` with reason, risk, owner and review date. A leaked secret is revoked and rotated first, and the owner is told.
 - [X] T053 [US5] Run `audit_dependencies.py --images`. Update `code/dependency-mirror-gaps.yaml`: remove the `minimatch` GHSA-g3hv-75wg-m249 gap if Reflex 0.11 resolves it; otherwise the owner renews it with a new date. Add an entry for every new finding without a fix, in the enforced schema. Critical and high findings need an approved, time-limited exception. *(Done: audits pass with the minimatch gap, renewed by the owner until 2026-12-07; no new finding. The image scan cannot run on the workstation, where containers cannot reach PyPI or npm; it runs in CI with T054.)*
-- [ ] T054 [US5] Run the full CI (`ci.py check`, browser tests, image builds, audits) after T043–T053. For each upgrade that fails or changes behavior and cannot be fixed without a behavior change, revert that package to its last working version. *(Local part done: `ci.py check`, all suites including the 117 browser tests, and the audits pass; no upgrade was reverted. The image builds and scan need the branch pushed.)*
+- [X] T054 [US5] Run the full CI (`ci.py check`, browser tests, image builds, audits) after T043–T053. For each upgrade that fails or changes behavior and cannot be fixed without a behavior change, revert that package to its last working version. *(Local part done: `ci.py check`, all suites including the 117 browser tests, and the audits pass; no upgrade was reverted. The image builds and scan need the branch pushed.)* *(Done on 2026-12-01: every CI job passed on PR run 46542644858 and `main` run 46544629438 after removing the base image's `pip` (HIGH findings) and keeping the saved frontend lock; no upgrade was reverted.)*
 - [X] T055 [US5] Write the dependency record: a new section "Versions kept below the latest" in `docs/library-decisions.md`, with columns Ecosystem, Package, Kept, Latest, Reason, Revisit. It covers every kept-back version, including Python 3.14 for `code/tools` (`google-re2` has no cp315 wheel) and any fallback from T007. Update the version lists in the same document.
 - [X] T056 [US5] Add the section "Feature 008 security review" to `docs/security.md`: the date, the five sources, the findings fixed, the exceptions (with owner and review date) and the audit result. Update `docs/setup.md` for Python 3.15 and 3.14.
 
@@ -444,7 +444,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
 **Purpose**: Cross-cutting checks, deployment, probes, acceptance on int and the rename.
 
-- [ ] T094 With owner approval, merge and deploy (state account public access re-enabled right before the apply):
+- [X] T094 With owner approval, merge and deploy (state account public access re-enabled right before the apply):
   1. before the runtime deployment, open each community of the published int configuration in the editor and confirm none has a blank description;
   2. management first, then the runtime with no test active, with the model change of T071 in the same infrastructure apply;
   3. run P1 (T002) in the int runtime container. If a call is refused, roll back with the values in `docs/runbooks/platform.md`.
@@ -452,7 +452,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   Record P1 under R14 in `specs/008-allegro-platform-hardening/research.md`.
 - [X] T095 Extend `code/backend/tests/load/test_slot_release_capacity.py` with waits and goodbyes in the 5 concurrent sessions (remarks, `closing`). Assert no extra refusals and all slots released (Constitution VI).
 - [X] T096 [P] Update `docs/architecture.md` with the slot lifecycle and the server-side end in the overview diagram, and `docs/capacity.md` with the authority write rate (heartbeats, idle renewals) and the remark and goodbye model use.
-- [ ] T097 Run the full checks from [quickstart.md](quickstart.md#2-automated-tests-ci): backend, management (then `git checkout -- code/management/reflex.lock`), tools, `ci.py check`, `verify_docs.py` and `audit_dependencies.py --images`. Fix anything red. *(Local part done on 2026-11-30: backend 1077, management 1161 plus 118 browser tests, tools 541, `ci.py check`, `verify_docs.py` (136 documents, 75 diagrams) and the Python and frontend audits pass. The image audit needs the branch pushed: containers on the workstation cannot reach PyPI or npm.)*
+- [X] T097 Run the full checks from [quickstart.md](quickstart.md#2-automated-tests-ci): backend, management (then `git checkout -- code/management/reflex.lock`), tools, `ci.py check`, `verify_docs.py` and `audit_dependencies.py --images`. Fix anything red. *(Local part done on 2026-11-30: backend 1077, management 1161 plus 118 browser tests, tools 541, `ci.py check`, `verify_docs.py` (136 documents, 75 diagrams) and the Python and frontend audits pass. The image audit needs the branch pushed: containers on the workstation cannot reach PyPI or npm.)* *(Done on 2026-12-01: `audit_dependencies.py --images` passed in CI. Three red items were fixed: the base image's `pip` (HIGH findings), Reflex's npm fallback rewriting the saved frontend lock on Windows, and a timing race in a voice contract test.)*
 - [ ] T098 Run P3 (T003) on int and record it under R14. If the first remark starts later than 5 s, move the first cue from 2.5 s to 1.5 s in `services/wait_feedback.py` and rerun. If the goodbye takes longer than 15 s, shorten the goodbye note in `services/conversation.py`.
 - [ ] T099 P4, the listening check of the waiting sound (manual, int, loudspeakers): five waits of about 25 s, in English and German, speaking over the sound in two of them. The waiting-sound sentence stays only if:
   - the sound is soft and wordless in 5 of 5 waits;
@@ -487,7 +487,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - `check_product_name.py` passes.
 - [ ] T105 [P] Write the acceptance record `docs/acceptance/allegro-platform-hardening.md` with the results of T094 and T098–T104, and the evidence queries of [observability.md](contracts/observability.md#queries-for-the-success-criteria). For the new alert, cite the alert query result of T100 and the earlier delivery evidence of the existing action group (Constitution VII).
 - [ ] T106 Fill R14 (probe results) in `specs/008-allegro-platform-hardening/research.md`. Set the spec status to Implemented in `specs/008-allegro-platform-hardening/spec.md` once T100–T104 pass.
-- [ ] T107 Owner, after the merge: `code/infra/scripts/identity/Set-DeploymentFederation.ps1 -ApplicationId <deployment identity> -Repository marvinbuss/allegro -Environment int`, first as a preview, then with `-Apply`.
+- [ ] T107 Owner, after the merge: `code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/allegro -OwnerId 34542414 -RepositoryId 1430241032 -Environment int`, first as a preview, then with `-Apply`.
 - [ ] T108 Owner: rename the repository to `allegro` in the GitHub settings.
 - [ ] T109 Verify after the rename (SC-007):
   - CI runs on `main`;
@@ -496,7 +496,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - an alert's runbook link opens.
 
   Record it in the acceptance record of T105.
-- [ ] T110 Owner: remove the old subject with `Set-DeploymentFederation.ps1 -ApplicationId <deployment identity> -Repository marvinbuss/caller-ai -Environment int -Remove -Apply`. Everyone runs `git remote set-url origin https://github.com/marvinbuss/allegro.git`.
+- [ ] T110 Owner: remove the old subject with `Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/caller-ai -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Remove -Apply`. Everyone runs `git remote set-url origin https://github.com/marvinbuss/allegro.git`.
 
 ---
 

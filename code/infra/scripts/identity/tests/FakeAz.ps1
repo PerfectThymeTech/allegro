@@ -69,25 +69,23 @@ switch -Regex ($command) {
         if ($index -ge 0) { $app.web = @{ redirectUris = @($arguments[($index + 1)..($arguments.Count - 1)] | Where-Object { $_ -notlike '-*' }) } }
         Save-State; exit 0
     }
-    '^ad app federated-credential' {
-        # State: federated[<appId>] = list of { name, issuer, subject, audiences }.
-        $appId = Get-Option '--id'
-        if (-not $state.federated -or -not $state.federated.ContainsKey($appId)) { Fail }
-        $list = @($state.federated[$appId])
-        switch ($arguments[3]) {
+    '^identity federated-credential' {
+        # State: federated[<identity name>] = list of { name, issuer, subject, audiences }.
+        $identity = Get-Option '--identity-name'
+        if (-not (Get-Option '--resource-group') -or -not $state.federated -or -not $state.federated.ContainsKey($identity)) { Fail }
+        $list = @($state.federated[$identity])
+        switch ($arguments[2]) {
             'list' { Out-Json @($list); exit 0 }
             'create' {
-                $raw = Get-Option '--parameters'
-                if (-not $raw -or -not $raw.StartsWith('@')) { Fail }
-                $body = Get-Content -LiteralPath $raw.Substring(1) -Raw | ConvertFrom-Json -AsHashtable -Depth 20
-                if ($list | Where-Object { $_.name -eq $body.name }) { Fail }
-                $state.federated[$appId] = @($list) + @($body)
+                $body = @{ name = (Get-Option '--name'); issuer = (Get-Option '--issuer'); subject = (Get-Option '--subject'); audiences = @(Get-Option '--audiences') }
+                if (-not $body.name -or ($list | Where-Object { $_.name -eq $body.name })) { Fail }
+                $state.federated[$identity] = @($list) + @($body)
                 Save-State; Out-Json $body; exit 0
             }
             'delete' {
-                $name = Get-Option '--federated-credential-id'
-                if (-not ($list | Where-Object { $_.name -eq $name })) { Fail }
-                $state.federated[$appId] = @($list | Where-Object { $_.name -ne $name })
+                $name = Get-Option '--name'
+                if ($arguments -notcontains '--yes' -or -not ($list | Where-Object { $_.name -eq $name })) { Fail }
+                $state.federated[$identity] = @($list | Where-Object { $_.name -ne $name })
                 Save-State; exit 0
             }
         }

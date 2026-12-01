@@ -691,6 +691,17 @@ def test_frontend_pins_patched_vite_directly_and_overrides_no_direct_dependency(
     assert not set(persisted.get("overrides", {})) & set(direct)
 
 
+def test_frontend_pins_react_router_past_the_high_advisories() -> None:
+    # GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj (HIGH) affect react-router below 8.5.1.
+    persisted = json.loads(
+        (SCRIPTS.parents[1] / "management/reflex.lock/package.json").read_text(encoding="utf-8")
+    )
+    direct = persisted["dependencies"] | persisted["devDependencies"]
+    names = ("react-router", "@react-router/node", "@react-router/dev", "@react-router/fs-routes")
+    assert {direct[name] for name in names} == {direct["react-router"]}
+    assert Version(direct["react-router"]) >= Version("8.5.1")
+
+
 def test_secret_rejected_without_value_disclosure(tmp_path: Path) -> None:
     source = tmp_path / "fixture.py"
     candidate = "AKIA" + "".join(

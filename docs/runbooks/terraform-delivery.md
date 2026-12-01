@@ -46,9 +46,11 @@ flowchart TD
 ## Protection
 
 One GitHub environment exists per deployment environment, named exactly like it (`int`). The plan and apply
-jobs of every root run in it, so the deployment identity needs one federated credential with the subject
-`repo:marvinbuss/allegro:environment:<env>` (`repo:marvinbuss/caller-ai:environment:<env>` until the repository
-is renamed, see [Renaming the repository](#renaming-the-repository)). `Set-DeploymentFederation.ps1` adds or
+jobs of every root run in it, so the deployment identity (a user-assigned managed identity) needs one federated
+credential with the subject `repo:marvinbuss@34542414/allegro@1430241032:environment:<env>`
+(`repo:marvinbuss@34542414/caller-ai@1430241032:environment:<env>` until the repository is renamed, see
+[Renaming the repository](#renaming-the-repository)). GitHub puts the owner ID (34542414) and the repository ID
+(1430241032) into the subject next to the names. `Set-DeploymentFederation.ps1` adds or
 removes it. The environment requires reviewers who are not the author of the
 run, so a reviewer approves both the plan job and, after reading the plan, the apply job. The delivery script
 verifies that the environment exists and, for an apply, that review is
@@ -81,7 +83,7 @@ Steps outside Terraform, each documented, owned and verified (Constitution Princ
 | Step | When | Owner | Runbook |
 |------|------|-------|---------|
 | Delete the test authority item `browser-test-authority-v1` | Only to roll the runtime back past feature 008 (authority 1.1.0), with no test active | Platform owner | [Runtime rollback across authority 1.1.0](scaling.md#runtime-rollback-across-authority-110) |
-| Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (owner of the app registration, or Application Administrator) | [Renaming the repository](#renaming-the-repository) |
+| Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (Managed Identity Contributor on the deployment identity) | [Renaming the repository](#renaming-the-repository) |
 
 ## Renaming the repository
 
@@ -91,10 +93,11 @@ their path `ghcr.io/marvinbuss/caller-ai/*` ([image publishing](image-publishing
 credential names the repository. The owner runs the steps in this order:
 
 1. Merge the change that guards by repository ID (feature 008).
-2. Add the credential for the new name (preview first without `-Apply`):
+2. Add the credential for the new name (preview first without `-Apply`). The deployment identity of `int` is the
+   user-assigned managed identity whose client ID is `environment.client_id` in `int.tfvars.json`:
 
    ```powershell
-   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -ApplicationId <deployment app id> -Repository marvinbuss/allegro -Environment int -Apply
+   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <identity resource group> -Subscription <subscription> -Repository marvinbuss/allegro -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Apply
    ```
 
 3. Rename the repository to `allegro` in its GitHub settings. GitHub redirects the old address.
@@ -108,12 +111,12 @@ credential names the repository. The owner runs the steps in this order:
 5. Remove the credential of the old name:
 
    ```powershell
-   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -ApplicationId <deployment app id> -Repository marvinbuss/caller-ai -Environment int -Remove -Apply
+   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <identity resource group> -Subscription <subscription> -Repository marvinbuss/caller-ai -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Remove -Apply
    ```
 
-   The script removes only `github-caller-ai-int` with the old subject. A credential for the old subject that was
-   created by hand under another name is listed in the app registration's "Certificates & secrets" page; remove it
-   there.
+   The script removes only `marvinbuss-caller-ai-environment-int` with the old subject. A credential for the old
+   repository that was created by hand under another name is listed on the managed identity's "Federated
+   credentials" page; remove it there.
 6. Everyone updates their clone: `git remote set-url origin https://github.com/marvinbuss/allegro.git`.
 
 The script previews without `-Apply`, changes nothing when the credential already matches (or is already gone),

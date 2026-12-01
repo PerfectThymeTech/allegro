@@ -98,5 +98,13 @@ lock refresh after the revisit date.
 
 No upgrade was reverted: every upgrade that failed a check was fixed in code without a behavior
 change (Starlette 1.10 streaming in `api/text.py`, the MCP SDK 2 API and `httpx2` transport in
-management). The image builds on Python 3.15 (probe P2, task T007) still need a CI run; a fallback
-from that run is added here.
+management). The images build on Python 3.15 on GitHub runners (probe P2, task T007), so no
+application fell back to 3.14.
+
+### Versions pinned above Reflex
+
+Reflex 0.11.0 pins `react-router`, `@react-router/node`, `@react-router/dev` and
+`@react-router/fs-routes` to 8.4.0, which has two HIGH advisories published on 2026-12-01
+(GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj; fixed in 8.5.1). `code/management/rxconfig.py` sets all four to
+8.5.2, the newest 8.x release, as direct pins, not as overrides (npm rejects an override of a direct
+dependency). Remove the pin when a Reflex release pins 8.5.1 or newer.

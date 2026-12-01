@@ -6,7 +6,7 @@
       "name": "reflex",
       "dependencies": {
         "@radix-ui/themes": "3.3.0",
-        "@react-router/node": "8.4.0",
+        "@react-router/node": "8.5.2",
         "@xyflow/react": "12.12.0",
         "isbot": "5.2.2",
         "lucide-react": "1.26.0",
@@ -16,15 +16,15 @@
         "react-dom": "19.3.1",
         "react-error-boundary": "6.1.6",
         "react-helmet": "6.1.0",
-        "react-router": "8.4.0",
+        "react-router": "8.5.2",
         "socket.io-client": "4.8.4",
         "sonner": "2.0.8",
         "universal-cookie": "8.1.2"
       },
       "devDependencies": {
         "@emotion/react": "11.14.0",
-        "@react-router/dev": "8.4.0",
-        "@react-router/fs-routes": "8.4.0",
+        "@react-router/dev": "8.5.2",
+        "@react-router/fs-routes": "8.5.2",
         "@tailwindcss/postcss": "4.3.0",
         "@tailwindcss/typography": "0.5.20",
         "autoprefixer": "10.6.1",
@@ -1836,7 +1836,7 @@
       "sha1-5+eVqxWGQs9somF8aDSIRF3MyYk="
     ],
     "@react-router/dev": [
-      "@react-router/dev@8.4.0",
+      "@react-router/dev@8.5.2",
       "",
       {
         "dependencies": {
@@ -1845,7 +1845,7 @@
           "@babel/parser": "^7.29.7",
           "@babel/traverse": "^7.29.7",
           "@babel/types": "^7.29.7",
-          "@react-router/node": "8.4.0",
+          "@react-router/node": "8.5.2",
           "@remix-run/node-fetch-server": "^0.14.1",
           "babel-dead-code-elimination": "^1.0.12",
           "chokidar": "^5.0.0",
@@ -1861,13 +1861,14 @@
           "pkg-types": "^2.3.1",
           "react-refresh": "^0.18.0",
           "semver": "^7.8.1",
+          "signal-exit": "^4.1.0",
           "tinyglobby": "^0.2.16",
           "valibot": "^1.4.1"
         },
         "peerDependencies": {
-          "@react-router/serve": "^8.4.0",
-          "@vitejs/plugin-rsc": "~0.5.26",
-          "react-router": "^8.4.0",
+          "@react-router/serve": "^8.5.2",
+          "@vitejs/plugin-rsc": "~0.5.38",
+          "react-router": "^8.5.2",
           "react-server-dom-webpack": "^19.2.7",
           "typescript": "^5.1.0 || ^6.0.0 || ^7.0.0",
           "vite": "^7.0.0 || ^8.0.0",
@@ -1884,41 +1885,41 @@
           "react-router": "bin.cjs"
         }
       },
-      "sha512-GKznpn6h8c52xGXwtsypD5ZwNiWFSeqoKPdyGq7SfG+T9rFjGO8F0i/R/yECfZqHXaNz1NVmpODuBamBy9FfMg=="
+      "sha512-G1Xg/oh9haQCFQIeVMSuE6jUltSbV0XInSpyj4ckfRN68tkRYI9HH3cVu8tOh5qhsIgNBQTFHzMw/nvWdz5WRQ=="
     ],
     "@react-router/fs-routes": [
-      "@react-router/fs-routes@8.4.0",
+      "@react-router/fs-routes@8.5.2",
       "",
       {
         "dependencies": {
           "minimatch": "^10.2.5"
         },
         "peerDependencies": {
-          "@react-router/dev": "^8.4.0",
+          "@react-router/dev": "^8.5.2",
           "typescript": "^5.1.0 || ^6.0.0 || ^7.0.0"
         },
         "optionalPeers": [
           "typescript"
         ]
       },
-      "sha512-CIEYxrapbr6iO589fBmN7/RBJ10H8X/Tl2i7MNkuJZQ9W2Z3wPifPCHv9bFR/+FlmzeLXJlYyHyUgaCkgOIZYg=="
+      "sha512-gD/jq5xvQhK270UMsK7uxETi8u8vm7cR5TJsPn9RzeUIGtFZO9OoXBsGcLXJiT89Qwk6aTO/q3o9PFYsDLILMg=="
     ],
     "@react-router/node": [
-      "@react-router/node@8.4.0",
+      "@react-router/node@8.5.2",
       "",
       {
         "dependencies": {
           "@remix-run/node-fetch-server": "^0.14.1"
         },
         "peerDependencies": {
-          "react-router": "8.4.0",
+          "react-router": "8.5.2",
           "typescript": "^5.1.0 || ^6.0.0 || ^7.0.0"
         },
         "optionalPeers": [
           "typescript"
         ]
       },
-      "sha512-1teZHtk7XDm1pteQ2Plgtvtjjup5C5sIwFlOMYVIyoOH7X3bId3Qb//kUdbydX6NRIxcGK28UnfZlz4SrD/mkg=="
+      "sha512-cCL++xjTaVV82WYXT1j3tYqDmiKXL3fFA7tS7iXyGTJmcvHMvAxmK9v7CMUZbHIdO686V9HB0ULCr2PCu/S9CA=="
     ],
     "@remix-run/node-fetch-server": [
       "@remix-run/node-fetch-server@0.14.2",
@@ -3450,7 +3451,7 @@
       "sha1-mcIPkI7kZ7OFtoo0abSj51ABIiM="
     ],
     "react-router": [
-      "react-router@8.4.0",
+      "react-router@8.5.2",
       "",
       {
         "dependencies": {
@@ -3458,14 +3459,18 @@
           "cookie-es": "^3.1.1"
         },
         "peerDependencies": {
+          "@types/react": ">=19.2.0",
+          "@types/react-dom": ">=19.2.0",
           "react": ">=19.2.7",
           "react-dom": ">=19.2.7"
         },
         "optionalPeers": [
+          "@types/react",
+          "@types/react-dom",
           "react-dom"
         ]
       },
-      "sha512-JtydAkBvU9UTEe5qNC+POhu+ZBNM7rlKY2IegwXc7Idj7xfRG16x5RZrw3mju+XlqBxfvb2ky9P3jUp9WyWC1g=="
+      "sha512-luPXqNUAIZAmCHbeBysc2KO7VJjckIMZk4ByEetS7Jotit8R6lLSVVeC76UE//AYK6QD6tAnVAPGkvmqMd+b1w=="
     ],
     "react-side-effect": [
       "react-side-effect@2.1.2",
@@ -3575,6 +3580,12 @@
         }
       },
       "sha1-ObZGA33VDBT7RR5+TKxY7YuGP2k="
+    ],
+    "signal-exit": [
+      "signal-exit@4.1.0",
+      "",
+      {},
+      "sha1-lSGIwcvVRgcOLdIND0HArgUwywQ="
     ],
     "socket.io-client": [
       "socket.io-client@4.8.4",

@@ -2,7 +2,14 @@ import os
 from typing import TypedDict, Unpack
 
 import reflex as rx
+from reflex_base.constants.installer import PackageJson
 from reflex_base.plugins.base import Plugin, PreCompileContext
+
+# Reflex 0.11.0 pins react-router 8.4.0, which has two HIGH advisories fixed in 8.5.1.
+REACT_ROUTER_VERSION = "8.5.2"
+PackageJson._react_router_version = REACT_ROUTER_VERSION
+PackageJson.DEV_DEPENDENCIES["@react-router/dev"] = REACT_ROUTER_VERSION
+PackageJson.DEV_DEPENDENCIES["@react-router/fs-routes"] = REACT_ROUTER_VERSION
 
 PREVIEW_WARMUP = """
 function callerPreviewWarmup() {
