@@ -10,6 +10,7 @@ import tomllib
 from pathlib import Path
 
 import httpx
+import json5
 import pytest
 import yaml
 from packaging.requirements import Requirement
@@ -700,6 +701,18 @@ def test_frontend_pins_react_router_past_the_high_advisories() -> None:
     names = ("react-router", "@react-router/node", "@react-router/dev", "@react-router/fs-routes")
     assert {direct[name] for name in names} == {direct["react-router"]}
     assert Version(direct["react-router"]) >= Version("8.5.1")
+
+
+def test_frontend_lock_resolves_ws_past_the_high_advisory() -> None:
+    # GHSA-37g9-w4hg-h9qr (HIGH) affects ws 8 below 8.23.0; engine.io-client requires ~8.21.0.
+    lock = SCRIPTS.parents[1] / "management/reflex.lock"
+    persisted = json.loads((lock / "package.json").read_text(encoding="utf-8"))
+    assert Version(persisted["overrides"]["ws"]) >= Version("8.23.0")
+    packages = json5.loads((lock / "bun.lock").read_text(encoding="utf-8"))["packages"]
+    versions = [
+        entry[0].rpartition("@")[2] for entry in packages.values() if entry[0].startswith("ws@")
+    ]
+    assert versions and all(Version(version) >= Version("8.23.0") for version in versions)
 
 
 def test_secret_rejected_without_value_disclosure(tmp_path: Path) -> None:

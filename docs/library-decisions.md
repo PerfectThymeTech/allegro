@@ -86,6 +86,7 @@ lock refresh after the revisit date.
 | Python | CPython for `code/tools` | 3.14.10 | 3.15.2 | `cel-python` needs `google-re2`, which publishes no CPython 3.15 wheel (newest wheels are cp314). The applications run 3.15.2. | When `google-re2` ships cp315 wheels. |
 | Node.js | Node in CI and the management build image | 24.22.3 | 26.13.1 | Owner decision for feature 008: Node stays on the 24 line, latest patch (spec FR-004). | Next dependency review. |
 | npm | `minimatch` | 10.2.6 | 11.0.1 | Fixes GHSA-g3hv-75wg-m249, but 11.x drops `makeRe`, which `@react-router/fs-routes` 8.4.0 to 8.5.2 (through Reflex 0.11.0) imports; no 10.x fix exists. Approved mirror-gap exception, see [security](security.md#approved-mirror-gap-exceptions). | When the exception expires (2026-12-07) or `@react-router/fs-routes` accepts minimatch 11. |
+| npm | `minimatch` | 10.2.6 | 11.0.8 | Fixes GHSA-c859-jr93-m5j4 (Moderate, published 2026-12-01); same blocker, `@react-router/fs-routes` 8.5.3 still needs `^10.2.5`. Second approved mirror-gap exception. | When the exception expires (2026-12-08) or `@react-router/fs-routes` accepts minimatch 11. |
 | PyPI | `httpx` | 0.28.1 | 0.29.0 | Published 2026-11-26; not yet on the approved mirror. All four projects. | 2026-12-04 |
 | PyPI | `httpx2`, `httpcore2` | 2.16.2 | 2.17.0 | Published 2026-11-30; not yet on the approved mirror. Backend, management, e2e. | 2026-12-08 |
 | PyPI | `openai` | 3.57.0 | 3.60.0 | Published 2026-11-26; not yet on the approved mirror. Backend, e2e. | 2026-12-04 |
@@ -108,3 +109,10 @@ Reflex 0.11.0 pins `react-router`, `@react-router/node`, `@react-router/dev` and
 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj; fixed in 8.5.1). `code/management/rxconfig.py` sets all four to
 8.5.2, the newest 8.x release, as direct pins, not as overrides (npm rejects an override of a direct
 dependency). Remove the pin when a Reflex release pins 8.5.1 or newer.
+
+On 2026-12-01 OSV also published GHSA-37g9-w4hg-h9qr (HIGH, memory exhaustion through unbounded
+automatic pong responses) for `ws` below 8.23.0. `engine.io-client` 6.6.8, the newest release (through
+`socket.io-client` 4.8.4, which Reflex pins), still requires `ws ~8.21.0`, so `rxconfig.py` adds a
+framework override `ws: 8.23.0` (`PackageJson.OVERRIDES`; `ws` is not a direct dependency). The
+browser bundle uses the native `WebSocket`; `ws` serves only the Node side. Remove the override when
+`engine.io-client` accepts `ws` 8.23.0.

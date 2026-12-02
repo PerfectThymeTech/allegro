@@ -10,6 +10,9 @@ REACT_ROUTER_VERSION = "8.5.2"
 PackageJson._react_router_version = REACT_ROUTER_VERSION
 PackageJson.DEV_DEPENDENCIES["@react-router/dev"] = REACT_ROUTER_VERSION
 PackageJson.DEV_DEPENDENCIES["@react-router/fs-routes"] = REACT_ROUTER_VERSION
+# engine.io-client 6.6.8 (through socket.io-client) still requires ws ~8.21.0, which has a HIGH
+# advisory fixed in 8.23.0.
+PackageJson.OVERRIDES["ws"] = "8.23.0"
 
 PREVIEW_WARMUP = """
 function callerPreviewWarmup() {
