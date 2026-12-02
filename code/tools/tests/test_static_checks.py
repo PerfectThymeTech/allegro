@@ -651,6 +651,17 @@ def test_python_alpine_stages_upgrade_patched_krb5_libs(dockerfile: str, stage: 
     "dockerfile,stage",
     [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
 )
+def test_python_alpine_stages_upgrade_patched_busybox(dockerfile: str, stage: int) -> None:
+    # The pinned Python base ships busybox 1.37.0-r31 (CVE-2026-140044, HIGH).
+    installs = apk_installs_by_stage(dockerfile)[stage]
+    patched = {f"{name}>=1.37.0-r32" for name in ("busybox", "busybox-binsh", "ssl_client")}
+    assert any(command[3] == "--upgrade" and patched <= set(command[4:]) for command in installs)
+
+
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
 def test_scanned_python_stages_remove_the_unused_base_pip(dockerfile: str, stage: int) -> None:
     # The base pip vendors urllib3 and msgpack with HIGH CVEs; the image scan fails while it stays.
     assert ["python", "-m", "pip", "uninstall", "--yes", "pip"] in commands_by_stage(dockerfile)[
