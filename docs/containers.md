@@ -27,6 +27,9 @@ Build-stage scanning identified `CVE-2026-112942` in Vite 8.3.2 and `CVE-2008-08
 standalone unzip. A frontend lock override then selected Vite 8.3.3. Reflex 0.11.0 pins Vite
 8.3.4 itself, so feature 008 removed the override; BusyBox's existing unzip applet replaces the
 unnecessary standalone package.
+The pinned Python base still ships `krb5-libs` 1.22.1-r0 and BusyBox 1.37.0-r31 with HIGH CVEs, so every
+scanned Python stage upgrades `krb5-libs`, `busybox`, `busybox-binsh` and `ssl_client` from the Alpine
+repository and removes the unused base `pip`; drop the upgrades once a rebuilt base digest is pinned.
 Advisory data can change, so rerun the security gate rather than treating this result as permanent.
 
 Build contexts are each service directory. Host environments, generated frontend output,

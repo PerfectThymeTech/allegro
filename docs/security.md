@@ -34,6 +34,12 @@ affects `minimatch` 10.2.6 and is fixed only in 11.0.8, which `@react-router/fs-
 is the second exception below. The frontend audit then finds only the two `minimatch` exceptions in
 315 packages, and the Python audits find 0 vulnerabilities.
 
+On 2026-12-02 the image scan of the `main` build failed (Publish Images run 46858176888): the pinned
+Python 3.15.2 Alpine 3.24 base ships `busybox`, `busybox-binsh` and `ssl_client` 1.37.0-r31, which have
+CVE-2026-140044 (HIGH, fixed in 1.37.0-r32). Docker Hub has not rebuilt the base, so every scanned Python
+stage now upgrades the three packages to 1.37.0-r32, as it already does for `krb5-libs`. A local Trivy 0.76.2
+scan of the base with those upgrades and without `pip` reports 0 HIGH or CRITICAL findings.
+
 **Exceptions**: two, both on `minimatch` 10.2.6. GHSA-g3hv-75wg-m249 (Moderate) stays because
 `@react-router/fs-routes` 8.4.0 to 8.5.2, required by Reflex 0.11.0, still needs `^10.2.5`,
 and the fixed 11.0.1 drops the `makeRe` export it imports. The owner, project-owner, renewed the
