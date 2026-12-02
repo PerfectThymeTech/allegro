@@ -325,6 +325,23 @@ To be filled in during implementation (P1–P4).
   `repo:marvinbuss@34542414/allegro@1430241032:environment:int`, applied images `sha-4a68de4…` (27 changes,
   as in the earlier image deployments) and passed the environment check, functional journey included
   (T109). The old credential `marvinbuss-caller-ai-environment-int` was then removed (T110).
+- **P3 first run, 2026-12-01: timing not measured, rerun needed.** Owner-approved, in the int runtime
+  container (revision `ca-caller-int-runtime--0000040`), `--delays 5,15,25 --languages en,de --goodbye`, probe
+  files from `7528faf` checked by SHA-256 and removed afterwards. 6 waits and the goodbye ran with 0 errors;
+  0 of 12 remarks repeated the previous one word for word; 5 of 6 remarks in the German sessions were judged
+  German. The timings are not valid: GPT-Live streamed audio throughout every wait (the waiting sound), so the
+  probe, which timed speech by audio, saw 0 s cue-to-speech latency and held every remark and both goodbyes
+  open to its window limit (20 s and 15 s). The runtime already times remarks by the transcript; the probe now
+  does the same and is run again for T098. For P4 (T099): the sound played through every wait, including after
+  the remarks and the goodbye.
+- **P3 rerun, 2026-12-01: passed, constants kept.** Same container and options, probe files from `577beee`
+  (PR #80, timing by transcript) checked by SHA-256 and removed afterwards; 0 errors. Cue to first spoken word
+  0.50 to 0.77 s for all 12 remarks (target 2.5 s); the first remark started at 3.0 to 3.2 s in 6 of 6 waits
+  (limit 5 s); later remarks followed every 10 s (13.0 to 13.2 s, 23.2 to 23.3 s). 0 of 12 remarks repeated
+  word for word. 5 of 6 remarks in the German sessions were judged German by the probe's word list; the sixth
+  (15 s wait, second remark) was not, and the transcript is not kept, so its language is unknown. The written
+  goodbye was spoken within 4.5 s and the fallback goodbye within 1.5 s (limit 15 s). `FIRST_REMARK_SECONDS`
+  and the goodbye note stay unchanged.
 
 ## R15: Rollout
 

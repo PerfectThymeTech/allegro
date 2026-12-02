@@ -209,6 +209,46 @@ def test_wait_probe_follows_the_timetable_and_keeps_no_transcript(probes):
 
 
 @pytest.mark.quick
+def test_wait_probe_times_speech_by_words_not_by_the_waiting_sound(probes, monkeypatch):
+    # On int, the waiting sound streamed audio through the whole wait, so audio gave 0 s latency.
+    import asyncio
+    import time
+
+    timing = probes["wait_feedback_timing"]
+    monkeypatch.setattr(timing, "QUIET_END_SECONDS", 0.3)
+    sound = {"type": "session.output_audio.delta", "delta": "AAAA"}
+    events = [
+        sound,
+        sound,
+        {"type": "session.output_transcript.delta", "delta": "One moment"},
+        sound,
+        {"type": "session.output_transcript.delta", "delta": " please."},
+    ]
+
+    class Connection:
+        def __init__(self):
+            self.sent = []
+
+        async def send_raw(self, data):
+            self.sent.append(json.loads(data))
+
+        async def recv_bytes(self):
+            await asyncio.sleep(0.05)
+            return json.dumps(events.pop(0) if events else sound).encode()
+
+    connection = Connection()
+    started = time.monotonic()
+    first, last, transcript = asyncio.run(
+        timing.Session(connection).speak("One moment please.", 5.0)
+    )
+    assert transcript == "One moment please."
+    # The first word came after two sound deltas; the endless sound does not hold the end open.
+    assert first is not None and last is not None and 0.12 <= first < last
+    assert time.monotonic() - started < 2
+    assert connection.sent[0]["type"] == "session.commentary.append"
+
+
+@pytest.mark.quick
 def test_wait_probe_options_are_validated(probes):
     timing = probes["wait_feedback_timing"]
     options = timing.parse(["--delays", "5,15", "--languages", "en,de", "--goodbye"])
