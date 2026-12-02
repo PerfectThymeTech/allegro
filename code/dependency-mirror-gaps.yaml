@@ -9,3 +9,12 @@ exceptions:
     reason: Owner renewed on 2026-11-30. The fixed release 11.0.1 is on the mirror but drops makeRe, which @react-router/fs-routes 8.4.0 to 8.5.2 (Reflex 0.11.0) imports; no 10.x fix exists. Remove when fs-routes supports minimatch 11.
     verified_at: '2026-11-30T16:24:38Z'
     expires_at: '2026-12-07T16:24:38Z'
+  - ecosystem: npm
+    package: minimatch
+    version: 10.2.6
+    advisory: GHSA-c859-jr93-m5j4
+    fixed_version: 11.0.8
+    owner: project-owner
+    reason: Owner approved on 2026-12-01. The fixed release 11.0.8 is on the mirror but drops makeRe, which @react-router/fs-routes 8.4.0 to 8.5.3 (Reflex 0.11.0) imports; no 10.x fix exists. Remove when fs-routes supports minimatch 11.
+    verified_at: '2026-12-01T23:56:27Z'
+    expires_at: '2026-12-08T23:56:27Z'
