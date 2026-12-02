@@ -26,14 +26,25 @@ until the next image is published and deployed. Apart from those and the `minima
 open. Reflex 0.11.0 pins Vite 8.3.4, which has no known advisory, so the earlier Vite 8.3.3 override was
 removed.
 
-**Exceptions**: one. `minimatch` 10.2.6 (GHSA-g3hv-75wg-m249, Moderate) stays because
+Later on 2026-12-01 OSV published two more frontend advisories. GHSA-37g9-w4hg-h9qr (HIGH) affects
+`ws` 8.21.3, which `engine.io-client` pins with `~8.21.0`; the management frontend now overrides `ws` to
+the fixed 8.23.0 (see [library decisions](library-decisions.md#versions-pinned-above-reflex)).
+GHSA-c859-jr93-m5j4 (Moderate, `minimatch.escape()` output that matches more or less than its input)
+affects `minimatch` 10.2.6 and is fixed only in 11.0.8, which `@react-router/fs-routes` cannot use; it
+is the second exception below. The frontend audit then finds only the two `minimatch` exceptions in
+315 packages, and the Python audits find 0 vulnerabilities.
+
+**Exceptions**: two, both on `minimatch` 10.2.6. GHSA-g3hv-75wg-m249 (Moderate) stays because
 `@react-router/fs-routes` 8.4.0 to 8.5.2, required by Reflex 0.11.0, still needs `^10.2.5`,
 and the fixed 11.0.1 drops the `makeRe` export it imports. The owner, project-owner, renewed the
 exception on 2026-11-30 until **2026-12-07T16:24:38Z**, the next review date (see below).
+GHSA-c859-jr93-m5j4 (Moderate) has the same blocker; the owner approved it on 2026-12-01 until
+**2026-12-08T23:56:27Z**.
 No critical or high finding exists, so no critical or high exception was needed.
 
-**Open**: nothing. The int management image with `react-router` 8.5.2 (`sha-4a68de4…`) was deployed on
-2026-12-01 (Terraform App Environment run 46694841728).
+**Open**: the int management image with `react-router` 8.5.2 (`sha-4a68de4…`), deployed on 2026-12-01
+(Terraform App Environment run 46694841728), still carries `ws` 8.21.3 until the next image is published
+and deployed.
 
 ## Feature 002 Current Advisory Blocker
 
@@ -87,6 +98,11 @@ On 2026-11-30, during the feature 008 review and before the window ended, the up
 0.11.0 did not remove the finding: the latest `@react-router/fs-routes` on the mirror is 8.5.2 and
 still requires `^10.2.5`. The owner renewed the exception for a new seven-day window ending
 **2026-12-07T16:24:38Z**, with the reason updated to Reflex 0.11.0.
+
+On 2026-12-01 OSV published a second Moderate advisory for the same `minimatch` 10.2.6,
+GHSA-c859-jr93-m5j4 (alias CVE-2026-140006), fixed only in 11.0.8. That release is on the mirror, but the
+newest `@react-router/fs-routes` (8.5.3) still requires `^10.2.5`, and there is no 10.x fix. The owner
+approved a second exception for a seven-day window ending **2026-12-08T23:56:27Z**.
 
 Each entry must bind the exact ecosystem (`npm` or `PyPI`), package, installed version,
 advisory, fixed version, accountable owner, reason and UTC verification/expiry. No wildcard

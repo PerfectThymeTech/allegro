@@ -36,7 +36,8 @@
     }
   },
   "overrides": {
-    "postcss-selector-parser": "7.1.6"
+    "postcss-selector-parser": "7.1.6",
+    "ws": "8.23.0"
   },
   "packages": {
     "@alloc/quick-lru": [
@@ -3819,7 +3820,7 @@
       "sha512-IftLE8phJhdNRIGNEV4JCCvfNScoZQVfcXaN8TQropWGJtOHcu+iAB9pHcuGvmEb/kddw0LBe/jS8ztdC6xdiQ=="
     ],
     "ws": [
-      "ws@8.21.3",
+      "ws@8.23.0",
       "",
       {
         "peerDependencies": {
@@ -3831,7 +3832,7 @@
           "utf-8-validate"
         ]
       },
-      "sha1-ZgtPrdtqPldchuB4EmkZlh9N5Pw="
+      "sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ=="
     ],
     "xmlhttprequest-ssl": [
       "xmlhttprequest-ssl@2.1.2",
