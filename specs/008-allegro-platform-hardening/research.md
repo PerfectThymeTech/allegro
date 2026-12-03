@@ -342,6 +342,14 @@ To be filled in during implementation (P1–P4).
   (15 s wait, second remark) was not, and the transcript is not kept, so its language is unknown. The written
   goodbye was spoken within 4.5 s and the fallback goodbye within 1.5 s (limit 15 s). `FIRST_REMARK_SECONDS`
   and the goodbye note stay unchanged.
+- **Third deployment, 2026-12-03.** OSV and Trivy reported three new findings on 2026-12-01 and 2026-12-02:
+  `ws` 8.21.3 (HIGH, overridden to 8.23.0, PR #79), `minimatch` 10.2.6 (Moderate, second owner-approved
+  exception) and BusyBox 1.37.0-r31 in the Python base (HIGH, upgraded to 1.37.0-r32, PR #81). Images
+  `sha-45970809…` (Publish Images run 46871951991; Foundation CI run 46871951968 passed) were pinned (PR #82)
+  and Terraform App Environment run 47001841219 applied them (27 changes, as in the earlier image
+  deployments). Every check of the environment check passed, functional journey included, except the alert
+  test, which was skipped; runtime revision
+  `ca-caller-int-runtime--0000041`, management revision `ca-caller-int-management--0000040`.
 
 ## R15: Rollout
 
