@@ -69,6 +69,8 @@ class WaitFeedback:
         self.next_cue = cue % len(REMARK_CUES)
         self.remarks = 0
         self.report: WaitReport | None = None
+        # When the last remark cue was appended; an answer right after it waits for its words.
+        self.remarked_at: float | None = None
         self._telemetry, self._correlation_id = telemetry, correlation_id
         # The last remark or agent progress report, and the last words of either side.
         self._last: float | None = None
@@ -112,6 +114,7 @@ class WaitFeedback:
         self.next_cue = (self.next_cue + 1) % len(REMARK_CUES)
         self.remarks += 1
         self._last = now
+        self.remarked_at = now
         if self._first_remark is None:
             self._first_remark = now
         return cue

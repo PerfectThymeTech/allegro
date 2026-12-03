@@ -12,10 +12,11 @@ MANAGEMENT_DEFAULTS = (
 )
 # Research R11: the only source of the waiting sound is this sentence in GPT-Live's prompt.
 WAITING_SOUND = (
-    "Waiting sound: while you wait for the result of a request you handed to the application, "
-    "fill the pauses between your remarks with a soft, quiet, wordless background sound, such as "
-    "gentle keyboard typing or a calm office hum. Never say words while making it, and stop at "
-    "once when the caller speaks or the result arrives."
+    "Waiting sound: from the moment you hand a request to the application until its result "
+    "arrives, keep a background sound going whenever you are not speaking: the soft but clearly "
+    "audible sound of steady keyboard typing, like someone looking up the answer. Start it right "
+    "after the handover and resume it after each remark. Never say words, syllables or the name "
+    "of the sound while making it. Stop it at once when the caller speaks or the result arrives."
 )
 
 

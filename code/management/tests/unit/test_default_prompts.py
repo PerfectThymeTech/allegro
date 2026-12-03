@@ -44,10 +44,12 @@ def test_the_voice_instructions_end_with_the_waiting_sound_sentence():
     # Feature 008, research R11: the only source of the waiting sound; editors who replace the
     # voice instructions decide whether to keep it (FR-027).
     sentence = (
-        "Waiting sound: while you wait for the result of a request you handed to the "
-        "application, fill the pauses between your remarks with a soft, quiet, wordless "
-        "background sound, such as gentle keyboard typing or a calm office hum. Never say words "
-        "while making it, and stop at once when the caller speaks or the result arrives."
+        "Waiting sound: from the moment you hand a request to the application until its result "
+        "arrives, keep a background sound going whenever you are not speaking: the soft but "
+        "clearly audible sound of steady keyboard typing, like someone looking up the answer. "
+        "Start it right after the handover and resume it after each remark. Never say words, "
+        "syllables or the name of the sound while making it. Stop it at once when the caller "
+        "speaks or the result arrives."
     )
     assert default_prompts.WAITING_SOUND_RULE == sentence
     assert default_prompts.VOICE_INSTRUCTIONS.endswith("\n- " + sentence)

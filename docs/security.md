@@ -48,9 +48,9 @@ GHSA-c859-jr93-m5j4 (Moderate) has the same blocker; the owner approved it on 20
 **2026-12-08T23:56:27Z**.
 No critical or high finding exists, so no critical or high exception was needed.
 
-**Open**: the int management image with `react-router` 8.5.2 (`sha-4a68de4…`), deployed on 2026-12-01
-(Terraform App Environment run 46694841728), still carries `ws` 8.21.3 until the next image is published
-and deployed.
+**Open**: nothing. The int images `sha-45970809…` (Publish Images run 46871951991, scanned before publishing),
+with `ws` 8.23.0 and BusyBox 1.37.0-r32, were deployed on 2026-12-03 (Terraform App Environment run
+47001841219); the environment check passed.
 
 ## Feature 002 Current Advisory Blocker
 
