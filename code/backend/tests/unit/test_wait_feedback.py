@@ -72,6 +72,18 @@ def test_an_agent_progress_report_restarts_the_timer():
     assert wait.remark(25.0) == REMARK_CUES[1]
 
 
+def test_the_wait_keeps_when_its_last_remark_was_appended():
+    # An answer right after a remark waits for the remark's words (int acceptance, 2026-12-03).
+    wait = WaitFeedback(started=0.0)
+    assert wait.remarked_at is None
+    wait.progress(1.0)
+    assert wait.remarked_at is None
+    wait.remark(11.0)
+    assert wait.remarked_at == 11.0
+    wait.remark(21.0)
+    assert wait.remarked_at == 21.0
+
+
 def test_no_remark_while_the_caller_or_gpt_live_speaks_words():
     wait = WaitFeedback(started=0.0)
     # The caller is speaking when the first remark is due: it waits until 0.5 s of quiet.

@@ -35,10 +35,11 @@ only if you can handle it and no destination fits better.
 ANNOUNCE_RULE: Final = "- After a handover, the receiving agent says briefly who is now helping."
 # The only source of the waiting sound (feature 008, research R11): GPT-Live makes it itself.
 WAITING_SOUND_RULE: Final = (
-    "Waiting sound: while you wait for the result of a request you handed to the application, "
-    "fill the pauses between your remarks with a soft, quiet, wordless background sound, such as "
-    "gentle keyboard typing or a calm office hum. Never say words while making it, and stop at "
-    "once when the caller speaks or the result arrives."
+    "Waiting sound: from the moment you hand a request to the application until its result "
+    "arrives, keep a background sound going whenever you are not speaking: the soft but clearly "
+    "audible sound of steady keyboard typing, like someone looking up the answer. Start it right "
+    "after the handover and resume it after each remark. Never say words, syllables or the name "
+    "of the sound while making it. Stop it at once when the caller speaks or the result arrives."
 )
 
 WELCOME_PROMPT: Final = """You are the Welcome agent. You are the first agent the user meets.

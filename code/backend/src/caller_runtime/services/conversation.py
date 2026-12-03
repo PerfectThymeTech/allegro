@@ -45,7 +45,7 @@ from caller_runtime.domain.shared_history import (
     bounded,
 )
 from caller_runtime.observability import Telemetry
-from caller_runtime.services import condensing
+from caller_runtime.services import condensing, wait_feedback
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
 from caller_runtime.services.conversation_agents import (
@@ -120,6 +120,11 @@ PROGRESS_SCHEMA: dict[str, Any] = {
 PART_ACK_SECONDS = 2.0
 # Parts stop this close to the end of the work budget, so a long reply never fails the item.
 PART_MARGIN_SECONDS = 0.25
+# GPT-Live drops an answer appended while it starts speaking a remark (int, 2026-12-03), so the
+# answer waits for a remark sent just before it: its first words come within this time...
+REMARK_START_SECONDS = 2.0
+# ...and the hold never lasts longer than this after the remark.
+REMARK_HOLD_SECONDS = 8.0
 # One work item failing within its own budget; the session and its slot stay usable.
 # Failures bounded to one work item: the session continues and the item's entries are kept. The
 # step limit is one of them, so a refused handover at the limit stays recorded (feature 007).
@@ -267,6 +272,8 @@ class ConversationExecutor:
         self._waits: dict[str, WaitFeedback] = {}
         self._wait_tasks: set[asyncio.Task[None]] = set()
         self._next_cue = 0
+        # When GPT-Live's last words arrived (an output transcript delta), on the monotonic clock.
+        self._assistant_words_at = -math.inf
         # When the first close began; a model request still running is cancelled after the
         # close's own budget (`_abandon`), so the slot is released within 10 s.
         self._close_started: float | None = None
@@ -736,6 +743,8 @@ class ConversationExecutor:
         if event["delta"].strip():
             # Words of either side hold back a due remark; audio alone never does (R10).
             heard = time.monotonic()
+            if speaker == "assistant":
+                self._assistant_words_at = heard
             for wait in self._waits.values():
                 if speaker == "assistant":
                     wait.words(heard)
@@ -1575,7 +1584,12 @@ class ConversationExecutor:
             # The goodbye is being said; an answer that arrives now is dropped (R9).
             raise PermissionError("session_closing")
         # The answer's first output ends the wait's remarks (R10).
+        wait = self._waits.get(item.receipt.task_id)
         self.end_waits("answer", item.receipt.task_id)
+        if wait is not None and wait.remarked_at is not None:
+            await self._remark_spoken(wait.remarked_at, item.receipt.work)
+            if self._closing_started:
+                raise PermissionError("session_closing")
         parts = [part for part in split_reply(reply) if part.strip()] or [reply]
         work = item.receipt.work
         sent = 0
@@ -1634,6 +1648,24 @@ class ConversationExecutor:
                     value=value,
                 )
         return "".join(parts[:sent]), "".join(parts[sent:])
+
+    async def _remark_spoken(self, sent: float, work: WorkBudget) -> None:
+        """Wait until GPT-Live has spoken a remark appended at `sent` (monotonic), or has not
+        started it within `REMARK_START_SECONDS`; never past the hold or the work budget (R10)."""
+        while True:
+            now = time.monotonic()
+            words = self._assistant_words_at
+            if words >= sent:
+                if now - words >= wait_feedback.SPEAKING_SECONDS:
+                    return
+            elif now - sent >= REMARK_START_SECONDS:
+                return
+            if (
+                now - sent >= REMARK_HOLD_SECONDS
+                or work.remaining(self.utc_now()) <= 2 * PART_MARGIN_SECONDS
+            ):
+                return
+            await asyncio.sleep(0.05)
 
     def _delegation_event(self, item: WorkItem) -> None:
         """`test.delegation` when a voice delegation's work item ends (FR-019, R9)."""

@@ -44,6 +44,8 @@ def quick_remarks(monkeypatch):
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
     monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 0.4)
     monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", 0.1)
+    # A remark GPT-Live never speaks holds the answer only briefly.
+    monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 0.5)
     # A goodbye request cut off by its 5 s budget is abandoned at the close, not 7 s later.
     monkeypatch.setattr(conversation, "CLOSE_SECONDS", conversation.RELEASE_RESERVE_SECONDS + 0.5)
 
@@ -135,6 +137,31 @@ def test_remarks_fill_the_wait_and_stop_at_the_answer(endpoint):
     assert 0.3 <= float(event["first_remark_seconds"]) < 2
     assert event["measurement"] == "wait_seconds" and float(event["value"]) >= 0.3
     assert not any(cue in str(endpoint.client.app.state.telemetry.events) for cue in REMARK_CUES)
+
+
+def test_an_answer_right_after_a_remark_waits_until_the_remark_is_spoken(endpoint, monkeypatch):
+    # On int an answer appended 0.34 s after a remark cue was never spoken (2026-12-03).
+    from caller_runtime.services import wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 30.0)
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, "delegation-race")
+        wait_for(lambda: remarks(provider, "delegation-race"))
+        release_model(endpoint)
+        # GPT-Live starts the remark only after the answer is ready; its words hold the answer.
+        for index in range(6):
+            time.sleep(0.05)
+            speak(endpoint, f"Still checking, part {index}.")
+        spoken_until = time.monotonic()
+        assert ANSWER not in commentary(provider, "delegation-race")
+        wait_for(lambda: ANSWER in commentary(provider, "delegation-race"))
+        assert time.monotonic() - spoken_until >= wait_feedback.SPEAKING_SECONDS
+        assert commentary(provider, "delegation-race")[-1] == ANSWER
+        assert hang_up(browser)["code"] == "stopped"
+    [event] = wait_events(endpoint)
+    assert (event["reason_code"], event["remarks"]) == ("answer", "1")
 
 
 def test_a_failed_request_ends_the_remarks_and_the_failure_line_is_spoken(endpoint, monkeypatch):

@@ -447,9 +447,14 @@ While a delegated request is being worked on, the caller hears that the work goe
   `failed` or `cancellation_confirmed` update), when the work fails (the fixed failure line is
   then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
   when a [server-side end](#server-side-end) begins.
+- **An answer right after a remark.** GPT-Live drops an answer that arrives while it starts
+  speaking a remark. An answer that comes within 2 seconds of a remark therefore waits until the
+  remark's words have ended (0.5 seconds without a transcript delta), or until 2 seconds passed
+  without any words; it never waits more than 8 seconds after the remark or past the work budget.
 - **Waiting sound.** The shipped voice instructions end with one sentence that asks GPT-Live to
-  fill the pauses between remarks with a soft, quiet, wordless background sound (for example
-  gentle keyboard typing) and to stop at once when the caller speaks or the result arrives. It is
+  keep a soft but clearly audible, wordless background sound (steady keyboard typing) going
+  between remarks, from the handover until the result, and to stop at once when the caller speaks
+  or the result arrives. It is
   the only source of the sound: there is no audio file, setting or runtime cue. Editors who
   replace the voice instructions decide whether to keep it (see
   [configuration guide](configuration-guide.md#voice-and-text-behavior-schema-220)). The sound

@@ -481,7 +481,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
   Record `test.wait`.
 - [ ] T103 Acceptance on int, model (SC-005): the feature 007 acceptance set A1–A9 by voice and by text. Every scenario that passed in feature 007 passes, with no `work_deadline_exceeded`. Record it in `docs/acceptance/` as feature 007 did.
-- [ ] T104 Acceptance, descriptions and name (SC-007, SC-008):
+- [X] T104 Acceptance, descriptions and name (SC-007, SC-008):
   - clear a description in the editor and try to publish (refused, naming the community);
   - open every management page and the sign-in page ("Allegro");
   - `check_product_name.py` passes.
@@ -499,6 +499,8 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
   *(Done on 2026-12-01, recorded under R14 until T105 is written: Foundation CI run 46693860390 and Publish Images run 46693860517 on `main` (`7528faf`) passed, and both images pull anonymously; Terraform App Environment run 46694841728 signed in with `repo:marvinbuss@34542414/allegro@1430241032:environment:int`, planned, applied and passed the environment check; the runbook link `https://github.com/marvinbuss/allegro/blob/main/docs/runbooks/monitoring.md` opens.)*
 - [X] T110 Owner: remove the old subject with `Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/caller-ai -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Remove -Apply`. Everyone runs `git remote set-url origin https://github.com/marvinbuss/allegro.git`. *(Done on 2026-12-01 with owner approval: `marvinbuss-caller-ai-environment-int` removed. The owner keeps the hand-made `github-caller-ai-int`, which the workflows do not use.)*
+- [X] T111 [US3] Found in the first T099/T102 attempt on int (2026-12-03): an answer appended 0.34 s after a remark cue was never spoken, and GPT-Live kept saying it was still checking. Hold the answer in `ConversationExecutor._speak` until a remark sent before it has been spoken (`services/conversation.py`, `WaitFeedback.remarked_at` in `services/wait_feedback.py`), with a unit test and an integration test in `tests/integration/test_voice_wait_feedback.py` that fails without the hold. Record it in research R10 and `docs/conversation-endpoints.md`.
+- [X] T112 [US3] Requester, after the first P4 attempt heard no waiting sound (2026-12-03): make the waiting-sound sentence more specific in `services/modality_defaults.py` and management `services/default_prompts.py`, their tests, `docs/configuration-guide.md`, `docs/conversation-endpoints.md` and research R11, then repeat T099.
 
 ---
 

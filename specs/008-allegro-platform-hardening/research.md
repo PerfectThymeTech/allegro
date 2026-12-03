@@ -242,6 +242,7 @@ A broken voice connection skips all of this (FR-023). Restarts and deployments a
 - **Agent progress counts**: a `still_working` report from the agent is spoken as today and restarts the 10 s timer, so remarks do not pile up.
 - **Never over speech**: a remark due while the caller is speaking or GPT-Live is speaking words waits until both are quiet. GPT-Live counts as speaking words while an output transcript delta arrived in the last 0.5 s. Output audio without a transcript, such as the waiting sound (R11), does not count, so a remark is appended over it.
 - **End of the wait**: the first output of the answer, a failure or cancellation (FR-028: the existing failure line is spoken), the work budget (30 s), or the start of `closing`.
+- **An answer right after a remark** (added on 2026-12-03 after the first P4 attempt on int): an answer appended 0.34 s after a remark cue was never spoken; GPT-Live said the remark and then kept telling the caller it was still checking. The answer therefore waits until a remark sent before it has been spoken: until its output transcript has been quiet for 0.5 s, or 2 s without any words, at most 8 s after the remark and never past the work budget.
 
 With the waiting sound in use, it fills the gaps (FR-024: ≤ 5 s of silence). Without it, the gaps between remarks are at most 10 s. P3 confirms that the first remark starts within 5 s and that the wording varies.
 
@@ -252,6 +253,10 @@ With the waiting sound in use, it fills the gaps (FR-024: ≤ 5 s of silence). W
 - **The instruction**: one sentence added at the end of the shipped voice instructions, the GPT-Live prompt (`VOICE_INSTRUCTIONS` in `services/modality_defaults.py`, byte-equal with management `services/default_prompts.py`). The voice platform rules are not used: they go to the text agents, which write words only.
 
   > Waiting sound: while you wait for the result of a request you handed to the application, fill the pauses between your remarks with a soft, quiet, wordless background sound, such as gentle keyboard typing or a calm office hum. Never say words while making it, and stop at once when the caller speaks or the result arrives.
+
+  On 2026-12-03 the first P4 attempt on int heard no sound. At the requester's request the sentence was made more specific (one sound, clearly audible, from the handover until the result, resumed after each remark) before P4 is repeated:
+
+  > Waiting sound: from the moment you hand a request to the application until its result arrives, keep a background sound going whenever you are not speaking: the soft but clearly audible sound of steady keyboard typing, like someone looking up the answer. Start it right after the handover and resume it after each remark. Never say words, syllables or the name of the sound while making it. Stop it at once when the caller speaks or the result arrives.
 
   Editors who replace the voice instructions decide whether to keep it (FR-027).
 - **What the runtime does**: nothing beyond the remarks of R10. The waiting sound counts as GPT-Live output, so the voice session stays busy while it plays (R8).
