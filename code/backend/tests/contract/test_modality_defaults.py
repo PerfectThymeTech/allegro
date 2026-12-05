@@ -10,14 +10,6 @@ MANAGEMENT_DEFAULTS = (
     / "services"
     / "default_prompts.py"
 )
-# Research R11: the only source of the waiting sound is this sentence in GPT-Live's prompt.
-WAITING_SOUND = (
-    "Waiting sound: from the moment you hand a request to the application until its result "
-    "arrives, keep a background sound going whenever you are not speaking: the soft but clearly "
-    "audible sound of steady keyboard typing, like someone looking up the answer. Start it right "
-    "after the handover and resume it after each remark. Never say words, syllables or the name "
-    "of the sound while making it. Stop it at once when the caller speaks or the result arrives."
-)
 
 
 def test_runtime_copies_are_byte_equal_to_the_management_defaults():
@@ -29,21 +21,20 @@ def test_runtime_copies_are_byte_equal_to_the_management_defaults():
         "PROGRESS_RULES",
         "HANDOVER_RULES",
         "ANNOUNCE_RULE",
-        "WAITING_SOUND_RULE",
     ):
         assert getattr(modality_defaults, name).encode("utf-8") == management[name].encode(
             "utf-8"
         ), name
 
 
-def test_the_shipped_voice_prompt_asks_gpt_live_for_the_waiting_sound():
-    # Feature 008 (FR-026, FR-027): one sentence in the existing GPT-Live prompt, no setting.
-    assert modality_defaults.WAITING_SOUND_RULE == WAITING_SOUND
-    assert modality_defaults.VOICE_INSTRUCTIONS.endswith("\n- " + WAITING_SOUND)
-    assert modality_defaults.VOICE_INSTRUCTIONS.count("Waiting sound:") == 1
-    # The text agents write words only; their rules do not mention the sound.
-    for rules in (modality_defaults.VOICE_PLATFORM_RULES, modality_defaults.TEXT_PLATFORM_RULES):
-        assert "Waiting sound" not in rules
+def test_the_shipped_voice_prompt_asks_for_no_waiting_sound():
+    # Feature 008, P4 on int (research R11): the sentence gave no sound, and its sharper version
+    # stopped GPT-Live from hearing the caller, so it was removed (FR-026).
+    assert not hasattr(modality_defaults, "WAITING_SOUND_RULE")
+    assert modality_defaults.VOICE_INSTRUCTIONS.endswith("offer to try again.")
+    for text in (modality_defaults.VOICE_INSTRUCTIONS, modality_defaults.VOICE_PLATFORM_RULES):
+        assert "waiting sound" not in text.lower()
+        assert "background sound" not in text.lower()
 
 
 def test_both_platform_rules_end_with_the_progress_and_handover_rules():

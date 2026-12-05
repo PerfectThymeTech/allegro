@@ -454,7 +454,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 - [X] T096 [P] Update `docs/architecture.md` with the slot lifecycle and the server-side end in the overview diagram, and `docs/capacity.md` with the authority write rate (heartbeats, idle renewals) and the remark and goodbye model use.
 - [X] T097 Run the full checks from [quickstart.md](quickstart.md#2-automated-tests-ci): backend, management (then `git checkout -- code/management/reflex.lock`), tools, `ci.py check`, `verify_docs.py` and `audit_dependencies.py --images`. Fix anything red. *(Local part done on 2026-11-30: backend 1077, management 1161 plus 118 browser tests, tools 541, `ci.py check`, `verify_docs.py` (136 documents, 75 diagrams) and the Python and frontend audits pass. The image audit needs the branch pushed: containers on the workstation cannot reach PyPI or npm.)* *(Done on 2026-12-01: `audit_dependencies.py --images` passed in CI. Three red items were fixed: the base image's `pip` (HIGH findings), Reflex's npm fallback rewriting the saved frontend lock on Windows, and a timing race in a voice contract test.)*
 - [X] T098 Run P3 (T003) on int and record it under R14. If the first remark starts later than 5 s, move the first cue from 2.5 s to 1.5 s in `services/wait_feedback.py` and rerun. If the goodbye takes longer than 15 s, shorten the goodbye note in `services/conversation.py`. *(Done on 2026-12-01: first remark at 3.0 to 3.2 s in 6 of 6 waits, goodbye within 4.5 s; no change needed. The first run's timings were invalid because the probe timed speech by audio; PR #80 times it by the transcript.)*
-- [ ] T099 P4, the listening check of the waiting sound (manual, int, loudspeakers): five waits of about 25 s, in English and German, speaking over the sound in two of them. The waiting-sound sentence stays only if:
+- [X] T099 P4, the listening check of the waiting sound (manual, int, loudspeakers): five waits of about 25 s, in English and German, speaking over the sound in two of them. The waiting-sound sentence stays only if:
   - the sound is soft and wordless in 5 of 5 waits;
   - no sound text appears in the transcript;
   - it stops within about 1 s when the answer starts and when the caller speaks;
@@ -466,6 +466,8 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - add a note under FR-026 in `specs/008-allegro-platform-hardening/spec.md`.
 
   Record the result under R14.
+
+  *(Done on 2026-12-05: failed, the sentence was removed. The first sentence gave no audible sound; the more specific one of T112 stopped GPT-Live from hearing the caller. Removed from both prompt files, tests now guard its absence, docs say there is no waiting sound, FR-026 outcome note, R11 and R14 updated.)*
 - [ ] T100 Acceptance on int, failure release (SC-001, SC-002): voice and text, each with a closed tab, 20 s network loss, and a runtime revision restart. A new test starts within 30 s in 6 of 6 runs. Record `slot_release_seconds` from the SC-001 query. Run the slow-slot-release alert query over these runs and record its result (alert delivery evidence, Constitution VII).
 - [ ] T101 Acceptance on int, server-side ends (SC-003):
   - idle goodbye with idle limit 30 s;

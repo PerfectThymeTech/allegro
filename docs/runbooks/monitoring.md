@@ -113,8 +113,8 @@ Every voice delegation records how its wait ended (feature 008, see
 |-------|--------------------|--------|---------|
 | `test.wait` | `success` for `answer`, `cancelled` and `closing`; `failure` for `failed` and `budget` | `remarks` (`0` to `10`), `first_remark_seconds` (only when a remark was spoken); measurement `wait_seconds` from the delegation to the end | A voice wait ended: at the answer, a failure, a cancellation, the 30 s work budget or the start of a server-side end |
 
-The waiting sound is not in telemetry: the runtime does not know when GPT-Live makes it. It is
-checked by listening (research R11 of feature 008).
+There is no waiting sound: the instruction was removed after the listening check of feature 008
+(research R11), so the caller hears silence between remarks.
 
 **SC-004 (the caller hears that the work goes on).** The first remark comes within 5 seconds and
 a new one every 10 seconds:

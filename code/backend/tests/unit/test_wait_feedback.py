@@ -101,8 +101,8 @@ def test_no_remark_while_the_caller_or_gpt_live_speaks_words():
 
 
 def test_only_words_hold_a_remark_back():
-    """Output audio without a transcript, such as the waiting sound, is no input at all: the
-    scheduler learns only of transcript words, caller speech and progress reports."""
+    """Output audio without a transcript is no input at all: the scheduler learns only of
+    transcript words, caller speech and progress reports."""
     for name in ("caller", "words", "progress"):
         assert list(inspect.signature(getattr(WaitFeedback, name)).parameters) == ["self", "now"]
     assert not hasattr(WaitFeedback, "audio")

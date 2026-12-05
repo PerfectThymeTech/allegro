@@ -244,7 +244,7 @@ A broken voice connection skips all of this (FR-023). Restarts and deployments a
 - **End of the wait**: the first output of the answer, a failure or cancellation (FR-028: the existing failure line is spoken), the work budget (30 s), or the start of `closing`.
 - **An answer right after a remark** (added on 2026-12-03 after the first P4 attempt on int): an answer appended 0.34 s after a remark cue was never spoken; GPT-Live said the remark and then kept telling the caller it was still checking. The answer therefore waits until a remark sent before it has been spoken: until its output transcript has been quiet for 0.5 s, or 2 s without any words, at most 8 s after the remark and never past the work budget.
 
-With the waiting sound in use, it fills the gaps (FR-024: ≤ 5 s of silence). Without it, the gaps between remarks are at most 10 s. P3 confirms that the first remark starts within 5 s and that the wording varies.
+With the waiting sound in use, it fills the gaps (FR-024: ≤ 5 s of silence). Without it, the gaps between remarks are at most 10 s. P3 confirms that the first remark starts within 5 s and that the wording varies. The waiting sound was removed after P4 (R11), so the gaps of up to 10 s apply.
 
 ## R11: Waiting sound in the voice prompt
 
@@ -267,6 +267,7 @@ With the waiting sound in use, it fills the gaps (FR-024: ≤ 5 s of silence). W
   - no caller transcript appears while the caller is silent.
 
   Otherwise the sentence is removed from both prompt files and their tests, the docs say the sound is not available, and the result is recorded under R14 and in the spec (FR-026).
+- **Outcome (2026-12-05): removed.** P4 failed with both sentences. With the first, no sound was heard (2026-12-03). With the second, deployed on 2026-12-04 (`sha-eb0041ee`), GPT-Live no longer heard the caller: in 9 voice tests the greeting was spoken but no caller transcript and no delegation followed. With the sentence deleted from the published voice instructions, the microphone worked again at once. The sentence is removed from both prompt files; the tests now guard that the shipped voice instructions ask for no waiting or background sound. FR-026 has the outcome note; the waits give only the spoken remarks.
 
 **Alternatives considered** (rejected by the requester: prompt only, no engineering workaround):
 
@@ -355,6 +356,17 @@ To be filled in during implementation (P1–P4).
   deployments). Every check of the environment check passed, functional journey included, except the alert
   test, which was skipped; runtime revision
   `ca-caller-int-runtime--0000041`, management revision `ca-caller-int-management--0000040`.
+- **First T099/T102 attempt, 2026-12-03: failed.** One voice test at 18:25 to 18:28 UTC. The follow-up
+  request's answer came 2.8 s after the delegation, 0.34 s after the first remark cue, and was never spoken;
+  GPT-Live kept saying it was still checking and delegated nothing more. No waiting sound was heard. Fixes:
+  the answer hold after a remark (T111, R10) and, at the requester's request, a more specific waiting-sound
+  sentence (T112, R11), deployed with images `sha-eb0041ee…` (PR #83 and #84; Terraform App Environment run
+  47327293063, 2026-12-04).
+- **P4, 2026-12-05: failed, waiting sound removed.** With the more specific sentence GPT-Live no longer heard
+  the caller: 9 voice tests on 2026-12-04 had a greeting and no delegation, and one stopped on
+  `playback_credit_exhausted`. Deleting the sentence from the published voice instructions made the
+  microphone work again. The sentence is removed from the shipped voice instructions (R11, FR-026 outcome
+  note); T099 is closed as failed with the sentence removed.
 
 ## R15: Rollout
 
