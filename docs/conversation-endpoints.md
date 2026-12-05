@@ -440,7 +440,7 @@ While a delegated request is being worked on, the caller hears that the work goe
   repeat back to back. No caller or model text goes into a cue.
 - **Never over words.** A remark that is due while the caller speaks or GPT-Live speaks words
   (a transcript delta in the last 0.5 seconds) waits until both are quiet. Output audio without a
-  transcript, such as the waiting sound, does not hold it back.
+  transcript does not hold it back.
 - **Progress counts.** An agent's `still_working` update restarts the 10-second timer, so remarks
   and updates do not pile up.
 - **End.** The wait ends at the answer's first output (or a `completed`, `waiting_for_input`,
@@ -451,14 +451,10 @@ While a delegated request is being worked on, the caller hears that the work goe
   speaking a remark. An answer that comes within 2 seconds of a remark therefore waits until the
   remark's words have ended (0.5 seconds without a transcript delta), or until 2 seconds passed
   without any words; it never waits more than 8 seconds after the remark or past the work budget.
-- **Waiting sound.** The shipped voice instructions end with one sentence that asks GPT-Live to
-  keep a soft but clearly audible, wordless background sound (steady keyboard typing) going
-  between remarks, from the handover until the result, and to stop at once when the caller speaks
-  or the result arrives. It is
-  the only source of the sound: there is no audio file, setting or runtime cue. Editors who
-  replace the voice instructions decide whether to keep it (see
-  [configuration guide](configuration-guide.md#voice-and-text-behavior-schema-220)). The sound
-  is ordinary GPT-Live output, so the call stays busy while it plays (see [idle time](#idle-time)).
+- **No waiting sound.** Between remarks the caller hears silence, at most 10 seconds. A sentence in
+  the voice instructions asking GPT-Live for a background sound was tried on int in feature 008
+  and removed: GPT-Live made no audible sound, and a more specific version stopped it from hearing
+  the caller. There is no audio file, setting or runtime cue for a sound either.
 
 ```mermaid
 sequenceDiagram
@@ -472,17 +468,13 @@ sequenceDiagram
     R->>T: work (budget 30 s)
     R->>L: thinking.append(quiet note)
     R->>W: start(delegation)
-    opt the voice prompt's waiting-sound instruction is followed
-        L-->>R: soft wordless sound in the pauses (decided by GPT-Live)
-        R-->>B: audio, like any output
-    end
     W->>L: +2.5 s commentary(remark cue 1) → first remark
     loop every 10 s while no answer
         W->>L: commentary(next remark cue) when nobody is speaking words
     end
     T-->>R: result
     R->>L: commentary(answer parts)
-    L-->>R: answer audio (GPT-Live stops the sound)
+    L-->>R: answer audio
     R-->>B: answer audio and transcript
     W->>W: end (answer)
 ```

@@ -4,10 +4,10 @@ One `WaitFeedback` per open voice delegation. When no answer output has come 2.5
 delegation, the runtime appends a remark cue as `session.commentary.append` with the delegation
 id, and GPT-Live says it in the conversation's language; then one every 10 s after the last
 remark or agent progress report. A remark waits while the caller speaks or GPT-Live speaks words
-(a transcript delta in the last 0.5 s); output audio without a transcript, such as the waiting
-sound of the voice prompt, never holds one back. The wait ends at the first answer output, a
-failure, a cancellation, the work budget or the start of a server-side end, and is reported once
-as `test.wait`. Cues are application constants: no caller or model text reaches them.
+(a transcript delta in the last 0.5 s); output audio without a transcript never holds one back.
+The wait ends at the first answer output, a failure, a cancellation, the work budget or the start
+of a server-side end, and is reported once as `test.wait`. Cues are application constants: no
+caller or model text reaches them.
 """
 
 import asyncio

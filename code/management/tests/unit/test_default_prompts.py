@@ -40,22 +40,15 @@ def test_language_rule_is_in_voice_instructions_and_both_platform_rules():
         assert LANGUAGE_RULE in getattr(default_prompts, name), name
 
 
-def test_the_voice_instructions_end_with_the_waiting_sound_sentence():
-    # Feature 008, research R11: the only source of the waiting sound; editors who replace the
-    # voice instructions decide whether to keep it (FR-027).
-    sentence = (
-        "Waiting sound: from the moment you hand a request to the application until its result "
-        "arrives, keep a background sound going whenever you are not speaking: the soft but "
-        "clearly audible sound of steady keyboard typing, like someone looking up the answer. "
-        "Start it right after the handover and resume it after each remark. Never say words, "
-        "syllables or the name of the sound while making it. Stop it at once when the caller "
-        "speaks or the result arrives."
-    )
-    assert default_prompts.WAITING_SOUND_RULE == sentence
-    assert default_prompts.VOICE_INSTRUCTIONS.endswith("\n- " + sentence)
+def test_the_voice_instructions_ask_for_no_waiting_sound():
+    # Feature 008, P4 on int (research R11): the sentence gave no sound, and its sharper version
+    # stopped GPT-Live from hearing the caller, so it was removed (FR-026).
+    assert not hasattr(default_prompts, "WAITING_SOUND_RULE")
+    assert default_prompts.VOICE_INSTRUCTIONS.endswith("offer to try again.")
     assert default_prompts.SHIPPED["voiceInstructions"] == default_prompts.VOICE_INSTRUCTIONS
-    for name in ("VOICE_PLATFORM_RULES", "TEXT_PLATFORM_RULES"):
-        assert "Waiting sound" not in getattr(default_prompts, name), name
+    for name in ("VOICE_INSTRUCTIONS", "VOICE_PLATFORM_RULES"):
+        text = getattr(default_prompts, name).lower()
+        assert "waiting sound" not in text and "background sound" not in text, name
 
 
 def test_voice_rules_forbid_markup_and_text_rules_allow_formatting():

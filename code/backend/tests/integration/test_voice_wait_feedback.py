@@ -111,7 +111,7 @@ def test_remarks_fill_the_wait_and_stop_at_the_answer(endpoint):
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, "delegation-wait")
         wait_for(lambda: remarks(provider, "delegation-wait"))
-        # The waiting sound is output audio without a transcript: remarks go on over it.
+        # Output audio without a transcript does not hold the remarks back.
         provider_event(
             endpoint,
             {

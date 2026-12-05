@@ -283,7 +283,7 @@ def test_wait_probe_imports_the_runtimes_cues_timetable_and_fallback_goodbye():
             "REMARK_EVERY_SECONDS",
         },
         "caller_runtime.services.session_end": {"FALLBACK_GOODBYE"},
-        # The shipped voice instructions, with the waiting-sound sentence (R11).
+        # The shipped voice instructions (GPT-Live prompt).
         "caller_runtime.services.modality_defaults": {"VOICE_INSTRUCTIONS"},
         "caller_runtime.composition": {"LIVE_DELEGATION_SUFFIX"},
     }
