@@ -42,10 +42,9 @@ scan of the base with those upgrades and without `pip` reports 0 HIGH or CRITICA
 
 **Exceptions**: two, both on `minimatch` 10.2.6. GHSA-g3hv-75wg-m249 (Moderate) stays because
 `@react-router/fs-routes` 8.4.0 to 8.5.2, required by Reflex 0.11.0, still needs `^10.2.5`,
-and the fixed 11.0.1 drops the `makeRe` export it imports. The owner, project-owner, renewed the
-exception on 2026-11-30 until **2026-12-07T16:24:38Z**, the next review date (see below).
-GHSA-c859-jr93-m5j4 (Moderate) has the same blocker; the owner approved it on 2026-12-01 until
-**2026-12-08T23:56:27Z**.
+and the fixed 11.0.1 drops the `makeRe` export it imports. GHSA-c859-jr93-m5j4 (Moderate) has the same
+blocker. The owner, project-owner, renewed both exceptions on 2026-12-07 until **2026-12-14T00:10:20Z**,
+the next review date (see below).
 No critical or high finding exists, so no critical or high exception was needed.
 
 **Open**: nothing. The int images `sha-45970809…` (Publish Images run 46871951991, scanned before publishing),
@@ -109,6 +108,11 @@ On 2026-12-01 OSV published a second Moderate advisory for the same `minimatch` 
 GHSA-c859-jr93-m5j4 (alias CVE-2026-140006), fixed only in 11.0.8. That release is on the mirror, but the
 newest `@react-router/fs-routes` (8.5.3) still requires `^10.2.5`, and there is no 10.x fix. The owner
 approved a second exception for a seven-day window ending **2026-12-08T23:56:27Z**.
+
+On 2026-12-07, before the first window ended, revalidation again reported both fixed releases on the
+approved mirror (`gap_confirmed=false`), but the latest `@react-router/fs-routes` (8.5.3) still requires
+`^10.2.5` and 10.2.6 is still the newest 10.x release. The owner renewed both exceptions for a new
+seven-day window ending **2026-12-14T00:10:20Z**.
 
 Each entry must bind the exact ecosystem (`npm` or `PyPI`), package, installed version,
 advisory, fixed version, accountable owner, reason and UTC verification/expiry. No wildcard
