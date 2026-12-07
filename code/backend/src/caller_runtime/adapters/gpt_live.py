@@ -612,6 +612,7 @@ class GptLiveSession:
         self._disposed = False
         self._transport_disposed = False
         self._retired = False
+        self._lost = False
         # Context appends waiting for their `.appended` event, keyed by client event id.
         self._acks: dict[str, asyncio.Event] = {}
 
@@ -806,6 +807,7 @@ class GptLiveSession:
                 return event
         except Exception as error:
             if not isinstance(error, (PermissionError, AdmissionError)):
+                self._lost = True
                 self._read_failed(error)
             raise PermissionError("live_unavailable") from None
 
@@ -829,6 +831,11 @@ class GptLiveSession:
 
     def retire_output(self) -> None:
         self._retired = True
+
+    @property
+    def lost(self) -> bool:
+        """Reading failed in the transport, not because of a fence, retirement or expiry."""
+        return self._lost
 
     @property
     def disposed(self) -> bool:

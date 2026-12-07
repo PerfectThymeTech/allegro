@@ -1253,8 +1253,18 @@ def create_router(
             if failure is None:
                 failure, failed_at = "browser", asyncio.get_running_loop().time()
             raise
-        except Exception as error:
+        except Exception as raised:
             terminate_local()
+            error: Exception = raised
+            segments = session.speech_segments if session is not None else None
+            if (
+                isinstance(raised, AdmissionError)
+                and raised.code == "terminal"
+                and segments is not None
+                and segments.lost
+            ):
+                # GPT-Live failed and fenced the slot before its relay task re-raised (T116).
+                error = PermissionError("live_unavailable")
             failure, failed_at = (
                 slot_failure(error.code if isinstance(error, AdmissionError) else error.args[0])
                 if isinstance(error, AdmissionError) or error.args

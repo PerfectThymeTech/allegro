@@ -208,7 +208,7 @@ The idle clock restarts on caller speech (as today) and on each change from busy
 
 | Reason | Starts when | Must end by (`closeBy`) |
 |--------|-------------|-------------------------|
-| `inactivity` | the idle limit is reached while listening (from 2026-12-07: 3 s before it, see the T101 note in R14) | idle limit + 15 s, never after `expiresAt` (FR-020) |
+| `inactivity` | the idle limit is reached while listening (from 2026-12-07: 3 s before it, see the T101 note in R14; kept by the requester, FR-020 outcome note) | idle limit + 15 s, never after `expiresAt` (FR-020) |
 | `time_limit` | `expiresAt` − 25 s | `expiresAt` − 1 s |
 | `other` | the conversation hits its hard limit (`conversation_context_limit`), or `authExpiresAt` − 25 s comes first | the limit − 1 s, or `authExpiresAt` − 1 s |
 
