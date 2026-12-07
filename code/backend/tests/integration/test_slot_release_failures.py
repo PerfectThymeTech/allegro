@@ -132,6 +132,53 @@ def test_a_lost_live_connection_releases_its_slot_as_unconfirmed(endpoint):
     starts_again(endpoint, 2, "manager-live")
 
 
+def test_a_lost_live_connection_is_named_even_when_the_watcher_sees_the_fence_first(
+    endpoint, monkeypatch
+):
+    """Convergence T116: the authority watcher can see the local fence that a GPT-Live failure
+    sets before the voice relay re-raises the failure; the release still names the live loss."""
+    import threading
+
+    from caller_runtime.services import admission, conversation_policy
+
+    watcher_done = threading.Event()
+    watch = admission.TestAdmissionService.watch
+    fail = conversation_policy.SpeechSegments._fail
+
+    async def watched(self, *arguments, **options):
+        try:
+            return await watch(self, *arguments, **options)
+        finally:
+            watcher_done.set()
+
+    async def failed_after_the_watcher(self):
+        await fail(self)
+        for _ in range(500):
+            if watcher_done.is_set():
+                return
+            await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(admission.TestAdmissionService, "watch", watched)
+    monkeypatch.setattr(conversation_policy.SpeechSegments, "_fail", failed_after_the_watcher)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, actor="manager-race"))
+        assert socket.receive_json()["type"] == "ready"
+        provider = endpoint.provider_sockets[0]
+
+        async def lost():
+            async def broken():
+                raise ConnectionResetError("synthetic connection lost")
+
+            provider.recv = broken
+            await provider.events.put("{}")
+
+        run(endpoint, lost)
+        errors, _code = refusal(socket)
+    assert errors
+    assert watcher_done.is_set()
+    released(endpoint, failure="live_connection", unconfirmed=True)
+
+
 def test_an_end_that_gpt_live_never_confirms_is_released_as_unconfirmed(endpoint):
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1, actor="manager-close"))

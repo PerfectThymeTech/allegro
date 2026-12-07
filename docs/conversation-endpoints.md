@@ -531,7 +531,7 @@ sequenceDiagram
     participant A as Test authority
     participant G as Goodbye agent (text model)
     participant L as GPT-Live
-    Note over R: idle limit reached while listening,<br/>or expiresAt − 25 s
+    Note over R: 3 s before the idle limit while listening,<br/>or expiresAt − 25 s
     R->>A: begin_closing(reason, closeBy)
     R->>R: cancel an open wait
     R->>R: stop forwarding caller audio

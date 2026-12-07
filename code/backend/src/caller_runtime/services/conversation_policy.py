@@ -261,6 +261,7 @@ class SpeechSegments:
         self._current = current
         self._adapter = current.adapter
         self._failed = False
+        self._lost = False
         self._session_id, self._owner_epoch = current.intent.session_id, current.intent.owner_epoch
 
     @property
@@ -273,6 +274,11 @@ class SpeechSegments:
     def owned(self) -> GptLiveSession:
         """The session for cleanup, failed or not: its socket must be closed at the end."""
         return self._current
+
+    @property
+    def lost(self) -> bool:
+        """GPT-Live itself failed (its connection, or it closed the session), not a fence."""
+        return self._lost
 
     async def _fail(self) -> None:
         self._failed = True
@@ -288,6 +294,7 @@ class SpeechSegments:
         try:
             event = await self._current.next_event()
         except PermissionError:
+            self._lost = self._current.lost
             await self._fail()
             raise PermissionError("live_unavailable") from None
         if event["type"] == "session.closed":
@@ -300,6 +307,7 @@ class SpeechSegments:
                     error="LiveClosed",
                     code="closed_" + event["reason"],
                 )
+            self._lost = True
             await self._fail()
             raise PermissionError("live_unavailable")
         return self._current.intent.generation, event
