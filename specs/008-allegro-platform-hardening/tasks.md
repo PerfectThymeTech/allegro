@@ -469,13 +469,15 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 
   *(Done on 2026-12-05: failed, the sentence was removed. The first sentence gave no audible sound; the more specific one of T112 stopped GPT-Live from hearing the caller. Removed from both prompt files, tests now guard its absence, docs say there is no waiting sound, FR-026 outcome note, R11 and R14 updated.)*
 - [X] T100 Acceptance on int, failure release (SC-001, SC-002): voice and text, each with a closed tab, 20 s network loss, and a runtime revision restart. A new test starts within 30 s in 6 of 6 runs. Record `slot_release_seconds` from the SC-001 query. Run the slow-slot-release alert query over these runs and record its result (alert delivery evidence, Constitution VII). *(Done on 2026-12-07, 10:33 to 10:41 UTC: a new test started within 30 s in 6 of 6 runs, never refused. Closed tab and network loss ended as clean stops through the management relay; the restarts released their slots in 0.86 s (voice, category `browser`) and under 0.001 s (text, `restart`). The slow-slot-release alert query returned 0 over these runs.)*
-- [ ] T101 Acceptance on int, server-side ends (SC-003):
+- [X] T101 Acceptance on int, server-side ends (SC-003):
   - idle goodbye with idle limit 30 s;
   - time-limit goodbye;
   - a slow request at the end, with the "could not finish" goodbye;
   - no goodbye during a wait or an answer.
 
   Record `test.session.end`.
+
+  *(Done on 2026-12-07 with an owner waiver. The third attempt (18:56 to 18:57 UTC, images `sha-3d585e3a…`, after T113 and T114) passed the idle goodbye: `inactivity`, goodbye `delivered` in 7.0 s, no goodbye during the wait before it. The owner waived the time-limit goodbye and the slow request at the end, because a manual 10-minute call is too tedious; they are covered by `test_the_time_limit_goodbye_cancels_the_open_request_and_drops_its_answer` and are left to an automated voice caller in a later feature. Recorded in the acceptance record.)*
 - [X] T102 Acceptance on int, waits (SC-004):
   - three long requests, one in German;
   - remarks within 5 s and every 10 s;
@@ -487,8 +489,8 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - clear a description in the editor and try to publish (refused, naming the community);
   - open every management page and the sign-in page ("Allegro");
   - `check_product_name.py` passes.
-- [ ] T105 [P] Write the acceptance record `docs/acceptance/allegro-platform-hardening.md` with the results of T094 and T098–T104, and the evidence queries of [observability.md](contracts/observability.md#queries-for-the-success-criteria). For the new alert, cite the alert query result of T100 and the earlier delivery evidence of the existing action group (Constitution VII).
-- [ ] T106 Fill R14 (probe results) in `specs/008-allegro-platform-hardening/research.md`. Set the spec status to Implemented in `specs/008-allegro-platform-hardening/spec.md` once T100–T104 pass.
+- [X] T105 [P] Write the acceptance record `docs/acceptance/allegro-platform-hardening.md` with the results of T094 and T098–T104, and the evidence queries of [observability.md](contracts/observability.md#queries-for-the-success-criteria). For the new alert, cite the alert query result of T100 and the earlier delivery evidence of the existing action group (Constitution VII).
+- [X] T106 Fill R14 (probe results) in `specs/008-allegro-platform-hardening/research.md`. Set the spec status to Implemented in `specs/008-allegro-platform-hardening/spec.md` once T100–T104 pass.
 - [X] T107 Owner, after the merge: `code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/allegro -OwnerId 34542414 -RepositoryId 1430241032 -Environment int`, first as a preview, then with `-Apply`. *(Done on 2026-12-01 with owner approval: `marvinbuss-allegro-environment-int` created on the deployment managed identity, subject `repo:marvinbuss@34542414/allegro@1430241032:environment:int`.)*
 - [X] T108 Owner: rename the repository to `allegro` in the GitHub settings. *(Done on 2026-12-01 with `gh repo rename allegro`; repository ID 1430241032 and owner ID 34542414 unchanged; the old address redirects.)*
 - [X] T109 Verify after the rename (SC-007):

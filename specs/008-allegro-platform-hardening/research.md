@@ -301,7 +301,8 @@ The scripts live in `code/tools/scripts/probes/` (synthetic content only) and ru
 
 ## R14: Probe results
 
-To be filled in during implementation (P1–P4).
+Filled in during implementation. The acceptance results are in the
+[acceptance record](../../docs/acceptance/allegro-platform-hardening.md).
 
 - **P2 (Python 3.15 on GitHub runners), 2026-12-01: passed.** Every CI job of PR #74 passed on the final run
   46542644858 (Windows and Ubuntu native checks, Linux image health and browser smoke, Terraform, end-to-end),
@@ -384,6 +385,14 @@ To be filled in during implementation (P1–P4).
   limit, exactly when the idle goodbye was due (`INACTIVITY_LEAD` 1 s); the open microphone's next audio
   frame hit a refusing gate before the closing write landed. The idle goodbye now starts 3 s before the idle
   limit (T114); the tests had run with a skew of 0.
+- **Third T101 attempt, 2026-12-07: idle goodbye passed.** Images `sha-3d585e3a…` (Terraform App Environment
+  run 47892557523, runtime revision `--0000045`). Idle timeout 30 s, one voice question, then silence: the wait
+  (5.8 s, one remark at 2.5 s) had no goodbye, and the idle goodbye began at 18:57:34 UTC. `test.session.end`:
+  `inactivity`, goodbye `delivered`, `goodbye_seconds` 7.0. The owner heard the whole goodbye. The owner waived
+  the time-limit run (a manual 10-minute call) in favor of an automated voice caller in a later feature; the
+  integration tests cover it.
+- **Complete, 2026-12-07.** P1 to P4 and the acceptance tasks T100 to T104 are recorded; P4 failed and the
+  waiting sound was removed.
 
 ## R15: Rollout
 

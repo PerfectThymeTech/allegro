@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-26
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "In this spec, I want you to: 1. Upgrade the text model to the latest GPT 6.2-sol. Do not change the reasoning, just the model. 2. Try to upgrade dependencies across the project to their latest compatible versions if possible. Also review the security findings in the repo to ensure known vulnerabilities are resolved if possible. 3. Change the name of the app in the frontend from "Caller AI" to "Allegro". Also change the repository name to `allegro`. Do not change the name of the infrastructure components as this would require us to recreate them. Change the name in the docs as well. For any other changes, ask and let me approve. 4. Make community descriptions mandatory for all communities. Assume all communities already have a description. 5. Resolve the slot occupied issue. Whenever a failure occurs, the slot should be freed up. 6. If there is a reason to close the voice session server side (no response, close to timeout, etc.), then close the session gracefully, by going to the Goodbye agent and send the last goodbye and then close the session gracefully server side. 7. When the voice agent waits for results from the text multi-agent setup, it should give the user appropriate feedback, such as indicating that it is waiting for a response or processing information, to maintain a smooth and transparent user experience. It is important to give the user feedback that it is still working. It should also try to add some background noise while waiting like soft ambient sounds or typing noises to simulate ongoing activity."
 
