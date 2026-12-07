@@ -269,7 +269,7 @@ def test_audio_interruption_and_stop_release_the_slot_only_after_closure_is_conf
                 json.dumps(
                     {
                         "type": "session.output_audio.delta",
-                        "delta": base64.b64encode(b"\x07\0" * 480).decode(),
+                        "delta": base64.b64encode(b"\0\x10" * 480).decode(),
                     }
                 )
             )
@@ -328,7 +328,7 @@ def provider_greeting(endpoint, deltas):
                 json.dumps(
                     {
                         "type": "session.output_audio.delta",
-                        "delta": base64.b64encode(b"\x07\0" * 2400).decode(),
+                        "delta": base64.b64encode(b"\0\x10" * 2400).decode(),
                     }
                 )
             )
@@ -711,7 +711,7 @@ def test_voice_session_greets_after_ready_through_general_commentary(endpoint, l
             endpoint,
             {
                 "type": "session.output_audio.delta",
-                "delta": base64.b64encode(b"\x07\0" * 480).decode(),
+                "delta": base64.b64encode(b"\0\x10" * 480).decode(),
             },
         )
         while socket.receive().get("bytes") is None:

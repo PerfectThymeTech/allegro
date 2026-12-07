@@ -468,7 +468,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   Record the result under R14.
 
   *(Done on 2026-12-05: failed, the sentence was removed. The first sentence gave no audible sound; the more specific one of T112 stopped GPT-Live from hearing the caller. Removed from both prompt files, tests now guard its absence, docs say there is no waiting sound, FR-026 outcome note, R11 and R14 updated.)*
-- [ ] T100 Acceptance on int, failure release (SC-001, SC-002): voice and text, each with a closed tab, 20 s network loss, and a runtime revision restart. A new test starts within 30 s in 6 of 6 runs. Record `slot_release_seconds` from the SC-001 query. Run the slow-slot-release alert query over these runs and record its result (alert delivery evidence, Constitution VII).
+- [X] T100 Acceptance on int, failure release (SC-001, SC-002): voice and text, each with a closed tab, 20 s network loss, and a runtime revision restart. A new test starts within 30 s in 6 of 6 runs. Record `slot_release_seconds` from the SC-001 query. Run the slow-slot-release alert query over these runs and record its result (alert delivery evidence, Constitution VII). *(Done on 2026-12-07, 10:33 to 10:41 UTC: a new test started within 30 s in 6 of 6 runs, never refused. Closed tab and network loss ended as clean stops through the management relay; the restarts released their slots in 0.86 s (voice, category `browser`) and under 0.001 s (text, `restart`). The slow-slot-release alert query returned 0 over these runs.)*
 - [ ] T101 Acceptance on int, server-side ends (SC-003):
   - idle goodbye with idle limit 30 s;
   - time-limit goodbye;
@@ -476,13 +476,13 @@ description: "Task list for feature 008: Allegro Platform Hardening"
   - no goodbye during a wait or an answer.
 
   Record `test.session.end`.
-- [ ] T102 Acceptance on int, waits (SC-004):
+- [X] T102 Acceptance on int, waits (SC-004):
   - three long requests, one in German;
   - remarks within 5 s and every 10 s;
   - no more than 5 s of silence with the waiting sound kept, 10 s without it.
 
-  Record `test.wait`.
-- [ ] T103 Acceptance on int, model (SC-005): the feature 007 acceptance set A1–A9 by voice and by text. Every scenario that passed in feature 007 passes, with no `work_deadline_exceeded`. Record it in `docs/acceptance/` as feature 007 did.
+  Record `test.wait`. *(Done on 2026-12-07, 01:01 to 01:04 UTC, without the waiting sound (T099): waits of 11.4, 2.9 and 3.2 s, first remark at 2.5 s in each, every answer spoken, German remarks and answer in German. No wait reached 12.5 s; the 10 s repeat is covered by P3.)*
+- [X] T103 Acceptance on int, model (SC-005): the feature 007 acceptance set A1–A9 by voice and by text. Every scenario that passed in feature 007 passes, with no `work_deadline_exceeded`. Record it in `docs/acceptance/` as feature 007 did. *(Done on 2026-12-07, 02:30 to 10:30 UTC: 16 of 16 runs (A6 waived as in feature 007) reached the expected destination, quietly, with no `work_deadline_exceeded`; recorded in the acceptance record of T105.)*
 - [X] T104 Acceptance, descriptions and name (SC-007, SC-008):
   - clear a description in the editor and try to publish (refused, naming the community);
   - open every management page and the sign-in page ("Allegro");
@@ -503,6 +503,7 @@ description: "Task list for feature 008: Allegro Platform Hardening"
 - [X] T110 Owner: remove the old subject with `Set-DeploymentFederation.ps1 -IdentityName <deployment identity> -ResourceGroup <its resource group> -Repository marvinbuss/caller-ai -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Remove -Apply`. Everyone runs `git remote set-url origin https://github.com/marvinbuss/allegro.git`. *(Done on 2026-12-01 with owner approval: `marvinbuss-caller-ai-environment-int` removed. The owner keeps the hand-made `github-caller-ai-int`, which the workflows do not use.)*
 - [X] T111 [US3] Found in the first T099/T102 attempt on int (2026-12-03): an answer appended 0.34 s after a remark cue was never spoken, and GPT-Live kept saying it was still checking. Hold the answer in `ConversationExecutor._speak` until a remark sent before it has been spoken (`services/conversation.py`, `WaitFeedback.remarked_at` in `services/wait_feedback.py`), with a unit test and an integration test in `tests/integration/test_voice_wait_feedback.py` that fails without the hold. Record it in research R10 and `docs/conversation-endpoints.md`.
 - [X] T112 [US3] Requester, after the first P4 attempt heard no waiting sound (2026-12-03): make the waiting-sound sentence more specific in `services/modality_defaults.py` and management `services/default_prompts.py`, their tests, `docs/configuration-guide.md`, `docs/conversation-endpoints.md` and research R11, then repeat T099.
+- [X] T113 [US2] Found in T101 on int (2026-12-07): no idle goodbye ever came, because GPT-Live streams silent output audio for the whole call (probe in the int runtime container: 10 deltas per second, sample peaks 0 to 34). In `api/voice.py`, only audible output (a sample of at least 256) feeds the listening state, the greeting timing and goodbye delivery, and only audible unplayed bytes keep the call busy. Integration test `test_gpt_live_streaming_silence_does_not_keep_the_call_busy` (fails without the change), unit test of the audible accounting, test doubles' speech audio made audible; research R8 and `docs/conversation-endpoints.md` updated; then repeat T101.
 
 ---
 

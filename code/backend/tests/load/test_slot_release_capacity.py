@@ -220,7 +220,7 @@ def test_five_waiting_voice_tests_say_goodbye_together_and_free_every_slot(
                 provider,
                 {
                     "type": "session.output_audio.delta",
-                    "delta": base64.b64encode(b"\x07\0" * 480).decode(),
+                    "delta": base64.b64encode(b"\0\x10" * 480).decode(),
                 },
             )
             put(

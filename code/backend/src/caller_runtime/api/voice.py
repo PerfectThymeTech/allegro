@@ -11,7 +11,9 @@ import json
 import math
 import re
 import struct
+import sys
 import time
+from array import array
 from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -69,6 +71,18 @@ END_CHECK_SECONDS = 0.25
 CONTEXT_END_BYTES = HISTORY_LIMIT - 16 * 1024
 # Closes of voice sessions whose handler was cancelled, held strongly until they finish.
 _CLOSES: set[asyncio.Future[bool]] = set()
+# GPT-Live streams output audio in real time for the whole call, silence included (int probe,
+# 2026-12-07: sample peaks of 0 to 34 between replies, thousands in speech). Only output with a
+# sample at least this loud counts as the assistant speaking.
+AUDIBLE_PEAK = 256
+
+
+def audible(pcm: bytes) -> bool:
+    """Whether 16-bit little-endian PCM has a sample of at least `AUDIBLE_PEAK`."""
+    samples = array("h", pcm[: len(pcm) - len(pcm) % 2])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return bool(samples) and max(max(samples), -min(samples)) >= AUDIBLE_PEAK
 
 
 # Live's transcript clock is not the forwarded audio: with the microphone paused for 25 s it ran 4 s
@@ -103,30 +117,38 @@ class PlaybackQueue:
     """Live output waiting for playback room, so other Live events are read as they arrive."""
 
     def __init__(self, limit: int) -> None:
-        self._items: deque[tuple[int, bytes]] = deque()
-        self._bytes, self._limit = 0, limit
+        self._items: deque[tuple[int, bytes, bool]] = deque()
+        self._bytes, self._audible_bytes, self._limit = 0, 0, limit
         self._ready = asyncio.Event()
 
     @property
     def retained_bytes(self) -> int:
         return self._bytes
 
+    @property
+    def retained_audible_bytes(self) -> int:
+        return self._audible_bytes
+
     def put(self, generation: int, pcm: bytes) -> None:
         if self._items and self._items[0][0] < generation:
             self._items = deque(item for item in self._items if item[0] >= generation)
             self._bytes = sum(len(item[1]) for item in self._items)
+            self._audible_bytes = sum(len(item[1]) for item in self._items if item[2])
         if self._bytes + len(pcm) > self._limit:
             raise WirePressure("playback_credit_exhausted")
-        self._items.append((generation, pcm))
+        loud = audible(pcm)
+        self._items.append((generation, pcm, loud))
         self._bytes += len(pcm)
+        self._audible_bytes += len(pcm) if loud else 0
         self._ready.set()
 
     async def get(self) -> tuple[int, bytes]:
         while not self._items:
             self._ready.clear()
             await self._ready.wait()
-        generation, pcm = self._items.popleft()
+        generation, pcm, loud = self._items.popleft()
         self._bytes -= len(pcm)
+        self._audible_bytes -= len(pcm) if loud else 0
         return generation, pcm
 
 
@@ -314,8 +336,9 @@ class AudioFlow:
         self._output_sequence = 0
         self._sent_sequence = 0
         self._played_sequence = 0
-        self._pending: OrderedDict[int, int] = OrderedDict()
+        self._pending: OrderedDict[int, tuple[int, bool]] = OrderedDict()
         self._pending_bytes = 0
+        self._pending_audible_bytes = 0
 
     @property
     def input_sequence(self) -> int:
@@ -333,6 +356,11 @@ class AudioFlow:
     @property
     def pending_bytes(self) -> int:
         return self._pending_bytes
+
+    @property
+    def pending_audible_bytes(self) -> int:
+        """Unplayed bytes of fragments with audible output, see `audible`."""
+        return self._pending_audible_bytes
 
     def input(self, raw: bytes) -> tuple[int, bytes] | None:
         """Account one client capture frame; `None` drops a frame of a retired generation that
@@ -371,8 +399,10 @@ class AudioFlow:
         for offset in range(0, len(pcm), 960):
             self._output_sequence += 1
             fragment = pcm[offset : offset + 960]
-            self._pending[self._output_sequence] = len(fragment)
+            loud = audible(fragment)
+            self._pending[self._output_sequence] = (len(fragment), loud)
             self._pending_bytes += len(fragment)
+            self._pending_audible_bytes += len(fragment) if loud else 0
             frames.append(struct.pack(">BII", 1, generation, self._output_sequence) + fragment)
         return frames
 
@@ -402,7 +432,9 @@ class AudioFlow:
             first = next(iter(self._pending))
             if first > sequence:
                 break
-            self._pending_bytes -= self._pending.pop(first)
+            size, loud = self._pending.pop(first)
+            self._pending_bytes -= size
+            self._pending_audible_bytes -= size if loud else 0
 
     def reset(self, generation: int) -> None:
         if type(generation) is not int or not self.generation < generation <= 2**32 - 1:
@@ -414,6 +446,7 @@ class AudioFlow:
         self._input_samples = 6000.0
         self._pending.clear()
         self._pending_bytes = 0
+        self._pending_audible_bytes = 0
         self._observed = self._clock()
         if not math.isfinite(self._observed):
             raise PermissionError("audio_clock_invalid")
@@ -421,6 +454,7 @@ class AudioFlow:
     def dispose(self) -> None:
         self._pending.clear()
         self._pending_bytes = 0
+        self._pending_audible_bytes = 0
         self._input_samples = 0
 
 
@@ -830,11 +864,15 @@ def create_router(
             listening = ListeningState(
                 renew=renew,
                 idle_deadline=slot.idle_expires_at,
-                pending_bytes=lambda: wire.audio.pending_bytes + playback.retained_bytes,
+                pending_bytes=lambda: (
+                    wire.audio.pending_audible_bytes + playback.retained_audible_bytes
+                ),
                 working=lambda: session.working,
             )
             session.listening = listening
-            delivery = Delivery(lambda: wire.audio.pending_bytes + playback.retained_bytes)
+            delivery = Delivery(
+                lambda: wire.audio.pending_audible_bytes + playback.retained_audible_bytes
+            )
             tasks.add(asyncio.create_task(listening.run(stopped)))
 
             def stop_caller_audio() -> None:
@@ -1001,9 +1039,10 @@ def create_router(
                         continue
                     kind = event["type"]
                     if kind == "session.output_audio.delta":
-                        greeting_output()
-                        listening.output()
-                        delivery.output()
+                        if audible(event["pcm"]):
+                            greeting_output()
+                            listening.output()
+                            delivery.output()
                         playback.put(generation, event["pcm"])
                     elif kind in {
                         "session.input_transcript.delta",

@@ -112,7 +112,7 @@ def test_five_voice_sessions_hear_their_greeting_within_five_seconds(endpoint):
                 index,
                 {
                     "type": "session.output_audio.delta",
-                    "delta": base64.b64encode(b"\x07\0" * 480).decode(),
+                    "delta": base64.b64encode(b"\0\x10" * 480).decode(),
                 },
             )
         for socket, _ready in sessions:

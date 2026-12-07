@@ -136,7 +136,7 @@ def run_owned_browser_runtime(fixture_path):
                         json.dumps(
                             {
                                 "type": "session.output_audio.delta",
-                                "delta": base64.b64encode(b"\x05\x00" * 480).decode(),
+                                "delta": base64.b64encode(b"\0\x10" * 480).decode(),
                             }
                         )
                     )

@@ -116,7 +116,7 @@ def test_remarks_fill_the_wait_and_stop_at_the_answer(endpoint):
             endpoint,
             {
                 "type": "session.output_audio.delta",
-                "delta": base64.b64encode(b"\x07\0" * 480).decode(),
+                "delta": base64.b64encode(b"\0\x10" * 480).decode(),
             },
         )
         wait_for(lambda: len(remarks(provider, "delegation-wait")) >= 3)
