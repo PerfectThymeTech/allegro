@@ -288,6 +288,29 @@ def test_gpt_live_streaming_silence_does_not_keep_the_call_busy(endpoint, admiss
     assert outcome(end) == ("success", "inactivity", "delivered", "false")
 
 
+def test_the_idle_goodbye_starts_before_the_gates_refuse_with_a_clock_skew(
+    endpoint, admission_case
+):
+    # On int (skew 1 s) every gate refused from 1 s before the idle limit, so with the goodbye
+    # due at that same moment the open microphone's next frame ended the call (2026-12-07).
+    service, clock = admission_case[0], admission_case[3]
+    service._skew = 1
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        slot = authority_slots(endpoint)[0]
+        clock.advance((slot.idle_expires_at - clock.utc_now()).total_seconds() - 2.5)
+        browser.capture()
+        wait_for(lambda: said(provider, GOODBYE))
+        assert authority_slots(endpoint)[0].closing.reason == "inactivity"
+        speak(endpoint, GOODBYE)
+        events = browser.until_ended()
+        assert (events[-1]["type"], events[-1]["code"]) == ("ended", "inactivity"), events
+    [end] = end_events(endpoint)
+    assert outcome(end) == ("success", "inactivity", "delivered", "false")
+
+
 def test_the_time_limit_goodbye_cancels_the_open_request_and_drops_its_answer(
     endpoint, admission_case, monkeypatch
 ):
@@ -502,8 +525,8 @@ def test_due_names_the_reason_the_service_ends_a_call():
             idle_deadline=idle_deadline,
         )
 
-    assert at(118.9) is None
-    assert at(119) == "inactivity"
+    assert at(116.9) is None
+    assert at(117) == "inactivity"
     # Busy (a wait or an answer): the idle limit does not end the call.
     assert at(119, listening=False) is None
     # A renewal the authority watcher has not seen yet counts at once.

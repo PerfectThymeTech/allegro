@@ -208,7 +208,7 @@ The idle clock restarts on caller speech (as today) and on each change from busy
 
 | Reason | Starts when | Must end by (`closeBy`) |
 |--------|-------------|-------------------------|
-| `inactivity` | the idle limit is reached while listening | idle limit + 15 s, never after `expiresAt` (FR-020) |
+| `inactivity` | the idle limit is reached while listening (from 2026-12-07: 3 s before it, see the T101 note in R14) | idle limit + 15 s, never after `expiresAt` (FR-020) |
 | `time_limit` | `expiresAt` − 25 s | `expiresAt` − 1 s |
 | `other` | the conversation hits its hard limit (`conversation_context_limit`), or `authExpiresAt` − 25 s comes first | the limit − 1 s, or `authExpiresAt` − 1 s |
 
@@ -377,6 +377,13 @@ To be filled in during implementation (P1–P4).
   open after the answer (01:08:24 UTC) until the tester stopped it at 01:13:10; no server-side end had ever
   happened on int. A probe in the runtime container showed GPT-Live streaming silent output audio all call
   long, so the session never listened (R8 correction, T113).
+- **Second T101 attempt, 2026-12-07: idle goodbye failed again, differently.** With the T113 fix (images
+  `sha-361a99ea…`, runtime revision `--0000044`) the calls now went idle, but ended at the idle limit without a
+  goodbye: one at 11:22:16 UTC on `live_unavailable`, one at 11:25:39 on `session_expired`, each about 45 s
+  after the last answer. On int the clock skew is 1 s, so every admission gate refuses from 1 s before the idle
+  limit, exactly when the idle goodbye was due (`INACTIVITY_LEAD` 1 s); the open microphone's next audio
+  frame hit a refusing gate before the closing write landed. The idle goodbye now starts 3 s before the idle
+  limit (T114); the tests had run with a skew of 0.
 
 ## R15: Rollout
 

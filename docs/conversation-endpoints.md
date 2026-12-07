@@ -501,7 +501,7 @@ When the service has to end a voice call, it says goodbye first instead of cutti
 
 | Reason | Starts when | Must end by | `ended` code |
 |--------|-------------|-------------|--------------|
-| Inactivity | the idle limit is reached while listening | idle limit + 15 s, never after the call's time limit | `inactivity` |
+| Inactivity | 3 s before the idle limit, while listening | idle limit + 15 s, never after the call's time limit | `inactivity` |
 | Time limit | 25 s before the call's 10-minute limit | 1 s before the limit | `time_limit` |
 | Other | 25 s before the manager's sign-in expires, or the conversation reaches its size limit | 15 s later, and 1 s before the sign-in or call limit | `ended_by_server` |
 

@@ -43,8 +43,9 @@ FALLBACK_CANCELLED_GOODBYE: Final = (
 )
 # The time-limit and sign-in goodbyes start this long before their deadline.
 END_LEAD: Final = timedelta(seconds=25)
-# The idle goodbye starts just before the idle limit, so the admission gates still pass.
-INACTIVITY_LEAD: Final = timedelta(seconds=1)
+# The idle goodbye starts this long before the idle limit: the admission gates refuse up to the
+# clock skew (at most 1 s) early, and its closing write must land first (int, 2026-12-07).
+INACTIVITY_LEAD: Final = timedelta(seconds=3)
 GOODBYE_WRITE_SECONDS: Final = 5.0
 # The authority watcher ends a closing session up to the clock skew (at most 1 s) before
 # `closeBy`; the goodbye wait stops earlier, so the end stays an `ended` and not an error.
