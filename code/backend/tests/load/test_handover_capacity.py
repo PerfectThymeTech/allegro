@@ -73,12 +73,17 @@ def answered(provider, delegation_id):
 def test_five_voice_sessions_hand_over_refuse_condense_and_release_their_slots(
     endpoint, monkeypatch
 ):
-    from caller_runtime.services import condensing
+    from caller_runtime.api import voice
+    from caller_runtime.services import condensing, conversation
 
     # The first caller turn alone is above the lowered threshold, so each session condenses once.
     monkeypatch.setattr(condensing, "CONDENSE_ABOVE", 2048)
     monkeypatch.setattr(condensing, "CONDENSE_BELOW", 1536)
     monkeypatch.setattr(condensing, "SUMMARY_BYTES", 64)
+    # The double never speaks a remark, and these sockets send nothing while the five sessions
+    # work in turn; neither the remark hold nor the client-silence end is under test here.
+    monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 0.2)
+    monkeypatch.setattr(voice, "CLIENT_SILENCE_SECONDS", 60.0)
     endpoint.controls["clarity"] = True
     endpoint.controls["route"] = route
     telemetry = endpoint.client.app.state.telemetry

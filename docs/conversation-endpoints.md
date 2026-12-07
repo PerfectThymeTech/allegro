@@ -486,9 +486,11 @@ The runtime reports each wait as `test.wait` with the end reason (`answer`, `fai
 ### Idle time
 
 A voice call counts idle time only while the caller is expected to respond. The call is
-**busy** while a delegation is in flight, GPT-Live output arrived in the last 0.5 seconds, the
-browser has not yet played all output, or a greeting or goodbye is being produced. Otherwise it
-is **listening**. The idle clock (`idleTimeoutSeconds`, 30 to 120 seconds) restarts on caller
+**busy** while a delegation is in flight, audible GPT-Live output arrived in the last 0.5 seconds,
+the browser has not yet played all audible output, or a greeting or goodbye is being produced.
+Otherwise it is **listening**. GPT-Live streams output audio for the whole call, silence
+included, so only output with a sample of at least 256 (of 32 768) counts as speech. The idle
+clock (`idleTimeoutSeconds`, 30 to 120 seconds) restarts on caller
 speech, each time the call changes from busy to listening, and every 10 seconds while busy. A
 long wait or a long answer therefore never ends the call; the idle limit counts from the end of
 the answer.

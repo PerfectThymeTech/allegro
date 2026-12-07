@@ -1,10 +1,11 @@
 """Whether a voice caller is expected to respond, and the idle clock that follows it (R8).
 
-The voice session is **busy** while a delegation is in flight, GPT-Live output arrived in the last
-0.5 s, the browser has unplayed output, or a greeting or goodbye is being produced. Otherwise it
-is **listening**. The idle clock restarts on caller speech, on each change from busy to listening,
-and every 10 s while busy, so the authority's idle limit never passes during a wait or an answer.
-The minimum idle limit is 30 s, so a 10 s renewal is always ahead of it.
+The voice session is **busy** while a delegation is in flight, audible GPT-Live output arrived in
+the last 0.5 s, the browser has unplayed audible output, or a greeting or goodbye is being
+produced. Otherwise it is **listening**. The idle clock restarts on caller speech, on each change
+from busy to listening, and every 10 s while busy, so the authority's idle limit never passes
+during a wait or an answer. The minimum idle limit is 30 s, so a 10 s renewal is always ahead of
+it.
 """
 
 import asyncio

@@ -1960,6 +1960,36 @@ def test_audio_flow_played_ack_cannot_free_unsent_audio_or_exceed_500ms():
         flow.played(10, generation=3)
 
 
+def test_only_audible_output_counts_as_unplayed_speech():
+    # GPT-Live streams silence between replies (sample peaks up to 34 on int, 2026-12-07).
+    from caller_runtime.api.voice import AUDIBLE_PEAK, AudioFlow, PlaybackQueue, audible
+
+    def pcm(peak, samples=480):
+        return (peak.to_bytes(2, "little", signed=True) + b"\0\0") * (samples // 2)
+
+    assert AUDIBLE_PEAK == 256
+    assert not audible(b"") and not audible(pcm(0)) and not audible(pcm(34))
+    assert not audible(pcm(255)) and audible(pcm(256)) and audible(pcm(-4096))
+    flow = AudioFlow(generation=1, monotonic=lambda: 0.0)
+    flow.output(pcm(34) + pcm(4096), generation=1)
+    assert (flow.pending_bytes, flow.pending_audible_bytes) == (1920, 960)
+    flow.sent(1, generation=1)
+    flow.sent(2, generation=1)
+    flow.played(1, generation=1)
+    assert (flow.pending_bytes, flow.pending_audible_bytes) == (960, 960)
+    flow.played(2, generation=1)
+    assert (flow.pending_bytes, flow.pending_audible_bytes) == (0, 0)
+    flow.output(pcm(4096), generation=1)
+    flow.reset(2)
+    assert flow.pending_audible_bytes == 0
+    queue = PlaybackQueue(24000)
+    queue.put(1, pcm(0))
+    queue.put(1, pcm(512))
+    assert (queue.retained_bytes, queue.retained_audible_bytes) == (1920, 960)
+    queue.put(2, pcm(0))
+    assert (queue.retained_bytes, queue.retained_audible_bytes) == (960, 0)
+
+
 @pytest.mark.parametrize("fault", ["short", "protocol", "odd", "oversized"])
 def test_audio_flow_rejects_malformed_before_pcm_acceptance(fault):
     import struct

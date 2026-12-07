@@ -9,6 +9,7 @@ import asyncio
 import base64
 import json
 import struct
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -159,7 +160,7 @@ def speak(endpoint, text):
     """GPT-Live speaks: one audio delta and its transcript."""
     provider_event(
         endpoint,
-        {"type": "session.output_audio.delta", "delta": base64.b64encode(b"\x07\0" * 480).decode()},
+        {"type": "session.output_audio.delta", "delta": base64.b64encode(b"\0\x10" * 480).decode()},
     )
     provider_event(
         endpoint,
@@ -252,6 +253,39 @@ def test_silence_until_the_idle_limit_ends_with_the_goodbye_agents_words(
     assert "could not be finished" not in note
     # The goodbye is part of the shared history.
     assert GOODBYE in histories[0]
+
+
+def test_gpt_live_streaming_silence_does_not_keep_the_call_busy(endpoint, admission_case):
+    # On int GPT-Live streamed silent output audio all call long, so no idle goodbye ever came
+    # (T101, 2026-12-07). Unacknowledged silence and silence just received count as quiet.
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    silence = base64.b64encode(b"\0\0" * 24).decode()
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        streaming = threading.Event()
+        streaming.set()
+
+        def stream():
+            while streaming.is_set():
+                provider_event(endpoint, {"type": "session.output_audio.delta", "delta": silence})
+                time.sleep(0.1)
+
+        streamer = threading.Thread(target=stream)
+        streamer.start()
+        try:
+            time.sleep(0.6)
+            to_idle_limit(endpoint, clock)
+            wait_for(lambda: said(provider, GOODBYE))
+        finally:
+            streaming.clear()
+            streamer.join()
+        speak(endpoint, GOODBYE)
+        events = browser.until_ended()
+        assert (events[-1]["type"], events[-1]["code"]) == ("ended", "inactivity"), events
+    [end] = end_events(endpoint)
+    assert outcome(end) == ("success", "inactivity", "delivered", "false")
 
 
 def test_the_time_limit_goodbye_cancels_the_open_request_and_drops_its_answer(

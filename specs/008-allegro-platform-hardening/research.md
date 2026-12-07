@@ -200,6 +200,8 @@ The idle clock restarts on caller speech (as today) and on each change from busy
 
 **Alternative considered**: enforcing idle only locally and dropping the authority's idle deadline (rejected: every admission gate and the recovery rules rely on it).
 
+**Correction (2026-12-07, T101 on int, T113)**: no idle goodbye ever came, because GPT-Live streams output audio in real time for the whole call, silence included. A probe in the int runtime container counted 10 output audio deltas (24 000 samples) every second through 40 s of silence after one greeting sentence, with sample peaks of 0 to 34 against thousands in speech. Output that arrived and unplayed output were never zero, so the session never listened. Only **audible** output now counts: an audio delta with a sample of at least 256 (`AUDIBLE_PEAK` in `api/voice.py`) feeds the busy state, the greeting timing and goodbye delivery, and the unplayed-output check counts only audible bytes (`pending_audible_bytes`, `retained_audible_bytes`). All audio is still played.
+
 ## R9: Graceful server-side end of a voice session
 
 **Decision**: a new slot phase `closing`, between `active` and `ending`.
@@ -367,6 +369,14 @@ To be filled in during implementation (P1–P4).
   `playback_credit_exhausted`. Deleting the sentence from the published voice instructions made the
   microphone work again. The sentence is removed from the shipped voice instructions (R11, FR-026 outcome
   note); T099 is closed as failed with the sentence removed.
+- **T102 waits, 2026-12-07: passed.** Images `sha-7bdb6565…` (no waiting sound), one voice test at 01:01 to
+  01:04 UTC: three requests, the third in German. Waits of 11.4, 2.9 and 3.2 s, each with its first remark
+  at 2.5 s; every answer spoken (the answer hold of T111 held the second and third for about 2 s); German
+  remarks and answer in German. No wait reached 12.5 s, so the 10 s repeat is covered by P3.
+- **First T101 attempt, 2026-12-07: idle goodbye failed.** With the idle timeout at 30 s the call stayed
+  open after the answer (01:08:24 UTC) until the tester stopped it at 01:13:10; no server-side end had ever
+  happened on int. A probe in the runtime container showed GPT-Live streaming silent output audio all call
+  long, so the session never listened (R8 correction, T113).
 
 ## R15: Rollout
 
