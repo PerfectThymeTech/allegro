@@ -1,7 +1,17 @@
+# Repository checks. `Harness checks` and `Dependency review` come from the
+# agentic-engineering harness (docs/setup.md); the application jobs below are
+# Allegro's own. `Project checks` passes only when every application job
+# passed, so the default-branch ruleset needs to require that one check only.
+# The SDD review triage workflow dispatches this workflow on a pull request's
+# head branch after it pushes fixes, because pushes made with GITHUB_TOKEN
+# don't trigger workflows. `merge_group` runs the required checks on the
+# merge queue's commit (base plus the queued pull request).
 name: Foundation CI
 
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
@@ -9,7 +19,138 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  harness:
+    name: Harness checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # actionlint, pinned to the commit of its v1.7.12 release tag.
+      # A public commit SHA, not a secret (Allegro's secret scan flags bare hex values).
+      ACTIONLINT_REF: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12 # pragma: allowlist secret
+      # gh-aw CLI that compiles .github/workflows/*.md into *.lock.yml. Keep it
+      # in step with the setup-cli action pin below.
+      GH_AW_VERSION: v1.4.4
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install PSScriptAnalyzer
+        shell: pwsh
+        run: Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force -Repository PSGallery
+
+      - name: Check out dependency review action for tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: actions/dependency-review-action
+          ref: bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1 # pragma: allowlist secret
+          path: .test-dependency-review-action
+          persist-credentials: false
+
+      - name: Unit tests (gate ledger, SDD gates, action pins)
+        env:
+          DEPENDENCY_REVIEW_ACTION: .test-dependency-review-action/dist/index.js
+        run: python3 -m unittest discover -s tooling/tests -v
+
+      - name: ShellCheck harness scripts
+        run: shellcheck tooling/speckit/extensions/agentic/scripts/bash/*.sh tooling/repo/*.sh
+
+      - name: Lint PowerShell scripts
+        # Generated upstream scripts under .specify/ are excluded; errors fail,
+        # warnings are only reported.
+        shell: pwsh
+        run: |
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0
+          $results = @(Invoke-ScriptAnalyzer -Path tooling -Recurse -Severity Error,Warning)
+          foreach ($r in $results) {
+            $level = if ($r.Severity -eq 'Error') { 'error' } else { 'warning' }
+            Write-Host "::$level file=$($r.ScriptPath),line=$($r.Line)::$($r.RuleName): $($r.Message)"
+          }
+          if (@($results | Where-Object Severity -eq 'Error').Count -gt 0) { exit 1 }
+
+      - name: Check that actions are pinned to commit SHAs
+        run: python3 tooling/ci/check_action_pins.py
+
+      - name: Set up Go (for actionlint)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Lint workflows
+        # Compiled agentic workflow locks (*.lock.yml) use Actions syntax that
+        # this actionlint release doesn't know yet; the next step validates them.
+        run: |
+          files=()
+          for f in .github/workflows/*.yml; do
+            case "${f}" in *.lock.yml) ;; *) files+=("${f}") ;; esac
+          done
+          go run "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_REF}" -color "${files[@]}"
+
+      - name: Install the gh-aw CLI
+        uses: github/gh-aw/actions/setup-cli@6f07959bbeab37750e2a2f64e660a4277f95448f # v1.4.4
+        with:
+          version: ${{ env.GH_AW_VERSION }}
+
+      - name: Check that agentic workflow lock files are up to date
+        run: |
+          gh aw compile --validate --no-check-update
+          if [ -n "$(git status --porcelain -- .github/workflows .github/aw)" ]; then
+            git status --short -- .github/workflows .github/aw
+            git --no-pager diff --stat -- .github/workflows .github/aw
+            echo "::error::Agentic workflow lock files are out of date. Run 'gh aw compile' with gh-aw ${GH_AW_VERSION} and commit the result."
+            exit 1
+          fi
+
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve workflow-dispatch pull request refs
+        id: dispatch-refs
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prs="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls")"
+          pr="$(jq -c --arg sha "${GITHUB_SHA}" '[.[] | select(.state == "open" and .head.sha == $sha)] | if length == 1 then .[0] else empty end' <<<"${prs}")"
+          if [[ -z "${pr}" ]]; then
+            echo "::error::workflow_dispatch must target exactly one open pull request at this commit."
+            exit 1
+          fi
+          base_sha="$(jq -r '.base.sha' <<<"${pr}")"
+          head_sha="$(jq -r '.head.sha' <<<"${pr}")"
+          if [[ -z "${base_sha}" || "${base_sha}" == "null" || "${head_sha}" != "${GITHUB_SHA}" ]]; then
+            echo "::error::The selected pull request does not match the dispatched commit."
+            exit 1
+          fi
+          echo "base_ref=${base_sha}" >>"${GITHUB_OUTPUT}"
+          echo "head_ref=${head_sha}" >>"${GITHUB_OUTPUT}"
+
+      # On merge_group commits the pull request was already reviewed, so the job
+      # reports success without re-running the review. Dispatches use validated
+      # pull request refs because workflow_dispatch has no pull request context.
+      - name: Review dependency changes
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          base-ref: ${{ steps.dispatch-refs.outputs.base_ref }}
+          head-ref: ${{ steps.dispatch-refs.outputs.head_ref }}
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+
   native:
     name: Native checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -133,3 +274,23 @@ jobs:
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
       - name: Run the journey of both live applications with fake ports
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py e2e
+
+  project:
+    name: Project checks
+    needs: [native, images, terraform, e2e]
+    # Runs even when an application job failed or was skipped, so the required
+    # check always reports instead of staying pending.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every application job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in ${RESULTS}; do
+            if [ "${result}" != "success" ]; then
+              echo "::error::An application job did not succeed (results: ${RESULTS})."
+              exit 1
+            fi
+          done

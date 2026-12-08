@@ -1,17 +1,22 @@
 {
   "integration": "copilot",
-  "version": "1.2.2",
-  "installed_at": "2026-10-21T12:23:00.565628+00:00",
+  "version": "1.4.7",
+  "installed_at": "2026-12-07T13:56:45.870257+00:00",
   "files": {
-    ".github/skills/speckit-analyze/SKILL.md": "bc5c24e6bbadf90f58e52d351c9ea22d502257ffb584694a9a46cf592dd78033",
-    ".github/skills/speckit-clarify/SKILL.md": "c0ab0a24043c37e03db3251a261d9250da95bb1ab5f69b51f6beedf009900c48",
-    ".github/skills/speckit-constitution/SKILL.md": "9ba37cfc2ad0d64dcaf4816f85405376f9e671ef485220dbcbb8ed002aa93036",
-    ".github/skills/speckit-implement/SKILL.md": "47bfb14d191d970e63b1acd362a9570baadea947daa1b3b747c3305aa0bd85cc",
-    ".github/skills/speckit-converge/SKILL.md": "c73faaef7cd7cbf8b5f5b3a378f5b583b4b878fa6add039d0dc30f5617baa5ef",
-    ".github/skills/speckit-plan/SKILL.md": "cef8c4f2cdecc92b2069ba9e0cc3f921d0f87915caa1d8bc023dbc665e02904f",
-    ".github/skills/speckit-checklist/SKILL.md": "f846c702c2a83777ab6806decbfaecb9d7f48b15f48bebb2db1d5f06bc6775dc",
-    ".github/skills/speckit-specify/SKILL.md": "342dd2173103ce701b2bae2f489b462da19fc7369d920c93df10754be2216be8",
-    ".github/skills/speckit-tasks/SKILL.md": "2236ce1193fc122ee791c4f646aac11a341096670f1ea9aa5424b78148d9b44a",
-    ".github/skills/speckit-taskstoissues/SKILL.md": "b419786ada89471578c5a7386caa545e204c237a5dd88ba4a7f328d744abcad6"
+    ".github/skills/speckit-analyze/SKILL.md": "3b372b52f873cb894c6c2e370a32f733b55442acbbe610d6ad3b58c06ca7a5dc",
+    ".github/skills/speckit-clarify/SKILL.md": "ed4d03e3040df9b6ebbb69cbb4a16fe2483cbb72c79a47856dcd790fe01b2053",
+    ".github/skills/speckit-constitution/SKILL.md": "5823375c7f8b7cd3525e9d03d211cd41945fd68a73d39d84c676e66ae9792fc1",
+    ".github/skills/speckit-implement/SKILL.md": "51ac65f9309e34cab79646b01e31f9a74563f390d3adabc9e6e21571f236d238",
+    ".github/skills/speckit-converge/SKILL.md": "66d68a9e03d964fd80f36c19c640993be48744602b6de343ba3054c501913f26",
+    ".github/skills/speckit-plan/SKILL.md": "6fb203d7ed85c0f8ee2c4e02b3593a32747051d9a75c0a993151f763c27dc56d",
+    ".github/skills/speckit-checklist/SKILL.md": "41b6ce25c5685a6e1a99d0a5909d1253d0811a131adb1bba28f11c333af24844",
+    ".github/skills/speckit-specify/SKILL.md": "563fad2f9794e14403240dae955f2f199b8b7e684d17118b3f4ff4f7c810c750",
+    ".github/skills/speckit-tasks/SKILL.md": "9c7d4978c5b0a0b92e43a2871b85a684d3cba8c32cbd48023fa8e47b5a814e76",
+    ".specify/events.py": "c5a15ee5817d8d2a498c05dfe88f3168cb98999772aadd234e8719dc268cd15c",
+    ".github/hooks/speckit.json": "8eab9995120048edc8e0e0eb0c44967f0c454fef342be32eb0e88ec9eba15804"
+  },
+  "ownership_modes": {
+    ".specify/events.py": "shared",
+    ".github/hooks/speckit.json": "partial"
   }
 }

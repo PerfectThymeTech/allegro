@@ -1,0 +1,244 @@
+# Deterministic process enforcement for pull requests:
+# - Behavior changes need a feature spec (or the sdd:exempt label).
+# - A pull request owns exactly one feature directory, or exactly one idea
+#   assessment directory (evidence only).
+# - Ready pull requests need every gate in the ledger (specs/<feature>/gates.md
+#   or .specify/assessments/<NNN>-<slug>/gates.md) passed, every review thread
+#   resolved, and no review triage in progress.
+# It also mirrors the phase onto the pull request and its issue as sdd:<phase>
+# or assess:<phase> labels, rewrites the description's sdd-status block from
+# the ledger, and sets sdd:needs-input while a human must answer
+# (open questions or escalated review threads). Then it @mentions the
+# requester and the maintainers once per waiting round, and requests reviews
+# when a pull request becomes ready (tooling/ci/notify.py).
+# The SDD review triage workflow dispatches it on the pull request's head
+# branch after each round, because its pushes, replies, and label changes use
+# GITHUB_TOKEN and don't trigger workflows.
+# In the merge queue (`merge_group`) there's no pull request in the event: the
+# workflow takes the number from the queue branch
+# (gh-readonly-queue/<base>/pr-<number>-<sha>) and loads that pull request
+# live. The queue's commit also contains the entries ahead of it, so ownership
+# and scope use the pull request's own changed files from the API, and the
+# ledger is checked in the queued commit. A squash queue commit has no feature
+# history, so the approval baseline (re-approval check) comes from the pull
+# request's head commit.
+name: SDD gates
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number (dispatch on its head branch so the check attaches to the head commit)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  # Queue builds get their own group (the queue branch), so they never cancel
+  # a pull request's run or each other.
+  group: sdd-gates-${{ github.event.merge_group.head_ref || github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: SDD gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          fetch-depth: 0
+          # The gates run code from the checked-out commit (also queued pull
+          # requests from forks); don't leave this job's write token in .git.
+          persist-credentials: false
+
+      - name: Load the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PR: ${{ github.event.pull_request.number || inputs.pr }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          set -euo pipefail
+          pr="${EVENT_PR}"
+          if [ -z "${pr}" ] && [ -n "${QUEUE_REF}" ]; then
+            # refs/heads/gh-readonly-queue/<base>/pr-<number>-<sha>
+            if [[ "${QUEUE_REF}" =~ /pr-([0-9]+)-[0-9a-f]+$ ]]; then
+              pr="${BASH_REMATCH[1]}"
+            else
+              echo "::error::Can't find the pull request number in the merge queue branch ${QUEUE_REF}."
+              exit 1
+            fi
+          fi
+          echo "number=${pr}" >> "${GITHUB_OUTPUT}"
+          # Live state, so a dispatched or queued run sees the labels and body as they are now.
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr}" > "${RUNNER_TEMP}/pr.json"
+          jq -r '"same_repo=\(.head.repo.full_name == .base.repo.full_name)"' "${RUNNER_TEMP}/pr.json" >> "${GITHUB_OUTPUT}"
+          if [ -n "${QUEUE_REF}" ]; then
+            # The queue's commit also contains the entries ahead of this one, so
+            # ownership and scope use the pull request's own changed files (both
+            # names of a rename). The ledger is still checked in the queued commit.
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${pr}/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty)' | sort -u > "${RUNNER_TEMP}/pr-files.txt"
+            echo "changed_files=${RUNNER_TEMP}/pr-files.txt" >> "${GITHUB_OUTPUT}"
+            # The approval history: the head commit is already here for a branch in
+            # this repository (fetch-depth 0); fetch it for a fork. The token is
+            # passed through the environment, so it isn't stored in .git.
+            head="$(jq -r .head.sha "${RUNNER_TEMP}/pr.json")"
+            if ! git cat-file -e "${head}^{commit}" 2>/dev/null; then
+              basic="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+              echo "::add-mask::${basic}"
+              GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" \
+                GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${basic}" \
+                git fetch --no-tags --quiet origin "+refs/pull/${pr}/head:refs/remotes/pr/head"
+            fi
+            if ! git cat-file -e "${head}^{commit}" 2>/dev/null; then
+              echo "::error::Can't load the pull request's head commit ${head} for the approval history."
+              exit 1
+            fi
+            echo "approval_history=${head}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Count review threads
+        id: threads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          set -euo pipefail
+          # Escalated threads are unresolved and end with a review-triage reply:
+          # a github-actions[bot] reply whose last gh-aw footer names
+          # sdd-review-triage (triage resolves the threads it applies or
+          # rejects). They wait for a human decision. A thread's first comment
+          # is never a reply.
+          # $owner/$name/$pr and \(...) are GraphQL and jq syntax, not shell.
+          # shellcheck disable=SC2016
+          gh api graphql -F owner="${GITHUB_REPOSITORY%/*}" -F name="${GITHUB_REPOSITORY#*/}" -F pr="$PR" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $pr) {
+                  reviewThreads(first: 100) {
+                    nodes { id isResolved comments(last: 1) { totalCount nodes { body author { __typename login } } } }
+                  }
+                }
+              }
+            }' --jq '
+            def triage_reply: .author.__typename == "Bot" and .author.login == "github-actions"
+              and ([.body | scan("<!--\\s*gh-aw-agentic-workflow:[^>]*?-->")] | last // ""
+                   | test("workflow_id:\\s*sdd-review-triage[\\s,]"));
+            [.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] as $open
+            | [$open[] | select(.comments.totalCount > 1 and (.comments.nodes[0] | triage_reply)) | .id] as $escalated
+            | "unresolved=\($open | length)",
+              "escalated=\($escalated | length)",
+              "escalated_ids=\($escalated | sort | join(","))"' \
+            >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      - name: Evaluate gates
+        id: eval
+        env:
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          UNRESOLVED_THREADS: ${{ steps.threads.outputs.unresolved }}
+          ESCALATED_THREADS: ${{ steps.threads.outputs.escalated }}
+          CHANGED_FILES: ${{ steps.pr.outputs.changed_files }}
+          APPROVAL_HISTORY: ${{ steps.pr.outputs.approval_history }}
+        run: |
+          set -euo pipefail
+          pr="${RUNNER_TEMP}/pr.json"
+          BASE_SHA="${EVENT_BASE_SHA:-$(jq -r .base.sha "${pr}")}"
+          IS_DRAFT="$(jq -r .draft "${pr}")"
+          EXEMPT="$(jq -r '[.labels[].name] | index("sdd:exempt") != null' "${pr}")"
+          TRIAGE_RUNNING="$(jq -r '[.labels[].name] | index("sdd:review-triage") != null' "${pr}")"
+          PR_BODY="$(jq -r '.body // ""' "${pr}")"
+          export BASE_SHA IS_DRAFT EXEMPT TRIAGE_RUNNING PR_BODY
+          python3 tooling/ci/sdd_gates.py
+
+      - name: Sync phase and needs-input labels
+        # Not in the merge queue: the pull request's own runs keep its labels.
+        if: always() && steps.eval.outcome != 'skipped' && steps.pr.outputs.same_repo == 'true' && github.event_name != 'merge_group'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          ISSUE: ${{ steps.eval.outputs.issue }}
+          LABEL: ${{ steps.eval.outputs.label }}
+          PHASE_LABELS: ${{ steps.eval.outputs.phase_labels }}
+          NEEDS_INPUT: ${{ steps.eval.outputs.needs_input }}
+        run: |
+          set -euo pipefail
+          sync() {
+            local kind="$1" number="$2" args=()
+            if [ -n "$LABEL" ]; then
+              for p in $PHASE_LABELS; do
+                [ "$p" = "$LABEL" ] || args+=(--remove-label "$p")
+              done
+              args+=(--add-label "$LABEL")
+            fi
+            if [ "$NEEDS_INPUT" = "true" ]; then
+              args+=(--add-label "sdd:needs-input")
+            else
+              args+=(--remove-label "sdd:needs-input")
+            fi
+            gh "$kind" edit "$number" --repo "$GITHUB_REPOSITORY" "${args[@]}" >/dev/null
+          }
+          sync pr "$PR"
+          if [ -n "$ISSUE" ]; then sync issue "$ISSUE"; fi
+
+      - name: Refresh the status block
+        # The description's sdd-status block is what people read on GitHub
+        # Mobile. Agents refresh it with /speckit-agentic-pr, but a session can
+        # end without doing so; this rewrites it from the checked-out ledger
+        # when it changed (tooling/ci/status_block.py). Edits made with
+        # GITHUB_TOKEN don't start another run. Not in the queue, and not in a
+        # cancelled run (a newer one refreshes it).
+        if: ${{ !cancelled() && steps.eval.outputs.ledger_dir != '' && steps.pr.outputs.same_repo == 'true' && github.event_name != 'merge_group' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          LEDGER_DIR: ${{ steps.eval.outputs.ledger_dir }}
+        run: python3 tooling/ci/status_block.py --number "${PR}" --ledger-dir "${LEDGER_DIR}"
+
+      - name: Notify the people this waits on
+        # Mentions the requester and the maintainers when something new waits
+        # on them (a question round or an escalated thread), and requests
+        # reviews once the pull request is ready (tooling/ci/notify.py,
+        # docs/setup.md#notifications). Both read the live state on every run,
+        # so a run that a later event cancels loses nothing. Not in the queue.
+        if: always() && steps.eval.outcome != 'skipped' && steps.pr.outputs.same_repo == 'true' && github.event_name != 'merge_group'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          ISSUE: ${{ steps.eval.outputs.issue }}
+          PHASE: ${{ steps.eval.outputs.label }}
+          AWAITING_HUMAN: ${{ steps.eval.outputs.awaiting_human }}
+          WAITING_ROUND: ${{ steps.eval.outputs.waiting_round }}
+          ESCALATED_IDS: ${{ steps.threads.outputs.escalated_ids }}
+          # The ready step reads PHASE and LEDGER_DIR from the environment
+          # (not flags), so a branch that still has an older notify.py works.
+          LEDGER_DIR: ${{ steps.eval.outputs.ledger_dir }}
+          SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
+        run: |
+          set -euo pipefail
+          # The requester is the author of the issue the ledger names, or else
+          # the pull request's author.
+          who=(--requester "$(jq -r .user.login "${RUNNER_TEMP}/pr.json")")
+          if [ -n "${ISSUE}" ]; then who+=(--issue "${ISSUE}"); fi
+          waiting=(--phase "${PHASE}" --round "${WAITING_ROUND}" --threads "${ESCALATED_IDS}")
+          if [ "${AWAITING_HUMAN}" = "true" ]; then waiting+=(--awaiting-human); fi
+          python3 tooling/ci/notify.py waiting --number "${PR}" --label sdd:needs-input "${waiting[@]}" "${who[@]}"
+          python3 tooling/ci/notify.py ready --number "${PR}" "${who[@]}"

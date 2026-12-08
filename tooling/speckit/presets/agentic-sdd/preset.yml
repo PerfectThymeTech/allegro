@@ -1,0 +1,73 @@
+schema_version: "1.0"
+
+preset:
+  id: "agentic-sdd"
+  name: "Agentic SDD (human-gated loops)"
+  version: "1.0.0"
+  description: "Issue-linked feature identity, repeat-until-clean clarify loop, interactive analyze loop with approval, converge loop, and a gate ledger that works live or asynchronously through pull request comments"
+  author: "PerfectThymeTech/agentic-engineering"
+  repository: "https://github.com/PerfectThymeTech/agentic-engineering"
+  license: "MIT"
+
+requires:
+  speckit_version: ">=1.4.0"
+  extensions:
+    - "git"
+    - "agentic"
+
+provides:
+  templates:
+    - type: "command"
+      name: "speckit.specify"
+      file: "commands/speckit.specify.prepend.md"
+      strategy: "prepend"
+      description: "Issue number becomes the feature number; one feature directory per issue"
+
+    - type: "command"
+      name: "speckit.clarify"
+      file: "commands/speckit.clarify.wrap.md"
+      strategy: "wrap"
+      description: "Repeat clarify rounds until a fresh scan finds no remaining questions (live or async)"
+
+    - type: "command"
+      name: "speckit.plan"
+      file: "commands/speckit.plan.append.md"
+      strategy: "append"
+      description: "Record plan completion in the gate ledger and invalidate stale approvals"
+
+    - type: "command"
+      name: "speckit.tasks"
+      file: "commands/speckit.tasks.append.md"
+      strategy: "append"
+      description: "Record task generation in the gate ledger and invalidate stale approvals"
+
+    - type: "command"
+      name: "speckit.analyze"
+      file: "commands/speckit.analyze.wrap.md"
+      strategy: "wrap"
+      description: "Interactive remediation loop: every finding becomes a human question until a pass is clean, then approval"
+
+    - type: "command"
+      name: "speckit.implement"
+      file: "commands/speckit.implement.wrap.md"
+      strategy: "wrap"
+      description: "Refuse to implement without a clean analyze loop and human approval; track progress in the ledger"
+
+    - type: "command"
+      name: "speckit.converge"
+      file: "commands/speckit.converge.wrap.md"
+      strategy: "wrap"
+      description: "Repeat converge and implement until Converged, with a five-pass safety valve"
+
+    - type: "command"
+      name: "speckit.git.feature"
+      file: "commands/speckit.git.feature.execution.md"
+      strategy: "replace-section"
+      selector: "execution"
+      description: "Issue-linked (or timestamp) branch numbering; reuse the current branch in cloud agent sessions"
+
+tags:
+  - "human-in-the-loop"
+  - "github"
+  - "copilot"
+  - "parallel-development"

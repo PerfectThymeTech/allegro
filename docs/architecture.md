@@ -277,7 +277,7 @@ bounded opaque identifiers; invalid or credential-like values are replaced. Stru
 a UTC timestamp, severity, service, environment, allowlisted event and outcome, a correlation id and
 available trace and span ids. Agents SDK tracing is off by default; its explicit in-memory opt-in
 records fixed operation metadata without inspecting SDK payloads. Provider realtime tracing is
-unavailable because no metadata-only destination exists. See [setup.md](setup.md) and
+unavailable because no metadata-only destination exists. See [development setup](development-setup.md) and
 [monitoring](runbooks/monitoring.md).
 
 The runtime lifespan validates settings before creating telemetry or configuring the SDK.

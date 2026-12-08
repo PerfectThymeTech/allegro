@@ -22,7 +22,7 @@ them. Threshold/correlation/privacy/reset/eviction tests use controlled clocks, 
 The repository maintainers own application triage; the reviewed environment owner must name
 the actual on-call recipient and approved delivery route before live acceptance. Follow
 [configuration recovery](configuration.md), [published-test cleanup](../configuration-guide.md#published-browser-console)
-and [device/endurance prerequisites](../setup.md#device-and-endurance-scope-validation).
+and [device/endurance prerequisites](../development-setup.md#device-and-endurance-scope-validation).
 Recovery requires independently verified settlement/disposal and applicable authenticated
 Live closure evidence. Never force-clear, adopt, replay or treat a timeout/lease/TCP close as
 release. Alert metadata cannot grant business authority.

@@ -1,12 +1,15 @@
 ---
-name: "speckit-plan"
-description: "Execute the implementation planning workflow using the plan template to generate design artifacts."
-compatibility: "Requires spec-kit project structure with .specify/ directory"
+name: speckit-plan
+description: Execute the implementation planning workflow using the plan template
+  to generate design artifacts.
+compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
-  author: "github-spec-kit"
-  source: "templates/commands/plan.md"
+  author: github-spec-kit
+  source: preset:agentic-sdd
+  version: 1.0.0
 ---
 
+# Speckit Plan Skill
 
 ## User Input
 
@@ -54,7 +57,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 ## Outline
 
-1. **Setup**: Run `.specify/scripts/powershell/setup-plan.ps1 -Json` from repo root and parse JSON for FEATURE_SPEC, IMPL_PLAN, FEATURE_DIR, BRANCH. For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot' (or double-quote if possible: "I'm Groot").
+1. **Setup**: Run `.specify/scripts/bash/setup-plan.sh --json` from repo root and parse JSON for FEATURE_SPEC, IMPL_PLAN, FEATURE_DIR, BRANCH. For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot' (or double-quote if possible: "I'm Groot").
 
 2. **Load context**: Read FEATURE_SPEC and `.specify/memory/constitution.md`. Load IMPL_PLAN template (already copied).
 
@@ -164,3 +167,21 @@ Command ends after Phase 1 design. Report branch, IMPL_PLAN path, and generated 
 - [ ] Plan workflow executed and design artifacts generated
 - [ ] Extension hooks dispatched or skipped according to the rules in Mandatory Post-Execution Hooks above
 - [ ] Completion reported to user with branch, plan path, and generated artifacts
+
+
+
+## Agentic SDD: ledger update
+
+After `plan.md` is written successfully:
+
+1. Run
+   `python3 .specify/extensions/agentic/scripts/python/gates.py set --feature-dir <FEATURE_DIR> plan=done`
+   (use `python` if `python3` is unavailable).
+2. If the plan changed, set `tasks=pending analyze=pending approval=pending
+   approved_by=` even if analysis is still in progress. If `implement` is not
+   `pending`, also set `implement=pending converge=pending`, so the changed
+   plan is implemented and converged again. If `questions.md` has open
+   analyze questions, mark them `status: superseded` and record that the plan
+   changed; do not treat them as answered. Set `awaiting=agent` when those
+   questions are superseded. Regenerate tasks and repeat analysis and approval.
+3. Run `gates.py log --feature-dir <FEATURE_DIR> "plan created or updated"`.

@@ -1,0 +1,66 @@
+name: Idea assessment
+description: Not sure it's worth building? Copilot gathers evidence and recommends go, kill, or needs-clarification before any spec or code.
+title: "[Idea]: "
+labels: ["assess:idea", "assess:triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is the input to an **idea assessment** with Spec Kit's
+        `assess` extension: intake → research → define → shape → decide.
+        The result is an evidence-backed decision, not code.
+
+        **To start:** add the `assess:ready` label. The assess intake
+        workflow then assigns Copilot with the `idea-assessor` agent.
+        Copilot opens a draft pull request and asks its questions there.
+        Answer them from any device with one comment, for example
+        `@copilot Q1: B, Q2: accept`.
+
+        **After merge:** a `go` opens a linked *Feature request (SDD)* issue
+        for triage, and a `kill` closes this issue as not planned. See
+        [docs/assessment.md](../blob/main/docs/assessment.md).
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What could we do? One or two paragraphs, in plain language. Rough is fine.
+      placeholder: Let field technicians keep working offline and sync their changes when they reconnect.
+    validations:
+      required: true
+
+  - type: textarea
+    id: origin
+    attributes:
+      label: Who raised it and why now
+      description: Who asked for it, and what triggered it (a complaint, an outage, a sales ask, a strategy shift)?
+      placeholder: Support team, after 40 tickets in Q3 about lost work in basements and rural sites.
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and links
+      description: Tickets, data, issues, docs, competitor examples. Links to github.com, gitlab.com, stackoverflow.com, Linear, Notion, Jira, or Google Docs can be read automatically; other sites are skipped.
+
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints
+      description: Budget or appetite, deadlines, compliance, platforms, or anything that is off the table.
+
+  - type: textarea
+    id: decision
+    attributes:
+      label: Decision needed
+      description: What should the assessment help you decide, and by when?
+      placeholder: Whether to invest a quarter in offline support, decided by the end of the month.
+
+  - type: checkboxes
+    id: availability
+    attributes:
+      label: Human in the loop
+      options:
+        - label: I'll answer the assessment questions and accept or override the verdict on the pull request, or ask someone who can.
+          required: true

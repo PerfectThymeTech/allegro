@@ -1,0 +1,13 @@
+blank_issues_enabled: true
+contact_links:
+  # Issue forms need absolute URLs here. Update them when you create a
+  # repository from this template (docs/setup.md#use-this-baseline-in-a-new-repository).
+  - name: Share an idea (anyone)
+    url: https://github.com/PerfectThymeTech/allegro/discussions/categories/ideas
+    about: Post ideas in Discussions. Agents never act on Discussions; maintainers re-file the ideas they accept as issues.
+  - name: Ask a question
+    url: https://github.com/PerfectThymeTech/allegro/discussions/categories/q-a
+    about: Ask how the process or the harness works in the Q&A discussions.
+  - name: How the development process works
+    url: https://github.com/PerfectThymeTech/allegro/blob/main/docs/process.md
+    about: Read the end-to-end SDD and Copilot process before you open a feature request.

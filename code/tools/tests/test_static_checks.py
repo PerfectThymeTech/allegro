@@ -765,8 +765,14 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     source = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     workflow = yaml.load(source, Loader=yaml.BaseLoader)
     assert workflow["permissions"] == {"contents": "read"}
-    assert set(workflow["on"]) == {"pull_request", "push", "workflow_dispatch"}
+    assert set(workflow["on"]) == {"pull_request", "merge_group", "push", "workflow_dispatch"}
     assert workflow["on"]["push"]["branches"] == ["main"]
+    application = ("native", "images", "terraform", "e2e")
+    # The harness requires `Project checks`; it passes only when every application job passed.
+    project = workflow["jobs"]["project"]
+    assert project["name"] == "Project checks" and project["if"] == "always()"
+    assert set(project["needs"]) == set(application)
+    assert "needs.*.result" in project["steps"][0]["env"]["RESULTS"]
     native = workflow["jobs"]["native"]
     assert set(native["strategy"]["matrix"]["os"]) == {"windows-2022", "ubuntu-24.04"}
     for step in native["steps"]:
@@ -793,7 +799,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         == "uv run --project code/tools --locked python code/tools/scripts/test_images.py"
         for step in images["steps"]
     )
-    for job in workflow["jobs"].values():
+    for job in (workflow["jobs"][name] for name in application):
         node = next(
             step for step in job["steps"] if step.get("uses", "").startswith("actions/setup-node@")
         )

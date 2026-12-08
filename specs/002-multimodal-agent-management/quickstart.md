@@ -11,7 +11,7 @@ cloud/device use or establish actual acceptance. Read the current
 Use the existing independently locked backend, management and tools environments with the
 repository's pinned Python/uv/Node/Bun versions. Do not edit pins, regenerate locks or create
 another frontend app merely to run this guide. Follow the maintained root
-[development setup](../../docs/setup.md). Feature artifacts remain under `specs/` and current
+[development setup](../../docs/development-setup.md). Feature artifacts remain under `specs/` and current
 application contracts under `code/contracts/`. Local tests require prepared browser dependencies, not
 Azure login, provider tokens, Cosmos credentials, microphone permission or phone connectivity.
 

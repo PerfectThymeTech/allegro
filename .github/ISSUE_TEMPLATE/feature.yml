@@ -1,0 +1,85 @@
+name: Feature request (SDD)
+description: Propose a feature. Copilot turns it into a spec, asks you clarifying questions, plans, implements, and opens a pull request.
+title: "[Feature]: "
+labels: ["sdd:feature", "sdd:triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is the input to Spec-Driven Development (SDD).
+        Describe **what** you need and **why**. The plan decides **how**.
+
+        **To start:** add the `sdd:ready` label (the intake workflow assigns
+        Copilot), or assign the issue to **Copilot** with the `sdd-developer`
+        agent. Copilot asks questions on the pull request. Answer them from any
+        device with one comment, for example `@copilot Q1: B, Q2: yes`.
+        Read the full process in [docs/process.md](../blob/main/docs/process.md).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and desired outcome
+      description: What problem does this solve, and what changes for users when it ships?
+      placeholder: Team leads can't see which tasks are blocked, so blocked work goes unnoticed for days...
+    validations:
+      required: true
+
+  - type: textarea
+    id: users
+    attributes:
+      label: Users and scenarios
+      description: Who uses this, and the main things they do with it, in priority order.
+      placeholder: |
+        1. As a team lead, I see all blocked tasks on one page.
+        2. As a member, I mark my task as blocked with a reason.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How you'll know it works. Given/When/Then is ideal; each line should be testable.
+      placeholder: |
+        - Given a task marked blocked, when the lead opens the board, then the task appears under "Blocked" within 5 seconds.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and non-goals
+      description: What is explicitly in and out of scope.
+      placeholder: |
+        In: web UI. Out: mobile notifications, reporting.
+
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints
+      description: Security, privacy, compliance, performance, accessibility, deadlines, or dependencies.
+
+  - type: textarea
+    id: technical
+    attributes:
+      label: Technical direction (optional)
+      description: Stack or architecture preferences for the plan. Leave empty to follow the constitution and existing code.
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - P1 (must have)
+        - P2 (should have)
+        - P3 (nice to have)
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: availability
+    attributes:
+      label: Human in the loop
+      options:
+        - label: I'll answer the clarify and analyze questions on the pull request, or ask someone who can.
+          required: true

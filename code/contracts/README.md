@@ -1,7 +1,7 @@
 # Foundation Contracts
 
 Current maintained guidance is the root [configuration guide](../../docs/configuration-guide.md),
-[architecture](../../docs/architecture.md) and [setup](../../docs/setup.md). Feature contracts
+[architecture](../../docs/architecture.md) and [setup](../../docs/development-setup.md). Feature contracts
 remain under `specs/`; historical results retain their original scope and qualification gaps.
 
 `foundation.openapi.json` is the implementation-owned copy of the accepted health interface

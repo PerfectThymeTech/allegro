@@ -1,0 +1,215 @@
+# Installs or upgrades Spec Kit and this repository's Spec Kit components
+# (agentic extension, agentic-sdd preset, git and github extensions) and
+# commits the generated files (.specify/, .github/skills/speckit-*, and
+# .github/hooks/speckit.json).
+#
+# - Push to a non-default branch that changes tooling/speckit/**: regenerate
+#   and commit the result to that branch.
+# - Manual run: regenerate on a new branch and open a pull request. Use this to
+#   upgrade Spec Kit after you bump tooling/speckit/VERSION or enter a version.
+name: Spec Kit sync
+
+on:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - "tooling/speckit/**"
+      - ".github/workflows/speckit-sync.yml"
+  workflow_dispatch:
+    inputs:
+      speckit_version:
+        description: "Spec Kit version to install (defaults to tooling/speckit/VERSION)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: speckit-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # On push, regenerate from the branch tip at run time, not the
+          # triggering commit, so a run that waited for approval doesn't
+          # regenerate from stale sources or fail to push.
+          ref: ${{ github.event_name == 'push' && github.ref || '' }}
+          # Pushes and pull requests made with GITHUB_TOKEN don't start other
+          # workflows, so bot commits would get no `SDD gates` or `CI` runs.
+          # Set the optional SPECKIT_SYNC_TOKEN secret (a GitHub App token or
+          # fine-grained PAT with contents and pull-requests write) to fix that.
+          token: ${{ secrets.SPECKIT_SYNC_TOKEN || github.token }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install Specify CLI
+        id: cli
+        env:
+          REQUESTED_VERSION: ${{ inputs.speckit_version }}
+        run: |
+          set -euo pipefail
+          version="${REQUESTED_VERSION:-$(tr -d '[:space:]' < tooling/speckit/VERSION)}"
+          version="${version#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if ! uv tool install "specify-cli==${version}"; then
+            echo "PyPI install failed; installing from the v${version} tag"
+            uv tool install specify-cli --force --from "git+https://github.com/github/spec-kit.git@v${version}"
+          fi
+          specify --version
+
+      - name: Initialize or upgrade Spec Kit
+        run: |
+          set -euo pipefail
+          if [ ! -f .specify/init-options.json ]; then
+            specify init --here --integration copilot --script sh --force --ignore-agent-tools
+          else
+            specify integration upgrade copilot --force
+          fi
+          # Bundled extensions: git (branches and commits), github (tasks to
+          # issues), assess (idea assessment). Catalog extension: bug (bug
+          # assess, fix and test under .specify/bugs/; Allegro addition).
+          for ext in git github assess bug; do
+            if [ -d ".specify/extensions/$ext" ]; then
+              specify extension update "$ext"
+            else
+              specify extension add "$ext"
+            fi
+          done
+
+      - name: Install repository components
+        run: |
+          set -euo pipefail
+          specify extension add --dev tooling/speckit/extensions/agentic --force
+          if [ -d .specify/presets/agentic-sdd ]; then
+            specify preset update agentic-sdd --dev tooling/speckit/presets/agentic-sdd --priority 5
+          else
+            specify preset add --dev tooling/speckit/presets/agentic-sdd --priority 5
+          fi
+          cp tooling/speckit/config/git-config.yml .specify/extensions/git/git-config.yml
+          # `extension add --dev` links extension skills back into .specify/.
+          # Commit real files instead so every client (Windows checkouts,
+          # cloud agent sessions, code review) reads the same content.
+          find .github/skills -type l | while read -r link; do
+            target="$(readlink -f "$link")"
+            rm "$link"
+            cp "$target" "$link"
+          done
+          # Fallback numbering for any feature created without an issue.
+          tmp="$(mktemp)"
+          jq '.feature_numbering = "timestamp"' .specify/init-options.json > "$tmp"
+          mv "$tmp" .specify/init-options.json
+          specify extension list
+          specify preset list
+
+      - name: Verify generated skills
+        run: |
+          set -euo pipefail
+          skills=.github/skills
+          expect() { grep -q "$2" "$skills/$1/SKILL.md" || { echo "::error::$1 is missing '$2'"; exit 1; }; }
+          expect speckit-specify "issue-linked feature identity"
+          expect speckit-clarify "repeat-until-clean clarify loop"
+          expect speckit-analyze "interactive, repeat-until-clean analyze loop"
+          expect speckit-implement "implementation gate"
+          expect speckit-converge "repeat-until-converged loop"
+          expect speckit-plan "Agentic SDD: ledger update"
+          expect speckit-tasks "Agentic SDD: ledger update"
+          expect speckit-git-feature "issue-linked numbering"
+          for s in speckit-agentic-start speckit-agentic-status speckit-agentic-pr speckit-agentic-context speckit-agentic-assess \
+                   speckit-github-taskstoissues speckit-assess-intake speckit-assess-research speckit-assess-define \
+                   speckit-assess-shape speckit-assess-decide speckit-bug-assess speckit-bug-fix speckit-bug-test; do
+            test -f "$skills/$s/SKILL.md" || { echo "::error::missing skill $s"; exit 1; }
+          done
+          if grep -rl -e '__SPECKIT_COMMAND_' -e '{CORE_TEMPLATE}' "$skills"; then
+            echo "::error::unrendered placeholders in generated skills"; exit 1
+          fi
+          if [ -n "$(find "$skills" -type l)" ]; then
+            echo "::error::generated skills must be regular files, not symlinks"; exit 1
+          fi
+
+      - name: Smoke-test agentic scripts
+        run: |
+          set -euo pipefail
+          g=.specify/extensions/agentic/scripts/python/gates.py
+          r=.specify/extensions/agentic/scripts/bash/resolve-feature.sh
+          dir=specs/999-smoke-test
+          mkdir -p "$dir" && echo "# spec" > "$dir/spec.md"
+          python3 "$g" init --feature-dir "$dir" --issue 999
+          python3 "$g" set --feature-dir "$dir" clarify=passed awaiting=human
+          python3 "$g" check --feature-dir "$dir"
+          if python3 "$g" check --feature-dir "$dir" --require merge; then echo "::error::merge check should fail"; exit 1; fi
+          ISSUE_NUMBER=999 SPECIFY_FEATURE_NO_PERSIST=1 bash "$r" --json | grep -q '"FEATURE_DIR":"specs/999-smoke-test"'
+          bash "$r" --hook
+          rm -rf "$dir" .specify/feature.json
+          adir=.specify/assessments/999-smoke-test
+          python3 "$g" init --feature-dir "$adir" --kind assess
+          python3 "$g" phase --feature-dir "$adir" | grep -q '"label": "assess:running"'
+          python3 "$g" check --feature-dir "$adir"
+          if python3 "$g" check --feature-dir "$adir" --require merge; then echo "::error::assessment merge check should fail"; exit 1; fi
+          rm -rf "$adir"
+          rmdir --ignore-fail-on-non-empty .specify/assessments 2>/dev/null || true
+
+      - name: Drop metadata-only changes
+        run: |
+          set -euo pipefail
+          # Every run rewrites install timestamps and bookkeeping hashes. Keep
+          # them only when generated content changed too; otherwise the bot
+          # would push a no-op commit that becomes the PR head without checks.
+          meta=(.specify/extensions/.registry .specify/presets/.registry .specify/integrations)
+          content="$(git status --porcelain -- . \
+            ':(exclude).specify/extensions/.registry' \
+            ':(exclude).specify/presets/.registry' \
+            ':(exclude).specify/integrations/*.manifest.json')"
+          if [ -z "$content" ]; then
+            git checkout -- "${meta[@]}"
+            echo "Only Spec Kit metadata changed; nothing to commit."
+          fi
+
+      - name: Commit to the pushed branch
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.cli.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Spec Kit files are already up to date."
+            exit 0
+          fi
+          git commit -m "chore(speckit): sync Spec Kit ${VERSION} components"
+          git push
+
+      - name: Open an upgrade pull request
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.SPECKIT_SYNC_TOKEN || github.token }}
+          VERSION: ${{ steps.cli.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="chore/speckit-sync-${VERSION}-${GITHUB_RUN_ID}"
+          git switch -c "$branch"
+          echo "$VERSION" > tooling/speckit/VERSION
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Spec Kit files are already up to date."
+            exit 0
+          fi
+          git commit -m "chore(speckit): sync Spec Kit ${VERSION} components"
+          git push -u origin "$branch"
+          gh pr create --base "$GITHUB_REF_NAME" --head "$branch" \
+            --title "chore(speckit): sync Spec Kit ${VERSION}" \
+            --label "sdd:exempt" \
+            --body "Regenerated Spec Kit files with Specify CLI ${VERSION} and reinstalled this repository's preset and extension. Review the diff of \`.github/skills/\` and \`.specify/\` before merging."

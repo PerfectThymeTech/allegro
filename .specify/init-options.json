@@ -2,9 +2,9 @@
   "ai": "copilot",
   "ai_skills": true,
   "allow_symlinks": false,
-  "feature_numbering": "sequential",
+  "feature_numbering": "timestamp",
   "here": true,
   "integration": "copilot",
-  "script": "ps",
-  "speckit_version": "1.2.2"
+  "script": "sh",
+  "speckit_version": "1.4.7"
 }

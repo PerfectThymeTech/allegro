@@ -1,0 +1,69 @@
+schema_version: "1.0"
+
+extension:
+  id: agentic
+  name: "Agentic SDD harness"
+  version: "1.2.0"
+  description: "GitHub-native harness for Spec Kit: issue-linked features and idea assessments, gate ledger, PR sync, and resume-from-any-device context"
+  author: "PerfectThymeTech/agentic-engineering"
+  repository: "https://github.com/PerfectThymeTech/agentic-engineering"
+  license: "MIT"
+
+requires:
+  speckit_version: ">=1.4.0"
+  tools:
+    - name: git
+      required: true
+    - name: python3
+      required: true
+    - name: gh
+      required: false
+
+provides:
+  commands:
+    - name: speckit.agentic.start
+      file: commands/speckit.agentic.start.md
+      description: "Start or resume SDD for a GitHub issue and drive it to the next human gate"
+    - name: speckit.agentic.status
+      file: commands/speckit.agentic.status.md
+      description: "Show the active feature, its gate ledger, open questions, and the next step"
+    - name: speckit.agentic.pr
+      file: commands/speckit.agentic.pr.md
+      description: "Open or refresh the feature pull request and its status block"
+    - name: speckit.agentic.context
+      file: commands/speckit.agentic.context.md
+      description: "Resolve the active feature and print a one-line context summary (session start)"
+    - name: speckit.agentic.assess
+      file: commands/speckit.agentic.assess.md
+      description: "Assess an idea issue end to end with the assess extension and drive it to a human-approved verdict"
+
+  templates:
+    - name: gates-template
+      file: templates/gates-template.md
+      description: "Gate ledger for human-gated loops (specs/<feature>/gates.md)"
+    - name: assess-gates-template
+      file: templates/assess-gates-template.md
+      description: "Assessment ledger (.specify/assessments/<NNN>-<slug>/gates.md)"
+    - name: questions-template
+      file: templates/questions-template.md
+      description: "Open questions for asynchronous (PR comment) answering (specs/<feature>/questions.md)"
+
+hooks:
+  after_specify:
+    command: speckit.agentic.pr
+    optional: false
+    description: "Open or refresh the draft pull request for this feature"
+  after_converge:
+    command: speckit.agentic.pr
+    optional: false
+    description: "Refresh the pull request status and mark it ready when every gate has passed"
+
+events:
+  session_start:
+    command: speckit.agentic.context
+
+tags:
+  - "github"
+  - "workflow"
+  - "copilot"
+  - "human-in-the-loop"

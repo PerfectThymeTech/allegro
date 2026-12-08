@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""Tell people when SDD work starts waiting on them (sdd-gates.yml and the intake workflows).
+
+Commands:
+  waiting --number N --label LABEL [--requester LOGIN] [--issue N] [--phase LABEL]
+          [--awaiting-human --round KEY] [--threads ID,ID] [--needs-info]
+          [--round-label LABEL]
+      Post one comment that @mentions the requester and the maintainers when
+      something new waits on them: a new question round (KEY identifies it,
+      for example the phase and the ledger's round counters), a newly
+      escalated review thread, or an intake's request for more information.
+      LABEL is the waiting label (`sdd:needs-input`, `sdd:needs-info`,
+      `assess:needs-info`). Removing LABEL starts over, and so does adding
+      --round-label (the intake's ready label) again.
+  ready --number N [--requester LOGIN] [--issue N]
+      For a pull request that isn't a draft: request reviews from the
+      maintainers other than its author who haven't been asked or reviewed
+      since it became ready. For Copilot's pull requests (`copilot/*`
+      branches), also mention the requester and the maintainers it couldn't
+      request (GitHub can't request the author), once per ready round. Runs on
+      every SDD gates run, so a cancelled run never loses the notification.
+      For Copilot's draft whose ledger is ready to merge (PHASE is
+      `sdd:review` and `gates.py check --require merge` passes for
+      LEDGER_DIR): mention them once per draft round to select Ready for
+      review, provided the evaluated checkout is still the live PR head.
+      PHASE and LEDGER_DIR come from the environment, so an older
+      checked-out notify.py ignores them.
+  conflict [--number N]
+      For open pull requests from this repository, drafts excluded, that
+      conflict with their base branch (the one numbered N, or else all of
+      them): mention the requester and the maintainers once per head
+      commit, and say how to resolve it. GitHub doesn't run pull_request
+      workflows on a conflicted pull request, so CI and SDD gates stay silent
+      until then (sdd-conflicts.yml).
+
+Maintainers come from the SDD_MAINTAINERS variable (logins separated by
+spaces or commas), or else from the people in .github/CODEOWNERS. Only
+comments by github-actions[bot] that carry a marker count as earlier
+notifications. Environment: GH_TOKEN, GITHUB_REPOSITORY, SDD_MAINTAINERS,
+and for `ready` the optional PHASE and LEDGER_DIR.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Callable
+
+CODEOWNERS = Path(".github/CODEOWNERS")
+GATES = Path(".specify/extensions/agentic/scripts/python/gates.py")
+NOTIFIER = "github-actions[bot]"
+NOT_PEOPLE = {"copilot", "copilot-swe-agent", "github-actions", "ghost"}
+LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
+MARKER_RE = re.compile(r"<!-- sdd-notify:(?P<kind>\S+)(?P<attrs>(?: [a-z]+=\S*)*) -->")
+SAFE_VALUE_RE = re.compile(r"[^A-Za-z0-9:._|,=-]")
+CLOSES_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:\s*:)?\s+#(\d+)\b", re.I)
+
+PROCESS = "docs/process.md"
+ANSWERS = {
+    "sdd:specify": ("the clarify questions", "@copilot Q1: B, Q2: yes",
+                    f"{PROCESS}#4-clarify-loop-human"),
+    "sdd:clarify": ("the clarify questions", "@copilot Q1: B, Q2: yes",
+                    f"{PROCESS}#4-clarify-loop-human"),
+    "sdd:plan": ("the analyze findings", "@copilot Q1: A, accept Q3: <reason>",
+                 f"{PROCESS}#6-analyze-loop-and-approval-human"),
+    "sdd:analyze": ("the analyze findings", "@copilot Q1: A, accept Q3: <reason>",
+                    f"{PROCESS}#6-analyze-loop-and-approval-human"),
+    "sdd:approval": ("the approval question", "@copilot approve",
+                     f"{PROCESS}#6-analyze-loop-and-approval-human"),
+}
+ASSESS_ANSWER = ("the assessment's questions or verdict", "@copilot Q1: B, Q2: accept",
+                 "docs/assessment.md#4-answer-questions-human-loop")
+
+
+# --- People -------------------------------------------------------------------
+
+def parse_logins(text: str) -> list[str]:
+    """Logins from a list separated by spaces or commas; `@` is optional, teams are skipped."""
+    out = []
+    for token in re.split(r"[\s,]+", text or ""):
+        login = token.strip().lstrip("@")
+        if login and LOGIN_RE.match(login):
+            out.append(login)
+    return out
+
+
+def codeowners_people(text: str) -> list[str]:
+    """People named in a CODEOWNERS file, in order (teams and emails are skipped)."""
+    people = []
+    for line in (text or "").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        for owner in line.split()[1:]:
+            if owner.startswith("@") and "/" not in owner:
+                people.append(owner[1:])
+    return people
+
+
+def is_person(login: str) -> bool:
+    login = (login or "").strip()
+    return bool(login) and not login.endswith("[bot]") and login.lower() not in NOT_PEOPLE
+
+
+def unique_people(logins) -> list[str]:
+    seen, out = set(), []
+    for login in logins:
+        if is_person(login) and login.lower() not in seen:
+            seen.add(login.lower())
+            out.append(login)
+    return out
+
+
+def maintainers(variable: str, codeowners: str) -> list[str]:
+    return unique_people(parse_logins(variable) or codeowners_people(codeowners))
+
+
+# --- Markers and rounds -----------------------------------------------------
+
+def clean(value: str) -> str:
+    """Marker attribute values keep only safe characters; compare them the same way."""
+    return SAFE_VALUE_RE.sub("", value or "")
+
+
+def marker(kind: str, **attrs: str) -> str:
+    extra = "".join(f" {key}={clean(value)}" for key, value in attrs.items() if clean(value))
+    return f"<!-- sdd-notify:{kind}{extra} -->"
+
+
+def earlier(comments: list[dict], kind: str, since: str) -> list[dict]:
+    """The attributes of every `kind` marker that github-actions[bot] posted after `since`."""
+    found = []
+    for c in comments:
+        if (c.get("user") or {}).get("login") != NOTIFIER or (c.get("created_at") or "") <= since:
+            continue
+        for m in MARKER_RE.finditer(c.get("body") or ""):
+            if m.group("kind") == kind:
+                found.append(dict(pair.split("=", 1) for pair in m.group("attrs").split()))
+    return found
+
+
+def latest(events: list[dict], match: Callable[[dict], bool]) -> str:
+    return max((e.get("created_at") or "" for e in events if match(e)), default="")
+
+
+def label_removed(label: str, round_label: str = "") -> Callable[[dict], bool]:
+    """A waiting round ends when `label` is removed, or when `round_label` (the
+    intake's ready label) is added again, which starts a new intake round."""
+    def reset(e: dict) -> bool:
+        name = (e.get("label") or {}).get("name")
+        return ((e.get("event") == "unlabeled" and name == label)
+                or (bool(round_label) and e.get("event") == "labeled" and name == round_label))
+    return reset
+
+
+def something_new(prior: list[dict], awaiting_human: bool, round_key: str, threads: list[str]) -> bool:
+    """Whether anything waits that the earlier notifications of this round didn't announce."""
+    if not prior:
+        return True
+    if awaiting_human and clean(round_key) not in {p.get("round", "") for p in prior}:
+        return True
+    announced = {t for p in prior for t in p.get("threads", "").split(",") if t}
+    return bool({clean(t) for t in threads} - announced - {""})
+
+
+def ready_since(pr: dict, events: list[dict]) -> str:
+    """When the pull request last became ready: its latest ready_for_review, or its creation."""
+    return latest(events, lambda e: e.get("event") == "ready_for_review") or pr.get("created_at") or ""
+
+
+def handled_reviewers(events: list[dict], reviews: list[dict], since: str) -> set[str]:
+    """People who were asked for a review, or reviewed, since `since`."""
+    asked = {((e.get("requested_reviewer") or {}).get("login") or "").lower() for e in events
+             if e.get("event") == "review_requested" and (e.get("created_at") or "") >= since}
+    reviewed = {((r.get("user") or {}).get("login") or "").lower() for r in reviews
+                if (r.get("submitted_at") or "") >= since}
+    return (asked | reviewed) - {""}
+
+
+# --- Messages ------------------------------------------------------------------
+
+def waiting_reasons(phase: str, awaiting_human: bool, escalated: int, needs_info: bool,
+                    docs: str = "") -> list[str]:
+    """Why people are needed. `docs` is the base URL for links into the repository's docs."""
+    reasons = []
+    if needs_info:
+        reasons.append("The intake's questions in the comment above. Edit the issue to answer them, "
+                       "then add the ready label again")
+    if awaiting_human:
+        what, example, doc = ASSESS_ANSWER if phase.startswith("assess:") else ANSWERS.get(
+            phase, ("the agent's questions", "@copilot Q1: B", PROCESS))
+        reasons.append(f"{what[0].upper()}{what[1:]} in this pull request. Answer them with one comment, "
+                       f"for example `{example}` ([how to answer]({docs}{doc}))")
+    if escalated:
+        reasons.append(f"{escalated} escalated review thread(s). Answer each in its thread with "
+                       "`triage: apply`, `triage: reject <reason>`, or `triage: <instructions>` "
+                       "(`triage: explain <question>` for more detail first)")
+    return reasons
+
+
+def docs_base(repo: str) -> str:
+    """Absolute links: relative links in comments resolve against the comment's page."""
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
+    return f"{server}/{repo}/blob/HEAD/"
+
+
+def mention_line(people: list[str]) -> str:
+    return " ".join(f"@{p}" for p in people)
+
+
+def waiting_body(people: list[str], reasons: list[str], label: str, round_key: str = "",
+                 threads: list[str] = ()) -> str:
+    lines = [f"🔔 {mention_line(people)}: this is waiting on you."]
+    lines += [f"- {r}." for r in reasons]
+    lines += ["", marker(f"waiting:{label}", round=round_key, threads=",".join(threads))]
+    return "\n".join(lines)
+
+
+def ready_body(people: list[str]) -> str:
+    return "\n".join([f"🔔 {mention_line(people)}: Copilot marked this pull request ready for review.",
+                      "Review it, answer any escalated threads, and select **Merge when ready** "
+                      "when you're satisfied.", "", marker("ready")])
+
+
+def done_body(people: list[str]) -> str:
+    return "\n".join([f"🔔 {mention_line(people)}: Copilot finished, and every gate in the ledger passed.",
+                      "Select **Ready for review** (one tap in GitHub Mobile) to start Copilot code review "
+                      "and the spec-conformance review.", "", marker("done")])
+
+
+def conflict_body(people: list[str], base: str, head_ref: str, head_sha: str) -> str:
+    lines = [f"🔔 {mention_line(people)}: this pull request conflicts with `{base}`, so GitHub doesn't "
+             "run its checks (CI and SDD gates) until the conflict is resolved."]
+    if head_ref.startswith("copilot/"):
+        lines += [f"Ask Copilot with one comment: `@copilot merge {base} into this branch and resolve the "
+                  "conflicts`. If Copilot is waiting on your answers, add that request to the same comment."]
+    else:
+        lines += [f"Merge `{base}` into the branch and resolve the conflicts, or select **Resolve conflicts** "
+                  "on the pull request."]
+    return "\n".join([*lines, "", marker("conflict", head=head_sha)])
+
+
+def closing_issue(body: str) -> str:
+    """The first issue the PR body closes (`Closes #N` or `Closes: #N`), or ''."""
+    match = CLOSES_RE.search(body or "")
+    return match.group(1) if match else ""
+
+
+# --- GitHub I/O -------------------------------------------------------------
+
+def gh(*args: str, input_text: str | None = None) -> str:
+    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True,
+                          encoding="utf-8", input=input_text).stdout
+
+
+def gh_json(path: str) -> dict:
+    return json.loads(gh("api", path))
+
+
+def gh_list(path: str) -> list[dict]:
+    out = gh("api", "--paginate", "--slurp", path)
+    return [item for page in json.loads(out or "[]") for item in page]
+
+
+def post(repo: str, number: str, body: str) -> None:
+    gh("api", "--method", "POST", f"repos/{repo}/issues/{number}/comments", "-F", "body=@-", input_text=body)
+
+
+def load_maintainers() -> list[str]:
+    text = CODEOWNERS.read_text(encoding="utf-8") if CODEOWNERS.exists() else ""
+    return maintainers(os.environ.get("SDD_MAINTAINERS", ""), text)
+
+
+def requester_of(repo: str, args: argparse.Namespace) -> str:
+    """The issue's author when --issue is given and readable, else --requester."""
+    if args.issue:
+        try:
+            return gh_json(f"repos/{repo}/issues/{args.issue}").get("user", {}).get("login", "") or args.requester
+        except subprocess.CalledProcessError:
+            print(f"::warning::Couldn't read issue #{args.issue}; using --requester instead.")
+    return args.requester
+
+
+# --- Commands -----------------------------------------------------------------
+
+def cmd_waiting(repo: str, args: argparse.Namespace) -> int:
+    threads = [t for t in (args.threads or "").split(",") if t]
+    escalated = len(threads) or args.escalated
+    reasons = waiting_reasons(args.phase or "", args.awaiting_human, escalated, args.needs_info,
+                              docs_base(repo))
+    if not reasons:
+        print("Nothing is waiting on a person.")
+        return 0
+    events = gh_list(f"repos/{repo}/issues/{args.number}/events?per_page=100")
+    comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
+    since = latest(events, label_removed(args.label, args.round_label))
+    if not something_new(earlier(comments, f"waiting:{args.label}", since), args.awaiting_human,
+                         args.round, threads):
+        print(f"Already notified for this `{args.label}` round.")
+        return 0
+    people = unique_people([requester_of(repo, args), *load_maintainers()])
+    if not people:
+        print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+        return 0
+    post(repo, args.number, waiting_body(people, reasons, args.label, args.round, threads))
+    print(f"Notified {', '.join(people)}.")
+    return 0
+
+
+def cmd_done(repo: str, args: argparse.Namespace, pr: dict) -> int:
+    """Copilot's draft passed every gate: only a person can mark it ready."""
+    events = gh_list(f"repos/{repo}/issues/{args.number}/events?per_page=100")
+    since = latest(events, lambda e: e.get("event") == "convert_to_draft") or pr.get("created_at") or ""
+    if earlier(gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100"), "done", since):
+        print("Already asked to mark this draft ready.")
+        return 0
+    args.requester = args.requester or (pr.get("user") or {}).get("login", "")
+    people = unique_people([requester_of(repo, args), *load_maintainers()])
+    if people:
+        head_sha = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"],
+                                           text=True, encoding="utf-8").strip()
+        live_pr = gh_json(f"repos/{repo}/pulls/{args.number}")
+        if (live_pr.get("head") or {}).get("sha") != head_sha:
+            print(f"Skipping draft-ready notice for #{args.number}: the pull request head changed.")
+            return 0
+        if live_pr.get("state") != "open" or not live_pr.get("draft"):
+            print(f"Skipping draft-ready notice for #{args.number}: it is no longer an open draft.")
+            return 0
+        post(repo, args.number, done_body(people))
+        print(f"Asked {', '.join(people)} to mark the draft ready.")
+    return 0
+
+
+def merge_ready(ledger_dir: str) -> bool:
+    """Whether the ledger passes the merge check: every gate, every task, no open question."""
+    if not ledger_dir:
+        return False
+    proc = subprocess.run([sys.executable, str(GATES), "check", "--feature-dir", ledger_dir, "--require", "merge"],
+                          capture_output=True, text=True, encoding="utf-8")
+    return proc.returncode == 0
+
+
+def cmd_ready(repo: str, args: argparse.Namespace) -> int:
+    pr = gh_json(f"repos/{repo}/pulls/{args.number}")
+    copilot = ((pr.get("head") or {}).get("ref") or "").startswith("copilot/")
+    if (pr.get("state") == "open" and pr.get("draft") and copilot
+            and os.environ.get("PHASE") == "sdd:review" and merge_ready(os.environ.get("LEDGER_DIR", ""))):
+        return cmd_done(repo, args, pr)
+    if pr.get("draft") or pr.get("state") != "open":
+        print("The pull request isn't open and ready.")
+        return 0
+    author = (pr.get("user") or {}).get("login", "")
+    events = gh_list(f"repos/{repo}/issues/{args.number}/events?per_page=100")
+    since = ready_since(pr, events)
+    team = load_maintainers()
+    handled = handled_reviewers(events, gh_list(f"repos/{repo}/pulls/{args.number}/reviews?per_page=100"), since)
+    reviewers = [m for m in team if m.lower() != author.lower() and m.lower() not in handled]
+    if reviewers:
+        try:
+            gh("pr", "edit", args.number, "--repo", repo, "--add-reviewer", ",".join(reviewers))
+            print(f"Requested reviews from {', '.join(reviewers)}.")
+            handled |= {r.lower() for r in reviewers}
+        except subprocess.CalledProcessError as err:
+            print(f"::warning::Couldn't request reviews from {', '.join(reviewers)}: {err.stderr.strip()}")
+    if not ((pr.get("head") or {}).get("ref") or "").startswith("copilot/"):
+        return 0
+    if earlier(gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100"), "ready", since):
+        print("Already notified for this ready round.")
+        return 0
+    args.requester = args.requester or author
+    people = [p for p in unique_people([requester_of(repo, args), *team]) if p.lower() not in handled]
+    if people:
+        post(repo, args.number, ready_body(people))
+        print(f"Notified {', '.join(people)}.")
+    return 0
+
+
+def known_mergeability(repo: str, number: str, tries: int = 6, wait: float = 5.0) -> dict:
+    """The pull request once GitHub knows whether it merges cleanly: it computes
+    that in the background after a push, and reports `mergeable: null` until then."""
+    pr = gh_json(f"repos/{repo}/pulls/{number}")
+    for _ in range(tries - 1):
+        if pr.get("mergeable") is not None or pr.get("state") != "open":
+            break
+        time.sleep(wait)
+        pr = gh_json(f"repos/{repo}/pulls/{number}")
+    return pr
+
+
+def cmd_conflict(repo: str, args: argparse.Namespace) -> int:
+    if args.number:
+        numbers = [args.number]
+    else:
+        numbers = [str(p["number"]) for p in gh_list(f"repos/{repo}/pulls?state=open&per_page=100")
+                   if ((p.get("head") or {}).get("repo") or {}).get("full_name") == repo and not p.get("draft")]
+    team, failed = None, []
+    for number in numbers:
+        try:
+            pr = known_mergeability(repo, number)
+        except subprocess.CalledProcessError as err:
+            print(f"::warning::Couldn't read pull request #{number}: {(err.stderr or '').strip()}")
+            continue
+        head = pr.get("head") or {}
+        if pr.get("state") != "open" or (head.get("repo") or {}).get("full_name") != repo:
+            continue
+        if pr.get("draft"):
+            print(f"#{number}: a draft; skipped.")
+            continue
+        if pr.get("mergeable") is not False and pr.get("mergeable_state") != "dirty":
+            print(f"#{number}: no conflict ({pr.get('mergeable_state') or 'unknown'}).")
+            continue
+        sha = head.get("sha") or ""
+        comments = gh_list(f"repos/{repo}/issues/{number}/comments?per_page=100")
+        if any(p.get("head") == clean(sha) for p in earlier(comments, "conflict", "")):
+            print(f"#{number}: already notified about the conflict at {sha[:7]}.")
+            continue
+        team = load_maintainers() if team is None else team
+        who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""),
+                                 requester=(pr.get("user") or {}).get("login", ""))
+        people = unique_people([requester_of(repo, who), *team])
+        if not people:
+            print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+            return 0
+        try:
+            post(repo, number, conflict_body(people, (pr.get("base") or {}).get("ref") or "main",
+                                             head.get("ref") or "", sha))
+        except subprocess.CalledProcessError as err:
+            print(f"::warning::Couldn't comment on #{number}: {(err.stderr or '').strip()}")
+            failed.append(number)
+            continue
+        print(f"#{number}: notified {', '.join(people)} about the conflict at {sha[:7]}.")
+    return 1 if failed else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    waiting = sub.add_parser("waiting")
+    waiting.add_argument("--number", required=True)
+    waiting.add_argument("--label", required=True)
+    waiting.add_argument("--requester", default="")
+    waiting.add_argument("--issue", default="")
+    waiting.add_argument("--phase", default="")
+    waiting.add_argument("--awaiting-human", action="store_true")
+    waiting.add_argument("--round", default="", help="identifies the question round that's waiting")
+    waiting.add_argument("--threads", default="", help="IDs of the escalated review threads, comma-separated")
+    waiting.add_argument("--escalated", type=int, default=0)
+    waiting.add_argument("--needs-info", action="store_true")
+    waiting.add_argument("--round-label", default="",
+                         help="adding this label (the intake's ready label) also starts a new round")
+    ready = sub.add_parser("ready")
+    ready.add_argument("--number", required=True)
+    ready.add_argument("--requester", default="")
+    ready.add_argument("--issue", default="")
+    conflict = sub.add_parser("conflict")
+    conflict.add_argument("--number", default="", help="check only this pull request")
+    args = parser.parse_args(argv)
+    repo = os.environ["GITHUB_REPOSITORY"]
+    commands = {"waiting": cmd_waiting, "ready": cmd_ready, "conflict": cmd_conflict}
+    return commands[args.command](repo, args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,55 @@
+# Tells people when a pull request conflicts with its base branch. GitHub
+# doesn't run pull_request workflows on a conflicted pull request, so CI and
+# SDD gates stay silent and nothing else would say why
+# (tooling/ci/notify.py conflict, docs/process.md#working-in-parallel).
+# Every push checks every open pull request from this repository: a push to
+# the default branch can conflict with any of them, and a push to a branch
+# with its own. It mentions the requester and the maintainers once per head
+# commit. Runs are serialized across the repository, so two scans never read
+# the same comments before either posts; a pending run that a newer one
+# replaces loses nothing, because the newer run scans everything too.
+# Pushes made with GITHUB_TOKEN (review triage) don't start workflows, and a
+# pull request's branch starts this only once it contains this file; the next
+# push to the default branch covers both.
+name: SDD conflicts
+
+on:
+  push:
+    branches-ignore:
+      - "gh-readonly-queue/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Commenting on a pull request needs pull-requests: write.
+  pull-requests: write
+  issues: write
+
+jobs:
+  conflicts:
+    name: SDD conflicts
+    # Dependabot's runs get a read-only token, and it rebases its own pull
+    # requests. Branch deletions have nothing to check.
+    if: github.actor != 'dependabot[bot]' && github.event.deleted != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: sdd-conflicts
+      cancel-in-progress: false
+    steps:
+      - name: Check out
+        # The pushed commit, like CI: pushing needs write access.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mention people on conflicted pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
+        run: |
+          set -euo pipefail
+          # GitHub recomputes mergeability in the background after a push; the
+          # notifier also polls while it's unknown.
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then sleep 15; fi
+          python3 tooling/ci/notify.py conflict
