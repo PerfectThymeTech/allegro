@@ -45,6 +45,20 @@
       ],
       "installed_at": "2026-12-03T20:46:23.262811+00:00"
     },
+    "bug": {
+      "version": "1.0.2",
+      "source": "local",
+      "manifest_hash": "sha256:00ec851a8e57713e9d65401e4c7fa5b4fa4a689decacb0b654ba5411c653b647",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {},
+      "registered_skills": [
+        "speckit-bug-assess",
+        "speckit-bug-fix",
+        "speckit-bug-test"
+      ],
+      "installed_at": "2026-12-08T06:03:49.082837+00:00"
+    },
     "agentic": {
       "version": "1.2.0",
       "source": "local",
@@ -59,21 +73,7 @@
         "speckit-agentic-context",
         "speckit-agentic-assess"
       ],
-      "installed_at": "2026-12-07T13:56:47.958018+00:00"
-    },
-    "bug": {
-      "version": "1.0.2",
-      "source": "local",
-      "manifest_hash": "sha256:00ec851a8e57713e9d65401e4c7fa5b4fa4a689decacb0b654ba5411c653b647",
-      "enabled": true,
-      "priority": 10,
-      "registered_commands": {},
-      "registered_skills": [
-        "speckit-bug-assess",
-        "speckit-bug-fix",
-        "speckit-bug-test"
-      ],
-      "installed_at": "2026-12-08T06:03:49.082837+00:00"
+      "installed_at": "2026-12-08T11:26:40.000936+00:00"
     }
   }
 }
