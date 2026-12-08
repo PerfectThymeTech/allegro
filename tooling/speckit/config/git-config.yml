@@ -68,3 +68,4 @@ auto_commit:
   after_taskstoissues:
     enabled: false
     message: "docs(tasks): sync tasks to issues"
+# Temporary line to verify SPECKIT_SYNC_TOKEN (this branch is deleted afterwards).
