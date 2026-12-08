@@ -758,6 +758,24 @@ def test_only_the_reviewed_fingerprint_digest_is_exempt(tmp_path: Path) -> None:
     assert result.returncode == 1 and digest not in result.stdout + result.stderr
 
 
+def test_only_compiled_workflow_secret_names_and_check_are_exempt(tmp_path: Path) -> None:
+    # Built from parts so this test file doesn't trip the scan it tests.
+    names, check = "GH_AW_" + "SEC" + "RET_NAMES", "sec" + "ret_verification_result"
+    compiled = tmp_path / "compiled.lock.yml"
+    compiled.write_text(
+        "jobs:\n  conclusion:\n    if: >\n      always() && (needs.agent.result != 'skipped' ||\n"
+        f"      needs.activation.outputs.{check} == 'failed')\n"
+        f"    env:\n      {names}: 'COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN'\n",
+        encoding="utf-8",
+    )
+    assert invoke("check_secrets.py", str(compiled)).returncode == 0
+    digest = secrets.token_hex(32)
+    other = tmp_path / "other.lock.yml"
+    other.write_text(f"env:\n  {names}: '{digest}'\n", encoding="utf-8")
+    result = invoke("check_secrets.py", str(other))
+    assert result.returncode == 1 and digest not in result.stdout + result.stderr
+
+
 def test_workflow_has_unprivileged_native_jobs() -> None:
     import re
 
