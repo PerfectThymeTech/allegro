@@ -769,11 +769,21 @@ def test_only_compiled_workflow_secret_names_and_check_are_exempt(tmp_path: Path
         encoding="utf-8",
     )
     assert invoke("check_secrets.py", str(compiled)).returncode == 0
+    key_id = "AKIA" + "".join(
+        secrets.choice(string.ascii_uppercase + string.digits) for _ in range(16)
+    )
     digest = secrets.token_hex(32)
-    other = tmp_path / "other.lock.yml"
-    other.write_text(f"env:\n  {names}: '{digest}'\n", encoding="utf-8")
-    result = invoke("check_secrets.py", str(other))
-    assert result.returncode == 1 and digest not in result.stdout + result.stderr
+    for name, content in (
+        ("hex", f"env:\n  {names}: '{digest}'\n"),
+        ("key_id", f"env:\n  {names}: '{key_id}'\n"),
+        ("comment", f"signing_value: '{digest}'  # needs.activation.outputs.{check} == 'failed'\n"),
+    ):
+        other = tmp_path / f"{name}.lock.yml"
+        other.write_text(content, encoding="utf-8")
+        result = invoke("check_secrets.py", str(other))
+        assert result.returncode == 1, name
+        assert digest not in result.stdout + result.stderr
+        assert key_id not in result.stdout + result.stderr
 
 
 def test_workflow_has_unprivileged_native_jobs() -> None:
