@@ -1,0 +1,70 @@
+# Git extension configuration for this repository.
+# The Spec Kit sync workflow copies this file to .specify/extensions/git/git-config.yml.
+# Edit it here, not in .specify/, so it survives Spec Kit upgrades.
+
+# Keep "sequential" here. The agentic-sdd preset always passes an explicit
+# --number <issue> (or --timestamp) to the branch script. A "timestamp" value
+# here would make the script ignore --number.
+branch_numbering: sequential
+
+# Branches look like 042-photo-albums (issue #42). Cloud agent sessions keep
+# their own copilot/* branch instead.
+branch_template: ""
+branch_prefix: ""
+
+init_commit_message: "chore: initialize Spec Kit"
+
+# Ask the agent for Conventional Commit messages generated from the diff.
+commit_style: conventional
+
+# Commit after every SDD phase so progress is pushed and visible on any device.
+auto_commit:
+  default: false
+  before_clarify:
+    enabled: true
+    message: "docs(spec): save progress before clarification"
+  before_plan:
+    enabled: true
+    message: "docs(spec): save progress before planning"
+  before_tasks:
+    enabled: false
+    message: "docs(spec): save progress before task generation"
+  before_implement:
+    enabled: true
+    message: "docs(spec): save progress before implementation"
+  before_checklist:
+    enabled: false
+    message: "docs(spec): save progress before checklist"
+  before_analyze:
+    enabled: true
+    message: "docs(spec): save progress before analysis"
+  before_taskstoissues:
+    enabled: true
+    message: "docs(spec): save progress before issue sync"
+  after_constitution:
+    enabled: true
+    message: "docs(constitution): update project constitution"
+  after_specify:
+    enabled: true
+    message: "docs(spec): add specification"
+  after_clarify:
+    enabled: true
+    message: "docs(spec): integrate clarifications"
+  after_plan:
+    enabled: true
+    message: "docs(plan): add implementation plan"
+  after_tasks:
+    enabled: true
+    message: "docs(tasks): add task breakdown"
+  after_implement:
+    enabled: true
+    message: "feat: implementation progress"
+  after_checklist:
+    enabled: true
+    message: "docs(spec): add checklist"
+  after_analyze:
+    enabled: true
+    message: "docs(spec): resolve analysis findings"
+  after_taskstoissues:
+    enabled: false
+    message: "docs(tasks): sync tasks to issues"

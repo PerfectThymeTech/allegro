@@ -758,6 +758,34 @@ def test_only_the_reviewed_fingerprint_digest_is_exempt(tmp_path: Path) -> None:
     assert result.returncode == 1 and digest not in result.stdout + result.stderr
 
 
+def test_only_compiled_workflow_secret_names_and_check_are_exempt(tmp_path: Path) -> None:
+    # Built from parts so this test file doesn't trip the scan it tests.
+    names, check = "GH_AW_" + "SEC" + "RET_NAMES", "sec" + "ret_verification_result"
+    compiled = tmp_path / "compiled.lock.yml"
+    compiled.write_text(
+        "jobs:\n  conclusion:\n    if: >\n      always() && (needs.agent.result != 'skipped' ||\n"
+        f"      needs.activation.outputs.{check} == 'failed')\n"
+        f"    env:\n      {names}: 'COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN'\n",
+        encoding="utf-8",
+    )
+    assert invoke("check_secrets.py", str(compiled)).returncode == 0
+    key_id = "AKIA" + "".join(
+        secrets.choice(string.ascii_uppercase + string.digits) for _ in range(16)
+    )
+    digest = secrets.token_hex(32)
+    for name, content in (
+        ("hex", f"env:\n  {names}: '{digest}'\n"),
+        ("key_id", f"env:\n  {names}: '{key_id}'\n"),
+        ("comment", f"signing_value: '{digest}'  # needs.activation.outputs.{check} == 'failed'\n"),
+    ):
+        other = tmp_path / f"{name}.lock.yml"
+        other.write_text(content, encoding="utf-8")
+        result = invoke("check_secrets.py", str(other))
+        assert result.returncode == 1, name
+        assert digest not in result.stdout + result.stderr
+        assert key_id not in result.stdout + result.stderr
+
+
 def test_workflow_has_unprivileged_native_jobs() -> None:
     import re
 
@@ -765,8 +793,14 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     source = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     workflow = yaml.load(source, Loader=yaml.BaseLoader)
     assert workflow["permissions"] == {"contents": "read"}
-    assert set(workflow["on"]) == {"pull_request", "push", "workflow_dispatch"}
+    assert set(workflow["on"]) == {"pull_request", "merge_group", "push", "workflow_dispatch"}
     assert workflow["on"]["push"]["branches"] == ["main"]
+    application = ("native", "images", "terraform", "e2e")
+    # The harness requires `Project checks`; it passes only when every application job passed.
+    project = workflow["jobs"]["project"]
+    assert project["name"] == "Project checks" and project["if"] == "always()"
+    assert set(project["needs"]) == set(application)
+    assert "needs.*.result" in project["steps"][0]["env"]["RESULTS"]
     native = workflow["jobs"]["native"]
     assert set(native["strategy"]["matrix"]["os"]) == {"windows-2022", "ubuntu-24.04"}
     for step in native["steps"]:
@@ -793,7 +827,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         == "uv run --project code/tools --locked python code/tools/scripts/test_images.py"
         for step in images["steps"]
     )
-    for job in workflow["jobs"].values():
+    for job in (workflow["jobs"][name] for name in application):
         node = next(
             step for step in job["steps"] if step.get("uses", "").startswith("actions/setup-node@")
         )

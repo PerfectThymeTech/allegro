@@ -3,11 +3,12 @@ name: speckit-git-feature
 description: Create a feature branch with sequential or timestamp numbering
 compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
-  author: spec-kit-core
-  source: extension:git
+  author: github-spec-kit
+  source: preset:agentic-sdd
+  version: 1.0.0
 ---
 
-# Git Feature Skill
+# Speckit Git Feature Skill
 
 # Create Feature Branch
 
@@ -62,19 +63,34 @@ Generate a concise short name (2-4 words) for the branch:
 - Use action-noun format when possible (e.g., "add-user-auth", "fix-payment-bug")
 - Preserve technical terms and acronyms (OAuth2, API, JWT, etc.)
 
-Run the appropriate script based on your platform:
+Choose exactly one invocation. The `agentic-sdd` preset replaces sequential
+numbering with issue-linked numbering, so features built in parallel never get
+the same number:
 
-- **Bash**: `.specify/extensions/git/scripts/bash/create-new-feature-branch.sh --json --short-name "<short-name>" "<feature description>"`
-- **Bash (timestamp)**: `.specify/extensions/git/scripts/bash/create-new-feature-branch.sh --json --timestamp --short-name "<short-name>" "<feature description>"`
-- **PowerShell**: `.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1 -Json -ShortName "<short-name>" "<feature description>"`
-- **PowerShell (timestamp)**: `.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1 -Json -Timestamp -ShortName "<short-name>" "<feature description>"`
+1. **Stay on the current branch.** Use this when `GIT_BRANCH_NAME` is set,
+   for example in a Copilot cloud agent session that can push only to its own
+   `copilot/*` branch. No new branch is created.
+   - **Bash**: `GIT_BRANCH_NAME="<current-branch>" .specify/extensions/git/scripts/bash/create-new-feature-branch.sh --json --allow-existing-branch --short-name "<short-name>" "<feature description>"`
+   - **PowerShell**: `$env:GIT_BRANCH_NAME = "<current-branch>"; .specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1 -Json -AllowExistingBranch -ShortName "<short-name>" "<feature description>"`
+2. **Issue number known.** Use this when `ISSUE_NUMBER` is set. The branch
+   becomes `<NNN>-<short-name>`, for example `042-photo-albums` for issue #42.
+   - **Bash**: `.specify/extensions/git/scripts/bash/create-new-feature-branch.sh --json --number <ISSUE_NUMBER> --short-name "<short-name>" "<feature description>"`
+   - **PowerShell**: `.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1 -Json -Number <ISSUE_NUMBER> -ShortName "<short-name>" "<feature description>"`
+   - When resuming and the branch already exists, add `--allow-existing-branch`
+     (Bash) or `-AllowExistingBranch` (PowerShell).
+3. **No issue.** Use this only when the human confirmed there is none.
+   - **Bash**: add `--timestamp`. **PowerShell**: add `-Timestamp`.
 
 **IMPORTANT**:
-- Do NOT pass `--number` — the script determines the correct next number automatically
-- Always include the JSON flag (`--json` for Bash, `-Json` for PowerShell) so the output can be parsed reliably
-- You must only ever run this script once per feature
-- The JSON output will contain `BRANCH_NAME` and `FEATURE_NUM`
-- Do not manually expand `branch_template`; the script reads the git extension config and applies it consistently
+- Never run the script without one of the options above. The default
+  sequential numbering collides when several people specify features in
+  parallel.
+- Always include the JSON flag (`--json` for Bash, `-Json` for PowerShell) so
+  the output can be parsed reliably.
+- Run this script only once per feature.
+- The JSON output contains `BRANCH_NAME` and `FEATURE_NUM`.
+- Do not manually expand `branch_template`; the script reads the git extension
+  config and applies it consistently.
 
 ## Graceful Degradation
 

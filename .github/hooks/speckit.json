@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "python3 .specify/events.py speckit.agentic.context session_start 60 additionalContext",
+        "powershell": "& 'python' '.specify/events.py' 'speckit.agentic.context' 'session_start' '60' 'additionalContext'",
+        "timeoutSec": 65,
+        "__speckit_event__": true
+      }
+    ]
+  }
+}

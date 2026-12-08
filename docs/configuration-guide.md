@@ -36,7 +36,7 @@ Only declared synthetic managers exist. The host rejects live identity injection
 All data is volatile; Ctrl+C stops owned processes and disposes the temporary profile.
 
 Dependency preparation uses the Microsoft Python/npm proxies described in
-[setup](setup.md) and [repository layout](repository-layout.md), with ordinary TLS validation.
+[setup](development-setup.md) and [repository layout](repository-layout.md), with ordinary TLS validation.
 Normal SSR export, isolated generated directories, a 180-second build budget and a 120-second
 readiness budget are retained. A healthy foundation probe is not proof of live editor or call
 readiness. See [US2 evidence](acceptance/us2.md) for measured results and remaining limits.

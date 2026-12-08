@@ -1,24 +1,28 @@
 <!--
-Sync Impact Report (temporary review material; remove before committing)
-Version change: 2.2.0 -> 2.3.0
-Bump rationale: Principle VIII gains a bounded allowance for documented manual rollback steps; the
-product name changes to Allegro. No principle is removed or redefined.
-Modified principles:
-- VIII. Terraform Infrastructure as Code: new paragraph on manual rollback steps
+Sync Impact Report
+Version change: 2.3.0 -> 2.4.0
+Bump rationale: MINOR. Allegro adopts the agentic-engineering harness and with it the template
+constitution's process principles. Seven principles are added; no principle is removed or
+redefined, and principles I-IX keep their numbers.
+Modified principles: None
+Added principles:
+- X. Specification Before Code
+- XI. Humans Own Intent and Decisions
+- XII. Test-First, Verifiable Acceptance (complements IX)
+- XIII. One Issue, One Feature, One Branch, One Pull Request
+- XIV. Separation of Duties
+- XV. Secure Supply Chain and Agent Credentials (complements II)
+- XVI. Simplicity and Traceability
 Modified sections:
-- Title
-- Architecture and Operational Constraints: product name
-Added principles: None
-Added sections: None
+- Development Workflow and Quality Gates: the gated SDD cycle and the gate ledger
+- Governance: amendments use a dedicated pull request with the `constitution` label
 Removed sections: None
-Impact on services and documents: feature 008 uses the new allowance for the runtime rollback
-(deleting the test-slot store item `browser-test-authority-v1` with no test active), documented in
-docs/runbooks/scaling.md and listed with its owner (the platform owner) in
-docs/runbooks/terraform-delivery.md. Earlier feature specifications keep their wording as
-historical records.
-Deferred placeholders and follow-up TODOs: None beyond feature 008 tasks T027 and T086.
-Dependent templates, commands, and feature specifications: Unchanged; they read this constitution
-at runtime.
+Impact on services and documents: features 001-008 predate the harness; they keep their numbers
+and have no gates.md, and their records are not rewritten. New features follow X-XVI. REVIEW.md
+and the spec-reviewer agent point to Principle X for the harness exemption.
+Deferred placeholders and follow-up TODOs: None.
+Dependent templates, commands, and feature specifications: Unchanged; /speckit-plan,
+/speckit-analyze and the reviewers read this constitution at runtime.
 -->
 # Allegro Constitution
 
@@ -174,6 +178,75 @@ Tests MUST NOT be skipped, disabled, or weakened solely to obtain a passing buil
 requirements make functional correctness and regression prevention verifiable rather than
 assumed from successful code generation or manual checks.
 
+### X. Specification Before Code
+
+Every behavior change MUST trace back to a GitHub issue and a specification in
+`specs/<NNN>-<slug>/`, where `NNN` is the zero-padded issue number. Specifications describe
+**what** and **why**; plans describe **how**. Code that implements behavior missing from the spec
+is a defect, even if it works. Changes that don't alter behavior (documentation, CI, dependency
+bumps, and tooling, including the harness under `.github/` and `tooling/`) MAY skip the spec only
+with the `sdd:exempt` label and a reason in the pull request. Features 001 to 008 predate this
+principle and keep their numbers.
+
+### XI. Humans Own Intent and Decisions
+
+People decide what gets built and whether it ships. Agents propose; people answer:
+
+- Every clarify question and every analyze finding MUST be answered by a human. Agents MUST NOT
+  answer their own questions or treat silence as consent.
+- The clarify loop repeats until a fresh scan finds no remaining questions. The analyze loop
+  repeats until a pass finds no unresolved findings. CRITICAL and HIGH findings are fixed, never
+  accepted.
+- Implementation starts only after explicit human approval, recorded in `gates.md`. A human
+  merges every pull request.
+- An idea assessment's verdict (`go`, `kill`, or parked) takes effect only after a person accepts
+  it, as recorded in the assessment's `gates.md`. Agents MUST NOT open feature work from an
+  unaccepted verdict.
+
+### XII. Test-First, Verifiable Acceptance
+
+Every functional requirement MUST have acceptance criteria that can be tested. Tests that encode
+those criteria MUST be written before or with the implementation and MUST fail without it, in
+addition to the coverage that Principle IX requires. A feature is done only when
+`/speckit-converge` reports `Converged`, all tasks are checked, and CI is green.
+
+### XIII. One Issue, One Feature, One Branch, One Pull Request
+
+Work is isolated so that many people and agents can build features in parallel without
+collisions:
+
+- A feature's artifacts live only in its own `specs/<NNN>-<slug>/` directory. Another feature's
+  directory MUST NOT be edited.
+- An idea assessment's artifacts live only in its own `.specify/assessments/<NNN>-<slug>/`
+  directory. Assessment pull requests carry evidence only: no code and no feature specs.
+- Feature numbers come from issue numbers (or timestamps), never from sequential counters.
+- Changes to shared assets (this constitution, the rest of `.specify/`, `tooling/`, `.github/`)
+  go through their own pull requests, not as side effects of a feature or an assessment.
+- Large features are split into sub-issues that merge independently.
+
+### XIV. Separation of Duties
+
+The agent that implements a change MUST NOT review it. Every pull request gets Copilot code
+review (code quality, bugs, and security), the spec-conformance reviewer (a separate agent that
+checks the change against `spec.md`, `plan.md`, `tasks.md`, and this constitution), and the
+deterministic CI checks, including the `SDD gates` check, which reads `gates.md`. Reviewer
+findings are fixed, or a human explicitly dismisses them with a reason.
+
+### XV. Secure Supply Chain and Agent Credentials
+
+In addition to Principle II: agent sessions use Agents secrets and variables, and workflows use
+Actions secrets, each with least-privilege tokens and permissions. Dependencies are pinned to
+released versions, and GitHub Actions are pinned to full commit SHAs. Both are updated only
+through reviewed pull requests, such as the ones Dependabot opens. Code that handles untrusted
+input, including issue and comment text that agents read, gets tests for invalid and hostile
+input.
+
+### XVI. Simplicity and Traceability
+
+Choose the simplest design that meets the spec. Each rejected alternative MUST be recorded in
+`plan.md` with the reason it was rejected. Commits use Conventional Commit messages that end
+with `Refs #<issue>` when there is one, so the history maps code to intent.
+
 ## Architecture and Operational Constraints
 
 Allegro is an Azure-based call-center solution in which agents and OpenAI realtime models
@@ -195,11 +268,29 @@ procedures. Logging and monitoring across all applications MUST comply with Prin
 
 ## Development Workflow and Quality Gates
 
+Features follow the gated cycle in [`docs/process.md`](../../docs/process.md):
+
+0. Optional: assess an uncertain idea first (**Idea assessment** form, `/speckit-agentic-assess`,
+   see [`docs/assessment.md`](../../docs/assessment.md)). An accepted `go` opens the feature
+   request for step 1.
+1. Open an issue with the **Feature request (SDD)** form.
+2. Run `/speckit-specify` (issue-linked identity).
+3. Run the clarify loop until clean.
+4. Run plan and tasks.
+5. Run the interactive analyze loop until clean, then get approval.
+6. Implement.
+7. Run the converge loop until `Converged`.
+8. Mark the pull request ready; Copilot code review and the spec-conformance reviewer review it;
+   a human merges.
+
+Gate state lives in `specs/<feature>/gates.md`. The `SDD gates` check blocks merges until every
+gate has passed. Within that cycle:
+
 1. Specifications MUST define feature behavior, data sensitivity, failure behavior, documentation
 	deliverables, and measurable acceptance criteria, including capacity targets for call paths.
 2. Plans MUST identify Azure dependencies and quotas, Python backend and Reflex frontend
 	boundaries, contracts, Terraform-managed resources, threats and controls, Markdown designs with
-	Mermaid diagrams, and the tests that demonstrate compliance with all nine principles.
+	Mermaid diagrams, and the tests that demonstrate compliance with all principles.
 3. Changes MUST include automated tests proportionate to risk as required by Principle IX.
 	Contract changes MUST include contract tests; changes to call, model, or handoff paths MUST
 	include integration tests and applicable load or failure tests.
@@ -218,7 +309,8 @@ Maintainers MUST review compliance during specification, planning, code review, 
 Each review MUST record compliance evidence or identify a blocking gap; a checklist assertion
 without supporting evidence is insufficient.
 
-Amendments MUST be proposed as a documented change stating the rationale, affected principles,
+Amendments MUST be proposed in a dedicated pull request that runs `/speckit-constitution` and
+carries the `constitution` label, stating the rationale, affected principles,
 impact on existing services and documents, and any migration actions with owners. Maintainer
 approval MUST precede adoption. Approved changes MUST update the version and last-amended date;
 the original ratification date MUST remain unchanged. Maintainers MUST check dependent guidance
@@ -230,4 +322,4 @@ PATCH for non-semantic clarifications and corrections. The initial adoption is v
 Exceptions MUST follow an explicit approval path in the relevant principle. Any other deviation
 requires a constitutional amendment rather than an undocumented waiver.
 
-**Version**: 2.3.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-11-28
+**Version**: 2.4.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-08

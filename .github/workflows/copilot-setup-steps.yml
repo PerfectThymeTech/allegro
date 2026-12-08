@@ -1,0 +1,61 @@
+# Prepares the environment for Copilot cloud agent sessions that run on
+# GitHub Actions (issue assignment, including by the intake workflows). Copilot runs the
+# `copilot-setup-steps` job before the agent starts. Cloud-sandbox sessions
+# don't use this file; they run the Spec Kit skills and scripts committed in
+# the repository, which need only bash, git, and python3.
+name: Copilot setup steps
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+
+jobs:
+  # The job name must be exactly `copilot-setup-steps`.
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # Allegro's locks and CI use this uv version.
+          version: "0.13.10"
+
+      - name: Set up Node.js (Reflex frontend and Mermaid rendering)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+
+      - name: Install Specify CLI
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < tooling/speckit/VERSION)"
+          uv tool install "specify-cli==${version}" \
+            || uv tool install specify-cli --force --from "git+https://github.com/github/spec-kit.git@v${version}"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare Allegro's locked environments
+        # Syncs the uv environments of every application and the development
+        # tools, and the pinned Terraform binary, so the agent can run
+        # `code/tools/scripts/ci.py check` and `test` (docs/development-setup.md).
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
+
+      - name: Verify toolchain
+        run: |
+          set -euo pipefail
+          specify --version
+          python3 --version
+          git --version
+          python3 .specify/extensions/agentic/scripts/python/gates.py --help > /dev/null
+          bash .specify/extensions/agentic/scripts/bash/resolve-feature.sh --hook

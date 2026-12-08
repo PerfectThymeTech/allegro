@@ -1,11 +1,155 @@
 ---
-name: "speckit-analyze"
-description: "Perform a non-destructive cross-artifact consistency and quality analysis across spec.md, plan.md, and tasks.md after task generation."
-compatibility: "Requires spec-kit project structure with .specify/ directory"
+name: speckit-analyze
+description: Perform a non-destructive cross-artifact consistency and quality analysis
+  across spec.md, plan.md, and tasks.md after task generation.
+compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
-  author: "github-spec-kit"
-  source: "templates/commands/analyze.md"
+  author: github-spec-kit
+  source: preset:agentic-sdd
+  version: 1.0.0
 ---
+
+# Speckit Analyze Skill
+
+## Agentic SDD: interactive, repeat-until-clean analyze loop
+
+The core analyze command produces a read-only report. In this repository,
+analyze runs as an **interactive remediation loop**: every finding becomes a
+question for the human, the chosen remediation is applied where the problem
+originates, and analysis runs again until a pass finds nothing. Where these
+rules differ from the core procedure at the end of this command, these rules
+take precedence:
+
+- **Each pass is read-only.** The analysis itself (the core procedure) never
+  edits files. Edits happen only between passes, and only to apply a
+  remediation the human chose. That answer is the explicit approval the core
+  procedure requires.
+- **Every severity is in scope.** CRITICAL and HIGH findings must be fixed.
+  MEDIUM and LOW findings are fixed, or the human accepts them as a known risk
+  with a reason. Constitution conflicts are always CRITICAL and can't be
+  accepted here; changing the constitution needs its own pull request.
+- **Core steps 7 and 8 are replaced.** Instead of offering a remediation plan,
+  run the question loop below.
+- **Preconditions.** The ledger must show `clarify=passed`, `plan=done`, and
+  `tasks=done`. Otherwise, stop and name the missing command.
+
+### Interaction mode
+
+- **Live**: a human is in this conversation and can reply, or you have a tool
+  that asks the user and waits. Ask one question at a time.
+- **Async**: you were started by an issue assignment, an `@copilot` pull
+  request comment, an Automation, or a headless run. Post the questions to
+  `questions.md` and end the session. If unsure, use async.
+
+### Loop
+
+0. **Set up.** Resolve the feature:
+   `.specify/extensions/agentic/scripts/bash/resolve-feature.sh --json`
+   (PowerShell: `.specify/extensions/agentic/scripts/powershell/resolve-feature.ps1 -Json`).
+   In this section, `gates.py <subcommand>` means
+   `python3 .specify/extensions/agentic/scripts/python/gates.py <subcommand> --feature-dir <FEATURE_DIR>`
+   (use `python` if `python3` is unavailable). Check the preconditions. If the
+   ledger shows `analyze=passed` and `approval=pending`, the loop is only
+   waiting for approval: ingest the answer (step 1) and continue at step 6.
+   Otherwise, run `gates.py set analyze=in-progress awaiting=agent`.
+
+1. **Ingest pending answers.** If `<FEATURE_DIR>/questions.md` has
+   `gate: analyze` and `status: open`, collect answers from the user input or
+   the triggering pull request comment (`Q1: A`, `Q2: yes`,
+   `accept Q3: <reason>`, `approve`, or a short custom resolution). Apply them
+   (step 4). Unanswered questions are asked again after the next pass. When
+   every question is answered, set `status: answered`.
+
+2. **Run a pass.** Run the core procedure (steps 1-6) and produce its report.
+   Increment `analyze_passes` with `gates.py set analyze_passes=<n>`. Ignore
+   findings already listed under `## Accepted risks` in `gates.md`; match them
+   by category, location, and summary, because IDs can shift between passes.
+
+3. **Ask about each remaining finding.** If no findings remain, go to step 6.
+   Otherwise, ask one question per finding, ordered CRITICAL to LOW. Merge
+   near-identical findings into one question:
+
+   ```markdown
+   **Question:** How should we resolve <the finding in plain words>? (<ID>, <SEVERITY>)
+
+   Why it matters: <impact on implementation or acceptance>.
+
+   **Recommended:** Option A: <reasoning>
+
+   | Option | Description |
+   | --- | --- |
+   | A | <concrete remediation: artifact, section, and change> |
+   | B | <alternative remediation> |
+   | C | Accept as a known risk (MEDIUM and LOW only) |
+   | Short | Your own resolution (10 words or fewer) |
+   ```
+
+   - **Live**: ask one at a time. Apply each answer (step 4) before the next
+     question.
+   - **Async**: write up to ten questions to `<FEATURE_DIR>/questions.md` using
+     `.specify/extensions/agentic/templates/questions-template.md`, with
+     `gate: analyze`, `round: <pass>`, and `status: open`. Then run
+     `gates.py set awaiting=human` and
+     `gates.py log "analyze pass <n>: <k> finding(s) posted as questions"`,
+     commit and push, run `/speckit-agentic-pr`, and **end the
+     session** with the "How to answer" instructions.
+
+4. **Apply answers where the problem originates.**
+   - Requirement gaps or ambiguity: update `spec.md`. Record the decision under
+     `## Clarifications` → `### Session YYYY-MM-DD` as
+     `- Q: <question> → A: <answer>`, then update the requirement.
+   - Design problems: update `plan.md`, `data-model.md`, or `contracts/`.
+   - Coverage or ordering problems: update `tasks.md`. Keep existing task IDs
+     stable and give new tasks the next free ID.
+   - Accepted risk: add `- <ID> (<SEVERITY>) <summary> — accepted by @<user> on <date>: <reason>`
+     under `## Accepted risks` in `gates.md`, and increment `accepted_risks`.
+   - Never edit `.specify/memory/constitution.md` in this command.
+   - If `spec.md` changed materially, refresh the downstream artifacts
+     (`/speckit-plan` or `/speckit-tasks`) before the next
+     pass.
+   - Commit with a message such as
+     `docs(spec): resolve analyze findings from pass <n>`, followed by
+     `Refs #<issue>`.
+
+5. **Next pass.** Go to step 2. If a finding reappears after its remediation,
+   say so in the question (`reappeared after remediation`) and recommend a
+   different fix.
+
+6. **Approval.** When a pass reports no unresolved findings, count the
+   unchecked items in every file under `<FEATURE_DIR>/checklists/`. Then ask:
+
+   ```markdown
+   **Question:** Do you approve the spec, plan, and tasks for implementation?
+
+   Why it matters: implementation starts automatically once you approve.
+   <If any checklist has unchecked items: "Checklists with unchecked items:
+   <file>: <n> unchecked (<item summaries>). Approving also confirms that
+   implementation may proceed with these items unchecked.">
+
+   | Option | Description |
+   | --- | --- |
+   | A | Approve: start implementation |
+   | B | Request changes (describe them) |
+   ```
+
+   In async mode, this is the only question in `questions.md`.
+
+   Before asking, record the clean pass:
+   `gates.py set analyze=passed` and
+   `gates.py log "analyze passed after <n> pass(es); waiting for approval"`.
+   The phase is now `approval`. On approval, run
+   `gates.py set approval=approved approved_by=<login> awaiting=agent` (the
+   login without `@`) and `gates.py log "approved for implementation by @<login>"`.
+   Use the login of the person who answered. Treat requested changes as
+   remediation answers: set `analyze=in-progress` and go back to step 4.
+
+7. **Report.** Show the final pass's report, the number of passes, the risks
+   that were accepted, and the next step: `/speckit-implement`, or
+   `/speckit-agentic-start` to continue automatically.
+
+---
+
+## Core analyze procedure (one read-only pass)
 
 
 ## User Input
@@ -54,7 +198,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 ## Goal
 
-Identify inconsistencies, duplications, ambiguities, and underspecified items across the three core artifacts (`spec.md`, `plan.md`, `tasks.md`) before implementation. This command MUST run only after `/speckit-tasks` has successfully produced a complete `tasks.md`.
+Identify inconsistencies, duplications, ambiguities, and underspecified items across the three core artifacts (`spec.md`, `plan.md`, `tasks.md`) before implementation. When `data-model.md` exists, also check constrained-field task citations and constraint consistency against it. This command MUST run only after `/speckit-tasks` has successfully produced a complete `tasks.md`.
 
 ## Operating Constraints
 
@@ -66,11 +210,12 @@ Identify inconsistencies, duplications, ambiguities, and underspecified items ac
 
 ### 1. Initialize Analysis Context
 
-Run `.specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireSpec -RequireTasks -IncludeTasks` once from repo root and parse JSON for FEATURE_DIR and AVAILABLE_DOCS. Derive absolute paths:
+Run `.specify/scripts/bash/check-prerequisites.sh --json --require-spec --require-tasks --include-tasks` once from repo root and parse JSON for FEATURE_DIR and AVAILABLE_DOCS. Derive absolute paths:
 
 - SPEC = FEATURE_DIR/spec.md
 - PLAN = FEATURE_DIR/plan.md
 - TASKS = FEATURE_DIR/tasks.md
+- DATA_MODEL = FEATURE_DIR/data-model.md (optional)
 
 Abort with an error message if any required file is missing (instruct the user to run missing prerequisite command).
 For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot' (or double-quote if possible: "I'm Groot").
@@ -102,6 +247,11 @@ Load only the minimal necessary context from each artifact:
 - Parallel markers [P]
 - Referenced file paths
 
+**From data-model.md (if present):**
+
+- Entity and exact field names, canonical source locations, and explicit constraints (max/min length, nullable/required, enum values, validation rules), including constraints encoded in field types
+- If absent or no constrained fields exist, constrained-field checks are not applicable; do not invent fields or constraints or fail analysis for the missing optional document
+
 **From constitution:**
 
 - Load `.specify/memory/constitution.md` for principle validation
@@ -113,6 +263,8 @@ Create internal representations (do not include raw artifacts in output):
 - **Requirements inventory**: For each Functional Requirement (FR-###) and Success Criterion (SC-###), record a stable key. Use the explicit FR-/SC- identifier as the primary key when present, and optionally also derive an imperative-phrase slug for readability (e.g., "User can upload file" → `user-can-upload-file`). Include only Success Criteria items that require buildable work (e.g., load-testing infrastructure, security audit tooling), and exclude post-launch outcome metrics and business KPIs (e.g., "Reduce support tickets by 50%").
 - **User story/action inventory**: Discrete user actions with acceptance criteria
 - **Task coverage mapping**: Map each task to one or more requirements or stories (inference by keyword / explicit reference patterns like IDs or key phrases)
+- **Constrained-field inventory** (when applicable): Record each canonical `Entity.field`, its constraints, and its location in data-model.md; keep identically named fields on different entities distinct
+- **Field citation mapping** (when applicable): Map explicit data-model.md references with exact `Entity.field` identities to implementing task IDs and task locations; retain unresolved references and task-stated constraints for the detection passes
 - **Constitution rule set**: Extract principle names and MUST/SHOULD normative statements
 
 ### 4. Detection Passes (Token-Efficient Analysis)
@@ -145,6 +297,9 @@ Focus on high-signal findings. Limit to 50 findings total; aggregate remainder i
 - Requirements with zero associated tasks
 - Tasks with no mapped requirement/story
 - Success Criteria requiring buildable work (performance, security, availability) not reflected in tasks
+- Each constrained field without an explicit `data-model.md` + `Entity.field` citation in at least one implementing task. Generic document/entity references, bare field names, and test-only references do not count; a shared implementing task may cite multiple fields, including fields implemented before later stories
+- Require an explicit association between each cited field and its canonical definition. Mere co-occurrence of a document reference and a field mention is not a citation; for example, task prose setting `Request.SuspendReason` to 500 is not a citation just because the task cites data-model.md for `Request.Remark`
+- Report unresolved field citations with their task IDs and locations; they must not be guessed as aliases or counted as coverage for another field. Also report any canonical field left uncovered
 
 #### F. Inconsistency
 
@@ -152,13 +307,15 @@ Focus on high-signal findings. Limit to 50 findings total; aggregate remainder i
 - Data entities referenced in plan but absent in spec (or vice versa)
 - Task ordering contradictions (e.g., integration tasks before foundational setup tasks without dependency note)
 - Conflicting requirements (e.g., one requires Next.js while other specifies Vue)
+- Task-stated field constraints that contradict data-model.md, even when a valid citation is present. Compare any clearly identified field's task prose even when its citation is missing; check length, nullable/required status, enum values, and validation rules
+- For each field mismatch, identify the exact `Entity.field`, task ID, canonical and task-stated restrictions, and both source locations. Do not flag citation-only tasks or semantically matching paraphrases for omitting/rewording constraint values. Do not invent canonical values when the source restriction is unclear; use the existing ambiguity/underspecification passes for unclear definitions
 
 ### 5. Severity Assignment
 
 Use this heuristic to prioritize findings:
 
 - **CRITICAL**: Violates constitution MUST, missing core spec artifact, or requirement with zero coverage that blocks baseline functionality
-- **HIGH**: Duplicate or conflicting requirement, ambiguous security/performance attribute, untestable acceptance criterion
+- **HIGH**: Duplicate or conflicting requirement, ambiguous security/performance attribute, untestable acceptance criterion, missing/unresolved constrained-field citations (Coverage), or contradictory task constraints (Inconsistency); retain CRITICAL escalation above
 - **MEDIUM**: Terminology drift, missing non-functional task coverage, underspecified edge case
 - **LOW**: Style/wording improvements, minor redundancy not affecting execution order
 
@@ -178,6 +335,13 @@ Output a Markdown report (no file writes) with the following structure:
 
 | Requirement Key | Has Task? | Task IDs | Notes |
 |-----------------|-----------|----------|-------|
+
+**Constrained-Field Coverage (when applicable):**
+
+| Field (`Entity.field`) | Canonical Location | Implementing Task IDs | Coverage / Consistency Notes |
+|------------------------|--------------------|-----------------------|------------------------------|
+
+Use the existing finding table for field findings, including source locations and actionable recommendations. Field findings share the 50-finding limit and overflow summary; do not change the existing requirement coverage denominator or FR/SC coverage table semantics.
 
 **Constitution Alignment Issues:** (if any)
 

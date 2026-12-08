@@ -1,11 +1,61 @@
 ---
-name: "speckit-implement"
-description: "Execute the implementation plan by processing and executing all tasks defined in tasks.md"
-compatibility: "Requires spec-kit project structure with .specify/ directory"
+name: speckit-implement
+description: Execute the implementation plan by processing and executing all tasks
+  defined in tasks.md
+compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
-  author: "github-spec-kit"
-  source: "templates/commands/implement.md"
+  author: github-spec-kit
+  source: preset:agentic-sdd
+  version: 1.0.0
 ---
+
+# Speckit Implement Skill
+
+## Agentic SDD: implementation gate
+
+In this section, `gates.py <subcommand>` means
+`python3 .specify/extensions/agentic/scripts/python/gates.py <subcommand> --feature-dir <FEATURE_DIR>`
+(use `python` if `python3` is unavailable). Resolve `FEATURE_DIR` with
+`.specify/extensions/agentic/scripts/bash/resolve-feature.sh --json`
+(PowerShell: `.specify/extensions/agentic/scripts/powershell/resolve-feature.ps1 -Json`).
+
+**Before the core procedure:**
+
+0. **Ingest pending answers.** If `<FEATURE_DIR>/questions.md` has
+   `gate: implement` and `status: open`, read the human's answer from the user
+   input or the triggering pull request comment (`proceed`, `stop`, or
+   specific direction). Apply it, set `status: answered` in `questions.md`,
+   and log it with `gates.py log`. If the answer is `stop` or there is no
+   answer yet, stop.
+1. The ledger must show `analyze=passed` and `approval=approved`. Otherwise,
+   **stop**: implementation needs a clean analyze loop and human approval.
+   Point to `/speckit-analyze`. The only exception is a converge
+   loop that sends you here to implement appended Convergence tasks; that
+   exception requires approval too.
+2. Run `gates.py set implement=in-progress awaiting=agent`.
+3. **Checklist gate (core step 2).** The human's approval in the analyze loop
+   listed any unchecked checklist items, so `approval: approved` is the answer
+   to the core question "Do you want to proceed with implementation anyway?".
+   Proceed without asking again. If a checklist gained unchecked items after
+   the approval (compare with the approval entry in the ledger history), ask
+   the human instead: live, ask directly; async, post the question to
+   `questions.md` with `gate: implement`, set `awaiting=human`, push, and stop.
+4. Work test-first when the constitution or the tasks ask for tests. Commit at
+   the end of each task phase through the `speckit.git.commit` hooks, using
+   Conventional Commit messages that end with `Refs #<issue>`.
+
+**After the core procedure:**
+
+5. When every task in `tasks.md` is checked, run `gates.py set implement=done`
+   and `gates.py log "implementation complete"`. If tasks remain open, keep
+   `implement=in-progress`, log which tasks remain and why, and stop.
+6. Unless the converge loop invoked you, or the human asked you to stop after
+   implementation, continue with `/speckit-converge`. When the
+   converge loop invoked you, return to that loop instead.
+
+---
+
+## Core implement procedure
 
 
 ## User Input
@@ -54,7 +104,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 ## Outline
 
-1. Run `.specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks` from repo root and parse FEATURE_DIR and AVAILABLE_DOCS list. All paths must be absolute. For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot' (or double-quote if possible: "I'm Groot").
+1. Run `.specify/scripts/bash/check-prerequisites.sh --json --require-tasks --include-tasks` from repo root and parse FEATURE_DIR and AVAILABLE_DOCS list. All paths must be absolute. For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot' (or double-quote if possible: "I'm Groot").
 
 2. **Check checklists status** (if FEATURE_DIR/checklists/ exists):
    - Treat checklist markers as a read-only gate: scan checkbox state, report status, and ask before proceeding when needed; do NOT modify checklist files or markers

@@ -1,0 +1,36 @@
+name: Bug report
+description: Report broken behavior. Copilot reproduces it with a failing test, fixes it, and opens a pull request.
+title: "[Bug]: "
+labels: ["bug", "sdd:triage"]
+body:
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened
+      description: The observed behavior, including any error messages.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: The expected behavior. Link the spec (`specs/<NNN>-<slug>/spec.md`) or requirement ID if one applies.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Environment and context
+      description: Version or commit, browser or OS, and logs.

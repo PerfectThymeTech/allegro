@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "extensions": {
     "git": {
-      "version": "1.0.1",
+      "version": "1.0.10",
       "source": "local",
-      "manifest_hash": "sha256:698cc7089602db44622de39730555db4999cda94ab47195bcfe18f41d08b430a",
+      "manifest_hash": "sha256:99a628cd428afe389163b7354243f55d0a1670566e64d8ce414779db66957903",
       "enabled": true,
       "priority": 10,
       "registered_commands": {},
@@ -15,50 +15,24 @@
         "speckit-git-initialize",
         "speckit-git-commit"
       ],
-      "installed_at": "2026-11-04T00:04:39.415233+00:00"
+      "installed_at": "2026-12-03T16:22:51.204638+00:00"
     },
     "github": {
-      "version": "1.0.2",
+      "version": "1.0.7",
       "source": "local",
-      "manifest_hash": "sha256:384027822560387c1b5573452e64d63e20de9edb79305fa4d57ace2d9d69848c",
+      "manifest_hash": "sha256:4dcbf66d2fe25924b7a2838e7441158ce0c3a6eb2f87890f95152fa44e6beb42",
       "enabled": true,
       "priority": 10,
       "registered_commands": {},
       "registered_skills": [
         "speckit-github-taskstoissues"
       ],
-      "installed_at": "2026-11-04T00:04:46.762623+00:00"
-    },
-    "caller-github": {
-      "version": "1.0.0",
-      "source": "local",
-      "manifest_hash": "sha256:da6183d54f190355810a8c1825155eeacac6803c27528c819d35585bcc94ebbf",
-      "enabled": true,
-      "priority": 10,
-      "registered_commands": {},
-      "registered_skills": [
-        "speckit-caller-github-push-pr"
-      ],
-      "installed_at": "2026-11-04T00:05:38.568334+00:00"
-    },
-    "bug": {
-      "version": "1.0.1",
-      "source": "local",
-      "manifest_hash": "sha256:0f8ca9b828f8855be72a17cdef1f355fba81d7173b16f349d500d2ab367384fb",
-      "enabled": true,
-      "priority": 10,
-      "registered_commands": {},
-      "registered_skills": [
-        "speckit-bug-assess",
-        "speckit-bug-fix",
-        "speckit-bug-test"
-      ],
-      "installed_at": "2026-11-10T15:14:18.003317+00:00"
+      "installed_at": "2026-12-03T16:22:51.517922+00:00"
     },
     "assess": {
-      "version": "1.0.1",
+      "version": "1.0.2",
       "source": "local",
-      "manifest_hash": "sha256:a1c87d9ce8088e7865f1d352137777a693b0595ccc310957c7c051a604ca1db2",
+      "manifest_hash": "sha256:c446e95c0cfc9482eb794fa90d428c5da3257162515db2cebd9ae3ec534d1919",
       "enabled": true,
       "priority": 10,
       "registered_commands": {},
@@ -69,7 +43,37 @@
         "speckit-assess-shape",
         "speckit-assess-decide"
       ],
-      "installed_at": "2026-11-12T17:44:15.888115+00:00"
+      "installed_at": "2026-12-03T20:46:23.262811+00:00"
+    },
+    "bug": {
+      "version": "1.0.2",
+      "source": "local",
+      "manifest_hash": "sha256:00ec851a8e57713e9d65401e4c7fa5b4fa4a689decacb0b654ba5411c653b647",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {},
+      "registered_skills": [
+        "speckit-bug-assess",
+        "speckit-bug-fix",
+        "speckit-bug-test"
+      ],
+      "installed_at": "2026-12-08T06:03:49.082837+00:00"
+    },
+    "agentic": {
+      "version": "1.2.0",
+      "source": "local",
+      "manifest_hash": "sha256:b57f8dfc0d9a2cd50233afedbe258b481a9cb346370c1326dfd260b985b0c068",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {},
+      "registered_skills": [
+        "speckit-agentic-start",
+        "speckit-agentic-status",
+        "speckit-agentic-pr",
+        "speckit-agentic-context",
+        "speckit-agentic-assess"
+      ],
+      "installed_at": "2026-12-08T11:26:40.000936+00:00"
     }
   }
 }

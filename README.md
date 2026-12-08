@@ -4,7 +4,7 @@ Two independently owned Python services: a FastAPI conversation runtime and a Re
 application. Default startup is credential-free; configured browser conversations require
 explicit reviewed resources. Local synthetic tests are not live-provider or device qualification.
 
-- [Setup and verification](docs/setup.md)
+- [Setup and verification](docs/development-setup.md)
 - [Architecture](docs/architecture.md)
 - [Community, agent and published-test configuration](docs/configuration-guide.md)
 - [Management frontend: pages, roles and conventions](docs/management-frontend.md)
@@ -15,3 +15,40 @@ explicit reviewed resources. Local synthetic tests are not live-provider or devi
 
 Maintained documentation lives only under `docs/`. Feature specifications remain under `specs/`;
 historical acceptance records retain their original scope, results and deferred gates.
+
+## How Allegro is built
+
+Allegro uses the [agentic-engineering](https://github.com/PerfectThymeTech/agentic-engineering)
+harness: GitHub issues become merged pull requests through Spec-Driven Development. Copilot agents
+specify, plan, build and review; people answer the questions, approve the plan and merge.
+
+```text
+Issue ─► specify ─► clarify loop 🧑 ─► plan/tasks ─► analyze loop 🧑 + approval
+      ─► implement ─► converge loop ─► reviews ─► review triage (🧑 escalations) ─► merge 🧑
+```
+
+1. Open an issue with the *Feature request (SDD)* form and add the `sdd:ready` label, or run
+   `/speckit-agentic-start <issue>` in VS Code, the Copilot CLI or the Copilot app.
+2. Answer questions when the issue or pull request gets `sdd:needs-input`
+   (`@copilot Q1: A, Q2: yes`), and approve the plan with `@copilot approve`.
+3. Mark the pull request ready. Review triage handles the review comments; answer escalated
+   threads with `triage: apply` or `triage: reject <reason>`, then merge.
+
+New features use the issue number as the feature number (`specs/<NNN>-<slug>/`) and record their
+gates in `gates.md`. Features 001–008 predate the harness and keep their numbers. Uncertain ideas
+can go through an [idea assessment](docs/assessment.md) first.
+
+| Document | Contents |
+| --- | --- |
+| [Process](docs/process.md) | The development cycle: roles, stages, answer formats, labels, ledger, troubleshooting |
+| [Harness setup](docs/setup.md) | Repository settings, secrets, manual steps, upgrading Spec Kit and gh-aw, changing the harness |
+| [Versioning](docs/versioning.md) | The adopted harness version and how to upgrade it |
+| [Devices](docs/devices.md) | Working from the web, GitHub Mobile, the Copilot app, IDEs and the CLI |
+| [Review guidelines](REVIEW.md) | What every reviewer, person or agent, checks |
+| [Constitution](.specify/memory/constitution.md) | The principles every plan and review checks |
+
+Outside ideas and questions go to
+[Discussions](https://github.com/PerfectThymeTech/allegro/discussions); agents act only on
+requests that maintainers write or re-file ([CONTRIBUTING.md](CONTRIBUTING.md)). Report
+vulnerabilities privately ([SECURITY.md](SECURITY.md)). Licensed under the
+[MIT License](LICENSE).

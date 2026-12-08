@@ -37,3 +37,8 @@ Thumbs.db
 secrets/
 .kube/
 kubeconfig*
+
+# Spec Kit catalog download caches (machine-local)
+.specify/extensions/.cache/
+.specify/presets/.cache/
+.specify/workflows/.cache/

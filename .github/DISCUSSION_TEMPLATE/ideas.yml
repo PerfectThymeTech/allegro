@@ -1,0 +1,27 @@
+title: "[Idea]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing an idea. Anyone can post here; you don't need to propose a solution.
+
+        **Agents never read or act on Discussions.** If a maintainer wants to pursue your idea, they re-file it as an issue in their own words and link this discussion. The agents then work on that issue, and you can follow along here.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What's hard, slow, or missing today, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: What would be different if this were solved? How would you know it worked?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Examples, links, prior art, or anything else that helps.

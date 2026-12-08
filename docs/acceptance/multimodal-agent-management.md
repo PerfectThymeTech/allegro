@@ -214,10 +214,10 @@ Windows Edge and Chrome; Linux's disposition is deferred to a follow-up, not a p
 Windows T086/T111 remain incomplete until actual provider/device evidence exists. Native
 Windows/Linux application CI is unaffected and remains required.
 
-The ignored [local qualification profile](../setup.md#completing-the-private-qualification-profile)
+The ignored [local qualification profile](../development-setup.md#completing-the-private-qualification-profile)
 has approved numeric review bounds (provider/device600s, endurance operation900s, total100USD)
 and blank exact ARM/model/Monitor reference slots. Existing credentials were preserved and
-all five execution flags remain disabled. The [input guide](../setup.md#completing-the-private-qualification-profile)
+all five execution flags remain disabled. The [input guide](../development-setup.md#completing-the-private-qualification-profile)
 identifies each field and its existing-resource source. The offline
 `--check-qualification-inputs` flag emits only fixed missing field names, never values, raw
 parse errors or credentials; it starts no network/browser/model activity and always leaves
@@ -689,5 +689,5 @@ image publication or an unreviewed deployment.
 [qualifier]: ../../code/tools/tests/test_verify_multimodal.py
 [docs-tests]: ../../code/tools/tests/test_static_checks.py
 [docs-validator]: ../../code/tools/scripts/verify_docs.py
-[setup]: ../setup.md
+[setup]: ../development-setup.md
 [guide]: ../configuration-guide.md
