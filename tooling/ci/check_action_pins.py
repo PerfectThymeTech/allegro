@@ -18,7 +18,11 @@ import re
 import sys
 from pathlib import Path
 
-USES_RE = re.compile(r"""^\s*(?:-\s+)?uses:\s*["']?([^"'\s#]+)["']?\s*(#.*)?$""")
+# A `uses` key in block style; the key itself may be quoted (`"uses": ...`).
+USES_RE = re.compile(r"""^\s*(?:-\s+)?(["']?)uses\1:\s*["']?([^"'\s#]+)["']?\s*(#.*)?$""")
+# Any other `uses` key, for example in a flow mapping (`- {uses: ...}`). Those forms aren't parsed,
+# so they fail closed instead of passing unchecked.
+USES_KEY_RE = re.compile(r"""(?:^|[\s{,])["']?uses["']?\s*:""")
 SHA_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^@\s]+)?@[0-9a-f]{40}$")
 DOCKER_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 VERSION_COMMENT_RE = re.compile(r"^#\s*v?\d+(?:\.\d+)*\S*")
@@ -29,8 +33,10 @@ def problems_in(text: str) -> list[tuple[int, str, str]]:
     for lineno, line in enumerate(text.splitlines(), start=1):
         match = USES_RE.match(line)
         if not match:
+            if not line.lstrip().startswith("#") and USES_KEY_RE.search(line):
+                found.append((lineno, line.strip(), "write `uses:` as a block mapping key on its own line"))
             continue
-        ref, comment = match.group(1), (match.group(2) or "").strip()
+        ref, comment = match.group(2), (match.group(3) or "").strip()
         if ref.startswith("./"):
             continue
         if DOCKER_RE.match(ref):

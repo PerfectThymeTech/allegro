@@ -354,6 +354,15 @@ class ActionPinsTest(unittest.TestCase):
         text = f"- uses: ./.github/actions/x\n- uses: docker://alpine@sha256:{digest}\n- uses: docker://alpine:3\n"
         self.assertEqual(self.refs(text), ["docker://alpine:3"])
 
+    def test_quoted_keys_are_checked_and_flow_mappings_fail_closed(self):
+        self.assertEqual(self.refs('- "uses": actions/checkout@main\n'), ["actions/checkout@main"])
+        self.assertEqual(self.refs(f"- 'uses': actions/checkout@{self.SHA} # v7.0.1\n"), [])
+        flow = "- {uses: actions/checkout@main}\n"
+        self.assertEqual(self.refs(flow), [flow.strip()])
+        self.assertEqual(self.refs(f"- {{uses: actions/checkout@{self.SHA}}} # v7.0.1\n"),
+                         [f"- {{uses: actions/checkout@{self.SHA}}} # v7.0.1"])
+        self.assertEqual(self.refs("  # uses: actions/checkout@main\n"), [])
+
 
 class AuthorGateTest(unittest.TestCase):
     def event(self, association, login="someone", number=7):

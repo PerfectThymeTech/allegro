@@ -42,3 +42,14 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
 - Allegro's development guide moved from `docs/setup.md` to
   `docs/development-setup.md`; `docs/setup.md` is the harness setup page.
 - Features 001 to 008 keep their numbers and have no gate ledger.
+- Allegro's offline secret scan (`code/tools/scripts/check_secrets.py`)
+  ignores the two kinds of lines that gh-aw generates in `*.lock.yml` and that
+  only name secrets: the `GH_AW_SECRET_NAMES` list and the secret verification
+  condition.
+
+### Fixed
+
+- `tooling/ci/check_action_pins.py` also checks quoted `uses` keys
+  (`- "uses": ...`) and fails on `uses` keys it can't parse, such as flow
+  mappings (`- {uses: ...}`), instead of passing them unchecked. Not yet in
+  the template; propose it upstream.
