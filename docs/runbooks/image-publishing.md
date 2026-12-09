@@ -24,6 +24,9 @@ gives the containers (see [Application live mode](application-live-mode.md)).
 Every published image has the immutable tag `sha-<40 hex>` (the commit) and, for a release tag `v<major>.<minor>.<patch>`,
 the tag `v<semver>`. A tag is published once and never overwritten. Before building, the workflow checks that
 the tag is free with `verify_published_images.py --operation tag-free`; an existing tag stops the run.
+Operators must prevent overlapping publishers for the same tag: the check and push are not atomic, and `main`
+and release runs can overlap. Publishing an already-published commit as a release and coordinating overlapping
+runs are tracked in [#102](https://github.com/PerfectThymeTech/allegro/issues/102).
 
 ## The workflow
 
