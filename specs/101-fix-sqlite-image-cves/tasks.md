@@ -16,7 +16,7 @@ the fix, so T001 is written and seen failing before T002.
 
 **Goal**: A static test that fails for every scanned stage without the `sqlite-libs` upgrade (FR-003, SC-004).
 
-- [ ] T001 [US3] Add `test_python_alpine_stages_upgrade_patched_sqlite_libs` to `code/tools/tests/test_static_checks.py`, parametrized over `("backend/Dockerfile", -1)`, `("management/Dockerfile", 2)` and `("management/Dockerfile", -1)`, asserting `["apk", "add", "--no-cache", "--upgrade", "sqlite-libs>=3.54.1-r0"]` is among the stage's `apk` installs; run it and confirm all 3 cases fail before T002
+- [X] T001 [US3] Add `test_python_alpine_stages_upgrade_patched_sqlite_libs` to `code/tools/tests/test_static_checks.py`, parametrized over `("backend/Dockerfile", -1)`, `("management/Dockerfile", 2)` and `("management/Dockerfile", -1)`, asserting `["apk", "add", "--no-cache", "--upgrade", "sqlite-libs>=3.54.1-r0"]` is among the stage's `apk` installs; run it and confirm all 3 cases fail before T002
 
 **Checkpoint**: 3 failing test cases.
 

@@ -662,6 +662,16 @@ def test_python_alpine_stages_upgrade_patched_busybox(dockerfile: str, stage: in
     "dockerfile,stage",
     [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
 )
+def test_python_alpine_stages_upgrade_patched_sqlite_libs(dockerfile: str, stage: int) -> None:
+    # The pinned Python base ships sqlite-libs 3.53.4-r0 (CVE-2026-119373, -119374, -119379, HIGH).
+    installs = apk_installs_by_stage(dockerfile)[stage]
+    assert ["apk", "add", "--no-cache", "--upgrade", "sqlite-libs>=3.54.1-r0"] in installs
+
+
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
 def test_scanned_python_stages_remove_the_unused_base_pip(dockerfile: str, stage: int) -> None:
     # The base pip vendors urllib3 and msgpack with HIGH CVEs; the image scan fails while it stays.
     assert ["python", "-m", "pip", "uninstall", "--yes", "pip"] in commands_by_stage(dockerfile)[
