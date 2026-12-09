@@ -24,11 +24,9 @@ import json5
 import yaml
 from ci import ROOT, check, environment, run
 from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
-from test_images import docker
+from test_images import SCANNER as SCANNER  # re-exported for verify_terraform.py
+from test_images import docker, scan_image
 
-SCANNER = (
-    "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
-)
 MIRROR_GAPS = ROOT / "code/dependency-mirror-gaps.yaml"
 
 
@@ -407,40 +405,14 @@ def audit_images() -> dict[str, int]:
         docker("build", "--target", "build", "--tag", builder, "code/management")
         images.append(builder)
         for image in images:
-            result = docker(
-                "run",
-                "--rm",
-                "--volume",
-                "/var/run/docker.sock:/var/run/docker.sock",
-                "--volume",
-                f"{cache}:/root/.cache",
-                SCANNER,
-                "image",
-                "--quiet",
-                "--image-src",
-                "docker",
-                "--scanners",
-                "vuln",
-                "--severity",
-                "HIGH,CRITICAL",
-                "--exit-code",
-                "1",
-                "--timeout",
-                "10m",
-                "--format",
-                "json",
-                image,
-            )
-            report = json.loads(result)
-            if not report.get("Results") or any(
-                entry.get("Vulnerabilities") for entry in report["Results"]
-            ):
-                raise RuntimeError("image_audit_incomplete_or_vulnerable")
+            scan_image(image, cache, docker)
         return {"images": len(images), "high_or_critical": 0}
     finally:
-        for image in reversed(images):
-            docker("image", "rm", image)
-        docker("volume", "rm", cache)
+        try:
+            for image in reversed(images):
+                docker("image", "rm", image)
+        finally:
+            docker("volume", "rm", cache)
 
 
 def main() -> None:

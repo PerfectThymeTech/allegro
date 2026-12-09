@@ -3,14 +3,17 @@
 The script builds the backend and management images, checks that each runs as the non-root user
 with no build tools and works with the network disabled, starts both on free local ports with a
 run-unique label, and verifies `/healthz` and `/readyz` against the OpenAPI contract, including
-the `X-Caller-Instance` header so a response from someone else's container cannot pass. The
-browser shell test then runs against the management image. Every container it created is removed
-at the end, and a failed removal fails the run.
+the `X-Caller-Instance` header so a response from someone else's container cannot pass. Before any
+container starts, each built image is scanned with `scan_image`, the same pinned Trivy policy as the
+image audit in `audit_dependencies.py`. The browser shell test then runs against the management
+image. Every container, image and scan cache it created is removed at the end, even when a step
+fails, and a failed container removal fails the run.
 """
 
 import json
 import subprocess
 import time
+from collections.abc import Callable
 from threading import Event
 from uuid import uuid4
 
@@ -21,6 +24,9 @@ from ci import environment
 from smoke import ROOT, free_ports, stop
 
 CONTRACT = json.loads((ROOT / "code/contracts/foundation.openapi.json").read_text())
+SCANNER = (
+    "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
+)
 
 
 def docker(*arguments: str) -> str:
@@ -36,6 +42,50 @@ def docker(*arguments: str) -> str:
         timeout=900,
     )
     return result.stdout.strip()
+
+
+def scan_arguments(image: str, cache: str) -> tuple[str, ...]:
+    """The one image scan command shared by the smoke run and the image audit (FR-007)."""
+    return (
+        "run",
+        "--rm",
+        "--volume",
+        "/var/run/docker.sock:/var/run/docker.sock",
+        "--volume",
+        f"{cache}:/root/.cache",
+        SCANNER,
+        "image",
+        "--quiet",
+        "--image-src",
+        "docker",
+        "--scanners",
+        "vuln",
+        "--severity",
+        "HIGH,CRITICAL",
+        "--exit-code",
+        "1",
+        "--timeout",
+        "10m",
+        "--format",
+        "json",
+        image,
+    )
+
+
+def scan_image(image: str, cache: str, run_docker: Callable[..., str]) -> None:
+    """Scan one local image; fail on a scanner error, a report without results or any finding.
+
+    A non-zero scanner exit raises from `run_docker`. The caller owns `cache` and removes it.
+    """
+    output = run_docker(*scan_arguments(image, cache))
+    try:
+        results = json.loads(output)["Results"]
+        if not isinstance(results, list) or not results:
+            raise ValueError("no_results")
+        if any(entry.get("Vulnerabilities") for entry in results):
+            raise ValueError("vulnerable")
+    except ValueError, KeyError, TypeError, AttributeError:
+        raise RuntimeError("image_audit_incomplete_or_vulnerable") from None
 
 
 def create(image: str, host_port: int, internal_port: int, instance: str) -> str:
@@ -198,6 +248,7 @@ def main() -> None:
     instance = uuid4().hex
     runtime = f"caller-runtime:smoke-{instance}"
     management = f"caller-management:smoke-{instance}"
+    cache = f"caller-smoke-scan-{instance}"
     urls = {
         "caller-runtime": f"http://127.0.0.1:{runtime_port}",
         "management": f"http://127.0.0.1:{management_port}",
@@ -216,6 +267,8 @@ def main() -> None:
             "code/management",
         )
         images.append(management)
+        for image in images:
+            scan_image(image, cache, docker)
         for image, service in ((runtime, "caller-runtime"), (management, "management")):
             offline(image, service)
             if docker("image", "inspect", "--format", "{{.Config.User}}", image) != "10001:10001":
@@ -253,8 +306,11 @@ def main() -> None:
         try:
             cleanup(containers)
         finally:
-            for image in reversed(images):
-                docker("image", "rm", image)
+            try:
+                for image in reversed(images):
+                    docker("image", "rm", image)
+            finally:
+                docker("volume", "rm", "--force", cache)
 
 
 if __name__ == "__main__":
