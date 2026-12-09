@@ -18,7 +18,11 @@ jobs:
   # The job name must be exactly `copilot-setup-steps`.
   copilot-setup-steps:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The cloud agent also uses this value as the limit for the whole session
+    # (setup plus the agent's work; COPILOT_AGENT_TIMEOUT_MIN in the session
+    # log). 59 is the platform maximum. With 15, Allegro's setup (`ci.py
+    # prepare`) left too little time for larger SDD revisions.
+    timeout-minutes: 59
     permissions:
       contents: read
     steps:
