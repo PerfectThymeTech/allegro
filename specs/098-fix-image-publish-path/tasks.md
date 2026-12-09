@@ -34,8 +34,8 @@ No setup: no new dependencies, tools or files outside the feature directory.
 
 **Independent Test**: The verifier and workflow tests from T001 pass; after merge, both Publish Images jobs succeed (SC-001).
 
-- [ ] T002 [P] [US1] Change the allow-list to `ghcr\.io/perfectthymetech/allegro/(runtime|management)` in code/tools/scripts/verify_published_images.py (data-model.md `Image path.owner`, `Image path.repository`, `Image path.image`)
-- [ ] T003 [P] [US1] Change `env.IMAGE` to `ghcr.io/perfectthymetech/allegro/${{ matrix.image }}` in .github/workflows/images.yml; leave the guard, permissions and steps unchanged
+- [ ] T002 [P] [US1] Change the allow-list to `ghcr\.io/perfectthymetech/allegro/(runtime|management)` in code/tools/scripts/verify_published_images.py (data-model.md `Image path.registry`, `Image path.owner`, `Image path.repository`, `Image path.image`)
+- [ ] T003 [P] [US1] Change `env.IMAGE` to `ghcr.io/perfectthymetech/allegro/${{ matrix.image }}` in .github/workflows/images.yml; leave the guard, permissions and steps unchanged (data-model.md `Image path.registry`, `Published image.path`)
 
 **Checkpoint**: Verifier and workflow regression tests pass.
 
@@ -45,7 +45,7 @@ No setup: no new dependencies, tools or files outside the feature directory.
 
 **Independent Test**: The int test from T001 passes and environment validation passes.
 
-- [ ] T004 [P] [US2] Change `app_environment.container_apps.runtime.image.repository` and `...management.image.repository` to the new path in code/infra/environments/int/int.tfvars.json; keep both tags unchanged (data-model.md `Published image.tag`)
+- [ ] T004 [P] [US2] Change `app_environment.container_apps.runtime.image.repository` and `...management.image.repository` to the new path in code/infra/environments/int/int.tfvars.json; keep both tags unchanged (data-model.md `Published image.path`, `Published image.tag`)
 
 **Checkpoint**: int regression test and environment validation pass.
 
@@ -57,8 +57,8 @@ No setup: no new dependencies, tools or files outside the feature directory.
 
 - [ ] T005 [P] [US3] Replace the image repositories with the new path in code/infra/terraform/app_environment/tests/composition.tftest.hcl
 - [ ] T006 [P] [US3] Replace the image repository and expected image reference with the new path in code/infra/terraform/modules/container-app/tests/container_app.tftest.hcl, and the description example in code/infra/terraform/modules/container-app/variables.tf
-- [ ] T007 [P] [US3] Update the published images section of docs/containers.md: new path, and why it moved from `ghcr.io/marvinbuss/caller-ai` (organization ownership)
-- [ ] T008 [US3] Update docs/runbooks/image-publishing.md: new addresses and why they moved; keep the first-publication steps; add a "One-time copy of the int tags" section per plan.md design notes (preconditions, `docker buildx imagetools create`, digest comparison with `imagetools inspect`, `verify_published_images.py --operation anonymous-pull` and `--operation digest` on the new path, int not deployed before, owner) (FR-010)
+- [ ] T007 [P] [US3] Update the published images section of docs/containers.md: new path, and why it moved from `ghcr.io/marvinbuss/caller-ai` (organization ownership); the images stay public (data-model.md `Published image.visibility`)
+- [ ] T008 [US3] Update docs/runbooks/image-publishing.md: new addresses and why they moved; keep the first-publication steps; add a "One-time copy of the int tags" section per plan.md design notes (preconditions, `docker buildx imagetools create`, digest comparison with `imagetools inspect`, `verify_published_images.py --operation anonymous-pull` and `--operation digest` on the new path, int not deployed before, owner); the first-publication steps keep both packages public (data-model.md `Published image.visibility`), and the copy keeps the digest unchanged (data-model.md `Published image.digest`) (FR-010)
 - [ ] T009 [US3] Update docs/runbooks/terraform-delivery.md: the renaming section names the new image path and the move to `PerfectThymeTech`, the verify step names the new path, and the administrative steps table lists the one-time copy with its owner and a link to image-publishing.md; leave the federation commands unchanged (FR-009)
 
 ## Phase 6: Polish & Cross-Cutting Concerns

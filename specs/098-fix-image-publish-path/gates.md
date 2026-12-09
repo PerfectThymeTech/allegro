@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,5 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 1: 1 finding(s) posted as questions
 - 2026-12-09 — analyze pass 1 answers applied by @marvinbuss: Q1 A (SC-003 exceptions)
 - 2026-12-09 — analyze pass 2: 1 finding(s) posted as questions
+- 2026-12-09 — analyze pass 2 answers applied by @marvinbuss: Q1 A (data-model citations in tasks)
+- 2026-12-09 — analyze passed after 3 pass(es); waiting for approval
