@@ -1,36 +1,36 @@
 ---
 feature: 101-fix-sqlite-image-cves
 gate: analyze
-round: 2
-status: answered
+round: 3
+status: open
 ---
 
-# Open questions: analyze round 2 (approval)
+# Open questions: analyze round 3
 
-Answered by @marvinbuss on 2026-12-09: `approve`.
+## Q1: SQLite package pinning (C1, CRITICAL)
 
-The agent paused because this decision needs a human. Answer it from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
+**Question:** How should the SQLite package selection be made consistent with
+Constitution XV while preserving the availability concerns in the maintainer's
+decision?
 
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot approve`.
-- **In a live agent session**, answer in chat when the agent asks.
+The revised plan retains `sqlite-libs>=3.54.1-r0` (plan.md and T002/T003).
+Alpine can select a newer release without a reviewed PR, whereas Constitution
+XV requires dependencies pinned to released versions and updated through
+reviewed PRs. The maintainer rejected an exact `apk` pin for this PR because
+Alpine indexes retain only the latest package; #107 tracks a repository-wide
+policy. A CRITICAL constitution conflict cannot be accepted as a risk in this
+analyze loop, so renewed approval must wait for a clean pass.
 
-Analysis pass 2 summary: 6 requirements and 4 success criteria, all covered by
-at least one task; 0 findings (A3 accepted as a known risk by @marvinbuss);
-no constitution conflicts. Pass 1 answers applied: SC-002 now reads "passes on
-this pull request" (the maintainer checks the next `main` run), and T005 scans
-all three images locally with Trivy 0.76.2.
-
-## Q1: Approval to implement
-
-**Question:** Do you approve the spec, plan, and tasks for implementation?
-
-Why it matters: implementation starts automatically once you approve: the
-failing regression test first (T001), then the `sqlite-libs` upgrade in the
-three scanned stages, the local scans of all three images, and the docs.
+**Recommended:** Option A: establish the policy in the dedicated #107 work,
+then resume this PR with a selection compatible with the resulting constitution.
 
 | Option | Description |
 | --- | --- |
-| A | Approve: start implementation |
-| B | Request changes (describe them) |
+| A | Resolve the policy in the dedicated #107 work, then resume this PR |
+| B | Propose an immutable, versioned package source and revise the plan through the gates |
+| Short | Provide another constitution-compliant resolution |
+
+Reply on the pull request with `@copilot Q1: A` or your chosen resolution.
+After a clean analyze pass, the revised plan and tasks will need renewed
+approval. The removal-guidance review thread also remains open until a human
+replies there with a `triage:` decision.

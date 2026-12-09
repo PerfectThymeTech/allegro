@@ -1,18 +1,18 @@
 ---
 feature: 101-fix-sqlite-image-cves
 issue: 101
-awaiting: none
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: passed
-analyze_passes: 2
+analyze: in-progress
+analyze_passes: 3
 accepted_risks: 1
-approval: approved
-approved_by: marvinbuss
+approval: pending
+approved_by:
 implement: done
-converge: converged
+converge: pending
 converge_passes: 1
 review_rounds: 3
 updated: 2026-12-09
@@ -62,3 +62,4 @@ on the human's behalf.
 - 2026-12-09 — review round 1: 0 applied, 0 rejected, 1 escalated
 - 2026-12-09 — review round 2: 1 applied, 0 rejected, 2 escalated
 - 2026-12-09 — review round 3: 0 applied, 1 rejected, 0 escalated; maintainer retained the SQLite floor (APK pinning policy tracked in #107); the previously escalated removal-guidance finding remains open for plan and task revision
+- 2026-12-09 — analyze pass 3: revised removal guidance and tasks; 1 critical Constitution XV pinning conflict posted for human direction; prior approval no longer applies to the revised plan
