@@ -1,13 +1,13 @@
 ---
 feature: 101-fix-sqlite-image-cves
 issue: 101
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 1
 approval: pending
 approved_by:
@@ -50,3 +50,5 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 1: 3 finding(s) posted as questions
 - 2026-12-09 — spec.md added: the first write failed silently before the directory existed; the content is the same spec that the clarify scan and analyze pass 1 reviewed
 - 2026-12-09 — analyze pass 1 answers from @marvinbuss applied: Q1 A (SC-002 reworded), Q2 A (T005 scans all three images locally), Q3 accepted as risk
+- 2026-12-09 — analyze pass 2: 0 findings (A3 accepted risk ignored)
+- 2026-12-09 — analyze passed after 2 pass(es); waiting for approval
