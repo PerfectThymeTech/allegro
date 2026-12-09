@@ -1,13 +1,13 @@
 ---
 feature: 101-fix-sqlite-image-cves
 issue: 101
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -45,3 +45,4 @@ on the human's behalf.
 - 2026-12-09 — clarify passed after 0 round(s); fresh scan found no remaining questions (issue fixes scope, versions, test, comment and non-goals)
 - 2026-12-09 — plan created or updated
 - 2026-12-09 — tasks created or updated
+- 2026-12-09 — analyze pass 1: 3 finding(s) posted as questions
