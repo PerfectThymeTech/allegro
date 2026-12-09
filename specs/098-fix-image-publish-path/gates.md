@@ -14,7 +14,7 @@ approved_by: marvinbuss
 implement: done
 converge: converged
 converge_passes: 2
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-09
 ---
 
@@ -58,3 +58,4 @@ on the human's behalf.
 - 2026-12-09 — ready for review
 - 2026-12-09 — review round 1: 1 applied, 0 rejected, 6 escalated
 - 2026-12-09 — review round 2: 1 applied, 0 rejected, 1 escalated
+- 2026-12-09 — review round 3: 1 applied, 0 rejected, 1 escalated

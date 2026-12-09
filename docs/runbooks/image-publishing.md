@@ -51,7 +51,8 @@ approves the decision once (see [Security](../security.md)).
 
 int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) that was published before the move, so it exists
 only under the old path. A maintainer copies it once to the new path, with the same digest. Until the copy is done,
-**do not deploy int**: the environment check would fail with `images-running` and int keeps its running version.
+**do not deploy int**. Because the tag stays the same, `images-running` can pass even if the new image fails to
+pull and the previous revision is still serving.
 
 - **Owner**: an organization member with write access to both packages.
 - **Preconditions**: the first **Publish Images** run under the new path succeeded, and both packages are public
@@ -81,14 +82,23 @@ Steps, for each image (`runtime` and `management`) and the tag in `code/infra/en
    docker buildx imagetools inspect ghcr.io/perfectthymetech/allegro/<image>:<tag>
    ```
 
-4. Verify the new reference without credentials:
+4. Sign out (`docker logout ghcr.io`). Verify the new reference with the anonymous manifest and digest checks:
 
    ```bash
    uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation anonymous-pull --image ghcr.io/perfectthymetech/allegro/<image> --tag <tag>
    uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation digest --image ghcr.io/perfectthymetech/allegro/<image> --tag <tag>
    ```
 
-5. Sign out (`docker logout ghcr.io`). int can now be deployed; its environment check reports `images-running`.
+5. In a clean Docker session with no registry credentials and no cached image layers, pull the exact new
+   reference from `int.tfvars.json`. Substitute the image and tag in the command below. Check that the digest
+   reported by the pull matches the old reference's digest from step 3:
+
+   ```bash
+   docker pull ghcr.io/perfectthymetech/allegro/<image>:<tag>
+   ```
+
+Only deploy int once **both** images pass all checks, including the credential-free pulls and digest comparisons.
+After deploying, [verify the deployment](#verify-the-deployment) before declaring the cutover complete.
 
 The copy adds a tag that did not exist under the new path and changes nothing under the old path. Tags stay
 immutable: the copy is never repeated for a tag that already exists under the new path.
@@ -97,8 +107,16 @@ immutable: the copy is never repeated for a tag that already exists under the ne
 
 Copy the `sha-<40 hex>` tag of each image into `app_environment.container_apps` in the environment's
 `<env>.tfvars.json`, validate the files, and run `terraform-app-environment`. A digest may be used instead of a
-tag. The environment check's `images-running` result confirms that each app runs exactly the configured image
-and names the app and version when a pull failed.
+tag. [Verify the deployment](#verify-the-deployment) after the apply.
+
+## Verify the deployment
+
+Require both `revisions-healthy` and `images-running` to pass. `revisions-healthy` checks the health of each app's
+latest revision; `images-running` checks only the tag or digest suffix in the app template, not the repository or
+which revision is serving. For both runtime and management, open the Container App's revisions in Azure and
+confirm that the latest revision is active and healthy and that its container uses the full image reference
+(repository plus tag or digest) from the reviewed environment file. If any check fails, do not declare the
+deployment complete; investigate the revision failure or [roll back](#roll-back) if needed.
 
 ## Roll back
 
@@ -119,9 +137,8 @@ to identify the image for each app; do not assume that a tag exists in both name
    The published-image verifier intentionally rejects the old path, so use the credential-free pull for those
    references rather than changing the verifier.
 3. Run the [protected Terraform app-environment deployment](terraform-delivery.md#what-a-run-does) from `main`.
-   Confirm the plan selects the intended image for each app before approving. After the apply, check that the
-   environment reports `images-running` and `revisions-healthy`, and verify the full image reference on each active
-   Container Apps revision: `images-running` alone checks the tag or digest suffix, not the repository.
+   Confirm the plan selects the intended image for each app before approving. After the apply,
+   [verify the deployment](#verify-the-deployment) against the selected rollback references.
 
 ## Retention
 

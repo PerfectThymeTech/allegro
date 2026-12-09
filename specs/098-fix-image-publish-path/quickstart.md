@@ -15,4 +15,5 @@
 2. First publication only: set both packages to public in the organization's package settings and rerun the workflow.
 3. Do the one-time copy in [Image publishing](../../docs/runbooks/image-publishing.md) for the int-pinned tag; both
    digests match and anonymous pulls succeed (SC-002).
-4. Deploy int with `terraform-app-environment`; the environment check reports `images-running`.
+4. Deploy int with `terraform-app-environment` and
+   [verify both active revisions and their full image references](../../docs/runbooks/image-publishing.md#verify-the-deployment).
