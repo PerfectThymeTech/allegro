@@ -1,16 +1,16 @@
 ---
 feature: 098-fix-image-publish-path
 issue: 98
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: passed
-analyze_passes: 3
+analyze: in-progress
+analyze_passes: 4
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
+approval: pending
+approved_by:
 implement: done
 converge: converged
 converge_passes: 2
@@ -59,3 +59,4 @@ on the human's behalf.
 - 2026-12-09 — review round 1: 1 applied, 0 rejected, 6 escalated
 - 2026-12-09 — review round 2: 1 applied, 0 rejected, 1 escalated
 - 2026-12-09 — review round 3: 1 applied, 0 rejected, 1 escalated
+- 2026-12-09 — analyze pass 4: 4 findings posted as questions after review revision
