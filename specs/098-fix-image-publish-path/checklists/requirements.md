@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -32,4 +32,4 @@
 ## Notes
 
 - The registry path and the files that name it are part of the expected behavior of this bug (the issue asks the spec to decide the exact path), so naming them is not an implementation leak.
-- Two [NEEDS CLARIFICATION] markers remain (FR-001 image path, FR-005 int tags). They become the first questions of `/speckit-clarify`.
+- The two [NEEDS CLARIFICATION] markers (FR-001 image path, FR-005 int tags) were resolved in clarify round 1 (2026-12-09).

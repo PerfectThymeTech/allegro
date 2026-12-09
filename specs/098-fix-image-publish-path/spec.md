@@ -6,11 +6,18 @@
 
 **Issue**: #98
 
-**Status**: Draft
+**Status**: Clarified
 
 **Input**: User description: "Issue #98: [Bug]: Publish Images fails after the move to PerfectThymeTech (ghcr.io/marvinbuss/caller-ai not writable). Publish Images fails on `main` since the repository moved from the `marvinbuss` account to the `PerfectThymeTech` organization. Neither image is published. The jobs Publish runtime and Publish management fail in the step Publish the immutable tags with `denied: permission_denied: The requested installation does not exist.` when they push to `ghcr.io/marvinbuss/caller-ai/<image>`, a package path owned by the `marvinbuss` user account that this repository's workflow credentials can no longer write to. Expected: Publish Images publishes both images, with their immutable tags, to a container registry path owned by the `PerfectThymeTech` organization; everything that names the image path (the publishing workflow, the published-image checks and their tests, the int environment, the Terraform tests and the module example, and the docs) uses the new path; the images stay public and their tags stay immutable. Out of scope: other references to `marvinbuss/caller-ai` as the repository name (identity federation script, Terraform delivery tests) and the Azure sign-in of the Terraform workflows."
 
 **Restores**: FR-009 of `specs/008-allegro-platform-hardening` ("Everything that depends on the repository name MUST keep working after the rename: automated checks, image publication, deployments to int") and FR-036 of `specs/004-int-environment-setup` (CI publishes both application images as public images with immutable tags). This feature supersedes the image-path part of FR-011 of `specs/008-allegro-platform-hardening` ("Container image paths (`ghcr.io/marvinbuss/caller-ai/...`) ... MUST NOT change"), which assumed the repository stayed under the same owner.
+
+## Clarifications
+
+### Session 2026-12-09
+
+- Q: Which container registry path, owned by the PerfectThymeTech organization, should the runtime and management images be published to? → A: `ghcr.io/perfectthymetech/allegro/runtime` and `ghcr.io/perfectthymetech/allegro/management` (FR-001).
+- Q: How should the int environment file point to images under the new path, given that the tag it pins today exists only under the old path? → A: Switch int to the new path and keep the pinned tag. After the first successful publication under the new path, a maintainer copies the pinned tag of each image from the old path to the new one once, keeping its digest; the runbook documents the copy and its check (FR-005, FR-010).
 
 ## Background
 
@@ -46,7 +53,7 @@ An operator deploys the int environment. The environment file names images under
 **Acceptance Scenarios**:
 
 1. **Given** the int environment file after this change, **When** its image references are read, **Then** the runtime and management references both use the new path.
-2. **Given** those references, **When** each named tag is pulled without credentials, **Then** the pull succeeds.
+2. **Given** those references and the completed one-time copy (FR-010), **When** each named tag is pulled without credentials from the new path, **Then** the pull succeeds with the same digest as under the old path.
 
 ---
 
@@ -69,21 +76,23 @@ A contributor reads the container, image publishing or Terraform delivery docume
 - The new packages do not exist yet. The first publication creates them as private packages, so the anonymous pull check fails until a maintainer makes each package public and reruns the workflow, as the image publishing runbook already describes for a first publication.
 - The published-image checks receive an image under the old path or any other path. They reject it as an invalid reference instead of querying the registry.
 - The registry path must be lowercase: the organization name `PerfectThymeTech` appears in lowercase in the path.
+- int is deployed before the one-time copy of its pinned tag (FR-010). The image check fails and names the application and version, and int keeps running the version it had (FR-037 of `specs/004-int-environment-setup`).
 - Images already published under the old path stay where they are: nothing is deleted or overwritten under either path.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: **Publish Images** MUST publish the runtime and management images to [NEEDS CLARIFICATION: exact registry path. Recommended `ghcr.io/perfectthymetech/allegro/runtime` and `ghcr.io/perfectthymetech/allegro/management`; alternatives are `ghcr.io/perfectthymetech/caller-ai/<image>` or a flat `ghcr.io/perfectthymetech/allegro-<image>`], a path owned by the `PerfectThymeTech` organization that the workflow's own repository credentials can write to, without any personal or long-lived credential.
+- **FR-001**: **Publish Images** MUST publish the runtime and management images to `ghcr.io/perfectthymetech/allegro/runtime` and `ghcr.io/perfectthymetech/allegro/management` (the **new path**), a path owned by the `PerfectThymeTech` organization that the workflow's own repository credentials can write to, without any personal or long-lived credential.
 - **FR-002**: Published tags MUST stay immutable under the new path: an existing tag MUST NOT be overwritten, and the run MUST fail before pushing when a tag already exists.
 - **FR-003**: Images published under the new path MUST be pullable without credentials, and the workflow MUST keep proving that and reporting each digest.
 - **FR-004**: The published-image checks MUST accept only the new path for the runtime and management images and MUST reject the old path as an invalid reference.
-- **FR-005**: The int environment file MUST name the runtime and management images under the new path, at tags that exist there. [NEEDS CLARIFICATION: how the pinned int tags come to exist under the new path. Recommended: a maintainer copies the currently pinned image (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) from the old path to the new path once, keeping its digest, so int keeps running the same build; alternatives are pinning the first build that the fixed workflow publishes in a follow-up change, or keeping int on the old path until then.]
+- **FR-005**: The int environment file MUST name the runtime and management images under the new path and MUST keep the tag it pins today (`sha-3d585e3ad303d7553d425da22de721312fb3670e`), so int keeps running the same build.
 - **FR-006**: The Terraform tests of the app environment and the container app module, and the image repository example of the container app module, MUST use the new path.
 - **FR-007**: The container, image publishing and Terraform delivery documentation MUST name the new path, explain why it moved, and keep the first-publication steps (make each new package public, then rerun).
 - **FR-008**: Images already published under the old path MUST NOT be deleted or modified by this change.
 - **FR-009**: Other references to `marvinbuss/caller-ai` or `marvinbuss/allegro` as the repository name (identity federation script and its tests, Terraform delivery tests, the Azure sign-in of the Terraform workflows) MUST NOT change in this feature.
+- **FR-010**: The image publishing runbook MUST describe a one-time step for a maintainer: after the first successful publication under the new path, copy the int-pinned tag of each image from the old path to the new path with an unchanged digest, then confirm that each pinned tag can be pulled without credentials from the new path. Until this step is done, int MUST NOT be deployed.
 
 ### Key Entities
 
@@ -95,7 +104,7 @@ A contributor reads the container, image publishing or Terraform delivery docume
 ### Measurable Outcomes
 
 - **SC-001**: The first **Publish Images** run on `main` after the change succeeds for both images (2 of 2 jobs), and later runs keep succeeding.
-- **SC-002**: 100% of the image references in the int environment file can be pulled without credentials.
+- **SC-002**: After the one-time copy (FR-010), 100% of the image references in the int environment file can be pulled without credentials, with the same digests as under the old path.
 - **SC-003**: Zero occurrences of the old image path remain in the maintained docs, the publishing workflow, the published-image checks and their tests, the int environment and the Terraform tests and examples.
 - **SC-004**: All existing automated checks (project checks and Terraform tests) pass with the new path.
 

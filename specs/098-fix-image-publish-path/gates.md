@@ -2,12 +2,12 @@
 feature: 098-fix-image-publish-path
 issue: 98
 awaiting: human
-clarify: in-progress
-clarify_rounds: 0
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+clarify: passed
+clarify_rounds: 1
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -15,7 +15,7 @@ implement: pending
 converge: pending
 converge_passes: 0
 review_rounds: 0
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Gate ledger: 098-fix-image-publish-path
@@ -42,3 +42,8 @@ on the human's behalf.
 ## History
 
 - 2026-12-08 — clarify round 1: 2 question(s) posted
+- 2026-12-09 — clarify round 1: 2 answered, 0 deferred (@marvinbuss: Q1: A, Q2: A)
+- 2026-12-09 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-09 — plan created or updated
+- 2026-12-09 — tasks created or updated
+- 2026-12-09 — analyze pass 1: 1 finding(s) posted as questions

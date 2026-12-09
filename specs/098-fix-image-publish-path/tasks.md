@@ -1,0 +1,85 @@
+---
+
+description: "Tasks for the image path fix"
+---
+
+# Tasks: Publish images under the PerfectThymeTech organization
+
+**Input**: Design documents from `specs/098-fix-image-publish-path/`
+
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/](contracts/published-image-reference.md)
+
+**Tests**: Required. This is a bug fix (constitution IX, XII): the first task writes regression tests that fail without the fix.
+
+**Organization**: Tasks are grouped by user story.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: Can run in parallel (different files, no dependencies)
+- **[Story]**: US1 publish, US2 int, US3 docs and examples
+
+## Phase 1: Setup
+
+No setup: no new dependencies, tools or files outside the feature directory.
+
+## Phase 2: Foundational
+
+- [ ] T001 Write failing regression tests in code/tools/tests/test_verify_published_images.py: set the test `IMAGE` to `ghcr.io/perfectthymetech/allegro/runtime`; add a parametrized test that `ghcr.io/perfectthymetech/allegro/runtime` and `.../management` are accepted and that the old paths `ghcr.io/marvinbuss/caller-ai/runtime` and `.../management` are rejected with `published_image_reference_invalid` (contracts/published-image-reference.md; data-model.md `Image path.owner`, `Image path.repository`, `Image path.image`); rename and update the workflow contract test to assert `IMAGE == "ghcr.io/perfectthymetech/allegro/${{ matrix.image }}"` and drop the feature 008 "unchanged path" comment; add a test that both image repositories in code/infra/environments/int/int.tfvars.json are under the new path and keep tag `sha-3d585e3ad303d7553d425da22de721312fb3670e` (FR-005). Run the file and confirm these tests fail.
+
+**Checkpoint**: The regression tests fail on the current code.
+
+## Phase 3: User Story 1 - Images publish again after a merge to main (Priority: P1) 🎯 MVP
+
+**Goal**: Publish Images pushes both images to the organization-owned path (FR-001 to FR-004).
+
+**Independent Test**: The verifier and workflow tests from T001 pass; after merge, both Publish Images jobs succeed (SC-001).
+
+- [ ] T002 [P] [US1] Change the allow-list to `ghcr\.io/perfectthymetech/allegro/(runtime|management)` in code/tools/scripts/verify_published_images.py (data-model.md `Image path.owner`, `Image path.repository`, `Image path.image`)
+- [ ] T003 [P] [US1] Change `env.IMAGE` to `ghcr.io/perfectthymetech/allegro/${{ matrix.image }}` in .github/workflows/images.yml; leave the guard, permissions and steps unchanged
+
+**Checkpoint**: Verifier and workflow regression tests pass.
+
+## Phase 4: User Story 2 - int keeps deploying from published images (Priority: P2)
+
+**Goal**: int names images under the new path with the same pinned tag (FR-005).
+
+**Independent Test**: The int test from T001 passes and environment validation passes.
+
+- [ ] T004 [P] [US2] Change `app_environment.container_apps.runtime.image.repository` and `...management.image.repository` to the new path in code/infra/environments/int/int.tfvars.json; keep both tags unchanged (data-model.md `Published image.tag`)
+
+**Checkpoint**: int regression test and environment validation pass.
+
+## Phase 5: User Story 3 - Docs and examples point to the new path (Priority: P3)
+
+**Goal**: No maintained file names the old path except the one-time copy source (FR-006, FR-007, FR-010).
+
+**Independent Test**: The quickstart search finds the old path only where expected (SC-003).
+
+- [ ] T005 [P] [US3] Replace the image repositories with the new path in code/infra/terraform/app_environment/tests/composition.tftest.hcl
+- [ ] T006 [P] [US3] Replace the image repository and expected image reference with the new path in code/infra/terraform/modules/container-app/tests/container_app.tftest.hcl, and the description example in code/infra/terraform/modules/container-app/variables.tf
+- [ ] T007 [P] [US3] Update the published images section of docs/containers.md: new path, and why it moved from `ghcr.io/marvinbuss/caller-ai` (organization ownership)
+- [ ] T008 [US3] Update docs/runbooks/image-publishing.md: new addresses and why they moved; keep the first-publication steps; add a "One-time copy of the int tags" section per plan.md design notes (preconditions, `docker buildx imagetools create`, digest comparison with `imagetools inspect`, `verify_published_images.py --operation anonymous-pull` and `--operation digest` on the new path, int not deployed before, owner) (FR-010)
+- [ ] T009 [US3] Update docs/runbooks/terraform-delivery.md: the renaming section names the new image path and the move to `PerfectThymeTech`, the verify step names the new path, and the administrative steps table lists the one-time copy with its owner and a link to image-publishing.md; leave the federation commands unchanged (FR-009)
+
+## Phase 6: Polish & Cross-Cutting Concerns
+
+- [ ] T010 Run `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `... ci.py test`, plus `terraform test` in code/infra/terraform/app_environment and code/infra/terraform/modules/container-app where Terraform is available; fix any failure
+- [ ] T011 Run the quickstart search for `ghcr.io/marvinbuss/caller-ai` and confirm only the expected matches remain (SC-003); confirm the out-of-scope files listed in plan.md are unchanged (FR-008, FR-009)
+
+## Dependencies & Execution Order
+
+- T001 first (tests must fail first).
+- T002, T003, T004 depend on T001 and can run in parallel.
+- T005 to T007 can run in parallel with each other and with Phase 3 and 4; T008 before T009 (T009 links the new section).
+- T010 and T011 last.
+
+## Parallel Example
+
+```text
+After T001: T002, T003, T004, T005, T006, T007 together; then T008, T009; then T010, T011.
+```
+
+## Implementation Strategy
+
+MVP is US1 (T001 to T003): publication works again. US2 and US3 complete the path move in the same pull request, as
+the issue requires.
