@@ -1,7 +1,7 @@
 ---
 feature: 098-fix-image-publish-path
 issue: 98
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -60,3 +60,4 @@ on the human's behalf.
 - 2026-12-09 — review round 2: 1 applied, 0 rejected, 1 escalated
 - 2026-12-09 — review round 3: 1 applied, 0 rejected, 1 escalated
 - 2026-12-09 — analyze pass 4: 4 findings posted as questions after review revision
+- 2026-12-09 — analyze pass 4 answers applied by @marvinbuss: Q1 A, Q2 A, Q3 A, Q4 A

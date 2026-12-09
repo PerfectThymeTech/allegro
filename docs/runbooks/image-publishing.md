@@ -59,8 +59,9 @@ pull and the previous revision is still serving.
 - **Owner and rights**: a maintainer with read access to the old `ghcr.io/marvinbuss/caller-ai` images and
   write access to both new packages.
 - **Preconditions**: both new packages are public and a new-main-commit publication has passed both anonymous
-  checks and reported both digests (see [First publication](#first-publication)). Stop other publishers of
-  these pinned tags during the copy: GHCR does not provide an atomic create-if-absent operation.
+  checks and reported both digests (see [First publication](#first-publication)). Ensure exclusive control of
+  both pinned destination tags throughout the copy and stop other publishers of these tags. Stop the copy if
+  exclusivity cannot be ensured: GHCR does not provide an atomic create-if-absent operation.
 - **Inputs**: the script fixes the two image names and the historical int tag above; confirm they match the
   reviewed `code/infra/environments/int/int.tfvars.json`. Run from the repository root with Docker Buildx and
   the locked tools environment available.

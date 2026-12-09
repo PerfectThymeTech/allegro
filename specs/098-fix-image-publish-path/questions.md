@@ -2,13 +2,12 @@
 feature: 098-fix-image-publish-path
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Open questions: analyze round 4
 
-The revised artifacts need human decisions before another analyze pass. Reply on the pull request with one
-comment starting with `@copilot`, for example `@copilot Q1: A, Q2: A, Q3: A, Q4: A`.
+Answered by @marvinbuss on 2026-12-09: Q1: A, Q2: A, Q3: A, Q4: A.
 
 ## Q1: Rejected alternatives in the plan
 

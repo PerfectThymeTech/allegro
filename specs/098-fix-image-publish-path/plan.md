@@ -103,8 +103,10 @@ docs/runbooks/terraform-delivery.md                            # rename section 
   image check does not establish the repository or serving revision; hardening it is tracked in #104.
 - **Release limitations**: publishing an already-published commit as a release and overlapping main/release runs
   are out of scope, tracked in #102.
-- **One-time copy (FR-010)**: after a successful public publication, the maintainer uses a short-lived sign-in.
-  The script previews by default, preflights both source and destination digests, stops before writing on conflict
+- **One-time copy (FR-010)**: after a successful public publication, the maintainer uses a short-lived sign-in and
+  ensures exclusive control of both pinned destination tags throughout the copy, stopping other publishers. If
+  exclusivity cannot be ensured, stop; GHCR has no atomic create-if-absent operation. The script previews by default,
+  preflights both source and destination digests, rechecks each destination immediately before creation, stops before writing on conflict
   or inconclusive lookup, skips matching tags, and copies missing tags by source digest using
   `docker buildx imagetools create --prefer-index=false`. It compares both destination digests and reuses the
   published-image verifier for anonymous pulls. A partial failure is safely resumable without overwriting tags.
@@ -124,3 +126,18 @@ flowchart LR
 ## Complexity Tracking
 
 No constitution violations.
+
+## Rejected alternatives
+
+- Keep the retired `caller-ai` name under the organization, or use flat `allegro-<image>` names: the former retains a
+  retired name and the latter changes the existing repository/image layout.
+- Grant access to the former owner's packages or use a personal access token: these retain dependence on a personal
+  account or introduce a long-lived personal credential, rather than using organization-owned packages.
+- Keep int on the old path until a follow-up or pin the merge-commit build later: the maintainer chose to migrate all
+  references now while preserving the existing build.
+- Copy with Docker pull/tag/push, `crane` or `skopeo`, or a temporary workflow job: local reserialization can change
+  the digest; the other tools add a dependency, and a workflow job adds temporary behavior for a one-time step.
+- Accept both paths in the verifier: the old path is only needed as a copy source and accepting it hides a
+  misconfiguration.
+
+See [research.md](research.md) for the decisions and context.

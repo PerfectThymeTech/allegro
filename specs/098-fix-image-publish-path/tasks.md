@@ -57,7 +57,7 @@ No new dependencies. The administrator script and tests use existing tooling.
 
 - [X] T005 [P] [US3] Replace the image repositories with the new path in code/infra/terraform/app_environment/tests/composition.tftest.hcl
 - [X] T006 [P] [US3] Replace the image repository and expected image reference with the new path in code/infra/terraform/modules/container-app/tests/container_app.tftest.hcl, and the description example in code/infra/terraform/modules/container-app/variables.tf
-- [X] T007 [P] [US3] Update the published images section of docs/containers.md: new path, and why it moved from `ghcr.io/marvinbuss/caller-ai` (organization ownership); the images stay public (data-model.md `Published image.visibility`)
+- [X] T007 [P] [US3] Update the published images section of docs/containers.md: new path, and why it moved from the former owner's account (organization ownership); the images stay public (data-model.md `Published image.visibility`)
 - [X] T008 [US3] Update docs/runbooks/image-publishing.md: new addresses and why they moved; document first-publication steps and the one-time copy (data-model.md `Published image.visibility`, `Published image.digest`) (FR-010). The review revision replaces the original manual copy procedure with T013 and T014.
 - [X] T009 [US3] Update docs/runbooks/terraform-delivery.md: the renaming section names the new image path and the move to `PerfectThymeTech`, the verify step names the new path, and the administrative steps table lists the one-time copy with its owner and a link to image-publishing.md; leave the federation commands unchanged (FR-009)
 
@@ -90,5 +90,5 @@ the issue requires.
 
 ## Phase 8: Review revision
 
-- [X] T013 [US2] Add a preview-by-default, idempotent administrator script in code/tools/scripts/copy_int_images.py and tests in code/tools/tests/test_copy_int_images.py: preflight both images, skip matches, reject conflicts and inconclusive lookups before writes, copy by digest preserving manifest format, verify destination digests and anonymous pulls, and safely resume partial copies (FR-010).
-- [X] T014 [US3] Update the image publishing runbook and Terraform delivery administrative steps table for script rights, inputs, preview/apply, output, failure and recovery; require anonymous digest-checked pulls before int and record both serving references after deployment (FR-007, FR-010).
+- [X] T013 [US2] Add a preview-by-default, idempotent administrator script in code/tools/scripts/copy_int_images.py and tests in code/tools/tests/test_copy_int_images.py: preflight both images, recheck each destination before creation, skip matches, reject conflicts and inconclusive lookups before writes, copy by digest preserving manifest format, verify destination digests and anonymous pulls, and safely resume partial copies (FR-010; data-model.md `Published image.digest`, `Published image.visibility`).
+- [X] T014 [US3] Update the image publishing runbook and Terraform delivery administrative steps table for script rights, inputs, preview/apply, output, failure and recovery; require exclusive control of both pinned destination tags throughout the copy, stopping if it cannot be ensured, require anonymous digest-checked pulls before int and record both serving references after deployment (FR-007, FR-010).
