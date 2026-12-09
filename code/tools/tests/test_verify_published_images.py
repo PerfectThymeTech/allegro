@@ -8,7 +8,6 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 IMAGE = "ghcr.io/perfectthymetech/allegro/runtime"
 OLD_PATH = "ghcr.io/marvinbuss/caller-ai"
-INT_TAG = "sha-3d585e3ad303d7553d425da22de721312fb3670e"
 TAG = "sha-" + "a" * 40
 DIGEST = "sha256:" + "b" * 64
 
@@ -120,15 +119,3 @@ def test_the_images_publish_only_from_this_repository_under_the_organization_pat
     assert "github.repository ==" not in source
     assert job["env"]["IMAGE"] == "ghcr.io/perfectthymetech/allegro/${{ matrix.image }}"
     assert OLD_PATH not in source
-
-
-def test_int_names_the_organization_path_and_keeps_its_pinned_tag():
-    import json
-
-    path = SCRIPTS.parents[2] / "code/infra/environments/int/int.tfvars.json"
-    apps = json.loads(path.read_text(encoding="utf-8"))["app_environment"]["container_apps"]
-    for image in ("runtime", "management"):
-        assert apps[image]["image"] == {
-            "repository": f"ghcr.io/perfectthymetech/allegro/{image}",
-            "tag": INT_TAG,
-        }

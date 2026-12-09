@@ -24,7 +24,7 @@ No setup: no new dependencies, tools or files outside the feature directory.
 
 ## Phase 2: Foundational
 
-- [X] T001 Write failing regression tests in code/tools/tests/test_verify_published_images.py: set the test `IMAGE` to `ghcr.io/perfectthymetech/allegro/runtime`; add a parametrized test that `ghcr.io/perfectthymetech/allegro/runtime` and `.../management` are accepted and that the old paths `ghcr.io/marvinbuss/caller-ai/runtime` and `.../management` are rejected with `published_image_reference_invalid` (contracts/published-image-reference.md; data-model.md `Image path.owner`, `Image path.repository`, `Image path.image`); rename and update the workflow contract test to assert `IMAGE == "ghcr.io/perfectthymetech/allegro/${{ matrix.image }}"` and drop the feature 008 "unchanged path" comment; add a test that both image repositories in code/infra/environments/int/int.tfvars.json are under the new path and keep tag `sha-3d585e3ad303d7553d425da22de721312fb3670e` (FR-005). Run the file and confirm these tests fail.
+- [X] T001 Write failing regression tests in code/tools/tests/test_verify_published_images.py for the new verifier allow-list, old-path rejection and workflow `IMAGE` (contracts/published-image-reference.md; data-model.md `Image path.owner`, `Image path.repository`, `Image path.image`). For this migration only, verify the int file changes both repositories to the new path while retaining `sha-3d585e3ad303d7553d425da22de721312fb3670e` (FR-005), without permanently pinning live tfvars in CI. Keep standing reference-contract tests accepting a later tag, digest pin and reviewed historical rollback reference.
 
 **Checkpoint**: The regression tests fail on the current code.
 
@@ -43,7 +43,7 @@ No setup: no new dependencies, tools or files outside the feature directory.
 
 **Goal**: int names images under the new path with the same pinned tag (FR-005).
 
-**Independent Test**: The int test from T001 passes and environment validation passes.
+**Independent Test**: The migration-only comparison from T001 and standing reference-contract tests pass.
 
 - [X] T004 [P] [US2] Change `app_environment.container_apps.runtime.image.repository` and `...management.image.repository` to the new path in code/infra/environments/int/int.tfvars.json; keep both tags unchanged (data-model.md `Published image.path`, `Published image.tag`)
 

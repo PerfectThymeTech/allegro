@@ -32,12 +32,12 @@ A maintainer merges a change to `main` (or starts **Publish Images** by hand). B
 
 **Why this priority**: Without published images no new version can reach the int environment. This is the defect itself.
 
-**Independent Test**: Run **Publish Images** on `main` after the change and check that both jobs succeed, that the image references in the job summary use the new path, and that an anonymous pull of each published tag succeeds.
+**Independent Test**: After both new packages are public, run **Publish Images** on a new `main` commit and check that both jobs succeed, that the summaries report both digests under the new path, and that both anonymous checks succeed.
 
 **Acceptance Scenarios**:
 
-1. **Given** a commit on `main`, **When** **Publish Images** runs, **Then** both the runtime and the management job succeed and publish `sha-<commit>` under the new organization-owned path.
-2. **Given** a release tag `v<major>.<minor>.<patch>`, **When** **Publish Images** runs for it, **Then** both images are also published with that version tag under the new path.
+1. **Given** both packages are public and a new commit on `main`, **When** **Publish Images** runs, **Then** both jobs succeed, publish `sha-<commit>` under the new path, pass anonymous checks and report both digests.
+2. **Given** a release tag `v<major>.<minor>.<patch>` on a commit not yet published under the new path, **When** **Publish Images** runs for it, **Then** both images are also published with that version tag under the new path.
 3. **Given** a tag that already exists under the new path, **When** **Publish Images** runs again for the same commit, **Then** the run fails before pushing and the existing tag is left unchanged.
 4. **Given** a newly published image, **When** someone without credentials pulls it, **Then** the pull succeeds.
 
@@ -64,20 +64,20 @@ A contributor reads the container, image publishing or Terraform delivery docume
 
 **Why this priority**: Prevents the defect from being reintroduced and keeps the documentation accurate (constitution Principle III), but does not block publication.
 
-**Independent Test**: Search the maintained docs, the workflow, the published-image checks, the int environment and the Terraform tests and examples for the old image path; none remains.
+**Independent Test**: Search the maintained docs, the workflow, the published-image checks and tests, the int environment and the Terraform tests and examples for the old image path; only the SC-003 exceptions remain.
 
 **Acceptance Scenarios**:
 
-1. **Given** the maintained docs, the publishing workflow, the published-image checks and their tests, the int environment and the Terraform tests and module example, **When** they are searched for `ghcr.io/marvinbuss/caller-ai`, **Then** no match is found.
+1. **Given** the maintained docs, the publishing workflow, the published-image checks and their tests, the int environment and the Terraform tests and module example, **When** they are searched for `ghcr.io/marvinbuss/caller-ai`, **Then** matches occur only in the runbook copy source and verifier tests rejecting the old path (SC-003).
 
 ---
 
 ### Edge Cases
 
-- The new packages do not exist yet. The first publication creates them as private packages, so the anonymous pull check fails until a maintainer makes each package public and reruns the workflow, as the image publishing runbook already describes for a first publication.
+- The new packages do not exist yet. The first publication creates them private, pushes the bootstrap SHA tags and fails the anonymous checks. A maintainer makes both packages public, then publishes a new `main` commit; rerunning the bootstrap SHA fails with `published_image_tag_exists` and must not overwrite those tags.
 - The published-image checks receive an image under the old path or any other path. They reject it as an invalid reference instead of querying the registry.
 - The registry path must be lowercase: the organization name `PerfectThymeTech` appears in lowercase in the path.
-- int is deployed before the one-time copy of its pinned tag (FR-010). The image check fails and names the application and version, and int keeps running the version it had (FR-037 of `specs/004-int-environment-setup`).
+- int is deployed before the one-time copy of its pinned tag (FR-010). Do not rely on the automated image check to detect a wrong repository or stale serving revision. Before deploying, pull both exact references anonymously and compare their expected digests; afterwards inspect and record each serving revision's full image reference.
 - Images already published under the old path stay where they are: nothing is deleted or overwritten under either path.
 
 ## Requirements *(mandatory)*
@@ -90,7 +90,7 @@ A contributor reads the container, image publishing or Terraform delivery docume
 - **FR-004**: The published-image checks MUST accept only the new path for the runtime and management images and MUST reject the old path as an invalid reference.
 - **FR-005**: The int environment file MUST name the runtime and management images under the new path and MUST keep the tag it pins today (`sha-3d585e3ad303d7553d425da22de721312fb3670e`), so int keeps running the same build.
 - **FR-006**: The Terraform tests of the app environment and the container app module, and the image repository example of the container app module, MUST use the new path.
-- **FR-007**: The container, image publishing and Terraform delivery documentation MUST name the new path, explain why it moved, and keep the first-publication steps (make each new package public, then rerun).
+- **FR-007**: The container, image publishing and Terraform delivery documentation MUST name the new path, explain why it moved, and document the private-package bootstrap, making both packages public, and publishing a new main commit.
 - **FR-008**: Images already published under the old path MUST NOT be deleted or modified by this change.
 - **FR-009**: Other references to `marvinbuss/caller-ai` or `marvinbuss/allegro` as the repository name (identity federation script and its tests, Terraform delivery tests, the Azure sign-in of the Terraform workflows) MUST NOT change in this feature.
 - **FR-010**: The image publishing runbook MUST describe a one-time step for a maintainer: after the first successful publication under the new path, copy the int-pinned tag of each image from the old path to the new path with an unchanged digest, then confirm that each pinned tag can be pulled without credentials from the new path. Until this step is done, int MUST NOT be deployed.
@@ -104,7 +104,7 @@ A contributor reads the container, image publishing or Terraform delivery docume
 
 ### Measurable Outcomes
 
-- **SC-001**: The first **Publish Images** run on `main` after the change succeeds for both images (2 of 2 jobs), and later runs keep succeeding.
+- **SC-001**: The first **Publish Images** run on `main` after both packages are public succeeds for both images (2 of 2 jobs), passes both anonymous checks and reports both digests.
 - **SC-002**: After the one-time copy (FR-010), 100% of the image references in the int environment file can be pulled without credentials, with the same digests as under the old path.
 - **SC-003**: Zero occurrences of the old image path remain in the maintained docs, the publishing workflow, the published-image checks and their tests, the int environment and the Terraform tests and examples, except the old-path source in the one-time copy instructions of `docs/runbooks/image-publishing.md` (FR-010) and the verifier tests that reject the old path (FR-004).
 - **SC-004**: All existing automated checks (project checks and Terraform tests) pass with the new path.
@@ -115,3 +115,4 @@ A contributor reads the container, image publishing or Terraform delivery docume
 - A maintainer with organization package permissions makes the new packages public after their first publication, as the image publishing runbook describes.
 - Images under the old path remain available as history; cleaning them up, if ever wanted, is a separate decision.
 - The Azure sign-in, the identity federation script and other repository-name references are tracked separately (out of scope, FR-009).
+- Publishing a release for an already-published commit and overlapping `main`/release runs are existing workflow limitations, out of scope and tracked in #102.

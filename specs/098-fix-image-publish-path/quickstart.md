@@ -10,9 +10,10 @@
 
 ## After merge
 
-1. **Publish Images** on `main` succeeds for both images (SC-001); the job summary lists digests under
-   `ghcr.io/perfectthymetech/allegro/*`.
-2. First publication only: set both packages to public in the organization's package settings and rerun the workflow.
+1. The first **Publish Images** run creates private packages and pushes bootstrap SHA tags; its anonymous checks fail as expected.
+2. Make both packages public. Publish a **new** `main` commit, not a rerun of the bootstrap SHA (which fails
+   with `published_image_tag_exists`); never overwrite bootstrap tags. Both jobs and anonymous checks must pass,
+   and both digests must appear in the summary (SC-001).
 3. Do the one-time copy in [Image publishing](../../docs/runbooks/image-publishing.md) for the int-pinned tag; both
    digests match and anonymous pulls succeed (SC-002).
 4. Deploy int with `terraform-app-environment` and

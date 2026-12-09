@@ -42,10 +42,12 @@ All actions are pinned by commit. The workflow has no delete or prune step.
 
 ## First publication
 
-New packages are private. After the first run, open each package's settings in GitHub and set its visibility
-to public, then rerun the workflow: the anonymous pull check fails until the package is public. Making a
-package public exposes the image content, so only the scanned application images belong here and the owner
-approves the decision once (see [Security](../security.md)).
+The first run creates both packages private and pushes its `sha-<commit>` tags; the anonymous pull checks fail
+as expected. Open each package's settings in GitHub and make both public. Publish a **new** `main` commit and
+confirm both jobs pass their anonymous checks and report their digests before copying the int tags. Do not rerun
+the bootstrap SHA: it fails with `published_image_tag_exists`; never overwrite its tags. Making a package public
+exposes the image content, so only the scanned application images belong here and the owner approves the decision
+once (see [Security](../security.md)).
 
 ## One-time copy of the int tags
 
@@ -115,7 +117,8 @@ Require both `revisions-healthy` and `images-running` to pass. `revisions-health
 latest revision; `images-running` checks only the tag or digest suffix in the app template, not the repository or
 which revision is serving. For both runtime and management, open the Container App's revisions in Azure and
 confirm that the latest revision is active and healthy and that its container uses the full image reference
-(repository plus tag or digest) from the reviewed environment file. If any check fails, do not declare the
+(repository plus tag or digest) from the reviewed environment file. Record the full reference of each serving
+revision. If any check fails, do not declare the
 deployment complete; investigate the revision failure or [roll back](#roll-back) if needed.
 
 ## Roll back

@@ -94,6 +94,14 @@ runbook section for the one-time copy and the new regression tests.
 - **Verifier**: `IMAGE = re.compile(r"ghcr\.io/perfectthymetech/allegro/(runtime|management)")`. `fullmatch` already
   rejects every other path, including the old one, with `published_image_reference_invalid`.
 - **int**: `repository` values change; `tag` stays `sha-3d585e3ad303d7553d425da22de721312fb3670e`.
+- **Bootstrap**: the first run creates private packages, pushes its SHA tags and fails anonymous checks. Make both
+  public, then publish a new main commit; never rerun or overwrite the bootstrap SHA. Both jobs must pass anonymous
+  checks and report digests before the int copy (SC-001).
+- **int cutover**: before deployment pull both exact pinned references anonymously and compare their expected digests.
+  After deployment an operator inspects and records the full image reference of each serving revision. The automated
+  image check does not establish the repository or serving revision; hardening it is tracked in #104.
+- **Release limitations**: publishing an already-published commit as a release and overlapping main/release runs
+  are out of scope, tracked in #102.
 - **One-time copy (FR-010)**, documented in the image publishing runbook and listed in the administrative steps table
   (owner: an organization member with write access to both packages):
   1. Precondition: the first **Publish Images** run under the new path succeeded and both packages are public.
