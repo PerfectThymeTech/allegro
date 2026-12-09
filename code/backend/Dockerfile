@@ -16,6 +16,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OPENAI_AGENTS_DISABLE_TRACING=1
 # The pinned base still ships krb5-libs 1.22.1-r0 (HIGH CVEs); drop once the base is rebuilt.
 RUN apk add --no-cache --upgrade 'krb5-libs>=1.22.3-r0'
+# The pinned base still ships sqlite-libs 3.53.4-r0 (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, HIGH); drop once the base is rebuilt.
+RUN apk add --no-cache --upgrade 'sqlite-libs>=3.54.1-r0'
 # The pinned base still ships busybox 1.37.0-r31 (CVE-2026-140044, HIGH); drop once the base is rebuilt.
 RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32'
 # The base pip vendors urllib3 2.7.0 and msgpack 1.1.2 (HIGH CVEs); the image never uses pip.
