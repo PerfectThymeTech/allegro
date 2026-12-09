@@ -5,12 +5,16 @@ the scans, making the packages public, rolling back and the retention rule.
 
 | Image | Source | Address |
 |-------|--------|---------|
-| Runtime | `code/backend/Dockerfile` | `ghcr.io/marvinbuss/caller-ai/runtime` |
-| Management | `code/management/Dockerfile` | `ghcr.io/marvinbuss/caller-ai/management` |
+| Runtime | `code/backend/Dockerfile` | `ghcr.io/perfectthymetech/allegro/runtime` |
+| Management | `code/management/Dockerfile` | `ghcr.io/perfectthymetech/allegro/management` |
 
-The addresses stay the same after the repository is renamed to `allegro`: the `images` workflow sets the
-package path itself and is guarded by the repository ID (see
-[Renaming the repository](terraform-delivery.md#renaming-the-repository)). Existing tags and digests keep working.
+The packages belong to the `PerfectThymeTech` organization, which owns the repository. Before the repository
+moved there, the images were published under the former owner's `marvinbuss` account (the old path).
+The workflow token of a repository can only write packages its own organization owns, so publishing to the old path
+failed after the move (feature 098). Tags published under the old path stay there unchanged; the tag that int pins
+is copied once to the new path (see [One-time copy of the int tags](#one-time-copy-of-the-int-tags)). The `images`
+workflow sets the package path itself and is guarded by the repository ID (see
+[Renaming the repository](terraform-delivery.md#renaming-the-repository)).
 
 Nothing environment-specific is built into an image. Environments differ only in the settings the deployment
 gives the containers (see [Application live mode](application-live-mode.md)).
@@ -42,6 +46,52 @@ New packages are private. After the first run, open each package's settings in G
 to public, then rerun the workflow: the anonymous pull check fails until the package is public. Making a
 package public exposes the image content, so only the scanned application images belong here and the owner
 approves the decision once (see [Security](../security.md)).
+
+## One-time copy of the int tags
+
+int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) that was published before the move, so it exists
+only under the old path. A maintainer copies it once to the new path, with the same digest. Until the copy is done,
+**do not deploy int**: the environment check would fail with `images-running` and int keeps its running version.
+
+- **Owner**: an organization member with write access to both packages.
+- **Preconditions**: the first **Publish Images** run under the new path succeeded, and both packages are public
+  (see [First publication](#first-publication)).
+
+Steps, for each image (`runtime` and `management`) and the tag in `code/infra/environments/int/int.tfvars.json`:
+
+1. Sign in with your own short-lived credentials. Never store them in the repository:
+
+   ```bash
+   gh auth refresh --scopes write:packages
+   gh auth token | docker login ghcr.io --username <your-login> --password-stdin
+   ```
+
+2. Copy the manifest by reference. Nothing is rebuilt, so the digest stays the same:
+
+   ```bash
+   docker buildx imagetools create \
+     --tag ghcr.io/perfectthymetech/allegro/<image>:<tag> \
+     ghcr.io/marvinbuss/caller-ai/<image>:<tag>
+   ```
+
+3. Verify that both references show the same digest:
+
+   ```bash
+   docker buildx imagetools inspect ghcr.io/marvinbuss/caller-ai/<image>:<tag>
+   docker buildx imagetools inspect ghcr.io/perfectthymetech/allegro/<image>:<tag>
+   ```
+
+4. Verify the new reference without credentials:
+
+   ```bash
+   uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation anonymous-pull --image ghcr.io/perfectthymetech/allegro/<image> --tag <tag>
+   uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation digest --image ghcr.io/perfectthymetech/allegro/<image> --tag <tag>
+   ```
+
+5. Sign out (`docker logout ghcr.io`). int can now be deployed; its environment check reports `images-running`.
+
+The copy adds a tag that did not exist under the new path and changes nothing under the old path. Tags stay
+immutable: the copy is never repeated for a tag that already exists under the new path.
 
 ## Use a tag in an environment
 

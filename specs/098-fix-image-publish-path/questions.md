@@ -2,7 +2,7 @@
 feature: 098-fix-image-publish-path
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Open questions: analyze round 3 (approval)

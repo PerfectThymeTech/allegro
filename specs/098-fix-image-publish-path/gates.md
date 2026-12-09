@@ -1,7 +1,7 @@
 ---
 feature: 098-fix-image-publish-path
 issue: 98
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 review_rounds: 0
@@ -51,3 +51,4 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 2: 1 finding(s) posted as questions
 - 2026-12-09 — analyze pass 2 answers applied by @marvinbuss: Q1 A (data-model citations in tasks)
 - 2026-12-09 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-09 — approved for implementation by @marvinbuss

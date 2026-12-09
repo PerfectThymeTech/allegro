@@ -89,9 +89,10 @@ resources as part of this credential-free foundation.
 ## Published images
 
 The two images are published by the `images` workflow to GitHub's container registry as
-`ghcr.io/marvinbuss/caller-ai/runtime` and `ghcr.io/marvinbuss/caller-ai/management`, with the immutable tags
+`ghcr.io/perfectthymetech/allegro/runtime` and `ghcr.io/perfectthymetech/allegro/management`, with the immutable tags
 `sha-<40 hex>` and `v<semver>`. They are scanned for secrets and HIGH or CRITICAL vulnerabilities before
 publishing and are pulled without a credential. Nothing environment-specific is built into an image; a deployed
 app receives its settings at start (see [Application live mode](runbooks/application-live-mode.md)). Publishing
-rules are in [Image publishing](runbooks/image-publishing.md). The image paths keep `caller-ai` after the
-repository is renamed to `allegro`, so existing tags, digests and environment files stay valid.
+rules are in [Image publishing](runbooks/image-publishing.md). The images moved from the former path under the
+`marvinbuss` account when the repository moved to the `PerfectThymeTech` organization: the workflow token can only
+write packages its own organization owns. The images stay public and their tags immutable.
