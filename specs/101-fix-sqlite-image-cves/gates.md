@@ -1,7 +1,7 @@
 ---
 feature: 101-fix-sqlite-image-cves
 issue: 101
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 1
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 1
 review_rounds: 3
@@ -69,3 +69,4 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 4 Q1 answered by @marvinbuss: scan each actual smoke image with the shared audit policy; revised spec, plan, and tasks require renewed approval before implementation
 - 2026-12-09 — analyze pass 5: 0 unresolved findings; accepted risk A3 excluded; planned smoke-image scans resolve pass 4 finding, implementation and fresh CI verification pending
 - 2026-12-09 — analyze passed after 5 pass(es); waiting for renewed approval
+- 2026-12-09 — renewed approval for revised plan (T010–T013) by @marvinbuss in PR comment 7568482707 (@copilot approve)

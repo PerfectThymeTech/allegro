@@ -2,7 +2,7 @@
 feature: 101-fix-sqlite-image-cves
 gate: analyze
 round: 5
-status: open
+status: answered
 ---
 
 # Open questions: approval after analyze round 5
