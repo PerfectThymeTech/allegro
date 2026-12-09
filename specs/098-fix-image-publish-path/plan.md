@@ -10,8 +10,8 @@
 owner account. The fix changes the image path to `ghcr.io/perfectthymetech/allegro/<image>` (clarified Q1) in every
 place that names it: the workflow's `IMAGE` variable, the allow-list of `verify_published_images.py` and its tests,
 the int environment file (keeping its pinned tag, clarified Q2), the Terraform tests and module example, and the
-docs. The image publishing runbook gains a one-time maintainer step that copies the int-pinned tag from the old path
-to the new one with an unchanged digest (FR-010). No new code paths, dependencies or credentials are added.
+docs. A tested administrator script copies the int-pinned tags from the old path to the new one with unchanged
+digests (FR-010); the runbook describes its use. No new dependencies or stored credentials are added.
 
 ## Technical Context
 
@@ -31,7 +31,7 @@ to the new one with an unchanged digest (FR-010). No new code paths, dependencie
 
 **Constraints**: GHCR paths are lowercase; the workflow keeps `permissions: contents: read, packages: write` and only `GITHUB_TOKEN`; tags stay immutable; nothing is deleted under either path (FR-008)
 
-**Scale/Scope**: 2 images; about 10 files; 1 one-time manual registry copy
+**Scale/Scope**: 2 images; 1 one-time scripted registry copy
 
 ## Constitution Check
 
@@ -40,13 +40,13 @@ to the new one with an unchanged digest (FR-010). No new code paths, dependencie
 | Principle | Check | Result |
 | --- | --- | --- |
 | II Security-First | Publishing still uses only the short-lived workflow token with `packages: write`; no personal token in CI. The one-time copy uses a maintainer's own short-lived sign-in, never stored in the repository. The verifier allow-list narrows to the new path only (FR-004). | Pass |
-| III Documentation | `docs/containers.md`, `docs/runbooks/image-publishing.md`, `docs/runbooks/terraform-delivery.md` updated in the same change; the one-time copy is listed in the administrative steps table with its owner. No design/flow change, so no new Mermaid diagram is needed. | Pass |
-| VIII Terraform IaC | Only test fixtures, a variable description and the int tfvars change; the registry copy is not infrastructure that Terraform manages and is documented with preconditions, steps, verification and owner. | Pass |
+| III Documentation | `docs/containers.md`, `docs/runbooks/image-publishing.md`, `docs/runbooks/terraform-delivery.md` updated in the same change; the one-time copy is listed in the administrative steps table with its owner and the flow is shown below. | Pass |
+| VIII Terraform IaC | The registry copy is a version-controlled, tested administrator script, with preview, idempotency, rights, inputs, verification, recovery and owner documented. | Pass |
 | IX / XII Tests | Regression tests are written first and fail without the fix: the verifier accepts the new path and rejects the old path; the workflow contract asserts the new `IMAGE`. Terraform tests and environment validation run with the new path. | Pass |
 | X Spec before code | Bug spec `specs/098-fix-image-publish-path`, restores FR-009 of 008 and FR-036 of 004; supersedes the image-path part of FR-011 of 008 without editing that directory. | Pass |
 | XIII One feature | Only this feature directory is edited under `specs/`; `.github/workflows/images.yml` is changed because the bug is in it (behavior of what the repository publishes), not as a harness change. | Pass |
 | XV Supply chain | No new actions or dependencies; existing SHA pins untouched. | Pass |
-| XVI Simplicity | String-level path change plus a documented one-time copy; alternatives rejected in [research.md](research.md). | Pass |
+| XVI Simplicity | String-level path change plus a focused administrator script; alternatives rejected in [research.md](research.md). | Pass |
 
 Post-design re-check: unchanged, all pass.
 
@@ -74,6 +74,8 @@ specs/098-fix-image-publish-path/
 .github/workflows/images.yml                                   # IMAGE env -> new path
 code/tools/scripts/verify_published_images.py                  # IMAGE allow-list -> new path only
 code/tools/tests/test_verify_published_images.py               # regression tests (new accepted, old rejected, workflow IMAGE)
+code/tools/scripts/copy_int_images.py                           # previewable, idempotent administrator copy
+code/tools/tests/test_copy_int_images.py                        # copy preflight and recovery tests
 code/infra/environments/int/int.tfvars.json                    # runtime/management repository -> new path, same tag
 code/infra/terraform/app_environment/tests/composition.tftest.hcl
 code/infra/terraform/modules/container-app/tests/container_app.tftest.hcl
@@ -83,8 +85,7 @@ docs/runbooks/image-publishing.md                              # new path, why i
 docs/runbooks/terraform-delivery.md                            # rename section + administrative steps table
 ```
 
-**Structure Decision**: No new files outside the feature directory. Each change is a path substitution, except the
-runbook section for the one-time copy and the new regression tests.
+**Structure Decision**: The copy script and tests live alongside the existing image verification tooling.
 
 ## Design notes
 
@@ -102,17 +103,23 @@ runbook section for the one-time copy and the new regression tests.
   image check does not establish the repository or serving revision; hardening it is tracked in #104.
 - **Release limitations**: publishing an already-published commit as a release and overlapping main/release runs
   are out of scope, tracked in #102.
-- **One-time copy (FR-010)**, documented in the image publishing runbook and listed in the administrative steps table
-  (owner: an organization member with write access to both packages):
-  1. Precondition: the first **Publish Images** run under the new path succeeded and both packages are public.
-  2. Sign in to `ghcr.io` with the maintainer's own short-lived credentials (`gh auth token` with `write:packages`).
-  3. `docker buildx imagetools create --tag ghcr.io/perfectthymetech/allegro/<image>:<tag> ghcr.io/marvinbuss/caller-ai/<image>:<tag>`
-     for each image; this copies the manifest by reference without rebuilding.
-  4. Verify: `docker buildx imagetools inspect` shows the same digest for old and new references, and
-     `verify_published_images.py --operation anonymous-pull` and `--operation digest` succeed on the new path.
-  5. Only then deploy int.
+- **One-time copy (FR-010)**: after a successful public publication, the maintainer uses a short-lived sign-in.
+  The script previews by default, preflights both source and destination digests, stops before writing on conflict
+  or inconclusive lookup, skips matching tags, and copies missing tags by source digest using
+  `docker buildx imagetools create --prefer-index=false`. It compares both destination digests and reuses the
+  published-image verifier for anonymous pulls. A partial failure is safely resumable without overwriting tags.
+  Only after both exact references pass anonymous pull and digest comparison may the operator deploy int.
 - **Out of scope** (FR-009): `Set-DeploymentFederation.ps1` and its tests, `test_terraform_delivery.py`, the alert
   `runbook_url`, the `owner` tag in `int.tfvars.json`, and `docs/acceptance/*` history links stay unchanged.
+
+```mermaid
+flowchart LR
+  Maintainer --> Preview["Preview both source and destination digests"]
+  Preview -->|conflict or uncertain| Stop["Stop without writes"]
+  Preview -->|safe and apply requested| Copy["Copy missing tags by digest; skip matches"]
+  Copy --> Verify["Verify both digests and anonymous pulls"]
+  Verify -->|both pass| Deploy["Deploy int and record serving references"]
+```
 
 ## Complexity Tracking
 

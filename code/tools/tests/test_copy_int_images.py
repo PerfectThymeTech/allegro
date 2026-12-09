@@ -1,0 +1,283 @@
+"""Safety checks for the one-time int image copy."""
+
+import importlib
+import json
+import subprocess
+from pathlib import Path
+
+import httpx
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+DIGESTS = {"runtime": "sha256:" + "a" * 64, "management": "sha256:" + "b" * 64}
+
+
+@pytest.fixture
+def copier(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    return importlib.import_module("copy_int_images")
+
+
+class Registry:
+    def __init__(self, module):
+        self.module = module
+        self.destinations = {}
+        self.requests = []
+        self.commands = []
+        self.failure = None
+        self.inspect_error = None
+        self.verify_failure = None
+        self.media_type = "application/vnd.oci.image.manifest.v1+json"
+        self.client = httpx.Client(transport=httpx.MockTransport(self.respond))
+
+    def respond(self, request):
+        self.requests.append(request)
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "synthetic-token"})
+        assert request.headers.get("authorization") == "Bearer " + "synthetic-token"
+        image = request.url.path.split("/")[4]
+        if request.url.path.endswith("/tags/list"):
+            return httpx.Response(
+                200, json={"name": f"perfectthymetech/allegro/{image}", "tags": ["v1.0.0"]}
+            )
+        if request.url.path.endswith("/manifests/v1.0.0"):
+            return httpx.Response(200, headers={"Docker-Content-Digest": DIGESTS[image]})
+        if self.failure and image == self.failure[0]:
+            return self.failure[1]
+        digest = self.destinations.get(image)
+        if digest is None:
+            return httpx.Response(404, json={"errors": [{"code": "MANIFEST_UNKNOWN"}]})
+        if self.verify_failure == image and len(self.commands) > 2:
+            return httpx.Response(503)
+        return httpx.Response(
+            200,
+            headers={"Docker-Content-Digest": digest, "Content-Type": self.media_type},
+        )
+
+    def run(self, args, **kwargs):
+        self.commands.append(args)
+        if "inspect" in args:
+            image = args[-1].split("/")[-1].split(":")[0]
+            assert args[args.index("--format") + 1] == "{{json .Manifest}}"
+            if args[-1].startswith(self.module.NEW):
+                if self.inspect_error and self.inspect_error[0] == image:
+                    return subprocess.CompletedProcess(args, 1, "", self.inspect_error[1])
+                value = self.destinations.get(image)
+                if value is None:
+                    return subprocess.CompletedProcess(args, 1, "", f"ERROR: {args[-1]}: not found")
+            else:
+                value = DIGESTS[image]
+            manifest = {"digest": value, "mediaType": self.media_type}
+            if self.media_type.endswith("index.v1+json"):
+                manifest["manifests"] = [{"digest": "sha256:" + "d" * 64}]
+            return subprocess.CompletedProcess(args, 0, json.dumps(manifest), "")
+        assert "create" in args and "--prefer-index=false" in args
+        destination = args[args.index("--tag") + 1]
+        image = destination.split("/")[-1].split(":")[0]
+        assert args[-1] == f"{self.module.OLD}/{image}@{DIGESTS[image]}"
+        self.destinations[image] = DIGESTS[image]
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    def invoke(self, apply=False):
+        return self.module.main(["--apply"] if apply else [], client=self.client, run=self.run)
+
+    @property
+    def copies(self):
+        return [command for command in self.commands if "create" in command]
+
+
+@pytest.fixture
+def registry(copier):
+    fake = Registry(copier)
+    yield fake
+    fake.client.close()
+
+
+def test_preview_is_default_and_performs_no_writes(registry, capsys):
+    assert registry.invoke() == 0
+    assert not registry.copies
+    output = capsys.readouterr().out
+    for image, digest in DIGESTS.items():
+        assert image in output and digest in output
+    assert "copy" in output and "preview" in output
+
+
+@pytest.mark.parametrize(
+    "media_type",
+    ["application/vnd.oci.image.manifest.v1+json", "application/vnd.oci.image.index.v1+json"],
+)
+def test_missing_destinations_copy_digest_without_wrapping_and_verify(registry, media_type, capsys):
+    registry.media_type = media_type
+    assert registry.invoke(apply=True) == 0
+    assert len(registry.copies) == 2
+    assert len(registry.commands[:4]) == 4
+    assert all("inspect" in cmd for cmd in registry.commands[:4])
+    output = capsys.readouterr().out
+    assert all(digest in output for digest in DIGESTS.values())
+    assert output.count("verified") == 2
+    assert all("authorization" not in request.headers for request in registry.requests
+               if request.url.path == "/token")
+
+
+def test_equal_destination_is_skipped_and_verified(registry):
+    registry.destinations.update(DIGESTS)
+    assert registry.invoke(apply=True) == 0
+    assert not registry.copies
+
+
+def test_second_conflict_blocks_both_writes(registry):
+    registry.destinations["management"] = "sha256:" + "c" * 64
+    assert registry.invoke(apply=True) != 0
+    assert not registry.copies
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(401),
+        httpx.Response(404, json={"errors": [{"code": "NAME_UNKNOWN"}]}),
+        httpx.Response(500),
+        httpx.Response(200),
+        httpx.Response(404, text="not found"),
+    ],
+)
+def test_inconclusive_destination_blocks_both_writes(registry, response):
+    registry.failure = ("management", response)
+    assert registry.invoke(apply=True) != 0
+    assert not registry.copies
+
+
+def test_rerun_after_partial_copy(registry):
+    registry.destinations["runtime"] = DIGESTS["runtime"]
+    assert registry.invoke(apply=True) == 0
+    assert len(registry.copies) == 1
+    assert "/management:" in registry.copies[0][registry.copies[0].index("--tag") + 1]
+    registry.commands.clear()
+    assert registry.invoke(apply=True) == 0
+    assert not registry.copies
+
+
+def test_verification_failure_stops_and_can_be_retried(registry):
+    registry.verify_failure = "runtime"
+    assert registry.invoke(apply=True) != 0
+    assert len(registry.copies) == 1
+    registry.verify_failure = None
+    registry.commands.clear()
+    assert registry.invoke(apply=True) == 0
+    assert len(registry.copies) == 1
+
+
+def test_invalid_source_inspection_blocks_writes(registry):
+    def fail(args, **kwargs):
+        return subprocess.CompletedProcess(args, 1, "", "sensitive error")
+
+    assert registry.module.main(["--apply"], client=registry.client, run=fail) != 0
+    assert not registry.copies
+
+
+@pytest.mark.parametrize("operation", ["anonymous_pull", "digest"])
+def test_verifier_failure_stops_copy_and_reports_no_sensitive_data(
+    registry, monkeypatch, capsys, operation
+):
+    def fail(*args):
+        raise httpx.ConnectError("synthetic-secret")
+
+    monkeypatch.setattr(registry.module.verifier, operation, fail)
+    assert registry.invoke(apply=True) != 0
+    assert len(registry.copies) == 1
+    assert "synthetic-secret" not in capsys.readouterr().out
+
+
+def test_verifier_digest_mismatch_stops_copy(registry, monkeypatch):
+    monkeypatch.setattr(
+        registry.module.verifier, "digest", lambda *args: {"digest": "sha256:" + "f" * 64}
+    )
+    assert registry.invoke(apply=True) != 0
+    assert len(registry.copies) == 1
+
+
+def test_inaccessible_package_is_not_confused_with_missing_tag(registry):
+    original = registry.respond
+
+    def respond(request):
+        if "/management/tags/list" in request.url.path:
+            return httpx.Response(403)
+        return original(request)
+
+    registry.client.close()
+    registry.client = httpx.Client(transport=httpx.MockTransport(respond))
+    assert registry.invoke(apply=True) != 0
+    assert not registry.copies
+
+
+def test_hidden_or_inaccessible_existing_reference_blocks_writes(registry):
+    original = registry.respond
+
+    def respond(request):
+        if "/management/manifests/v1.0.0" in request.url.path:
+            return httpx.Response(404, json={"errors": [{"code": "MANIFEST_UNKNOWN"}]})
+        return original(request)
+
+    registry.client.close()
+    registry.client = httpx.Client(transport=httpx.MockTransport(respond))
+    assert registry.invoke(apply=True) != 0
+    assert not registry.copies
+
+
+def test_copy_failure_can_be_retried(registry):
+    original = registry.run
+
+    def fail_second_copy(args, **kwargs):
+        if "create" in args and "/management:" in args[args.index("--tag") + 1]:
+            return subprocess.CompletedProcess(args, 1, "", "sensitive error")
+        return original(args, **kwargs)
+
+    assert registry.module.main(["--apply"], client=registry.client, run=fail_second_copy) != 0
+    assert registry.destinations == {"runtime": DIGESTS["runtime"]}
+    registry.commands.clear()
+    assert registry.invoke(apply=True) == 0
+    assert len(registry.copies) == 1
+
+
+def test_new_conflict_after_preflight_does_not_get_overwritten(registry):
+    original = registry.module.destination_digest
+    calls = 0
+
+    def race(client, image, run):
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            return "sha256:" + "f" * 64
+        return original(client, image, run)
+
+    registry.module.destination_digest = race
+    try:
+        assert registry.invoke(apply=True) != 0
+        assert not registry.copies
+    finally:
+        registry.module.destination_digest = original
+
+
+@pytest.mark.parametrize(
+    "error", ["unauthorized", "network timeout", "ERROR: unrelated: not found", ""]
+)
+def test_signed_in_inspection_failure_is_inconclusive_even_if_anonymous_tag_is_missing(
+    registry, error
+):
+    registry.inspect_error = ("management", error)
+    assert registry.invoke(apply=True) != 0
+    assert not registry.copies
+
+
+def test_signed_in_and_anonymous_destination_disagreement_blocks_writes(registry):
+    original = registry.respond
+
+    def respond(request):
+        if "/management/manifests/" in request.url.path:
+            return httpx.Response(200, headers={"Docker-Content-Digest": DIGESTS["management"]})
+        return original(request)
+
+    registry.client.close()
+    registry.client = httpx.Client(transport=httpx.MockTransport(respond))
+    assert registry.invoke(apply=True) != 0
+    assert not registry.copies

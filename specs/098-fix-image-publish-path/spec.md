@@ -93,7 +93,7 @@ A contributor reads the container, image publishing or Terraform delivery docume
 - **FR-007**: The container, image publishing and Terraform delivery documentation MUST name the new path, explain why it moved, and document the private-package bootstrap, making both packages public, and publishing a new main commit.
 - **FR-008**: Images already published under the old path MUST NOT be deleted or modified by this change.
 - **FR-009**: Other references to `marvinbuss/caller-ai` or `marvinbuss/allegro` as the repository name (identity federation script and its tests, Terraform delivery tests, the Azure sign-in of the Terraform workflows) MUST NOT change in this feature.
-- **FR-010**: The image publishing runbook MUST describe a one-time step for a maintainer: after the first successful publication under the new path, copy the int-pinned tag of each image from the old path to the new path with an unchanged digest, then confirm that each pinned tag can be pulled without credentials from the new path. Until this step is done, int MUST NOT be deployed.
+- **FR-010**: After the first successful publication under the new path, a maintainer MUST use a version-controlled, tested administrator script to copy each int-pinned tag from the old path with its digest unchanged. The script MUST preview without changes by default, preflight both images before writing, skip matching tags, stop without writes on conflicts or inconclusive lookups, and support resuming a partial copy without overwriting tags. It MUST verify both destination digests and anonymous pulls, print the identifiers, use only the maintainer's short-lived sign-in, and document rights, inputs, failures and recovery. Until verification succeeds, int MUST NOT be deployed.
 
 ### Key Entities
 
@@ -106,7 +106,7 @@ A contributor reads the container, image publishing or Terraform delivery docume
 
 - **SC-001**: The first **Publish Images** run on `main` after both packages are public succeeds for both images (2 of 2 jobs), passes both anonymous checks and reports both digests.
 - **SC-002**: After the one-time copy (FR-010), 100% of the image references in the int environment file can be pulled without credentials, with the same digests as under the old path.
-- **SC-003**: Zero occurrences of the old image path remain in the maintained docs, the publishing workflow, the published-image checks and their tests, the int environment and the Terraform tests and examples, except the old-path source in the one-time copy instructions of `docs/runbooks/image-publishing.md` (FR-010) and the verifier tests that reject the old path (FR-004).
+- **SC-003**: Zero occurrences of the old image path remain in the maintained docs, the publishing workflow, the published-image checks and their tests, the int environment and the Terraform tests and examples, except the old-path source in the one-time copy instructions of `docs/runbooks/image-publishing.md` (FR-010) and the verifier tests that reject the old path (FR-004). The administrator script and its tests may also identify the copy source (FR-010).
 - **SC-004**: All existing automated checks (project checks and Terraform tests) pass with the new path.
 
 ## Assumptions

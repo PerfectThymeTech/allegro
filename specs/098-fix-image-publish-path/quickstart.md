@@ -6,7 +6,8 @@
 2. `uv run --project code/tools --locked pytest code/tools/tests/test_verify_published_images.py -q`: the new path is
    accepted, the old path is rejected, and the workflow publishes to `ghcr.io/perfectthymetech/allegro/${{ matrix.image }}`.
 3. Search for the old path in the files listed in plan.md: `git grep -n "ghcr.io/marvinbuss/caller-ai" -- .github code docs/containers.md docs/runbooks`
-   only matches the old-path source in the one-time copy instructions of `docs/runbooks/image-publishing.md` and the verifier test that rejects the old path (SC-003).
+   only matches the old-path source in the copy script, its tests and the one-time copy instructions of
+   `docs/runbooks/image-publishing.md`, and the verifier test that rejects the old path (SC-003).
 
 ## After merge
 

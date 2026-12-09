@@ -20,7 +20,7 @@ description: "Tasks for the image path fix"
 
 ## Phase 1: Setup
 
-No setup: no new dependencies, tools or files outside the feature directory.
+No new dependencies. The administrator script and tests use existing tooling.
 
 ## Phase 2: Foundational
 
@@ -58,7 +58,7 @@ No setup: no new dependencies, tools or files outside the feature directory.
 - [X] T005 [P] [US3] Replace the image repositories with the new path in code/infra/terraform/app_environment/tests/composition.tftest.hcl
 - [X] T006 [P] [US3] Replace the image repository and expected image reference with the new path in code/infra/terraform/modules/container-app/tests/container_app.tftest.hcl, and the description example in code/infra/terraform/modules/container-app/variables.tf
 - [X] T007 [P] [US3] Update the published images section of docs/containers.md: new path, and why it moved from `ghcr.io/marvinbuss/caller-ai` (organization ownership); the images stay public (data-model.md `Published image.visibility`)
-- [X] T008 [US3] Update docs/runbooks/image-publishing.md: new addresses and why they moved; keep the first-publication steps; add a "One-time copy of the int tags" section per plan.md design notes (preconditions, `docker buildx imagetools create`, digest comparison with `imagetools inspect`, `verify_published_images.py --operation anonymous-pull` and `--operation digest` on the new path, int not deployed before, owner); the first-publication steps keep both packages public (data-model.md `Published image.visibility`), and the copy keeps the digest unchanged (data-model.md `Published image.digest`) (FR-010)
+- [X] T008 [US3] Update docs/runbooks/image-publishing.md: new addresses and why they moved; document first-publication steps and the one-time copy (data-model.md `Published image.visibility`, `Published image.digest`) (FR-010). The review revision replaces the original manual copy procedure with T013 and T014.
 - [X] T009 [US3] Update docs/runbooks/terraform-delivery.md: the renaming section names the new image path and the move to `PerfectThymeTech`, the verify step names the new path, and the administrative steps table lists the one-time copy with its owner and a link to image-publishing.md; leave the federation commands unchanged (FR-009)
 
 ## Phase 6: Polish & Cross-Cutting Concerns
@@ -87,3 +87,8 @@ the issue requires.
 ## Phase 7: Convergence
 
 - [X] T012 Restore code/management/reflex.lock/bun.lock to its state on the base branch; a local test run rewrote it and nothing in the spec, plan or tasks calls for changing it per FR-009 and plan: scope (unrequested)
+
+## Phase 8: Review revision
+
+- [X] T013 [US2] Add a preview-by-default, idempotent administrator script in code/tools/scripts/copy_int_images.py and tests in code/tools/tests/test_copy_int_images.py: preflight both images, skip matches, reject conflicts and inconclusive lookups before writes, copy by digest preserving manifest format, verify destination digests and anonymous pulls, and safely resume partial copies (FR-010).
+- [X] T014 [US3] Update the image publishing runbook and Terraform delivery administrative steps table for script rights, inputs, preview/apply, output, failure and recovery; require anonymous digest-checked pulls before int and record both serving references after deployment (FR-007, FR-010).

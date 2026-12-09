@@ -20,8 +20,8 @@
 
 ## R4: How to copy a tag without changing its digest
 
-- **Decision**: `docker buildx imagetools create --tag <new>:<tag> <old>:<tag>` with one source, then compare digests with `docker buildx imagetools inspect` and run `verify_published_images.py --operation digest` on the new path.
-- **Rationale**: Docker Buildx is already on GitHub runners and maintainer machines; with a single source it pushes the existing manifest by reference without rebuilding, so the digest stays the same. The explicit digest comparison makes any difference visible before int is deployed.
+- **Decision**: A tested administrator script preflights both images, then uses `docker buildx imagetools create --prefer-index=false --tag <new>:<tag> <old>@<digest>` for missing tags and verifies both digests and anonymous pulls.
+- **Rationale**: Buildx otherwise wraps a single manifest in a new index, changing its digest. `--prefer-index=false` preserves single manifests while retaining existing indexes; copying by digest binds the write to the preflight source. Verification detects any mismatch before int is deployed.
 - **Alternatives considered**: `docker pull` / `docker tag` / `docker push` (rejected: the local image store may re-serialize the manifest, so the digest can change); `crane copy` or `skopeo copy` (rejected: an extra tool to install for one step); a new `workflow_dispatch` copy job in `images.yml` (rejected: adds temporary workflow behavior and code for a one-time step, Principle XVI).
 
 ## R5: Verifier allow-list

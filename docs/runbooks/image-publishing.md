@@ -56,54 +56,39 @@ only under the old path. A maintainer copies it once to the new path, with the s
 **do not deploy int**. Because the tag stays the same, `images-running` can pass even if the new image fails to
 pull and the previous revision is still serving.
 
-- **Owner**: an organization member with write access to both packages.
-- **Preconditions**: the first **Publish Images** run under the new path succeeded, and both packages are public
-  (see [First publication](#first-publication)).
+- **Owner and rights**: a maintainer with read access to the old `ghcr.io/marvinbuss/caller-ai` images and
+  write access to both new packages.
+- **Preconditions**: both new packages are public and a new-main-commit publication has passed both anonymous
+  checks and reported both digests (see [First publication](#first-publication)). Stop other publishers of
+  these pinned tags during the copy: GHCR does not provide an atomic create-if-absent operation.
+- **Inputs**: the script fixes the two image names and the historical int tag above; confirm they match the
+  reviewed `code/infra/environments/int/int.tfvars.json`. Run from the repository root with Docker Buildx and
+  the locked tools environment available.
 
-Steps, for each image (`runtime` and `management`) and the tag in `code/infra/environments/int/int.tfvars.json`:
-
-1. Sign in with your own short-lived credentials. Never store them in the repository:
-
-   ```bash
-   gh auth refresh --scopes write:packages
-   gh auth token | docker login ghcr.io --username <your-login> --password-stdin
-   ```
-
-2. Copy the manifest by reference. Nothing is rebuilt, so the digest stays the same:
-
-   ```bash
-   docker buildx imagetools create \
-     --tag ghcr.io/perfectthymetech/allegro/<image>:<tag> \
-     ghcr.io/marvinbuss/caller-ai/<image>:<tag>
-   ```
-
-3. Verify that both references show the same digest:
+1. Sign Docker in to GHCR using your own short-lived registry credentials and an ephemeral, memory-backed Docker
+   configuration or credential helper; do not save credentials in the repository or on disk. Sign out and discard
+   the ephemeral configuration after the operation.
+2. Preview first; this performs lookups and prints source digests, destination references and planned copy/skip
+   actions but makes no changes:
 
    ```bash
-   docker buildx imagetools inspect ghcr.io/marvinbuss/caller-ai/<image>:<tag>
-   docker buildx imagetools inspect ghcr.io/perfectthymetech/allegro/<image>:<tag>
+   uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py
    ```
 
-4. Sign out (`docker logout ghcr.io`). Verify the new reference with the anonymous manifest and digest checks:
+3. If both preflights succeed, add `--apply` to run the copy:
 
    ```bash
-   uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation anonymous-pull --image ghcr.io/perfectthymetech/allegro/<image> --tag <tag>
-   uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation digest --image ghcr.io/perfectthymetech/allegro/<image> --tag <tag>
+   uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py --apply
    ```
 
-5. In a clean Docker session with no registry credentials and no cached image layers, pull the exact new
-   reference from `int.tfvars.json`. Substitute the image and tag in the command below. Check that the digest
-   reported by the pull matches the old reference's digest from step 3:
-
-   ```bash
-   docker pull ghcr.io/perfectthymetech/allegro/<image>:<tag>
-   ```
-
-Only deploy int once **both** images pass all checks, including the credential-free pulls and digest comparisons.
-After deploying, [verify the deployment](#verify-the-deployment) before declaring the cutover complete.
-
-The copy adds a tag that did not exist under the new path and changes nothing under the old path. Tags stay
-immutable: the copy is never repeated for a tag that already exists under the new path.
+   The script copies missing tags by source digest without wrapping single manifests in a new index. It skips
+   matching tags, checks both destination digests and performs anonymous registry checks. Record its verified
+   references and digests. A conflict or inconclusive lookup stops preflight without writing either image.
+   If a copy or verification fails partway, do not deploy: investigate access, availability or the conflicting
+   tag, then preview and rerun. Matching tags are skipped; never overwrite a conflicting tag.
+4. In a clean Docker session with no registry credentials and no cached image layers, pull **both** exact
+   references from `int.tfvars.json` and compare the reported digests to the script's verified source digests.
+   Only deploy int after both match. After deploying, [verify and record both serving references](#verify-the-deployment).
 
 ## Use a tag in an environment
 
