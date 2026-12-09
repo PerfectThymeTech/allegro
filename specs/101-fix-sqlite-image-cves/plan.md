@@ -57,7 +57,7 @@ a local Trivy 0.76.2 scan (HIGH, CRITICAL) of all three scanned images, and the 
 | XII. Test-first | T001 is written and seen failing before T002 | Pass |
 | XIII. One issue, one feature | Only this feature directory; no shared asset changes | Pass |
 | XIV. Separation of duties | Reviewed by Copilot code review and the spec-conformance reviewer | Pass |
-| XV. Supply chain | Version floor is a released Alpine package; base stays pinned by digest | Pass |
+| XV. Supply chain | Constitution 2.5.0 permits an OS-package minimum on a digest-pinned base while CI and publication scan built images and fail on HIGH or CRITICAL findings. The `sqlite-libs>=3.54.1-r0` floor is the reviewed fixing release, raised only by reviewed PR; adjacent comments explain the upgrade and its removal condition. CI audits all three stages and Publish Images scans each image before publication. | Pass |
 | XVI. Simplicity | One line per stage, same pattern as `krb5-libs`; rejected alternatives below | Pass |
 
 Post-design re-check: no change, all pass.

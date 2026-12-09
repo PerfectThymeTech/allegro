@@ -2,7 +2,7 @@
 feature: 101-fix-sqlite-image-cves
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Open questions: analyze round 3
@@ -34,3 +34,7 @@ Reply on the pull request with `@copilot Q1: A` or your chosen resolution.
 After a clean analyze pass, the revised plan and tasks will need renewed
 approval. The maintainer accepted the removal-guidance fix separately in its
 review thread; that decision does not resolve this pinning question.
+
+**Answer:** @marvinbuss: Constitution 2.5.0 (#109) permits the
+`sqlite-libs>=3.54.1-r0` floor under Principle XV. Merge `main`, retain the
+floor, and re-run analyze against the amended constitution.
