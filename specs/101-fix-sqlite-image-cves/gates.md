@@ -72,3 +72,4 @@ on the human's behalf.
 - 2026-12-09 — renewed approval for revised plan (T010–T013) by @marvinbuss in PR comment 7568482707 (@copilot approve)
 - 2026-12-09 — T010: added code/tools/tests/test_image_scans.py (stubbed Docker); 11 of 17 cases fail before T011 (smoke images not scanned; audit not fail-closed on invalid JSON or non-object reports)
 - 2026-12-09 — T011: scan_arguments/scan_image and the pinned SCANNER now live in code/tools/scripts/test_images.py (already imported by audit_dependencies.py, so no cycle); audit_images and the smoke run both call scan_image; smoke scans both built images (runtime, management with PUBLIC_API_URL) before any container starts and always removes images and its scan cache; test_image_scans.py 17 passed
+- 2026-12-09 — T012: docs/testing.md gains 'Actual-image smoke scans' (shared policy, fail-closed cases, cleanup, stubbed tests)

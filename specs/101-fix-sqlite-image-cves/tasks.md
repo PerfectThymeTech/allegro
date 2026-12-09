@@ -53,7 +53,7 @@ the fix, so T001 is written and seen failing before T002.
 
 - [X] T010 [US1] First add stubbed Docker tests in `code/tools/tests` that fail without the fix: both actual smoke-built images (including the management `PUBLIC_API_URL` build) are scanned before removal; scanner non-zero exit, reported vulnerabilities, and reports without results fail the run and still clean up images; smoke and audit use identical scanner arguments (FR-007, SC-005).
 - [X] T011 [US1] Share one image scan helper between `code/tools/scripts/test_images.py` and `code/tools/scripts/audit_dependencies.py` without a circular import; preserve the pinned scanner, vulnerability settings, HIGH/CRITICAL exit policy, JSON validation and owned-resource cleanup; scan both smoke-built images before removal (FR-007).
-- [ ] T012 [US1] Update `docs/testing.md` to describe the actual smoke-image scans, failure policy, and cleanup (FR-007).
+- [X] T012 [US1] Update `docs/testing.md` to describe the actual smoke-image scans, failure policy, and cleanup (FR-007).
 - [ ] T013 [US1] Run the touched tests and Ruff on touched Python files; after pushing, confirm Foundation CI's **Linux image health and browser smoke** and **Project checks** pass with the new smoke scans (SC-002, SC-005).
 
 ## Dependencies & Execution Order

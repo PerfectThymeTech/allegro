@@ -40,6 +40,18 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | `test_status_page.py` | Status values, runtime down, loading and Retry |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 
+## Actual-image smoke scans
+
+`code/tools/scripts/test_images.py` (the **Linux image health and browser smoke** CI job) builds the
+runtime image and the management image (with its `PUBLIC_API_URL` build argument) and scans each of
+those exact images before any container starts. The scan is the `scan_image` helper that the image
+audit (`audit_dependencies.py --images`) also uses, so both run the same digest-pinned Trivy image
+with the same arguments: vulnerability scanner only, `HIGH,CRITICAL`, exit code 1 and JSON output.
+The run fails if the scanner exits non-zero, if its output is not a JSON report with a non-empty
+`Results` list, or if any result lists a vulnerability. Whether it passes or fails, the run removes
+its containers, both images and its Trivy cache volume. `code/tools/tests/test_image_scans.py`
+checks the scans, the shared arguments, every failure case and the cleanup with a stubbed Docker.
+
 ## In-process end-to-end journey
 
 `code/e2e` composes the runtime and the management app from their live settings in one process, with
