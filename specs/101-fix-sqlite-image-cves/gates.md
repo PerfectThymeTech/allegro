@@ -1,7 +1,7 @@
 ---
 feature: 101-fix-sqlite-image-cves
 issue: 101
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 1
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -52,3 +52,4 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 1 answers from @marvinbuss applied: Q1 A (SC-002 reworded), Q2 A (T005 scans all three images locally), Q3 accepted as risk
 - 2026-12-09 — analyze pass 2: 0 findings (A3 accepted risk ignored)
 - 2026-12-09 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-09 — approved for implementation by @marvinbuss
