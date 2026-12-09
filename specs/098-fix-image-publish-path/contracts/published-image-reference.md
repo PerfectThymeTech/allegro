@@ -10,4 +10,4 @@ Consumers: `.github/workflows/images.yml` (`IMAGE`), `code/tools/scripts/verify_
 | `ghcr.io/marvinbuss/caller-ai/runtime` (old path) | no | `{"result": "published_image_check_failed", "reason": "published_image_reference_invalid"}`, exit 2, no registry call |
 | any other path, or a path with extra segments | no | same as above |
 
-Tags: unchanged (`sha-<40 hex>` or `v<semver>`; anything else is `published_image_reference_invalid`).
+Tags: unchanged (`sha-<40 hex>` or `v<major>.<minor>.<patch>`; anything else is `published_image_reference_invalid`).

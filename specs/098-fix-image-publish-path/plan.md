@@ -29,7 +29,7 @@ digests (FR-010); the runbook describes its use. No new dependencies or stored c
 
 **Performance Goals**: N/A (publication time unchanged)
 
-**Constraints**: GHCR paths are lowercase; the workflow keeps `permissions: contents: read, packages: write` and only `GITHUB_TOKEN`; tags stay immutable; nothing is deleted under either path (FR-008)
+**Constraints**: GHCR paths are lowercase; the workflow keeps `permissions: contents: read, packages: write` and only `GITHUB_TOKEN`; tag immutability requires no overlapping publishers for the same tag (FR-002); nothing is deleted under either path (FR-008)
 
 **Scale/Scope**: 2 images; 1 one-time scripted registry copy
 
@@ -102,14 +102,16 @@ docs/runbooks/terraform-delivery.md                            # rename section 
   After deployment an operator inspects and records the full image reference of each serving revision. The automated
   image check does not establish the repository or serving revision; hardening it is tracked in #104.
 - **Release limitations**: publishing an already-published commit as a release and overlapping main/release runs
-  are out of scope, tracked in #102.
+  are out of scope, tracked in #102. Operators must prevent overlapping publishers for the same tag because
+  the workflow's tag check and push are not atomic.
 - **One-time copy (FR-010)**: after a successful public publication, the maintainer uses a short-lived sign-in and
   ensures exclusive control of both pinned destination tags throughout the copy, stopping other publishers. If
   exclusivity cannot be ensured, stop; GHCR has no atomic create-if-absent operation. The script previews by default,
-  preflights both source and destination digests, rechecks each destination immediately before creation, stops before writing on conflict
-  or inconclusive lookup, skips matching tags, and copies missing tags by source digest using
+  preflights both source and destination digests, stops without writes on preflight conflict or inconclusive lookup,
+  rechecks each destination immediately before creation, skips matching tags, and copies missing tags by source digest using
   `docker buildx imagetools create --prefer-index=false`. It compares both destination digests and reuses the
-  published-image verifier for anonymous pulls. A partial failure is safely resumable without overwriting tags.
+  published-image verifier for anonymous pulls. A failure after copying begins stops further writes and is safely
+  resumable without overwriting tags.
   Only after both exact references pass anonymous pull and digest comparison may the operator deploy int.
 - **Out of scope** (FR-009): `Set-DeploymentFederation.ps1` and its tests, `test_terraform_delivery.py`, the alert
   `runbook_url`, the `owner` tag in `int.tfvars.json`, and `docs/acceptance/*` history links stay unchanged.

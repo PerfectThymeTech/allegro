@@ -63,7 +63,7 @@ No new dependencies. The administrator script and tests use existing tooling.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [X] T010 Run `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `... ci.py test`, plus `terraform test` in code/infra/terraform/app_environment and code/infra/terraform/modules/container-app where Terraform is available; fix any failure
+- [X] T010 Run `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `... ci.py test`, plus `terraform test` in code/infra/terraform/app_environment and code/infra/terraform/modules/container-app where Terraform is available; fix any failure. After T013 and T014, validate touched tests locally and rely on CI for the full suites.
 - [X] T011 Run the quickstart search for `ghcr.io/marvinbuss/caller-ai` and confirm only the expected matches remain (SC-003); confirm the out-of-scope files listed in plan.md are unchanged (FR-008, FR-009)
 
 ## Dependencies & Execution Order
@@ -71,12 +71,12 @@ No new dependencies. The administrator script and tests use existing tooling.
 - T001 first (tests must fail first).
 - T002, T003, T004 depend on T001 and can run in parallel.
 - T005 to T007 can run in parallel with each other and with Phase 3 and 4; T008 before T009 (T009 links the new section).
-- T010 and T011 last.
+- Repeat T010 and T011 validation after T013 and T014; run the touched tests locally and leave full-suite validation to CI for this revision.
 
 ## Parallel Example
 
 ```text
-After T001: T002, T003, T004, T005, T006, T007 together; then T008, T009; then T010, T011.
+After T001: T002, T003, T004, T005, T006, T007 together; then T008, T009; then T010, T011. After T013 and T014, repeat their validation as specified above.
 ```
 
 ## Implementation Strategy
@@ -90,5 +90,5 @@ the issue requires.
 
 ## Phase 8: Review revision
 
-- [X] T013 [US2] Add a preview-by-default, idempotent administrator script in code/tools/scripts/copy_int_images.py and tests in code/tools/tests/test_copy_int_images.py: preflight both images, recheck each destination before creation, skip matches, reject conflicts and inconclusive lookups before writes, copy by digest preserving manifest format, verify destination digests and anonymous pulls, and safely resume partial copies (FR-010; data-model.md `Published image.digest`, `Published image.visibility`).
+- [X] T013 [US2] Add a preview-by-default, idempotent administrator script in code/tools/scripts/copy_int_images.py and tests in code/tools/tests/test_copy_int_images.py: preflight both images and stop without writes on conflicts or inconclusive lookups, recheck each destination before creation, skip matches, copy by digest preserving manifest format, verify destination digests and anonymous pulls, and stop further writes on failure while safely resuming partial copies (FR-010; data-model.md `Published image.digest`, `Published image.visibility`).
 - [X] T014 [US3] Update the image publishing runbook and Terraform delivery administrative steps table for script rights, inputs, preview/apply, output, failure and recovery; require exclusive control of both pinned destination tags throughout the copy, stopping if it cannot be ensured, require anonymous digest-checked pulls before int and record both serving references after deployment (FR-007, FR-010).
