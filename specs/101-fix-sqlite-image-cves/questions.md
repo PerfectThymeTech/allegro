@@ -2,7 +2,7 @@
 feature: 101-fix-sqlite-image-cves
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Open questions: analyze round 4
@@ -32,3 +32,7 @@ the CI image tooling and a new analyze pass.
 Reply on the pull request with `@copilot Q1: A` or your chosen resolution. A
 CRITICAL constitution conflict cannot be accepted as a risk; renewed approval
 must wait for a clean analyze pass.
+
+**Answer:** @marvinbuss chose A on 2026-12-09: scan each actual smoke-built
+image using a shared helper with the existing audit settings, fail closed, and
+retain cleanup. The revised artifacts record this decision.

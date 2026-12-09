@@ -42,6 +42,9 @@ the CI job passes on this pull request.
    reports `sqlite-libs` at 3.54.1-r0 or later and no HIGH or CRITICAL finding.
 3. **Given** this pull request, **When** Foundation CI runs, **Then** the
    job **Linux image health and browser smoke** and `Project checks` pass.
+4. **Given** either image built for the CI smoke run, **When** it is scanned
+   before removal, **Then** a HIGH or CRITICAL finding or incomplete report
+   fails the run.
 
 ---
 
@@ -95,6 +98,8 @@ fails for that stage and passes again when the upgrade is restored.
   becomes a no-op, and the Dockerfile comment says it can then be dropped.
 - The backend `build` stage isn't scanned and isn't shipped; it doesn't need
   the upgrade.
+- A smoke-image scan fails or returns an empty report: the run fails and
+  still removes the images it built.
 
 ## Clarifications
 
@@ -102,6 +107,7 @@ fails for that stage and passes again when the upgrade is restored.
 
 - Q: How should SC-002 handle the CI job passing "on `main` after merge", which can't be verified before merge? → A: Reword SC-002 to "passes on this pull request"; the maintainer confirms the next `main` run after merging.
 - Q: Which local image check must T005 require before relying on CI? → A: A local Trivy 0.76.2 scan (HIGH, CRITICAL) of all three images: backend, management, and the management `build` target; the full `audit_dependencies.py --images` run stays in CI.
+- Q: How should CI smoke images satisfy Constitution XV's image-scan condition? → A: Scan each actual smoke-built image with the same vulnerability policy as the image audit, fail on findings or an incomplete report, and remove images even on failure.
 
 ## Requirements *(mandatory)*
 
@@ -125,6 +131,11 @@ fails for that stage and passes again when the upgrade is restored.
   upgrades (`docs/containers.md` and `docs/security.md`) MUST describe the
   `sqlite-libs` upgrade, its reason and its removal condition (constitution
   Principle III).
+- **FR-007**: CI MUST scan each actual smoke-built runtime and management
+  image for HIGH and CRITICAL vulnerabilities before removal, using the same
+  scanner and policy as the image audit. A scanner failure, any reported
+  vulnerability, or a report without results MUST fail the smoke run; built
+  images MUST still be removed on failure.
 
 ## Success Criteria *(mandatory)*
 
@@ -138,6 +149,9 @@ fails for that stage and passes again when the upgrade is restored.
   after the fix (0 added).
 - **SC-004**: Removing the upgrade from any one of the 3 scanned stages makes
   exactly that stage's regression test case fail.
+- **SC-005**: Automated tests verify both smoke-built images are scanned before
+  removal with the audit's scanner settings, and that scanner failure, reported
+  vulnerabilities and reports without results fail the run with image cleanup.
 
 ## Assumptions
 

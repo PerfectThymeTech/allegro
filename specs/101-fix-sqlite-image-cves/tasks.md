@@ -49,12 +49,21 @@ the fix, so T001 is written and seen failing before T002.
 
 - [X] T008 [US1] Confirm on this pull request that Foundation CI's **Linux image health and browser smoke** and **Project checks** pass (SC-002); if a different HIGH or CRITICAL finding appears, stop and ask a person instead of widening the fix
 
+## Phase 5: Scan the actual smoke images (after renewed approval)
+
+- [ ] T010 [US1] First add stubbed Docker tests in `code/tools/tests` that fail without the fix: both actual smoke-built images (including the management `PUBLIC_API_URL` build) are scanned before removal; scanner non-zero exit, reported vulnerabilities, and reports without results fail the run and still clean up images; smoke and audit use identical scanner arguments (FR-007, SC-005).
+- [ ] T011 [US1] Share one image scan helper between `code/tools/scripts/test_images.py` and `code/tools/scripts/audit_dependencies.py` without a circular import; preserve the pinned scanner, vulnerability settings, HIGH/CRITICAL exit policy, JSON validation and owned-resource cleanup; scan both smoke-built images before removal (FR-007).
+- [ ] T012 [US1] Update `docs/testing.md` to describe the actual smoke-image scans, failure policy, and cleanup (FR-007).
+- [ ] T013 [US1] Run the touched tests and Ruff on touched Python files; after pushing, confirm Foundation CI's **Linux image health and browser smoke** and **Project checks** pass with the new smoke scans (SC-002, SC-005).
+
 ## Dependencies & Execution Order
 
 - T001 first (test-first), then T002 and T003 in parallel, then T004 and T005.
 - T006 and T007 are independent of each other and can run any time after T002 and T003.
 - T009 guards the guidance in T002 and T003.
-- T008 runs last, after everything is pushed.
+- T008 records the earlier CI run; T013 requires a fresh run after T010–T012.
+- T010 precedes T011 (test-first); T012 accompanies the implementation; T013
+  verifies all three after they are pushed.
 
 ## Requirement coverage
 
@@ -66,7 +75,9 @@ the fix, so T001 is written and seen failing before T002.
 | FR-004 | T002, T003, T009 |
 | FR-005 | T002, T003 (only the upgrade lines change), T005 |
 | FR-006 | T006, T007 |
+| FR-007 | T010, T011, T012, T013 |
 | SC-001 | T005 |
-| SC-002 | T008 |
+| SC-002 | T008, T013 |
 | SC-003 | T005 |
 | SC-004 | T001 |
+| SC-005 | T010, T011, T013 |
