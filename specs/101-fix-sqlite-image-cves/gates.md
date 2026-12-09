@@ -1,14 +1,14 @@
 ---
 feature: 101-fix-sqlite-image-cves
 issue: 101
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
 analyze: in-progress
 analyze_passes: 1
-accepted_risks: 0
+accepted_risks: 1
 approval: pending
 approved_by:
 implement: pending
@@ -39,6 +39,8 @@ on the human's behalf.
 
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
+- A3 (LOW) Repository file paths in FR-002 and FR-006 of spec.md — accepted by @marvinbuss on 2026-12-09: the paths come from the issue's acceptance criteria
+
 ## History
 
 - 2026-12-09 — spec created from issue #101; local Trivy 0.76.2 scan of the main backend image confirms only the three sqlite-libs 3.53.4-r0 HIGH CVEs
@@ -47,3 +49,4 @@ on the human's behalf.
 - 2026-12-09 — tasks created or updated
 - 2026-12-09 — analyze pass 1: 3 finding(s) posted as questions
 - 2026-12-09 — spec.md added: the first write failed silently before the directory existed; the content is the same spec that the clarify scan and analyze pass 1 reviewed
+- 2026-12-09 — analyze pass 1 answers from @marvinbuss applied: Q1 A (SC-002 reworded), Q2 A (T005 scans all three images locally), Q3 accepted as risk

@@ -20,26 +20,27 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py test
 
 Expected: both pass.
 
-## 3. Image audit (needs Docker and network access)
+## 3. Image scan of all three scanned images (needs Docker and network access)
 
-```bash
-uv run --project code/tools --locked python code/tools/scripts/audit_dependencies.py --images
-```
-
-Expected: exit code 0, with no HIGH or CRITICAL image finding. The audit builds the runtime image, the
-management image and the management `build` target and scans each with Trivy 0.76.2.
-
-A quicker spot check of one image:
+Build the images the way `audit_images()` in `code/tools/scripts/audit_dependencies.py` does and scan
+each with the CI scanner and threshold:
 
 ```bash
 docker build -t caller-backend:check code/backend
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-  aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
-  image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 caller-backend:check
+docker build -t caller-management:check code/management
+docker build --target build -t caller-management-build:check code/management
+for image in caller-backend:check caller-management:check caller-management-build:check; do
+  docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+    aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+    image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image"
+  docker run --rm --entrypoint apk "$image" info -v sqlite-libs
+done
 ```
 
-Expected: exit code 0; `docker run --rm caller-backend:check apk info -v sqlite-libs` prints
-`sqlite-libs-3.54.1-r0` or later.
+Expected: every scan exits 0, and each image prints `sqlite-libs-3.54.1-r0` or later.
+
+The full `uv run --project code/tools --locked python code/tools/scripts/audit_dependencies.py --images`
+(which also reruns the Python and frontend audits) runs in CI.
 
 ## 4. CI
 

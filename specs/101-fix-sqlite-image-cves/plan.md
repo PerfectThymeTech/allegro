@@ -24,7 +24,8 @@ the v3.24 `APKINDEX` on 2026-12-09); no Python or Node dependency changes
 
 **Testing**: pytest in `code/tools/tests/test_static_checks.py` (static Dockerfile checks), run with
 `uv run --project code/tools --locked python code/tools/scripts/ci.py test`; image verification with
-`code/tools/scripts/audit_dependencies.py --images` (Trivy 0.76.2) locally and in CI
+a local Trivy 0.76.2 scan (HIGH, CRITICAL) of all three scanned images, and the full
+`code/tools/scripts/audit_dependencies.py --images` run in CI
 
 **Target Platform**: Linux container images (runtime and management), built by Foundation CI and Publish Images
 

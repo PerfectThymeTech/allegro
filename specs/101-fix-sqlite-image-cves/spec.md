@@ -96,6 +96,13 @@ fails for that stage and passes again when the upgrade is restored.
 - The backend `build` stage isn't scanned and isn't shipped; it doesn't need
   the upgrade.
 
+## Clarifications
+
+### Session 2026-12-09
+
+- Q: How should SC-002 handle the CI job passing "on `main` after merge", which can't be verified before merge? → A: Reword SC-002 to "passes on this pull request"; the maintainer confirms the next `main` run after merging.
+- Q: Which local image check must T005 require before relying on CI? → A: A local Trivy 0.76.2 scan (HIGH, CRITICAL) of all three images: backend, management, and the management `build` target; the full `audit_dependencies.py --images` run stays in CI.
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -126,8 +133,7 @@ fails for that stage and passes again when the upgrade is restored.
 - **SC-001**: The scan of each of the 3 scanned images finds 0 HIGH and 0
   CRITICAL vulnerabilities.
 - **SC-002**: The required job **Linux image health and browser smoke**, and
-  therefore `Project checks`, passes on this pull request and on `main` after
-  merge.
+  therefore `Project checks`, passes on this pull request.
 - **SC-003**: The vulnerability exception list has the same entries before and
   after the fix (0 added).
 - **SC-004**: Removing the upgrade from any one of the 3 scanned stages makes
@@ -143,3 +149,6 @@ fails for that stage and passes again when the upgrade is restored.
   (confirmed in its package index on 2026-12-09).
 - The `minimatch` exceptions that expire on 2026-12-14 are out of scope.
 - This bug blocks PR #99 (issue #98), which merges after this fix.
+- After merging, the maintainer confirms that the next Foundation CI run on
+  `main` passes **Linux image health and browser smoke**; this is outside the
+  pull request's success criteria because it can't be verified before merge.

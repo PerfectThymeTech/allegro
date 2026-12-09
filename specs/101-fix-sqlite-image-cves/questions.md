@@ -2,10 +2,12 @@
 feature: 101-fix-sqlite-image-cves
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: analyze round 1
+
+Answered by @marvinbuss on 2026-12-09: `Q1: A, Q2: A, accept Q3: the paths come from the issue's acceptance criteria`.
 
 The agent paused because these decisions need a human. Answer them from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
