@@ -4,8 +4,8 @@ issue: 101
 awaiting: agent
 clarify: passed
 clarify_rounds: 0
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -43,3 +43,5 @@ on the human's behalf.
 
 - 2026-12-09 — spec created from issue #101; local Trivy 0.76.2 scan of the main backend image confirms only the three sqlite-libs 3.53.4-r0 HIGH CVEs
 - 2026-12-09 — clarify passed after 0 round(s); fresh scan found no remaining questions (issue fixes scope, versions, test, comment and non-goals)
+- 2026-12-09 — plan created or updated
+- 2026-12-09 — tasks created or updated
