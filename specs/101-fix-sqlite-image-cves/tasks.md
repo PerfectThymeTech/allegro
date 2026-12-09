@@ -28,7 +28,7 @@ the fix, so T001 is written and seen failing before T002.
 
 - [X] T002 [P] [US1] In `code/backend/Dockerfile` final stage, after the `krb5-libs` upgrade, add the comment `# The pinned base still ships sqlite-libs 3.53.4-r0 (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, HIGH); drop once the base is rebuilt.` and `RUN apk add --no-cache --upgrade 'sqlite-libs>=3.54.1-r0'`
 - [X] T003 [P] [US1] In `code/management/Dockerfile`, add the same comment and `RUN` line after the `krb5-libs` upgrade in both the `build` stage and the final stage
-- [ ] T004 [US1] Run the T001 test (3 passed) and the tool checks: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `... ci.py test` (depends on T001 to T003)
+- [X] T004 [US1] Run the T001 test (3 passed) and the tool checks: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `... ci.py test` (depends on T001 to T003)
 - [X] T005 [US1] Build the three scanned images locally exactly as `audit_images()` does (`docker build code/backend`, `docker build code/management`, `docker build --target build code/management`) and scan each with Trivy 0.76.2 (`--scanners vuln --severity HIGH,CRITICAL`, the CI scanner digest; see quickstart step 3); record in the ledger that each reports `sqlite-libs` 3.54.1-r0 or later and 0 HIGH or CRITICAL findings (SC-001); confirm `code/dependency-mirror-gaps.yaml` is unchanged (SC-003). The full `audit_dependencies.py --images` run stays in CI (T008) (depends on T002, T003)
 
 **Checkpoint**: Regression test green; local image scan clean.
@@ -46,7 +46,7 @@ the fix, so T001 is written and seen failing before T002.
 
 ## Phase 4: Verify on CI (User Stories 1 and 2)
 
-- [ ] T008 [US1] Confirm on this pull request that Foundation CI's **Linux image health and browser smoke** and **Project checks** pass (SC-002); if a different HIGH or CRITICAL finding appears, stop and ask a person instead of widening the fix
+- [X] T008 [US1] Confirm on this pull request that Foundation CI's **Linux image health and browser smoke** and **Project checks** pass (SC-002); if a different HIGH or CRITICAL finding appears, stop and ask a person instead of widening the fix
 
 ## Dependencies & Execution Order
 
