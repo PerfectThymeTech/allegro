@@ -14,7 +14,7 @@ approved_by: marvinbuss
 implement: done
 converge: converged
 converge_passes: 1
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-09
 ---
 
@@ -60,3 +60,4 @@ on the human's behalf.
 - 2026-12-09 — implementation complete
 - 2026-12-09 — converged after 1 pass(es); tests green (137 tool static tests locally, full CI run 48383471906)
 - 2026-12-09 — review round 1: 0 applied, 0 rejected, 1 escalated
+- 2026-12-09 — review round 2: 1 applied, 0 rejected, 2 escalated
