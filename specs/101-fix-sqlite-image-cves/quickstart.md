@@ -33,7 +33,7 @@ for image in caller-backend:check caller-management:check caller-management-buil
   docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
     aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
     image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image"
-  docker run --rm --entrypoint apk "$image" info -v sqlite-libs
+  docker run --rm --entrypoint apk "$image" list -I sqlite-libs
 done
 ```
 

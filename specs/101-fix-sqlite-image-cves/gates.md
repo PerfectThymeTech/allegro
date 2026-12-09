@@ -53,3 +53,5 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 2: 0 findings (A3 accepted risk ignored)
 - 2026-12-09 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-09 — approved for implementation by @marvinbuss
+- 2026-12-09 — T005: local Trivy 0.76.2 scans (HIGH,CRITICAL) of backend, management and management build images all exit 0 with sqlite-libs-3.54.1-r0; dependency-mirror-gaps.yaml unchanged
+- 2026-12-09 — T004: ci.py check passed (554 passed, 4 skipped) and the 137 tool static tests pass; ci.py test locally blocked only by missing Playwright Chromium in the sandbox, CI runs it (T004, T008 open)
