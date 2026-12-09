@@ -1,13 +1,13 @@
 ---
 feature: 098-fix-image-publish-path
 issue: 98
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 5
+analyze: passed
+analyze_passes: 6
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -63,3 +63,4 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 4 answers applied by @marvinbuss: Q1 A, Q2 A, Q3 A, Q4 A
 - 2026-12-09 — analyze pass 5: 4 findings posted as questions
 - 2026-12-09 — analyze pass 5 answers applied by @marvinbuss: Q1 A, Q2 A, Q3 A, Q4 A
+- 2026-12-09 — analyze passed after 6 pass(es); waiting for approval of revised artifacts
