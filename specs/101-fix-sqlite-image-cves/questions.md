@@ -32,5 +32,5 @@ then resume this PR with a selection compatible with the resulting constitution.
 
 Reply on the pull request with `@copilot Q1: A` or your chosen resolution.
 After a clean analyze pass, the revised plan and tasks will need renewed
-approval. The removal-guidance review thread also remains open until a human
-replies there with a `triage:` decision.
+approval. The maintainer accepted the removal-guidance fix separately in its
+review thread; that decision does not resolve this pinning question.

@@ -61,5 +61,6 @@ on the human's behalf.
 - 2026-12-09 — converged after 1 pass(es); tests green (137 tool static tests locally, full CI run 48383471906)
 - 2026-12-09 — review round 1: 0 applied, 0 rejected, 1 escalated
 - 2026-12-09 — review round 2: 1 applied, 0 rejected, 2 escalated
-- 2026-12-09 — review round 3: 0 applied, 1 rejected, 0 escalated; maintainer retained the SQLite floor (APK pinning policy tracked in #107); the previously escalated removal-guidance finding remains open for plan and task revision
+- 2026-12-09 — review follow-up: maintainer declined an exact APK pin and retained the SQLite floor (APK pinning policy tracked in #107); at that point, the removal-guidance finding still needed plan and task revision
 - 2026-12-09 — analyze pass 3: revised removal guidance and tasks; 1 critical Constitution XV pinning conflict posted for human direction; prior approval no longer applies to the revised plan
+- 2026-12-09 — review round 3: 2 applied, 0 rejected, 0 escalated; @marvinbuss confirmed the removal-guidance fix in 889c059. The separate Constitution XV pinning question (analyze Q1) remains open; renewed approval is pending.
