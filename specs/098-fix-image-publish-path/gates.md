@@ -1,7 +1,7 @@
 ---
 feature: 098-fix-image-publish-path
 issue: 98
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
