@@ -81,3 +81,7 @@ the fix, so T001 is written and seen failing before T002.
 | SC-003 | T005 |
 | SC-004 | T001 |
 | SC-005 | T010, T011, T013 |
+
+## Phase 6: Convergence
+
+- [X] T014 Preserve smoke image build errors when the scan cache has not been created, with regression tests for build failures and scan-cache cleanup (plan: smoke image scanning failure behavior, partial).

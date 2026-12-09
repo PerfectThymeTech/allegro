@@ -12,8 +12,8 @@ accepted_risks: 1
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 1
+converge: in-progress
+converge_passes: 2
 review_rounds: 3
 updated: 2026-12-09
 ---
@@ -74,3 +74,5 @@ on the human's behalf.
 - 2026-12-09 — T011: scan_arguments/scan_image and the pinned SCANNER now live in code/tools/scripts/test_images.py (already imported by audit_dependencies.py, so no cycle); audit_images and the smoke run both call scan_image; smoke scans both built images (runtime, management with PUBLIC_API_URL) before any container starts and always removes images and its scan cache; test_image_scans.py 17 passed
 - 2026-12-09 — T012: docs/testing.md gains 'Actual-image smoke scans' (shared policy, fail-closed cases, cleanup, stubbed tests)
 - 2026-12-09 — T013: test_image_scans.py 17 passed and Ruff passed on the touched Python files; Foundation CI run 48425663938 attempt 2 (head b4cdff1) passed Linux image health and browser smoke, both native jobs and Project checks; attempt 1 Windows failed unrelated test_owned_socket_rejects_expired_session_even_for_heartbeat (4403 instead of 4401), then passed on rerun
+- 2026-12-09 — converge pass 2: build failure before smoke scan may be masked by removal of a nonexistent scan cache volume; append T014 for failure handling and regression coverage
+- 2026-12-09 — T014: both build-failure regression cases reproduced the masked error before the fix; smoke scan cache is explicitly created after successful builds and removed only when created; 18 image scan tests and Ruff passed

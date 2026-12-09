@@ -255,6 +255,7 @@ def main() -> None:
     }
     containers: list[str] = []
     images: list[str] = []
+    cache_created = False
     try:
         docker("build", "--tag", runtime, "code/backend")
         images.append(runtime)
@@ -267,6 +268,8 @@ def main() -> None:
             "code/management",
         )
         images.append(management)
+        docker("volume", "create", cache)
+        cache_created = True
         for image in images:
             scan_image(image, cache, docker)
         for image, service in ((runtime, "caller-runtime"), (management, "management")):
@@ -310,7 +313,8 @@ def main() -> None:
                 for image in reversed(images):
                     docker("image", "rm", image)
             finally:
-                docker("volume", "rm", "--force", cache)
+                if cache_created:
+                    docker("volume", "rm", "--force", cache)
 
 
 if __name__ == "__main__":
