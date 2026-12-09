@@ -105,16 +105,17 @@ and names the app and version when a pull failed.
 The int deployment maintainer owns the rollback. Use the configuration from the last known-good int deployment
 to identify the image for each app; do not assume that a tag exists in both namespaces.
 
-1. **If both target images exist under the new path**, keep the current repositories and set the previous tags
-   (or digests) in `code/infra/environments/int/int.tfvars.json`. Verify both references without registry credentials
-   before deploying. This also works for the migrated int pin after the one-time copy has been verified.
-2. **If a target image is available only under the old path**, take its repository and tag or digest together
-   from the known-good deployment's version of `int.tfvars.json`. Changing only the tag would still pull from the
-   new path. Keep any other app on the new path if its target image is there. Before proposing the rollback, pull
-   the exact selected references for both apps from a Docker session with no registry credentials and check their
-   digests against the deployment record where available.
+1. Select the complete image reference (repository and tag or digest) independently for each app:
+   - **If the target is available under the new path**, select the app's organization repository from the address
+     table above and the target tag or digest. Select that repository even if an earlier rollback left the app
+     on the old path. This also works for the migrated int pin after the one-time copy has been verified.
+   - **If the target is available only under the old path**, take its repository and tag or digest together
+     from the known-good deployment's version of `int.tfvars.json`.
+2. Before proposing the rollback, pull both complete selected references from a Docker session with no registry
+   credentials and check their digests against the deployment record where available.
    Stop if a pull fails or a recorded digest differs. Use those verified references in the reviewed rollback
-   change to `int.tfvars.json`; do not revert the publishing workflow, republish old tags, or change either package.
+   change to `code/infra/environments/int/int.tfvars.json`. Keep an app's current repository only if it matches
+   the verified reference. Do not revert the publishing workflow, republish old tags, or change either package.
    The published-image verifier intentionally rejects the old path, so use the credential-free pull for those
    references rather than changing the verifier.
 3. Run the [protected Terraform app-environment deployment](terraform-delivery.md#what-a-run-does) from `main`.
