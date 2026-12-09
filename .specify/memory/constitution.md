@@ -1,29 +1,3 @@
-<!--
-Sync Impact Report
-Version change: 2.3.0 -> 2.4.0
-Bump rationale: MINOR. Allegro adopts the agentic-engineering harness and with it the template
-constitution's process principles. Seven principles are added; no principle is removed or
-redefined, and principles I-IX keep their numbers.
-Modified principles: None
-Added principles:
-- X. Specification Before Code
-- XI. Humans Own Intent and Decisions
-- XII. Test-First, Verifiable Acceptance (complements IX)
-- XIII. One Issue, One Feature, One Branch, One Pull Request
-- XIV. Separation of Duties
-- XV. Secure Supply Chain and Agent Credentials (complements II)
-- XVI. Simplicity and Traceability
-Modified sections:
-- Development Workflow and Quality Gates: the gated SDD cycle and the gate ledger
-- Governance: amendments use a dedicated pull request with the `constitution` label
-Removed sections: None
-Impact on services and documents: features 001-008 predate the harness; they keep their numbers
-and have no gates.md, and their records are not rewritten. New features follow X-XVI. REVIEW.md
-and the spec-reviewer agent point to Principle X for the harness exemption.
-Deferred placeholders and follow-up TODOs: None.
-Dependent templates, commands, and feature specifications: Unchanged; /speckit-plan,
-/speckit-analyze and the reviewers read this constitution at runtime.
--->
 # Allegro Constitution
 
 ## Core Principles
@@ -241,6 +215,16 @@ through reviewed pull requests, such as the ones Dependabot opens. Code that han
 input, including issue and comment text that agents read, gets tests for invalid and hostile
 input.
 
+Operating-system packages that an image installs or upgrades on top of a base image pinned by
+digest MAY use a minimum-version constraint (for example `'sqlite-libs>=3.54.1-r0'`) instead of an
+exact version, because the distribution's package index keeps only the latest release and an
+exact pin stops every build once that release moves. This allowance applies only while every
+image build in CI and every image publication runs the vulnerability scan of the built image and
+fails on any HIGH or CRITICAL finding. The minimum version MUST be the reviewed release that fixes
+the finding, it MUST be raised only through a reviewed pull request, and a comment next to the
+instruction MUST state why it exists and when it may be removed. It doesn't apply to any other
+dependency.
+
 ### XVI. Simplicity and Traceability
 
 Choose the simplest design that meets the spec. Each rejected alternative MUST be recorded in
@@ -322,4 +306,4 @@ PATCH for non-semantic clarifications and corrections. The initial adoption is v
 Exceptions MUST follow an explicit approval path in the relevant principle. Any other deviation
 requires a constitutional amendment rather than an undocumented waiver.
 
-**Version**: 2.4.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-08
+**Version**: 2.5.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-09
