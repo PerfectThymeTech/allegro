@@ -14,7 +14,7 @@ approved_by: marvinbuss
 implement: done
 converge: converged
 converge_passes: 2
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-09
 ---
 
@@ -56,3 +56,4 @@ on the human's behalf.
 - 2026-12-09 — converge pass 1: 1 task appended (T012, unrequested bun.lock change) and implemented
 - 2026-12-09 — converged after 2 pass(es); ci check green, backend and tools tests green
 - 2026-12-09 — ready for review
+- 2026-12-09 — review round 1: 1 applied, 0 rejected, 6 escalated

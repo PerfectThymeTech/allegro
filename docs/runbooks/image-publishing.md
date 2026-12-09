@@ -102,8 +102,25 @@ and names the app and version when a pull failed.
 
 ## Roll back
 
-Set the previous tag again and apply. Because tags are never deleted or overwritten, every earlier image
-remains available.
+The int deployment maintainer owns the rollback. Use the configuration from the last known-good int deployment
+to identify the image for each app; do not assume that a tag exists in both namespaces.
+
+1. **If both target images exist under the new path**, keep the current repositories and set the previous tags
+   (or digests) in `code/infra/environments/int/int.tfvars.json`. Verify both references without registry credentials
+   before deploying. This also works for the migrated int pin after the one-time copy has been verified.
+2. **If a target image is available only under the old path**, take its repository and tag or digest together
+   from the known-good deployment's version of `int.tfvars.json`. Changing only the tag would still pull from the
+   new path. Keep any other app on the new path if its target image is there. Before proposing the rollback, pull
+   the exact selected references for both apps from a Docker session with no registry credentials and check their
+   digests against the deployment record where available.
+   Stop if a pull fails or a recorded digest differs. Use those verified references in the reviewed rollback
+   change to `int.tfvars.json`; do not revert the publishing workflow, republish old tags, or change either package.
+   The published-image verifier intentionally rejects the old path, so use the credential-free pull for those
+   references rather than changing the verifier.
+3. Run the [protected Terraform app-environment deployment](terraform-delivery.md#what-a-run-does) from `main`.
+   Confirm the plan selects the intended image for each app before approving. After the apply, check that the
+   environment reports `images-running` and `revisions-healthy`, and verify the full image reference on each active
+   Container Apps revision: `images-running` alone checks the tag or digest suffix, not the repository.
 
 ## Retention
 
