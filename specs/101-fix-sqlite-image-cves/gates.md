@@ -1,13 +1,13 @@
 ---
 feature: 101-fix-sqlite-image-cves
 issue: 101
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 3
+analyze_passes: 4
 accepted_risks: 1
 approval: pending
 approved_by:
@@ -65,3 +65,4 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 3: revised removal guidance and tasks; 1 critical Constitution XV pinning conflict posted for human direction; prior approval no longer applies to the revised plan
 - 2026-12-09 — review round 3: 2 applied, 0 rejected, 0 escalated; @marvinbuss confirmed the removal-guidance fix in 889c059. The separate Constitution XV pinning question (analyze Q1) remains open; renewed approval is pending.
 - 2026-12-09 — analyze Q1 answered by @marvinbuss: Constitution 2.5.0 (#109) permits the SQLite minimum-version floor under Principle XV; retain the floor and re-run analyze
+- 2026-12-09 — analyze pass 4: 1 CRITICAL finding posted; CI smoke images are built and removed separately from the audited images, so Constitution XV scanning of every built image is not demonstrated; renewed approval remains pending

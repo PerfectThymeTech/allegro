@@ -1,40 +1,34 @@
 ---
 feature: 101-fix-sqlite-image-cves
 gate: analyze
-round: 3
-status: answered
+round: 4
+status: open
 ---
 
-# Open questions: analyze round 3
+# Open questions: analyze round 4
 
-## Q1: SQLite package pinning (C1, CRITICAL)
+## Q1: CI smoke image scanning (C1, CRITICAL)
 
-**Question:** How should the SQLite package selection be made consistent with
-Constitution XV while preserving the availability concerns in the maintainer's
-decision?
+**Question:** How should the CI smoke images be brought into compliance with
+Constitution XV's requirement to scan the built image for every CI image build?
 
-The revised plan retains `sqlite-libs>=3.54.1-r0` (plan.md and T002/T003).
-Alpine can select a newer release without a reviewed PR, whereas Constitution
-XV requires dependencies pinned to released versions and updated through
-reviewed PRs. The maintainer rejected an exact `apk` pin for this PR because
-Alpine indexes retain only the latest package; #107 tracks a repository-wide
-policy. A CRITICAL constitution conflict cannot be accepted as a risk in this
-analyze loop, so renewed approval must wait for a clean pass.
+Why it matters: `test_images.py` builds and deletes the backend and management
+smoke images before `audit_dependencies.py --images` builds and scans separate
+images. The management smoke build also uses a different `PUBLIC_API_URL`.
+Scanning those separate builds does not establish that the smoke images were
+scanned, so the floor's Constitution XV allowance is not yet demonstrated.
 
-**Recommended:** Option A: establish the policy in the dedicated #107 work,
-then resume this PR with a selection compatible with the resulting constitution.
+**Recommended:** Option A: revise the plan and tasks to scan the actual smoke
+images as well, or reuse the same built images for smoke and audit, and verify
+each scan fails on HIGH or CRITICAL findings. This needs a reviewed change to
+the CI image tooling and a new analyze pass.
 
 | Option | Description |
 | --- | --- |
-| A | Resolve the policy in the dedicated #107 work, then resume this PR |
-| B | Propose an immutable, versioned package source and revise the plan through the gates |
+| A | Revise the plan and tasks to scan the actual smoke images or reuse the same images for smoke and audit |
+| B | Provide another constitution-compliant design and revise the plan and tasks |
 | Short | Provide another constitution-compliant resolution |
 
-Reply on the pull request with `@copilot Q1: A` or your chosen resolution.
-After a clean analyze pass, the revised plan and tasks will need renewed
-approval. The maintainer accepted the removal-guidance fix separately in its
-review thread; that decision does not resolve this pinning question.
-
-**Answer:** @marvinbuss: Constitution 2.5.0 (#109) permits the
-`sqlite-libs>=3.54.1-r0` floor under Principle XV. Merge `main`, retain the
-floor, and re-run analyze against the amended constitution.
+Reply on the pull request with `@copilot Q1: A` or your chosen resolution. A
+CRITICAL constitution conflict cannot be accepted as a risk; renewed approval
+must wait for a clean analyze pass.
