@@ -63,8 +63,8 @@ No setup: no new dependencies, tools or files outside the feature directory.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T010 Run `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `... ci.py test`, plus `terraform test` in code/infra/terraform/app_environment and code/infra/terraform/modules/container-app where Terraform is available; fix any failure
-- [ ] T011 Run the quickstart search for `ghcr.io/marvinbuss/caller-ai` and confirm only the expected matches remain (SC-003); confirm the out-of-scope files listed in plan.md are unchanged (FR-008, FR-009)
+- [X] T010 Run `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `... ci.py test`, plus `terraform test` in code/infra/terraform/app_environment and code/infra/terraform/modules/container-app where Terraform is available; fix any failure
+- [X] T011 Run the quickstart search for `ghcr.io/marvinbuss/caller-ai` and confirm only the expected matches remain (SC-003); confirm the out-of-scope files listed in plan.md are unchanged (FR-008, FR-009)
 
 ## Dependencies & Execution Order
 
@@ -83,3 +83,7 @@ After T001: T002, T003, T004, T005, T006, T007 together; then T008, T009; then T
 
 MVP is US1 (T001 to T003): publication works again. US2 and US3 complete the path move in the same pull request, as
 the issue requires.
+
+## Phase 7: Convergence
+
+- [X] T012 Restore code/management/reflex.lock/bun.lock to its state on the base branch; a local test run rewrote it and nothing in the spec, plan or tasks calls for changing it per FR-009 and plan: scope (unrequested)

@@ -1,7 +1,7 @@
 ---
 feature: 098-fix-image-publish-path
 issue: 98
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -11,9 +11,9 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
-converge_passes: 0
+implement: done
+converge: converged
+converge_passes: 2
 review_rounds: 0
 updated: 2026-12-09
 ---
@@ -52,3 +52,7 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 2 answers applied by @marvinbuss: Q1 A (data-model citations in tasks)
 - 2026-12-09 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-09 — approved for implementation by @marvinbuss
+- 2026-12-09 — implementation complete: ci check and backend/tools tests pass; management browser tests need ci.py prepare (not run locally); terraform test left to CI
+- 2026-12-09 — converge pass 1: 1 task appended (T012, unrequested bun.lock change) and implemented
+- 2026-12-09 — converged after 2 pass(es); ci check green, backend and tools tests green
+- 2026-12-09 — ready for review
