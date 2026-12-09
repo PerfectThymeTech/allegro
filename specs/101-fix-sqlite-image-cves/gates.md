@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-09 — plan created or updated
 - 2026-12-09 — tasks created or updated
 - 2026-12-09 — analyze pass 1: 3 finding(s) posted as questions
+- 2026-12-09 — spec.md added: the first write failed silently before the directory existed; the content is the same spec that the clarify scan and analyze pass 1 reviewed
