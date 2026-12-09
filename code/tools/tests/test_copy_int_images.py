@@ -115,8 +115,11 @@ def test_missing_destinations_copy_digest_without_wrapping_and_verify(registry, 
     output = capsys.readouterr().out
     assert all(digest in output for digest in DIGESTS.values())
     assert output.count("verified") == 2
-    assert all("authorization" not in request.headers for request in registry.requests
-               if request.url.path == "/token")
+    assert all(
+        "authorization" not in request.headers
+        for request in registry.requests
+        if request.url.path == "/token"
+    )
 
 
 def test_equal_destination_is_skipped_and_verified(registry):

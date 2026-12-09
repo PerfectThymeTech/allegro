@@ -48,7 +48,7 @@ def inspect_digest(reference, run, *, allow_missing=False):
         value = manifest["digest"]
         if not isinstance(value, str) or DIGEST.fullmatch(value) is None:
             raise ValueError
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         raise ValueError(f"inspection_inconclusive: {reference}") from None
     return value
 
@@ -75,12 +75,10 @@ def destination_digest(client, image, run):
         )
         if known_tag is None:
             raise ValueError
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise ValueError(f"destination_package_inconclusive: {name}") from None
 
-    known = client.get(
-        f"{verifier.REGISTRY}/v2/{name}/manifests/{known_tag}", headers=headers
-    )
+    known = client.get(f"{verifier.REGISTRY}/v2/{name}/manifests/{known_tag}", headers=headers)
     if (
         known.status_code != 200
         or DIGEST.fullmatch(known.headers.get("Docker-Content-Digest", "")) is None
@@ -103,7 +101,7 @@ def destination_digest(client, image, run):
                 and inspected is None
             ):
                 return None
-        except (ValueError, KeyError, TypeError):
+        except ValueError, KeyError, TypeError:
             pass
     raise ValueError(f"destination_lookup_inconclusive: {NEW}/{image}:{TAG}")
 
@@ -145,8 +143,14 @@ def main(argv=None, *, client=None, run=subprocess.run):
                 if current is None:
                     result = run(
                         [
-                            "docker", "buildx", "imagetools", "create", "--prefer-index=false",
-                            "--tag", f"{destination}:{TAG}", f"{OLD}/{image}@{digest}",
+                            "docker",
+                            "buildx",
+                            "imagetools",
+                            "create",
+                            "--prefer-index=false",
+                            "--tag",
+                            f"{destination}:{TAG}",
+                            f"{OLD}/{image}@{digest}",
                         ],
                         capture_output=True,
                         text=True,
