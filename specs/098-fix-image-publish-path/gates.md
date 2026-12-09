@@ -1,7 +1,7 @@
 ---
 feature: 098-fix-image-publish-path
 issue: 98
-awaiting: human
+awaiting: none
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 6
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: done
 converge: converged
 converge_passes: 2
@@ -64,3 +64,4 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 5: 4 findings posted as questions
 - 2026-12-09 — analyze pass 5 answers applied by @marvinbuss: Q1 A, Q2 A, Q3 A, Q4 A
 - 2026-12-09 — analyze passed after 6 pass(es); waiting for approval of revised artifacts
+- 2026-12-09 — approved revised spec, plan, and tasks by @marvinbuss in PR #99 comment 7565151031

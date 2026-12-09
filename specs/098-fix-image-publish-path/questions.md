@@ -2,7 +2,7 @@
 feature: 098-fix-image-publish-path
 gate: analyze
 round: 6
-status: open
+status: answered
 ---
 
 # Approval: analyze round 6
@@ -20,3 +20,5 @@ still require the documented maintainer steps.
 
 Reply on the pull request with one comment starting with `@copilot`, for example
 `@copilot approve` or `@copilot Q1: B, ...`.
+
+**Answer:** Approved by @marvinbuss in PR #99 comment 7565151031.
