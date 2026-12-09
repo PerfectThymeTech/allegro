@@ -18,6 +18,7 @@
 
 - Q: Which container registry path, owned by the PerfectThymeTech organization, should the runtime and management images be published to? → A: `ghcr.io/perfectthymetech/allegro/runtime` and `ghcr.io/perfectthymetech/allegro/management` (FR-001).
 - Q: How should the int environment file point to images under the new path, given that the tag it pins today exists only under the old path? → A: Switch int to the new path and keep the pinned tag. After the first successful publication under the new path, a maintainer copies the pinned tag of each image from the old path to the new one once, keeping its digest; the runbook documents the copy and its check (FR-005, FR-010).
+- Q: How should SC-003 (zero occurrences of the old path) be reconciled with FR-004 and FR-010, which need the old path in the rejection test and as the copy source? → A: SC-003 allows exactly those two exceptions: the old-path source in the one-time copy instructions of `docs/runbooks/image-publishing.md` and the verifier tests that reject the old path (analyze I1).
 
 ## Background
 
@@ -105,7 +106,7 @@ A contributor reads the container, image publishing or Terraform delivery docume
 
 - **SC-001**: The first **Publish Images** run on `main` after the change succeeds for both images (2 of 2 jobs), and later runs keep succeeding.
 - **SC-002**: After the one-time copy (FR-010), 100% of the image references in the int environment file can be pulled without credentials, with the same digests as under the old path.
-- **SC-003**: Zero occurrences of the old image path remain in the maintained docs, the publishing workflow, the published-image checks and their tests, the int environment and the Terraform tests and examples.
+- **SC-003**: Zero occurrences of the old image path remain in the maintained docs, the publishing workflow, the published-image checks and their tests, the int environment and the Terraform tests and examples, except the old-path source in the one-time copy instructions of `docs/runbooks/image-publishing.md` (FR-010) and the verifier tests that reject the old path (FR-004).
 - **SC-004**: All existing automated checks (project checks and Terraform tests) pass with the new path.
 
 ## Assumptions

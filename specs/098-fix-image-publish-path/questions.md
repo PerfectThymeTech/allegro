@@ -1,11 +1,11 @@
 ---
 feature: 098-fix-image-publish-path
 gate: analyze
-round: 1
+round: 2
 status: open
 ---
 
-# Open questions: analyze round 1
+# Open questions: analyze round 2
 
 The agent paused because these decisions need a human. Answer them from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
@@ -18,17 +18,18 @@ device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
 your own words in five words or fewer for short-answer questions. Write
 `accept Qn: <reason>` to accept a LOW or MEDIUM analyze finding as a known risk.
 
-## Q1: Old path allowed in two places
+Round 1 (Q1: A, SC-003 exceptions) is applied in spec.md.
 
-**Question:** How should we resolve the conflict between SC-003, which allows zero occurrences of the old image path in docs and tests, and FR-004 and FR-010, which need the old path in the test that rejects it and as the source of the one-time copy? (I1, MEDIUM)
+## Q1: Data-model fields without a task citation
 
-Why it matters: as written, SC-003 can't pass. quickstart.md step 3 and T011 already expect these two matches, so the spec and the verification steps disagree.
+**Question:** How should we resolve the data-model fields that no implementing task cites: `Image path.registry` (fixed `ghcr.io`), `Published image.path`, `Published image.digest` (unchanged digest for the int copy, FR-010) and `Published image.visibility` (public, FR-003)? (C1, HIGH)
 
-**Recommended:** Option A: it keeps SC-003 measurable and matches what quickstart.md and T011 already check, with no change to the design.
+Why it matters: without a citation, the implementer has no link from the task to the rule. For example, the copy task could miss that the digest must stay the same. Pass 1 missed this finding. HIGH findings must be fixed and can't be accepted as a risk.
+
+**Recommended:** Option A: it only adds citations to existing tasks. Task IDs and the design don't change.
 
 | Option | Description |
 | --- | --- |
-| A | Reword SC-003 in spec.md: zero occurrences remain, except the old-path source in the one-time copy instructions of `docs/runbooks/image-publishing.md` (FR-010) and the verifier tests that reject the old path (FR-004) |
-| B | Keep SC-003 strict: build the old path from its parts in the tests and the runbook, so a literal search finds nothing |
-| C | Accept as a known risk |
+| A | In tasks.md, add `data-model.md` citations: `Image path.registry` to T002 and T003, `Published image.path` to T003 and T004, and `Published image.digest` and `Published image.visibility` to T008 (and visibility to T007) |
+| B | Trim data-model.md to the fields that tasks already cite (`Image path.owner`, `.repository`, `.image`, `Published image.tag`), and move the digest and visibility rules into the FR-003 and FR-010 text only |
 | Short | Your own resolution (10 words or fewer) |
