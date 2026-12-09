@@ -70,3 +70,4 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 5: 0 unresolved findings; accepted risk A3 excluded; planned smoke-image scans resolve pass 4 finding, implementation and fresh CI verification pending
 - 2026-12-09 — analyze passed after 5 pass(es); waiting for renewed approval
 - 2026-12-09 — renewed approval for revised plan (T010–T013) by @marvinbuss in PR comment 7568482707 (@copilot approve)
+- 2026-12-09 — T010: added code/tools/tests/test_image_scans.py (stubbed Docker); 11 of 17 cases fail before T011 (smoke images not scanned; audit not fail-closed on invalid JSON or non-object reports)

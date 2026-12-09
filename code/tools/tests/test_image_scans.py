@@ -1,0 +1,187 @@
+"""Stubbed Docker tests for the shared image vulnerability scan (spec FR-007, SC-005).
+
+The CI smoke run and the separate image audit scan every image they build with one helper, so the
+pinned scanner, its arguments and the fail-closed report policy cannot drift apart. Docker is
+replaced by a recorder; no image is built or scanned.
+"""
+
+import importlib.util
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+PINNED_SCANNER = (
+    "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
+)
+CLEAN = json.dumps({"Results": [{"Target": "alpine", "Vulnerabilities": None}]})
+FAILURES = {
+    "scanner_error": None,
+    "vulnerable": json.dumps(
+        {"Results": [{"Target": "alpine", "Vulnerabilities": [{"VulnerabilityID": "CVE-1"}]}]}
+    ),
+    "no_results_key": json.dumps({}),
+    "empty_results": json.dumps({"Results": []}),
+    "null_results": json.dumps({"Results": None}),
+    "not_json": "scanner crashed",
+    "not_an_object": json.dumps([]),
+}
+
+
+def load(monkeypatch: pytest.MonkeyPatch, name: str):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    specification = importlib.util.spec_from_file_location(f"caller_{name}", SCRIPTS / f"{name}.py")
+    assert specification is not None and specification.loader is not None
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    return module
+
+
+class Docker:
+    """Record Docker calls and answer scans with a fixed report or a scanner error."""
+
+    def __init__(self, report: str | None = CLEAN) -> None:
+        self.report = report
+        self.calls: list[tuple[str, ...]] = []
+
+    def __call__(self, *arguments: str) -> str:
+        self.calls.append(arguments)
+        if arguments[:1] == ("info",):
+            return "linux"
+        if PINNED_SCANNER in arguments:
+            if self.report is None:
+                raise subprocess.CalledProcessError(1, ["docker", *arguments])
+            return self.report
+        return ""
+
+    def scans(self) -> list[tuple[str, ...]]:
+        return [call for call in self.calls if PINNED_SCANNER in call]
+
+    def builds(self) -> list[tuple[str, ...]]:
+        return [call for call in self.calls if call[:1] == ("build",)]
+
+    def removed_images(self) -> list[str]:
+        return [call[2] for call in self.calls if call[:2] == ("image", "rm")]
+
+    def removed_volumes(self) -> list[str]:
+        return [call[-1] for call in self.calls if call[:2] == ("volume", "rm")]
+
+
+def tag(build: tuple[str, ...]) -> str:
+    return build[build.index("--tag") + 1]
+
+
+def shape(scan: tuple[str, ...]) -> tuple[str, ...]:
+    """A scan command with the per-run image and cache names replaced."""
+    return tuple(
+        "<cache>:/root/.cache" if item.endswith(":/root/.cache") else item for item in scan[:-1]
+    ) + ("<image>",)
+
+
+class Halt(Exception):
+    """Stops the smoke run right after the scans so no container or browser is needed."""
+
+
+@pytest.fixture
+def smoke(monkeypatch: pytest.MonkeyPatch):
+    images = load(monkeypatch, "test_images")
+
+    def halt(image: str, service: str) -> None:
+        raise Halt
+
+    monkeypatch.setattr(images, "offline", halt)
+    return images
+
+
+def test_smoke_scans_each_actual_built_image_before_removal(smoke, monkeypatch) -> None:
+    docker = Docker()
+    monkeypatch.setattr(smoke, "docker", docker)
+    with pytest.raises(Halt):
+        smoke.main()
+    builds = docker.builds()
+    assert len(builds) == 2
+    runtime, management = (tag(build) for build in builds)
+    assert builds[0][-1] == "code/backend"
+    assert builds[1][-1] == "code/management"
+    assert any(item.startswith("PUBLIC_API_URL=http://127.0.0.1:") for item in builds[1])
+    assert [scan[-1] for scan in docker.scans()] == [runtime, management]
+    last_scan = max(index for index, call in enumerate(docker.calls) if PINNED_SCANNER in call)
+    first_removal = min(
+        index for index, call in enumerate(docker.calls) if call[:2] == ("image", "rm")
+    )
+    assert last_scan < first_removal
+    assert sorted(docker.removed_images()) == sorted([runtime, management])
+    assert len(docker.removed_volumes()) == 1
+
+
+def test_smoke_and_audit_use_identical_scanner_arguments(smoke, monkeypatch) -> None:
+    smoke_docker = Docker()
+    monkeypatch.setattr(smoke, "docker", smoke_docker)
+    with pytest.raises(Halt):
+        smoke.main()
+    audits = load(monkeypatch, "audit_dependencies")
+    audit_docker = Docker()
+    monkeypatch.setattr(audits, "docker", audit_docker)
+    assert audits.audit_images() == {"images": 3, "high_or_critical": 0}
+    smoke_shapes = {shape(scan) for scan in smoke_docker.scans()}
+    audit_shapes = {shape(scan) for scan in audit_docker.scans()}
+    assert len(smoke_shapes) == 1
+    assert smoke_shapes == audit_shapes
+    (command,) = smoke_shapes
+    for expected in (
+        PINNED_SCANNER,
+        "--scanners",
+        "vuln",
+        "HIGH,CRITICAL",
+        "--exit-code",
+        "1",
+        "json",
+    ):
+        assert expected in command
+    assert audits.SCANNER == PINNED_SCANNER
+
+
+@pytest.mark.parametrize("failure", sorted(FAILURES))
+def test_smoke_fails_closed_and_still_removes_images_on_scan_failure(
+    smoke, monkeypatch, failure: str
+) -> None:
+    docker = Docker(FAILURES[failure])
+    monkeypatch.setattr(smoke, "docker", docker)
+    with pytest.raises((RuntimeError, subprocess.CalledProcessError)) as raised:
+        smoke.main()
+    assert not isinstance(raised.value, Halt)
+    assert not [call for call in docker.calls if call[:1] in {("create",), ("start",)}]
+    assert sorted(docker.removed_images()) == sorted(tag(build) for build in docker.builds())
+    assert len(docker.removed_images()) == 2
+    assert len(docker.removed_volumes()) == 1
+
+
+@pytest.mark.parametrize("failure", sorted(FAILURES))
+def test_audit_fails_closed_and_still_removes_images_on_scan_failure(
+    monkeypatch, failure: str
+) -> None:
+    audits = load(monkeypatch, "audit_dependencies")
+    docker = Docker(FAILURES[failure])
+    monkeypatch.setattr(audits, "docker", docker)
+    with pytest.raises((RuntimeError, subprocess.CalledProcessError)):
+        audits.audit_images()
+    assert len(docker.removed_images()) == 3
+    assert len(docker.removed_volumes()) == 1
+
+
+def test_smoke_removes_images_when_a_build_fails(smoke, monkeypatch) -> None:
+    docker = Docker()
+
+    def failing(*arguments: str) -> str:
+        if arguments[:1] == ("build",) and arguments[-1] == "code/management":
+            docker.calls.append(arguments)
+            raise subprocess.CalledProcessError(1, ["docker", *arguments])
+        return docker(*arguments)
+
+    monkeypatch.setattr(smoke, "docker", failing)
+    with pytest.raises(subprocess.CalledProcessError):
+        smoke.main()
+    assert docker.scans() == []
+    assert docker.removed_images() == [tag(docker.builds()[0])]
