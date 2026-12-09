@@ -12,8 +12,8 @@ accepted_risks: 1
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: in-progress
-converge_passes: 2
+converge: converged
+converge_passes: 3
 review_rounds: 3
 updated: 2026-12-09
 ---
@@ -76,3 +76,4 @@ on the human's behalf.
 - 2026-12-09 — T013: test_image_scans.py 17 passed and Ruff passed on the touched Python files; Foundation CI run 48425663938 attempt 2 (head b4cdff1) passed Linux image health and browser smoke, both native jobs and Project checks; attempt 1 Windows failed unrelated test_owned_socket_rejects_expired_session_even_for_heartbeat (4403 instead of 4401), then passed on rerun
 - 2026-12-09 — converge pass 2: build failure before smoke scan may be masked by removal of a nonexistent scan cache volume; append T014 for failure handling and regression coverage
 - 2026-12-09 — T014: both build-failure regression cases reproduced the masked error before the fix; smoke scan cache is explicitly created after successful builds and removed only when created; 18 image scan tests and Ruff passed
+- 2026-12-09 — converge pass 3: converged; T014 closes the build-failure cleanup gap; 18 focused image scan tests and Ruff passed; Foundation CI passed on b4cdff1, fresh CI for T014 is pending
