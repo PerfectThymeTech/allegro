@@ -42,9 +42,10 @@ scan of the base with those upgrades and without `pip` reports 0 HIGH or CRITICA
 
 On 2026-12-09 the image scan failed again (Foundation CI run 48336231778): the same base ships `sqlite-libs`
 3.53.4-r0, which has CVE-2026-119373, CVE-2026-119374 and CVE-2026-119379 (HIGH, fixed in 3.54.1-r0). Every
-scanned Python stage now upgrades `sqlite-libs` to 3.54.1-r0; drop the upgrade once a rebuilt base digest is
-pinned. A local Trivy 0.76.2 scan of the runtime image, the management image and the management `build`
-target reports 0 HIGH or CRITICAL findings, with no new exception.
+scanned Python stage now upgrades `sqlite-libs` to 3.54.1-r0. Remove that upgrade only after verifying that
+a newly pinned base already contains `sqlite-libs` 3.54.1-r0 or later. A local Trivy 0.76.2 scan of the
+runtime image, the management image and the management `build` target reports 0 HIGH or CRITICAL findings,
+with no new exception.
 
 **Exceptions**: two, both on `minimatch` 10.2.6. GHSA-g3hv-75wg-m249 (Moderate) stays because
 `@react-router/fs-routes` 8.4.0 to 8.5.2, required by Reflex 0.11.0, still needs `^10.2.5`,

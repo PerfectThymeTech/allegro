@@ -672,6 +672,25 @@ def test_python_alpine_stages_upgrade_patched_sqlite_libs(dockerfile: str, stage
     "dockerfile,stage",
     [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
 )
+def test_python_alpine_stages_document_sqlite_upgrade_removal(dockerfile: str, stage: int) -> None:
+    source = (SCRIPTS.parents[1] / dockerfile).read_text(encoding="utf-8")
+    stages: list[list[str]] = []
+    for line in source.splitlines():
+        if line.startswith("FROM "):
+            stages.append([])
+        if stages:
+            stages[-1].append(line)
+    assert (
+        "# Remove the sqlite-libs upgrade only after verifying that a newly pinned base already\n"
+        "# contains sqlite-libs 3.54.1-r0 or later.\n"
+        "RUN apk add --no-cache --upgrade 'sqlite-libs>=3.54.1-r0'"
+    ) in "\n".join(stages[stage])
+
+
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
 def test_scanned_python_stages_remove_the_unused_base_pip(dockerfile: str, stage: int) -> None:
     # The base pip vendors urllib3 and msgpack with HIGH CVEs; the image scan fails while it stays.
     assert ["python", "-m", "pip", "uninstall", "--yes", "pip"] in commands_by_stage(dockerfile)[

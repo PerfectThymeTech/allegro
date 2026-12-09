@@ -89,15 +89,16 @@ flowchart LR
     test -. guards .-> mfinal
 ```
 
-- **Where the line goes**: directly after the existing `krb5-libs` upgrade in each scanned stage, with a
-  comment in the same style as the BusyBox one in the final stages:
-  `# The pinned base still ships sqlite-libs 3.53.4-r0 (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, HIGH); drop once the base is rebuilt.`
-  The management `build` stage has no comments on its existing upgrades; it gets the same comment so
-  FR-004 holds for every stage.
+- **Where the line goes**: directly after the existing `krb5-libs` upgrade in each scanned stage, with
+  adjacent comments explaining the CVEs and directing removal only after verifying that a newly pinned
+  base already contains `sqlite-libs` 3.54.1-r0 or later. The management `build` stage gets the same
+  comments so FR-004 holds for every stage.
 - **Regression test**: `test_python_alpine_stages_upgrade_patched_sqlite_libs`, parametrized over
   `("backend/Dockerfile", -1)`, `("management/Dockerfile", 2)` and `("management/Dockerfile", -1)` like
   the `krb5-libs` test, asserting
   `["apk", "add", "--no-cache", "--upgrade", "sqlite-libs>=3.54.1-r0"] in installs`.
+- **Removal guidance check**: a separate parametrized static test verifies the adjacent removal
+  guidance in each scanned stage. Both maintained docs state the same verification condition.
 - **Failure behavior**: if the Alpine repository can't satisfy the floor, `apk` fails and the image build
   stops; no image with the vulnerable library is produced.
 - **Rollback**: revert the commit; the images then fail the scan again, as on `main` today.

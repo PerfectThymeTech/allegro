@@ -26,8 +26,8 @@ the fix, so T001 is written and seen failing before T002.
 
 **Goal**: The scanned images carry `sqlite-libs` 3.54.1-r0 or later and the image audit passes (FR-001, FR-002, FR-004, FR-005).
 
-- [X] T002 [P] [US1] In `code/backend/Dockerfile` final stage, after the `krb5-libs` upgrade, add the comment `# The pinned base still ships sqlite-libs 3.53.4-r0 (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, HIGH); drop once the base is rebuilt.` and `RUN apk add --no-cache --upgrade 'sqlite-libs>=3.54.1-r0'`
-- [X] T003 [P] [US1] In `code/management/Dockerfile`, add the same comment and `RUN` line after the `krb5-libs` upgrade in both the `build` stage and the final stage
+- [X] T002 [P] [US1] In `code/backend/Dockerfile` final stage, after the `krb5-libs` upgrade, add the CVE explanation and removal guidance: remove the upgrade only after verifying a newly pinned base already contains `sqlite-libs` 3.54.1-r0 or later; add `RUN apk add --no-cache --upgrade 'sqlite-libs>=3.54.1-r0'`
+- [X] T003 [P] [US1] In `code/management/Dockerfile`, add the same comments and `RUN` line after the `krb5-libs` upgrade in both the `build` stage and the final stage
 - [X] T004 [US1] Run the T001 test (3 passed) and the tool checks: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `... ci.py test` (depends on T001 to T003)
 - [X] T005 [US1] Build the three scanned images locally exactly as `audit_images()` does (`docker build code/backend`, `docker build code/management`, `docker build --target build code/management`) and scan each with Trivy 0.76.2 (`--scanners vuln --severity HIGH,CRITICAL`, the CI scanner digest; see quickstart step 3); record in the ledger that each reports `sqlite-libs` 3.54.1-r0 or later and 0 HIGH or CRITICAL findings (SC-001); confirm `code/dependency-mirror-gaps.yaml` is unchanged (SC-003). The full `audit_dependencies.py --images` run stays in CI (T008) (depends on T002, T003)
 
@@ -39,8 +39,9 @@ the fix, so T001 is written and seen failing before T002.
 
 **Goal**: The maintained docs describe the upgrade, its reason and its removal condition (FR-006).
 
-- [X] T006 [P] Update the base-package paragraph in `docs/containers.md` to list `sqlite-libs` (3.53.4-r0 in the pinned base, upgraded to 3.54.1-r0) next to `krb5-libs` and BusyBox, keeping the "drop once a rebuilt base digest is pinned" condition
-- [X] T007 [P] Add a dated paragraph to `docs/security.md` after the 2026-12-02 BusyBox paragraph: the 2026-12-09 image-scan failure (Foundation CI run 48336231778), the three CVEs, the upgrade in every scanned Python stage, and the clean local Trivy 0.76.2 result
+- [X] T006 [P] Update `docs/containers.md` to list `sqlite-libs` (3.53.4-r0 in the pinned base, upgraded to 3.54.1-r0) and say to remove the upgrade only after verifying a newly pinned base already contains 3.54.1-r0 or later
+- [X] T007 [P] Update the dated paragraph in `docs/security.md` with the 2026-12-09 image-scan failure, CVEs, upgrade and clean local Trivy result, and the same verified-base removal condition
+- [X] T009 Add a separate parametrized static check in `code/tools/tests/test_static_checks.py` for the removal guidance immediately adjacent to the upgrade in all three scanned stages (FR-004); leave T001 unchanged
 
 ---
 
@@ -52,6 +53,7 @@ the fix, so T001 is written and seen failing before T002.
 
 - T001 first (test-first), then T002 and T003 in parallel, then T004 and T005.
 - T006 and T007 are independent of each other and can run any time after T002 and T003.
+- T009 guards the guidance in T002 and T003.
 - T008 runs last, after everything is pushed.
 
 ## Requirement coverage
@@ -61,7 +63,7 @@ the fix, so T001 is written and seen failing before T002.
 | FR-001 | T002, T003, T005 |
 | FR-002 | T005, T008 |
 | FR-003 | T001, T004 |
-| FR-004 | T002, T003 |
+| FR-004 | T002, T003, T009 |
 | FR-005 | T002, T003 (only the upgrade lines change), T005 |
 | FR-006 | T006, T007 |
 | SC-001 | T005 |
