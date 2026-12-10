@@ -272,10 +272,10 @@ def main() -> None:
     images: list[str] = []
     cache_created = False
     try:
-        docker("build", "--tag", runtime, "code/backend")
-        images.append(runtime)
         docker("volume", "create", cache)
         cache_created = True
+        docker("build", "--tag", runtime, "code/backend")
+        images.append(runtime)
         scan_image(runtime, cache, docker)
         docker(
             "build",

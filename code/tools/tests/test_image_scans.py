@@ -143,7 +143,8 @@ def test_smoke_scans_each_actual_built_image_before_removal(smoke, monkeypatch) 
     assert sorted(docker.removed_images()) == sorted([runtime, management])
     assert len(docker.removed_volumes()) == 1
     assert ("volume", "create", docker.removed_volumes()[0]) in docker.calls
-    assert docker.calls.index(("volume", "create", docker.removed_volumes()[0])) < last_scan
+    cache_creation = ("volume", "create", docker.removed_volumes()[0])
+    assert docker.calls.index(cache_creation) < docker.calls.index(builds[0])
 
 
 def test_smoke_and_audit_use_identical_scanner_arguments(smoke, monkeypatch) -> None:
@@ -210,8 +211,6 @@ def test_smoke_removes_images_when_a_build_fails(smoke, monkeypatch, failed_buil
         if arguments[:1] == ("build",) and arguments[-1] == failed_build:
             docker.calls.append(arguments)
             raise build_error
-        if arguments[:2] == ("volume", "rm") and failed_build == "code/backend":
-            raise subprocess.CalledProcessError(1, ["docker", *arguments])
         return docker(*arguments)
 
     monkeypatch.setattr(smoke, "docker", failing)
@@ -221,6 +220,29 @@ def test_smoke_removes_images_when_a_build_fails(smoke, monkeypatch, failed_buil
     expected_images = [] if failed_build == "code/backend" else [tag(docker.builds()[0])]
     assert docker.removed_images() == expected_images
     assert [scan[-1] for scan in docker.scans()] == expected_images
+    assert len(docker.removed_volumes()) == 1
+
+
+@pytest.mark.parametrize("caller", ["smoke", "audit"])
+def test_cache_creation_failure_prevents_builds_and_cleanup(monkeypatch, smoke, caller) -> None:
+    module = smoke if caller == "smoke" else load(monkeypatch, "audit_dependencies")
+    docker = Docker()
+    cache_error = subprocess.CalledProcessError(1, ["docker", "volume", "create"])
+
+    def failing(*arguments: str) -> str:
+        if arguments[:2] == ("volume", "create"):
+            docker.calls.append(arguments)
+            raise cache_error
+        return docker(*arguments)
+
+    monkeypatch.setattr(module, "docker", failing)
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        module.main() if caller == "smoke" else module.audit_images()
+    assert raised.value is cache_error
+    assert not docker.builds()
+    assert not docker.scans()
+    assert not docker.removed_images()
+    assert not docker.removed_volumes()
 
 
 @pytest.mark.parametrize("caller", ["smoke", "audit"])

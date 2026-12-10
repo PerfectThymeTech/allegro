@@ -90,3 +90,4 @@ the fix, so T001 is written and seen failing before T002.
 - [X] T017 Scan each smoke and audit image immediately after building; test first-scan and later-build failures, scanning before removal, and cleanup.
 - [X] T018 Require an Alpine OS-package result in each scan report while accepting clean omitted or null vulnerabilities and rejecting findings in any result.
 - [X] T019 Attempt all smoke image and cache removals independently, preserving the original error and reporting cleanup failures; add regression tests.
+- [X] T020 Create the smoke and audit scan caches before building, and test cache-creation failures and build cleanup.

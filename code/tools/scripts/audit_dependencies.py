@@ -398,13 +398,12 @@ def audit_images() -> dict[str, int]:
     images = []
     cache_created = False
     try:
+        docker("volume", "create", cache)
+        cache_created = True
         for service in ("backend", "management"):
             image = f"caller-{service}:audit-{identifier}"
             docker("build", "--tag", image, f"code/{service}")
             images.append(image)
-            if not cache_created:
-                docker("volume", "create", cache)
-                cache_created = True
             scan_image(image, cache, docker)
         builder = f"caller-management-build:audit-{identifier}"
         docker("build", "--target", "build", "--tag", builder, "code/management")
