@@ -57,7 +57,7 @@ on the human's behalf.
 - 2026-12-09 — T004: ci.py check passed (554 passed, 4 skipped) and the 137 tool static tests pass; ci.py test locally blocked only by missing Playwright Chromium in the sandbox, CI runs it (T004, T008 open)
 - 2026-12-09 — T004/T008: Foundation CI run 48383471906 (attempt 2, head a4642cf) passed, including Linux image health and browser smoke, both native jobs and Project checks; attempt 1 Windows Mermaid timeout (diagram_renderer_timeout) was unrelated
 - 2026-12-09 — code/management/reflex.lock/bun.lock confirmed identical to origin/main (rewritten in 7be287e, restored in a4642cf)
-- 2026-12-09 — implementation complete
+- 2026-12-09 — initial SQLite upgrade implementation complete (T001–T009)
 - 2026-12-09 — converged after 1 pass(es); tests green (137 tool static tests locally, full CI run 48383471906)
 - 2026-12-09 — review round 1: 0 applied, 0 rejected, 1 escalated
 - 2026-12-09 — review round 2: 1 applied, 0 rejected, 2 escalated

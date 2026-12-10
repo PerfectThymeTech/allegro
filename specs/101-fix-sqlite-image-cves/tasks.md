@@ -85,3 +85,4 @@ the fix, so T001 is written and seen failing before T002.
 ## Phase 6: Convergence
 
 - [X] T014 Preserve smoke image build errors when the scan cache has not been created, with regression tests for build failures and scan-cache cleanup (plan: smoke image scanning failure behavior, partial).
+- [X] T015 Add independent static checks for the vulnerable-base explanation next to each SQLite upgrade and the upgrade, reason, and verified-base removal condition in both maintained docs; qualify the initial implementation history entry as T001–T009.
