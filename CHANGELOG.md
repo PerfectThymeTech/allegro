@@ -38,7 +38,9 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   local `caller-github` extension is removed, because `speckit.agentic.pr`
   opens and updates the pull request.
 - `copilot-setup-steps.yml` also prepares Allegro's uv environments, Node.js
-  and the pinned Terraform binary.
+  and the pinned Terraform binary. Its `timeout-minutes` is 59 (template: 15):
+  the cloud agent uses it as the limit for the whole session, setup included,
+  and a PR #99 revision session timed out at 15 minutes before committing.
 - Allegro's development guide moved from `docs/setup.md` to
   `docs/development-setup.md`; `docs/setup.md` is the harness setup page.
 - Features 001 to 008 keep their numbers and have no gate ledger.
