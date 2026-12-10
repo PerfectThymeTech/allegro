@@ -92,3 +92,7 @@ the issue requires.
 
 - [X] T013 [US2] Add a preview-by-default, idempotent administrator script in code/tools/scripts/copy_int_images.py and tests in code/tools/tests/test_copy_int_images.py: preflight both images and stop without writes on conflicts or inconclusive lookups, recheck each destination before creation, skip matches, copy by digest preserving manifest format, verify destination digests and anonymous pulls, and stop further writes on failure while safely resuming partial copies (FR-010; data-model.md `Published image.digest`, `Published image.visibility`).
 - [X] T014 [US3] Update the image publishing runbook and Terraform delivery administrative steps table for script rights, inputs, preview/apply, output, failure and recovery; require exclusive control of both pinned destination tags throughout the copy, stopping if it cannot be ensured, require anonymous digest-checked pulls before int and record both serving references after deployment (FR-007, FR-010).
+
+## Phase 9: Review convergence
+
+- [X] T015 [US2] Fail closed when the destination tag listing contradicts a missing manifest or Buildx inspection, and test that preview and apply stop before either copy (FR-010; T013).

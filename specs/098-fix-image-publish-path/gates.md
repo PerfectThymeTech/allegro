@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 review_rounds: 3
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Gate ledger: 098-fix-image-publish-path
@@ -65,3 +65,4 @@ on the human's behalf.
 - 2026-12-09 — analyze pass 5 answers applied by @marvinbuss: Q1 A, Q2 A, Q3 A, Q4 A
 - 2026-12-09 — analyze passed after 6 pass(es); waiting for approval of revised artifacts
 - 2026-12-09 — approved revised spec, plan, and tasks by @marvinbuss in PR #99 comment 7565151031
+- 2026-12-10 — review convergence: T015 implemented to fail closed on contradictory destination evidence (FR-010 / T013)
