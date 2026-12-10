@@ -82,8 +82,18 @@ def scan_image(image: str, cache: str, run_docker: Callable[..., str]) -> None:
         results = json.loads(output)["Results"]
         if not isinstance(results, list) or not results:
             raise ValueError("no_results")
-        if any(entry.get("Vulnerabilities") for entry in results):
-            raise ValueError("vulnerable")
+        for entry in results:
+            if (
+                not isinstance(entry, dict)
+                or not isinstance(entry.get("Target"), str)
+                or not entry["Target"]
+            ):
+                raise ValueError("incomplete_result")
+            vulnerabilities = entry.get("Vulnerabilities")
+            if vulnerabilities is not None and not isinstance(vulnerabilities, list):
+                raise ValueError("incomplete_vulnerabilities")
+            if vulnerabilities:
+                raise ValueError("vulnerable")
     except ValueError, KeyError, TypeError, AttributeError:
         raise RuntimeError("image_audit_incomplete_or_vulnerable") from None
 

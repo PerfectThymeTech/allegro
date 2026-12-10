@@ -16,11 +16,23 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 PINNED_SCANNER = (
     "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
 )
-CLEAN = json.dumps({"Results": [{"Target": "alpine", "Vulnerabilities": None}]})
+CLEAN = json.dumps(
+    {
+        "Results": [
+            {"Target": "alpine (alpine 3.24.4)", "Class": "os-pkgs", "Type": "alpine"},
+            {"Target": "alpine", "Vulnerabilities": None},
+        ]
+    }
+)
 FAILURES = {
     "scanner_error": None,
     "vulnerable": json.dumps(
         {"Results": [{"Target": "alpine", "Vulnerabilities": [{"VulnerabilityID": "CVE-1"}]}]}
+    ),
+    "entry_not_object": json.dumps({"Results": ["alpine"]}),
+    "entry_without_target": json.dumps({"Results": [{}]}),
+    "vulnerabilities_wrong_type": json.dumps(
+        {"Results": [{"Target": "alpine", "Vulnerabilities": {}}]}
     ),
     "no_results_key": json.dumps({}),
     "empty_results": json.dumps({"Results": []}),

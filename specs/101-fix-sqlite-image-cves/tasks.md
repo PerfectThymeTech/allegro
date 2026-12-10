@@ -86,3 +86,4 @@ the fix, so T001 is written and seen failing before T002.
 
 - [X] T014 Preserve smoke image build errors when the scan cache has not been created, with regression tests for build failures and scan-cache cleanup (plan: smoke image scanning failure behavior, partial).
 - [X] T015 Add independent static checks for the vulnerable-base explanation next to each SQLite upgrade and the upgrade, reason, and verified-base removal condition in both maintained docs; qualify the initial implementation history entry as T001–T009.
+- [X] T016 Validate each Trivy result entry has a non-empty string `Target` and permits `Vulnerabilities` only when absent, null, or a list; match the clean fixture to Trivy 0.76.2 output and cover malformed entries in both smoke and audit tests.
