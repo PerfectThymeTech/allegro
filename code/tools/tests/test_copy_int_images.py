@@ -150,6 +150,35 @@ def test_inconclusive_destination_blocks_both_writes(registry, response):
     assert not registry.copies
 
 
+@pytest.mark.parametrize("apply", [False, True])
+@pytest.mark.parametrize("other_tag", [False, True])
+def test_listed_missing_destination_is_inconclusive(registry, capsys, apply, other_tag):
+    original = registry.respond
+
+    def respond(request):
+        if "/management/tags/list" in request.url.path:
+            tags = ["v1.0.0"] if other_tag else []
+            return httpx.Response(
+                200,
+                json={
+                    "name": "perfectthymetech/allegro/management",
+                    "tags": [*tags, registry.module.TAG],
+                },
+            )
+        return original(request)
+
+    registry.client.close()
+    registry.client = httpx.Client(transport=httpx.MockTransport(respond))
+    assert registry.invoke(apply=apply) != 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["reason"].startswith("destination_lookup_inconclusive:")
+    assert any(
+        request.url.path.endswith(f"/management/manifests/{registry.module.TAG}")
+        for request in registry.requests
+    )
+    assert not registry.copies
+
+
 def test_rerun_after_partial_copy(registry):
     registry.destinations["runtime"] = DIGESTS["runtime"]
     assert registry.invoke(apply=True) == 0
