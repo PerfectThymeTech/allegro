@@ -20,14 +20,30 @@ CLEAN = json.dumps(
     {
         "Results": [
             {"Target": "alpine (alpine 3.24.4)", "Class": "os-pkgs", "Type": "alpine"},
-            {"Target": "alpine", "Vulnerabilities": None},
+            {
+                "Target": "requirements.txt",
+                "Class": "lang-pkgs",
+                "Type": "python-pkg",
+                "Vulnerabilities": None,
+            },
         ]
     }
 )
 FAILURES = {
     "scanner_error": None,
     "vulnerable": json.dumps(
-        {"Results": [{"Target": "alpine", "Vulnerabilities": [{"VulnerabilityID": "CVE-1"}]}]}
+        {
+            "Results": [
+                {"Target": "alpine", "Class": "os-pkgs", "Type": "alpine"},
+                {"Target": "python", "Vulnerabilities": [{"VulnerabilityID": "CVE-1"}]},
+            ]
+        }
+    ),
+    "only_language_packages": json.dumps(
+        {"Results": [{"Target": "python", "Class": "lang-pkgs", "Type": "python-pkg"}]}
+    ),
+    "different_os": json.dumps(
+        {"Results": [{"Target": "debian", "Class": "os-pkgs", "Type": "debian"}]}
     ),
     "entry_not_object": json.dumps({"Results": ["alpine"]}),
     "entry_without_target": json.dumps({"Results": [{}]}),

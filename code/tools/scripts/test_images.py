@@ -73,7 +73,7 @@ def scan_arguments(image: str, cache: str) -> tuple[str, ...]:
 
 
 def scan_image(image: str, cache: str, run_docker: Callable[..., str]) -> None:
-    """Scan one local image; fail on a scanner error, a report without results or any finding.
+    """Scan one local image; require an Alpine OS result and fail on errors or any finding.
 
     A non-zero scanner exit raises from `run_docker`. The caller owns `cache` and removes it.
     """
@@ -94,6 +94,10 @@ def scan_image(image: str, cache: str, run_docker: Callable[..., str]) -> None:
                 raise ValueError("incomplete_vulnerabilities")
             if vulnerabilities:
                 raise ValueError("vulnerable")
+        if not any(
+            entry.get("Class") == "os-pkgs" and entry.get("Type") == "alpine" for entry in results
+        ):
+            raise ValueError("no_alpine_os_result")
     except ValueError, KeyError, TypeError, AttributeError:
         raise RuntimeError("image_audit_incomplete_or_vulnerable") from None
 
