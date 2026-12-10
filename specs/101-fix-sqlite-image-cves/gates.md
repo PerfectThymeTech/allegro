@@ -84,3 +84,4 @@ on the human's behalf.
 - 2026-12-10 — T019: attempt all smoke cleanup independently and attach cleanup failures to the original error; 35 focused tests and Ruff passed
 - 2026-12-10 — T020: create both scan caches before building; cache-creation failure tests reproduced the unscanned build and cover cleanup.
 - 2026-12-10 — T021: isolate the malformed entry, missing target, and wrong vulnerability type regression fixtures.
+- 2026-12-10 — T022: update smoke-scan documentation to match ordering, report validation, and cleanup behavior.

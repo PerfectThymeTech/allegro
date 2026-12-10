@@ -42,15 +42,17 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 
 ## Actual-image smoke scans
 
-`code/tools/scripts/test_images.py` (the **Linux image health and browser smoke** CI job) builds the
-runtime image and the management image (with its `PUBLIC_API_URL` build argument) and scans each of
-those exact images before any container starts. The scan is the `scan_image` helper that the image
-audit (`audit_dependencies.py --images`) also uses, so both run the same digest-pinned Trivy image
-with the same arguments: vulnerability scanner only, `HIGH,CRITICAL`, exit code 1 and JSON output.
-The run fails if the scanner exits non-zero, if its output is not a JSON report with a non-empty
-`Results` list, or if any result lists a vulnerability. Whether it passes or fails, the run removes
-its containers, both images and its Trivy cache volume. `code/tools/tests/test_image_scans.py`
-checks the scans, the shared arguments, every failure case and the cleanup with a stubbed Docker.
+`code/tools/scripts/test_images.py` (the **Linux image health and browser smoke** CI job) creates a
+Trivy cache first, then builds the runtime and management images (the latter with its
+`PUBLIC_API_URL` build argument), scanning each immediately after its build and before any container
+starts. The image audit (`audit_dependencies.py --images`) shares the `scan_image` helper: both use
+the same digest-pinned Trivy image, vulnerability scanner only, `HIGH,CRITICAL`, exit code 1 and
+JSON output. The report must contain an Alpine `os-pkgs` result; clean results may omit
+`Vulnerabilities` or set it to `null`. Scanner errors, malformed or incomplete reports, and any
+finding fail the run. Smoke cleanup removes only created containers, images and cache, attempts
+every removal, and preserves the original error with cleanup failures as notes (or raises the first
+cleanup failure if there was no original error). `code/tools/tests/test_image_scans.py` checks the
+scans, shared arguments, failure cases and cleanup with a stubbed Docker.
 
 ## In-process end-to-end journey
 

@@ -92,3 +92,4 @@ the fix, so T001 is written and seen failing before T002.
 - [X] T019 Attempt all smoke image and cache removals independently, preserving the original error and reporting cleanup failures; add regression tests.
 - [X] T020 Create the smoke and audit scan caches before building, and test cache-creation failures and build cleanup.
 - [X] T021 Isolate malformed Trivy result fixtures so each exercises its intended validation guard.
+- [X] T022 Update smoke-scan documentation for cache and scan ordering, report validation, and cleanup failures.
