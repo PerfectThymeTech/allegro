@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 4
+converge_passes: 5
 review_rounds: 3
 updated: 2026-12-10
 ---
@@ -85,3 +85,4 @@ on the human's behalf.
 - 2026-12-10 — T020: create both scan caches before building; cache-creation failure tests reproduced the unscanned build and cover cleanup.
 - 2026-12-10 — T021: isolate the malformed entry, missing target, and wrong vulnerability type regression fixtures.
 - 2026-12-10 — T022: update smoke-scan documentation to match ordering, report validation, and cleanup behavior.
+- 2026-12-10 — converge pass 5: converged; T014–T022 verified by Foundation CI run 48460876708 on be63787 (Linux image health and browser smoke, Native checks on ubuntu-24.04 and windows-2022, Project checks all passed); earlier "fresh CI pending" notes are superseded
