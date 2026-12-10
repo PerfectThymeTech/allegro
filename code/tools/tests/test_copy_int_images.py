@@ -152,7 +152,10 @@ def test_inconclusive_destination_blocks_both_writes(registry, response):
 
 @pytest.mark.parametrize("apply", [False, True])
 @pytest.mark.parametrize("other_tag", [False, True])
-def test_listed_missing_destination_is_inconclusive(registry, capsys, apply, other_tag):
+@pytest.mark.parametrize("manifest_present", [False, True])
+def test_listed_missing_destination_is_inconclusive(
+    registry, capsys, apply, other_tag, manifest_present
+):
     original = registry.respond
 
     def respond(request):
@@ -167,6 +170,11 @@ def test_listed_missing_destination_is_inconclusive(registry, capsys, apply, oth
             )
         return original(request)
 
+    if manifest_present:
+        registry.failure = (
+            "management",
+            httpx.Response(200, headers={"Docker-Content-Digest": DIGESTS["management"]}),
+        )
     registry.client.close()
     registry.client = httpx.Client(transport=httpx.MockTransport(respond))
     assert registry.invoke(apply=apply) != 0

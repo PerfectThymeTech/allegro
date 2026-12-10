@@ -83,6 +83,8 @@ def destination_digest(client, image, run):
         known.status_code != 200
         or DIGEST.fullmatch(known.headers.get("Docker-Content-Digest", "")) is None
     ):
+        if known_tag == TAG and known.status_code == 404:
+            raise ValueError(f"destination_lookup_inconclusive: {reference}")
         raise ValueError(f"destination_package_inconclusive: {name}")
 
     response = client.get(f"{verifier.REGISTRY}/v2/{name}/manifests/{TAG}", headers=headers)
@@ -99,6 +101,7 @@ def destination_digest(client, image, run):
                 and isinstance(errors[0], dict)
                 and errors[0].get("code") == "MANIFEST_UNKNOWN"
                 and inspected is None
+                and TAG not in tags
             ):
                 return None
         except ValueError, KeyError, TypeError:
