@@ -168,7 +168,7 @@ def test_smoke_fails_closed_and_still_removes_images_on_scan_failure(
     assert not isinstance(raised.value, Halt)
     assert not [call for call in docker.calls if call[:1] in {("create",), ("start",)}]
     assert sorted(docker.removed_images()) == sorted(tag(build) for build in docker.builds())
-    assert len(docker.removed_images()) == 2
+    assert len(docker.removed_images()) == 1
     assert len(docker.removed_volumes()) == 1
 
 
@@ -181,7 +181,7 @@ def test_audit_fails_closed_and_still_removes_images_on_scan_failure(
     monkeypatch.setattr(audits, "docker", docker)
     with pytest.raises((RuntimeError, subprocess.CalledProcessError)):
         audits.audit_images()
-    assert len(docker.removed_images()) == 3
+    assert len(docker.removed_images()) == 1
     assert len(docker.removed_volumes()) == 1
 
 
@@ -194,7 +194,7 @@ def test_smoke_removes_images_when_a_build_fails(smoke, monkeypatch, failed_buil
         if arguments[:1] == ("build",) and arguments[-1] == failed_build:
             docker.calls.append(arguments)
             raise build_error
-        if arguments[:2] == ("volume", "rm"):
+        if arguments[:2] == ("volume", "rm") and failed_build == "code/backend":
             raise subprocess.CalledProcessError(1, ["docker", *arguments])
         return docker(*arguments)
 
@@ -202,6 +202,31 @@ def test_smoke_removes_images_when_a_build_fails(smoke, monkeypatch, failed_buil
     with pytest.raises(subprocess.CalledProcessError) as raised:
         smoke.main()
     assert raised.value is build_error
-    assert docker.scans() == []
     expected_images = [] if failed_build == "code/backend" else [tag(docker.builds()[0])]
     assert docker.removed_images() == expected_images
+    assert [scan[-1] for scan in docker.scans()] == expected_images
+
+
+@pytest.mark.parametrize("caller", ["smoke", "audit"])
+@pytest.mark.parametrize("failure", ["first_scan", "later_build"])
+def test_each_built_image_is_scanned_before_removal(monkeypatch, smoke, caller, failure) -> None:
+    module = smoke if caller == "smoke" else load(monkeypatch, "audit_dependencies")
+    docker = Docker(None if failure == "first_scan" else CLEAN)
+    build_error = subprocess.CalledProcessError(1, ["docker", "build"])
+
+    def failing(*arguments: str) -> str:
+        if arguments[:1] == ("build",) and len(docker.builds()) == 1:
+            docker.calls.append(arguments)
+            raise build_error
+        return docker(*arguments)
+
+    monkeypatch.setattr(module, "docker", failing)
+    with pytest.raises(subprocess.CalledProcessError):
+        module.main() if caller == "smoke" else module.audit_images()
+    builds = docker.builds()
+    assert len(builds) == (1 if failure == "first_scan" else 2)
+    built = tag(builds[0])
+    assert [scan[-1] for scan in docker.scans()] == [built]
+    assert docker.removed_images() == [built]
+    assert docker.calls.index(docker.scans()[0]) < docker.calls.index(("image", "rm", built))
+    assert not [call for call in docker.calls if call[:1] in {("create",), ("start",)}]

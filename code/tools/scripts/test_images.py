@@ -269,6 +269,9 @@ def main() -> None:
     try:
         docker("build", "--tag", runtime, "code/backend")
         images.append(runtime)
+        docker("volume", "create", cache)
+        cache_created = True
+        scan_image(runtime, cache, docker)
         docker(
             "build",
             "--tag",
@@ -278,10 +281,7 @@ def main() -> None:
             "code/management",
         )
         images.append(management)
-        docker("volume", "create", cache)
-        cache_created = True
-        for image in images:
-            scan_image(image, cache, docker)
+        scan_image(management, cache, docker)
         for image, service in ((runtime, "caller-runtime"), (management, "management")):
             offline(image, service)
             if docker("image", "inspect", "--format", "{{.Config.User}}", image) != "10001:10001":

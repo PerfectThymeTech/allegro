@@ -396,23 +396,28 @@ def audit_images() -> dict[str, int]:
     identifier = uuid4().hex
     cache = f"caller-audit-{identifier}"
     images = []
+    cache_created = False
     try:
         for service in ("backend", "management"):
             image = f"caller-{service}:audit-{identifier}"
             docker("build", "--tag", image, f"code/{service}")
             images.append(image)
+            if not cache_created:
+                docker("volume", "create", cache)
+                cache_created = True
+            scan_image(image, cache, docker)
         builder = f"caller-management-build:audit-{identifier}"
         docker("build", "--target", "build", "--tag", builder, "code/management")
         images.append(builder)
-        for image in images:
-            scan_image(image, cache, docker)
+        scan_image(builder, cache, docker)
         return {"images": len(images), "high_or_critical": 0}
     finally:
         try:
             for image in reversed(images):
                 docker("image", "rm", image)
         finally:
-            docker("volume", "rm", cache)
+            if cache_created:
+                docker("volume", "rm", cache)
 
 
 def main() -> None:

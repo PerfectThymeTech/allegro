@@ -79,3 +79,4 @@ on the human's behalf.
 - 2026-12-09 — converge pass 3: converged; T014 closes the build-failure cleanup gap; 18 focused image scan tests and Ruff passed; Foundation CI passed on b4cdff1, fresh CI for T014 is pending
 - 2026-12-10 — converge pass 4: converged; T015 documentation checks and initial implementation history correction complete; 149 static tests and Ruff passed; fresh CI for the current head remains pending
 - 2026-12-10 — T016: validated Trivy result entries and realistic clean-report shapes; focused image scan tests passed (24), and Ruff passed
+- 2026-12-10 — T017: scan each smoke and audit image after its build; first-scan and later-build failure regressions passed; 28 focused tests and Ruff passed
