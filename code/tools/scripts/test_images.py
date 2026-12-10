@@ -12,6 +12,7 @@ fails, and a failed container removal fails the run.
 
 import json
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from threading import Event
@@ -320,15 +321,30 @@ def main() -> None:
             )
         )
     finally:
+        primary_error = sys.exception()
+        failures: list[Exception] = []
         try:
             cleanup(containers)
-        finally:
+        except Exception as error:
+            failures.append(error)
+        for image in reversed(images):
             try:
-                for image in reversed(images):
-                    docker("image", "rm", image)
-            finally:
-                if cache_created:
-                    docker("volume", "rm", "--force", cache)
+                docker("image", "rm", image)
+            except Exception as error:
+                failures.append(error)
+        if cache_created:
+            try:
+                docker("volume", "rm", "--force", cache)
+            except Exception as error:
+                failures.append(error)
+        if failures:
+            if primary_error is None:
+                primary_error = failures.pop(0)
+                for error in failures:
+                    primary_error.add_note(f"Cleanup failure: {error!r}")
+                raise primary_error
+            for error in failures:
+                primary_error.add_note(f"Cleanup failure: {error!r}")
 
 
 if __name__ == "__main__":

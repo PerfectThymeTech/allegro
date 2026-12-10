@@ -81,3 +81,4 @@ on the human's behalf.
 - 2026-12-10 — T016: validated Trivy result entries and realistic clean-report shapes; focused image scan tests passed (24), and Ruff passed
 - 2026-12-10 — T017: scan each smoke and audit image after its build; first-scan and later-build failure regressions passed; 28 focused tests and Ruff passed
 - 2026-12-10 — T018: require a Trivy Alpine OS-package result; missing or different OS results fail both callers; 32 focused tests and Ruff passed
+- 2026-12-10 — T019: attempt all smoke cleanup independently and attach cleanup failures to the original error; 35 focused tests and Ruff passed

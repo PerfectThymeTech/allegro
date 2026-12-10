@@ -89,3 +89,4 @@ the fix, so T001 is written and seen failing before T002.
 - [X] T016 Validate each Trivy result entry has a non-empty string `Target` and permits `Vulnerabilities` only when absent, null, or a list; match the clean fixture to Trivy 0.76.2 output and cover malformed entries in both smoke and audit tests.
 - [X] T017 Scan each smoke and audit image immediately after building; test first-scan and later-build failures, scanning before removal, and cleanup.
 - [X] T018 Require an Alpine OS-package result in each scan report while accepting clean omitted or null vulnerabilities and rejecting findings in any result.
+- [X] T019 Attempt all smoke image and cache removals independently, preserving the original error and reporting cleanup failures; add regression tests.

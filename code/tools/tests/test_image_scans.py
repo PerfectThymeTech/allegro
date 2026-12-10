@@ -246,3 +246,77 @@ def test_each_built_image_is_scanned_before_removal(monkeypatch, smoke, caller, 
     assert docker.removed_images() == [built]
     assert docker.calls.index(docker.scans()[0]) < docker.calls.index(("image", "rm", built))
     assert not [call for call in docker.calls if call[:1] in {("create",), ("start",)}]
+
+
+@pytest.mark.parametrize("fail_cache", [False, True])
+def test_smoke_preserves_scan_error_and_attempts_all_cleanup(
+    smoke, monkeypatch, fail_cache
+) -> None:
+    docker = Docker()
+    scan_error = subprocess.CalledProcessError(1, ["docker", "scan"])
+
+    def failing(*arguments: str) -> str:
+        if PINNED_SCANNER in arguments and len(docker.scans()) == 1:
+            docker.calls.append(arguments)
+            raise scan_error
+        if arguments[:2] == ("image", "rm") and not docker.removed_images():
+            docker.calls.append(arguments)
+            raise subprocess.CalledProcessError(2, ["docker", *arguments])
+        if arguments[:2] == ("volume", "rm") and fail_cache:
+            docker.calls.append(arguments)
+            raise subprocess.CalledProcessError(3, ["docker", *arguments])
+        return docker(*arguments)
+
+    monkeypatch.setattr(smoke, "docker", failing)
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        smoke.main()
+    assert raised.value is scan_error
+    assert docker.removed_images() == [tag(build) for build in reversed(docker.builds())]
+    assert len(docker.removed_volumes()) == 1
+    assert len(raised.value.__notes__) == (2 if fail_cache else 1)
+    assert "image" in raised.value.__notes__[0]
+    if fail_cache:
+        assert "volume" in raised.value.__notes__[1]
+
+
+def test_smoke_fails_on_cleanup_error_without_a_primary_error(smoke, monkeypatch) -> None:
+    docker = Docker()
+    removal_error = subprocess.CalledProcessError(2, ["docker", "image", "rm"])
+
+    def failing(*arguments: str) -> str:
+        if arguments[:3] == ("image", "inspect", "--format"):
+            return "10001:10001"
+        if arguments[:2] == ("image", "rm") and not docker.removed_images():
+            docker.calls.append(arguments)
+            raise removal_error
+        return docker(*arguments)
+
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, url):
+            return self
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(smoke, "docker", failing)
+    monkeypatch.setattr(smoke, "offline", lambda *args: None)
+    monkeypatch.setattr(smoke, "create", lambda *args: "container")
+    monkeypatch.setattr(smoke, "wait_ready", lambda *args: None)
+    monkeypatch.setattr(smoke, "verify_response", lambda *args: None)
+    monkeypatch.setattr(smoke, "verify_browser", lambda *args: None)
+    monkeypatch.setattr(smoke, "verify_start_address", lambda *args: None)
+    monkeypatch.setattr(smoke.httpx, "Client", Client)
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        smoke.main()
+    assert raised.value is removal_error
+    assert len(docker.removed_images()) == 2
+    assert len(docker.removed_volumes()) == 1
