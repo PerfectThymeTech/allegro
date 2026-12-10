@@ -65,11 +65,11 @@ variables {
       environment_name = "cae-caller-int"
       runtime = {
         app_name = "ca-caller-int-runtime"
-        image    = { repository = "ghcr.io/marvinbuss/caller-ai/runtime", tag = "sha-0000000000000000000000000000000000000000" }
+        image    = { repository = "ghcr.io/perfectthymetech/allegro/runtime", tag = "sha-0000000000000000000000000000000000000000" }
       }
       management = {
         app_name = "ca-caller-int-management"
-        image    = { repository = "ghcr.io/marvinbuss/caller-ai/management", tag = "sha-0000000000000000000000000000000000000000" }
+        image    = { repository = "ghcr.io/perfectthymetech/allegro/management", tag = "sha-0000000000000000000000000000000000000000" }
       }
     }
     identity = {
@@ -301,11 +301,11 @@ run "invalid_live_region_is_rejected_naming_the_setting" {
         environment_name = "cae-caller-int"
         runtime = {
           app_name = "ca-caller-int-runtime"
-          image    = { repository = "ghcr.io/marvinbuss/caller-ai/runtime", tag = "sha-0000000000000000000000000000000000000000" }
+          image    = { repository = "ghcr.io/perfectthymetech/allegro/runtime", tag = "sha-0000000000000000000000000000000000000000" }
         }
         management = {
           app_name = "ca-caller-int-management"
-          image    = { repository = "ghcr.io/marvinbuss/caller-ai/management", digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000", tag = "sha-0000000000000000000000000000000000000000" }
+          image    = { repository = "ghcr.io/perfectthymetech/allegro/management", digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000", tag = "sha-0000000000000000000000000000000000000000" }
         }
       }
       identity = {
@@ -373,11 +373,11 @@ run "an_input_token_limit_too_small_for_community_agents_is_rejected" {
         environment_name = "cae-caller-int"
         runtime = {
           app_name = "ca-caller-int-runtime"
-          image    = { repository = "ghcr.io/marvinbuss/caller-ai/runtime", tag = "sha-0000000000000000000000000000000000000000" }
+          image    = { repository = "ghcr.io/perfectthymetech/allegro/runtime", tag = "sha-0000000000000000000000000000000000000000" }
         }
         management = {
           app_name = "ca-caller-int-management"
-          image    = { repository = "ghcr.io/marvinbuss/caller-ai/management", tag = "sha-0000000000000000000000000000000000000000" }
+          image    = { repository = "ghcr.io/perfectthymetech/allegro/management", tag = "sha-0000000000000000000000000000000000000000" }
         }
       }
       identity = {

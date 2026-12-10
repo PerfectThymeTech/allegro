@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 
 REGISTRY = "https://ghcr.io"
-IMAGE = re.compile(r"ghcr\.io/marvinbuss/caller-ai/(runtime|management)")
+IMAGE = re.compile(r"ghcr\.io/perfectthymetech/allegro/(runtime|management)")
 TAG = re.compile(r"sha-[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+")
 ACCEPT = ", ".join(
     (

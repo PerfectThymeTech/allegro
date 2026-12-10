@@ -53,6 +53,21 @@ def test_repository_int_environment_is_valid():
     assert report.errors == []
 
 
+@pytest.mark.parametrize(
+    "image",
+    [
+        {"repository": "ghcr.io/perfectthymetech/allegro/runtime", "tag": "sha-" + "f" * 40},
+        {"repository": "ghcr.io/perfectthymetech/allegro/runtime", "digest": "sha256:" + "a" * 64},
+        {"repository": "ghcr.io/example/history/runtime", "tag": "sha-" + "b" * 40},
+    ],
+)
+def test_reviewed_image_references_can_change(base, image):
+    data = read(base)
+    data["app_environment"]["container_apps"]["runtime"]["image"] = image
+    write(base, data)
+    assert problems(base) == set()
+
+
 def test_open_range_warns_but_passes(base):
     report = validator.validate("int", base=base)
     assert report.errors == []

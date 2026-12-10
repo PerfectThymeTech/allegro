@@ -84,12 +84,15 @@ Steps outside Terraform, each documented, owned and verified (Constitution Princ
 |------|------|-------|---------|
 | Delete the test authority item `browser-test-authority-v1` | Only to roll the runtime back past feature 008 (authority 1.1.0), with no test active | Platform owner | [Runtime rollback across authority 1.1.0](scaling.md#runtime-rollback-across-authority-110) |
 | Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (Managed Identity Contributor on the deployment identity) | [Renaming the repository](#renaming-the-repository) |
+| Run `copy_int_images.py` to copy the int-pinned image tags with the same digests | Once, after the first successful public publication under `ghcr.io/perfectthymetech/allegro/*` and before the next int deploy | Maintainer with read access to the source and write access to both destination packages | [One-time copy of the int tags](image-publishing.md#one-time-copy-of-the-int-tags) |
 
 ## Renaming the repository
 
 The product is called Allegro; the repository moves from `marvinbuss/caller-ai` to `marvinbuss/allegro`. The
-workflows and the delivery script are guarded by the repository ID, so they keep working. Container images keep
-their path `ghcr.io/marvinbuss/caller-ai/*` ([image publishing](image-publishing.md)). Only the federated
+workflows and the delivery script are guarded by the repository ID, so they keep working. Since the repository
+moved to the `PerfectThymeTech` organization, container images are published under
+`ghcr.io/perfectthymetech/allegro/*` ([image publishing](image-publishing.md)); the path no longer depends on the
+repository name. Only the federated
 credential names the repository. The owner runs the steps in this order:
 
 1. Merge the change that guards by repository ID (feature 008).
@@ -103,7 +106,7 @@ credential names the repository. The owner runs the steps in this order:
 3. Rename the repository to `allegro` in its GitHub settings. GitHub redirects the old address.
 4. Verify:
    - CI runs on `main`;
-   - the `images` workflow publishes to `ghcr.io/marvinbuss/caller-ai/*`;
+   - the `images` workflow publishes to `ghcr.io/perfectthymetech/allegro/*`;
    - `terraform-deploy` plans and applies on `int` (re-enable public access of the state account right before,
      see [Terraform state](terraform-state.md));
    - the alert `runbook_url` (`https://github.com/marvinbuss/allegro/blob/main/docs/runbooks/monitoring.md`)

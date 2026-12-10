@@ -5,7 +5,7 @@ variables {
   resource_group_name          = "rg-apps"
   container_app_environment_id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-apps/providers/Microsoft.App/managedEnvironments/cae-test"
   user_assigned_identity_id    = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-apps/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-test"
-  image_repository             = "ghcr.io/marvinbuss/caller-ai/runtime"
+  image_repository             = "ghcr.io/perfectthymetech/allegro/runtime"
   image_tag                    = "sha-0000000000000000000000000000000000000000"
   target_port                  = 8000
   settings                     = { CALLER_MODE = "live" }
@@ -25,7 +25,7 @@ run "private_single_replica_with_probes" {
   }
 
   assert {
-    condition     = azurerm_container_app.this.template[0].container[0].image == "ghcr.io/marvinbuss/caller-ai/runtime:sha-0000000000000000000000000000000000000000" && azurerm_container_app.this.template[0].container[0].cpu == 0.5 && azurerm_container_app.this.template[0].container[0].memory == "1Gi"
+    condition     = azurerm_container_app.this.template[0].container[0].image == "ghcr.io/perfectthymetech/allegro/runtime:sha-0000000000000000000000000000000000000000" && azurerm_container_app.this.template[0].container[0].cpu == 0.5 && azurerm_container_app.this.template[0].container[0].memory == "1Gi"
     error_message = "The image and the default sizing must match."
   }
 

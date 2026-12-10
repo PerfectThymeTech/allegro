@@ -24,7 +24,7 @@ variable "user_assigned_identity_id" {
 }
 
 variable "image_repository" {
-  description = "Image repository, for example ghcr.io/marvinbuss/caller-ai/runtime."
+  description = "Image repository, for example ghcr.io/perfectthymetech/allegro/runtime."
   type        = string
 }
 

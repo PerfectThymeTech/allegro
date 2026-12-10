@@ -5,12 +5,16 @@ the scans, making the packages public, rolling back and the retention rule.
 
 | Image | Source | Address |
 |-------|--------|---------|
-| Runtime | `code/backend/Dockerfile` | `ghcr.io/marvinbuss/caller-ai/runtime` |
-| Management | `code/management/Dockerfile` | `ghcr.io/marvinbuss/caller-ai/management` |
+| Runtime | `code/backend/Dockerfile` | `ghcr.io/perfectthymetech/allegro/runtime` |
+| Management | `code/management/Dockerfile` | `ghcr.io/perfectthymetech/allegro/management` |
 
-The addresses stay the same after the repository is renamed to `allegro`: the `images` workflow sets the
-package path itself and is guarded by the repository ID (see
-[Renaming the repository](terraform-delivery.md#renaming-the-repository)). Existing tags and digests keep working.
+The packages belong to the `PerfectThymeTech` organization, which owns the repository. Before the repository
+moved there, the images were published under the former owner's `marvinbuss` account (the old path).
+The workflow token of a repository can only write packages its own organization owns, so publishing to the old path
+failed after the move (feature 098). Tags published under the old path stay there unchanged; the tag that int pins
+is copied once to the new path (see [One-time copy of the int tags](#one-time-copy-of-the-int-tags)). The `images`
+workflow sets the package path itself and is guarded by the repository ID (see
+[Renaming the repository](terraform-delivery.md#renaming-the-repository)).
 
 Nothing environment-specific is built into an image. Environments differ only in the settings the deployment
 gives the containers (see [Application live mode](application-live-mode.md)).
@@ -20,6 +24,9 @@ gives the containers (see [Application live mode](application-live-mode.md)).
 Every published image has the immutable tag `sha-<40 hex>` (the commit) and, for a release tag `v<major>.<minor>.<patch>`,
 the tag `v<semver>`. A tag is published once and never overwritten. Before building, the workflow checks that
 the tag is free with `verify_published_images.py --operation tag-free`; an existing tag stops the run.
+Operators must prevent overlapping publishers for the same tag: the check and push are not atomic, and `main`
+and release runs can overlap. Publishing an already-published commit as a release and coordinating overlapping
+runs are tracked in [#102](https://github.com/PerfectThymeTech/allegro/issues/102).
 
 ## The workflow
 
@@ -38,22 +45,92 @@ All actions are pinned by commit. The workflow has no delete or prune step.
 
 ## First publication
 
-New packages are private. After the first run, open each package's settings in GitHub and set its visibility
-to public, then rerun the workflow: the anonymous pull check fails until the package is public. Making a
-package public exposes the image content, so only the scanned application images belong here and the owner
-approves the decision once (see [Security](../security.md)).
+The first run creates both packages private and pushes its `sha-<commit>` tags; the anonymous pull checks fail
+as expected. Open each package's settings in GitHub and make both public. Publish a **new** `main` commit and
+confirm both jobs pass their anonymous checks and report their digests before copying the int tags. Do not rerun
+the bootstrap SHA: it fails with `published_image_tag_exists`; never overwrite its tags. Making a package public
+exposes the image content, so only the scanned application images belong here and the owner approves the decision
+once (see [Security](../security.md)).
+
+## One-time copy of the int tags
+
+int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) that was published before the move, so it exists
+only under the old path. A maintainer copies it once to the new path, with the same digest. Until the copy is done,
+**do not deploy int**. Because the tag stays the same, `images-running` can pass even if the new image fails to
+pull and the previous revision is still serving.
+
+- **Owner and rights**: a maintainer with read access to the old `ghcr.io/marvinbuss/caller-ai` images and
+  write access to both new packages.
+- **Preconditions**: both new packages are public and a new-main-commit publication has passed both anonymous
+  checks and reported both digests (see [First publication](#first-publication)). Ensure exclusive control of
+  both pinned destination tags throughout the copy and stop other publishers of these tags. Stop the copy if
+  exclusivity cannot be ensured: GHCR does not provide an atomic create-if-absent operation.
+- **Inputs**: the script fixes the two image names and the historical int tag above; confirm they match the
+  reviewed `code/infra/environments/int/int.tfvars.json`. Run from the repository root with Docker Buildx and
+  the locked tools environment available.
+
+1. Sign Docker in to GHCR using your own short-lived registry credentials and an ephemeral, memory-backed Docker
+   configuration or credential helper; do not save credentials in the repository or on disk. Sign out and discard
+   the ephemeral configuration after the operation.
+2. Preview first; this performs lookups and prints source digests, destination references and planned copy/skip
+   actions but makes no changes:
+
+   ```bash
+   uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py
+   ```
+
+3. If both preflights succeed, add `--apply` to run the copy:
+
+   ```bash
+   uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py --apply
+   ```
+
+   The script copies missing tags by source digest without wrapping single manifests in a new index. It skips
+   matching tags, checks both destination digests and performs anonymous registry checks. Record its verified
+   references and digests. A conflict or inconclusive lookup stops preflight without writing either image.
+   If a copy or verification fails partway, do not deploy: investigate access, availability or the conflicting
+   tag, then preview and rerun. Matching tags are skipped; never overwrite a conflicting tag.
+4. In a clean Docker session with no registry credentials and no cached image layers, pull **both** exact
+   references from `int.tfvars.json` and compare the reported digests to the script's verified source digests.
+   Only deploy int after both match. After deploying, [verify and record both serving references](#verify-the-deployment).
 
 ## Use a tag in an environment
 
 Copy the `sha-<40 hex>` tag of each image into `app_environment.container_apps` in the environment's
 `<env>.tfvars.json`, validate the files, and run `terraform-app-environment`. A digest may be used instead of a
-tag. The environment check's `images-running` result confirms that each app runs exactly the configured image
-and names the app and version when a pull failed.
+tag. [Verify the deployment](#verify-the-deployment) after the apply.
+
+## Verify the deployment
+
+Require both `revisions-healthy` and `images-running` to pass. `revisions-healthy` checks the health of each app's
+latest revision; `images-running` checks only the tag or digest suffix in the app template, not the repository or
+which revision is serving. For both runtime and management, open the Container App's revisions in Azure and
+confirm that the latest revision is active and healthy and that its container uses the full image reference
+(repository plus tag or digest) from the reviewed environment file. Record the full reference of each serving
+revision. If any check fails, do not declare the
+deployment complete; investigate the revision failure or [roll back](#roll-back) if needed.
 
 ## Roll back
 
-Set the previous tag again and apply. Because tags are never deleted or overwritten, every earlier image
-remains available.
+The int deployment maintainer owns the rollback. Use the configuration from the last known-good int deployment
+to identify the image for each app; do not assume that a tag exists in both namespaces.
+
+1. Select the complete image reference (repository and tag or digest) independently for each app:
+   - **If the target is available under the new path**, select the app's organization repository from the address
+     table above and the target tag or digest. Select that repository even if an earlier rollback left the app
+     on the old path. This also works for the migrated int pin after the one-time copy has been verified.
+   - **If the target is available only under the old path**, take its repository and tag or digest together
+     from the known-good deployment's version of `int.tfvars.json`.
+2. Before proposing the rollback, pull both complete selected references from a Docker session with no registry
+   credentials and check their digests against the deployment record where available.
+   Stop if a pull fails or a recorded digest differs. Use those verified references in the reviewed rollback
+   change to `code/infra/environments/int/int.tfvars.json`. Keep an app's current repository only if it matches
+   the verified reference. Do not revert the publishing workflow, republish old tags, or change either package.
+   The published-image verifier intentionally rejects the old path, so use the credential-free pull for those
+   references rather than changing the verifier.
+3. Run the [protected Terraform app-environment deployment](terraform-delivery.md#what-a-run-does) from `main`.
+   Confirm the plan selects the intended image for each app before approving. After the apply,
+   [verify the deployment](#verify-the-deployment) against the selected rollback references.
 
 ## Retention
 

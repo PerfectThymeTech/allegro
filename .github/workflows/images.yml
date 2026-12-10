@@ -31,7 +31,7 @@ jobs:
           - image: management
             context: code/management
     env:
-      IMAGE: ghcr.io/marvinbuss/caller-ai/${{ matrix.image }}
+      IMAGE: ghcr.io/perfectthymetech/allegro/${{ matrix.image }}
       TRIVY: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
     steps:
       - name: Check out source

@@ -6,7 +6,8 @@ import httpx
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-IMAGE = "ghcr.io/marvinbuss/caller-ai/runtime"
+IMAGE = "ghcr.io/perfectthymetech/allegro/runtime"
+OLD_PATH = "ghcr.io/marvinbuss/caller-ai"
 TAG = "sha-" + "a" * 40
 DIGEST = "sha256:" + "b" * 64
 
@@ -65,7 +66,7 @@ def test_digest_returns_the_manifest_digest(module):
     "image,tag",
     [
         ("ghcr.io/other/runtime", TAG),
-        ("ghcr.io/marvinbuss/caller-ai/runtime/../x", TAG),
+        ("ghcr.io/perfectthymetech/allegro/runtime/../x", TAG),
         (IMAGE, "latest"),
         (IMAGE, "v1.2"),
     ],
@@ -96,9 +97,18 @@ def test_the_images_workflow_never_deletes_or_prunes_package_versions():
     assert "tag-free" in source and "anonymous-pull" in source and "--operation digest" in source
 
 
-def test_the_images_publish_only_from_this_repository_under_the_unchanged_path():
-    # Feature 008 (R5): the guard is the repository ID, so a rename keeps publishing; the
-    # package path stays `ghcr.io/marvinbuss/caller-ai/*`.
+@pytest.mark.parametrize("image", ["runtime", "management"])
+def test_the_organization_path_is_accepted_and_the_old_path_is_rejected(module, image):
+    # Feature 098: the images moved to the organization-owned path; the old path is invalid.
+    new = f"ghcr.io/perfectthymetech/allegro/{image}"
+    assert module.digest(registry(200), new, TAG)["digest"] == DIGEST
+    with pytest.raises(ValueError, match="published_image_reference_invalid"):
+        module.digest(registry(200), f"{OLD_PATH}/{image}", TAG)
+
+
+def test_the_images_publish_only_from_this_repository_under_the_organization_path():
+    # Feature 008 (R5): the guard is the repository ID, so a rename keeps publishing.
+    # Feature 098: the package path is owned by the PerfectThymeTech organization.
     import yaml
 
     path = SCRIPTS.parents[2] / ".github/workflows/images.yml"
@@ -107,4 +117,5 @@ def test_the_images_publish_only_from_this_repository_under_the_unchanged_path()
     [job] = [job for job in workflow["jobs"].values() if "if" in job]
     assert job["if"] == "github.repository_id == '1430241032'"
     assert "github.repository ==" not in source
-    assert job["env"]["IMAGE"] == "ghcr.io/marvinbuss/caller-ai/${{ matrix.image }}"
+    assert job["env"]["IMAGE"] == "ghcr.io/perfectthymetech/allegro/${{ matrix.image }}"
+    assert OLD_PATH not in source
