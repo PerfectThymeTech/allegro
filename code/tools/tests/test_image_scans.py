@@ -45,10 +45,21 @@ FAILURES = {
     "different_os": json.dumps(
         {"Results": [{"Target": "debian", "Class": "os-pkgs", "Type": "debian"}]}
     ),
-    "entry_not_object": json.dumps({"Results": ["alpine"]}),
-    "entry_without_target": json.dumps({"Results": [{}]}),
+    "entry_not_object": json.dumps(
+        {"Results": [{"Target": "alpine", "Class": "os-pkgs", "Type": "alpine"}, "alpine"]}
+    ),
+    "entry_without_target": json.dumps({"Results": [{"Class": "os-pkgs", "Type": "alpine"}]}),
     "vulnerabilities_wrong_type": json.dumps(
-        {"Results": [{"Target": "alpine", "Vulnerabilities": {}}]}
+        {
+            "Results": [
+                {
+                    "Target": "alpine (alpine 3.24.4)",
+                    "Class": "os-pkgs",
+                    "Type": "alpine",
+                    "Vulnerabilities": {},
+                }
+            ]
+        }
     ),
     "no_results_key": json.dumps({}),
     "empty_results": json.dumps({"Results": []}),
