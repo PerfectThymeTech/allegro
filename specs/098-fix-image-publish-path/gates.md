@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 2
+converge_passes: 3
 review_rounds: 3
 updated: 2026-12-10
 ---
@@ -66,3 +66,4 @@ on the human's behalf.
 - 2026-12-09 — analyze passed after 6 pass(es); waiting for approval of revised artifacts
 - 2026-12-09 — approved revised spec, plan, and tasks by @marvinbuss in PR #99 comment 7565151031
 - 2026-12-10 — review convergence: T015 implemented to fail closed on contradictory destination evidence (FR-010 / T013)
+- 2026-12-10 — converge pass 3: converged; the earlier Linux image health and browser smoke failure was the main-wide sqlite-libs HIGH CVE audit failure (#101), fixed on main by #103 and merged into this branch in babc70c; T013–T015 verified by Foundation CI run 48488909521 on babc70c (Linux image health and browser smoke, Terraform tests, Native checks on ubuntu-24.04 and windows-2022, and Project checks all passed)
