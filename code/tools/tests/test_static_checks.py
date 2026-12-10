@@ -1,6 +1,7 @@
 """Regression tests for portable, offline repository checks."""
 
 import json
+import re
 import secrets
 import shlex
 import string
@@ -656,6 +657,70 @@ def test_python_alpine_stages_upgrade_patched_busybox(dockerfile: str, stage: in
     installs = apk_installs_by_stage(dockerfile)[stage]
     patched = {f"{name}>=1.37.0-r32" for name in ("busybox", "busybox-binsh", "ssl_client")}
     assert any(command[3] == "--upgrade" and patched <= set(command[4:]) for command in installs)
+
+
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
+def test_python_alpine_stages_upgrade_patched_sqlite_libs(dockerfile: str, stage: int) -> None:
+    # The pinned Python base ships sqlite-libs 3.53.4-r0 (CVE-2026-119373, -119374, -119379, HIGH).
+    installs = apk_installs_by_stage(dockerfile)[stage]
+    assert ["apk", "add", "--no-cache", "--upgrade", "sqlite-libs>=3.54.1-r0"] in installs
+
+
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
+def test_python_alpine_stages_document_sqlite_upgrade_removal(dockerfile: str, stage: int) -> None:
+    source = (SCRIPTS.parents[1] / dockerfile).read_text(encoding="utf-8")
+    stages: list[list[str]] = []
+    for line in source.splitlines():
+        if line.startswith("FROM "):
+            stages.append([])
+        if stages:
+            stages[-1].append(line)
+    assert (
+        "# Remove the sqlite-libs upgrade only after verifying that a newly pinned base already\n"
+        "# contains sqlite-libs 3.54.1-r0 or later.\n"
+        "RUN apk add --no-cache --upgrade 'sqlite-libs>=3.54.1-r0'"
+    ) in "\n".join(stages[stage])
+
+
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
+def test_python_alpine_stages_explain_sqlite_upgrade(dockerfile: str, stage: int) -> None:
+    source = (SCRIPTS.parents[1] / dockerfile).read_text(encoding="utf-8")
+    stages = re.split(r"(?m)^FROM ", source)[1:]
+    lines = stages[stage].splitlines()
+    upgrade = lines.index("RUN apk add --no-cache --upgrade 'sqlite-libs>=3.54.1-r0'")
+    comments = []
+    for line in reversed(lines[:upgrade]):
+        if not line.startswith("#"):
+            break
+        comments.append(line)
+    explanation = " ".join(reversed(comments))
+    assert re.search(r"base.*ships.*sqlite-libs 3\.53\.4-r0.*CVE-.*HIGH", explanation)
+
+
+@pytest.mark.parametrize("document", ["containers.md", "security.md"])
+@pytest.mark.parametrize(
+    "fact",
+    [
+        r"base\b.{0,120}ships.{0,100}sqlite-libs.{0,160}3\.53\.4-r0.{0,160}HIGH",
+        r"upgrades?\b.{0,100}sqlite-libs.{0,30}3\.54\.1-r0",
+        r"Remove (?:the `?sqlite-libs`?|that) upgrade only after verifying"
+        r".{0,80}newly pinned base already contains.{0,30}sqlite-libs.{0,30}3\.54\.1-r0 or later",
+    ],
+    ids=["vulnerable-base", "upgrade", "verified-base-removal"],
+)
+def test_container_docs_document_sqlite_upgrade(document: str, fact: str) -> None:
+    source = (SCRIPTS.parents[2] / "docs" / document).read_text(encoding="utf-8")
+    paragraphs = (" ".join(paragraph.split()) for paragraph in source.split("\n\n"))
+    assert any(re.search(fact, paragraph) for paragraph in paragraphs)
 
 
 @pytest.mark.parametrize(
