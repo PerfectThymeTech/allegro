@@ -52,7 +52,8 @@ inline; check them for changes before you rely on details.
 - **Two environments.** Cloud-sandbox sessions continue across the web,
   Mobile, the Copilot app, and CLI `/resume`. Actions-based sessions (issue
   assignment, Automations) use `copilot-setup-steps.yml`, are limited to 59
-  minutes, and are fully non-interactive. Neither environment can pause to
+  minutes (its `timeout-minutes`, which covers the whole session, setup
+  included), and are fully non-interactive. Neither environment can pause to
   wait for a user's answer
   ([Copilot on GitHub](https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-on-github),
   [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)).

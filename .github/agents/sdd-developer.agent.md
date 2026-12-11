@@ -52,6 +52,19 @@ them, then continue the pipeline.
   merge commit; never rebase or force-push), resolve conflicts, and re-run the
   tests. GitHub runs no pull request checks while a pull request conflicts
   with its base.
+- Push after every logical step: one Conventional Commit per task, with the
+  task ticked `[X]` in `tasks.md` in the same commit, and one per round of
+  answers or review fix. In a cloud agent session, push with
+  `report_progress` (you can't run `git push`); elsewhere, `git push`. A
+  session on GitHub Actions ends at its time limit (59 minutes, setup
+  included), and unpushed work is lost.
+- Respect the session budget: run
+  `python3 .specify/extensions/agentic/scripts/python/gates.py budget --feature-dir <dir>`
+  before each task and each loop round. When it exits non-zero, pause
+  cleanly: merge the default branch, log `paused after <step>: session time budget`
+  with `gates.py log`, push, refresh the status block, and end the session.
+  One implement session takes at most one `tasks.md` phase, and at most 10 of
+  its tasks (`gates.py progress` names them); then pause the same way.
 - Never end a session with uncommitted changes or a stale pull request
   status block: commit and push the ledger too, and refresh the status block
   with `/speckit-agentic-pr`.
@@ -76,5 +89,5 @@ and also:
   `python3 .specify/extensions/agentic/scripts/python/gates.py status --feature-dir <dir>`
 - What changed in this session.
 - **How to continue**: the exact next human action (answer questions, approve,
-  review, or merge) and where to do it (pull request comment, GitHub Mobile,
-  or a live session).
+  comment `@copilot continue` after a pause, review, or merge) and where to do
+  it (pull request comment, GitHub Mobile, or a live session).

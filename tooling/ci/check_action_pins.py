@@ -22,19 +22,109 @@ from pathlib import Path
 USES_RE = re.compile(r"""^\s*(?:-\s+)?(["']?)uses\1:\s*["']?([^"'\s#]+)["']?\s*(#.*)?$""")
 # Any other `uses` key, for example in a flow mapping (`- {uses: ...}`). Those forms aren't parsed,
 # so they fail closed instead of passing unchecked.
-USES_KEY_RE = re.compile(r"""(?:^|[\s{,])["']?uses["']?\s*:""")
+# An unquoted key's colon is followed by whitespace (or ends the line or a flow item); after a quoted key,
+# YAML also allows the value right after the colon (`{"uses":"..."}`).
+USES_KEY_RE = re.compile(r"""(?:^|[\s{\[,])(?:uses\s*:(?=\s|$|[,\]}])|(["'])uses\1\s*:)""")
+HEX_ESCAPE_RE = re.compile(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})")
 SHA_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^@\s]+)?@[0-9a-f]{40}$")
 DOCKER_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 VERSION_COMMENT_RE = re.compile(r"^#\s*v?\d+(?:\.\d+)*\S*")
 
 
+# A line that starts a block scalar (`run: |`, `- >-`): the more indented lines after it are text.
+BLOCK_SCALAR_RE = re.compile(r"""(?:^\s*-\s+|:\s+)[|>][-+0-9]*\s*$""")
+
+
+def _code(line: str) -> str:
+    """The line as the fallback key search sees it: the YAML comment removed (a `#` at the start or after
+    whitespace, outside quotes), and quoted scalars blanked unless they are `uses` keys. Double-quoted
+    keys may encode letters with numeric escapes. A quote inside plain text doesn't start a quoted scalar
+    and is blanked, so quoted text in a plain value never reads as a key."""
+    out, i, n = [], 0, len(line)
+    plain, flow_depth = False, 0
+    while i < n:
+        ch = line[i]
+        if ch == "#" and (i == 0 or line[i - 1].isspace()):
+            break
+        if plain and ch in "'\"":
+            # Text inside a plain scalar, for example JSON in `run: echo '{"uses":"x"}'`: never a quoted key.
+            out.append("_")
+            i += 1
+            continue
+        if not plain and ch in "'\"":
+            j, text = i + 1, []
+            while j < n:
+                if ch == '"' and line[j] == "\\" and j + 1 < n:
+                    escape = HEX_ESCAPE_RE.match(line, j)
+                    if escape:
+                        codepoint = int(escape[0][2:], 16)
+                        text.append(chr(codepoint) if codepoint <= 0x10FFFF else escape[0])
+                        j = escape.end()
+                    else:
+                        text.append(line[j:j + 2])
+                        j += 2
+                    continue
+                if line[j] == ch:
+                    if ch == "'" and j + 1 < n and line[j + 1] == "'":
+                        text.append("''")
+                        j += 2
+                        continue
+                    break
+                text.append(line[j])
+                j += 1
+            rest = line[j + 1:].lstrip()
+            is_uses_key = rest.startswith(":") and "".join(text) == "uses"
+            out.append(ch + ("uses" if is_uses_key else "") + ch)
+            i = j + 1
+            continue
+        following = line[i + 1:i + 2]
+        separated = not following or following.isspace()
+        if not plain and ch in "[{":
+            flow_depth += 1
+        elif flow_depth and ch in ",]}":
+            if ch != ",":
+                flow_depth -= 1
+            plain = False
+        elif ch == ":" and (not plain or separated or (flow_depth and following in ",[]{}")):
+            plain = False
+        elif not ch.isspace():
+            # `-` and `?` are indicators only before a node and followed by separation.
+            plain = plain or ch not in "-?" or not separated
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _key_column(line: str) -> int:
+    """The column a block scalar's text must be indented beyond: the key's (after `- `), or the dash's
+    for a bare `- |` item."""
+    indent = len(line) - len(line.lstrip())
+    rest = line.lstrip()
+    if rest.startswith("-") and rest[1:2] in (" ", ""):
+        inner = rest[1:].lstrip()
+        if inner[:1] in ("|", ">"):
+            return indent
+        return indent + len(rest) - len(inner)
+    return indent
+
+
 def problems_in(text: str) -> list[tuple[int, str, str]]:
     found = []
+    scalar_indent = None
     for lineno, line in enumerate(text.splitlines(), start=1):
+        indent = len(line) - len(line.lstrip())
+        if scalar_indent is not None:
+            # Inside a block scalar (for example a `run: |` script), `uses:` is text, not a key.
+            if not line.strip() or indent > scalar_indent:
+                continue
+            scalar_indent = None
         match = USES_RE.match(line)
         if not match:
-            if not line.lstrip().startswith("#") and USES_KEY_RE.search(line):
+            code = _code(line)
+            if USES_KEY_RE.search(code):
                 found.append((lineno, line.strip(), "write `uses:` as a block mapping key on its own line"))
+            if BLOCK_SCALAR_RE.search(code):
+                scalar_indent = _key_column(line)
             continue
         ref, comment = match.group(2), (match.group(3) or "").strip()
         if ref.startswith("./"):

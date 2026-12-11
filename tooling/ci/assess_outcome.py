@@ -122,6 +122,7 @@ def build_feature_issue(dir_: Path, idea: int, pr: int, repo: str, approved_by: 
     scope = pick("In scope")
     non_goals = section(problem, "Non-Goals")
     open_questions = pick("Carried-forward", "Open questions") or section(problem, "Open Questions")
+    visuals = pick("Expected visuals", "Visuals")
     body = f"""{handoff_marker(idea)}
 > Opened automatically from the accepted **go** verdict of the idea assessment in #{idea}
 > (PR #{pr}, accepted by @{approved_by.lstrip('@') or 'unknown'}). Artifacts: [{dir_.as_posix()}]({link}).
@@ -140,6 +141,10 @@ def build_feature_issue(dir_: Path, idea: int, pr: int, repo: str, approved_by: 
 {clip(metrics) or none}
 
 _These are the assessment's success metrics. `/speckit-clarify` turns them into testable acceptance criteria._
+
+### Expected visuals or UX (optional)
+
+{clip(visuals) or none}
 
 ### Scope and non-goals
 

@@ -22,6 +22,10 @@
 # ledger is checked in the queued commit. A squash queue commit has no feature
 # history, so the approval baseline (re-approval check) comes from the pull
 # request's head commit.
+# The gate scripts (tooling/ci) come from the default branch, so a harness fix
+# reaches every open pull request at once; the ledger, specs, and gates.py come
+# from the checked-out commit. A pull request that changes tooling/ci runs its
+# own scripts, and the merge queue runs the queued commit's.
 name: SDD gates
 
 on:
@@ -39,6 +43,9 @@ on:
         type: string
 
 permissions:
+  # Read Copilot's runs for the branch, so the status block shows whether
+  # automatic continuation stopped (tooling/ci/auto_continue.py).
+  actions: read
   contents: read
   pull-requests: write
   issues: write
@@ -63,6 +70,63 @@ jobs:
           # The gates run code from the checked-out commit (also queued pull
           # requests from forks); don't leave this job's write token in .git.
           persist-credentials: false
+
+      - name: Pick the gate scripts
+        # A pull request's runs used its own copy of tooling/ci, so harness
+        # fixes reached it only after its branch was updated (#63). Use the
+        # default branch's copy instead (fetch-depth 0 fetched it), unless the
+        # pull request changes tooling/ci itself: then use the copy from the
+        # commit this workflow file comes from (github.sha: the merge commit
+        # for pull request events, the head for dispatched runs), so the
+        # workflow and its scripts always match, also on a branch whose own
+        # scripts predate this workflow. The merge queue's commit already
+        # contains the default branch. Scripts keep accepting the arguments
+        # that older copies of this workflow pass.
+        id: harness
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="tooling/ci"
+          base="refs/remotes/origin/${DEFAULT_BRANCH}"
+          extract() { # extract REF: tooling/ci at REF into the runner's temp directory
+            rm -rf "${RUNNER_TEMP}/harness" && mkdir -p "${RUNNER_TEMP}/harness"
+            git archive "$1" tooling/ci | tar -x -C "${RUNNER_TEMP}/harness"
+            dir="${RUNNER_TEMP}/harness/tooling/ci"
+          }
+          if [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
+            echo "Merge queue: the queued commit's scripts."
+          elif ! git rev-parse -q --verify "${base}^{commit}" >/dev/null; then
+            echo "::warning::${base} isn't available; using the pull request's own gate scripts."
+          elif ! git diff --quiet "$(git merge-base "${base}" HEAD)" HEAD -- tooling/ci; then
+            if [ "${GITHUB_SHA}" = "$(git rev-parse HEAD)" ]; then
+              echo "This pull request changes tooling/ci: its own gate scripts run."
+            else
+              if ! git cat-file -e "${GITHUB_SHA}^{commit}" 2>/dev/null; then
+                # The merge commit isn't on a branch. The token is passed
+                # through the environment, so it isn't stored in .git.
+                basic="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+                echo "::add-mask::${basic}"
+                GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL:-https://github.com}/.extraheader" \
+                  GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${basic}" \
+                  git fetch --no-tags --quiet origin "${GITHUB_SHA}" || true
+              fi
+              if git cat-file -e "${GITHUB_SHA}^{commit}" 2>/dev/null; then
+                extract "${GITHUB_SHA}"
+                echo "This pull request changes tooling/ci: gate scripts from the merge commit ${GITHUB_SHA:0:7}, which this workflow comes from."
+              else
+                # Fail closed: the pull request's own scripts may predate this
+                # workflow's arguments and misread them.
+                echo "::error::Can't load the merge commit ${GITHUB_SHA} for this pull request's gate scripts. Rerun the check."
+                exit 1
+              fi
+            fi
+          else
+            extract "${base}"
+            echo "Gate scripts from ${DEFAULT_BRANCH} at $(git rev-parse --short "${base}")."
+          fi
+          echo "dir=${dir}" >> "${GITHUB_OUTPUT}"
 
       - name: Load the pull request
         id: pr
@@ -113,38 +177,28 @@ jobs:
 
       - name: Count review threads
         id: threads
+        # Escalated threads wait on a person: since the round that wrote the
+        # thread's latest escalation started, no person with write access
+        # replied with a `triage:` decision (a question doesn't decide). A plain
+        # reply leaves the thread escalated, and so does resolving it without a
+        # decision (Copilot code review resolves its own outdated threads): such
+        # a thread still counts, as unresolved and escalated, because the
+        # workflows' token can't unresolve it
+        # (tooling/ci/triage_sweep.py --count-review-threads).
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.number }}
+          BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
+          HARNESS: ${{ steps.harness.outputs.dir }}
         run: |
           set -euo pipefail
-          # Escalated threads are unresolved and end with a review-triage reply:
-          # a github-actions[bot] reply whose last gh-aw footer names
-          # sdd-review-triage (triage resolves the threads it applies or
-          # rejects). They wait for a human decision. A thread's first comment
-          # is never a reply.
-          # $owner/$name/$pr and \(...) are GraphQL and jq syntax, not shell.
-          # shellcheck disable=SC2016
-          gh api graphql -F owner="${GITHUB_REPOSITORY%/*}" -F name="${GITHUB_REPOSITORY#*/}" -F pr="$PR" -f query='
-            query($owner: String!, $name: String!, $pr: Int!) {
-              repository(owner: $owner, name: $name) {
-                pullRequest(number: $pr) {
-                  reviewThreads(first: 100) {
-                    nodes { id isResolved comments(last: 1) { totalCount nodes { body author { __typename login } } } }
-                  }
-                }
-              }
-            }' --jq '
-            def triage_reply: .author.__typename == "Bot" and .author.login == "github-actions"
-              and ([.body | scan("<!--\\s*gh-aw-agentic-workflow:[^>]*?-->")] | last // ""
-                   | test("workflow_id:\\s*sdd-review-triage[\\s,]"));
-            [.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] as $open
-            | [$open[] | select(.comments.totalCount > 1 and (.comments.nodes[0] | triage_reply)) | .id] as $escalated
-            | "unresolved=\($open | length)",
-              "escalated=\($escalated | length)",
-              "escalated_ids=\($escalated | sort | join(","))"' \
-            >> "$GITHUB_OUTPUT"
-          cat "$GITHUB_OUTPUT"
+          python3 "${HARNESS}/triage_sweep.py" --count-review-threads
+          # Fail closed if the scripts didn't write the counts (a copy that
+          # predates --count-review-threads ignores it).
+          if ! grep -q '^escalated_ids=' "${GITHUB_OUTPUT}"; then
+            echo "::error::The gate scripts didn't count the review threads. Update the branch from the default branch."
+            exit 1
+          fi
 
       - name: Evaluate gates
         id: eval
@@ -154,6 +208,7 @@ jobs:
           UNRESOLVED_THREADS: ${{ steps.threads.outputs.unresolved }}
           ESCALATED_THREADS: ${{ steps.threads.outputs.escalated }}
           CHANGED_FILES: ${{ steps.pr.outputs.changed_files }}
+          HARNESS: ${{ steps.harness.outputs.dir }}
           APPROVAL_HISTORY: ${{ steps.pr.outputs.approval_history }}
         run: |
           set -euo pipefail
@@ -164,7 +219,7 @@ jobs:
           TRIAGE_RUNNING="$(jq -r '[.labels[].name] | index("sdd:review-triage") != null' "${pr}")"
           PR_BODY="$(jq -r '.body // ""' "${pr}")"
           export BASE_SHA IS_DRAFT EXEMPT TRIAGE_RUNNING PR_BODY
-          python3 tooling/ci/sdd_gates.py
+          python3 "${HARNESS}/sdd_gates.py"
 
       - name: Sync phase and needs-input labels
         # Not in the merge queue: the pull request's own runs keep its labels.
@@ -210,7 +265,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.number }}
           LEDGER_DIR: ${{ steps.eval.outputs.ledger_dir }}
-        run: python3 tooling/ci/status_block.py --number "${PR}" --ledger-dir "${LEDGER_DIR}"
+          HARNESS: ${{ steps.harness.outputs.dir }}
+          # With automatic continuation on, the block says whether the next session
+          # starts by itself, using the triage sweep's decision and trust rule.
+          SDD_AUTO_CONTINUE: ${{ vars.SDD_AUTO_CONTINUE }}
+          BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
+        run: python3 "${HARNESS}/status_block.py" --number "${PR}" --ledger-dir "${LEDGER_DIR}"
 
       - name: Notify the people this waits on
         # Mentions the requester and the maintainers when something new waits
@@ -232,6 +292,7 @@ jobs:
           # (not flags), so a branch that still has an older notify.py works.
           LEDGER_DIR: ${{ steps.eval.outputs.ledger_dir }}
           SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
+          HARNESS: ${{ steps.harness.outputs.dir }}
         run: |
           set -euo pipefail
           # The requester is the author of the issue the ledger names, or else
@@ -240,5 +301,5 @@ jobs:
           if [ -n "${ISSUE}" ]; then who+=(--issue "${ISSUE}"); fi
           waiting=(--phase "${PHASE}" --round "${WAITING_ROUND}" --threads "${ESCALATED_IDS}")
           if [ "${AWAITING_HUMAN}" = "true" ]; then waiting+=(--awaiting-human); fi
-          python3 tooling/ci/notify.py waiting --number "${PR}" --label sdd:needs-input "${waiting[@]}" "${who[@]}"
-          python3 tooling/ci/notify.py ready --number "${PR}" "${who[@]}"
+          python3 "${HARNESS}/notify.py" waiting --number "${PR}" --label sdd:needs-input "${waiting[@]}" "${who[@]}"
+          python3 "${HARNESS}/notify.py" ready --number "${PR}" "${who[@]}"

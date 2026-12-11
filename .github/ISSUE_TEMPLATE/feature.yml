@@ -46,6 +46,14 @@ body:
       required: true
 
   - type: textarea
+    id: visuals
+    attributes:
+      label: Expected visuals or UX (optional)
+      description: For diagrams, screens, or other visual output. Describe the structure and layout, and what a reader should see at a glance. A sketch, a link, or a few sentences are enough; clarify asks about it either way.
+      placeholder: |
+        Two connected cycles: the outer delivery loop and the inner review loop, joined at the pull request. At a glance, a reader sees where a person decides.
+
+  - type: textarea
     id: scope
     attributes:
       label: Scope and non-goals

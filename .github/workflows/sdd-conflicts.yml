@@ -11,6 +11,12 @@
 # Pushes made with GITHUB_TOKEN (review triage) don't start workflows, and a
 # pull request's branch starts this only once it contains this file; the next
 # push to the default branch covers both.
+# A push to the default branch also checks for pull requests that still run an
+# older copy of the review automation: pull request events run review triage,
+# the spec-conformance review, and the triage sweep's waiter from the pull
+# request's merge commit, which GitHub rebuilds when the pull request's head
+# changes but not reliably when the default branch moves. It asks once per change to update the branch
+# (tooling/ci/notify.py harness), in its own job and concurrency group.
 name: SDD conflicts
 
 on:
@@ -53,3 +59,36 @@ jobs:
           # notifier also polls while it's unknown.
           if [ "${GITHUB_EVENT_NAME}" = "push" ]; then sleep 15; fi
           python3 tooling/ci/notify.py conflict
+
+  harness:
+    name: SDD harness freshness
+    # Only a change on the default branch makes a pull request's copy older.
+    # Its own job and concurrency group: in the shared `sdd-conflicts` group, a
+    # feature-branch push's pending run could replace a default-branch one and
+    # skip this scan. Here only another harness scan replaces a pending one,
+    # and it scans everything too.
+    if: >-
+      github.actor != 'dependabot[bot]' && github.event.deleted != true &&
+      (github.event_name == 'workflow_dispatch' ||
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: sdd-harness-freshness
+      cancel-in-progress: false
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Ask to update pull requests that run an older review automation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
+        run: |
+          set -euo pipefail
+          # GitHub recomputes mergeability in the background after a push; the
+          # notifier also polls while it's unknown.
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then sleep 15; fi
+          python3 tooling/ci/notify.py harness

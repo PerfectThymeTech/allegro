@@ -2,10 +2,10 @@
 # agentic-engineering harness (docs/setup.md); the application jobs below are
 # Allegro's own. `Project checks` passes only when every application job
 # passed, so the default-branch ruleset needs to require that one check only.
-# The SDD review triage workflow dispatches this workflow on a pull request's
-# head branch after it pushes fixes, because pushes made with GITHUB_TOKEN
-# don't trigger workflows. `merge_group` runs the required checks on the
-# merge queue's commit (base plus the queued pull request).
+# SDD review triage pushes its fixes with GH_AW_AGENT_TOKEN, so they start
+# this workflow like a person's push and count in the merge box.
+# `merge_group` runs the required checks on the merge queue's commit (base
+# plus the queued pull request).
 name: Foundation CI
 
 on:

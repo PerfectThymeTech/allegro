@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"3fd3ed176cb49b56c5b10d582fa538ea88d095c45676e6d7a74287c9b8792887","body_hash":"cd7e5706c441102755d05490705896a97e42a4912d1a9fd903e6e3a886594115","compiler_version":"v1.4.4","strict":true,"agent_id":"copilot","agent_model":"gpt-6.2-sol?effort=high","engine_versions":{"copilot":"1.0.103"}}
-# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"6147e7c2fba711fb36ac73c79cba401d1e213c4e","version":"v1.4.4"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.22","digest":"sha256:f5829ed92ec390e9c88c9d393556a16f0442c124c0d6b9c713e7544cb0efa5ad","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.22@sha256:f5829ed92ec390e9c88c9d393556a16f0442c124c0d6b9c713e7544cb0efa5ad"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.22","digest":"sha256:02149f4ed8b9c0bae954932745f2d16e8c5bd2b37adec5f788344806cd063dca","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.22@sha256:02149f4ed8b9c0bae954932745f2d16e8c5bd2b37adec5f788344806cd063dca"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.22","digest":"sha256:cf4dd8944eb5b389adcf49f42de0e884f46e07d63afc5824543e7c9ab8ddb882","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.22@sha256:cf4dd8944eb5b389adcf49f42de0e884f46e07d63afc5824543e7c9ab8ddb882"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.16","digest":"sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.16@sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.3.0","digest":"sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6","pinned_image":"ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"}],"has_pull_request":true,"mcp_servers":[{"name":"github","tools":["get_commit","get_file_contents","get_latest_release","get_me","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"safeoutputs","tools":["add_comment","add_labels","noop","push_to_pull_request_branch","reply_to_pull_request_review_comment","report_incomplete","report_missing_data","report_missing_tool","resolve_pull_request_review_thread"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{"6cd2284de5d416111d7c":{"model":"claude-opus-5.5","name":"sdd-developer","tools":["*"]},"6f726742c3bdb3c3d86c":{"model":"gpt-6.2-sol","name":"review-triager"},"934892c88272ec59eaf9":{"model":"claude-opus-5.5","name":"idea-assessor","tools":["*"]},"b026baeea3a4632235c5":{"model":"gpt-6.2-sol","name":"spec-reviewer"}}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"c331934532cf8e6e092fc1b82d96d526dafabd3ee0f75d25668d5820d3af4a4b","body_hash":"45907bbb3ce31570a688d9e8bd4d21b6fc965ae656489fb6f47bdfeb7ca06dcc","compiler_version":"v1.4.4","strict":true,"agent_id":"copilot","agent_model":"gpt-6.2-sol?effort=high","engine_versions":{"copilot":"1.0.103"}}
+# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_AGENT_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"6147e7c2fba711fb36ac73c79cba401d1e213c4e","version":"v1.4.4"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.22","digest":"sha256:f5829ed92ec390e9c88c9d393556a16f0442c124c0d6b9c713e7544cb0efa5ad","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.22@sha256:f5829ed92ec390e9c88c9d393556a16f0442c124c0d6b9c713e7544cb0efa5ad"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.22","digest":"sha256:02149f4ed8b9c0bae954932745f2d16e8c5bd2b37adec5f788344806cd063dca","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.22@sha256:02149f4ed8b9c0bae954932745f2d16e8c5bd2b37adec5f788344806cd063dca"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.22","digest":"sha256:cf4dd8944eb5b389adcf49f42de0e884f46e07d63afc5824543e7c9ab8ddb882","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.22@sha256:cf4dd8944eb5b389adcf49f42de0e884f46e07d63afc5824543e7c9ab8ddb882"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.16","digest":"sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.16@sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.3.0","digest":"sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6","pinned_image":"ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"}],"has_pull_request":true,"mcp_servers":[{"name":"github","tools":["get_commit","get_file_contents","get_latest_release","get_me","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"safeoutputs","tools":["add_comment","add_labels","noop","push_to_pull_request_branch","reply_to_pull_request_review_comment","report_incomplete","report_missing_data","report_missing_tool","resolve_pull_request_review_thread"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{"6cd2284de5d416111d7c":{"model":"claude-opus-5.5","name":"sdd-developer","tools":["*"]},"6f726742c3bdb3c3d86c":{"model":"gpt-6.2-sol","name":"review-triager"},"934892c88272ec59eaf9":{"model":"claude-opus-5.5","name":"idea-assessor","tools":["*"]},"b026baeea3a4632235c5":{"model":"gpt-6.2-sol","name":"spec-reviewer"}}}
 # This file was automatically generated by gh-aw (v1.4.4). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -31,6 +31,7 @@
 #
 # Secrets used:
 #   - COPILOT_GITHUB_TOKEN
+#   - GH_AW_AGENT_TOKEN
 #   - GH_AW_DEFAULT_OTLP_ENDPOINT
 #   - GH_AW_DEFAULT_OTLP_HEADERS
 #   - GH_AW_GITHUB_MCP_SERVER_TOKEN
@@ -67,9 +68,6 @@ on:
   pull_request_review:
     types:
       - submitted
-  pull_request_review_comment:
-    types:
-      - created
   # roles: # Roles processed as role check in pre-activation job
   # - admin # Roles processed as role check in pre-activation job
   # - maintainer # Roles processed as role check in pre-activation job
@@ -130,26 +128,10 @@ on:
   # };
   # const isDecision = async c => c.author?.__typename === "User" && !!c.author.login && !blocked.has(c.author.login.toLowerCase()) && DECISION.test(c.body || "") && await hasWrite(c.author.login);
   # if (!pr) return done(false, "No pull request number.");
-  # if (context.eventName === "pull_request_review" && context.payload.review?.state === "approved") {
-  # return done(false, "Approvals aren't triaged.");
-  # }
-  # if (context.eventName === "pull_request_review" && context.payload.review?.user?.type === "User") {
-  # // A reply in a thread also submits a review made of only that reply,
-  # // so a `triage:` reply starts two runs. Its review comment event
-  # // starts triage; skip the review event (one reply, one run).
-  # const replies = await github.paginate(github.rest.pulls.listCommentsForReview, {
-  # owner: context.repo.owner, repo: context.repo.repo, pull_number: pr,
-  # review_id: context.payload.review.id, per_page: 100 });
-  # if (replies.length > 0 && replies.every(c => c.in_reply_to_id)) {
-  # return done(false, "The review only replies to existing threads; their review comment events start triage.");
-  # }
-  # }
-  # if (context.eventName === "pull_request_review_comment") {
-  # const c = context.payload.comment || {};
-  # if (c.user?.type === "Bot" || !DECISION.test(c.body || "")) {
-  # return done(false, "The comment isn't a person's `triage:` decision.");
-  # }
-  # }
+  # // An approval isn't triaged itself, but it can carry `triage:` replies
+  # // (submitted with the review), and this event is their only trigger.
+  # // So for an approval, count only threads with a pending decision.
+  # const decisionsOnly = context.eventName === "pull_request_review" && context.payload.review?.state === "approved";
   # const COMMENT_FIELDS = "pageInfo { hasNextPage endCursor } nodes { databaseId body createdAt author { __typename login } }";
   # const threadsQuery = `query($owner: String!, $name: String!, $pr: Int!, $after: String) {
   # repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
@@ -194,7 +176,7 @@ on:
   # if (c.createdAt > since && await isDecision(c)) newest = c;
   # }
   # }
-  # if (last === -1 || (newest && !(isExplain(newest) && answered(cs, newest)))) pending++;
+  # if ((last === -1 && !decisionsOnly) || (newest && !(isExplain(newest) && answered(cs, newest)))) pending++;
   # }
   # after = p.reviewThreads.pageInfo.hasNextPage ? p.reviewThreads.pageInfo.endCursor : null;
   # } while (after);
@@ -908,7 +890,7 @@ jobs:
           PR: ${{ github.event.pull_request.number || inputs.item_number }}
           TRUSTED_USERS: Copilot copilot-pull-request-reviewer copilot-swe-agent github-actions ${{ vars.GH_AW_GITHUB_TRUSTED_USERS }}
         name: Write the review threads for the agent
-        run: "set -euo pipefail\nmkdir -p /tmp/gh-aw/pr\n# -I: isolated mode, so modules in the pull request's checkout (the\n# working directory) can't shadow the standard library.\npython3 -I - <<'PY'\nimport json, os, re, subprocess\n\nowner, name = os.environ[\"GITHUB_REPOSITORY\"].split(\"/\")\npr = int(os.environ[\"PR\"])\n\ndef logins(var):\n    return {u.lower().removesuffix(\"[bot]\") for u in re.split(r\"[\\s,]+\", os.environ.get(var, \"\")) if u}\n\nallowlist, blocklist = logins(\"TRUSTED_USERS\"), logins(\"BLOCKED_USERS\")\nAPPROVED = {\"OWNER\", \"MEMBER\", \"COLLABORATOR\"}\nWRITE_ROLES = {\"admin\", \"maintain\", \"write\"}\nFOOTER = re.compile(r\"<!--\\s*gh-aw-agentic-workflow:([^>]*?)-->\")\nTRIAGE = re.compile(r\"workflow_id:\\s*sdd-review-triage[\\s,]\")\nDECISION = re.compile(r\"^\\s*triage:\", re.I | re.M)\n# The first `triage:` line names the kind: `triage: explain <question>`\n# asks for more detail and is no decision.\nKIND = re.compile(r\"^\\s*triage:\\s*(\\w*)\", re.I | re.M)\nFIELDS = \"databaseId url createdAt body authorAssociation author { __typename login }\"\nPAGE = \"pageInfo { hasNextPage endCursor }\"\npermissions = {}\n\ndef gql(query, **variables):\n    args = [\"gh\", \"api\", \"graphql\", \"-f\", f\"query={query}\"]\n    for key, value in variables.items():\n        if value is not None:\n            args += [\"-F\" if isinstance(value, int) else \"-f\", f\"{key}={value}\"]\n    return json.loads(subprocess.run(args, check=True, capture_output=True, text=True).stdout)[\"data\"]\n\ndef login(c):\n    return (c.get(\"author\") or {}).get(\"login\") or \"ghost\"\n\ndef is_bot(c):\n    return (c.get(\"author\") or {}).get(\"__typename\") == \"Bot\"\n\ndef blocked(c):\n    # gh-aw's GH_AW_GITHUB_BLOCKED_USERS overrides every other trust.\n    return login(c).lower().removesuffix(\"[bot]\") in blocklist\n\ndef writer(c):\n    \"\"\"A person whose repository permission is write or higher.\"\"\"\n    user = c.get(\"author\") or {}\n    if user.get(\"__typename\") != \"User\" or not user.get(\"login\") or blocked(c):\n        return False\n    if user[\"login\"] not in permissions:\n        res = subprocess.run([\"gh\", \"api\", f\"repos/{owner}/{name}/collaborators/{user['login']}/permission\"],\n                             capture_output=True, text=True)\n        data = json.loads(res.stdout) if res.returncode == 0 else {}\n        permissions[user[\"login\"]] = data.get(\"role_name\") in WRITE_ROLES or data.get(\"permission\") in WRITE_ROLES\n    return permissions[user[\"login\"]]\n\ndef readable(c):\n    if blocked(c):\n        return False\n    return c.get(\"authorAssociation\") in APPROVED or login(c).lower().removesuffix(\"[bot]\") in allowlist or writer(c)\n\ndef is_explain(c):\n    kind = KIND.search(c.get(\"body\") or \"\")\n    return bool(kind) and kind.group(1).lower() == \"explain\"\n\ndef answered(comments, c):\n    \"\"\"An explain request whose answer (a later triage reply) links it.\"\"\"\n    link = re.compile(rf\"discussion_r{c['databaseId']}\\b\")\n    return any(r[\"createdAt\"] > c[\"createdAt\"] and by_triage(r) and link.search(r.get(\"body\") or \"\") for r in comments)\n\ndef by_triage(c):\n    # Only the workflows' own token (github-actions[bot]) posts triage\n    # output; another app could copy the footer.\n    footers = FOOTER.findall(c.get(\"body\") or \"\")\n    return is_bot(c) and login(c) == \"github-actions\" and bool(footers) and bool(TRIAGE.search(footers[-1] + \" \"))\n\nthreads_q = f\"\"\"query($owner: String!, $name: String!, $pr: Int!, $after: String) {{\n  repository(owner: $owner, name: $name) {{ pullRequest(number: $pr) {{\n    reviewThreads(first: 50, after: $after) {{ {PAGE} nodes {{ id isResolved isOutdated path line originalLine\n      comments(first: 100) {{ {PAGE} nodes {{ {FIELDS} }} }} }} }} }} }} }}\"\"\"\nmore_q = f\"\"\"query($id: ID!, $after: String) {{ node(id: $id) {{\n  ... on PullRequestReviewThread {{ comments(first: 100, after: $after) {{ {PAGE} nodes {{ {FIELDS} }} }} }} }} }}\"\"\"\nissue_q = f\"\"\"query($owner: String!, $name: String!, $pr: Int!, $after: String) {{\n  repository(owner: $owner, name: $name) {{ pullRequest(number: $pr) {{\n    comments(first: 100, after: $after) {{ {PAGE} nodes {{ body author {{ __typename login }} }} }} }} }} }}\"\"\"\nlocks_q = \"\"\"query($owner: String!, $name: String!, $pr: Int!) {\n  repository(owner: $owner, name: $name) { pullRequest(number: $pr) {\n    timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { ... on LabeledEvent { createdAt label { name } } } } } } }\"\"\"\n\n# A round reads its threads after it adds the sdd:review-triage lock, so\n# a decision posted after the round that wrote the last triage reply\n# started may not have been seen yet.\nlocks = [e[\"createdAt\"] for e in gql(locks_q, owner=owner, name=name, pr=pr)[\"repository\"][\"pullRequest\"][\"timelineItems\"][\"nodes\"]\n         if (e.get(\"label\") or {}).get(\"name\") == \"sdd:review-triage\"]\n\ndef round_start(t):\n    return max((lock for lock in locks if lock <= t), default=t)\n\nthreads, after = [], None\nwhile True:\n    page = gql(threads_q, owner=owner, name=name, pr=pr, after=after)[\"repository\"][\"pullRequest\"][\"reviewThreads\"]\n    for t in page[\"nodes\"]:\n        if t[\"isResolved\"]:\n            continue\n        comments, info = list(t[\"comments\"][\"nodes\"]), t[\"comments\"][\"pageInfo\"]\n        while info[\"hasNextPage\"]:\n            extra = gql(more_q, id=t[\"id\"], after=info[\"endCursor\"])[\"node\"][\"comments\"]\n            comments += extra[\"nodes\"]\n            info = extra[\"pageInfo\"]\n        if not comments:\n            continue\n        # Only replies count as triage output: a reviewer may quote the footer.\n        last = max((i for i, c in enumerate(comments) if i > 0 and by_triage(c)), default=-1)\n        since = round_start(comments[last][\"createdAt\"]) if last != -1 else \"\"\n        replies = [last != -1 and c[\"createdAt\"] > since and writer(c) and bool(DECISION.search(c.get(\"body\") or \"\"))\n                   for c in comments]\n        # The newest person's `triage:` reply wins. When it's a question\n        # already answered, nothing is pending (an older decision it\n        # superseded doesn't come back), and answered questions never are.\n        newest = max((i for i, r in enumerate(replies) if r), default=-1)\n        if newest != -1 and is_explain(comments[newest]) and answered(comments, comments[newest]):\n            newest = -1\n        pending = [newest != -1 and r and not (is_explain(c) and answered(comments, c))\n                   for c, r in zip(comments, replies)]\n        explain = [pending[i] and is_explain(c) for i, c in enumerate(comments)]\n        threads.append({\n            \"thread_id\": t[\"id\"],\n            \"path\": t[\"path\"],\n            \"line\": t[\"line\"] or t[\"originalLine\"],\n            \"outdated\": t[\"isOutdated\"],\n            \"reply_to_comment_id\": comments[0][\"databaseId\"],\n            \"reviewer\": login(comments[0]),\n            \"reviewer_readable\": readable(comments[0]),\n            \"needs_action\": last == -1 or any(pending),\n            # The newest pending reply only asks a question: answer it, change nothing.\n            \"explain_only\": newest != -1 and explain[newest],\n            \"comments\": [{\n                \"comment_id\": c[\"databaseId\"],\n                \"author\": login(c),\n                \"author_association\": c.get(\"authorAssociation\"),\n                \"readable\": readable(c),\n                \"writer\": writer(c),\n                \"triage_reply\": i > 0 and by_triage(c),\n                \"pending_decision\": pending[i],\n                \"explain_request\": explain[i],\n                \"created_at\": c[\"createdAt\"],\n                \"url\": c[\"url\"],\n                \"body\": (c.get(\"body\") or \"\") if readable(c) else\n                \"[withheld: not written by an owner, member, collaborator, or trusted bot; triage doesn't read or act on it]\",\n            } for i, c in enumerate(comments)],\n        })\n    if not page[\"pageInfo\"][\"hasNextPage\"]:\n        break\n    after = page[\"pageInfo\"][\"endCursor\"]\n\nrounds, after = 0, None\nwhile True:\n    page = gql(issue_q, owner=owner, name=name, pr=pr, after=after)[\"repository\"][\"pullRequest\"][\"comments\"]\n    rounds += sum(1 for c in page[\"nodes\"] if by_triage(c) and \"### Review triage: round\" in (c.get(\"body\") or \"\"))\n    if not page[\"pageInfo\"][\"hasNextPage\"]:\n        break\n    after = page[\"pageInfo\"][\"endCursor\"]\n\nacting = [t for t in threads if t[\"needs_action\"]]\n# A run that only answers `triage: explain` requests isn't a round.\nexplain_only = bool(acting) and all(t[\"explain_only\"] for t in acting)\nwith open(os.environ.get(\"THREADS_JSON\", \"/tmp/gh-aw/pr/threads.json\"), \"w\", encoding=\"utf-8\") as f:\n    json.dump({\"pull_request\": pr, \"completed_rounds\": rounds, \"explain_only\": explain_only,\n               \"unresolved_threads\": threads}, f, indent=2)\nprint(f\"{len(threads)} unresolved thread(s), {len(acting)} need action, {rounds} completed round(s)\"\n      + (\", only explain requests.\" if explain_only else \".\"))\nPY"
+        run: "set -euo pipefail\nmkdir -p /tmp/gh-aw/pr\n# -I: isolated mode, so modules in the pull request's checkout (the\n# working directory) can't shadow the standard library.\npython3 -I - <<'PY'\nimport json, os, re, subprocess\n\nowner, name = os.environ[\"GITHUB_REPOSITORY\"].split(\"/\")\npr = int(os.environ[\"PR\"])\n\ndef logins(var):\n    return {u.lower().removesuffix(\"[bot]\") for u in re.split(r\"[\\s,]+\", os.environ.get(var, \"\")) if u}\n\nallowlist, blocklist = logins(\"TRUSTED_USERS\"), logins(\"BLOCKED_USERS\")\nAPPROVED = {\"OWNER\", \"MEMBER\", \"COLLABORATOR\"}\nWRITE_ROLES = {\"admin\", \"maintain\", \"write\"}\nFOOTER = re.compile(r\"<!--\\s*gh-aw-agentic-workflow:([^>]*?)-->\")\nTRIAGE = re.compile(r\"workflow_id:\\s*sdd-review-triage[\\s,]\")\nDECISION = re.compile(r\"^\\s*triage:\", re.I | re.M)\n# Guard 4 in .github/agents/review-triager.agent.md.\nROUND_LIMIT = 3\n# The first `triage:` line names the kind: `triage: explain <question>`\n# asks for more detail and is no decision.\nKIND = re.compile(r\"^\\s*triage:\\s*(\\w*)\", re.I | re.M)\nFIELDS = \"databaseId url createdAt body authorAssociation author { __typename login }\"\nPAGE = \"pageInfo { hasNextPage endCursor }\"\npermissions = {}\n\ndef gql(query, **variables):\n    args = [\"gh\", \"api\", \"graphql\", \"-f\", f\"query={query}\"]\n    for key, value in variables.items():\n        if value is not None:\n            args += [\"-F\" if isinstance(value, int) else \"-f\", f\"{key}={value}\"]\n    return json.loads(subprocess.run(args, check=True, capture_output=True, text=True).stdout)[\"data\"]\n\ndef login(c):\n    return (c.get(\"author\") or {}).get(\"login\") or \"ghost\"\n\ndef is_bot(c):\n    return (c.get(\"author\") or {}).get(\"__typename\") == \"Bot\"\n\ndef blocked(c):\n    # gh-aw's GH_AW_GITHUB_BLOCKED_USERS overrides every other trust.\n    return login(c).lower().removesuffix(\"[bot]\") in blocklist\n\ndef writer(c):\n    \"\"\"A person whose repository permission is write or higher.\"\"\"\n    user = c.get(\"author\") or {}\n    if user.get(\"__typename\") != \"User\" or not user.get(\"login\") or blocked(c):\n        return False\n    if user[\"login\"] not in permissions:\n        res = subprocess.run([\"gh\", \"api\", f\"repos/{owner}/{name}/collaborators/{user['login']}/permission\"],\n                             capture_output=True, text=True)\n        data = json.loads(res.stdout) if res.returncode == 0 else {}\n        permissions[user[\"login\"]] = data.get(\"role_name\") in WRITE_ROLES or data.get(\"permission\") in WRITE_ROLES\n    return permissions[user[\"login\"]]\n\ndef readable(c):\n    if blocked(c):\n        return False\n    return c.get(\"authorAssociation\") in APPROVED or login(c).lower().removesuffix(\"[bot]\") in allowlist or writer(c)\n\ndef kind(c):\n    \"\"\"The kind of a `triage:` reply: apply, reject, explain, or instructions.\"\"\"\n    found = KIND.search(c.get(\"body\") or \"\")\n    word = found.group(1).lower() if found else \"\"\n    return word if word in (\"apply\", \"reject\", \"explain\") else \"instructions\"\n\ndef is_explain(c):\n    return kind(c) == \"explain\"\n\ndef answered(comments, c):\n    \"\"\"An explain request whose answer (a later triage reply) links it.\"\"\"\n    link = re.compile(rf\"discussion_r{c['databaseId']}\\b\")\n    return any(r[\"createdAt\"] > c[\"createdAt\"] and by_triage(r) and link.search(r.get(\"body\") or \"\") for r in comments)\n\ndef by_triage(c):\n    # Only the workflows' own token (github-actions[bot]) posts triage\n    # output; another app could copy the footer.\n    footers = FOOTER.findall(c.get(\"body\") or \"\")\n    return is_bot(c) and login(c) == \"github-actions\" and bool(footers) and bool(TRIAGE.search(footers[-1] + \" \"))\n\nthreads_q = f\"\"\"query($owner: String!, $name: String!, $pr: Int!, $after: String) {{\n  repository(owner: $owner, name: $name) {{ pullRequest(number: $pr) {{\n    reviewThreads(first: 50, after: $after) {{ {PAGE} nodes {{ id isResolved isOutdated path line originalLine\n      comments(first: 100) {{ {PAGE} nodes {{ {FIELDS} }} }} }} }} }} }} }}\"\"\"\nmore_q = f\"\"\"query($id: ID!, $after: String) {{ node(id: $id) {{\n  ... on PullRequestReviewThread {{ comments(first: 100, after: $after) {{ {PAGE} nodes {{ {FIELDS} }} }} }} }} }}\"\"\"\nissue_q = f\"\"\"query($owner: String!, $name: String!, $pr: Int!, $after: String) {{\n  repository(owner: $owner, name: $name) {{ pullRequest(number: $pr) {{\n    comments(first: 100, after: $after) {{ {PAGE} nodes {{ body author {{ __typename login }} }} }} }} }} }}\"\"\"\nlocks_q = \"\"\"query($owner: String!, $name: String!, $pr: Int!) {\n  repository(owner: $owner, name: $name) { pullRequest(number: $pr) {\n    timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { ... on LabeledEvent { createdAt label { name } } } } } } }\"\"\"\n\n# A round reads its threads after it adds the sdd:review-triage lock, so\n# a decision posted after the round that wrote the last triage reply\n# started may not have been seen yet.\nlocks = [e[\"createdAt\"] for e in gql(locks_q, owner=owner, name=name, pr=pr)[\"repository\"][\"pullRequest\"][\"timelineItems\"][\"nodes\"]\n         if (e.get(\"label\") or {}).get(\"name\") == \"sdd:review-triage\"]\n\ndef round_start(t):\n    return max((lock for lock in locks if lock <= t), default=t)\n\nthreads, after = [], None\nwhile True:\n    page = gql(threads_q, owner=owner, name=name, pr=pr, after=after)[\"repository\"][\"pullRequest\"][\"reviewThreads\"]\n    for t in page[\"nodes\"]:\n        if t[\"isResolved\"]:\n            continue\n        comments, info = list(t[\"comments\"][\"nodes\"]), t[\"comments\"][\"pageInfo\"]\n        while info[\"hasNextPage\"]:\n            extra = gql(more_q, id=t[\"id\"], after=info[\"endCursor\"])[\"node\"][\"comments\"]\n            comments += extra[\"nodes\"]\n            info = extra[\"pageInfo\"]\n        if not comments:\n            continue\n        # Only replies count as triage output: a reviewer may quote the footer.\n        last = max((i for i, c in enumerate(comments) if i > 0 and by_triage(c)), default=-1)\n        since = round_start(comments[last][\"createdAt\"]) if last != -1 else \"\"\n        replies = [last != -1 and c[\"createdAt\"] > since and writer(c) and bool(DECISION.search(c.get(\"body\") or \"\"))\n                   for c in comments]\n        # The newest person's `triage:` reply wins. When it's a question\n        # already answered, nothing is pending (an older decision it\n        # superseded doesn't come back), and answered questions never are.\n        newest = max((i for i, r in enumerate(replies) if r), default=-1)\n        if newest != -1 and is_explain(comments[newest]) and answered(comments, comments[newest]):\n            newest = -1\n        pending = [newest != -1 and r and not (is_explain(c) and answered(comments, c))\n                   for c, r in zip(comments, replies)]\n        explain = [pending[i] and is_explain(c) for i, c in enumerate(comments)]\n        threads.append({\n            \"thread_id\": t[\"id\"],\n            \"path\": t[\"path\"],\n            \"line\": t[\"line\"] or t[\"originalLine\"],\n            \"outdated\": t[\"isOutdated\"],\n            \"reply_to_comment_id\": comments[0][\"databaseId\"],\n            \"reviewer\": login(comments[0]),\n            \"reviewer_readable\": readable(comments[0]),\n            \"needs_action\": last == -1 or any(pending),\n            # The newest pending reply only asks a question: answer it, change nothing.\n            \"explain_only\": newest != -1 and explain[newest],\n            # The person's decision to carry out (also at the round limit), or null.\n            \"decision\": kind(comments[newest]) if newest != -1 else None,\n            \"comments\": [{\n                \"comment_id\": c[\"databaseId\"],\n                \"author\": login(c),\n                \"author_association\": c.get(\"authorAssociation\"),\n                \"readable\": readable(c),\n                \"writer\": writer(c),\n                \"triage_reply\": i > 0 and by_triage(c),\n                \"pending_decision\": pending[i],\n                \"explain_request\": explain[i],\n                \"created_at\": c[\"createdAt\"],\n                \"url\": c[\"url\"],\n                \"body\": (c.get(\"body\") or \"\") if readable(c) else\n                \"[withheld: not written by an owner, member, collaborator, or trusted bot; triage doesn't read or act on it]\",\n            } for i, c in enumerate(comments)],\n        })\n    if not page[\"pageInfo\"][\"hasNextPage\"]:\n        break\n    after = page[\"pageInfo\"][\"endCursor\"]\n\nrounds, after = 0, None\nwhile True:\n    page = gql(issue_q, owner=owner, name=name, pr=pr, after=after)[\"repository\"][\"pullRequest\"][\"comments\"]\n    rounds += sum(1 for c in page[\"nodes\"] if by_triage(c) and \"### Review triage: round\" in (c.get(\"body\") or \"\"))\n    if not page[\"pageInfo\"][\"hasNextPage\"]:\n        break\n    after = page[\"pageInfo\"][\"endCursor\"]\n\nacting = [t for t in threads if t[\"needs_action\"]]\n# A run that only answers `triage: explain` requests isn't a round.\nexplain_only = bool(acting) and all(t[\"explain_only\"] for t in acting)\nwith open(os.environ.get(\"THREADS_JSON\", \"/tmp/gh-aw/pr/threads.json\"), \"w\", encoding=\"utf-8\") as f:\n    json.dump({\"pull_request\": pr, \"completed_rounds\": rounds, \"round_limit_reached\": rounds >= ROUND_LIMIT,\n               \"explain_only\": explain_only, \"unresolved_threads\": threads}, f, indent=2)\nprint(f\"{len(threads)} unresolved thread(s), {len(acting)} need action, {rounds} completed round(s)\"\n      + (\", only explain requests.\" if explain_only else \".\"))\nPY"
 
       - name: Download container images
         run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:0.29.22@sha256:f5829ed92ec390e9c88c9d393556a16f0442c124c0d6b9c713e7544cb0efa5ad ghcr.io/github/gh-aw-firewall/api-proxy:0.29.22@sha256:02149f4ed8b9c0bae954932745f2d16e8c5bd2b37adec5f788344806cd063dca ghcr.io/github/gh-aw-firewall/squid:0.29.22@sha256:cf4dd8944eb5b389adcf49f42de0e884f46e07d63afc5824543e7c9ab8ddb882 ghcr.io/github/gh-aw-mcpg:v0.5.16@sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6
@@ -2531,12 +2513,14 @@ jobs:
           fi
           head_ref="$(jq -r .headRefName <<<"${info}")"
           head_sha="$(jq -r .headRefOid <<<"${info}")"
-          # In public repositories, the pull request runs that a triage push
-          # starts wait for approval (github-actions[bot] counts as an outside
-          # contributor), and the merge box counts only those runs. Approve
-          # them only when the head is the commit this round pushed.
+          # Triage pushes with GH_AW_AGENT_TOKEN, so its pull request runs start
+          # like a person's. Without that secret it pushes with GITHUB_TOKEN,
+          # and in public repositories GitHub may hold those runs for approval
+          # (github-actions[bot] counts as an outside contributor), while the
+          # merge box counts only them. Approve them only when the head is the
+          # commit this round pushed. The poll also lets a push's runs appear
+          # before SDD gates is rerun or dispatched below.
           approved_gates=""
-          approved_ci=""
           if [ -n "${PUSHED_SHA}" ] && [ "${PUSHED_SHA}" = "${head_sha}" ]; then
             # Poll the whole window: the held runs can appear at different times.
             seen=" "
@@ -2548,7 +2532,7 @@ jobs:
                 seen="${seen}${id} "
                 if gh api --method POST "repos/${repo}/actions/runs/${id}/approve" >/dev/null 2>&1; then
                   echo "Approved held run ${id} (${name})."
-                  case "${name}" in "SDD gates") approved_gates=1 ;; CI) approved_ci=1 ;; esac
+                  [ "${name}" = "SDD gates" ] && approved_gates=1
                 else
                   refused="${refused} ${id}"
                 fi
@@ -2557,8 +2541,7 @@ jobs:
               sleep 10
             done
             if [ -n "${refused}" ]; then
-              echo "::warning::GitHub refused to approve the held runs${refused} with GITHUB_TOKEN."
-              gh pr comment "${PR}" --repo "${repo}" --body "Review triage pushed \`${head_sha:0:7}\`. GitHub holds the checks that this push started until someone with write access approves them: select **Approve workflows to run** in the merge box."
+              echo "::warning::GitHub refused to approve the held runs${refused} with GITHUB_TOKEN; the last step asks a person."
             fi
           fi
           # SDD gates recomputes review threads, the lock, and sdd:needs-input.
@@ -2575,6 +2558,15 @@ jobs:
             # cancelled one not tried yet. Each run is rerun at most once, so
             # a run that fails for a real reason (an open escalation) stays failed.
             gates='.workflow_runs[] | select(.name == "SDD gates" and (.event == "pull_request" or .event == "pull_request_review"))'
+            # A push during the loop moves the head; its own SDD gates runs then
+            # gate the merge box, and a rerun or dispatch (same cancel-in-progress
+            # group) would cancel them (#52). Both need a fresh read that confirms
+            # the head; a failed or empty read counts as moved.
+            head_unchanged() {
+              local current
+              current="$(gh pr view "${PR}" --repo "${repo}" --json headRefOid --jq .headRefOid 2>/dev/null)" || return 1
+              [ -n "${current}" ] && [ "${current}" = "${head_sha}" ]
+            }
             reran=""
             idle=""
             tried=" "
@@ -2594,6 +2586,10 @@ jobs:
                 idle=1
                 break
               fi
+              if ! head_unchanged; then
+                echo "Couldn't confirm the head is still ${head_sha:0:7}; stopped rerunning SDD gates."
+                break
+              fi
               tried="${tried}${id} "
               if gh run rerun "${id}" --repo "${repo}" >/dev/null 2>&1; then
                 echo "Reran SDD gates run ${id} for the merge box."
@@ -2609,16 +2605,12 @@ jobs:
             # Dispatch only when a listing just showed no active run and nothing
             # to rerun: a dispatch shares the cancel-in-progress group, so after
             # a timeout or a failed listing it could cancel a run still going.
-            if [ -z "${reran}" ] && [ -n "${idle}" ]; then
+            if [ -z "${reran}" ] && [ -n "${idle}" ] && ! head_unchanged; then
+              echo "Couldn't confirm the head is still ${head_sha:0:7}; didn't dispatch SDD gates."
+            elif [ -z "${reran}" ] && [ -n "${idle}" ]; then
               gh workflow run sdd-gates.yml --repo "${repo}" --ref "${head_ref}" -f pr="${PR}" \
                 || echo "::warning::Couldn't dispatch SDD gates on ${head_ref}. Rerun it from the pull request."
             fi
-          fi
-          # CI runs only when nothing has checked the head commit yet (a triage push).
-          ci_runs="$(gh api "repos/${repo}/commits/${head_sha}/check-runs?check_name=Harness%20checks" --jq .total_count)"
-          if [ -z "${approved_ci}" ] && [ "${ci_runs}" = "0" ]; then
-            gh workflow run ci.yml --repo "${repo}" --ref "${head_ref}" \
-              || echo "::warning::Couldn't dispatch CI on ${head_ref}. Rerun it from the pull request."
           fi
           # Restart the spec-conformance review when this round added sdd:re-review.
           # A person adding the label starts that review directly.
@@ -2643,6 +2635,26 @@ jobs:
               fi
             fi
           fi
+      - name: Check out the notifier
+        id: notifier
+        if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tooling/ci
+            .github/CODEOWNERS
+          sparse-checkout-cone-mode: false
+      - name: Ask a person to approve held checks
+        if: always() && steps.notifier.outcome == 'success' && env.PUSHED_SHA != ''
+        run: python3 tooling/ci/notify.py held --number "${PR}" --sha "${PUSHED_SHA}"
+        env:
+          SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
+      - name: Tell people about fixes diverted to a review pull request
+        if: always() && steps.notifier.outcome == 'success' && env.PUSHED_SHA == ''
+        run: python3 tooling/ci/notify.py diverted --number "${PR}"
+        env:
+          SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
 
   lock:
     name: lock
@@ -2797,26 +2809,10 @@ jobs:
             };
             const isDecision = async c => c.author?.__typename === "User" && !!c.author.login && !blocked.has(c.author.login.toLowerCase()) && DECISION.test(c.body || "") && await hasWrite(c.author.login);
             if (!pr) return done(false, "No pull request number.");
-            if (context.eventName === "pull_request_review" && context.payload.review?.state === "approved") {
-              return done(false, "Approvals aren't triaged.");
-            }
-            if (context.eventName === "pull_request_review" && context.payload.review?.user?.type === "User") {
-              // A reply in a thread also submits a review made of only that reply,
-              // so a `triage:` reply starts two runs. Its review comment event
-              // starts triage; skip the review event (one reply, one run).
-              const replies = await github.paginate(github.rest.pulls.listCommentsForReview, {
-                owner: context.repo.owner, repo: context.repo.repo, pull_number: pr,
-                review_id: context.payload.review.id, per_page: 100 });
-              if (replies.length > 0 && replies.every(c => c.in_reply_to_id)) {
-                return done(false, "The review only replies to existing threads; their review comment events start triage.");
-              }
-            }
-            if (context.eventName === "pull_request_review_comment") {
-              const c = context.payload.comment || {};
-              if (c.user?.type === "Bot" || !DECISION.test(c.body || "")) {
-                return done(false, "The comment isn't a person's `triage:` decision.");
-              }
-            }
+            // An approval isn't triaged itself, but it can carry `triage:` replies
+            // (submitted with the review), and this event is their only trigger.
+            // So for an approval, count only threads with a pending decision.
+            const decisionsOnly = context.eventName === "pull_request_review" && context.payload.review?.state === "approved";
             const COMMENT_FIELDS = "pageInfo { hasNextPage endCursor } nodes { databaseId body createdAt author { __typename login } }";
             const threadsQuery = `query($owner: String!, $name: String!, $pr: Int!, $after: String) {
               repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
@@ -2861,7 +2857,7 @@ jobs:
                     if (c.createdAt > since && await isDecision(c)) newest = c;
                   }
                 }
-                if (last === -1 || (newest && !(isExplain(newest) && answered(cs, newest)))) pending++;
+                if ((last === -1 && !decisionsOnly) || (newest && !(isExplain(newest) && answered(cs, newest)))) pending++;
               }
               after = p.reviewThreads.pageInfo.hasNextPage ? p.reviewThreads.pageInfo.endCursor : null;
             } while (after);
@@ -2987,13 +2983,13 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.GH_AW_AGENT_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Configure Git credentials
         if: (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'push_to_pull_request_branch')
         env:
           GH_AW_GIT_REPOSITORY: ${{ github.repository }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
-          GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIT_TOKEN: ${{ secrets.GH_AW_AGENT_TOKEN || secrets.GITHUB_TOKEN }}
         run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh"
       - name: Configure GH_HOST for enterprise compatibility
         id: ghes-host-config
@@ -3015,8 +3011,8 @@ jobs:
           GH_AW_ALLOWED_DOMAINS: "archive.ubuntu.com,azure.archive.ubuntu.com,crl.geotrust.com,crl.globalsign.com,crl.identrust.com,crl.sectigo.com,crl.thawte.com,crl.usertrust.com,crl.verisign.com,crl3.digicert.com,crl4.digicert.com,crls.ssl.com,json-schema.org,json.schemastore.org,keyserver.ubuntu.com,ocsp.digicert.com,ocsp.geotrust.com,ocsp.globalsign.com,ocsp.identrust.com,ocsp.sectigo.com,ocsp.ssl.com,ocsp.thawte.com,ocsp.usertrust.com,ocsp.verisign.com,s.symcb.com,s.symcd.com,security.ubuntu.com,ts-crl.ws.symantec.com,ts-ocsp.ws.symantec.com"
           GITHUB_SERVER_URL: ${{ github.server_url }}
           GITHUB_API_URL: ${{ github.api_url }}
-          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"add_comment\":{\"max\":1,\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"},\"add_labels\":{\"allowed\":[\"sdd:needs-input\",\"sdd:re-review\"],\"max\":2,\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"},\"create_report_incomplete_issue\":{},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"fallback_as_pull_request\":false,\"if_no_changes\":\"ignore\",\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_dot_folder_excludes\":[\".specify/assessments/\"],\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\",\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"},\"reply_to_pull_request_review_comment\":{\"max\":30,\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"resolve_pull_request_review_thread\":{\"max\":30,\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"}}"
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"add_comment\":{\"max\":1,\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"},\"add_labels\":{\"allowed\":[\"sdd:needs-input\",\"sdd:re-review\"],\"max\":2,\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"},\"create_report_incomplete_issue\":{},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"fallback_as_pull_request\":false,\"github-token\":\"${{ secrets.GH_AW_AGENT_TOKEN || secrets.GITHUB_TOKEN }}\",\"if_no_changes\":\"ignore\",\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_dot_folder_excludes\":[\".specify/assessments/\"],\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\",\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"},\"reply_to_pull_request_review_comment\":{\"max\":30,\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"resolve_pull_request_review_thread\":{\"max\":30,\"target\":\"${{ github.event.pull_request.number || inputs.item_number }}\"}}"
+          GITHUB_TOKEN: ${{ secrets.GH_AW_AGENT_TOKEN || secrets.GITHUB_TOKEN }}
           GH_AW_GITHUB_TOKEN_SOURCE: "github_actions"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
