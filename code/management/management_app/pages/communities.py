@@ -15,6 +15,7 @@ from reflex.vars.object import ObjectVar
 from management_app.pages.agents import ERRORS, field_control
 from management_app.services.configuration_validation import DESCRIPTION_REQUIRED
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.theme import var
 
 EDIT_COMMUNITY = cast(EventHandler, Editor.edit_community)
 DELETE_COMMUNITY = cast(EventHandler, Editor.delete_community)
@@ -82,7 +83,7 @@ def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
                         ),
                         width="100%",
                         padding="9px 10px",
-                        border="1px solid #b8c3bd",
+                        border=f"1px solid {var('control-line')}",
                         border_radius="4px",
                     ),
                     identifier + "-name",
@@ -106,7 +107,7 @@ def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
                         ),
                         width="100%",
                         padding="9px 10px",
-                        border="1px solid #b8c3bd",
+                        border=f"1px solid {var('control-line')}",
                         border_radius="4px",
                     ),
                     identifier + "-entry",
@@ -132,7 +133,7 @@ def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
                     on_change=EDIT_COMMUNITY(identifier, "routingDescription"),
                     width="100%",
                     padding="10px",
-                    border="1px solid #b8c3bd",
+                    border=f"1px solid {var('control-line')}",
                     border_radius="4px",
                 ),
                 identifier + "-description",
@@ -164,7 +165,7 @@ def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
                 rx.text(
                     "\u26a0 Unreachable: no caller can reach this community. Make it routable or "
                     "connect it from a reachable community.",
-                    color="#8a4b00",
+                    color=var("warn-ink"),
                     role="note",
                 ),
             ),
@@ -172,7 +173,7 @@ def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
                 community["invalid"].to(bool),
                 rx.text(
                     "\u26d4 Invalid: the entry agent must be an enabled agent of this community.",
-                    color="#a12622",
+                    color=var("danger-ink"),
                     role="note",
                 ),
             ),
@@ -189,7 +190,7 @@ def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
             ),
             role="group",
             aria_label="Community " + community["name"].to(str),
-            border_top="1px solid #dce1df",
+            border_top=f"1px solid {var('line')}",
             padding="20px 0",
             display="flex",
             flex_direction="column",
@@ -247,8 +248,8 @@ def community_connection_row(connection: ObjectVar[dict[str, Any]]) -> rx.Compon
                 width="100%",
             ),
             # A connection is a direct path to the target's entry agent (feature 007, FR-008).
-            rx.text("Direct handover to the entry agent", size="1", color="#4f5852"),
-            border_bottom="1px solid #dce1df",
+            rx.text("Direct handover to the entry agent", size="1", color=var("fg-muted")),
+            border_bottom=f"1px solid {var('line')}",
             padding="8px 0",
         ),
     )

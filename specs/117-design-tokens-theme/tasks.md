@@ -169,7 +169,7 @@ the pages keep working after each commit.
   Structure, copy, landmarks and test ids stay the same (FR-024).
 - [X] T020 [P] [US3] In `code/management/management_app/components/profile.py` and `code/management/management_app/components/session_warning.py`, replace `COLORS` and literal colours with `theme.var(...)`; the segmented control shadow is `var(--seg-shadow)`.
 - [X] T021 [P] [US3] In `code/management/management_app/pages/login.py`, `dashboard.py`, `settings.py` and `status.py`, replace `COLORS` and literal colours with `theme.var(...)` (plan.md token mapping).
-- [ ] T022 [P] [US3] In `code/management/management_app/pages/community_agent.py`, `agents.py` and `communities.py`, replace `COLORS` and literal colours with `theme.var(...)`, using `var(--control-line)` for control borders and the `-ink` and `-soft` tokens for states.
+- [X] T022 [P] [US3] In `code/management/management_app/pages/community_agent.py`, `agents.py` and `communities.py`, replace `COLORS` and literal colours with `theme.var(...)`, using `var(--control-line)` for control borders and the `-ink` and `-soft` tokens for states.
 - [ ] T023 [P] [US3] In `code/management/management_app/pages/test_console.py`, `tools.py` and `relationships.py`, replace literal colours with `theme.var(...)`; the voice and text channels use the `voice` and `text` families.
 - [ ] T024 [US3] In `code/management/management_app/theme.py`, remove `COLORS`, `FONT_FAMILY` and `FOCUS_RING`, update the module docstring to describe the two-theme mechanism, and fix any remaining import. T018 and T033 pass, and `ci.py check` is clean.
 
