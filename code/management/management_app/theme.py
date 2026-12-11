@@ -2,13 +2,15 @@
 
 `GLOBAL_TOKENS` and `THEME_TOKENS` hold the Console v2 tokens as CSS custom properties without
 the leading `--`; pages use them through `var(name)`, which fails on an unknown name.
-Every text/background pair in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) and every
-pair in `GRAPHIC_PAIRS` meets the 3:1 non-text minimum; `tests/unit/test_theme.py` checks both.
+Every `ContrastPair` in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) and every one in
+`GRAPHIC_PAIRS` meets the 3:1 non-text minimum, in both themes, with translucent tokens blended
+over the surface they sit on; `tests/unit/test_theme.py` checks both.
 Default and custom graph nodes differ in fill, border style, icon and label, so the difference
 never depends on color alone.
 """
 
 import re
+from dataclasses import dataclass
 from typing import Final, Literal
 
 Theme = Literal["dark", "light"]
@@ -237,30 +239,80 @@ COLORS: Final[dict[str, str]] = {
     "focus": "#1f5fbf",
 }
 
-TEXT_PAIRS: Final[tuple[tuple[str, str], ...]] = (
-    ("text", "surface"),
-    ("text", "surface-muted"),
-    ("text-muted", "surface"),
-    ("text-muted", "surface-muted"),
-    ("brand", "surface"),
-    ("brand", "surface-muted"),
-    ("on-brand", "brand"),
-    ("text", "default-fill"),
-    ("text", "custom-fill"),
-    ("entry", "surface"),
-    ("warning", "warning-fill"),
-    ("danger", "danger-fill"),
-    ("danger", "surface"),
-)
+Kind = Literal["text", "graphic"]
 
-GRAPHIC_PAIRS: Final[tuple[tuple[str, str], ...]] = (
-    ("border", "surface"),
-    ("default-border", "default-fill"),
-    ("default-border", "surface"),
-    ("brand", "custom-fill"),
-    ("focus", "surface"),
-    ("focus", "surface-muted"),
+
+@dataclass(frozen=True)
+class ContrastPair:
+    """A foreground token on a background token, stacked over `over` (nearest first).
+
+    A translucent background is blended over `over` before measuring; the deepest layer is
+    opaque. Text pairs need 4.5:1 and graphic pairs 3:1 in both themes (data-model.md).
+    """
+
+    foreground: str
+    background: str
+    over: tuple[str, ...] = ()
+    kind: Kind = "text"
+
+
+Place = tuple[str, tuple[str, ...]]
+
+# Where text and controls sit: each surface, with what shows through a translucent one.
+SURFACES: Final[tuple[Place, ...]] = (
+    ("bg", ()),
+    ("nav-bg", ()),
+    ("surface", ()),
+    ("surface-2", ()),
+    ("surface-3", ()),
+    ("canvas-bg", ()),
+    ("top-bg", ("bg",)),
 )
+# The configuration graph's canvas and the group fills drawn on it.
+CANVAS: Final[tuple[Place, ...]] = (
+    ("canvas-bg", ()),
+    ("grp-bg", ("canvas-bg",)),
+    ("grp-def", ("canvas-bg",)),
+)
+_FAMILIES = ("voice", "text", "agent", "tool", "warn", "danger", "ok")
+
+
+def _on(foreground: str, places: tuple[Place, ...], kind: Kind) -> list[ContrastPair]:
+    return [ContrastPair(foreground, background, over, kind) for background, over in places]
+
+
+def _text_pairs() -> tuple[ContrastPair, ...]:
+    pairs: list[ContrastPair] = []
+    for foreground in ("fg", "fg-2", "fg-muted", "fg-subtle"):
+        pairs += _on(foreground, SURFACES, "text")
+    for background in ("code-bg", "bubble", "bubble-voice", "bubble-text"):
+        pairs.append(ContrastPair("fg", background, ("surface",)))
+    for background in ("chip-bg", "hover", "active-bg", "sel-bg"):
+        pairs.append(ContrastPair("fg", background, ("surface",)))
+    for family in _FAMILIES:
+        for surface, over in SURFACES:
+            pairs.append(ContrastPair(f"{family}-ink", f"{family}-soft", (surface, *over)))
+        pairs += _on(f"{family}-ink", SURFACES, "text")
+    pairs += [ContrastPair("on-btn", "btn"), ContrastPair("toast-fg", "toast-bg")]
+    return tuple(pairs)
+
+
+def _graphic_pairs() -> tuple[ContrastPair, ...]:
+    # `line`, `line-soft` and `line-strong` are decorative dividers, never the only cue for a
+    # control, so they are not graphic pairs; control borders use `control-line`.
+    pairs: list[ContrastPair] = []
+    for foreground in ("control-line", "focus"):
+        pairs += _on(foreground, SURFACES, "graphic")
+    for family in _FAMILIES:
+        pairs += _on(family, SURFACES + CANVAS[1:], "graphic")
+    pairs += _on("node-line", CANVAS + (("surface-2", ()), ("surface-3", ())), "graphic")
+    for foreground in ("edge", "edge-soft"):
+        pairs += _on(foreground, SURFACES + CANVAS[1:], "graphic")
+    return tuple(pairs)
+
+
+TEXT_PAIRS: Final[tuple[ContrastPair, ...]] = _text_pairs()
+GRAPHIC_PAIRS: Final[tuple[ContrastPair, ...]] = _graphic_pairs()
 
 NODE_STYLES: Final[dict[str, dict[str, str]]] = {
     "default": {

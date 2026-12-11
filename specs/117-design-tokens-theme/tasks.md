@@ -122,7 +122,7 @@ the pages keep working after each commit.
 
 ### Implementation for User Story 2
 
-- [ ] T014 [US2] In `code/management/management_app/theme.py`, replace the old `TEXT_PAIRS` and `GRAPHIC_PAIRS` with the `ContrastPair` dataclass, `SURFACES`, the canvas set and the full pair tuples from data-model.md Contrast pair. Adjust any token value only if a pair fails, and record the change in research.md R4. T010 passes.
+- [X] T014 [US2] In `code/management/management_app/theme.py`, replace the old `TEXT_PAIRS` and `GRAPHIC_PAIRS` with the `ContrastPair` dataclass, `SURFACES`, the canvas set and the full pair tuples from data-model.md Contrast pair. Adjust any token value only if a pair fails, and record the change in research.md R4. T010 passes.
 - [ ] T015 [US2] Convert `NODE_STYLES` in `code/management/management_app/theme.py` to the `var(--…)` values in data-model.md Node style (Node style.Fill, Node style.Border, Node style.Border style). In `code/management/management_app/state/configuration_editor.py`, change the edges:
   - custom community links to `var(--edge)`, solid;
   - fixed links to `var(--edge-soft)` with the `6 4` dash;
