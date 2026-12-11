@@ -1,7 +1,13 @@
-"""Design tokens shared by every page: colors, node styles and type.
+"""Console v2 design tokens for the dark and light themes: colours, fonts, layout, node styles.
 
-`GLOBAL_TOKENS` and `THEME_TOKENS` hold the Console v2 tokens as CSS custom properties without
-the leading `--`; pages use them through `var(name)`, which fails on an unknown name.
+`GLOBAL_TOKENS` holds the tokens both themes share and `THEME_TOKENS` the value of every other
+token in each theme, as CSS custom properties without the leading `--`. `theme_css()` writes
+them into the stylesheet in the head of every route: `:root.dark` and `:root.light` apply the
+stored choice, and without one a `prefers-color-scheme` rule follows the operating system.
+Pages and components never use a literal colour (a unit test guards this); they use
+`var(name)`, which fails on an unknown name, so a theme switch restyles every page at once.
+A new token goes into `GLOBAL_TOKENS`, or into both themes of `THEME_TOKENS`, and each pair it
+forms goes into `TEXT_PAIRS` or `GRAPHIC_PAIRS`.
 Every `ContrastPair` in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) and every one in
 `GRAPHIC_PAIRS` meets the 3:1 non-text minimum, in both themes, with translucent tokens blended
 over the surface they sit on; `tests/unit/test_theme.py` checks both.
@@ -265,27 +271,6 @@ def theme_css() -> str:
     return "\n".join(rules) + "\n"
 
 
-COLORS: Final[dict[str, str]] = {
-    "brand": "#197767",
-    "brand-strong": "#125a4e",
-    "surface": "#ffffff",
-    "surface-muted": "#f4f7f6",
-    "border": "#8a9690",
-    "divider": "#dce1df",
-    "text": "#242925",
-    "text-muted": "#4f5852",
-    "on-brand": "#ffffff",
-    "default-fill": "#e3e8ec",
-    "default-border": "#4a5866",
-    "custom-fill": "#ffffff",
-    "entry": "#7a4d00",
-    "warning": "#8a4b00",
-    "warning-fill": "#fff4e5",
-    "danger": "#a12622",
-    "danger-fill": "#fdecea",
-    "focus": "#1f5fbf",
-}
-
 Kind = Literal["text", "graphic"]
 
 
@@ -391,8 +376,6 @@ NODE_STYLES: Final[dict[str, dict[str, str]]] = {
     },
 }
 
-FONT_FAMILY: Final = "'Trebuchet MS', 'Segoe UI', sans-serif"
-FOCUS_RING: Final = f"0 0 0 3px {COLORS['focus']}"
 SIDEBAR_WIDTH: Final = "232px"
 NARROW_BREAKPOINT_PX: Final = 768
 BREAKPOINT_RAIL_PX: Final = 1180

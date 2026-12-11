@@ -201,9 +201,15 @@ def test_white_reads_on_every_primary_button_stop():
 
 
 def test_required_tokens_exist():
-    for name in ("brand", "surface", "surface-muted", "border", "text", "text-muted", "focus"):
-        assert theme.COLORS[name].startswith("#") and len(theme.COLORS[name]) == 7
+    for name in ("surface", "line", "control-line", "fg", "fg-muted", "focus"):
+        for mode in theme.THEMES:
+            assert theme.resolve(name, mode)
     assert {"default", "custom", "entry", "warning", "danger"} <= set(theme.NODE_STYLES)
+
+
+def test_the_single_palette_constants_are_gone():
+    for name in ("COLORS", "FONT_FAMILY", "FOCUS_RING"):
+        assert not hasattr(theme, name)
 
 
 NODE_TOKENS = {
