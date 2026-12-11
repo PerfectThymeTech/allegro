@@ -75,9 +75,27 @@ def test_theme_is_configured_by_the_plugin() -> None:
     )
     assert plugin.enabled and plugin.theme is not None
     theme = {
-        name: str(getattr(plugin.theme, name)) for name in ("accent_color", "appearance", "radius")
+        name: str(getattr(plugin.theme, name))
+        for name in ("accent_color", "appearance", "gray_color", "radius")
     }
-    assert theme == {"accent_color": '"teal"', "appearance": '"light"', "radius": '"small"'}
+    assert theme == {
+        "accent_color": '"indigo"',
+        "appearance": '"inherit"',
+        "gray_color": '"slate"',
+        "radius": '"small"',
+    }
+    assert config.default_color_mode == "system"
+
+
+def test_token_stylesheet_is_in_the_head_of_every_route() -> None:
+    import json
+
+    from management_app import theme
+    from management_app.management_app import create_app
+
+    styles = [item for item in create_app(Settings()).head_components if item.tag == "style"]
+    assert len(styles) == 1
+    assert json.dumps(theme.theme_css()) in str(styles[0])
 
 
 def test_preview_warmup_hook_is_registered_and_idempotent() -> None:

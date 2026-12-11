@@ -44,7 +44,7 @@ the pages keep working after each commit.
   It must contain no `@font-face`, `@import` or `url(` (FR-026), and the same call must return the same string.
 - [X] T003 Implement `Theme`, `THEMES`, `GLOBAL_TOKENS`, `THEME_TOKENS`, `alpha()`, `var()` and `resolve()` in `code/management/management_app/theme.py`. Use the values in data-model.md Design token tables (Design token.value, including the `†` fixes from research.md R4 and the `*` tokens `control-line`, `toast-bg` and `toast-fg`), and derive every `-soft`, `-line` and `-ghost` token with `alpha()` from its base. Keep `COLORS`, `TEXT_PAIRS`, `GRAPHIC_PAIRS`, `NODE_STYLES`, `FONT_FAMILY`, `FOCUS_RING`, `SIDEBAR_WIDTH` and `NARROW_BREAKPOINT_PX` unchanged for now, and add `BREAKPOINT_RAIL_PX = 1180`. T001 passes.
 - [X] T004 Implement `theme_css()` in `code/management/management_app/theme.py`: the token blocks, the `prefers-color-scheme` fallback, `color-scheme` and the `body` rule (research.md R2). T002 passes.
-- [ ] T005 Wire the theme into Reflex:
+- [X] T005 Wire the theme into Reflex:
   - `code/management/management_app/management_app.py`: add `head_components=[rx.el.style(theme.theme_css())]` to the `rx.App(...)` in `create_app()`.
   - `code/management/rxconfig.py`: change `rx.theme(appearance="light", accent_color="teal", gray_color="gray", ...)` to `appearance="inherit", accent_color="indigo", gray_color="slate"`, and set `default_color_mode="system"` on `rx.Config` (research.md R1, R5; data-model.md Theme preference.Default).
   - Run `uv run --project code/tools --locked python code/tools/scripts/ci.py check`.
