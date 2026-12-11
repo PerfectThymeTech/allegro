@@ -78,6 +78,11 @@ def test_keyboard_focus_shows_the_token_ring_everywhere(css):
     assert ring["outline"] == "2px solid var(--focus)"
     assert ring["outline-offset"] == "2px"
     assert ring["border-radius"] == "var(--r-6)"
+    # xyflow sets `outline: none` on focused nodes and edges, so the graph repeats the ring with
+    # enough specificity to win regardless of stylesheet order.
+    parts = ("node", "edge", "pane", "controls-button")
+    graph = ", ".join(f":root .react-flow .react-flow__{part}:focus-visible" for part in parts)
+    assert declarations(block(css, graph)) == ring
 
 
 def test_forced_colours_keep_focus_borders_and_selection_visible(css):

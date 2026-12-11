@@ -208,12 +208,59 @@ def theme_css() -> str:
         "color": "var(--fg)",
         "font": "var(--fs-14)/var(--lh-body) var(--font)",
     }
+    ring = {
+        "outline": "2px solid var(--focus)",
+        "outline-offset": "2px",
+        "border-radius": "var(--r-6)",
+    }
+    # xyflow sets `outline: none` on focused nodes and edges; these selectors outrank its rules.
+    graph_focus = ", ".join(
+        f":root .react-flow .react-flow__{part}:focus-visible"
+        for part in ("node", "edge", "pane", "controls-button")
+    )
+    forced = (
+        _rule(":focus-visible", {"outline-color": "Highlight"}, "  "),
+        _rule(
+            'input, select, textarea, button, [role="combobox"], .caller-node',
+            {"border": "1px solid CanvasText"},
+            "  ",
+        ),
+        _rule(
+            '[aria-current="page"], [aria-selected="true"], [aria-pressed="true"]',
+            {"outline": "2px solid Highlight"},
+            "  ",
+        ),
+    )
+    radix = {
+        "--color-background": "var(--surface)",
+        "--color-panel-solid": "var(--surface)",
+        "--color-overlay": "var(--scrim)",
+        "--default-font-family": "var(--font)",
+        "--focus-8": "var(--focus)",
+    }
+    flow = {
+        "--xy-background-color": "var(--canvas-bg)",
+        "--xy-background-pattern-color": "var(--grid-dot)",
+        "--xy-edge-stroke": "var(--edge)",
+        "--xy-node-background-color": "var(--node-bg)",
+        "--xy-node-color": "var(--fg)",
+        "--xy-node-border": "1px solid var(--node-line)",
+        "--xy-handle-background-color": "var(--node-line)",
+        "--xy-handle-border-color": "var(--surface)",
+        "--xy-controls-button-background-color": "var(--surface)",
+        "--xy-controls-button-color": "var(--fg-2)",
+    }
     rules = (
         _rule(":root", {**_properties(GLOBAL_TOKENS), **light}),
         "@media (prefers-color-scheme: dark) {\n" + _rule(":root:not(.light)", dark, "  ") + "\n}",
         _rule(":root.light", light),
         _rule(":root.dark", dark),
         _rule("body", body),
+        _rule(":where(:focus-visible)", ring),
+        _rule(graph_focus, ring),
+        "@media (forced-colors: active) {\n" + "\n".join(forced) + "\n}",
+        _rule(":root .radix-themes", radix),
+        _rule(".react-flow", flow),
     )
     return "\n".join(rules) + "\n"
 

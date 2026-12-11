@@ -194,8 +194,6 @@ FRAME_CSS = f"""
 .caller-sidebar a[aria-current="page"] {{ background: {COLORS["brand"]};
   color: {COLORS["on-brand"]}; font-weight: 600; }}
 .caller-menu-button {{ display: none; }}
-.caller-frame :focus-visible, .caller-login a:focus-visible {{
-  outline: 3px solid {COLORS["focus"]}; outline-offset: 2px; }}
 .caller-button {{ display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
   padding: 8px 16px; border-radius: 6px; border: 1px solid {COLORS["border"]};
   background: {COLORS["surface"]}; color: {COLORS["text"]}; font: inherit;

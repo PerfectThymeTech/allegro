@@ -134,7 +134,7 @@ the pages keep working after each commit.
   - replace every literal colour with token references;
   - pass xyflow `colorMode` from Reflex's resolved colour mode instead of `"light"`;
   - drop the local 3 px focus rule in favour of the global ring (research.md R6).
-- [ ] T017 [US2] In `theme_css()` in `code/management/management_app/theme.py`, add the focus ring, the forced-colours block, the `.radix-themes` mapping and the `.react-flow` mapping (research.md R5, R6, R7). In `FRAME_CSS` in `code/management/management_app/components/frame.py`, delete the 3 px rule `.caller-frame :focus-visible, .caller-login a:focus-visible`, so the global ring applies. T012 and T013 pass.
+- [X] T017 [US2] In `theme_css()` in `code/management/management_app/theme.py`, add the focus ring, the forced-colours block, the `.radix-themes` mapping and the `.react-flow` mapping (research.md R5, R6, R7). In `FRAME_CSS` in `code/management/management_app/components/frame.py`, delete the 3 px rule `.caller-frame :focus-visible, .caller-login a:focus-visible`, so the global ring applies. T012 and T013 pass.
 
 **Checkpoint**: Both themes pass every contrast pair. Graphics and library components follow a switch without a reload.
 
