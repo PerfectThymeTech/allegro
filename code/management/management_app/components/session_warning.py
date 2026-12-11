@@ -15,6 +15,7 @@ import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.frame import _frame_code
+from management_app.theme import var
 
 WARNING_SECONDS = 300
 WARNING_CODE = """
@@ -72,11 +73,11 @@ function CallerSessionWarning({warningSeconds = 300}) {
 }
 """
 
-WARNING_CSS = """
-.caller-session-warning { position: fixed; right: 16px; bottom: 16px; z-index: 50;
-  max-width: 360px; padding: 16px; border-radius: 8px; background: #ffffff;
-  border: 2px solid #8a4b00; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-  display: grid; gap: 10px; }
+WARNING_CSS = f"""
+.caller-session-warning {{ position: fixed; right: 16px; bottom: 16px; z-index: 50;
+  max-width: 360px; padding: 16px; border-radius: 8px; background: {var("surface")};
+  border: 2px solid {var("warn-ink")}; box-shadow: {var("shadow")};
+  display: grid; gap: 10px; }}
 """
 
 

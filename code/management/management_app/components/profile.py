@@ -9,14 +9,14 @@ from typing import cast
 import reflex as rx
 
 from management_app.components.frame import SessionText, SignOut
-from management_app.theme import COLORS
+from management_app.theme import var
 
 
 def _row(label: str, field: str, test_id: str) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
-            rx.el.dt(label, color=COLORS["text-muted"], font_size="13px"),
+            rx.el.dt(label, color=var("fg-muted"), font_size="13px"),
             rx.el.dd(
                 SessionText.create(field=field),
                 margin="2px 0 0",
