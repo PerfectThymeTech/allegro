@@ -1,6 +1,9 @@
 """The token stylesheet sets every token per theme, follows the OS without a class and is static."""
 
+import io
 import re
+import tokenize
+from pathlib import Path
 
 import pytest
 
@@ -115,3 +118,63 @@ def test_graph_background_edges_nodes_and_handles_follow_the_tokens(css):
     assert flow["--xy-handle-border-color"] == "var(--surface)"
     assert flow["--xy-controls-button-background-color"] == "var(--surface)"
     assert flow["--xy-controls-button-color"] == "var(--fg-2)"
+
+
+APP = Path(theme.__file__).parent
+HEX = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?!\w)")
+FUNCTION = re.compile(r"\b(?:rgba?|hsla?)\(", re.IGNORECASE)
+NAMED = re.compile(
+    r"(?:^|[\s:(,\"'])(?:white|black|transparent)(?=\s*(?:[;,)}\"']|!important|$))",
+    re.IGNORECASE,
+)
+TEXT_TOKENS = {
+    tokenize.STRING,
+    *(
+        getattr(tokenize, name)
+        for name in ("FSTRING_MIDDLE", "TSTRING_MIDDLE")
+        if hasattr(tokenize, name)
+    ),
+}
+
+
+def literal_colours(source: str) -> list[tuple[int, str]]:
+    """Return `(line, colour)` for each literal colour inside a string of `source`."""
+    found = []
+    for item in tokenize.generate_tokens(io.StringIO(source).readline):
+        if item.type not in TEXT_TOKENS:
+            continue
+        for pattern in (HEX, FUNCTION, NAMED):
+            for match in pattern.finditer(item.string):
+                line = item.start[0] + item.string.count("\n", 0, match.start())
+                found.append((line, match.group().strip(" \t:(,\"'")))
+    return sorted(found)
+
+
+def test_the_literal_colour_guard_flags_colours_and_ignores_anchors():
+    sample = (
+        'link = rx.link("Skip", href="#main")  # #ffffff in a comment is fine\n'
+        'note = rx.text("x", color="#a12622", id="#settings-form")\n'
+        'CSS = f""".box {{ background: {var(\'surface\')}; white-space: nowrap;\n'
+        '  border: 1px solid #DCE1DF; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }}"""\n'
+        'other = {"color": "white", "fill": "hsl(0 0% 0%)", "outline": "2px solid transparent"}\n'
+        'prose = "Black and white are not colour values here."\n'
+    )
+    assert literal_colours(sample) == [
+        (2, "#a12622"),
+        (4, "#DCE1DF"),
+        (4, "rgba"),
+        (5, "hsl"),
+        (5, "transparent"),
+        (5, "white"),
+    ]
+
+
+def test_pages_and_components_contain_no_literal_colour():
+    files = sorted([*(APP / "pages").glob("*.py"), *(APP / "components").glob("*.py")])
+    assert files
+    found = [
+        f"{path.relative_to(APP.parent)}:{line}: {colour}"
+        for path in files
+        for line, colour in literal_colours(path.read_text(encoding="utf-8"))
+    ]
+    assert not found, "literal colours (use theme.var):\n" + "\n".join(found)
