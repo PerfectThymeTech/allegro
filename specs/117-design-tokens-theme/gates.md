@@ -60,3 +60,4 @@ on the human's behalf.
 - 2026-12-11 — paused after T009: Phase 3: User Story 1 done
 - 2026-12-11 — resumed: T010
 - 2026-12-11 — implement session: T010–T017 (Phase 4: User Story 2)
+- 2026-12-11 — paused after T017: Phase 4: User Story 2 done
