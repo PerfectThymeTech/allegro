@@ -156,7 +156,8 @@ them with a reason.
 
 Agent sessions use Agents secrets and workflows use Actions secrets, each least-privilege.
 Dependencies are pinned to released versions and GitHub Actions to full commit SHAs, changed only
-through reviewed pull requests. Code that handles untrusted input, including text agents read,
+through reviewed pull requests. Every change MUST pass secret and dependency vulnerability scans in
+CI before merge. Code that handles untrusted input, including text agents read,
 gets tests for invalid and hostile input.
 
 Operating-system packages layered on a base image pinned by digest MAY use a minimum-version
