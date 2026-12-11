@@ -1,12 +1,186 @@
 """Design tokens shared by every page: colors, node styles and type.
 
+`GLOBAL_TOKENS` and `THEME_TOKENS` hold the Console v2 tokens as CSS custom properties without
+the leading `--`; pages use them through `var(name)`, which fails on an unknown name.
 Every text/background pair in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) and every
 pair in `GRAPHIC_PAIRS` meets the 3:1 non-text minimum; `tests/unit/test_theme.py` checks both.
 Default and custom graph nodes differ in fill, border style, icon and label, so the difference
 never depends on color alone.
 """
 
-from typing import Final
+import re
+from typing import Final, Literal
+
+Theme = Literal["dark", "light"]
+THEMES: Final[tuple[Theme, ...]] = ("dark", "light")
+
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+_VAR = re.compile(r"var\(--([a-z0-9-]+)\)")
+
+
+def alpha(hex_colour: str, opacity: float) -> str:
+    """Return `#RRGGBB` at `opacity` as `rgba()`, for the translucent members of a family."""
+    if not _HEX.fullmatch(hex_colour) or not 0 <= opacity <= 1:
+        raise ValueError(f"invalid colour or opacity: {hex_colour} {opacity}")
+    red, green, blue = (int(hex_colour[index : index + 2], 16) for index in (1, 3, 5))
+    return f"rgba({red},{green},{blue},{opacity:g})"
+
+
+def _family(name: str, base: str, ink: str, **opacities: float) -> dict[str, str]:
+    """A colour family: its base, its text `-ink`, and `-soft`/`-line`/`-ghost` from the base."""
+    derived = {f"{name}-{suffix}": alpha(base, value) for suffix, value in opacities.items()}
+    return {name: base, f"{name}-ink": ink, **derived}
+
+
+_FONT_FALLBACKS = '"Segoe UI", "Liberation Sans", Arial, system-ui, sans-serif'
+_GLOW = (
+    "radial-gradient(900px 520px at 14% -10%, rgba(34,211,238,.10), transparent 62%), "
+    "radial-gradient(820px 560px at 104% 108%, rgba(139,92,246,{violet}), transparent 62%)"
+)
+_FONT_SIZES: Final = (
+    "10.5", "11", "11.5", "12", "12.5", "13", "13.5", "14", "14.5", "15", "17", "18", "24", "30",
+    "54",
+)  # fmt: skip
+
+GLOBAL_TOKENS: Final[dict[str, str]] = {
+    "font": f'"Segoe UI Variable Text", {_FONT_FALLBACKS}',
+    "font-d": f'"Segoe UI Variable Display", {_FONT_FALLBACKS}',
+    "mono": '"Cascadia Code", "Cascadia Mono", Consolas, "Liberation Mono", '
+    '"DejaVu Sans Mono", monospace',
+    "nav-w": "236px",
+    "nav-w-rail": "64px",
+    "top-h": "56px",
+    "tempo": "linear-gradient(90deg, #8B5CF6 0%, #3B82F6 55%, #22D3EE 100%)",
+    "btn": "linear-gradient(135deg, #7C3AED 0%, #2563EB 55%, #0E7490 100%)",
+    "bot": "linear-gradient(135deg, #7C3AED, #0E7490)",
+    "on-btn": "#FFFFFF",
+    "glyph": "#FFFFFF",
+    "glyph-2": "#3D4BD6",
+    "scrim": "rgba(2,6,23,.55)",
+    "dialog-shadow": "0 30px 80px rgba(2,6,23,.55)",
+    "btn-shadow": "0 6px 16px rgba(37,99,235,.28)",
+    "mark-shadow": "0 4px 12px rgba(59,130,246,.32)",
+    "avatar": "linear-gradient(135deg, #475569, #1E293B)",
+    "mic": "linear-gradient(135deg, #0E7490, #0891B2)",
+    "ping": "rgba(74,222,128,.55)",
+    "pulse": "rgba(34,211,238,.55)",
+    "seg-shadow": "0 1px 2px rgba(0,0,0,.2)",
+    **{f"r-{size}": f"{size}px" for size in (5, 6, 7, 8, 9, 10, 12, 14)},
+    "r-pill": "99px",
+    **{f"fs-{size.replace('.', '-')}": f"{size}px" for size in _FONT_SIZES},
+    **{f"fw-{weight}": str(weight) for weight in (400, 600, 650, 700)},
+    "lh-body": "1.45",
+    **{f"sp-{size}": f"{size}px" for size in (2, 4, 6, 8, 10, 12, 14, 16, 20, 24)},
+}
+
+THEME_TOKENS: Final[dict[Theme, dict[str, str]]] = {
+    "dark": {
+        "bg": "#0A0F22",
+        "nav-bg": "#0C1229",
+        "top-bg": "rgba(10,15,34,.82)",
+        "surface": "#111833",
+        "surface-2": "#161F3E",
+        "surface-3": "#1F2A50",
+        "glass": "rgba(17,24,51,.72)",
+        "code-bg": "#0D1430",
+        "glow": _GLOW.format(violet=".14"),
+        "hover": "rgba(148,163,214,.07)",
+        "active-bg": "rgba(148,163,214,.12)",
+        "sel-bg": "rgba(34,211,238,.07)",
+        "chip-bg": "rgba(148,163,214,.08)",
+        "line": "#222D55",
+        "line-soft": "#1A2347",
+        "line-strong": "#34437B",
+        "control-line": "#6B76A0",
+        "fg": "#EEF1FA",
+        "fg-2": "#C9D0E6",
+        "fg-muted": "#A3AECD",
+        "fg-subtle": "#8894B8",
+        "toast-bg": "var(--fg)",
+        "toast-fg": "var(--bg)",
+        **_family("voice", "#22D3EE", "#67E8F9", soft=0.13, line=0.38, ghost=0.05),
+        **_family("text", "#A78BFA", "#C4B5FD", soft=0.15, line=0.40, ghost=0.05),
+        **_family("agent", "#34D399", "#6EE7B7", soft=0.13, line=0.38, ghost=0.05),
+        **_family("tool", "#60A5FA", "#93C5FD", soft=0.14),
+        **_family("warn", "#FBBF24", "#FCD34D", soft=0.13, line=0.48, ghost=0.05),
+        **_family("danger", "#F87171", "#FCA5A5", soft=0.14, line=0.42),
+        **_family("ok", "#4ADE80", "#86EFAC", soft=0.12, line=0.38),
+        "focus": "#7DD3FC",
+        "shadow": "inset 0 1px 0 rgba(255,255,255,.03), 0 10px 30px rgba(2,6,23,.32)",
+        "canvas-bg": "#0B1126",
+        "grid-dot": "rgba(148,163,214,.17)",
+        "grp-bg": "rgba(22,31,62,.78)",
+        "grp-def": "rgba(30,42,80,.42)",
+        "node-bg": "#18223F",
+        "node-shadow": "0 6px 16px rgba(2,6,23,.45)",
+        "node-line": "#6C7699",
+        "edge": "#6876A5",
+        "edge-soft": "#6B769D",
+        "bubble": "#151E3B",
+        "bubble-voice": "rgba(34,211,238,.10)",
+        "bubble-text": "rgba(167,139,250,.12)",
+    },
+    "light": {
+        "bg": "#F4F6FB",
+        "nav-bg": "#FBFCFE",
+        "top-bg": "rgba(250,251,254,.86)",
+        "surface": "#FFFFFF",
+        "surface-2": "#F6F8FC",
+        "surface-3": "#E8ECF5",
+        "glass": "rgba(255,255,255,.8)",
+        "code-bg": "#F8F9FD",
+        "glow": _GLOW.format(violet=".08"),
+        "hover": "rgba(30,41,82,.05)",
+        "active-bg": "rgba(30,41,82,.075)",
+        "sel-bg": "rgba(8,145,178,.06)",
+        "chip-bg": "rgba(30,41,82,.05)",
+        "line": "#DFE4EF",
+        "line-soft": "#EBEEF5",
+        "line-strong": "#C3CBDF",
+        "control-line": "#7E859B",
+        "fg": "#0E132D",
+        "fg-2": "#28324F",
+        "fg-muted": "#4A5576",
+        "fg-subtle": "#5D688C",
+        "toast-bg": "var(--fg)",
+        "toast-fg": "var(--bg)",
+        **_family("voice", "#0891B2", "#0D6B85", soft=0.10, line=0.36, ghost=0.04),
+        **_family("text", "#7C3AED", "#6D28D9", soft=0.09, line=0.32, ghost=0.035),
+        **_family("agent", "#059669", "#047051", soft=0.10, line=0.34, ghost=0.04),
+        **_family("tool", "#2563EB", "#1D4ED8", soft=0.09),
+        **_family("warn", "#C96E06", "#9F4908", soft=0.10, line=0.46, ghost=0.045),
+        **_family("danger", "#DC2626", "#B91C1C", soft=0.09, line=0.38),
+        **_family("ok", "#159946", "#137136", soft=0.10, line=0.36),
+        "focus": "#0891B2",
+        "shadow": "0 1px 2px rgba(16,24,40,.05), 0 6px 18px rgba(16,24,40,.06)",
+        "canvas-bg": "#F7F9FD",
+        "grid-dot": "rgba(30,41,82,.14)",
+        "grp-bg": "rgba(255,255,255,.9)",
+        "grp-def": "rgba(232,236,245,.65)",
+        "node-bg": "#FFFFFF",
+        "node-shadow": "0 4px 12px rgba(16,24,40,.08)",
+        "node-line": "#7F8599",
+        "edge": "#7A85A4",
+        "edge-soft": "#7D859C",
+        "bubble": "#F2F4FA",
+        "bubble-voice": "rgba(8,145,178,.08)",
+        "bubble-text": "rgba(124,58,237,.07)",
+    },
+}
+
+
+def var(name: str) -> str:
+    """Return the CSS reference to token `name`; raise `KeyError` if no such token exists."""
+    if name not in GLOBAL_TOKENS and name not in THEME_TOKENS["dark"]:
+        raise KeyError(name)
+    return f"var(--{name})"
+
+
+def resolve(name: str, theme: Theme) -> str:
+    """Return the concrete value of token `name` in `theme`, following `var()` references."""
+    value = GLOBAL_TOKENS[name] if name in GLOBAL_TOKENS else THEME_TOKENS[theme][name]
+    return _VAR.sub(lambda match: resolve(match.group(1), theme), value)
+
 
 COLORS: Final[dict[str, str]] = {
     "brand": "#197767",
@@ -88,3 +262,4 @@ FONT_FAMILY: Final = "'Trebuchet MS', 'Segoe UI', sans-serif"
 FOCUS_RING: Final = f"0 0 0 3px {COLORS['focus']}"
 SIDEBAR_WIDTH: Final = "232px"
 NARROW_BREAKPOINT_PX: Final = 768
+BREAKPOINT_RAIL_PX: Final = 1180
