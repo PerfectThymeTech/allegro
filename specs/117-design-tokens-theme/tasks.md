@@ -96,7 +96,7 @@ the pages keep working after each commit.
 
 ### Tests for User Story 2
 
-- [ ] T010 [US2] Rewrite the contrast tests in `code/management/tests/unit/test_theme.py` for both themes:
+- [X] T010 [US2] Rewrite the contrast tests in `code/management/tests/unit/test_theme.py` for both themes:
   - Every `TEXT_PAIRS` entry is ≥ 4.5:1 and every `GRAPHIC_PAIRS` entry is ≥ 3:1. The test resolves tokens with `resolve()` and blends translucent colours over each surface in `over`, in order (data-model.md Contrast pair.foreground, Contrast pair.background, Contrast pair.over, Contrast pair.kind).
   - The pair set covers every row of the data-model.md Contrast pair table.
   - Named regression tests cover the FR-015 to FR-018 pairs.

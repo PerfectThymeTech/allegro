@@ -1,4 +1,4 @@
-"""Design tokens meet WCAG 2.1 AA and default and custom nodes differ in more than color."""
+"""Both themes meet WCAG 2.1 AA, and default and custom nodes differ in more than color."""
 
 import re
 
@@ -6,26 +6,198 @@ import pytest
 
 from management_app import theme
 
+Colour = tuple[float, float, float, float]
 
-def relative_luminance(color: str) -> float:
-    channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
+_RGBA = re.compile(r"rgba\((\d+),(\d+),(\d+),([\d.]+)\)")
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+MINIMUM = {"text": 4.5, "graphic": 3.0}
+
+SURFACES = (
+    ("bg", ()),
+    ("nav-bg", ()),
+    ("surface", ()),
+    ("surface-2", ()),
+    ("surface-3", ()),
+    ("canvas-bg", ()),
+    ("top-bg", ("bg",)),
+)
+CANVAS = (("canvas-bg", ()), ("grp-bg", ("canvas-bg",)), ("grp-def", ("canvas-bg",)))
+FAMILIES = ("voice", "text", "agent", "tool", "warn", "danger", "ok")
+
+
+def _on(foreground, places, kind):
+    return [(foreground, background, over, kind) for background, over in places]
+
+
+def design_pairs() -> list[tuple[str, str, tuple[str, ...], str]]:
+    """The data-model.md Contrast pair table, row by row."""
+    pairs = []
+    for foreground in ("fg", "fg-2", "fg-muted", "fg-subtle"):
+        pairs += _on(foreground, SURFACES, "text")
+    for background in ("code-bg", "bubble", "bubble-voice", "bubble-text"):
+        pairs.append(("fg", background, ("surface",), "text"))
+    for background in ("chip-bg", "hover", "active-bg", "sel-bg"):
+        pairs.append(("fg", background, ("surface",), "text"))
+    for family in FAMILIES:
+        for surface, over in SURFACES:
+            pairs.append((f"{family}-ink", f"{family}-soft", (surface, *over), "text"))
+        pairs += _on(f"{family}-ink", SURFACES, "text")
+    pairs += [("on-btn", "btn", (), "text"), ("toast-fg", "toast-bg", (), "text")]
+    for foreground in ("control-line", "focus"):
+        pairs += _on(foreground, SURFACES, "graphic")
+    for family in FAMILIES:
+        pairs += _on(family, SURFACES + CANVAS[1:], "graphic")
+    pairs += _on("node-line", CANVAS + (("surface-2", ()), ("surface-3", ())), "graphic")
+    for foreground in ("edge", "edge-soft"):
+        pairs += _on(foreground, SURFACES + CANVAS[1:], "graphic")
+    return pairs
+
+
+DESIGN_PAIRS = design_pairs()
+
+
+def parse(value: str) -> Colour:
+    if _HEX.fullmatch(value):
+        red, green, blue = (int(value[index : index + 2], 16) for index in (1, 3, 5))
+        return (red, green, blue, 1.0)
+    match = _RGBA.fullmatch(value)
+    assert match, f"not a colour: {value}"
+    red, green, blue, opacity = match.groups()
+    return (int(red), int(green), int(blue), float(opacity))
+
+
+def colours(name: str, mode: str) -> list[Colour]:
+    """The token's colour, or each stop of a gradient token."""
+    value = theme.resolve(name, mode)
+    if value.startswith("linear-gradient("):
+        return [parse(stop) for stop in _HEX.findall(value)]
+    return [parse(value)]
+
+
+def flatten(layers: list[Colour]) -> Colour:
+    """Blend `layers`, nearest first, over the last one, which must be opaque."""
+    result = layers[-1]
+    assert result[3] == 1.0, "the deepest layer must be opaque"
+    for top in reversed(layers[:-1]):
+        opacity = top[3]
+        mixed = (a * opacity + b * (1 - opacity) for a, b in zip(top[:3], result[:3], strict=True))
+        result = (*mixed, 1.0)
+    return result
+
+
+def relative_luminance(colour: Colour) -> float:
+    channels = [value / 255 for value in colour[:3]]
     linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
     return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 
 
-def contrast(first: str, second: str) -> float:
+def contrast(first: Colour, second: Colour) -> float:
     light, dark = sorted((relative_luminance(first), relative_luminance(second)), reverse=True)
     return (light + 0.05) / (dark + 0.05)
 
 
-@pytest.mark.parametrize(("foreground", "background"), theme.TEXT_PAIRS)
-def test_text_pairs_meet_aa_for_normal_text(foreground, background):
-    assert contrast(theme.COLORS[foreground], theme.COLORS[background]) >= 4.5
+def measure(foreground: str, background: str, over: tuple[str, ...], mode: str) -> float:
+    """The worst ratio of `foreground` on `background` blended over `over`, nearest first."""
+    under = [parse(theme.resolve(name, mode)) for name in over]
+    ratios = []
+    for back in colours(background, mode):
+        backdrop = flatten([back, *under])
+        for fore in colours(foreground, mode):
+            ratios.append(contrast(flatten([fore, backdrop]), backdrop))
+    return min(ratios)
 
 
-@pytest.mark.parametrize(("foreground", "background"), theme.GRAPHIC_PAIRS)
-def test_essential_graphics_meet_aa_for_non_text(foreground, background):
-    assert contrast(theme.COLORS[foreground], theme.COLORS[background]) >= 3.0
+def pair_id(pair) -> str:
+    foreground, background, over, kind = pair
+    return " over ".join((f"{kind} {foreground} on {background}", *over))
+
+
+def declared() -> set[tuple[str, str, tuple[str, ...], str]]:
+    pairs = (*theme.TEXT_PAIRS, *theme.GRAPHIC_PAIRS)
+    return {(pair.foreground, pair.background, pair.over, pair.kind) for pair in pairs}
+
+
+@pytest.mark.parametrize("mode", theme.THEMES)
+@pytest.mark.parametrize("pair", DESIGN_PAIRS, ids=pair_id)
+def test_design_pair_meets_wcag_aa(pair, mode):
+    foreground, background, over, kind = pair
+    assert measure(foreground, background, over, mode) >= MINIMUM[kind]
+
+
+def test_theme_declares_every_design_pair_with_its_kind():
+    assert all(pair.kind == "text" for pair in theme.TEXT_PAIRS)
+    assert all(pair.kind == "graphic" for pair in theme.GRAPHIC_PAIRS)
+    assert set(DESIGN_PAIRS) <= declared()
+
+
+@pytest.mark.parametrize("mode", theme.THEMES)
+def test_every_declared_pair_meets_its_minimum(mode):
+    failures = [
+        f"{pair_id(pair)}: {measure(*pair[:3], mode):.2f}"
+        for pair in sorted(declared())
+        if measure(*pair[:3], mode) < MINIMUM[pair[3]]
+    ]
+    assert not failures
+
+
+def test_decorative_lines_are_not_graphic_pairs():
+    foregrounds = {pair.foreground for pair in theme.GRAPHIC_PAIRS}
+    assert not foregrounds & {"line", "line-soft", "line-strong"}
+
+
+def test_surface_and_canvas_sets_match_the_design():
+    assert theme.SURFACES == SURFACES
+    assert theme.CANVAS == CANVAS
+
+
+NAMED_PAIRS = [
+    *[("FR-015", "dark", "edge", name, (), 3.0) for name in ("surface-2", "surface-3")],
+    *[("FR-015", "light", "edge", name, over, 3.0) for name, over in SURFACES],
+    *[
+        ("FR-015", mode, "edge-soft", name, over, 3.0)
+        for mode in theme.THEMES
+        for name, over in SURFACES
+    ],
+    ("FR-015", "light", "warn", "bg", (), 3.0),
+    ("FR-015", "light", "warn", "surface-3", (), 3.0),
+    ("FR-015", "light", "ok", "surface-3", (), 3.0),
+    *[
+        ("FR-016", mode, "control-line", name, over, 3.0)
+        for mode in theme.THEMES
+        for name, over in SURFACES
+    ],
+    *[
+        ("FR-016", mode, "node-line", name, over, 3.0)
+        for mode in theme.THEMES
+        for name, over in (*CANVAS, ("surface-2", ()), ("surface-3", ()))
+    ],
+    *[
+        ("FR-017", "light", f"{family}-ink", f"{family}-soft", (name, *over), 4.5)
+        for family in ("warn", "ok")
+        for name, over in SURFACES
+    ],
+    *[("FR-018", mode, "fg-subtle", "surface-3", (), 4.5) for mode in theme.THEMES],
+    ("FR-018", "light", "warn-ink", "surface-3", (), 4.5),
+    ("FR-018", "light", "ok-ink", "surface-3", (), 4.5),
+]
+
+
+@pytest.mark.parametrize(
+    ("requirement", "mode", "foreground", "background", "over", "minimum"),
+    NAMED_PAIRS,
+    ids=[f"{r} {m} {f} on {' over '.join((b, *o))}" for r, m, f, b, o, _ in NAMED_PAIRS],
+)
+def test_issue_failing_pair_is_fixed(requirement, mode, foreground, background, over, minimum):
+    assert measure(foreground, background, over, mode) >= minimum, requirement
+
+
+def test_white_reads_on_every_primary_button_stop():
+    stops = colours("btn", "dark")
+    assert len(stops) == 3
+    white = parse(theme.resolve("on-btn", "dark"))
+    assert white[:3] == (255, 255, 255)
+    for stop in stops:
+        assert contrast(white, stop) >= 5.1
 
 
 def test_required_tokens_exist():
