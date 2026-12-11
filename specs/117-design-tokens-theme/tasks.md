@@ -82,7 +82,7 @@ the pages keep working after each commit.
 ### Implementation for User Story 1
 
 - [X] T008 [US1] Create `code/management/management_app/components/theme_toggle.py` with `theme_toggle()` per research.md R8: an `rx.icon_button` with `rx.color_mode_cond` icons and `aria_label`, a matching `title`, `on_click=rx.toggle_color_mode`, `variant="ghost"`, 34 px and `data_testid="theme-toggle"`. Its colours come from `theme.var(...)` only (data-model.md Theme preference.Values: the button stores only `light` or `dark`).
-- [ ] T009 [US1] In `code/management/management_app/components/frame.py`, insert `theme_toggle()` in `_top_bar()` directly before `profile_menu()`, visible at every width, without changing other elements, order or test ids (FR-006, FR-024). T006 and T007 pass.
+- [X] T009 [US1] In `code/management/management_app/components/frame.py`, insert `theme_toggle()` in `_top_bar()` directly before `profile_menu()`, visible at every width, without changing other elements, order or test ids (FR-006, FR-024). T006 and T007 pass.
 
 **Checkpoint**: User Story 1 works on its own: theme resolution, toggle and persistence.
 

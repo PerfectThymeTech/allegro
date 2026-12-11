@@ -15,6 +15,7 @@ from typing import Any, cast
 import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
+from management_app.components.theme_toggle import theme_toggle
 from management_app.security import PAGE_ROUTES
 from management_app.theme import COLORS, FONT_FAMILY, NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH
 
@@ -334,6 +335,7 @@ def _top_bar() -> rx.Component:
                 aria_label="Allegro",
             ),
             rx.spacer(),
+            theme_toggle(),
             profile_menu(),
             class_name="caller-topbar",
             role="banner",
