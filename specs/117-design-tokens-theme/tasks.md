@@ -129,7 +129,7 @@ the pages keep working after each commit.
   - handovers to `var(--agent)`, and markers to match.
 
   Node, label and status colours use `theme.var(...)` (plan.md token mapping). T011 passes.
-- [ ] T016 [US2] In `code/management/management_app/components/configuration_graph.py`:
+- [X] T016 [US2] In `code/management/management_app/components/configuration_graph.py`:
   - set the `Background` colour to `var(--grid-dot)`;
   - replace every literal colour with token references;
   - pass xyflow `colorMode` from Reflex's resolved colour mode instead of `"light"`;

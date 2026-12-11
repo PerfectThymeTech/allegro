@@ -16,6 +16,7 @@ the page is open.
 from typing import Any
 
 import reflex as rx
+from reflex_base.constants import Dirs
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 STORAGE_LIMIT = 400
@@ -92,7 +93,7 @@ function CallerGraphNode({id, data, selected}) {
             background: data.fill, borderColor: data.border, borderStyle: data.borderStyle,
             borderWidth: selected ? 3 : 2, opacity: data.enabled ? 1 : 0.7,
             width: "100%", height: "100%", boxSizing: "border-box", borderRadius: 8,
-            padding: "6px 8px", color: "#242925", overflow: "hidden"
+            padding: "6px 8px", color: "var(--fg)", overflow: "hidden"
         }
     },
         createElement(Handle, {type: "target", position: Position.Top}),
@@ -114,6 +115,7 @@ function CallerGraphNode({id, data, selected}) {
 }
 const callerNodeTypes = {caller: CallerGraphNode};
 function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, guardLeave = true}) {
+    const {resolvedColorMode} = useContext(ColorModeContext);
     const [view, setView] = useState({});
     useEffect(() => { setView(callerReadView(actor)); }, [actor]);
     const toggle = id => {
@@ -161,10 +163,11 @@ function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, g
     return createElement("div", {
         role: "region", "aria-label": "Community and agent graph", "data-testid": "graph",
         style: {height: "520px", width: "100%", minWidth: 0,
-            border: "1px solid #8a9690", borderRadius: "6px", background: "#fbfcfc"}
+            border: "1px solid var(--line)", borderRadius: "6px", background: "var(--canvas-bg)"}
     }, createElement(ReactFlow, {
         nodes: localNodes, edges: shownEdges, onNodesChange: changed, nodeTypes: callerNodeTypes,
-        fitView: true, minZoom: 0.2, maxZoom: 2, colorMode: "light",
+        fitView: true, minZoom: 0.2, maxZoom: 2,
+        colorMode: resolvedColorMode === "dark" ? "dark" : "light",
         deleteKeyCode: null, multiSelectionKeyCode: null,
         onNodeClick: (_event, node) => {
             if (onPick && callerNodeId.test(node.id)) onPick(node.id);
@@ -176,7 +179,7 @@ function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, g
                 onLink(connection.source, connection.target);
             }
         }
-    }, createElement(Background, {gap: 24, size: 1, color: "#dce1df"}),
+    }, createElement(Background, {gap: 24, size: 1, color: "var(--grid-dot)"}),
        createElement(Controls, {showInteractive: false})));
 }
 """
@@ -195,12 +198,8 @@ function CallerInterval({seconds, onTick}) {
 NODE_CSS = """
 .caller-node-badge { font-weight: 600; }
 .caller-node-toggle { margin-left: auto; min-width: 28px; min-height: 28px; border-radius: 4px;
-  border: 1px solid #8a9690; background: #ffffff; cursor: pointer; }
-.caller-node-toggle:focus-visible { outline: 3px solid #1f5fbf; outline-offset: 2px; }
-.react-flow .react-flow__node:focus-visible, .react-flow .react-flow__edge:focus-visible,
-.react-flow .react-flow__pane:focus-visible,
-.react-flow .react-flow__controls-button:focus-visible {
-  outline: 3px solid #1f5fbf; outline-offset: 2px; }
+  border: 1px solid var(--control-line); background: var(--surface); color: var(--fg);
+  cursor: pointer; }
 """
 
 
@@ -230,8 +229,9 @@ class ConfigurationGraph(rx.Component):
             "@xyflow/react/dist/style.css": [ImportVar(tag=None, install=False)],
             "react": [
                 ImportVar(tag=symbol)
-                for symbol in ("createElement", "useEffect", "useMemo", "useState")
+                for symbol in ("createElement", "useContext", "useEffect", "useMemo", "useState")
             ],
+            f"$/{Dirs.CONTEXTS_PATH}": [ImportVar(tag="ColorModeContext")],
         }
 
     def add_custom_code(self) -> list[str]:
