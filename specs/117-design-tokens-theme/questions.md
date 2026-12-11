@@ -2,7 +2,7 @@
 feature: 117-design-tokens-theme
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: analyze round 1
@@ -22,6 +22,9 @@ your own words in five words or fewer for short-answer questions. Write
 Analyze pass 1 found six findings: one CRITICAL, one HIGH, three MEDIUM and
 one LOW. Every FR has at least one task, and the constrained fields in
 `data-model.md` are cited by their implementing tasks.
+
+**Answers** (@marvinbuss, PR comment 7622620063): Q1: A, Q2: A, Q3: A, Q4: A, Q5: A, Q6: A.
+Applied to `spec.md` (Clarifications, Edge Cases, SC-006, Assumptions), `tasks.md` (T007, T013, T017, T019, T024, T028, T029, new T033, dependencies) and the `plan.md` test table.
 
 ## Q1: Tests for primary buttons and control borders come after the code
 

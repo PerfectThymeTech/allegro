@@ -1,7 +1,7 @@
 ---
 feature: 117-design-tokens-theme
 issue: 117
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -50,3 +50,4 @@ on the human's behalf.
 - 2026-12-11 — plan created or updated
 - 2026-12-11 — tasks created or updated
 - 2026-12-11 — analyze pass 1: 6 finding(s) posted as questions
+- 2026-12-11 — analyze pass 1 answers applied (Q1–Q6: A)

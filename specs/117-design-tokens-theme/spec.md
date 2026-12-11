@@ -33,6 +33,8 @@ uses them.
 - Q: Should control borders and graph node outlines get their own tokens that reach 3:1, while `--line`, `--line-soft` and `--line-strong` keep the design's subtle values for decorative dividers? → A: Yes (A). Add control-border tokens that reach 3:1 and raise `--node-line` to 3:1; `--line`, `--line-soft` and `--line-strong` stay decorative at the design's values. (@marvinbuss, PR comment 7619256737)
 - Q: Should this feature build the prototype's `?theme=` link parameter? → A: No, don't build it (A). (@marvinbuss, PR comment 7619256737)
 - Q: Should the Login and **No access** views also offer the theme button? → A: No button there; they use the stored choice or the operating system (A). (@marvinbuss, PR comment 7619256737)
+- Q: How should SC-006 ("the existing browser tests … pass in both themes") be verified, when each existing suite opens its own browser context without a colour scheme? → A: The existing suites pass unchanged in the default theme, and a new browser test proves that every User Story 5 view has the same `data-testid` values, landmarks and visible text in light and dark (A). (@marvinbuss, PR comment 7622620063)
+- Q: How should the edge case "browser storage unavailable (blocked or private mode)" be handled, given that Reflex itself needs browser storage to start? → A: A private window keeps the choice for that window and follows the operating system in a new one. Storage that the browser blocks outright is out of scope (A). (@marvinbuss, PR comment 7622620063)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -172,8 +174,9 @@ themes without moving anything. Later v2 issues change the layout.
 layout work belongs to #127, #123, #124, #128 and #136.
 
 **Independent Test**: The existing browser tests for the frame, shell,
-configuration editor, Test, Status and Settings pages keep passing in both
-themes, apart from assertions about specific colours.
+configuration editor, Test, Status and Settings pages keep passing in the
+default theme, apart from assertions about specific colours, and each view has
+the same test identifiers, landmarks and visible text in light and dark.
 
 **Acceptance Scenarios**:
 
@@ -189,9 +192,10 @@ themes, apart from assertions about specific colours.
 
 ### Edge Cases
 
-- **Browser storage unavailable** (blocked or private mode): the console follows
-  the operating-system preference, the toggle still switches the theme for the
-  open page, and nothing fails.
+- **Private browser window**: the choice persists for that window only. A new
+  private window has no stored choice and follows the operating-system
+  preference. Browsers that block site storage outright are out of scope (see
+  Assumptions).
 - **Stored value is missing, unknown or corrupt**: it is ignored, and the
   console follows the operating-system preference.
 - **Operating system preference changes while the console is open** and no
@@ -418,8 +422,9 @@ rgba(34,211,238,.55); segmented-control shadow rgba(0,0,0,.2); brand glyph
 - **SC-005**: With the reduced-motion preference, 0 animations or transitions
   run on any view.
 - **SC-006**: The existing browser tests for the frame, shell, configuration
-  editor, Test, Status and Settings pages pass in both themes with no change
-  other than colour assertions.
+  editor, Test, Status and Settings pages pass in the default theme with no
+  change other than colour assertions, and every User Story 5 view has the same
+  `data-testid` values, landmarks and visible text in light and dark.
 - **SC-007**: 0 requests carry the theme choice to the server, and 0 log or
   telemetry events contain it.
 - **SC-008**: 0 web-font or third-party requests are made by any view.
@@ -443,3 +448,7 @@ rgba(34,211,238,.55); segmented-control shadow rgba(0,0,0,.2); brand glyph
 - The focus outline narrows from today's 3 px to 2 px; the design's ratios
   (9.7–11.4:1 dark, 3.1–3.7:1 light) meet the 3:1 minimum.
 - No server-side data, contract or infrastructure changes are needed.
+- Browsers that block site storage outright are out of scope. Reflex reads
+  `sessionStorage` and `localStorage` without a guard to connect and to apply
+  its colour mode, so the console can't start there whatever the theme
+  (Clarifications, analyze Q4).

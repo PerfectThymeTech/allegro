@@ -29,7 +29,7 @@ No setup tasks. The feature adds no project, package, dependency or tool
 ## Phase 2: Foundational (Blocking Prerequisites)
 
 **Purpose**: Build the token mechanism and the pre-paint CSS that every story
-uses. Today's `COLORS`, `FONT_FAMILY` and `FOCUS_RING` stay until T026, so
+uses. Today's `COLORS`, `FONT_FAMILY` and `FOCUS_RING` stay until T024, so
 the pages keep working after each commit.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
@@ -75,6 +75,7 @@ the pages keep working after each commit.
   - `getComputedStyle(document.documentElement).colorScheme` matches (FR-010).
   - `?theme=dark` has no effect (FR-013).
   - `localStorage.theme = "foo"` follows the OS preference.
+  - A chosen theme persists across pages in the same browser context, and a fresh browser context with no stored value follows the OS preference (Edge Cases, private browser window).
   - No websocket frame or HTTP request carries the theme value while switching (FR-008, SC-007; data-model.md Theme preference.Sent to the server).
   - The button is present at 1280 px and 767 px widths and absent on Login and **No access** (FR-006).
 
@@ -116,6 +117,8 @@ the pages keep working after each commit.
   - Keyboard focus on the sign-in link, the Menu button, a graph node toggle and inside the profile dialog shows a 2 px outline in `--focus` with a 2 px offset (FR-019).
   - With `forced_colors="active"`, the focused control and the current sidebar link keep a non-`none` outline or border (FR-021).
   - At 767 px, Menu opens the sidebar in both themes (FR-024).
+  - With the profile dialog open and `theme` set to `system`, changing the emulated OS preference keeps the dialog open and recolours it (Edge Cases, theme switch with an open dialog).
+  - On the Test page, with a text test session running, clicking `theme-toggle` keeps the session, its transcript and its status (Edge Cases, theme switch during a running test call).
 
 ### Implementation for User Story 2
 
@@ -131,7 +134,7 @@ the pages keep working after each commit.
   - replace every literal colour with token references;
   - pass xyflow `colorMode` from Reflex's resolved colour mode instead of `"light"`;
   - drop the local 3 px focus rule in favour of the global ring (research.md R6).
-- [ ] T017 [US2] In `theme_css()` in `code/management/management_app/theme.py`, add the focus ring, the forced-colours block, the `.radix-themes` mapping and the `.react-flow` mapping (research.md R5, R6, R7). T012 and T013 pass.
+- [ ] T017 [US2] In `theme_css()` in `code/management/management_app/theme.py`, add the focus ring, the forced-colours block, the `.radix-themes` mapping and the `.react-flow` mapping (research.md R5, R6, R7). In `FRAME_CSS` in `code/management/management_app/components/frame.py`, delete the 3 px rule `.caller-frame :focus-visible, .caller-login a:focus-visible`, so the global ring applies. T012 and T013 pass.
 
 **Checkpoint**: Both themes pass every contrast pair. Graphics and library components follow a switch without a reload.
 
@@ -146,6 +149,11 @@ the pages keep working after each commit.
 ### Tests for User Story 3
 
 - [ ] T018 [US3] Add the literal-colour guard (research.md R9) to `code/management/tests/unit/test_theme_css.py`. It scans every `.py` file in `code/management/management_app/pages/` and `code/management/management_app/components/` and reports file and line for each hex colour, `rgb(`, `rgba(`, `hsl(`, `hsla(`, or `white` or `black` used as a colour value. A self-test proves that it flags a sample and ignores `#main`-style anchors (FR-003, SC-002). It fails until T019 to T023 remove the literals.
+- [ ] T033 [P] [US3] Add failing browser tests to `code/management/tests/browser/test_theme.py` for both themes:
+  - the sign-in link and `.caller-button-primary` have the `--btn` `linear-gradient` background image and white text (FR-022);
+  - the computed border colour of an input and a select on the Community and Agent page, and of an input, a select and a textarea on the Settings page, equals the resolved `--control-line` (FR-016).
+
+  It fails until T019 to T023 restyle the buttons and controls.
 
 ### Implementation for User Story 3
 
@@ -156,7 +164,6 @@ the pages keep working after each commit.
   - the sidebar uses `var(--nav-bg)` and `var(--line)`;
   - controls use `var(--control-line)` (FR-016);
   - notices use the `-ink` and `-soft` tokens;
-  - remove the 3 px focus rules;
   - `frame()` drops its inline page background, colour and font.
 
   Structure, copy, landmarks and test ids stay the same (FR-024).
@@ -164,7 +171,7 @@ the pages keep working after each commit.
 - [ ] T021 [P] [US3] In `code/management/management_app/pages/login.py`, `dashboard.py`, `settings.py` and `status.py`, replace `COLORS` and literal colours with `theme.var(...)` (plan.md token mapping).
 - [ ] T022 [P] [US3] In `code/management/management_app/pages/community_agent.py`, `agents.py` and `communities.py`, replace `COLORS` and literal colours with `theme.var(...)`, using `var(--control-line)` for control borders and the `-ink` and `-soft` tokens for states.
 - [ ] T023 [P] [US3] In `code/management/management_app/pages/test_console.py`, `tools.py` and `relationships.py`, replace literal colours with `theme.var(...)`; the voice and text channels use the `voice` and `text` families.
-- [ ] T024 [US3] In `code/management/management_app/theme.py`, remove `COLORS`, `FONT_FAMILY` and `FOCUS_RING`, update the module docstring to describe the two-theme mechanism, and fix any remaining import. T018 passes, and `ci.py check` is clean.
+- [ ] T024 [US3] In `code/management/management_app/theme.py`, remove `COLORS`, `FONT_FAMILY` and `FOCUS_RING`, update the module docstring to describe the two-theme mechanism, and fix any remaining import. T018 and T033 pass, and `ci.py check` is clean.
 
 **Checkpoint**: No literal colour remains outside `theme.py`, and later issues add tokens through the documented mechanism.
 
@@ -195,19 +202,19 @@ the pages keep working after each commit.
 
 **Goal**: Every existing view uses the v2 colours, fonts, radii and shadows, with unchanged structure, copy, landmarks and test ids.
 
-**Independent Test**: The existing browser suites pass unchanged, and the new look checks pass in both themes.
+**Independent Test**: The existing browser suites pass unchanged in the default theme, each view has the same test ids, landmarks and visible text in light and dark, and the new look checks pass in both themes.
 
 ### Tests for User Story 5
 
 - [ ] T028 [P] [US5] Add browser tests to `code/management/tests/browser/test_theme.py` for both themes:
-  - the sign-in link and `.caller-button-primary` have a `linear-gradient` background image with white text (FR-022);
+  - for each User Story 5 view, the set of `data-testid` values, the landmarks and the visible text are identical in light and dark (FR-024, SC-006);
   - `body` paints the glow over `--bg` (FR-025);
   - the computed `font-family` of `body` starts with "Segoe UI Variable Text" (FR-001);
   - no request goes to a non-local origin or to a font file on any view (FR-026, SC-008).
 
 ### Implementation for User Story 5
 
-- [ ] T029 [US5] Run the existing suites `code/management/tests/browser/test_frame.py`, `test_shell.py`, `test_configuration_editor.py`, `test_test_page.py`, `test_status_page.py`, `test_settings_page.py` and `test_test_console_formatting.py`. Fix only colour or font assertions, and only in those files. Fix any layout, copy or test-id regression in the page or component that caused it, not in the test (FR-024, SC-006). T028 passes.
+- [ ] T029 [US5] Run the existing suites `code/management/tests/browser/test_frame.py`, `test_shell.py`, `test_configuration_editor.py`, `test_test_page.py`, `test_status_page.py`, `test_settings_page.py` and `test_test_console_formatting.py`. Fix only colour or font assertions, and only in those files. Fix any layout, copy or test-id regression in the page or component that caused it, not in the test (FR-024, SC-006, in the default theme). T028 passes.
 
 **Checkpoint**: Today's pages look v2 in both themes with their layout unchanged.
 
@@ -231,8 +238,8 @@ the pages keep working after each commit.
 - **Setup (Phase 1)**: none.
 - **Foundational (Phase 2)**: blocks every story. T001 and T002 come before T003 and T004; T005 depends on T004.
 - **US1 (Phase 3)**: depends on Phase 2.
-- **US2 (Phase 4)**: depends on Phase 2. T013's focus test on the theme button uses T008, so run it after US1.
-- **US3 (Phase 5)**: depends on Phase 2 and on T015 and T016, which already remove the literal colours from the editor state and the graph. T024 depends on T019 to T023.
+- **US2 (Phase 4)**: depends on Phase 2. T007 covers focus on the theme button. T013's Test-page check clicks `theme-toggle` (T008), so run Phase 4 after US1.
+- **US3 (Phase 5)**: depends on Phase 2 and on T015 and T016, which already remove the literal colours from the editor state and the graph. T018 and T033 come before T019 to T023, and T024 depends on T019 to T023.
 - **US4 (Phase 6)**: depends on Phase 2 only.
 - **US5 (Phase 7)**: depends on US3, whose page restyle it checks.
 - **Polish (Phase 8)**: depends on every story.
@@ -263,7 +270,7 @@ flowchart LR
 - Phase 2: T001 and T002.
 - US1: T006 and T007.
 - US2: T012 and T013, while T010 and T011 run in sequence in the same file.
-- US3: T019 to T023 touch different files.
+- US3: T018 and T033, then T019 to T023, which touch different files.
 - US4: T025 and T026.
 - US4 can run alongside US1 to US3 once Phase 2 is done.
 - Polish: T030 and T031.
