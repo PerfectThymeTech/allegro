@@ -1,7 +1,7 @@
 ---
 feature: 117-design-tokens-theme
 issue: 117
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -52,3 +52,5 @@ on the human's behalf.
 - 2026-12-11 — analyze pass 1: 6 finding(s) posted as questions
 - 2026-12-11 — analyze pass 1 answers applied (Q1–Q6: A)
 - 2026-12-11 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-11 — approved for implementation by @marvinbuss (PR comment 7622885365)
+- 2026-12-11 — implement session: T001–T005 (Phase 2: Foundational)
