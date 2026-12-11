@@ -10,7 +10,7 @@ import reflex as rx
 
 from management_app.components.frame import frame, page_content
 from management_app.state.status import StatusState
-from management_app.theme import COLORS
+from management_app.theme import var
 
 
 def _card(card: Any) -> rx.Component:
@@ -35,7 +35,7 @@ def _card(card: Any) -> rx.Component:
                     rx.foreach(
                         card["fields"].to(list[dict[str, str]]),
                         lambda field: rx.fragment(
-                            rx.el.dt(field["label"], color=COLORS["text-muted"]),
+                            rx.el.dt(field["label"], color=var("fg-muted")),
                             rx.el.dd(field["value"], margin="0 0 8px 0"),
                         ),
                     ),
