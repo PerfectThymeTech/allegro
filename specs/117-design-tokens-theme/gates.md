@@ -55,3 +55,5 @@ on the human's behalf.
 - 2026-12-11 — approved for implementation by @marvinbuss (PR comment 7622885365)
 - 2026-12-11 — implement session: T001–T005 (Phase 2: Foundational)
 - 2026-12-11 — paused after T005: Phase 2: Foundational done
+- 2026-12-11 — resumed: T006
+- 2026-12-11 — implement session: T006–T009 (Phase 3: User Story 1)

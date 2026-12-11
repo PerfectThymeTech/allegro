@@ -61,7 +61,7 @@ the pages keep working after each commit.
 
 ### Tests for User Story 1
 
-- [ ] T006 [P] [US1] Add failing tests to `code/management/tests/unit/test_frame_components.py` for `theme_toggle()` (contracts/theme-tokens.md, DOM contract):
+- [X] T006 [P] [US1] Add failing tests to `code/management/tests/unit/test_frame_components.py` for `theme_toggle()` (contracts/theme-tokens.md, DOM contract):
   - it renders an icon button with `data-testid="theme-toggle"`, ghost variant and 34 px size;
   - it shows the `sun` icon with `aria-label` "Switch to light theme" in dark, and the `moon` icon with "Switch to dark theme" in light;
   - its click handler is `toggleColorMode` with no server event;
