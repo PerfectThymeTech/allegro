@@ -1,17 +1,17 @@
 ---
 feature: 117-design-tokens-theme
-gate: clarify
+gate: analyze
 round: 1
-status: answered
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 1
 
 The agent paused because these decisions need a human. Answer them from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
 
 - **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: yes, Q3: B, Q4: A, Q5: A`.
+  example: `@copilot Q1: A, Q2: A, Q3: B, Q4: A, Q5: accept: low risk, Q6: A`.
 - **In a live agent session**, answer in chat when the agent asks.
 
 `yes` or `recommended` accepts the recommended option. You can also answer in
@@ -19,106 +19,128 @@ your own words in five words or fewer for short-answer questions. Write
 `defer Qn: <reason>` to defer a low-impact clarify question, or
 `accept Qn: <reason>` to accept a LOW or MEDIUM analyze finding as a known risk.
 
-## Q1: What today's pages look like after this feature
+Analyze pass 1 found six findings: one CRITICAL, one HIGH, three MEDIUM and
+one LOW. Every FR has at least one task, and the constrained fields in
+`data-model.md` are cited by their implementing tasks.
 
-**Question:** Should today's pages keep their current layout and take on only the v2 colours, fonts, radii and shadows, with the screenshots read as the token look only and the theme button placed left of **User Profile** in today's top bar? (User Story 5, FR-024)
+## Q1: Tests for primary buttons and control borders come after the code
 
-Why it matters: the issue asks for "no layout change" but also says every
-layout size comes from a token, and the design's sizes differ from today's
-(sidebar 236 px instead of 232 px, a 56 px top bar, a 64 px icon rail at
-≤1180 px). The answer decides whether the browser tests' layout assertions
-change in this feature or in #127.
+**Question:** How should we write the tests for primary actions using the `--btn` gradient (FR-022) and for control borders using `--control-line` (FR-016) before the restyle tasks implement them? (C1, CRITICAL)
 
-**Recommended:** Option A: it matches the issue's "Today's pages look v2 but
-keep their layout" and leaves every layout change to #127 (App shell v2), so the
-existing frame and shell tests keep passing unchanged.
+Why it matters: Principle XII says tests MUST be written before or with the
+implementation and MUST fail without it. T019 to T023 (Phase 5) restyle the
+buttons and controls, but the only browser check for the gradient is T028 in
+Phase 7, which passes the moment it is written. Nothing checks that controls
+use `--control-line` instead of the decorative `--line`. A constitution
+conflict can't be accepted as a risk.
 
-| Option | Description |
-| --- | --- |
-| A | Colours, fonts, radii and shadows only. `--nav-w`, `--top-h` and the breakpoints are defined as tokens, but today's sidebar and top bar keep their sizes until #127 applies them. The toggle sits left of **User Profile**. |
-| B | Also apply the token sizes now: a 236 px sidebar and a 56 px top bar (small layout change; the icon rail at ≤1180 px stays with #127). |
-| C | Apply all layout tokens now, including the 64 px icon rail at ≤1180 px. |
-| Short | Provide a different short answer (<=5 words) |
-
-## Q2: Which theme a first-time visitor sees
-
-**Question:** When the browser has no stored theme choice, should the console follow the operating-system preference (light when the system doesn't say), or always start dark as the prototype does? (FR-005, Edge Cases)
-
-Why it matters: it decides what a first-time visitor and every browser test
-without a stored choice see, and whether the "system default" browser test
-expects light, dark, or the emulated system setting.
-
-**Recommended:** Option A: the issue's user story 2 ("my operating system is
-set to light, the console opens light the first time") and its scope ("theme
-resolution: stored, then system") both describe this, and browsers report
-light when the user set no preference.
+**Recommended:** Option A: one new test task in Phase 5, before the restyle,
+keeps the test-first order. It checks both criteria in a real browser and in
+both themes, which is how a user sees them.
 
 | Option | Description |
 | --- | --- |
-| A | Follow the operating system; use light when the system reports no dark preference. |
-| B | Follow the operating system; use dark when the system reports no preference. |
-| C | Always start dark (the prototype's behaviour); the operating system is ignored. |
-| Short | Provide a different short answer (<=5 words) |
+| A | Add T033 [US3] to the Phase 5 tests, before T019. It adds failing browser tests to `tests/browser/test_theme.py` for both themes. The sign-in link and `.caller-button-primary` have the `--btn` gradient and white text. The computed border colour of an input, a select and a textarea on the Community and Agent and Settings pages equals the resolved `--control-line`. Move the FR-022 bullet out of T028. T019 to T023 make T033 pass. |
+| B | Move all of T028 into the Phase 5 tests before T019, relabel it [US3], and extend it with the `--control-line` border check. US5 keeps only T029. |
+| Short | Your own resolution (10 words or fewer) |
 
-## Q3: How control borders reach 3:1
+## Q2: The focus ring test can't pass when Phase 4 ends
 
-**Question:** Should control borders (inputs, select triggers, search buttons, steppers, segmented controls) and graph node outlines get their own tokens that reach 3:1, while `--line`, `--line-soft` and `--line-strong` keep the design's subtle values for decorative dividers? (FR-016)
+**Question:** How should we make T013's focus-ring tests pass at the end of Phase 4, when today's 3 px focus rule in `frame.py` still overrides the new global ring? (I1, HIGH)
 
-Why it matters: today `--line` measures 1.2–1.6:1, `--line-strong` 1.5–2.0:1
-and `--node-line` 1.2–1.8:1. WCAG 1.4.11 needs 3:1 only where the border is the
-only cue that identifies a control. Raising the shared line tokens makes every
-divider and card edge visibly heavier; separate tokens keep the design's look
-but add names that later issues (#123, #136) must use.
+Why it matters: T017 says T012 and T013 pass. But `FRAME_CSS` in
+`components/frame.py` (lines 196–197) keeps
+`.caller-frame :focus-visible, .caller-login a:focus-visible { outline: 3px … }`
+until T019 removes it in Phase 5. That selector outranks the zero-specificity
+`:where(:focus-visible)` ring, so the sign-in link and Menu button tests stay
+red, and the Phase 4 session ends with failing tests.
 
-**Recommended:** Option A: it keeps the design's decorative lines as drawn,
-fixes exactly the borders that WCAG 1.4.11 covers, and gives #123 and #136 an
-explicit token whose contrast the test protects.
-
-| Option | Description |
-| --- | --- |
-| A | Add control-border tokens (for example `--control-line`) that reach 3:1, and raise `--node-line` to 3:1; `--line`, `--line-soft` and `--line-strong` stay decorative at the design's values. |
-| B | Raise `--line-strong` and `--node-line` to 3:1 and require controls to use `--line-strong`; `--line` and `--line-soft` stay decorative. |
-| C | Raise all three line tokens and `--node-line` to 3:1, so every divider and border meets 3:1. |
-| Short | Provide a different short answer (<=5 words) |
-
-## Q4: The `?theme=` link parameter
-
-**Question:** Should this feature build the prototype's `?theme=` link parameter, which opens the console in a named theme? (FR-013)
-
-Why it matters: a link parameter lets a shared link or a test pick the theme,
-but it adds a second input to the theme resolution and needs rules for whether
-it overrides or replaces the user's stored choice.
-
-**Recommended:** Option A: the stored choice and the operating-system
-preference cover the user stories, browser tests can set the system preference
-or the stored value directly, and a link should not change a personal
-preference.
+**Recommended:** Option A: it is a two-line removal that belongs with the
+focus ring itself, so each phase still ends green.
 
 | Option | Description |
 | --- | --- |
-| A | Don't build it. |
-| B | Build it as a one-time override for that page load; the stored choice stays unchanged. |
-| C | Build it and store the linked theme as the user's choice. |
-| Short | Provide a different short answer (<=5 words) |
+| A | T017 also deletes the 3 px focus rule from `FRAME_CSS` in `components/frame.py`. The "remove the 3 px focus rules" bullet comes out of T019. |
+| B | Move the sign-in link and Menu button focus bullets out of T013 into a new US3 test task. They then pass after T019. |
+| Short | Your own resolution (10 words or fewer) |
 
-## Q5: The theme button on the Login and No access views
+## Q3: Existing browser suites in both themes
 
-**Question:** Should the Login and **No access** views, which have no top bar today, also offer the theme button, or only follow the stored choice and the operating system? (FR-006)
+**Question:** How should SC-006 ("the existing browser tests … pass in both themes") be verified, given that T029 runs those suites only once and each suite opens its own `browser.new_context(...)` without a colour scheme? (I2, MEDIUM)
 
-Why it matters: a signed-out user who dislikes the system theme can change it
-only after signing in unless these views get a button, and a new button there
-changes their structure, which User Story 5 otherwise keeps unchanged.
+Why it matters: Playwright defaults to light, so as planned the dark theme is
+never exercised by the existing suites. Running them in dark means editing
+every suite's `new_context` call, which goes beyond the colour-only test
+changes that SC-006 allows.
 
-**Recommended:** Option A: the issue places the toggle in the top bar, keeps
-these views' structure unchanged, and leaves the shell to #127.
+**Recommended:** Option A: theme classes change only CSS variables, never the
+DOM. A structural comparison per view proves "unchanged in both themes"
+without editing seven suites or doubling the browser run time.
 
 | Option | Description |
 | --- | --- |
-| A | No button there; they use the stored choice or the operating system. |
-| B | Add the same theme button in the top-right corner of the Login and No access views. |
-| Short | Provide a different short answer (<=5 words) |
+| A | Narrow SC-006: the existing suites pass unchanged in the default theme. Extend T028: for each User Story 5 view, the set of `data-testid` values, landmarks and visible text is identical in light and dark. |
+| B | Add a `--color-scheme` pytest option and a shared context fixture that the seven suites use. CI runs the browser suites in both themes, which doubles their run time and edits each suite's setup. |
+| C | Accept as a known risk (MEDIUM). |
+| Short | Your own resolution (10 words or fewer) |
 
-## Answers
+## Q4: Browsers that block site storage
 
-@marvinbuss answered in PR comment 7619256737: `Q1: A, Q2: A, Q3: A, Q4: A, Q5: A`.
-The answers are integrated in `spec.md` under **Clarifications**, Session 2026-12-11.
+**Question:** How should we handle the edge case "Browser storage unavailable (blocked or private mode) … nothing fails" (spec.md line 192), which this feature can't deliver for blocked storage? (U1, MEDIUM)
+
+Why it matters: when a browser blocks site storage, reading it throws. Reflex
+reads `sessionStorage` without a guard to get its connection token
+(`reflex_base/.templates/web/utils/state.js`, line 152), and so does its theme
+provider for `localStorage` (`react-theme.js`). So the console already fails
+to start in that setting, whatever the theme. Private windows are fine:
+storage works there and is cleared when the window closes. No task tests
+either case.
+
+**Recommended:** Option A: it states what the console can actually do,
+keeps Reflex's own code (Principle V, research R1) and tests the private-window
+case that users really hit.
+
+| Option | Description |
+| --- | --- |
+| A | Narrow the edge case in `spec.md`. A private window keeps the choice for that window and follows the OS in a new one. Storage that the browser blocks outright is out of scope, because Reflex itself needs it (record this under Assumptions). Add a T007 bullet: a fresh browser context with no stored value follows the OS. |
+| B | Keep the edge case. Add tasks that replace Reflex's theme provider and token storage with guarded custom code (larger change, against research R1). |
+| C | Accept as a known risk (MEDIUM). |
+| Short | Your own resolution (10 words or fewer) |
+
+## Q5: Theme switch during a test call or with a dialog open
+
+**Question:** Should a browser test cover the edge case "theme switch during a running test call or an open dialog: the call and the dialog continue" (spec.md line 207), which no task tests today? (G1, MEDIUM)
+
+Why it matters: the switch runs on the client only, so the risk is low. But
+the spec lists the case, and without a test a later change could reset the
+Test page or close a dialog on a switch. The profile dialog is modal, so only
+an OS preference change can switch the theme while it is open.
+
+**Recommended:** Option A: the browser host already runs a text test session
+(`test_console_published_text_uses_owned_runtime_without_microphone`), so the
+test is cheap.
+
+| Option | Description |
+| --- | --- |
+| A | Add to T013: with the profile dialog open and `theme` set to `system`, changing the emulated OS preference keeps the dialog open and recolours it. On the Test page, with a text test session running, clicking the theme button keeps the session, its transcript and its status. |
+| B | Test only the dialog case, and drop the test call from the edge case. |
+| C | Accept as a known risk (MEDIUM). |
+| Short | Your own resolution (10 words or fewer) |
+
+## Q6: Stale task references in tasks.md
+
+**Question:** Should we fix two wrong cross-references in `tasks.md`? (I3, LOW)
+
+Why it matters: the Phase 2 purpose (line 32) says `COLORS`, `FONT_FAMILY` and
+`FOCUS_RING` stay "until T026", but T024 removes them. The dependency note
+(line 234) says T013 tests focus on the theme button and so needs T008, but
+that focus check is in T007. Wrong references can send the implementer to the
+wrong task.
+
+**Recommended:** Option A: two one-line corrections with no change in scope.
+
+| Option | Description |
+| --- | --- |
+| A | Change "until T026" to "until T024". Rewrite the US2 dependency note: US2 depends on Phase 2 only, and T007 covers focus on the theme button. |
+| C | Accept as a known risk (LOW). |
+| Short | Your own resolution (10 words or fewer) |
