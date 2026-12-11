@@ -66,7 +66,7 @@ the pages keep working after each commit.
   - it shows the `sun` icon with `aria-label` "Switch to light theme" in dark, and the `moon` icon with "Switch to dark theme" in light;
   - its click handler is `toggleColorMode` with no server event;
   - `_top_bar()` renders it immediately before the profile trigger.
-- [ ] T007 [P] [US1] Add failing browser tests in a new `code/management/tests/browser/test_theme.py` (marker `browser`, owned host from `tests/editor_app.py`). Seed `localStorage.last_compiled_theme = "system"` wherever a test seeds `theme` (research.md R1). The tests cover:
+- [X] T007 [P] [US1] Add failing browser tests in a new `code/management/tests/browser/test_theme.py` (marker `browser`, owned host from `tests/editor_app.py`). Seed `localStorage.last_compiled_theme = "system"` wherever a test seeds `theme` (research.md R1). The tests cover:
   - Playwright `color_scheme` light and dark with no stored value: `/` and the Login view render in that theme, and `no-preference` renders light (FR-005; data-model.md Theme preference.Default, Theme preference.Resolved theme).
   - Changing the emulated OS preference while `theme` is `system` switches the open page.
   - Click, Enter and Space on `theme-toggle` switch the theme with no navigation. Focus stays on the button, and its icon and `aria-label` update (FR-007).
