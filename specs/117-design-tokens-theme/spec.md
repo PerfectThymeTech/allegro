@@ -24,6 +24,16 @@ The design's values are reproduced in **Design token reference** below. Some of
 them fail WCAG 2.1 AA; this feature changes those values before anything else
 uses them.
 
+## Clarifications
+
+### Session 2026-12-11
+
+- Q: Should today's pages keep their current layout and take on only the v2 colours, fonts, radii and shadows, with the screenshots read as the token look only and the theme button placed left of **User Profile** in today's top bar? → A: Yes (A). Only colours, fonts, radii and shadows change. `--nav-w`, `--top-h` and the breakpoints are defined as tokens, but today's sidebar and top bar keep their sizes until #127 applies them. The toggle sits left of **User Profile**. (@marvinbuss, PR comment 7619256737)
+- Q: When the browser has no stored theme choice, should the console follow the operating-system preference (light when the system doesn't say), or always start dark as the prototype does? → A: Follow the operating system; use light when the system reports no dark preference (A). (@marvinbuss, PR comment 7619256737)
+- Q: Should control borders and graph node outlines get their own tokens that reach 3:1, while `--line`, `--line-soft` and `--line-strong` keep the design's subtle values for decorative dividers? → A: Yes (A). Add control-border tokens that reach 3:1 and raise `--node-line` to 3:1; `--line`, `--line-soft` and `--line-strong` stay decorative at the design's values. (@marvinbuss, PR comment 7619256737)
+- Q: Should this feature build the prototype's `?theme=` link parameter? → A: No, don't build it (A). (@marvinbuss, PR comment 7619256737)
+- Q: Should the Login and **No access** views also offer the theme button? → A: No button there; they use the stored choice or the operating system (A). (@marvinbuss, PR comment 7619256737)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - The console opens in my preferred theme and remembers my choice (Priority: P1)
@@ -117,8 +127,9 @@ and pass on the delivered code.
 **Acceptance Scenarios**:
 
 1. **Given** any page or component, **When** it renders, **Then** every colour,
-   gradient, shadow, font and layout size comes from a named token, and no page
-   or component file contains a literal colour.
+   gradient, shadow, font and radius comes from a named token, and no page or
+   component file contains a literal colour. Layout-size tokens exist but are
+   applied by #127.
 2. **Given** any primary action (today the primary button style and the sign-in
    link), **When** it renders, **Then** it uses the primary-button gradient with
    white text, which measures at least 4.5:1 on each gradient stop.
@@ -169,9 +180,10 @@ themes, apart from assertions about specific colours.
 1. **Given** the Login, No access, Role required, Dashboard, Community and
    Agent, Test, Status and Settings views, the session warning, the "test
    left" notice and the loading and error wrapper, **When** they render in
-   either theme, **Then** their structure, element order, copy, landmarks and
-   test identifiers are unchanged; only colours, fonts, radii and shadows
-   change.
+   either theme, **Then** their structure, element order, copy, landmarks,
+   test identifiers and layout sizes are unchanged; only colours, fonts, radii
+   and shadows change. The only added element is the theme button in the
+   signed-in top bar.
 
 ---
 
@@ -184,10 +196,10 @@ themes, apart from assertions about specific colours.
   console follows the operating-system preference.
 - **Operating system preference changes while the console is open** and no
   choice is stored: the console follows the new preference.
-- **Operating system reports no preference**: the console uses the default
-  theme [NEEDS CLARIFICATION: default theme when there is no stored choice —
-  follow the operating system as the issue proposes, or start dark as the
-  prototype does?].
+- **Operating system reports no preference**: the console uses the light
+  theme.
+- **A `?theme=` link parameter is present**: it has no effect; the stored
+  choice or the operating-system preference decides the theme.
 - **Several tabs are open** and the user switches in one: other tabs use the
   new theme the next time they load.
 - **The Segoe UI Variable fonts are not installed** (non-Windows systems): the
@@ -208,9 +220,12 @@ themes, apart from assertions about specific colours.
   (scrim, shadows, avatar and microphone gradients, live-ping and
   microphone-pulse glows, segmented-control shadow, brand glyph) MUST become
   named tokens.
-- **FR-003**: Every colour, gradient, shadow, font and layout size used by a
-  page or component MUST come from a named token; no page or component file may
-  contain a literal colour, and an automated check MUST enforce this.
+- **FR-003**: Every colour, gradient, shadow, font and radius used by a page or
+  component MUST come from a named token; no page or component file may contain
+  a literal colour, and an automated check MUST enforce this. The layout-size
+  tokens (`--nav-w`, `--top-h`, breakpoints) are defined in this feature, but
+  today's sidebar and top bar keep their current sizes until #127 applies
+  them.
 - **FR-004**: Later features MUST be able to add tokens for both themes through
   the same mechanism, and the contrast check MUST cover tokens they add to its
   pair lists.
@@ -218,12 +233,14 @@ themes, apart from assertions about specific colours.
 **Theme resolution and toggle**
 
 - **FR-005**: On load, the console MUST use the stored theme choice if one
-  exists; otherwise it MUST follow the operating-system preference (see the
-  default-theme clarification in Edge Cases).
-- **FR-006**: The signed-in top bar MUST show a theme button, placed left of
-  **User Profile** until #127 moves it. It is a 34 px ghost icon button with an
-  18 px icon: a sun named "Switch to light theme" in the dark theme, a moon
-  named "Switch to dark theme" in the light theme.
+  exists; otherwise it MUST follow the operating-system preference, and use
+  the light theme when the operating system reports no dark preference.
+- **FR-006**: The signed-in top bar MUST show a theme button at every width,
+  placed left of **User Profile** until #127 moves it. It is a 34 px ghost icon
+  button with an 18 px icon: a sun named "Switch to light theme" in the dark
+  theme, a moon named "Switch to dark theme" in the light theme. The Login and
+  **No access** views show no theme button; they use the stored choice or the
+  operating-system preference.
 - **FR-007**: Activating the theme button by click, Enter or Space MUST switch
   the theme at once without a reload, keep focus on the button, and update its
   icon and accessible name.
@@ -239,10 +256,9 @@ themes, apart from assertions about specific colours.
 - **FR-012**: Drawn graphics (the configuration graph's dot grid, nodes and
   edges, and any vector or canvas drawing) MUST use theme colours and redraw in
   the new theme's colours after a switch without a reload.
-- **FR-013**: The console MUST support choosing the theme through a link
-  parameter [NEEDS CLARIFICATION: should the prototype's `?theme=` link
-  parameter be built, and if so, does it override the stored choice once or
-  replace it?].
+- **FR-013**: The console MUST NOT take the theme from the link: the
+  prototype's `?theme=` parameter is not built, has no effect on the rendered
+  theme, and never changes the stored choice.
 
 **Accessibility**
 
@@ -255,9 +271,13 @@ themes, apart from assertions about specific colours.
   soft edge in both themes; light warn graphics on the page background and on a
   surface-3 track; light ok graphics on surface-3.
 - **FR-016**: A border that is the only cue identifying a control (input, select
-  trigger, search button, stepper, segmented control) MUST measure at least
-  3:1 [NEEDS CLARIFICATION: adjust the line tokens themselves, or add separate
-  control-border tokens and keep the line tokens decorative?].
+  trigger, search button, stepper, segmented control) MUST use a dedicated
+  control-border token (for example `--control-line`), defined for both themes,
+  that measures at least 3:1 against every surface a control sits on. The graph
+  node outline `--node-line` MUST be raised to at least 3:1 against the canvas
+  and the surfaces nodes sit on. `--line`, `--line-soft` and `--line-strong`
+  keep the design's values, are decorative only (dividers, card edges), and
+  MUST NOT be the only cue that identifies a control.
 - **FR-017**: Light chip and badge text on its soft fill MUST measure at least
   4.5:1, including warn-ink on warn-soft, ok-ink on ok-soft (the sidebar's
   percentage badge) and the environment tag.
@@ -281,7 +301,8 @@ themes, apart from assertions about specific colours.
 
 - **FR-024**: Every existing view and component listed in User Story 5 MUST use
   the tokens in both themes, with its structure, element order, copy,
-  landmarks and test identifiers unchanged.
+  landmarks, test identifiers and layout sizes unchanged. The screenshots in
+  the issue show the token look only; their layout belongs to later issues.
 - **FR-025**: The page background MUST paint the theme's glow over the
   background colour, fixed to the viewport.
 - **FR-026**: Only system fonts may be used; the console MUST NOT request web
@@ -304,7 +325,9 @@ themes, apart from assertions about specific colours.
 - **Design token**: a named value (colour, gradient, shadow, font, size,
   radius) with one value per theme, or one global value.
 - **Contrast pair**: a foreground token, a background token, the kind (text or
-  graphic) and its minimum ratio, measured in each theme.
+  graphic) and its minimum ratio, measured in each theme. Decorative lines
+  (`--line`, `--line-soft`, `--line-strong`) are not graphic pairs, because they
+  never identify a control on their own.
 
 ## Design token reference
 
@@ -351,6 +374,11 @@ feature; the changed values are recorded in the plan and the documentation.
 | Chat | `--bubble`, `--bubble-voice`, `--bubble-text` | #151E3B, rgba(34,211,238,.10), rgba(167,139,250,.12) | #F2F4FA, rgba(8,145,178,.08), rgba(124,58,237,.07) |
 
 "α .13" means the base colour at that opacity.
+
+**Added by this feature** (Clarifications, Q3): a control-border token (for
+example `--control-line`) for both themes, measuring at least 3:1 on every
+surface a control sits on. `--node-line` is raised to at least 3:1. The line
+tokens above stay decorative at the design's values.
 
 **Background glow** (`--glow`, painted over `--bg` and fixed to the viewport):
 dark `radial-gradient(900px 520px at 14% -10%, rgba(34,211,238,.10), transparent 62%), radial-gradient(820px 560px at 104% 108%, rgba(139,92,246,.14), transparent 62%)`;
@@ -400,8 +428,8 @@ rgba(34,211,238,.55); segmented-control shadow rgba(0,0,0,.2); brand glyph
 
 - The theme button lives in the signed-in top bar. The Login and **No access**
   views have no top bar today, so they follow the stored choice or the
-  operating system but offer no toggle; #127 (App shell v2) decides the final
-  position.
+  operating system but offer no toggle (Clarifications, Q5); #127 (App shell
+  v2) decides the final position.
 - Once a user chooses a theme, there is no way back to "follow the operating
   system" in this feature; #168 adds "Match system" to the account menu.
 - Layout sizes (`--nav-w`, `--top-h`, breakpoints) are defined as tokens now;

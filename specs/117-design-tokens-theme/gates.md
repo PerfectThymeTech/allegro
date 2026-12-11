@@ -1,9 +1,9 @@
 ---
 feature: 117-design-tokens-theme
 issue: 117
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ on the human's behalf.
 
 - 2026-12-11 — spec created from issue #117; three NEEDS CLARIFICATION markers from the issue's open questions go to the clarify loop
 - 2026-12-11 — clarify round 1: 5 question(s) posted
+- 2026-12-11 — clarify round 1: 5 answered, 0 deferred (answers from @marvinbuss in PR comment 7619256737)
+- 2026-12-11 — clarify passed after 1 round(s); fresh scan found no remaining questions

@@ -2,7 +2,7 @@
 feature: 117-design-tokens-theme
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1
@@ -117,3 +117,8 @@ these views' structure unchanged, and leaves the shell to #127.
 | A | No button there; they use the stored choice or the operating system. |
 | B | Add the same theme button in the top-right corner of the Login and No access views. |
 | Short | Provide a different short answer (<=5 words) |
+
+## Answers
+
+@marvinbuss answered in PR comment 7619256737: `Q1: A, Q2: A, Q3: A, Q4: A, Q5: A`.
+The answers are integrated in `spec.md` under **Clarifications**, Session 2026-12-11.
