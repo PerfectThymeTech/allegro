@@ -111,7 +111,7 @@ the pages keep working after each commit.
   - the `@media (forced-colors: active)` block with `Highlight` outlines, `CanvasText` control borders and the selected-state outline (FR-021);
   - the `.radix-themes` mapping of surface, overlay, font and focus variables (FR-011);
   - the `.react-flow` mapping of background, edge, node and handle variables (FR-012).
-- [ ] T013 [P] [US2] Add failing browser tests to `code/management/tests/browser/test_theme.py`:
+- [X] T013 [P] [US2] Add failing browser tests to `code/management/tests/browser/test_theme.py`:
   - After a theme switch on the Community and Agent page, the computed `fill` of the background pattern, a node's background and border, and an edge's `stroke` equal the new theme's token values, with no reload (FR-012).
   - The profile dialog's content background equals `--surface` in the dark theme (FR-011).
   - Keyboard focus on the sign-in link, the Menu button, a graph node toggle and inside the profile dialog shows a 2 px outline in `--focus` with a 2 px offset (FR-019).

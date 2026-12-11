@@ -16,6 +16,44 @@ pytestmark = pytest.mark.browser
 USERS = ("theme-one", "theme-two")
 SWITCH = {"light": "Switch to dark theme", "dark": "Switch to light theme"}
 ICON = {"light": "lucide-moon", "dark": "lucide-sun"}
+OTHER = {"light": "dark", "dark": "light"}
+# The computed colour of a token, in the browser's `rgb()` or `rgba()` form.
+TOKEN = """name => {
+    const probe = document.createElement("div");
+    probe.style.color = `var(--${name})`;
+    document.body.appendChild(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+}"""
+GRAPH = """() => {
+    const style = (selector, property) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element)[property] : null;
+    };
+    return {
+        mode: document.querySelector(".react-flow").classList.contains("dark") ? "dark" : "light",
+        canvas: style('[data-testid="graph"]', "backgroundColor"),
+        pattern: style(".react-flow__background-pattern", "fill"),
+        custom: style('.caller-node[data-variant="custom"]', "backgroundColor"),
+        border: style('.caller-node[data-variant="custom"]', "borderTopColor"),
+        fixed: style('.caller-node[data-variant="default"]', "backgroundColor"),
+        text: style(".caller-node", "color"),
+        edges: [...document.querySelectorAll(".react-flow__edge")].map(edge => {
+            const path = getComputedStyle(edge.querySelector(".react-flow__edge-path"));
+            const dashed = path.strokeDasharray.includes(",");
+            return {id: edge.dataset.id, stroke: path.stroke, dashed};
+        }),
+    };
+}"""
+RING = """() => {
+    const element = document.activeElement;
+    const style = getComputedStyle(element);
+    return {
+        visible: element.matches(":focus-visible"), style: style.outlineStyle,
+        width: style.outlineWidth, color: style.outlineColor, offset: style.outlineOffset,
+    };
+}"""
 # Every earlier class of `<html>` (the init script runs before `<html>` exists, so it watches the
 # document), and the class at "interactive": after parsing, before any deferred or module script
 # runs, so before React hydrates.
@@ -46,7 +84,11 @@ def theme_host(editor_host_factory):
 
 
 def new_context(
-    browser: Browser, host: dict, scheme: str = "light", stored: str | None = None
+    browser: Browser,
+    host: dict,
+    scheme: str = "light",
+    stored: str | None = None,
+    forced: bool = False,
 ) -> BrowserContext:
     storage = []
     if stored is not None:
@@ -57,6 +99,7 @@ def new_context(
     context = browser.new_context(
         ignore_https_errors=True,
         color_scheme=scheme,  # type: ignore[arg-type]
+        forced_colors="active" if forced else "none",
         storage_state={"cookies": [], "origins": [{"origin": host["ui"], "localStorage": storage}]},
     )
     context.add_init_script(CLASS_LOG)
@@ -284,4 +327,193 @@ def test_login_and_no_access_have_no_theme_button(browser: Browser, theme_host, 
     expect_view(page, heading)
     expect_theme(page, "dark")
     expect(page.get_by_test_id("theme-toggle")).to_have_count(0)
+    context.close()
+
+
+def token(page: Page, name: str) -> str:
+    return page.evaluate(TOKEN, name)
+
+
+def tab_to(page: Page, target, limit: int = 40) -> None:
+    """Move focus to `target` with the Tab key only, so `:focus-visible` applies."""
+    for _ in range(limit):
+        page.keyboard.press("Tab")
+        if target.evaluate("element => element === document.activeElement"):
+            return
+    raise AssertionError(f"{target} is not reachable with Tab")
+
+
+def expect_ring(page: Page) -> None:
+    assert page.evaluate(RING) == {
+        "visible": True,
+        "style": "solid",
+        "width": "2px",
+        "color": token(page, "focus"),
+        "offset": "2px",
+    }
+
+
+def expect_graph(page: Page, theme: str) -> dict:
+    graph = page.evaluate(GRAPH)
+    assert graph["mode"] == theme
+    assert graph["canvas"] == token(page, "canvas-bg")
+    assert graph["pattern"] == token(page, "grid-dot")
+    assert graph["custom"] == token(page, "node-bg")
+    assert graph["border"] == token(page, "node-line")
+    assert graph["fixed"] == token(page, "grp-def")
+    assert graph["text"] == token(page, "fg")
+    assert graph["edges"], "the fixture graph draws edges"
+    for edge in graph["edges"]:
+        if edge["id"].startswith("h-"):
+            expected = "agent"
+        else:
+            expected = "edge-soft" if edge["dashed"] else "edge"
+        assert edge["stroke"] == token(page, expected), edge
+    return graph
+
+
+@pytest.mark.parametrize("start", ["light", "dark"])
+def test_the_graph_redraws_in_the_new_theme_without_a_reload(browser: Browser, theme_host, start):
+    context = new_context(browser, theme_host, start)
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host, "/communities")
+    expect(page.get_by_test_id("graph")).to_be_visible()
+    expect(page.locator(".caller-node").first).to_be_visible()
+    page.evaluate("window.__notReloaded = true")
+    before = expect_graph(page, start)
+    page.get_by_test_id("theme-toggle").click()
+    expect_theme(page, OTHER[start])
+    after = expect_graph(page, OTHER[start])
+    assert before["canvas"] != after["canvas"] and before["custom"] != after["custom"]
+    assert page.evaluate("window.__notReloaded === true")
+    context.close()
+
+
+def test_an_open_dialog_follows_the_theme_and_an_os_change(browser: Browser, theme_host):
+    context = new_context(browser, theme_host, "dark", stored="system")
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    expect_theme(page, "dark")
+    page.get_by_role("button", name="User Profile").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_test_id("profile-name")).to_be_visible()
+    background = "element => getComputedStyle(element).backgroundColor"
+    dark = dialog.evaluate(background)
+    assert dark == token(page, "surface")
+    page.emulate_media(color_scheme="light")
+    expect_theme(page, "light")
+    expect(dialog.get_by_test_id("profile-name")).to_be_visible()
+    light = dialog.evaluate(background)
+    assert light == token(page, "surface") and light != dark
+    context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_keyboard_focus_shows_the_token_ring(browser: Browser, theme_host, theme):
+    context = new_context(browser, theme_host, theme)
+    page = open_page(context, theme_host)
+    tab_to(page, page.get_by_role("link", name="Sign in", exact=True))
+    expect_ring(page)
+    context.close()
+
+    context = new_context(browser, theme_host, theme)
+    sign_in(context, theme_host)
+    page = context.new_page()
+    page.set_viewport_size({"width": 767, "height": 900})
+    page.goto(theme_host["ui"] + "/communities", wait_until="networkidle")
+    expect_theme(page, theme)
+    tab_to(page, page.get_by_role("button", name="Menu", exact=True))
+    expect_ring(page)
+    # A node is focusable, and its collapse button is the next Tab stop.
+    node = page.locator(".react-flow__node:has(.caller-node-toggle)").first
+    node.focus()
+    page.keyboard.press("Tab")
+    expect(node.locator(".caller-node-toggle")).to_be_focused()
+    expect_ring(page)
+    page.get_by_role("button", name="User Profile").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Tab")
+    assert dialog.evaluate("dialog => dialog.contains(document.activeElement)")
+    expect_ring(page)
+    context.close()
+
+
+def test_forced_colours_keep_focus_borders_and_the_current_page_visible(
+    browser: Browser, theme_host
+):
+    context = new_context(browser, theme_host, "dark", forced=True)
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    button = page.get_by_test_id("theme-toggle")
+    tab_to(page, button)
+    lines = """element => {
+        const style = getComputedStyle(element);
+        return {outline: style.outlineStyle, border: style.borderTopStyle,
+            width: style.borderTopWidth};
+    }"""
+    focused = button.evaluate(lines)
+    assert focused["outline"] != "none", focused
+    assert focused["border"] == "solid" and focused["width"] == "1px", focused
+    current = page.get_by_role("navigation", name="Main").locator('[aria-current="page"]')
+    assert current.evaluate(lines)["outline"] == "solid"
+    context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_menu_opens_the_sidebar_in_both_themes(browser: Browser, theme_host, theme):
+    context = new_context(browser, theme_host, stored=theme)
+    sign_in(context, theme_host)
+    page = context.new_page()
+    page.set_viewport_size({"width": 767, "height": 900})
+    page.goto(theme_host["ui"] + "/", wait_until="networkidle")
+    expect_theme(page, theme)
+    menu = page.get_by_role("button", name="Menu", exact=True)
+    sidebar = page.locator("#caller-sidebar")
+    expect(menu).to_be_visible()
+    expect(sidebar).to_be_hidden()
+    menu.click()
+    expect(sidebar).to_be_visible()
+    expect(menu).to_have_attribute("aria-expanded", "true")
+    context.close()
+
+
+def test_switching_during_a_text_test_keeps_the_session(browser: Browser, theme_host):
+    context = new_context(browser, theme_host, "light")
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host, "/test")
+    expect(page.get_by_role("heading", name="Test", exact=True)).to_be_visible()
+    page.evaluate("""() => {
+        window.callerThemeSockets = [];
+        const NativeSocket = window.WebSocket;
+        window.WebSocket = class extends NativeSocket {
+            constructor(...arguments_) {
+                super(...arguments_);
+                if (String(arguments_[0]).endsWith("/v1/console/sessions"))
+                    window.callerThemeSockets.push(this);
+            }
+        };
+        navigator.mediaDevices.getUserMedia = () => Promise.reject(
+            new DOMException("Synthetic denied permission", "NotAllowedError"));
+    }""")
+    page.get_by_role("button", name="Start published test", exact=True).click()
+    status = page.locator("#test-status")
+    expect(status).to_have_text("ready")
+    page.get_by_label("Message", exact=True).fill("Synthetic theme question")
+    page.get_by_role("button", name="Send text", exact=True).click()
+    conversation = page.get_by_role("log", name="Conversation")
+    expect(conversation).to_contain_text("Synthetic shared reply")
+    transcript = conversation.inner_text()
+    revision = page.locator("#test-revision").inner_text()
+    page.get_by_test_id("theme-toggle").click()
+    expect_theme(page, "dark")
+    expect(status).to_have_text("ready")
+    expect(page.locator("#test-revision")).to_have_text(revision)
+    assert conversation.inner_text() == transcript
+    assert page.evaluate(
+        "window.callerThemeSockets.length === 1 && "
+        "window.callerThemeSockets[0].readyState === WebSocket.OPEN"
+    )
+    page.get_by_role("button", name="Stop test", exact=True).click()
+    expect(status).to_have_text("ended")
     context.close()
