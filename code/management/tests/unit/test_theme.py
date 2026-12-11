@@ -206,14 +206,61 @@ def test_required_tokens_exist():
     assert {"default", "custom", "entry", "warning", "danger"} <= set(theme.NODE_STYLES)
 
 
-def test_default_and_custom_nodes_differ_in_fill_icon_and_label():
+NODE_TOKENS = {
+    "default": {
+        "fill": "var(--grp-def)",
+        "border": "var(--node-line)",
+        "border_style": "dashed",
+        "icon": "lock",
+        "label": "Default",
+    },
+    "custom": {
+        "fill": "var(--node-bg)",
+        "border": "var(--node-line)",
+        "border_style": "solid",
+        "icon": "pencil",
+        "label": "Custom",
+    },
+    "entry": {"color": "var(--agent-ink)", "icon": "flag", "label": "Entry"},
+    "warning": {
+        "color": "var(--warn-ink)",
+        "fill": "var(--warn-soft)",
+        "icon": "triangle-alert",
+        "label": "Unreachable",
+    },
+    "danger": {
+        "color": "var(--danger-ink)",
+        "fill": "var(--danger-soft)",
+        "icon": "circle-x",
+        "label": "Invalid",
+    },
+}
+
+
+def token_value(reference: str, mode: str) -> str:
+    match = re.fullmatch(r"var\(--([a-z0-9-]+)\)", reference)
+    assert match, f"not a token reference: {reference}"
+    return theme.resolve(match.group(1), mode)
+
+
+def test_node_styles_use_the_design_tokens():
+    assert theme.NODE_STYLES == NODE_TOKENS
+
+
+@pytest.mark.parametrize("mode", theme.THEMES)
+def test_default_and_custom_nodes_differ_in_fill_icon_and_label(mode):
     default, custom = theme.NODE_STYLES["default"], theme.NODE_STYLES["custom"]
-    assert default["fill"] != custom["fill"]
-    assert default["icon"] != custom["icon"]
-    assert default["label"] == "Default" and custom["label"] == "Custom"
+    assert token_value(default["fill"], mode) != token_value(custom["fill"], mode)
     assert default["border_style"] != custom["border_style"]
+    assert default["icon"] != custom["icon"]
+    assert (default["label"], custom["label"]) == ("Default", "Custom")
     assert theme.NODE_STYLES["entry"]["label"] == "Entry"
-    assert theme.NODE_STYLES["warning"]["label"] == "Unreachable"
+
+
+def test_unreachable_and_invalid_keep_their_icon_and_label():
+    warning, danger = theme.NODE_STYLES["warning"], theme.NODE_STYLES["danger"]
+    assert (warning["icon"], warning["label"]) == ("triangle-alert", "Unreachable")
+    assert (danger["icon"], danger["label"]) == ("circle-x", "Invalid")
 
 
 FONT_FALLBACKS = '"Segoe UI", "Liberation Sans", Arial, system-ui, sans-serif'

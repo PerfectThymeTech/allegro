@@ -103,7 +103,7 @@ the pages keep working after each commit.
   - White is ≥ 5.1:1 on each `btn` stop (FR-022), and `toast-fg` on `toast-bg` passes.
   - `line`, `line-soft` and `line-strong` are not in `GRAPHIC_PAIRS` (Q3).
   - Remove the old single-palette contrast test.
-- [ ] T011 [US2] In `code/management/tests/unit/test_theme.py`:
+- [X] T011 [US2] In `code/management/tests/unit/test_theme.py`:
   - Parametrize `test_default_and_custom_nodes_differ_in_fill_icon_and_label` over `dark` and `light`. Resolve `NODE_STYLES` fills per theme and assert that they differ, along with border style, icon and label.
   - Assert that `warning` and `danger` keep the icons `triangle-alert` and `circle-x` and the labels Unreachable and Invalid (FR-023; data-model.md Node style.Fill, Node style.Border style, Node style.Icon, Node style.Label).
 - [ ] T012 [P] [US2] Add failing tests to `code/management/tests/unit/test_theme_css.py`:
