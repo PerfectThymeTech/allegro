@@ -517,3 +517,88 @@ def test_switching_during_a_text_test_keeps_the_session(browser: Browser, theme_
     page.get_by_role("button", name="Stop test", exact=True).click()
     expect(status).to_have_text("ended")
     context.close()
+
+
+# The computed value of `property` (a camelCase style name) when it is set to `value`.
+PROBE = """([property, value]) => {
+    const probe = document.createElement("div");
+    probe.style[property] = value;
+    document.body.appendChild(probe);
+    const result = getComputedStyle(probe)[property];
+    probe.remove();
+    return result;
+}"""
+LOOK = """element => {
+    const style = getComputedStyle(element);
+    return {
+        image: style.backgroundImage, color: style.color, shadow: style.boxShadow,
+        borders: [
+            style.borderTopColor, style.borderRightColor,
+            style.borderBottomColor, style.borderLeftColor,
+        ],
+    };
+}"""
+# A primary action outside the Login view, as the session warning renders it.
+PRIMARY = """look => {
+    const button = document.createElement("button");
+    button.className = "caller-button caller-button-primary";
+    document.body.appendChild(button);
+    const value = look(button);
+    button.remove();
+    return value;
+}"""
+
+
+def computed(page: Page, property: str, value: str) -> str:
+    return page.evaluate(PROBE, [property, value])
+
+
+def expect_primary(page: Page, look: dict) -> None:
+    assert look["image"].startswith("linear-gradient("), look
+    assert look["image"] == computed(page, "backgroundImage", "var(--btn)")
+    assert look["color"] == "rgb(255, 255, 255)"
+    assert look["shadow"] == computed(page, "boxShadow", "var(--btn-shadow)")
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_primary_actions_use_the_button_gradient_with_white_text(
+    browser: Browser, theme_host, theme
+):
+    context = new_context(browser, theme_host, theme)
+    page = open_page(context, theme_host)
+    expect_view(page, None)
+    expect_theme(page, theme)
+    expect_primary(page, page.get_by_role("link", name="Sign in", exact=True).evaluate(LOOK))
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    expect_button(page, theme)
+    expect_primary(page, page.evaluate(f"({PRIMARY})({LOOK})"))
+    context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_inputs_selects_and_textareas_use_the_control_line_border(
+    browser: Browser, theme_host, theme
+):
+    context = new_context(browser, theme_host, theme)
+    sign_in(context, theme_host)
+    editor = open_page(context, theme_host, "/communities")
+    expect_theme(editor, theme)
+    editor.get_by_test_id("graph-outline").get_by_role(
+        "button", name="alpha (Custom)", exact=True
+    ).click()
+    community = editor.get_by_test_id("community-settings")
+    settings = open_page(context, theme_host, "/settings")
+    expect_theme(settings, theme)
+    controls = [
+        community.get_by_label("New agent name", exact=True),
+        community.get_by_label("Destination community", exact=True),
+        settings.locator("input.caller-input").first,
+        settings.locator("select.caller-input").first,
+        settings.locator("textarea.caller-input").first,
+    ]
+    for control in controls:
+        expect(control).to_be_visible()
+        line = token(control.page, "control-line")
+        assert control.evaluate(LOOK)["borders"] == [line] * 4, control
+    context.close()

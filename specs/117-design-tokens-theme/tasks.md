@@ -149,7 +149,7 @@ the pages keep working after each commit.
 ### Tests for User Story 3
 
 - [X] T018 [US3] Add the literal-colour guard (research.md R9) to `code/management/tests/unit/test_theme_css.py`. It scans every `.py` file in `code/management/management_app/pages/` and `code/management/management_app/components/` and reports file and line for each hex colour, `rgb(`, `rgba(`, `hsl(`, `hsla(`, or `white` or `black` used as a colour value. A self-test proves that it flags a sample and ignores `#main`-style anchors (FR-003, SC-002). It fails until T019 to T023 remove the literals.
-- [ ] T033 [P] [US3] Add failing browser tests to `code/management/tests/browser/test_theme.py` for both themes:
+- [X] T033 [P] [US3] Add failing browser tests to `code/management/tests/browser/test_theme.py` for both themes:
   - the sign-in link and `.caller-button-primary` have the `--btn` `linear-gradient` background image and white text (FR-022);
   - the computed border colour of an input and a select on the Community and Agent page, and of an input, a select and a textarea on the Settings page, equals the resolved `--control-line` (FR-016).
 
