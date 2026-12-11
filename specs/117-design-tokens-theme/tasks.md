@@ -106,7 +106,7 @@ the pages keep working after each commit.
 - [X] T011 [US2] In `code/management/tests/unit/test_theme.py`:
   - Parametrize `test_default_and_custom_nodes_differ_in_fill_icon_and_label` over `dark` and `light`. Resolve `NODE_STYLES` fills per theme and assert that they differ, along with border style, icon and label.
   - Assert that `warning` and `danger` keep the icons `triangle-alert` and `circle-x` and the labels Unreachable and Invalid (FR-023; data-model.md Node style.Fill, Node style.Border style, Node style.Icon, Node style.Label).
-- [ ] T012 [P] [US2] Add failing tests to `code/management/tests/unit/test_theme_css.py`:
+- [X] T012 [P] [US2] Add failing tests to `code/management/tests/unit/test_theme_css.py`:
   - the `:where(:focus-visible)` rule with a 2 px solid `var(--focus)` outline, 2 px offset and `var(--r-6)` radius (FR-019);
   - the `@media (forced-colors: active)` block with `Highlight` outlines, `CanvasText` control borders and the selected-state outline (FR-021);
   - the `.radix-themes` mapping of surface, overlay, font and focus variables (FR-011);

@@ -71,3 +71,42 @@ def test_stylesheet_loads_nothing_and_is_deterministic(css):
         assert forbidden not in css
     assert "</" not in css
     assert theme.theme_css() == css
+
+
+def test_keyboard_focus_shows_the_token_ring_everywhere(css):
+    ring = declarations(block(css, ":where(:focus-visible)"))
+    assert ring["outline"] == "2px solid var(--focus)"
+    assert ring["outline-offset"] == "2px"
+    assert ring["border-radius"] == "var(--r-6)"
+
+
+def test_forced_colours_keep_focus_borders_and_selection_visible(css):
+    media = block(css, "@media (forced-colors: active)")
+    assert declarations(block(media, ":focus-visible"))["outline-color"] == "Highlight"
+    controls = 'input, select, textarea, button, [role="combobox"], .caller-node'
+    assert declarations(block(media, controls))["border"] == "1px solid CanvasText"
+    selected = '[aria-current="page"], [aria-selected="true"], [aria-pressed="true"]'
+    assert declarations(block(media, selected))["outline"] == "2px solid Highlight"
+
+
+def test_radix_surfaces_overlay_font_and_focus_follow_the_tokens(css):
+    radix = declarations(block(css, ":root .radix-themes"))
+    assert radix["--color-background"] == "var(--surface)"
+    assert radix["--color-panel-solid"] == "var(--surface)"
+    assert radix["--color-overlay"] == "var(--scrim)"
+    assert radix["--default-font-family"] == "var(--font)"
+    assert radix["--focus-8"] == "var(--focus)"
+
+
+def test_graph_background_edges_nodes_and_handles_follow_the_tokens(css):
+    flow = declarations(block(css, ".react-flow"))
+    assert flow["--xy-background-color"] == "var(--canvas-bg)"
+    assert flow["--xy-background-pattern-color"] == "var(--grid-dot)"
+    assert flow["--xy-edge-stroke"] == "var(--edge)"
+    assert flow["--xy-node-background-color"] == "var(--node-bg)"
+    assert flow["--xy-node-color"] == "var(--fg)"
+    assert flow["--xy-node-border"] == "1px solid var(--node-line)"
+    assert flow["--xy-handle-background-color"] == "var(--node-line)"
+    assert flow["--xy-handle-border-color"] == "var(--surface)"
+    assert flow["--xy-controls-button-background-color"] == "var(--surface)"
+    assert flow["--xy-controls-button-color"] == "var(--fg-2)"
