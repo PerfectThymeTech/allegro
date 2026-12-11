@@ -139,7 +139,7 @@ Since 3.0.0, test-first acceptance is part of Principle IX. The number stays res
 - A feature's artifacts live only in its own `specs/<NNN>-<slug>/` directory; another feature's
   directory MUST NOT be edited.
 - An idea assessment lives only in `.specify/assessments/<NNN>-<slug>/` and carries evidence only.
-- Feature numbers come from issue numbers, never sequential counters.
+- Feature numbers come from issue numbers (or timestamps), never sequential counters.
 - Shared assets (this constitution, `.specify/`, `tooling/`, `.github/`) change only in their own
   pull requests.
 - Large features are split into independently merged sub-issues.
