@@ -316,29 +316,29 @@ GRAPHIC_PAIRS: Final[tuple[ContrastPair, ...]] = _graphic_pairs()
 
 NODE_STYLES: Final[dict[str, dict[str, str]]] = {
     "default": {
-        "fill": COLORS["default-fill"],
-        "border": COLORS["default-border"],
+        "fill": var("grp-def"),
+        "border": var("node-line"),
         "border_style": "dashed",
         "icon": "lock",
         "label": "Default",
     },
     "custom": {
-        "fill": COLORS["custom-fill"],
-        "border": COLORS["brand"],
+        "fill": var("node-bg"),
+        "border": var("node-line"),
         "border_style": "solid",
         "icon": "pencil",
         "label": "Custom",
     },
-    "entry": {"color": COLORS["entry"], "icon": "flag", "label": "Entry"},
+    "entry": {"color": var("agent-ink"), "icon": "flag", "label": "Entry"},
     "warning": {
-        "color": COLORS["warning"],
-        "fill": COLORS["warning-fill"],
+        "color": var("warn-ink"),
+        "fill": var("warn-soft"),
         "icon": "triangle-alert",
         "label": "Unreachable",
     },
     "danger": {
-        "color": COLORS["danger"],
-        "fill": COLORS["danger-fill"],
+        "color": var("danger-ink"),
+        "fill": var("danger-soft"),
         "icon": "circle-x",
         "label": "Invalid",
     },
