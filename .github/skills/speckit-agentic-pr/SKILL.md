@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: PerfectThymeTech/agentic-engineering
   source: extension:agentic
-  version: 1.2.0
+  version: 1.3.1
 ---
 
 # Agentic Pr Skill
@@ -63,6 +63,7 @@ questions from any device.
 
    ## How to continue from any device
    - Answer open questions: add one PR comment that starts with `@copilot`, such as `@copilot Q1: B, Q2: yes`.
+   - Continue after a pause (the status block shows ⏸️ **Paused**): comment `@copilot continue`. Each session takes one phase of tasks, or stops early to stay within its time limit. With automatic continuation on, the status block shows 🔁 instead and the next session starts by itself.
    - Resume interactively: open the agent session from the Agents tab, GitHub Mobile, or the Copilot app, or run `/speckit-agentic-start <ISSUE>` in an IDE or CLI checkout.
    ```
 

@@ -57,7 +57,7 @@ The form adds the `assess:idea` and `assess:triage` labels.
 
 | Start from | How |
 | --- | --- |
-| Any device, hands-off | Add the `assess:ready` label. The **Assess intake** workflow checks that a collaborator wrote the issue and that the idea can be assessed, and locks the conversation to collaborators. If it can't be assessed yet, it comments with up to three questions and adds `assess:needs-info`. Otherwise it adds `assess:running` and assigns Copilot with the `idea-assessor` agent. |
+| Any device, hands-off | Add the `assess:ready` label. The **Assess intake** workflow checks that a collaborator wrote the issue and that the idea can be assessed, and locks the conversation to collaborators. If it can't be assessed yet, it comments with up to three questions and adds `assess:needs-info`. Otherwise it adds `assess:running` and assigns Copilot with the `idea-assessor` agent. With `SDD_INTAKE_ASSIGN` set to `manual`, it posts a 🔔 asking a maintainer to assign Copilot from the issue's dialog instead ([setup](setup.md#intake-assignment)). |
 | Web or GitHub Mobile | Assign the issue to **Copilot** and pick the `idea-assessor` custom agent. |
 | VS Code, the Copilot CLI, or the Copilot app | In a checkout, run `/speckit-agentic-assess 57`. In a live session, the agent asks its questions in the chat. |
 | Terminal | `gh agent-task create "Run /speckit-agentic-assess #57" --custom-agent idea-assessor` (preview) |
@@ -174,6 +174,13 @@ If the workflow failed or was skipped, run it again from the Actions tab
 is idempotent: for a `go`, it finds the feature issue it already opened
 through a hidden `assess-handoff` marker instead of opening another.
 
+An assessment pull request from a fork is the exception: GitHub gives its
+`pull_request` run a read-only token, so the workflow stops with "PR #N came
+from a fork" and a maintainer applies the verdict with that re-run
+(`gh workflow run assess-outcome.yml -f pr=<N>`), which has write access.
+Assessment pull requests normally come from the `idea-assessor` agent on this
+repository's branches.
+
 ## Labels
 
 | Label | Meaning |
@@ -278,5 +285,6 @@ manual:
 | `SDD gates` says the verdict doesn't match | The ledger's `verdict` and the `**Verdict**:` line in `decision.md` differ. Ask the agent to reconcile them: `@copilot the ledger says kill but decision.md says go; fix it`. |
 | `SDD gates` says the assessment isn't referenced | The pull request body needs `Refs #<idea issue>`. |
 | Merged, but no feature issue was opened | Check the **Assessment outcome** run. If the verdict wasn't accepted in the ledger, the workflow commented on the idea instead. Accept it in a small follow-up assessment pull request, or rerun the workflow with the pull request number. |
+| *Assessment outcome* says the pull request came from a fork | Expected: a fork's run can't write issues. Run **Assessment outcome** from the **Actions** tab with the pull request number (`gh workflow run assess-outcome.yml -f pr=<N>`). |
 | Research says every link was skipped | The host isn't on the trusted list, or the firewall blocked it. Paste the facts into the issue or answer them as a question (`Q2: <fact>`). |
 | I want to rerun a stage | Ask for it explicitly in a pull request comment (for example after a wrong slug). By default, answers refine the artifacts and stages don't rerun. |

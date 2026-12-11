@@ -21,7 +21,7 @@ branch.
 | Script | Purpose |
 | --- | --- |
 | `scripts/bash/resolve-feature.sh`, `scripts/powershell/resolve-feature.ps1` | Find the active feature in a fresh checkout. Checks, in order: `SPECIFY_FEATURE_DIRECTORY`; `ISSUE_NUMBER`; the `NNN-slug` branch name; spec directories changed against the default branch (for `copilot/*` branches). Only when no issue or `NNN-` branch names a feature does it fall back to `.specify/feature.json`, and then to the only feature that hasn't converged. A stale pointer therefore never overrides an explicit issue. |
-| `scripts/python/gates.py` | Python helper (standard library only) for the gate ledger: `init`, `get`, `set`, `log`, `phase`, `status`, `check`. CI runs `check --require merge`. Two ledger kinds: SDD features (the default) and idea assessments (`init --kind assess`), each with its own keys, phases, labels, and merge rules. |
+| `scripts/python/gates.py` | Python helper (standard library only) for the gate ledger: `init`, `get`, `set`, `log`, `phase`, `status`, `check`, `progress` (tasks done and this session's scope), and `budget` (minutes left in a cloud agent session on GitHub Actions; exits non-zero under the reserve). CI runs `check --require merge`. Two ledger kinds: SDD features (the default) and idea assessments (`init --kind assess`), each with its own keys, phases, labels, and merge rules. |
 
 ## Files per feature
 

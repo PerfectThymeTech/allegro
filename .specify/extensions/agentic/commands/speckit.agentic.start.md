@@ -44,6 +44,19 @@ specify → [human] clarify loop → plan → tasks → [human] analyze loop + a
 - Always run the `speckit.git.commit` hooks when a command surfaces them; do not
   ask whether to commit. Use Conventional Commit messages that end with
   `Refs #<issue>`.
+- Push after every logical step: each implemented task (ticked `[X]` in
+  `tasks.md` in the same commit), each round of integrated answers, each
+  remediation. In a Copilot cloud agent session, push with `report_progress`
+  (you can't run `git push` there); elsewhere, run `git push`. A session on
+  GitHub Actions ends at its time limit (at most 59 minutes, setup
+  included), and work it hasn't pushed is lost.
+- Respect the session budget. Before each task, and before each round or
+  pass of the clarify, analyze, and converge loops, run
+  `gates.py budget --feature-dir <FEATURE_DIR>`. When it exits non-zero, the
+  command pauses cleanly: it merges the default branch, logs
+  `paused ...` in the ledger, pushes, refreshes the status block, and ends
+  the session. One implement session takes at most one `tasks.md` phase, and
+  at most 10 of its tasks (`gates.py progress` names them).
 - Keep the branch mergeable. When you resume an existing branch, and again
   before you end a session that pushed commits, merge the latest default
   branch into it: `git fetch origin <default>` and
@@ -82,8 +95,8 @@ Decide once, at the start, and reuse the answer for every gate in this session:
 2. **Read the issue.** Fetch the title, body, labels, and comments with the
    GitHub MCP `issue_read` tool or `gh issue view <N> --comments`. The SDD
    feature form has these sections: *Problem / outcome*, *Users*, *Acceptance
-   criteria*, *Scope and non-goals*, *Constraints*, *Technical direction*, and
-   *Priority*. Treat the issue as the feature description. If an `@copilot`
+   criteria*, *Expected visuals or UX* (optional), *Scope and non-goals*,
+   *Constraints*, *Technical direction*, and *Priority*. Treat the issue as the feature description. If an `@copilot`
    comment triggered this session, read that comment and any new pull request
    comments since the last agent commit: they may contain answers to open
    questions.
@@ -95,6 +108,10 @@ Decide once, at the start, and reuse the answer for every gate in this session:
      names the directory after the issue. Afterwards, initialize the ledger:
      `gates.py init --feature-dir <FEATURE_DIR> --issue <N>`.
    - **Found**: resume. Read `gates.md` and, if it exists, `questions.md`.
+     If the ledger's last History entry starts with `paused`, an earlier
+     session stopped cleanly with agent work left: log
+     `gates.py log "resumed: <next task, round, or pass>"` and continue
+     where it stopped (`gates.py progress` names the next tasks).
 
 4. **Ingest pending answers.** If `questions.md` has `status: open` and answers
    are available (live chat, or a pull request comment such as
@@ -117,7 +134,9 @@ Decide once, at the start, and reuse the answer for every gate in this session:
    | `converge != converged` | `__SPECKIT_COMMAND_CONVERGE__` (repeat-until-converged loop) | set by converge |
    | all gates passed | `__SPECKIT_COMMAND_AGENTIC_PR__` (marks the PR ready) | — |
 
-   After each action, re-read the ledger. If `awaiting` is `human`, stop.
+   After each action, re-read the ledger. If `awaiting` is `human`, stop. If
+   the action paused (the ledger's last History entry starts with `paused`),
+   stop too: this session's scope or time budget is used up.
 
 6. **Plan input.** Build the `__SPECKIT_COMMAND_PLAN__` arguments from the
    issue's *Technical direction* and *Constraints*, the constitution
@@ -137,6 +156,9 @@ Decide once, at the start, and reuse the answer for every gate in this session:
      give the "How to answer" instructions.
    - An error you cannot resolve: add a `gates.py log` entry that describes the
      blocker, set `awaiting=human`, push, and explain what is needed.
+   - Paused (a command ended its session scope or hit the time budget with
+     agent work left): stop after pushing. The next session continues from
+     the ledger and the ticked tasks.
    - Pull request ready: stop. Reviews are done by separate agents (Copilot
      code review and the spec-conformance reviewer), and a human merges.
 
@@ -149,5 +171,6 @@ End every session with:
 - What happened in this session (phases advanced, rounds or passes run).
 - **How to continue** (any device): what the human needs to do next. For
   example: answer the questions in one pull request comment that starts with
-  `@copilot`; continue in a live session with `__SPECKIT_COMMAND_AGENTIC_START__ <N>`;
+  `@copilot`; after a pause, comment `@copilot continue` on the pull request;
+  continue in a live session with `__SPECKIT_COMMAND_AGENTIC_START__ <N>`;
   or review and merge the pull request.

@@ -19,7 +19,11 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import auto_continue  # noqa: E402  (tooling/ci, next to this script)
 
 GATES = Path(".specify/extensions/agentic/scripts/python/gates.py")
 START, END = "<!-- sdd-status:start -->", "<!-- sdd-status:end -->"
@@ -80,6 +84,31 @@ def render(status_md: str, ledger_dir: Path, blob_base: str) -> str:
     return "\n".join([*lines, END])
 
 
+def continuation_note(repo: str, number: str, ledger_dir: Path, head_sha: str) -> str:
+    """The status line about automatic continuation (SDD_AUTO_CONTINUE), or ''. It uses the triage
+    sweep's own decision (auto_continue.decide) and trust rule, so it shows when continuation stopped."""
+    mode = os.environ.get("SDD_AUTO_CONTINUE")
+    # Without the blocklist (an older sdd-gates.yml), trust can't match the sweep's: keep manual guidance.
+    if not auto_continue.enabled(mode) or "BLOCKED_USERS" not in os.environ:
+        return ""
+    read = lambda name: (ledger_dir / name).read_text(encoding="utf-8") if (ledger_dir / name).exists() else ""
+    ledger = auto_continue.parse_ledger(read("gates.md"), read("tasks.md"), read("questions.md"))
+    if auto_continue.waiting_reason(ledger):
+        return ""
+    pr = json.loads(gh("api", f"repos/{repo}/pulls/{number}"))
+    if auto_continue.pr_skip_reason(repo, pr) or pr["head"].get("sha") != head_sha:
+        return ""
+    if auto_continue.ledger_dir(repo, int(number)) != ledger_dir.as_posix():
+        return ""
+    comments = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments?per_page=100") or "[]")
+    trusted = auto_continue.comment_trust(auto_continue.write_checker(repo, os.environ["BLOCKED_USERS"]))
+    earlier = auto_continue.relays([c for page in comments for c in page], trusted)
+    # Copilot's runs for the branch: needs `actions: read` (sdd-gates.yml).
+    runs = auto_continue.branch_runs(repo, pr["head"]["ref"])
+    decision = auto_continue.decide(ledger, runs, earlier, datetime.now(timezone.utc))
+    return auto_continue.status_note(mode, ledger, earlier, decision)
+
+
 def replace_block(body: str, block: str) -> str | None:
     """The description with `block` in place of the current one, or None when it
     has no markers or already shows `block`."""
@@ -105,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
                                        text=True, encoding="utf-8").strip()
     status_md = subprocess.run([sys.executable, str(GATES), "status", "--feature-dir", str(ledger_dir)],
                                check=True, capture_output=True, text=True, encoding="utf-8").stdout
+    status_md = auto_continue.apply_note(status_md, continuation_note(repo, args.number, ledger_dir, head_sha))
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
     block = render(status_md, ledger_dir, f"{server}/{repo}/blob/{head_sha}")
     # Read the live head and description just before the update, so an older

@@ -34,6 +34,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Stop for a pull request from a fork
+        # A pull_request run for a fork's pull request gets a read-only token
+        # (despite `issues: write`), so it couldn't open or close the issues.
+        # This workflow keeps pull_request (not pull_request_target, which
+        # would run with write access on every fork event); a maintainer
+        # applies the verdict with the workflow_dispatch re-run instead (#78).
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name != github.repository
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          msg="PR #${PR} came from a fork, so this run has a read-only token and can't apply the verdict. A maintainer applies it with Actions > Assessment outcome > Run workflow, pr=${PR} (or: gh workflow run assess-outcome.yml -f pr=${PR})."
+          echo "::error title=Re-run needed::${msg}"
+          echo "### ❌ ${msg}" >> "${GITHUB_STEP_SUMMARY}"
+          exit 1
+
       - name: Resolve the selected PR's merge commit
         id: merge
         env:

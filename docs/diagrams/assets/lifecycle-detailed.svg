@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 900" width="1500" height="900" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title>Agent-driven engineering: the customer lifecycle and the development cycle</title>
+<desc>Two connected loops that run continuously. Customer lifecycle: the technical user talks to the customer and asks questions, the customer answers, the conversation is documented from the Microsoft Teams transcript, Microsoft Copilot or Cowork turns it into tasks, plans, and docs and relays learnings as feedback and insights to the technical user, and gaps and unclear details from both loops lead to the next conversation. Development cycle: GitHub issues are triaged and assigned to agents, go from spec to tasks with GitHub Copilot agents, are implemented and integrated, and are monitored from any device. Feedback from the technical user and customer drives adjustments. New gaps lead to new or updated issues; many issues run at once. Connections: Microsoft Copilot or Cowork sends tasks and feedback to GitHub issues; new gaps return to Microsoft Copilot or Cowork as learnings; the technical user and monitoring exchange progress, questions, and feedback.</desc>
+<defs>
+<marker id="8250df" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8250df"/></marker>
+<marker id="0969da" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0969da"/></marker>
+<marker id="1a7f37" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a7f37"/></marker>
+</defs>
+<rect width="1500" height="900" fill="#ffffff"/>
+<!-- Title -->
+<text x="750" y="44" text-anchor="middle" font-size="26" font-weight="600" fill="#24292f">Agent-driven engineering: two connected loops</text>
+<text x="750" y="72" text-anchor="middle" font-size="15" fill="#57606a">Both loops run all the time. Learnings from each loop feed the other.</text>
+<!-- Loop banners -->
+<text x="370" y="140" text-anchor="middle" font-size="22" font-weight="700" fill="#8250df">Customer lifecycle</text>
+<text x="370" y="164" text-anchor="middle" font-size="13.5" fill="#57606a">the engineer, the customer, and Microsoft Copilot or Cowork</text>
+<text x="1125" y="140" text-anchor="middle" font-size="22" font-weight="700" fill="#0969da">Development cycle</text>
+<text x="1125" y="164" text-anchor="middle" font-size="13.5" fill="#57606a">this repository: GitHub Copilot agents, spec-driven development</text>
+<!-- Customer lifecycle ring (clockwise) -->
+<path d="M573.5 521.7 A210 210 0 0 1 518.5 618.5" fill="none" stroke="#8250df" stroke-width="3" marker-end="url(#8250df)"/>
+<path d="M329.0 676.0 A210 210 0 0 1 253.3 644.6" fill="none" stroke="#8250df" stroke-width="3" marker-end="url(#8250df)"/>
+<text x="572" y="586" font-size="12.5" fill="#8250df">shares learnings</text>
+<text x="320" y="703" text-anchor="end" font-size="12.5" fill="#8250df">insights for the engineer;</text>
+<text x="320" y="719" text-anchor="end" font-size="12.5" fill="#8250df">questions for next time</text>
+<path d="M172.7 541.8 A210 210 0 0 1 172.7 398.2" fill="none" stroke="#8250df" stroke-width="3" marker-end="url(#8250df)"/>
+<path d="M253.3 295.4 A210 210 0 0 1 329.0 264.0" fill="none" stroke="#8250df" stroke-width="3" marker-end="url(#8250df)"/>
+<path d="M518.5 321.5 A210 210 0 0 1 573.5 418.3" fill="none" stroke="#8250df" stroke-width="3" marker-end="url(#8250df)"/>
+<!-- Development cycle ring (clockwise) -->
+<path d="M885.6 418.0 A245 245 0 0 1 940.1 309.3" fill="none" stroke="#0969da" stroke-width="3" marker-end="url(#0969da)"/>
+<path d="M1107.9 225.6 A245 245 0 0 1 1142.1 225.6" fill="none" stroke="#0969da" stroke-width="3" marker-end="url(#0969da)"/>
+<path d="M1309.9 309.3 A245 245 0 0 1 1364.4 418.0" fill="none" stroke="#0969da" stroke-width="3" marker-end="url(#0969da)"/>
+<path d="M1364.4 522.0 A245 245 0 0 1 1309.9 630.7" fill="none" stroke="#0969da" stroke-width="3" marker-end="url(#0969da)"/>
+<path d="M1142.1 714.4 A245 245 0 0 1 1107.9 714.4" fill="none" stroke="#0969da" stroke-width="3" marker-end="url(#0969da)"/>
+<path d="M940.1 630.7 A245 245 0 0 1 885.6 522.0" fill="none" stroke="#0969da" stroke-width="3" marker-end="url(#0969da)"/>
+<text x="931" y="583" font-size="12.5" fill="#0969da">new or updated issues</text>
+<!-- Customer lifecycle center -->
+<path d="M364 448 A34 34 0 1 1 356 476" fill="none" stroke="#8250df" stroke-width="4" marker-end="url(#8250df)"/>
+<text x="390" y="532" text-anchor="middle" font-size="13" fill="#57606a">each conversation</text>
+<text x="390" y="549" text-anchor="middle" font-size="13" fill="#57606a">feeds the next</text>
+<!-- Development cycle center: many issues at once -->
+<text x="1125" y="356" text-anchor="middle" font-size="13" fill="#57606a">documented requirements</text>
+<text x="1125" y="373" text-anchor="middle" font-size="13" fill="#57606a">guide every spec</text>
+<rect x="1035" y="398" width="180" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<circle cx="1051" cy="413" r="7" fill="none" stroke="#1a7f37" stroke-width="2"/><circle cx="1051" cy="413" r="2" fill="#1a7f37"/>
+<text x="1065" y="418" font-size="12.5" fill="#24292f"><tspan font-weight="600">issue #12</tspan> · spec to tasks</text>
+<rect x="1035" y="438" width="180" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<circle cx="1051" cy="453" r="7" fill="none" stroke="#1a7f37" stroke-width="2"/><circle cx="1051" cy="453" r="2" fill="#1a7f37"/>
+<text x="1065" y="458" font-size="12.5" fill="#24292f"><tspan font-weight="600">issue #13</tspan> · implement</text>
+<rect x="1035" y="478" width="180" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<circle cx="1051" cy="493" r="7" fill="none" stroke="#1a7f37" stroke-width="2"/><circle cx="1051" cy="493" r="2" fill="#1a7f37"/>
+<text x="1065" y="498" font-size="12.5" fill="#24292f"><tspan font-weight="600">issue #14</tspan> · triage</text>
+<text x="1125" y="542" text-anchor="middle" font-size="13" fill="#57606a">many issues at once,</text>
+<text x="1125" y="559" text-anchor="middle" font-size="13" fill="#57606a">in parallel or in sequence</text>
+<!-- Customer lifecycle nodes -->
+<rect x="102" y="549" width="196" height="88" rx="12" fill="#ffffff" stroke="#8250df" stroke-width="2"/>
+<svg x="114" y="575" width="36" height="36" viewBox="0 0 24 24"><path fill="#0969da" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg>
+<text x="160" y="581" font-size="14" font-weight="600" fill="#24292f">Technical user</text>
+<text x="160" y="598" font-size="12.5" fill="#57606a">talks to the customer,</text>
+<text x="160" y="615" font-size="12.5" fill="#57606a">asks questions</text>
+<rect x="102" y="303" width="196" height="88" rx="12" fill="#ffffff" stroke="#8250df" stroke-width="2"/>
+<svg x="114" y="329" width="36" height="36" viewBox="0 0 24 24"><path fill="#6e7781" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg>
+<text x="160" y="334" font-size="14" font-weight="600" fill="#24292f">Customer</text>
+<text x="160" y="351" font-size="12.5" fill="#57606a">or partner; answers,</text>
+<text x="160" y="368" font-size="12.5" fill="#57606a">gives feedback</text>
+<rect x="337" y="226" width="196" height="88" rx="12" fill="#ffffff" stroke="#8250df" stroke-width="2"/>
+<svg x="349" y="252" width="36" height="36" viewBox="0 0 24 24"><path fill="#5059c9" d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-5 4v-4H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 4v2h12V8zm0 4v2h8v-2z"/></svg>
+<text x="395" y="258" font-size="14" font-weight="600" fill="#24292f">Document it</text>
+<text x="395" y="275" font-size="12.5" fill="#57606a">Microsoft Teams</text>
+<text x="395" y="292" font-size="12.5" fill="#57606a">transcript and notes</text>
+<rect x="482" y="426" width="196" height="88" rx="12" fill="#ffffff" stroke="#8250df" stroke-width="2"/>
+<svg x="494" y="452" width="36" height="36" viewBox="0 0 24 24"><path fill="#8250df" d="M12 1l2.6 6.4L21 10l-6.4 2.6L12 19l-2.6-6.4L3 10l6.4-2.6zM19 15l1.2 2.8L23 19l-2.8 1.2L19 23l-1.2-2.8L15 19l2.8-1.2z"/></svg>
+<text x="540" y="449" font-size="14" font-weight="600" fill="#24292f">Microsoft Copilot</text>
+<text x="540" y="466" font-size="14" font-weight="600" fill="#24292f">or Cowork</text>
+<text x="540" y="483" font-size="12.5" fill="#57606a">tasks, plans, docs;</text>
+<text x="540" y="500" font-size="12.5" fill="#57606a">picks up learnings</text>
+<rect x="337" y="626" width="196" height="88" rx="12" fill="#ffffff" stroke="#8250df" stroke-width="2"/>
+<svg x="349" y="652" width="36" height="36" viewBox="0 0 24 24"><path fill="#bf8700" fill-rule="evenodd" d="M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm0 2a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 3c-2.2 0-4 1.6-4 3.6h2c0-.9.9-1.6 2-1.6s2 .7 2 1.6c0 .8-.5 1.2-1.3 1.7-.9.6-1.7 1.3-1.7 2.7v.5h2v-.4c0-.7.4-1 1.1-1.5.9-.6 1.9-1.4 1.9-3C16 7.6 14.2 6 12 6zm-1 10h2v2h-2z"/></svg>
+<text x="395" y="649" font-size="14" font-weight="600" fill="#24292f">Gaps and</text>
+<text x="395" y="666" font-size="14" font-weight="600" fill="#24292f">unclear details</text>
+<text x="395" y="683" font-size="12.5" fill="#57606a">combined from</text>
+<text x="395" y="700" font-size="12.5" fill="#57606a">both loops</text>
+<!-- Development cycle nodes -->
+<rect x="782" y="426" width="196" height="88" rx="12" fill="#ffffff" stroke="#0969da" stroke-width="2"/>
+<svg x="794" y="452" width="36" height="36" viewBox="0 0 24 24"><path fill="#24292f" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+<text x="840" y="458" font-size="14" font-weight="600" fill="#24292f">GitHub issues</text>
+<text x="840" y="475" font-size="12.5" fill="#57606a">one per task;</text>
+<text x="840" y="492" font-size="12.5" fill="#57606a">feedback in comments</text>
+<rect x="904" y="214" width="196" height="88" rx="12" fill="#ffffff" stroke="#0969da" stroke-width="2"/>
+<svg x="916" y="240" width="36" height="36" viewBox="0 0 24 24"><path fill="#24292f" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+<text x="962" y="245" font-size="14" font-weight="600" fill="#24292f">Triage and assign</text>
+<text x="962" y="262" font-size="12.5" fill="#57606a">order the work,</text>
+<text x="962" y="279" font-size="12.5" fill="#57606a">assign agents</text>
+<rect x="1150" y="214" width="196" height="88" rx="12" fill="#ffffff" stroke="#0969da" stroke-width="2"/>
+<svg x="1162" y="240" width="36" height="36" viewBox="0 0 24 24"><path fill="#24292f" d="M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"/></svg>
+<text x="1208" y="245" font-size="14" font-weight="600" fill="#24292f">Spec to tasks</text>
+<text x="1208" y="262" font-size="12.5" fill="#57606a">GitHub Copilot agents,</text>
+<text x="1208" y="279" font-size="12.5" fill="#57606a">human gates</text>
+<rect x="1272" y="426" width="196" height="88" rx="12" fill="#ffffff" stroke="#0969da" stroke-width="2"/>
+<svg x="1284" y="452" width="36" height="36" viewBox="0 0 24 24"><path fill="#2088ff" d="M10.984 13.836a.5.5 0 0 1-.353-.146l-.745-.743a.5.5 0 1 1 .706-.708l.392.391 1.181-1.18a.5.5 0 0 1 .708.707l-1.535 1.533a.504.504 0 0 1-.354.146zm9.353-.147l1.534-1.532a.5.5 0 0 0-.707-.707l-1.181 1.18-.392-.391a.5.5 0 1 0-.706.708l.746.743a.497.497 0 0 0 .706-.001zM4.527 7.452l2.557-1.585A1 1 0 0 0 7.09 4.17L4.533 2.56A1 1 0 0 0 3 3.406v3.196a1.001 1.001 0 0 0 1.527.85zm2.03-2.436L4 6.602V3.406l2.557 1.61zM24 12.5c0 1.93-1.57 3.5-3.5 3.5a3.503 3.503 0 0 1-3.46-3h-2.08a3.503 3.503 0 0 1-3.46 3 3.502 3.502 0 0 1-3.46-3h-.558c-.972 0-1.85-.399-2.482-1.042V17c0 1.654 1.346 3 3 3h.04c.244-1.693 1.7-3 3.46-3 1.93 0 3.5 1.57 3.5 3.5S13.43 24 11.5 24a3.502 3.502 0 0 1-3.46-3H8c-2.206 0-4-1.794-4-4V9.899A5.008 5.008 0 0 1 0 5c0-2.757 2.243-5 5-5s5 2.243 5 5a5.005 5.005 0 0 1-4.952 4.998A2.482 2.482 0 0 0 7.482 12h.558c.244-1.693 1.7-3 3.46-3a3.502 3.502 0 0 1 3.46 3h2.08a3.503 3.503 0 0 1 3.46-3c1.93 0 3.5 1.57 3.5 3.5zm-15 8c0 1.378 1.122 2.5 2.5 2.5s2.5-1.122 2.5-2.5-1.122-2.5-2.5-2.5S9 19.122 9 20.5zM5 9c2.206 0 4-1.794 4-4S7.206 1 5 1 1 2.794 1 5s1.794 4 4 4zm9 3.5c0-1.378-1.122-2.5-2.5-2.5S9 11.122 9 12.5s1.122 2.5 2.5 2.5 2.5-1.122 2.5-2.5zm9 0c0-1.378-1.122-2.5-2.5-2.5S18 11.122 18 12.5s1.122 2.5 2.5 2.5 2.5-1.122 2.5-2.5zm-13 8a.5.5 0 1 0 1 0 .5.5 0 0 0-1 0zm2 0a.5.5 0 1 0 1 0 .5.5 0 0 0-1 0zm12 0c0 1.93-1.57 3.5-3.5 3.5a3.503 3.503 0 0 1-3.46-3.002c-.007.001-.013.005-.021.005l-.506.017h-.017a.5.5 0 0 1-.016-.999l.506-.017c.018-.002.035.006.052.007A3.503 3.503 0 0 1 20.5 17c1.93 0 3.5 1.57 3.5 3.5zm-1 0c0-1.378-1.122-2.5-2.5-2.5S18 19.122 18 20.5s1.122 2.5 2.5 2.5 2.5-1.122 2.5-2.5z"/></svg>
+<text x="1330" y="449" font-size="14" font-weight="600" fill="#24292f">Implement and</text>
+<text x="1330" y="466" font-size="14" font-weight="600" fill="#24292f">integrate</text>
+<text x="1330" y="483" font-size="12.5" fill="#57606a">checks, review,</text>
+<text x="1330" y="500" font-size="12.5" fill="#57606a">merge</text>
+<rect x="1150" y="638" width="196" height="88" rx="12" fill="#ffffff" stroke="#0969da" stroke-width="2"/>
+<svg x="1164" y="652" width="28" height="28" viewBox="0 0 24 24"><path fill="#24292f" d="M7 1h10a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm5 18a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM7 4v13h10V4z"/></svg>
+<svg x="1164" y="684" width="28" height="28" viewBox="0 0 24 24"><path fill="#007acc" d="M2 4h20a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 4l4 4-4 4 1.4 1.4L11.8 12 6.4 6.6zm6 8v2h7v-2z"/></svg>
+<text x="1208" y="661" font-size="14" font-weight="600" fill="#24292f">Monitor and</text>
+<text x="1208" y="678" font-size="14" font-weight="600" fill="#24292f">feedback</text>
+<text x="1208" y="695" font-size="12.5" fill="#57606a">GitHub Mobile,</text>
+<text x="1208" y="712" font-size="12.5" fill="#57606a">VS Code, Copilot CLI</text>
+<rect x="904" y="638" width="196" height="88" rx="12" fill="#ffffff" stroke="#0969da" stroke-width="2"/>
+<svg x="916" y="664" width="36" height="36" viewBox="0 0 24 24"><path fill="#bf8700" fill-rule="evenodd" d="M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm0 2a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 3c-2.2 0-4 1.6-4 3.6h2c0-.9.9-1.6 2-1.6s2 .7 2 1.6c0 .8-.5 1.2-1.3 1.7-.9.6-1.7 1.3-1.7 2.7v.5h2v-.4c0-.7.4-1 1.1-1.5.9-.6 1.9-1.4 1.9-3C16 7.6 14.2 6 12 6zm-1 10h2v2h-2z"/></svg>
+<text x="962" y="661" font-size="14" font-weight="600" fill="#24292f">New gaps and</text>
+<text x="962" y="678" font-size="14" font-weight="600" fill="#24292f">unclear details</text>
+<text x="962" y="695" font-size="12.5" fill="#57606a">found while building,</text>
+<text x="962" y="712" font-size="12.5" fill="#57606a">documented</text>
+<!-- Connection 1: customer lifecycle to development cycle through GitHub issues -->
+<path d="M680 452 L778 452" stroke="#1a7f37" stroke-width="3.5" fill="none" marker-end="url(#1a7f37)"/>
+<text x="729" y="396" text-anchor="middle" font-size="12.5" fill="#1a7f37">actionable tasks,</text>
+<text x="729" y="412" text-anchor="middle" font-size="12.5" fill="#1a7f37">feedback as issue</text>
+<text x="729" y="428" text-anchor="middle" font-size="12.5" fill="#1a7f37">and PR comments</text>
+<!-- Connection 2: development cycle to customer lifecycle through Microsoft Copilot or Cowork -->
+<path d="M902 696 C792 696 752 496 682 496" stroke="#1a7f37" stroke-width="3" stroke-dasharray="8 6" fill="none" marker-end="url(#1a7f37)"/>
+<text x="892" y="722" text-anchor="end" font-size="12.5" fill="#1a7f37">learnings and</text>
+<text x="892" y="738" text-anchor="end" font-size="12.5" fill="#1a7f37">new gaps</text>
+<!-- Connection 3: the technical user and monitoring exchange progress and feedback -->
+<path d="M150 641 V790 H1288 V730" stroke="#1a7f37" stroke-width="3" stroke-dasharray="8 6" fill="none" marker-start="url(#1a7f37)" marker-end="url(#1a7f37)"/>
+<text x="719" y="812" text-anchor="middle" font-size="13" fill="#1a7f37">progress, questions, and feedback</text>
+<text x="719" y="829" text-anchor="middle" font-size="13" fill="#1a7f37">feedback from the technical user and customer drives adjustments</text>
+<!-- Footer: repository role and legend -->
+<text x="750" y="852" text-anchor="middle" font-size="14" fill="#24292f">This repository carries a project around both loops: from architecture design and a technical MVP to production-grade systems.</text>
+<path d="M40 878 H76" stroke="#8250df" stroke-width="3" marker-end="url(#8250df)"/>
+<text x="86" y="882" font-size="12.5" fill="#57606a">customer lifecycle</text>
+<path d="M226 878 H262" stroke="#0969da" stroke-width="3" marker-end="url(#0969da)"/>
+<text x="272" y="882" font-size="12.5" fill="#57606a">development cycle</text>
+<path d="M405 878 H441" stroke="#1a7f37" stroke-width="3" marker-end="url(#1a7f37)"/>
+<text x="451" y="882" font-size="12.5" fill="#57606a">hand-off between loops</text>
+<path d="M619 878 H655" stroke="#1a7f37" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#1a7f37)"/>
+<text x="665" y="882" font-size="12.5" fill="#57606a">feedback between loops</text>
+</svg>

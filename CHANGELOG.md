@@ -26,6 +26,15 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   the `agentic-sdd` preset and the harness's hooks.
 - Constitution 2.4.0: principles X to XVI carry the template's process
   principles; principles I to IX keep their numbers.
+- Upgraded the harness to template release 1.2.0 from `cbdcb0a`
+  (`tooling/TEMPLATE_VERSION` is `1.2.0`). Implementations run in bounded,
+  pushed sessions with a time budget and a clean pause, and can continue by
+  themselves when `SDD_AUTO_CONTINUE` is `on`. The `agentic-sdd` preset and
+  the `agentic` extension are 1.3.1 (Spec Kit sync updates the generated
+  copies). Review triage pushes its fixes with `GH_AW_AGENT_TOKEN`, so their
+  checks start like a person's push. `SDD_INTAKE_ASSIGN` chooses how the
+  intakes start Copilot. The *Every agent session* rules are in
+  `.github/copilot-instructions.md`, and `docs/vision.md` is new.
 
 ### Changed (Allegro differences from the template)
 
@@ -38,12 +47,17 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   local `caller-github` extension is removed, because `speckit.agentic.pr`
   opens and updates the pull request.
 - `copilot-setup-steps.yml` also prepares Allegro's uv environments, Node.js
-  and the pinned Terraform binary. Its `timeout-minutes` is 59 (template: 15):
-  the cloud agent uses it as the limit for the whole session, setup included,
-  and a PR #99 revision session timed out at 15 minutes before committing.
+  and the pinned Terraform binary. Its `timeout-minutes` is 59, as in the
+  template since 1.2.0: the cloud agent uses it as the limit for the whole
+  session, setup included, and a PR #99 revision session timed out at 15
+  minutes before committing.
 - Allegro's development guide moved from `docs/setup.md` to
   `docs/development-setup.md`; `docs/setup.md` is the harness setup page.
 - Features 001 to 008 keep their numbers and have no gate ledger.
+- `docs/vision.md` and three of its icons end with a newline, and the vision
+  page names its icon folder without linking it, because Allegro's
+  whitespace and documentation checks require final newlines and links to
+  files.
 - Allegro's offline secret scan (`code/tools/scripts/check_secrets.py`)
   ignores the two kinds of lines that gh-aw generates in `*.lock.yml` and that
   only name secrets: the `GH_AW_SECRET_NAMES` list and the secret verification
@@ -53,5 +67,5 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
 
 - `tooling/ci/check_action_pins.py` also checks quoted `uses` keys
   (`- "uses": ...`) and fails on `uses` keys it can't parse, such as flow
-  mappings (`- {uses: ...}`), instead of passing them unchecked. Not yet in
-  the template; propose it upstream.
+  mappings (`- {uses: ...}`), instead of passing them unchecked. The
+  template took this fix in 1.2.0, so Allegro now uses the template's copy.

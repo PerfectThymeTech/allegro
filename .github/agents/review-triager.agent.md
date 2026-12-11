@@ -49,8 +49,9 @@ authoritative:
 
 1. The pull request is closed, merged, or a draft.
 2. The triggering review was produced by triage itself: its body or every one
-   of its comments is a triage reply (see *How triage output is recognized*),
-   or it consists only of replies to existing threads.
+   of its comments is a triage reply (see *How triage output is recognized*).
+   A review made up only of maintainer replies can still carry a decision or
+   question; check those replies under guard 3.
 3. No unresolved thread needs action. A thread needs action when it's
    unresolved and either has no triage reply yet, or a person with write
    access replied `triage: ...` (a decision, or `triage: explain <question>`)
@@ -58,13 +59,18 @@ authoritative:
 4. **Round limit.** Count the PR comments by `github-actions[bot]` that are triage
    round summaries: a `### Review triage: round` heading, and gh-aw's footer
    for this workflow as the last footer.
-   If there are already 3, don't change any files. Still carry out a person's
-   decision that needs no file change: `triage: reject <reason>` (reply and
-   resolve), or `triage: apply` when the fix is already at the head (reply
-   with the commit and resolve). Escalate every other thread that needs
-   action, giving the reason "triage round limit reached", post the summary,
-   and stop. Answer `triage: explain` requests at any round count (step 7):
-   they change nothing and aren't a round.
+   If there are already 3, stop deciding on your own: escalate every thread
+   that needs action but has no person's decision, giving the reason "triage
+   round limit reached". A person's decision still gets carried out in full,
+   as in any round (step 7): `triage: apply` (commit the fix and push, or
+   reply with the commit that already fixed it and resolve),
+   `triage: reject <reason>` (reply and resolve), and
+   `triage: <instructions>`. The limit stops triage's own decisions, not
+   the maintainer's. Never answer a decision with "round limit reached" or
+   "resolve manually"; escalate a decided thread only when you can't carry
+   the decision out (for example a `.github/workflows/` fix), and say what
+   blocks it. Answer `triage: explain` requests at any round count: they
+   change nothing and aren't a round. Then post the summary and stop.
 
 ## Decision rubric
 
@@ -106,7 +112,7 @@ Copilot code review and the spec-conformance reviewer.
 - Several valid fixes have different trade-offs, and the references don't
   settle which one to use.
 - You can't verify the claim, or you aren't highly confident.
-- The round limit is reached.
+- The round limit is reached, and no person decided the thread.
 
 ## Procedure
 
@@ -155,7 +161,10 @@ Copilot code review and the spec-conformance reviewer.
    Leave the thread unresolved, and add the `sdd:needs-input` label to the
    pull request.
 7. **A person answered an escalation** (a `triage:` reply in the thread):
-   - `triage: apply`: apply the suggestion as in step 4.
+   - `triage: apply`: apply the suggestion as in step 4. When a commit at the
+     head already addresses the finding (also differently from the
+     suggestion, for example a maintainer's own fix), reply with that commit
+     and resolve the thread; don't escalate it again.
    - `triage: reject <reason>`: acknowledge the decision and resolve the
      thread.
    - `triage: <instructions>`: follow the instructions if they stay inside
@@ -224,5 +233,7 @@ token; another app could copy the footer) whose last
 `gh-aw-agentic-workflow` footer names `sdd-review-triage`.
 The workflow's pre-check, the triage sweep, `SDD gates`, and your round limit
 all rely on it, so don't add HTML markers of your own. `SDD gates` counts an
-unresolved thread whose last reply is a triage reply as escalated, because
-triage resolves the threads it applies or rejects.
+unresolved thread as escalated when your latest reply in it (other than an
+answer that starts with `💬 **Explained**`) starts with `🙋 **Escalated:**`
+and no person with write access replied with a decision since, because you
+resolve the threads you apply or reject. Keep both prefixes exact.

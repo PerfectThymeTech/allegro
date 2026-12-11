@@ -32,6 +32,32 @@ Commands:
       commit, and say how to resolve it. GitHub doesn't run pull_request
       workflows on a conflicted pull request, so CI and SDD gates stay silent
       until then (sdd-conflicts.yml).
+  harness [--number N]
+      For open, mergeable pull requests from this repository into the default
+      branch, drafts excluded, whose merge commit lacks a latest change
+      to a workflow that pull request events run from it (HARNESS_WORKFLOWS:
+      review triage, the spec-conformance review, the triage sweep): mention
+      the requester and the maintainers once per such change and ask them to
+      update the branch, or, while a Copilot session works on the pull
+      request, to ask Copilot to merge the default branch
+      (sdd-conflicts.yml, on pushes to the default branch).
+  held --number N --sha SHA
+      After review triage pushed SHA: while it's still the head of the open
+      pull request and GitHub holds pull request runs for it (approval
+      required), mention the requester and the maintainers once per commit to
+      approve them. The merge box counts only those runs, so a dispatched
+      rerun can't replace them (sdd-review-triage.md, finish job).
+  continue-stopped --number N --key KEY --reason TEXT
+      Automatic continuation (auto_continue.py, SDD_AUTO_CONTINUE) stopped on
+      the pull request: it hit its cap, the last session made no progress, or
+      Copilot didn't start a session. Mention the requester and the
+      maintainers once per KEY.
+  diverted --number N
+      After a review triage round that pushed nothing: when threat detection
+      flagged triage's patch, gh-aw opens a review pull request (`[review] ...`,
+      label `needs-review`) into the pull request's branch instead of pushing,
+      while triage's replies still say `Applied in ...`. Mention the requester
+      and the maintainers once per such open review pull request.
 
 Maintainers come from the SDD_MAINTAINERS variable (logins separated by
 spaces or commas), or else from the people in .github/CODEOWNERS. Only
@@ -49,8 +75,10 @@ import re
 import subprocess
 import sys
 import time
+from itertools import combinations
 from pathlib import Path
 from typing import Callable
+from urllib.parse import quote
 
 CODEOWNERS = Path(".github/CODEOWNERS")
 GATES = Path(".specify/extensions/agentic/scripts/python/gates.py")
@@ -74,6 +102,17 @@ ANSWERS = {
     "sdd:approval": ("the approval question", "@copilot approve",
                      f"{PROCESS}#6-analyze-loop-and-approval-human"),
 }
+# The approval starts implementation. Only the comment's model picker sets its
+# effort (GitHub ignores the effort an API assignment asks for); the model is
+# the sdd-developer profile's (tests check that).
+HINTS = {
+    "sdd:approval": "On GitHub.com, choose Claude Opus 5.5 and High in the comment box's model picker "
+                    "before you send it, so implementation runs at high effort",
+}
+# SDD_INTAKE_ASSIGN=manual: the intake asks a person to assign Copilot with the
+# agent, its profile's model (tests check that), and High effort.
+AGENT_MODELS = {"sdd-developer": "Claude Opus 5.5", "idea-assessor": "Claude Opus 5.5"}
+ASSIGN_DOC = "docs/setup.md#intake-assignment"
 ASSESS_ANSWER = ("the assessment's questions or verdict", "@copilot Q1: B, Q2: accept",
                  "docs/assessment.md#4-answer-questions-human-loop")
 
@@ -186,9 +225,13 @@ def handled_reviewers(events: list[dict], reviews: list[dict], since: str) -> se
 # --- Messages ------------------------------------------------------------------
 
 def waiting_reasons(phase: str, awaiting_human: bool, escalated: int, needs_info: bool,
-                    docs: str = "") -> list[str]:
-    """Why people are needed. `docs` is the base URL for links into the repository's docs."""
+                    docs: str = "", assign: str = "") -> list[str]:
+    """Why people are needed. `docs` is the base URL for links into the repository's docs. `assign` is the
+    custom agent a person should assign Copilot with (the intake found the issue ready but doesn't assign)."""
     reasons = []
+    if assign:
+        reasons.append(f"Ready: assign Copilot from the issue (**Assign** → **Copilot**) with the `{assign}` agent, "
+                       f"{AGENT_MODELS.get(assign, 'its profile model')}, and High ([how]({docs}{ASSIGN_DOC}))")
     if needs_info:
         reasons.append("The intake's questions in the comment above. Edit the issue to answer them, "
                        "then add the ready label again")
@@ -197,6 +240,8 @@ def waiting_reasons(phase: str, awaiting_human: bool, escalated: int, needs_info
             phase, ("the agent's questions", "@copilot Q1: B", PROCESS))
         reasons.append(f"{what[0].upper()}{what[1:]} in this pull request. Answer them with one comment, "
                        f"for example `{example}` ([how to answer]({docs}{doc}))")
+        if phase in HINTS:
+            reasons.append(HINTS[phase])
     if escalated:
         reasons.append(f"{escalated} escalated review thread(s). Answer each in its thread with "
                        "`triage: apply`, `triage: reject <reason>`, or `triage: <instructions>` "
@@ -293,7 +338,7 @@ def cmd_waiting(repo: str, args: argparse.Namespace) -> int:
     threads = [t for t in (args.threads or "").split(",") if t]
     escalated = len(threads) or args.escalated
     reasons = waiting_reasons(args.phase or "", args.awaiting_human, escalated, args.needs_info,
-                              docs_base(repo))
+                              docs_base(repo), args.assign)
     if not reasons:
         print("Nothing is waiting on a person.")
         return 0
@@ -438,6 +483,236 @@ def cmd_conflict(repo: str, args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+# --- Older review automation (`harness`) ---------------------------------------
+
+# Workflows that pull request events run from the pull request's merge commit.
+# GitHub rebuilds it when the pull request's head changes, but not reliably when
+# the base branch moves (#63 kept a five-hour-old one through two merges), so a
+# change to one of them may reach a pull request only after its branch is
+# updated. The check reads the actual merge commit, so a rebuilt one counts. (SDD gates takes its scripts from the default
+# branch, so its fixes reach every pull request at once.)
+HARNESS_WORKFLOWS = (
+    ".github/workflows/sdd-review-triage.lock.yml",
+    ".github/workflows/sdd-spec-review.lock.yml",
+    ".github/workflows/sdd-triage-sweep.yml",
+)
+
+
+def copilot_working(events: list[dict]) -> bool:
+    """Whether a Copilot cloud agent session on the pull request is still running."""
+    started = latest(events, lambda e: e.get("event") == "copilot_work_started")
+    finished = latest(events, lambda e: (e.get("event") or "").startswith("copilot_work_finished"))
+    return bool(started) and started > finished
+
+
+def harness_body(people: list[str], base: str, changes: list[str], working: bool) -> str:
+    commits = ", ".join(f"`{sha[:7]}`" for sha in changes)
+    lines = [f"🔔 {mention_line(people)}: this pull request still runs an older copy of the review automation. "
+             "GitHub runs review triage, the spec-conformance review, and the triage sweep's review waiter from the "
+             f"pull request's merge commit, which does not include {commits} from `{base}`, so they can follow outdated "
+             "rules until the branch is updated."]
+    if working:
+        lines += [f"Copilot is still working on this pull request, so don't push to its branch now. Comment "
+                  f"`@copilot merge {base} into this branch` instead, or add it to your next answer."]
+    else:
+        lines += [f"Select **Update branch** on the pull request, or merge `{base}` into the branch."]
+    return "\n".join([*lines, "", *(marker("harness", sha=sha) for sha in changes)])
+
+
+def compare_status(repo: str, base: str, head: str) -> str:
+    return gh_json(f"repos/{repo}/compare/{base}...{head}?per_page=1")["status"]
+
+
+def latest_harness_changes(repo: str, base: str) -> list[str]:
+    """Latest watched changes, omitting ancestors already covered by another watched change."""
+    changes: dict[str, None] = {}
+    for path in HARNESS_WORKFLOWS:
+        commits = json.loads(gh("api", f"repos/{repo}/commits?sha={base}&path={path}&per_page=1") or "[]")
+        if commits:
+            changes[commits[0]["sha"]] = None
+    # Commit dates do not imply ancestry. Diverged changes must both be checked.
+    superseded = set()
+    for first, second in combinations(changes, 2):
+        status = compare_status(repo, first, second)
+        if status == "ahead":
+            superseded.add(first)
+        elif status == "behind":
+            superseded.add(second)
+    return [sha for sha in changes if sha not in superseded]
+
+
+def missing_harness_changes(repo: str, number: str, changes: list[str]) -> list[str] | None:
+    """Which changes the pull request's merge commit lacks; None on a merge-ref HTTP 404."""
+    try:
+        merge = gh_json(f"repos/{repo}/git/ref/pull/{number}/merge")["object"]["sha"]
+    except subprocess.CalledProcessError as err:
+        if re.fullmatch(r"gh: [^\r\n]* \(HTTP 404\)", (err.stderr or "").strip()):
+            return None
+        raise
+    return [sha for sha in changes if compare_status(repo, sha, merge) in ("behind", "diverged")]
+
+
+def cmd_harness(repo: str, args: argparse.Namespace) -> int:
+    """Ask once per harness change to update pull requests that still run an older copy of it."""
+    base = gh_json(f"repos/{repo}").get("default_branch") or "main"
+    changes = latest_harness_changes(repo, base)
+    if not changes:
+        print("No change to the review automation found.")
+        return 0
+    if args.number:
+        numbers = [args.number]
+    else:
+        numbers = [str(p["number"]) for p in gh_list(f"repos/{repo}/pulls?state=open&base={base}&per_page=100")
+                   if ((p.get("head") or {}).get("repo") or {}).get("full_name") == repo and not p.get("draft")]
+    team, failed = None, []
+    for number in numbers:
+        try:
+            pr = known_mergeability(repo, number)
+            head = pr.get("head") or {}
+            if (pr.get("state") != "open" or pr.get("draft") or (head.get("repo") or {}).get("full_name") != repo
+                    or (pr.get("base") or {}).get("ref") != base):
+                print(f"#{number}: not an open, ready pull request from this repository into {base}; skipped.")
+                continue
+            if pr.get("mergeable") is not True:
+                # A conflict gets its own notice (conflict), and an unknown state is checked on the next push.
+                print(f"#{number}: mergeability is {pr.get('mergeable_state') or 'unknown'}; skipped.")
+                continue
+            comments = gh_list(f"repos/{repo}/issues/{number}/comments?per_page=100")
+            announced = {p.get("sha") for p in earlier(comments, "harness", "")}
+            unannounced = [sha for sha in changes if clean(sha) not in announced]
+            if not unannounced:
+                print(f"#{number}: already asked to update for the latest changes.")
+                continue
+            missing = missing_harness_changes(repo, number, unannounced)
+            if missing is None:
+                print(f"#{number}: has no merge commit.")
+                continue
+            if not missing:
+                print(f"#{number}: no new review automation changes to notify about.")
+                continue
+            working = (head.get("ref") or "").startswith("copilot/") and copilot_working(
+                gh_list(f"repos/{repo}/issues/{number}/timeline?per_page=100"))
+            team = load_maintainers() if team is None else team
+            who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""),
+                                     requester=(pr.get("user") or {}).get("login", ""))
+            people = unique_people([requester_of(repo, who), *team])
+            if not people:
+                print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+                return 0
+            post(repo, number, harness_body(people, base, missing, working))
+        except subprocess.CalledProcessError as err:
+            print(f"::warning::Couldn't check or comment on #{number}: {(err.stderr or '').strip()}")
+            failed.append(number)
+            continue
+        print(f"#{number}: asked {', '.join(people)} to update the branch for {', '.join(sha[:7] for sha in missing)}.")
+    return 1 if failed else 0
+
+
+
+def held_body(people: list[str], sha: str, runs: list[dict]) -> str:
+    names = ", ".join(f"[{r.get('name') or r.get('id')}]({r.get('html_url')})" for r in runs)
+    return "\n".join([
+        f"🔔 {mention_line(people)}: GitHub holds the checks that review triage's push `{sha[:7]}` started "
+        f"({names}) until someone with write access approves them, and the merge box counts only those runs.",
+        "Select **Approve workflows to run** in the merge box. If it isn't offered, close and reopen the pull "
+        "request, or push a commit, to start them again.", "", marker("held", head=sha)])
+
+
+def cmd_held(repo: str, args: argparse.Namespace) -> int:
+    """Mention people once per pushed commit whose pull request runs wait for approval."""
+    pr = gh_json(f"repos/{repo}/pulls/{args.number}")
+    if pr.get("state") != "open" or (pr.get("head") or {}).get("sha") != args.sha:
+        print(f"#{args.number} isn't open at {args.sha[:7]} anymore; nothing to check.")
+        return 0
+    runs = [r for r in gh_json(f"repos/{repo}/actions/runs?head_sha={args.sha}&event=pull_request"
+                               "&status=action_required&per_page=100").get("workflow_runs", [])
+            if ((r.get("head_repository") or {}).get("full_name") or "") == repo]
+    if not runs:
+        print(f"No pull request run for {args.sha[:7]} waits for approval.")
+        return 0
+    comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
+    if clean(args.sha) in {p.get("head") for p in earlier(comments, "held", "")}:
+        print(f"Already asked to approve the runs for {args.sha[:7]}.")
+        return 0
+    who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""), requester=(pr.get("user") or {}).get("login", ""))
+    people = unique_people([requester_of(repo, who), *load_maintainers()])
+    if not people:
+        print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+        return 0
+    post(repo, args.number, held_body(people, args.sha, runs))
+    print(f"Asked {', '.join(people)} to approve {len(runs)} held run(s) for {args.sha[:7]}.")
+    return 0
+
+
+
+def continue_stopped_body(people: list[str], reason: str, key: str) -> str:
+    return "\n".join([
+        f"🔔 {mention_line(people)}: automatic continuation stopped: {reason}.",
+        "Check the latest session and the status block, then comment `@copilot continue` to go on. After a "
+        "session that ticks tasks, automatic continuation picks up again until its cap.", "",
+        marker("continue-stopped", key=key)])
+
+
+def cmd_continue_stopped(repo: str, args: argparse.Namespace) -> int:
+    """Mention people once per stop of automatic continuation."""
+    pr = gh_json(f"repos/{repo}/pulls/{args.number}")
+    if pr.get("state") != "open":
+        print(f"#{args.number} isn't open; nothing to report.")
+        return 0
+    comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
+    if clean(args.key) in {p.get("key") for p in earlier(comments, "continue-stopped", "")}:
+        print(f"Already reported this stop ({args.key}).")
+        return 0
+    who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""), requester=(pr.get("user") or {}).get("login", ""))
+    people = unique_people([requester_of(repo, who), *load_maintainers()])
+    if not people:
+        print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+        return 0
+    post(repo, args.number, continue_stopped_body(people, args.reason, args.key))
+    print(f"Told {', '.join(people)} that automatic continuation stopped ({args.key}).")
+    return 0
+
+
+REVIEW_LABEL = "needs-review"
+
+
+def diverted_body(people: list[str], reviews: list[dict]) -> str:
+    links = ", ".join(f"#{r['number']}" for r in reviews)
+    return "\n".join([
+        f"🔔 {mention_line(people)}: review triage's fixes weren't pushed to this branch. Threat detection "
+        f"flagged the patch, so gh-aw opened {links} into this branch for a person to review instead.",
+        "Replies from review triage that say `Applied in ...` describe changes that are only there, and the "
+        "threads they answer stay open. Review the changes: merge the review pull request into this branch if "
+        "they're right, or close it and answer the threads again with `triage:`.", "",
+        *(marker("diverted", review=str(r["number"])) for r in reviews)])
+
+
+def cmd_diverted(repo: str, args: argparse.Namespace) -> int:
+    """Announce gh-aw's review pull requests into this pull request's branch once each."""
+    pr = gh_json(f"repos/{repo}/pulls/{args.number}")
+    head_ref = (pr.get("head") or {}).get("ref") or ""
+    if pr.get("state") != "open" or not head_ref:
+        print(f"#{args.number} isn't open; nothing to check.")
+        return 0
+    reviews = [p for p in gh_list(f"repos/{repo}/pulls?state=open&base={quote(head_ref, safe='')}&per_page=100")
+               if (p.get("title") or "").startswith("[review] ")
+               and any(label.get("name") == REVIEW_LABEL for label in p.get("labels") or [])]
+    comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100") if reviews else []
+    announced = {p.get("review") for p in earlier(comments, "diverted", "")}
+    new = [r for r in reviews if clean(str(r["number"])) not in announced]
+    if not new:
+        print("No new review pull request into this branch.")
+        return 0
+    who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""), requester=(pr.get("user") or {}).get("login", ""))
+    people = unique_people([requester_of(repo, who), *load_maintainers()])
+    if not people:
+        print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+        return 0
+    post(repo, args.number, diverted_body(people, new))
+    print(f"Told {', '.join(people)} about " + ", ".join(f"#{r['number']}" for r in new) + ".")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -452,6 +727,8 @@ def main(argv: list[str] | None = None) -> int:
     waiting.add_argument("--threads", default="", help="IDs of the escalated review threads, comma-separated")
     waiting.add_argument("--escalated", type=int, default=0)
     waiting.add_argument("--needs-info", action="store_true")
+    waiting.add_argument("--assign", default="", choices=["", *AGENT_MODELS],
+                         help="the intake found the issue ready: ask for Copilot with this custom agent")
     waiting.add_argument("--round-label", default="",
                          help="adding this label (the intake's ready label) also starts a new round")
     ready = sub.add_parser("ready")
@@ -460,9 +737,21 @@ def main(argv: list[str] | None = None) -> int:
     ready.add_argument("--issue", default="")
     conflict = sub.add_parser("conflict")
     conflict.add_argument("--number", default="", help="check only this pull request")
+    harness = sub.add_parser("harness", help="ask to update pull requests that run an older review automation")
+    harness.add_argument("--number", default="", help="check only this pull request")
+    held = sub.add_parser("held", help="ask to approve the held pull request runs of review triage's push")
+    held.add_argument("--number", required=True)
+    held.add_argument("--sha", required=True, help="the commit review triage pushed")
+    diverted = sub.add_parser("diverted", help="announce triage fixes that gh-aw diverted to a review pull request")
+    diverted.add_argument("--number", required=True)
+    stopped = sub.add_parser("continue-stopped", help="say once that automatic continuation stopped")
+    stopped.add_argument("--number", required=True)
+    stopped.add_argument("--key", required=True, help="identifies this stop, for example cap-1 or stall-<run id>")
+    stopped.add_argument("--reason", required=True)
     args = parser.parse_args(argv)
     repo = os.environ["GITHUB_REPOSITORY"]
-    commands = {"waiting": cmd_waiting, "ready": cmd_ready, "conflict": cmd_conflict}
+    commands = {"waiting": cmd_waiting, "ready": cmd_ready, "conflict": cmd_conflict, "harness": cmd_harness,
+                "held": cmd_held, "diverted": cmd_diverted, "continue-stopped": cmd_continue_stopped}
     return commands[args.command](repo, args)
 
 

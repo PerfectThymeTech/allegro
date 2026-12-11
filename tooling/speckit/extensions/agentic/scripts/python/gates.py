@@ -18,6 +18,20 @@ Usage:
   gates.py phase    --feature-dir DIR
   gates.py status   --feature-dir DIR [--format markdown|json]
   gates.py check    --feature-dir DIR [--require any|merge]
+  gates.py progress --feature-dir DIR [--format text|json]
+  gates.py converge-limit --feature-dir DIR
+  gates.py budget   [--feature-dir DIR] [--reserve MIN] [--format text|json]
+
+``progress`` counts the tasks in ``tasks.md`` and names this session's scope:
+the open tasks of the ``##`` section (phase) that holds the next open task, at
+most MAX_SESSION_TASKS of them. ``budget`` reports the minutes left in a Copilot
+cloud agent session on GitHub Actions. ``copilot-setup-steps.yml`` records the
+session start in SDD_SESSION_START (epoch seconds), and Copilot sets the
+session limit in COPILOT_AGENT_TIMEOUT_MIN (default 59). It exits 1 when
+fewer than ``--reserve`` minutes remain. Without SDD_SESSION_START (a local or
+live session), there's no time limit and it exits 0.
+``converge-limit`` exits 1 after five nonconverging passes without a new
+human decision, regardless of how many sessions ran those passes.
 """
 
 from __future__ import annotations
@@ -25,8 +39,11 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import json
+import math
+import os
 import re
 import sys
+import time
 from pathlib import Path
 
 LEDGER = "gates.md"
@@ -43,7 +60,8 @@ SCHEMAS = {
             "implement": {"pending", "in-progress", "done"},
             "converge": {"pending", "in-progress", "converged"},
         },
-        "ints": {"clarify_rounds", "analyze_passes", "accepted_risks", "converge_passes", "review_rounds"},
+        "ints": {"clarify_rounds", "analyze_passes", "accepted_risks", "converge_passes",
+                 "converge_gap_passes", "review_rounds"},
         "defaults": {
             "feature": "",
             "issue": "none",
@@ -60,6 +78,7 @@ SCHEMAS = {
             "implement": "pending",
             "converge": "pending",
             "converge_passes": "0",
+            "converge_gap_passes": "0",
             "review_rounds": "0",
             "updated": "",
         },
@@ -123,6 +142,18 @@ PHASE_LABELS = SCHEMAS["sdd"]["labels"]
 FRONT_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n?", re.DOTALL)
 LINE_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$")
 VERDICT_RE = re.compile(r"^\s*[-*]\s*\*\*Verdict\*\*\s*:\s*`?([a-z-]+)`?\s*$", re.MULTILINE)
+TASK_RE = re.compile(r"^\s*- \[([ xX])\] (T\d+)\b")
+SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
+HISTORY_ENTRY_RE = re.compile(r"^- \d{4}-\d{2}-\d{2} — (.+)$", re.MULTILINE)
+
+# A bounded implement session takes the open tasks of one tasks.md phase, at most this many.
+MAX_SESSION_TASKS = 10
+MAX_CONVERGE_GAP_PASSES = 5
+SESSION_START_ENV = "SDD_SESSION_START"
+SESSION_LIMIT_ENV = "COPILOT_AGENT_TIMEOUT_MIN"
+DEFAULT_SESSION_MINUTES = 59
+# Enough to merge the default branch, run the tests, push, and refresh the status block.
+DEFAULT_RESERVE_MINUTES = 12
 
 
 def _today() -> str:
@@ -297,6 +328,63 @@ def merge_problems(feature_dir: Path, data: dict[str, str]) -> list[str]:
     return problems
 
 
+def task_progress(feature_dir: Path) -> dict:
+    """Tasks done and total, the next open task, its phase (the ``##`` section that holds it), and this
+    session's scope: that phase's open tasks, at most MAX_SESSION_TASKS, in file order."""
+    tasks = feature_dir / "tasks.md"
+    result = {"exists": tasks.exists(), "done": 0, "total": 0, "next": "", "phase": "", "phase_open": 0, "scope": []}
+    if not tasks.exists():
+        return result
+    section, sections = "", {}
+    for line in tasks.read_text(encoding="utf-8").splitlines():
+        heading = SECTION_RE.match(line)
+        if heading:
+            section = heading.group(1)
+            continue
+        task = TASK_RE.match(line)
+        if not task:
+            continue
+        result["total"] += 1
+        if task.group(1) != " ":
+            result["done"] += 1
+            continue
+        if not result["next"]:
+            result["next"], result["phase"] = task.group(2), section
+        sections.setdefault(section, []).append(task.group(2))
+    if result["next"]:
+        phase_open = sections[result["phase"]]
+        result["phase_open"] = len(phase_open)
+        result["scope"] = phase_open[:MAX_SESSION_TASKS]
+    return result
+
+
+def session_budget(environ: dict, now: float, reserve: int = DEFAULT_RESERVE_MINUTES) -> dict:
+    """Minutes left in the cloud agent session, from the recorded start and Copilot's session limit."""
+    try:
+        start = int(environ.get(SESSION_START_ENV, ""))
+    except ValueError:
+        return {"limited": False, "reserve": reserve, "stop": False}
+    try:
+        limit = int(environ.get(SESSION_LIMIT_ENV, ""))
+    except ValueError:
+        limit = DEFAULT_SESSION_MINUTES
+    if limit <= 0:
+        limit = DEFAULT_SESSION_MINUTES
+    left = max(0, math.floor((start + limit * 60 - now) / 60))
+    return {"limited": True, "minutes_total": limit, "minutes_left": left, "reserve": reserve, "stop": left < reserve}
+
+
+def last_history_entry(body: str) -> str:
+    entries = HISTORY_ENTRY_RE.findall(body.split("## History", 1)[-1]) if "## History" in body else []
+    return entries[-1].strip() if entries else ""
+
+
+def paused_entry(data: dict[str, str], body: str) -> str:
+    """The pause the ledger ends on (a session stopped cleanly with agent work left), or ''."""
+    entry = last_history_entry(body)
+    return entry if data.get("awaiting") == "agent" and entry.lower().startswith("paused") else ""
+
+
 ICONS = {"passed": "✅", "done": "✅", "approved": "✅", "converged": "✅", "skipped": "➖",
          "in-progress": "🔄", "pending": "⏳", "go": "🟢", "kill": "🛑", "needs-clarification": "❓"}
 
@@ -305,7 +393,7 @@ def _approver(data: dict[str, str]) -> str:
     return f"@{data['approved_by'].lstrip('@')}" if data.get("approved_by") else ""
 
 
-def render_status(feature_dir: Path, data: dict[str, str]) -> str:
+def render_status(feature_dir: Path, data: dict[str, str], body: str = "") -> str:
     phase = compute_phase(feature_dir, data)
     kind = kind_of(data)
     if kind == "assess":
@@ -328,7 +416,7 @@ def render_status(feature_dir: Path, data: dict[str, str]) -> str:
             ("Analyze loop", data.get("analyze"),
              f"{data.get('analyze_passes')} pass(es), {data.get('accepted_risks')} accepted risk(s)"),
             ("Approval to implement", data.get("approval"), _approver(data)),
-            ("Implement", data.get("implement"), ""),
+            ("Implement", data.get("implement"), _progress_note(feature_dir)),
             ("Converge loop", data.get("converge"), f"{data.get('converge_passes')} pass(es)"),
         ]
     if data.get("review_rounds", "0") not in ("", "0"):
@@ -349,7 +437,19 @@ def render_status(feature_dir: Path, data: dict[str, str]) -> str:
     if open_q:
         out += ["", f"❓ **{open_q} open question(s)** in `{feature_dir.as_posix()}/questions.md` — "
                 "answer them in a PR comment that starts with `@copilot`."]
+    paused = paused_entry(data, body) if kind == "sdd" else ""
+    if paused:
+        out += ["", f"⏸️ **Paused** {paused[len('paused'):].strip().rstrip('.')}. To continue, comment "
+                "`@copilot continue` on the pull request (or run `/speckit-agentic-start` in a live session)."]
     return "\n".join(out)
+
+
+def _progress_note(feature_dir: Path) -> str:
+    progress = task_progress(feature_dir)
+    if not progress["total"]:
+        return ""
+    note = f"{progress['done']}/{progress['total']} tasks"
+    return note + (f"; next {progress['next']}" if progress["next"] else "")
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -447,16 +547,69 @@ def cmd_phase(args: argparse.Namespace) -> int:
 
 def cmd_status(args: argparse.Namespace) -> int:
     feature_dir = Path(args.feature_dir)
-    data, _ = _read(_ledger(args.feature_dir))
+    data, body = _read(_ledger(args.feature_dir))
     if args.format == "json":
         payload = dict(data)
         payload["kind"] = kind_of(data)
         payload["phase"] = compute_phase(feature_dir, data)
         payload["open_questions"] = _open_questions(feature_dir)
+        if payload["kind"] == "sdd":
+            progress = task_progress(feature_dir)
+            payload["tasks_done"], payload["tasks_total"] = progress["done"], progress["total"]
+            payload["paused"] = paused_entry(data, body)
         print(json.dumps(payload, indent=2))
     else:
-        print(render_status(feature_dir, data))
+        print(render_status(feature_dir, data, body))
     return 0
+
+
+def cmd_progress(args: argparse.Namespace) -> int:
+    progress = task_progress(Path(args.feature_dir))
+    if args.format == "json":
+        print(json.dumps(progress))
+        return 0
+    if not progress["exists"]:
+        print("tasks.md is missing")
+    elif not progress["next"]:
+        print(f"tasks: {progress['done']}/{progress['total']} done; none open")
+    else:
+        scope = progress["scope"]
+        span = scope[0] if len(scope) == 1 else f"{scope[0]}–{scope[-1]}"
+        print(f"tasks: {progress['done']}/{progress['total']} done\n"
+              f"next: {progress['next']} in \"{progress['phase']}\"\n"
+              f"session scope: {span} ({len(scope)} of {progress['phase_open']} open task(s) in this phase)")
+    return 0
+
+
+def cmd_converge_limit(args: argparse.Namespace) -> int:
+    data, _ = _read(_ledger(args.feature_dir))
+    if kind_of(data) != "sdd":
+        print("error: converge-limit requires an SDD ledger", file=sys.stderr)
+        return 2
+    key = "converge_gap_passes"
+    value = data.get(key, DEFAULTS[key])
+    if not value.isdecimal():
+        print(f"error: {key}={value!r} must be a non-negative integer", file=sys.stderr)
+        return 2
+    count = int(value)
+    print(f"{count}/{MAX_CONVERGE_GAP_PASSES} nonconverging passes")
+    return 1 if count >= MAX_CONVERGE_GAP_PASSES else 0
+
+
+def cmd_budget(args: argparse.Namespace) -> int:
+    budget = session_budget(dict(os.environ), time.time(), args.reserve)
+    if args.format == "json":
+        print(json.dumps(budget))
+    elif not budget["limited"]:
+        print(f"no session time limit ({SESSION_START_ENV} isn't set); the session scope still applies")
+    elif budget["stop"]:
+        print(f"stop: {budget['minutes_left']} of {budget['minutes_total']} minutes left, under the "
+              f"{budget['reserve']}-minute reserve. Pause cleanly now: merge the default branch, log the pause, "
+              "push, and refresh the status block.")
+    else:
+        print(f"continue: {budget['minutes_left']} of {budget['minutes_total']} minutes left "
+              f"(reserve {budget['reserve']})")
+    return 1 if budget["stop"] else 0
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -501,6 +654,14 @@ def main(argv: list[str] | None = None) -> int:
     add("phase", cmd_phase)
     add("status", cmd_status).add_argument("--format", choices=["markdown", "json"], default="markdown")
     add("check", cmd_check).add_argument("--require", choices=["any", "merge"], default="any")
+    add("progress", cmd_progress).add_argument("--format", choices=["text", "json"], default="text")
+    add("converge-limit", cmd_converge_limit)
+    budget = sub.add_parser("budget")
+    # Accepted so every subcommand takes the same arguments; the budget doesn't depend on the feature.
+    budget.add_argument("--feature-dir")
+    budget.add_argument("--reserve", type=int, default=DEFAULT_RESERVE_MINUTES)
+    budget.add_argument("--format", choices=["text", "json"], default="text")
+    budget.set_defaults(func=cmd_budget)
 
     args = parser.parse_args(argv)
     return args.func(args)

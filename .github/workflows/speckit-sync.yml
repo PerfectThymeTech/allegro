@@ -5,14 +5,21 @@
 #
 # - Push to a non-default branch that changes tooling/speckit/**: regenerate
 #   and commit the result to that branch.
-# - Manual run: regenerate on a new branch and open a pull request. Use this to
-#   upgrade Spec Kit after you bump tooling/speckit/VERSION or enter a version.
+# - Manual run on a non-default branch: the same, for example when a push made
+#   with GITHUB_TOKEN (review triage's fallback) started no sync. An entered
+#   version is also written to tooling/speckit/VERSION.
+# - Manual run on the default branch: regenerate on a new branch and open a
+#   pull request. Use this to upgrade Spec Kit after you bump
+#   tooling/speckit/VERSION or enter a version.
 name: Spec Kit sync
 
 on:
   push:
     branches-ignore:
       - main
+      # Merge queue branches: the queued commit already holds the pull
+      # request's generated files, and the queue rejects pushes to them.
+      - "gh-readonly-queue/**"
     paths:
       - "tooling/speckit/**"
       - ".github/workflows/speckit-sync.yml"
@@ -39,10 +46,12 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # On push, regenerate from the branch tip at run time, not the
-          # triggering commit, so a run that waited for approval doesn't
-          # regenerate from stale sources or fail to push.
-          ref: ${{ github.event_name == 'push' && github.ref || '' }}
+          # When committing to a branch (a push, or a manual run on a branch
+          # other than the default), regenerate from the branch tip at run
+          # time, not the triggering commit, so a run that waited for
+          # approval or queued behind another sync doesn't regenerate from
+          # stale sources or fail to push.
+          ref: ${{ (github.event_name == 'push' || github.ref_name != github.event.repository.default_branch) && github.ref || '' }}
           # Pushes and pull requests made with GITHUB_TOKEN don't start other
           # workflows, so bot commits would get no `SDD gates` or `CI` runs.
           # Set the optional SPECKIT_SYNC_TOKEN secret (a GitHub App token or
@@ -118,11 +127,19 @@ jobs:
           expect() { grep -q "$2" "$skills/$1/SKILL.md" || { echo "::error::$1 is missing '$2'"; exit 1; }; }
           expect speckit-specify "issue-linked feature identity"
           expect speckit-clarify "repeat-until-clean clarify loop"
+          expect speckit-clarify "structure and intended reading"
           expect speckit-analyze "interactive, repeat-until-clean analyze loop"
           expect speckit-implement "implementation gate"
+          expect speckit-implement "Bounded session"
+          expect speckit-implement "One pushed commit per task"
+          expect speckit-clarify "paused before clarify round"
+          expect speckit-analyze "paused before analyze pass"
+          expect speckit-converge "paused in converge after pass"
           expect speckit-converge "repeat-until-converged loop"
+          expect speckit-converge "A scope change reopens the design"
           expect speckit-plan "Agentic SDD: ledger update"
           expect speckit-tasks "Agentic SDD: ledger update"
+          expect speckit-tasks "nothing waits for answers about the old task"
           expect speckit-git-feature "issue-linked numbering"
           for s in speckit-agentic-start speckit-agentic-status speckit-agentic-pr speckit-agentic-context speckit-agentic-assess \
                    speckit-github-taskstoissues speckit-assess-intake speckit-assess-research speckit-assess-define \
@@ -174,14 +191,16 @@ jobs:
             echo "Only Spec Kit metadata changed; nothing to commit."
           fi
 
-      - name: Commit to the pushed branch
-        if: github.event_name == 'push'
+      - name: Commit to the branch
+        if: github.event_name == 'push' || github.ref_name != github.event.repository.default_branch
         env:
           VERSION: ${{ steps.cli.outputs.version }}
+          REQUESTED_VERSION: ${{ inputs.speckit_version }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "${REQUESTED_VERSION}" ]; then echo "$VERSION" > tooling/speckit/VERSION; fi
           git add -A
           if git diff --cached --quiet; then
             echo "Spec Kit files are already up to date."
@@ -191,7 +210,7 @@ jobs:
           git push
 
       - name: Open an upgrade pull request
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
         env:
           GH_TOKEN: ${{ secrets.SPECKIT_SYNC_TOKEN || github.token }}
           VERSION: ${{ steps.cli.outputs.version }}

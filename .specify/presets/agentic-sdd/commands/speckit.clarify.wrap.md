@@ -14,9 +14,21 @@ the core text, these rules take precedence:
   candidate questions remain, don't stop silently. List the remaining items
   and ask whether to defer them. Only low-impact items can be deferred
   (terminology, minor UX copy, observability detail). Items that affect
-  scope, security or privacy, the data model, or acceptance criteria can't be
-  deferred: the gate stays open. Record each deferral in the spec's
+  scope, security or privacy, the data model, acceptance criteria, or the
+  structure of visual output can't be deferred: the gate stays open. Record each deferral in the spec's
   `## Clarifications` section as `- Deferred: <item> (reason: <reason>)`.
+- **Visual output.** Add a category to the core coverage scan: *Visual
+  structure and intended reading*. It applies when the feature produces
+  diagrams, UI, or other visual output, including documentation with
+  diagrams. Then the loop must ask at least one question about the
+  structure (what the parts are and how they connect), the layout, and what
+  a reader should see at a glance. The category stays Partial until a human
+  has answered such a question (a session bullet under `## Clarifications`).
+  Put the question in the first round, ahead of lower-impact categories.
+  When the issue's *Expected visuals or UX* section describes the visuals,
+  ask to confirm that reading, with it as the **Recommended** option and
+  structural alternatives as the other options; don't treat the description
+  as already confirmed. This question can't be deferred.
 
 ### Interaction mode
 
@@ -48,9 +60,17 @@ the core text, these rules take precedence:
    open and are asked first in the next round. When every question is
    answered, set `status: answered` in `questions.md`, run core step 9 to
    re-validate the requirements checklist against the updated spec, then go to
-   step 3.
+   step 3. Commit and push the integrated answers right away
+   (`report_progress` in a Copilot cloud agent session, `git push` elsewhere).
 
-2. **Run one round** (core steps 1-9):
+2. **Run one round** (core steps 1-9). First check the time budget:
+   `gates.py budget`. When it exits non-zero, pause instead: commit and push
+   everything, merge the default branch (`git fetch origin <default>` and
+   `git merge --no-edit origin/<default>`), keep
+   `clarify=in-progress awaiting=agent`, run
+   `gates.py log "paused before clarify round <n>: session time budget"`, push,
+   run `__SPECKIT_COMMAND_AGENTIC_PR__`, and end the session. Under **How to
+   continue**, say: comment `@copilot continue` on the pull request.
    - **Live**: follow the core procedure as written.
    - **Async**: complete core steps 1-4 to build the prioritized queue (up to
      five questions). If the queue is empty, run core step 9 to re-validate

@@ -58,7 +58,15 @@ take precedence:
    (step 4). Unanswered questions are asked again after the next pass. When
    every question is answered, set `status: answered`.
 
-2. **Run a pass.** Run the core procedure (steps 1-6) and produce its report.
+2. **Run a pass.** First check the time budget: `gates.py budget`. When it
+   exits non-zero, pause instead: commit and push everything, merge the
+   default branch (`git fetch origin <default>` and
+   `git merge --no-edit origin/<default>`), keep
+   `analyze=in-progress awaiting=agent`, run
+   `gates.py log "paused before analyze pass <n>: session time budget"`, push,
+   run `__SPECKIT_COMMAND_AGENTIC_PR__`, and end the session. Under **How to
+   continue**, say: comment `@copilot continue` on the pull request.
+   Otherwise run the core procedure (steps 1-6) and produce its report.
    Increment `analyze_passes` with `gates.py set analyze_passes=<n>`. Ignore
    findings already listed under `## Accepted risks` in `gates.md`; match them
    by category, location, and summary, because IDs can shift between passes.
@@ -107,7 +115,8 @@ take precedence:
      pass.
    - Commit with a message such as
      `docs(spec): resolve analyze findings from pass <n>`, followed by
-     `Refs #<issue>`.
+     `Refs #<issue>`, and push it right away (`report_progress` in a Copilot
+     cloud agent session, `git push` elsewhere).
 
 5. **Next pass.** Go to step 2. If a finding reappears after its remediation,
    say so in the question (`reappeared after remediation`) and recommend a

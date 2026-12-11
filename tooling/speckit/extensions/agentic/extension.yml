@@ -3,7 +3,7 @@ schema_version: "1.0"
 extension:
   id: agentic
   name: "Agentic SDD harness"
-  version: "1.2.0"
+  version: "1.3.1"
   description: "GitHub-native harness for Spec Kit: issue-linked features and idea assessments, gate ledger, PR sync, and resume-from-any-device context"
   author: "PerfectThymeTech/agentic-engineering"
   repository: "https://github.com/PerfectThymeTech/agentic-engineering"

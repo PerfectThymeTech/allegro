@@ -11,6 +11,10 @@
 # vulnerability reporting, and immutable releases. Some of these need a public
 # repository (or a paid plan); when GitHub refuses one, the script says why and
 # lists the matching web UI step at the end instead of failing.
+# It also sets the repository variables SDD_INTAKE_ASSIGN (how the intakes start
+# Copilot; default `auto`) and SDD_AUTO_CONTINUE (whether paused implementation
+# continues by itself; default `off`): each from the environment variable of the
+# same name when set, else it keeps the current value, else the default.
 # Requires: gh (authenticated as a repository admin).
 set -euo pipefail
 
@@ -189,6 +193,57 @@ echo "== Releases: immutable (tag and assets can't change after publishing)"
 # Applies to releases published from now on; earlier releases stay mutable.
 apply "Settings > General > Releases: turn on 'Enable release immutability'." \
     -X PUT "repos/$repo/immutable-releases" || true
+
+# Sets a repository variable with two allowed values: from the environment
+# variable of the same name when set, else it keeps the current value, else the
+# default. Values match case-insensitively, as the workflows read them.
+configure_choice_variable() {
+    local name="$1" default="$2" other="$3" current wanted
+    wanted="${!name:-}"
+    # A failed lookup is not evidence that the setting is absent.
+    if ! current="$(gh api --paginate "repos/$repo/actions/variables?per_page=100" \
+        --jq ".variables[] | select(.name == \"$name\") | .value" 2>/dev/null)"; then
+        if [ -z "$wanted" ]; then
+            warn "couldn't read the $name variable; left unchanged"
+            return 1
+        fi
+        warn "couldn't read the $name variable; using the explicit override"
+        current=""
+    fi
+    wanted="${wanted:-${current:-$default}}"
+    local lower
+    lower="$(printf '%s' "$wanted" | tr '[:upper:]' '[:lower:]')"
+    if [ "$lower" != "$default" ] && [ "$lower" != "$other" ]; then
+        warn "$name must be '$default' or '$other', not '$wanted'; using '$default'"
+        wanted="$default"
+    fi
+    if [ "$current" = "$wanted" ]; then
+        echo "  $wanted (unchanged)"
+        return 0
+    fi
+    if gh variable set "$name" --repo "$repo" --body "$wanted" >/dev/null; then
+        echo "  $wanted"
+        return 0
+    fi
+    warn "couldn't set the $name variable"
+    return 1
+}
+
+echo "== Intake assignment (repository variable SDD_INTAKE_ASSIGN)"
+# auto: the SDD and Assess intakes assign Copilot themselves (the model's
+# default effort). manual: they check the issue, then ask a maintainer to assign
+# Copilot from the issue with the agent, model, and effort
+# (docs/setup.md#intake-assignment).
+configure_choice_variable SDD_INTAKE_ASSIGN auto manual || \
+    manual+=("Settings > Secrets and variables > Actions > Variables: set SDD_INTAKE_ASSIGN to 'auto' or 'manual' (docs/setup.md#intake-assignment).")
+
+echo "== Automatic continuation (repository variable SDD_AUTO_CONTINUE)"
+# off: a paused implementation waits for a person's `@copilot continue`. on:
+# the triage sweep posts it with GH_AW_AGENT_TOKEN when a Copilot session ends
+# with agent work left, up to 8 times per approval
+# (docs/setup.md#automatic-continuation).
+configure_choice_variable SDD_AUTO_CONTINUE off on || \
+    manual+=("Settings > Secrets and variables > Actions > Variables: set SDD_AUTO_CONTINUE to 'off' or 'on' (docs/setup.md#automatic-continuation).")
 
 echo "== Template history: the template's own features and assessments"
 # A repository created from the template inherits the template's specs/NNN-*

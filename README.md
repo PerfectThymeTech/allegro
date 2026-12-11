@@ -40,6 +40,7 @@ can go through an [idea assessment](docs/assessment.md) first.
 
 | Document | Contents |
 | --- | --- |
+| [Vision](docs/vision.md) | The harness's vision: the customer lifecycle and the development cycle as two connected loops |
 | [Process](docs/process.md) | The development cycle: roles, stages, answer formats, labels, ledger, troubleshooting |
 | [Harness setup](docs/setup.md) | Repository settings, secrets, manual steps, upgrading Spec Kit and gh-aw, changing the harness |
 | [Versioning](docs/versioning.md) | The adopted harness version and how to upgrade it |
