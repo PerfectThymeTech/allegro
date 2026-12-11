@@ -6,7 +6,8 @@ renders; a session without either role sees "no access" with sign-out; a page th
 allow shows "role required" and none of its content. The server computes the allowed pages and
 enforces the same roles on every data call, so the gate only hides, it never grants. The sidebar
 lists the allowed pages in a fixed order, marks the current one with `aria-current="page"` and
-collapses behind a menu button below 768 px. Colors come from `management_app.theme`.
+collapses behind a menu button below 768 px. Colours are theme tokens (`management_app.theme.var`);
+the page background, text colour and font come from the token stylesheet's body rule.
 """
 
 from collections.abc import Callable
@@ -17,7 +18,7 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.theme_toggle import theme_toggle
 from management_app.security import PAGE_ROUTES
-from management_app.theme import COLORS, FONT_FAMILY, NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH
+from management_app.theme import NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
 # Sidebar order and labels (contract ui-shell.md).
 SIDEBAR: tuple[tuple[str, str, str], ...] = (
@@ -187,34 +188,38 @@ FRAME_CSS = f"""
 .caller-frame {{ display: grid; grid-template-columns: {SIDEBAR_WIDTH} minmax(0, 1fr);
   grid-template-rows: auto 1fr; min-height: 100vh; }}
 .caller-topbar {{ grid-column: 1 / -1; }}
-.caller-sidebar {{ background: {COLORS["surface-muted"]};
-  border-right: 1px solid {COLORS["divider"]}; padding: 16px 12px; }}
+.caller-sidebar {{ background: {var("nav-bg")};
+  border-right: 1px solid {var("line")}; padding: 16px 12px; }}
 .caller-sidebar a {{ display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-  border-radius: 6px; color: {COLORS["text"]}; text-decoration: none; min-height: 40px; }}
-.caller-sidebar a[aria-current="page"] {{ background: {COLORS["brand"]};
-  color: {COLORS["on-brand"]}; font-weight: 600; }}
+  border-radius: 6px; color: {var("fg")}; text-decoration: none; min-height: 40px; }}
+.caller-sidebar a[aria-current="page"] {{
+  background: {var("tempo")} left / 3px 100% no-repeat, {var("active-bg")};
+  color: {var("fg")}; font-weight: 600; }}
 .caller-menu-button {{ display: none; }}
 .caller-button {{ display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
-  padding: 8px 16px; border-radius: 6px; border: 1px solid {COLORS["border"]};
-  background: {COLORS["surface"]}; color: {COLORS["text"]}; font: inherit;
+  padding: 8px 16px; border-radius: 6px; border: 1px solid {var("control-line")};
+  background: {var("surface")}; color: {var("fg")}; font: inherit;
   text-decoration: none; cursor: pointer; }}
-.caller-button-primary {{ background: {COLORS["brand"]}; border-color: {COLORS["brand"]};
-  color: {COLORS["on-brand"]}; font-weight: 600; }}
-.caller-notice {{ color: {COLORS["danger"]}; background: {COLORS["danger-fill"]};
+.caller-button-primary {{ background: {var("btn")}; border: 0; padding: 9px 17px;
+  color: {var("on-btn")}; box-shadow: {var("btn-shadow")}; font-weight: 600; }}
+.caller-notice {{ color: {var("danger-ink")}; background: {var("danger-soft")};
   padding: 10px 12px; border-radius: 6px; }}
-.caller-leave-notice {{ color: {COLORS["warning"]}; background: {COLORS["warning-fill"]};
+.caller-leave-notice {{ color: {var("warn-ink")}; background: {var("warn-soft")};
   padding: 10px 12px; border-radius: 6px; margin: 0 0 16px; }}
 .caller-input {{ min-height: 40px; padding: 8px 10px; border-radius: 6px; width: 100%;
-  max-width: 420px; border: 1px solid {COLORS["border"]}; background: {COLORS["surface"]};
-  color: {COLORS["text"]}; font: inherit; }}
+  max-width: 420px; border: 1px solid {var("control-line")}; background: {var("surface")};
+  color: {var("fg")}; font: inherit; }}
 @media (max-width: {NARROW_BREAKPOINT_PX - 1}px) {{
   .caller-frame {{ grid-template-columns: minmax(0, 1fr); }}
   .caller-menu-button {{ display: inline-flex; align-items: center; justify-content: center;
-    width: 40px; height: 40px; border: 1px solid {COLORS["border"]}; border-radius: 6px;
-    background: {COLORS["surface"]}; color: {COLORS["text"]}; font-size: 20px; }}
+    width: 40px; height: 40px; border: 1px solid {var("control-line")}; border-radius: 6px;
+    background: {var("surface")}; color: {var("fg")}; font-size: 20px; }}
   .caller-sidebar {{ display: none; border-right: none;
-    border-bottom: 1px solid {COLORS["divider"]}; }}
+    border-bottom: 1px solid {var("line")}; }}
   .caller-sidebar[data-open="true"] {{ display: block; grid-column: 1 / -1; }}
+}}
+@media (forced-colors: active) {{
+  .caller-button-primary {{ border: 1px solid ButtonText; padding: 8px 16px; }}
 }}
 """
 
@@ -324,7 +329,7 @@ def _top_bar() -> rx.Component:
         rx.el.header(
             rx.link(
                 rx.image(src="/caller-ai-mark.svg", alt="", width="32px", height="32px"),
-                rx.text("Allegro", weight="bold", size="4", color=COLORS["text"]),
+                rx.text("Allegro", weight="bold", size="4", color=var("fg")),
                 href="/",
                 display="flex",
                 align_items="center",
@@ -341,8 +346,8 @@ def _top_bar() -> rx.Component:
             align_items="center",
             gap="12px",
             padding="10px 20px",
-            border_bottom=f"1px solid {COLORS['divider']}",
-            background=COLORS["surface"],
+            border_bottom=f"1px solid {var('line')}",
+            background=var("surface"),
         ),
     )
 
@@ -352,7 +357,7 @@ def message_page(heading: str, text: str, *extra: rx.Component) -> rx.Component:
         rx.Component,
         rx.vstack(
             rx.heading(heading, size="6"),
-            rx.text(text, color=COLORS["text-muted"]),
+            rx.text(text, color=var("fg-muted")),
             *extra,
             spacing="4",
             align="start",
@@ -428,9 +433,6 @@ def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
                 page=page,
             ),
             min_height="100vh",
-            background=COLORS["surface"],
-            color=COLORS["text"],
-            font_family=FONT_FAMILY,
             letter_spacing="0",
         ),
     )
@@ -461,13 +463,13 @@ def page_content(
             rx.cond(
                 error != "",
                 rx.hstack(
-                    rx.text(error, color=COLORS["danger"]),
+                    rx.text(error, color=var("danger-ink")),
                     rx.button("Retry", on_click=on_retry, variant="outline"),
                     role="alert",
                     data_testid="page-error",
                     align="center",
                     padding="12px",
-                    background=COLORS["danger-fill"],
+                    background=var("danger-soft"),
                     border_radius="6px",
                 ),
             ),

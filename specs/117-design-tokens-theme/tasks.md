@@ -157,7 +157,7 @@ the pages keep working after each commit.
 
 ### Implementation for User Story 3
 
-- [ ] T019 [P] [US3] In `code/management/management_app/components/frame.py`, change colours only (plan.md token mapping):
+- [X] T019 [P] [US3] In `code/management/management_app/components/frame.py`, change colours only (plan.md token mapping):
   - `FRAME_CSS`, `FRAME_CODE` and inline styles use `theme.var(...)`;
   - `.caller-button-primary` and the sign-in link use `var(--btn)`, `var(--on-btn)` and `var(--btn-shadow)` (FR-022);
   - the active sidebar link uses `var(--active-bg)` with a 3 px `var(--tempo)` background layer and `var(--fg)`;
