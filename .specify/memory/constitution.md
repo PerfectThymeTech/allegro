@@ -34,8 +34,9 @@ of these hold:
   can never confirm for the caller.
 - **Security review:** the tool, and each change to its inputs, destination, or effect, passed a
   documented security review before assignment to an agent.
-- **Audit trail:** every attempted, refused, and executed write is recorded with correlation
-  identifiers and outcome, keeping only the caller content the audit needs.
+- **Audit trail:** every attempted, refused, and executed write is recorded with the
+  conversation, agent, tool, confirmation, correlation identifiers, and outcome, keeping only the
+  caller content the audit needs.
 - **Role limits:** only editors assign such tools; testers use them only against non-production
   destinations.
 - **Idempotency:** retried writes are idempotent.
@@ -180,7 +181,9 @@ before release.
 
 A change to model or agent behavior (prompts, instructions, tools, or routing) MUST pass an
 evaluation before release: versioned representative conversations with pass criteria, run against
-the change, with recorded results. A regression blocks release.
+the change, with recorded results. A regression blocks release. Until that evaluation suite exists
+(#119, #126), such a change MUST instead record a manual Test Lab (today's Test page) check in its
+pull request: the scenarios tried and their results.
 
 ## Architecture and Operational Constraints
 
@@ -189,7 +192,8 @@ calls. Designs MUST document call ownership, model and agent responsibilities, h
 response to telephony, service, or model failure. Audio, recordings, transcripts, prompts, and
 model outputs MUST have documented collection, access, retention, deletion, and residency rules,
 and a jurisdictional recording and disclosure review, before production use. Logs and telemetry
-MUST exclude raw sensitive call content unless a security-approved exception controls access.
+MUST exclude raw sensitive call content unless a security-approved exception sets access and
+retention controls.
 
 ## Development Workflow and Quality Gates
 

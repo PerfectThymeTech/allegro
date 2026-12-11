@@ -101,6 +101,8 @@ Neither kind is an alternative infrastructure-as-code tool. Each is listed below
 
 | Step | When | Owner | Runbook |
 |------|------|-------|---------|
+| Create the remote state storage (`terraform_delivery.py --operation state-create`) | Once per environment, before the first bootstrap; the only operation allowed to use local state | Platform owner | [Environment bring-up: state](environment-bring-up.md#3-state) |
+| Create the directory objects and sign-in secret (`Initialize-Identity.ps1`, preview with `-WhatIf` first) | Once per environment after the bootstrap, and with `-Phase redirect` after the app environment exists | Directory administrator | [Environment bring-up: bootstrap, then identity](environment-bring-up.md#4-bootstrap-then-identity) |
 | Delete the test authority item `browser-test-authority-v1` | Only to roll the runtime back past feature 008 (authority 1.1.0), with no test active | Platform owner | [Runtime rollback across authority 1.1.0](scaling.md#runtime-rollback-across-authority-110) |
 | Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (Managed Identity Contributor on the deployment identity) | [Renaming the repository](#renaming-the-repository) |
 | Run `copy_int_images.py` to copy the int-pinned image tags with the same digests | Once, after the first successful public publication under `ghcr.io/perfectthymetech/allegro/*` and before the next int deploy | Maintainer with read access to the source and write access to both destination packages | [One-time copy of the int tags](image-publishing.md#one-time-copy-of-the-int-tags) |
