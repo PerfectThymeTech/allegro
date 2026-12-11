@@ -78,7 +78,26 @@ refused for `state`. Remove `app_environment` before `bootstrap`.
 
 ## Administrative steps
 
-Steps outside Terraform, each documented, owned and verified (Constitution Principle VIII):
+Steps outside Terraform, each documented, owned and verified (Constitution Principle VIII). Every step listed here
+meets this checklist:
+
+- **Administrative script** (a prerequisite Terraform cannot or should not perform, such as directory objects and role
+  grants that need elevated directory rights, or the one-time creation of the remote state storage):
+  - a version-controlled, reviewed script that shows exactly how the task is done, so it can be handed to the
+    administrators who hold the rights;
+  - idempotent, with a preview mode that changes nothing;
+  - states the rights, inputs, failure behavior and recovery steps it needs, and prints the identifiers the Terraform
+    configuration consumes;
+  - creates or manages no resource that Terraform can manage, and follows Principle II for any secret it handles;
+  - has automated tests (Principle IX).
+- **Manual rollback step** (a one-time data-plane step during a rollback, such as deleting a stored item that an
+  earlier release cannot read):
+  - the rollback runbook documents its preconditions, exact steps, verification and owner;
+  - it creates, changes or deletes no infrastructure that Terraform manages, and follows Principle II for any secret it
+    touches;
+  - it needs no script.
+
+Neither kind is an alternative infrastructure-as-code tool. Each is listed below with its owner.
 
 | Step | When | Owner | Runbook |
 |------|------|-------|---------|
