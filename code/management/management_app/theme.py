@@ -182,6 +182,40 @@ def resolve(name: str, theme: Theme) -> str:
     return _VAR.sub(lambda match: resolve(match.group(1), theme), value)
 
 
+def _properties(tokens: dict[str, str]) -> dict[str, str]:
+    return {f"--{name}": value for name, value in tokens.items()}
+
+
+def _rule(selector: str, declarations: dict[str, str], indent: str = "") -> str:
+    lines = [f"{indent}  {name}: {value};" for name, value in declarations.items()]
+    return "\n".join((f"{indent}{selector} {{", *lines, f"{indent}}}"))
+
+
+def theme_css() -> str:
+    """Return the token stylesheet for the document head.
+
+    `:root` holds the global tokens and the light theme. Reflex's pre-paint script puts `light`
+    or `dark` on `<html>`; until it does, or for an unknown stored value, the OS preference picks
+    the theme. A theme switch changes only that class, so every `var()` consumer updates at once.
+    """
+    light = {**_properties(THEME_TOKENS["light"]), "color-scheme": "light"}
+    dark = {**_properties(THEME_TOKENS["dark"]), "color-scheme": "dark"}
+    body = {
+        "background": "var(--glow), var(--bg)",
+        "background-attachment": "fixed",
+        "color": "var(--fg)",
+        "font": "var(--fs-14)/var(--lh-body) var(--font)",
+    }
+    rules = (
+        _rule(":root", {**_properties(GLOBAL_TOKENS), **light}),
+        "@media (prefers-color-scheme: dark) {\n" + _rule(":root:not(.light)", dark, "  ") + "\n}",
+        _rule(":root.light", light),
+        _rule(":root.dark", dark),
+        _rule("body", body),
+    )
+    return "\n".join(rules) + "\n"
+
+
 COLORS: Final[dict[str, str]] = {
     "brand": "#197767",
     "brand-strong": "#125a4e",
