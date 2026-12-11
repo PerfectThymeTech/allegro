@@ -14,14 +14,15 @@ import reflex as rx
 
 from management_app.components.live_audio import LiveAudio
 from management_app.state.test_console import TestConsoleState as Console
+from management_app.theme import var
 
 CONTROL_STYLE = {
     "min_height": "40px",
     "padding": "8px 12px",
-    "border": "1px solid #b8c3bd",
+    "border": f"1px solid {var('control-line')}",
     "border_radius": "4px",
-    "background": "#ffffff",
-    "color": "#242925",
+    "background": var("surface"),
+    "color": var("fg"),
     "font_family": "inherit",
     "font_size": "14px",
     "letter_spacing": "0",
@@ -80,10 +81,10 @@ TEXT_RETENTION_NOTICE = (
 # Status rows (`data-kind="status"`, written by the console script) look distinct from replies.
 STATUS_ROW = "& [data-kind='status']"
 STATUS_STYLE = {
-    "color": "#3f4b45",
+    "color": var("fg-muted"),
     "font_style": "italic",
-    "background": "#f1f4f2",
-    "border_left": "3px solid #6b7c73",
+    "background": var("surface-2"),
+    "border_left": f"3px solid {var('control-line')}",
     "padding": "4px 8px",
     "margin": "6px 0",
 }
@@ -152,7 +153,7 @@ def console_controls() -> rx.Component:
             rx.grid(
                 *[
                     rx.el.div(
-                        rx.el.dt(label, color="#58615c", font_size="13px"),
+                        rx.el.dt(label, color=var("fg-muted"), font_size="13px"),
                         rx.el.dd(
                             initial,
                             id="test-" + identifier,
@@ -174,14 +175,14 @@ def console_controls() -> rx.Component:
                 spacing="4",
                 width="100%",
                 padding="20px 0",
-                border_top="1px solid #dce1df",
-                border_bottom="1px solid #dce1df",
+                border_top=f"1px solid {var('line')}",
+                border_bottom=f"1px solid {var('line')}",
             ),
             rx.hstack(
-                rx.text("Input", size="2", color="#58615c"),
+                rx.text("Input", size="2", color=var("fg-muted")),
                 rx.el.output("Off", id="test-capture"),
                 rx.spacer(),
-                rx.text("Output", size="2", color="#58615c"),
+                rx.text("Output", size="2", color=var("fg-muted")),
                 rx.el.output("Off", id="test-playback"),
                 width="100%",
                 align="center",
@@ -208,7 +209,7 @@ def console_controls() -> rx.Component:
                 max_height="480px",
                 overflow_y="auto",
                 overflow_wrap="anywhere",
-                border_bottom="1px solid #dce1df",
+                border_bottom=f"1px solid {var('line')}",
                 padding="12px 0",
                 # Progress updates: a distinct, quieter row next to the replies (FR-041).
                 style={STATUS_ROW: STATUS_STYLE},
@@ -216,7 +217,7 @@ def console_controls() -> rx.Component:
             rx.el.div(
                 id="test-error",
                 role="alert",
-                color="#a32831",
+                color=var("danger-ink"),
                 font_size="14px",
                 min_height="24px",
                 overflow_wrap="anywhere",
@@ -225,7 +226,7 @@ def console_controls() -> rx.Component:
             rx.el.div(
                 id="test-error-hint",
                 role="status",
-                color="#58615c",
+                color=var("fg-muted"),
                 font_size="14px",
                 overflow_wrap="anywhere",
             ),
@@ -245,7 +246,7 @@ def console_controls() -> rx.Component:
                     TEXT_RETENTION_NOTICE,
                     id="test-text-notice",
                     size="2",
-                    color="#58615c",
+                    color=var("fg-muted"),
                     margin_top="8px",
                 ),
                 rx.flex(

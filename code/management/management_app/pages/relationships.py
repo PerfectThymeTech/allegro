@@ -13,6 +13,7 @@ from reflex.event import EventHandler
 from reflex.vars.object import ObjectVar
 
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.theme import var
 
 REMOVE = cast(EventHandler, Editor.delete_relationship)
 
@@ -74,14 +75,16 @@ def relationship_row(relationship: ObjectVar[dict[str, Any]]) -> rx.Component:
             ),
             rx.cond(
                 relationship["error"].to(str) != "",
-                rx.el.span("Invalid transfer fields", id=identifier + "-error", color="#a12622"),
+                rx.el.span(
+                    "Invalid transfer fields", id=identifier + "-error", color=var("danger-ink")
+                ),
             ),
             aria_label="Relationship " + label,
             aria_invalid=relationship["error"].to(str) != "",
             aria_describedby=rx.cond(
                 relationship["error"].to(str) != "", identifier + "-error", ""
             ),
-            border="1px solid #dce1df",
+            border=f"1px solid {var('line')}",
             border_radius="6px",
             padding="18px",
             margin="0",
