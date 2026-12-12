@@ -1,0 +1,457 @@
+# Feature Specification: Console v2 · Conversation records (runtime)
+
+**Feature Branch**: `copilot/feature-console-v2-conversation-records`
+
+**Created**: 2026-12-12
+
+**Issue**: #118
+
+**Status**: Draft
+
+**Input**: User description: "Issue #118: [Feature]: Console v2 · Conversation records (runtime)"
+
+## Context
+
+Today the runtime keeps nothing about a conversation once it ends, apart from
+the 30-day text history of text conversations. Voice sessions leave nothing
+behind. Runtime telemetry is content-free but held in memory per replica
+(512 events), lost on shutdown and not readable by management. Even the "last
+call" of each model reported by the status endpoint lives in the memory of a
+single replica and resets on every restart. Nobody can answer "how many
+conversations ran today", "where did calls go after routing" or "what happened
+in conversation `c1`".
+
+This feature gives every conversation one content-free **conversation
+record**, written and kept by the runtime for a defined retention, and readable
+by management through a versioned, workload-authenticated read interface with
+filters, live conversations and server-side aggregates. It also makes each
+model's last call durable. There is no user interface in this feature; the
+Console v2 screens (#133, #135, #143, #147, #148, #149, #161, #173, #174)
+consume it later, and #125 adds per-turn timing to the record.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Every conversation leaves a content-free record (Priority: P1)
+
+When a text conversation starts or a voice session becomes ready, the runtime
+creates a record for it, keeps it current while the conversation runs, and
+finalizes it when the conversation ends, with the agent path, handovers, tool
+calls, interrupts, end reason and exactly one outcome. The record never holds
+content or caller identity.
+
+**Why this priority**: Every other story, and every consuming screen, needs
+records to exist first.
+
+**Independent Test**: Run one text conversation and one voice session against
+the runtime with a test store, end them in each supported way, and read the
+stored records directly: each has the expected fields, status, end reason and
+outcome, and a privacy scan finds no forbidden content.
+
+**Acceptance Scenarios**:
+
+1. **Given** a text conversation starts (open request or first turn), **When**
+   the runtime admits it, **Then** a record is created with `status: active`,
+   its id (the conversation id), start time, channel `text`, revision id and
+   number, origin and entry agent.
+2. **Given** a voice session reaches `ready`, **When** it is admitted, **Then**
+   a record is created with the session id, channel `voice` and the same
+   fields.
+3. **Given** an active conversation, **When** time passes, **Then** its record
+   is checkpointed at most once every 10 seconds and written once at the end,
+   never once per event.
+4. **Given** a conversation ends (voice ended, text goodbye, text idle close,
+   error), **When** the end is final, **Then** the record has `status: ended`,
+   an end time, its length in seconds, an end reason and exactly one outcome
+   (see FR-010).
+5. **Given** a handover is applied or refused, **When** the record is next
+   written, **Then** it lists the from and to agents, the path (`peer`,
+   `direct`, `routing`, `lifecycle`), the result (`applied` or the refusal
+   reason) and the offset from the start.
+6. **Given** a tool call ends, **When** it is recorded, **Then** the record
+   lists tool id, action name, start offset, duration in milliseconds and
+   outcome (`ok`, `error`, `timeout`, `denied`), never arguments or results.
+7. **Given** the caller speaks over the voice assistant, **When** the runtime
+   interrupts speech, **Then** the interrupt count and the event's offset are
+   recorded.
+8. **Given** a record would exceed 256 events or 32 KiB, **When** more events
+   arrive, **Then** counts stay correct, further event rows are dropped and the
+   record is marked truncated.
+9. **Given** any record, **When** the privacy scan inspects it, **Then** it
+   contains no transcript, audio, prompt, tool argument or result, model
+   output, permit, actor or tenant id, IP address, phone number or token.
+
+---
+
+### User Story 2 - Management reads one record and lists records (Priority: P1)
+
+An operator, through management, opens one conversation by id and sees its
+path, handovers, tool calls, interrupts and outcome; an editor lists
+conversations for a time range and filters them by origin, channel, outcome,
+community, revision, agent and tool, so tests never mix with production.
+
+**Why this priority**: The Conversations list (#133) and detail (#143) need
+this, and it is the primary way to answer "what happened in conversation
+`c1`".
+
+**Independent Test**: Seed records, then call the list and single-record reads
+with a valid management workload token and with invalid callers; check
+filtering, ordering, paging, 404 and 401/403 answers against the published
+contract.
+
+**Acceptance Scenarios**:
+
+1. **Given** management lists records for a range of at most 31 days with
+   optional filters (origin, channel, outcome, community, revision, agent id,
+   tool id, record id), **When** the workload token is valid, **Then** it gets
+   at most 100 records per page, newest first, with a continuation token.
+2. **Given** an unknown or expired id, **When** management reads it, **Then**
+   it gets `404` with a fixed error code.
+3. **Given** any caller without the management workload role, **When** it
+   calls any record read, **Then** it gets `401` or `403` with a fixed error
+   code and no record data.
+4. **Given** a record whose retention has expired, **When** management lists
+   or reads it, **Then** no read returns it.
+
+---
+
+### User Story 3 - Management reads aggregates (Priority: P1)
+
+An operator sees conversation counts by channel and outcome for the last hour,
+day or week, and where calls went after routing, computed by the runtime.
+
+**Why this priority**: The Overview KPIs, traffic and routing views (#148,
+#161) and Needs attention (#173) need server-side aggregates; computing them
+in a browser from pages of records does not scale.
+
+**Independent Test**: Seed records across several buckets and call the
+aggregates read for each bucket size; compare the counts with a direct
+computation over the seeded records.
+
+**Acceptance Scenarios**:
+
+1. **Given** management asks for aggregates with a range and a bucket of `5m`
+   (range up to 24 hours), `hour` (up to 31 days) or `day` (up to 366 days),
+   **When** the runtime answers, **Then** each bucket holds counts by channel,
+   channel switches, counts by outcome, counts by first community after
+   Routing and interrupts, plus the same totals for the whole range.
+2. **Given** a range longer than its bucket allows, **When** management asks,
+   **Then** it gets `400` with a fixed error code.
+3. **Given** an aggregates request that includes percentiles of a per-turn
+   value (#125's timing, once present), **When** the runtime answers, **Then**
+   p50, p95 and p99 are computed over all turns of each bucket and of the whole
+   range; a range value is never an average of bucket values.
+
+---
+
+### User Story 4 - Management sees live conversations (Priority: P2)
+
+An operator sees the conversations in progress, with channel, current agent,
+current community and elapsed time.
+
+**Why this priority**: The Overview "Live now" panel (#147) needs it; it is
+useful but not required to answer historical questions.
+
+**Independent Test**: Start conversations, let one stop checkpointing, and
+call the live read: only conversations checkpointed in the last 30 seconds are
+returned, with the expected fields.
+
+**Acceptance Scenarios**:
+
+1. **Given** management calls the live read, **When** it answers, **Then** it
+   returns active records checkpointed in the last 30 seconds, with channel,
+   current agent, current community and start time.
+2. **Given** a conversation whose replica stopped without finalizing it,
+   **When** more than 30 seconds pass without a checkpoint, **Then** it no
+   longer appears as live.
+
+---
+
+### User Story 5 - A model's last call survives restarts (Priority: P2)
+
+An operator sees "Idle 3 days" for a model, and it stays true after a restart
+or on another replica.
+
+**Why this priority**: Service health (#135) and Needs attention (#173) show
+it; today it resets on every restart.
+
+**Independent Test**: Record a real model call on one runtime instance,
+restart (or use a second instance), and read the status endpoint: it returns
+the same last call time and outcome.
+
+**Acceptance Scenarios**:
+
+1. **Given** a real call to the text model or the voice model ends, **When**
+   the runtime records it, **Then** the model's last call time and outcome are
+   stored durably, with at most one write per model per minute per replica.
+2. **Given** several replicas or a restart, **When** management calls the
+   status endpoint, **Then** it returns the latest last call across replicas
+   and restarts in its existing last-call fields, with its schema unchanged.
+
+---
+
+### User Story 6 - Conversations are unaffected by the record store (Priority: P1)
+
+When the record store is slow or down, conversations keep working at full
+speed; records are retried within a bounded buffer or dropped, and operators
+are told.
+
+**Why this priority**: Recording is observability; it must never degrade a
+call (Principles V and VI).
+
+**Independent Test**: Run conversations against a store that is slow, then
+failing; measure turn and frame latency against a baseline and check the
+failure event, dropped-records metric and drop order.
+
+**Acceptance Scenarios**:
+
+1. **Given** the record store fails or is slow, **When** a conversation is
+   running, **Then** the conversation is unaffected, writes are retried within
+   a bounded buffer or dropped (checkpoints before final records), and a
+   failure event and a dropped-records metric are emitted.
+2. **Given** drops continue for a sustained period, **When** the alert rule
+   evaluates, **Then** an alert fires that names its owner and points to a
+   runbook entry.
+
+---
+
+### User Story 7 - Origin separates tests from production (Priority: P2)
+
+Every record carries the origin of its conversation, so console tests,
+simulated callers and quality runs never mix with production figures.
+
+**Why this priority**: Today every conversation is a console test; the
+distinction must exist before evaluation runs (#126) and a production client
+arrive.
+
+**Independent Test**: Admit conversations with each origin and read their
+records and aggregates filtered by origin.
+
+**Acceptance Scenarios**:
+
+1. **Given** a conversation's admission, **When** its origin is set, **Then**
+   it is one of `console_test` (Test page), `simulated_caller` and
+   `quality_run` (both set by #126), or `production` (a later production
+   client).
+2. **Given** a conversation admitted today through the Test page, **When** its
+   record is created, **Then** its origin is `console_test`.
+
+---
+
+### Edge Cases
+
+- A text conversation has no explicit end event: it ends on goodbye, or when
+  no new turn arrives within the revision's idle timeout.
+- A text conversation can span revisions because each turn pins the current
+  revision: the record keeps the start revision plus the list of revisions
+  used (at most 8).
+- A replica stops or restarts during a conversation: the record stays with
+  its last checkpoint; once it has not been checkpointed for 30 seconds it is
+  no longer live, and a later sweep or read treats it as ended with outcome
+  `error` (runtime restart).
+- A channel switch (#121) does not exist yet: `channels` lists one channel and
+  `switches` stays empty until #121 adds switching.
+- The `advisor` outcome exists in the taxonomy, but nothing produces it until
+  #171 (human advisor transfer).
+- A conversation produces more than 256 events or 32 KiB: counts stay correct
+  and the record is marked truncated.
+- The record store is down at the end of a conversation: the final record is
+  kept in the bounded buffer in preference to checkpoints; if it is lost, a
+  dropped-records metric shows it.
+- A list or aggregates request has an invalid range, bucket, filter or
+  continuation token: `400` with a fixed error code, no partial data.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Record content and lifecycle**
+
+- **FR-001**: The runtime MUST create exactly one conversation record per
+  admitted conversation: on the open request or first turn of a text
+  conversation, and when a voice session reaches `ready`.
+- **FR-002**: A record MUST hold: id (the conversation or session id), schema
+  version, status (`active` or `ended`), start time, end time, length in
+  seconds, channels, channel switches with offsets, start revision id and
+  number, revisions used (at most 8), origin, entry agent, current agent,
+  current community, first community after Routing, handovers, tool calls,
+  interrupt count and interrupt offsets, end reason, outcome, truncated flag,
+  and the time of its last checkpoint. Optional opaque run and item ids MAY be
+  stored for `simulated_caller` and `quality_run` origins (#126).
+- **FR-003**: The origin MUST be one of `console_test`, `simulated_caller`,
+  `quality_run` or `production`. Conversations admitted through the Test page
+  MUST be recorded as `console_test`.
+- **FR-004**: An active record MUST be checkpointed at most once every 10
+  seconds per conversation and written once when the conversation ends; it
+  MUST never be written once per event.
+- **FR-005**: A handover row MUST list from agent, to agent, path (`peer`,
+  `direct`, `routing`, `lifecycle`), result (`applied` or the refusal reason)
+  and offset from the start.
+- **FR-006**: A tool-call row MUST list tool id, action name, start offset,
+  duration in milliseconds and outcome (`ok`, `error`, `timeout`, `denied`).
+- **FR-007**: Each speech interrupt in a voice conversation MUST increment the
+  interrupt count and add its offset.
+- **FR-008**: A record MUST hold at most 256 event rows and at most 32 KiB.
+  Beyond either limit, counts MUST stay correct, further rows MUST be dropped
+  and the record MUST be marked truncated.
+- **FR-009**: When a conversation ends, the record MUST be finalized with
+  status `ended`, end time, length, an end reason and exactly one outcome. End
+  reasons MUST cover at least voice `stopped`, `inactivity`, `time_limit`,
+  `ended_by_server`, text `goodbye`, text `idle`, a public error code, a lost
+  client and a runtime restart. A text conversation ends on goodbye or when no
+  new turn arrives within the revision's idle timeout.
+- **FR-010**: The outcome MUST be derived from content-free facts, first match
+  wins: **error** (public error code, lost client or runtime restart);
+  **tool_timeout** (the last work item ended by a tool deadline, or the work
+  deadline was exceeded during a tool call, with no later answer); **advisor**
+  (human transfer; never produced until #171); **ended_at_routing** (Routing
+  handed over to Goodbye before any community agent answered); **caller_left**
+  (the caller ended by stop, hang-up or inactivity while work ran or before any
+  community agent answered); **resolved** (a community agent answered the last
+  request and the conversation ended normally). No outcome claims the caller's
+  goal was met.
+- **FR-011**: `channels` and `switches` MUST exist in the record; they hold one
+  channel and no switches until #121 enables switching, after which every
+  switch and its offset is recorded.
+- **FR-012**: A record MUST NOT contain any transcript, audio, prompt, tool
+  argument or result, model output, permit, actor or tenant id, IP address,
+  phone number or token, and MUST NOT carry any caller or owner identifier.
+  Agent, community, tool and revision ids are configuration and MAY be stored.
+
+**Retention and storage**
+
+- **FR-013**: The runtime MUST own the record store; management MUST read
+  records only through the runtime's read interface. The store MUST stay in
+  the runtime's region.
+- **FR-014**: Each record MUST be deleted automatically when its retention
+  expires: 90 days for origin `production` and 30 days for the test origins
+  (`console_test`, `simulated_caller`, `quality_run`), each configurable per
+  environment. No read MUST return an expired record.
+  [NEEDS CLARIFICATION: Are 90 days for production and 30 days for test origins
+  the right retention periods?]
+
+**Read interface (management only)**
+
+- **FR-015**: The runtime MUST publish a versioned contract for record reads
+  (version 1.0.0) with four reads: list, single record, aggregates and live.
+  Later additions (per-turn timing in #125, switch events in #121) are
+  additive minor versions.
+- **FR-016**: Every record read MUST require the same management workload
+  authentication as the status endpoint and answer `401` or `403` with a fixed
+  error code otherwise.
+- **FR-017**: The list read MUST accept a range of at most 31 days and optional
+  filters (origin, channel, outcome, community, revision, agent id, tool id,
+  record id), return at most 100 records per page, newest first, with a
+  continuation token.
+- **FR-018**: The list and aggregates reads MUST apply no origin filter unless
+  the caller passes one; choosing which origins a screen shows by default is
+  left to the consuming screens.
+  [NEEDS CLARIFICATION: Should the read interface return every origin by
+  default, or exclude test origins unless asked?]
+- **FR-019**: The single-record read MUST return the full record, or `404` with
+  a fixed error code for an unknown or expired id.
+- **FR-020**: The aggregates read MUST accept a range and a bucket of `5m`
+  (range up to 24 hours), `hour` (up to 31 days) or `day` (up to 366 days) and
+  the same filters as the list. Each bucket and the whole range MUST hold
+  counts by channel, channel switches, counts by outcome, counts by first
+  community after Routing, and interrupts. A range or bucket outside the limits
+  MUST answer `400` with a fixed error code.
+- **FR-021**: Percentiles (p50, p95, p99) of per-turn values, once #125 adds
+  them, MUST be computed by the runtime over all turns of each bucket and of
+  the whole range; a range value MUST never be an average of bucket values.
+- **FR-022**: The live read MUST return active records checkpointed in the last
+  30 seconds, each with id, channel(s), current agent, current community and
+  start time.
+- **FR-023**: Invalid requests (range, bucket, filter, continuation token) MUST
+  answer `400` with a fixed error code and no data.
+
+**Durable last call**
+
+- **FR-024**: When a real call to the text or voice model ends, the runtime
+  MUST store the model's last call time and outcome durably, with at most one
+  write per model per minute per replica.
+- **FR-025**: The status endpoint MUST return the latest last call across
+  replicas and restarts in its existing `lastCallAt` and `lastCallOutcome`
+  fields; its schema MUST NOT change.
+
+**Resilience, telemetry and operations**
+
+- **FR-026**: Record writes MUST be asynchronous and off the realtime path,
+  with a bounded buffer, bounded retries and a 2-second budget per write. When
+  the buffer is full, checkpoints MUST be dropped before final records. A
+  conversation MUST never wait for, or fail because of, a record write.
+- **FR-027**: The runtime MUST emit fixed, content-free events
+  `conversation_record.write` and `conversation_record.read` that follow the
+  structured log schema, and metrics for written, dropped and failed records.
+- **FR-028**: An alert on sustained record drops MUST exist with an owner and a
+  runbook entry.
+- **FR-029**: The record store, its access for the runtime only, and its
+  retention settings MUST be provisioned as infrastructure as code.
+- **FR-030**: Maintained documentation MUST describe the record model, the
+  write and read paths (with diagrams), the read contract, security, capacity,
+  monitoring and a record store runbook.
+
+**Verification**
+
+- **FR-031**: Automated tests MUST cover outcome rules, truncation and
+  percentile computation (unit), both conversation endpoints writing records
+  (integration), the read contract on the runtime and on management's client
+  (contract), a privacy scan of records, and load and failure behaviour with a
+  slow or failing store.
+
+### Key Entities *(include if feature involves data)*
+
+- **Conversation record**: one per conversation; id, schema version, status,
+  times, length, channels, switches, revisions, origin, agents and communities,
+  handover rows, tool-call rows, interrupts, end reason, outcome, truncated
+  flag, last checkpoint time. Content-free.
+- **Handover row**: from agent, to agent, path, result, offset.
+- **Tool-call row**: tool id, action, start offset, duration, outcome.
+- **Channel switch**: from channel, to channel, offset (filled after #121).
+- **Origin**: `console_test`, `simulated_caller`, `quality_run`,
+  `production`.
+- **Outcome**: `error`, `tool_timeout`, `advisor`, `ended_at_routing`,
+  `caller_left`, `resolved`.
+- **Aggregate bucket**: start time, size, counts by channel, switches, counts
+  by outcome, counts by first community after Routing, interrupts, and
+  (after #125) percentiles.
+- **Model last call**: model (`text` or `voice`), last call time, outcome.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: 100% of admitted text and voice conversations in integration
+  tests produce exactly one record that ends with exactly one outcome.
+- **SC-002**: The privacy scan finds zero forbidden values in records from all
+  integration and load tests.
+- **SC-003**: With 100 concurrent conversations, record writes stay at or
+  below 20 per second, and turn and frame latency show no measurable increase
+  compared with recording disabled.
+- **SC-004**: A list page answers in under 1 second and a 7-day hourly
+  aggregate in under 2 seconds, at the 95th percentile.
+- **SC-005**: With the record store failing or slowed beyond the write budget,
+  100% of conversations complete as they do with a healthy store, and every
+  dropped record is counted.
+- **SC-006**: After a restart, the status endpoint reports the same last call
+  time for each model as before the restart.
+- **SC-007**: No read returns a record after its retention has expired.
+
+## Assumptions
+
+- Every conversation today is a console test started with a manager's permit;
+  there is no production client yet, so `production`, `simulated_caller` and
+  `quality_run` are accepted origins that the Test page never sets.
+- Records carry no identity at all, not even a hashed owner key; "my tests"
+  filtering is not offered.
+  [NEEDS CLARIFICATION: Should test records carry a hashed owner key for "my
+  tests", or no identity at all?]
+- "Resolved" is a content-free proxy (a community agent answered the last
+  request and the conversation ended normally), not proof the caller's goal
+  was met.
+- Consumers hide advisor figures until #171 produces the `advisor` outcome.
+- The text history store and its 30-day rule are unchanged and separate from
+  records.
+- Management's browser-facing endpoints for the screens, export formats,
+  per-turn timing (#125), channel switching (#121), evaluation-run linkage
+  beyond origin and opaque ids (#126), the advisor outcome's source (#171) and
+  content-based insights (#174) are out of scope.
