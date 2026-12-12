@@ -108,8 +108,10 @@ def new_context(
     return context
 
 
-def sign_in(context: BrowserContext, host: dict, roles: str = "editor+tester") -> None:
-    query = {"roles": roles, "target": "/"}
+def sign_in(
+    context: BrowserContext, host: dict, roles: str = "editor+tester", session_seconds: int = 900
+) -> None:
+    query = {"roles": roles, "target": "/", "session_seconds": session_seconds}
     assert context.request.get(host["management"] + "/_test/login/theme-one", params=query).ok
 
 
@@ -637,8 +639,8 @@ MOTION_VIEWS = {
 }
 
 
-def set_fault(context: BrowserContext, host: dict, delay: float = 0) -> None:
-    query = {"path": "/v2/configuration", "delay": delay}
+def set_fault(context: BrowserContext, host: dict, delay: float = 0, fail: bool = False) -> None:
+    query = {"path": "/v2/configuration", "delay": delay, "fail": fail}
     assert context.request.get(host["management"] + "/_test/fault", params=query).ok
 
 
@@ -677,3 +679,130 @@ def test_reduced_motion_stops_every_animation_and_keeps_the_content(
             set_fault(reduced, theme_host)
         reduced.close()
         usual.close()
+
+
+# Landmarks in document order, by role and label.
+LANDMARKS = """() => {
+    const implicit = {
+        HEADER: "banner", NAV: "navigation", MAIN: "main", ASIDE: "complementary",
+        FOOTER: "contentinfo", FORM: "form", SECTION: "region",
+    };
+    const landmark = /^(banner|navigation|main|complementary|contentinfo|form|region|search)$/;
+    return [...document.querySelectorAll("header, nav, main, aside, footer, form, section, [role]")]
+        .map(element => [
+            element.getAttribute("role") || implicit[element.tagName],
+            element.getAttribute("aria-label") || "",
+        ])
+        .filter(([role]) => landmark.test(role))
+        .map(([role, label]) => role + ":" + label);
+}"""
+BODY = """() => {
+    const style = getComputedStyle(document.body);
+    return {
+        image: style.backgroundImage, color: style.backgroundColor,
+        attachment: style.backgroundAttachment, font: style.fontFamily,
+    };
+}"""
+# Elements that cover the whole viewport and paint a background of their own, which hides the
+# body's glow.
+COVERS = """() => [document.documentElement, ...document.body.querySelectorAll("*")]
+    .filter(element => {
+        const box = element.getBoundingClientRect();
+        return box.left <= 0 && box.top <= 0
+            && box.right >= innerWidth && box.bottom >= innerHeight;
+    })
+    .map(element => {
+        const style = getComputedStyle(element);
+        return [element.tagName, element.getAttribute("class") || "", style.backgroundColor,
+            style.backgroundImage];
+    })
+    .filter(([, , colour, image]) => colour !== "rgba(0, 0, 0, 0)" || image !== "none")"""
+REJECT_MEDIA = """() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(
+        new DOMException("Synthetic denied permission", "NotAllowedError"));
+}"""
+LOCAL = {"localhost", "127.0.0.1", "::1"}
+FONT_FILE = re.compile(r"\.(woff2?|ttf|otf|eot)$", re.IGNORECASE)
+
+
+def heading(name: str):
+    return lambda page: page.get_by_role("heading", name=name, exact=True)
+
+
+def test_id(name: str):
+    return lambda page: page.get_by_test_id(name).first
+
+
+# Each User Story 5 view: who signs in (None: nobody), the route, and what shows it is ready.
+LOOK_VIEWS = {
+    "login": (None, "/", lambda page: page.get_by_role("link", name="Sign in", exact=True)),
+    "no-access": ("none", "/", heading("No access")),
+    "role-required": ("tester", "/communities", heading("Role required")),
+    "dashboard": ("editor+tester", "/", test_id("dashboard-widgets")),
+    "community-agent": ("editor+tester", "/communities", test_id("graph")),
+    "test": ("editor+tester", "/test", heading("Test")),
+    "status": ("editor+tester", "/status", test_id("status-state")),
+    "settings": ("editor+tester", "/settings", heading("Settings")),
+    "session-warning": ("editor+tester", "/", test_id("session-warning")),
+    "test-left": ("editor+tester", "/test", test_id("test-left-notice")),
+    "loading": ("editor+tester", "/communities", test_id("page-loading")),
+    "error": ("editor+tester", "/communities", test_id("page-error")),
+}
+
+
+def open_look(context: BrowserContext, host: dict, view: str) -> Page:
+    roles, route, ready = LOOK_VIEWS[view]
+    if roles is not None:
+        sign_in(context, host, roles, session_seconds=290 if view == "session-warning" else 900)
+    if view == "loading":
+        set_fault(context, host, delay=6)
+    elif view == "error":
+        set_fault(context, host, fail=True)
+    page = context.new_page()
+    page.goto(host["ui"] + route, wait_until="commit" if view == "loading" else "networkidle")
+    if view == "test-left":
+        page.evaluate(REJECT_MEDIA)
+        page.get_by_role("button", name="Start published test", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("ready")
+        page.get_by_role("navigation", name="Main").get_by_role(
+            "link", name="Dashboard", exact=True
+        ).click()
+    expect(ready(page)).to_be_visible()
+    return page
+
+
+@pytest.mark.parametrize("view", list(LOOK_VIEWS))
+def test_each_view_keeps_its_content_in_both_themes_with_the_v2_look(
+    browser: Browser, theme_host, view
+):
+    seen = {}
+    requests: list[tuple[str, str]] = []
+    for theme in ("light", "dark"):
+        context = new_context(browser, theme_host, theme)
+        context.on("request", lambda request: requests.append((request.url, request.resource_type)))
+        try:
+            page = open_look(context, theme_host, view)
+            expect_theme(page, theme)
+            body = page.evaluate(BODY)
+            # The glow's layers, then the colour layer, which has no image.
+            glow = computed(page, "backgroundImage", "var(--glow)")
+            assert body["image"] == glow + ", none", body
+            assert body["color"] == computed(page, "backgroundColor", "var(--bg)"), body
+            assert set(body["attachment"].split(", ")) == {"fixed"}, body
+            assert body["font"].startswith('"Segoe UI Variable Text"'), body
+            assert page.evaluate(COVERS) == []
+            seen[theme] = {
+                "test ids": page.evaluate(TEST_IDS),
+                "landmarks": page.evaluate(LANDMARKS),
+                "text": page.evaluate("document.body.innerText"),
+            }
+        finally:
+            if view in ("loading", "error"):
+                set_fault(context, theme_host)
+            context.close()
+    assert seen["light"] == seen["dark"]
+    remote = [url for url, _ in requests if urlsplit(url).hostname not in LOCAL]
+    fonts = [
+        url for url, kind in requests if kind == "font" or FONT_FILE.search(urlsplit(url).path)
+    ]
+    assert remote == [] and fonts == [], (remote, fonts)

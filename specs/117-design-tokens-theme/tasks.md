@@ -206,7 +206,7 @@ the pages keep working after each commit.
 
 ### Tests for User Story 5
 
-- [ ] T028 [P] [US5] Add browser tests to `code/management/tests/browser/test_theme.py` for both themes:
+- [X] T028 [P] [US5] Add browser tests to `code/management/tests/browser/test_theme.py` for both themes:
   - for each User Story 5 view, the set of `data-testid` values, the landmarks and the visible text are identical in light and dark (FR-024, SC-006);
   - `body` paints the glow over `--bg` (FR-025);
   - the computed `font-family` of `body` starts with "Segoe UI Variable Text" (FR-001);
