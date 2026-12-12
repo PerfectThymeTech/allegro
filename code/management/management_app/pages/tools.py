@@ -39,7 +39,9 @@ def tool_row(tool: ObjectVar[dict[str, Any]]) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.fieldset(
-            rx.el.legend(tool["name"].to(str), font_weight="600", font_size="16px"),
+            rx.el.legend(
+                tool["name"].to(str), font_weight=var("fw-600"), font_size=var("fs-legacy-16")
+            ),
             rx.flex(
                 rx.badge("public", color_scheme="green"),
                 rx.badge("read_only", color_scheme="gray"),
@@ -135,7 +137,7 @@ def tool_row(tool: ObjectVar[dict[str, Any]]) -> rx.Component:
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
                 gap="5px",
-                font_size="14px",
+                font_size=var("fs-14"),
                 overflow_wrap="anywhere",
             ),
             rx.el.details(
@@ -144,7 +146,7 @@ def tool_row(tool: ObjectVar[dict[str, Any]]) -> rx.Component:
                     tool["schemaJson"].to(str),
                     white_space="pre-wrap",
                     overflow_wrap="anywhere",
-                    font_size="13px",
+                    font_size=var("fs-13"),
                 ),
             ),
             aria_label="Tool " + tool["groupLabel"].to(str),
@@ -166,7 +168,9 @@ def connection_row(connection: ObjectVar[dict[str, Any]]) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.fieldset(
-            rx.el.legend(connection["name"].to(str), font_weight="600", font_size="16px"),
+            rx.el.legend(
+                connection["name"].to(str), font_weight=var("fw-600"), font_size=var("fs-legacy-16")
+            ),
             rx.flex(
                 rx.text(
                     connection["approvedEndpointRef"].to(str), size="2", overflow_wrap="anywhere"
@@ -342,7 +346,9 @@ def assignment_group(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.fieldset(
-            rx.el.legend(agent["name"].to(str), font_weight="600", font_size="16px"),
+            rx.el.legend(
+                agent["name"].to(str), font_weight=var("fw-600"), font_size=var("fs-legacy-16")
+            ),
             rx.foreach(agent["tools"].to(list[dict[str, Any]]), assignment),
             aria_label="Assignments for " + agent["name"].to(str),
             border=f"1px solid {var('line')}",

@@ -70,6 +70,8 @@ Validation rules:
 | `r-legacy-4` | 4px; preserves existing corners outside the design scale |
 | `fs-10-5` … `fs-15`, `fs-17`, `fs-18`, `fs-24`, `fs-30`, `fs-54` | 10.5 to 15 px in half steps, then 17, 18, 24, 30, 54 px |
 | `fw-400`, `fw-600`, `fw-650`, `fw-700` | 400, 600, 650, 700 |
+| `fs-legacy-16`, `fs-legacy-20`, `fw-legacy-500` | 16px, 20px, 500; preserve pre-existing typography outside the design scale |
+| `fs-legacy-markdown-h1`, `fs-legacy-markdown-h2`, `fs-legacy-markdown-h3` | 1.5em, 1.25em, 1.1em; preserve relative sizes for formatted transcript headings |
 | `lh-body` | 1.45 (body text is `fs-14`) |
 | `sp-2` … `sp-24` | 2, 4, 6, 8, 10, 12, 14, 16, 20, 24 px |
 

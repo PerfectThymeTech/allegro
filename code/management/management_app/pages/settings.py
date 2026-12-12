@@ -64,7 +64,7 @@ def _number(label: str, field: str, value: Any, on_change: Any, note: Any) -> rx
     return cast(
         rx.Component,
         rx.vstack(
-            rx.el.label(label, html_for=f"settings-{field}", font_weight="500"),
+            rx.el.label(label, html_for=f"settings-{field}", font_weight=var("fw-legacy-500")),
             rx.el.input(
                 id=f"settings-{field}",
                 type="text",
@@ -90,7 +90,7 @@ def _text(field: str, label: str, help_text: str) -> rx.Component:
         rx.Component,
         rx.vstack(
             rx.hstack(
-                rx.el.label(label, html_for=f"settings-{field}", font_weight="500"),
+                rx.el.label(label, html_for=f"settings-{field}", font_weight=var("fw-legacy-500")),
                 rx.cond(
                     cast(Any, SettingsState.defaulted)[field],
                     rx.badge("Default", color_scheme="gray"),
@@ -238,7 +238,9 @@ def settings_content() -> rx.Component:
                         ),
                         _section(
                             "Voice",
-                            rx.el.label("Voice", html_for="settings-voice", font_weight="500"),
+                            rx.el.label(
+                                "Voice", html_for="settings-voice", font_weight=var("fw-legacy-500")
+                            ),
                             rx.el.select(
                                 rx.foreach(SettingsState.groups, _group),
                                 id="settings-voice",
@@ -299,7 +301,7 @@ def settings_content() -> rx.Component:
                                     display="flex",
                                     align_items="center",
                                     gap="8px",
-                                    font_weight="500",
+                                    font_weight=var("fw-legacy-500"),
                                 ),
                                 rx.cond(
                                     SettingsState.quiet_default,
@@ -362,7 +364,7 @@ def settings_content() -> rx.Component:
                                 display="flex",
                                 align_items="center",
                                 gap="8px",
-                                font_weight="500",
+                                font_weight=var("fw-legacy-500"),
                             ),
                             rx.text(
                                 "When off, agents hand over to each other without saying so.",

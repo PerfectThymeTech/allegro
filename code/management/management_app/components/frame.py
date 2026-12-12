@@ -194,14 +194,14 @@ FRAME_CSS = f"""
   border-radius: {var("r-6")}; color: {var("fg")}; text-decoration: none; min-height: 40px; }}
 .caller-sidebar a[aria-current="page"] {{
   background: {var("tempo")} left / 3px 100% no-repeat, {var("active-bg")};
-  color: {var("fg")}; font-weight: 600; }}
+  color: {var("fg")}; font-weight: {var("fw-600")}; }}
 .caller-menu-button {{ display: none; }}
 .caller-button {{ display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
   padding: 8px 16px; border-radius: {var("r-6")}; border: 1px solid {var("control-line")};
   background: {var("surface")}; color: {var("fg")}; font: inherit;
   text-decoration: none; cursor: pointer; }}
 .caller-button-primary {{ background: {var("btn")}; border: 0; padding: 9px 17px;
-  color: {var("on-btn")}; box-shadow: {var("btn-shadow")}; font-weight: 600; }}
+  color: {var("on-btn")}; box-shadow: {var("btn-shadow")}; font-weight: {var("fw-600")}; }}
 .caller-notice {{ color: {var("danger-ink")}; background: {var("danger-soft")};
   padding: 10px 12px; border-radius: {var("r-6")}; }}
 .caller-leave-notice {{ color: {var("warn-ink")}; background: {var("warn-soft")};
@@ -213,7 +213,7 @@ FRAME_CSS = f"""
   .caller-frame {{ grid-template-columns: minmax(0, 1fr); }}
   .caller-menu-button {{ display: inline-flex; align-items: center; justify-content: center;
     width: 40px; height: 40px; border: 1px solid {var("control-line")}; border-radius: {var("r-6")};
-    background: {var("surface")}; color: {var("fg")}; font-size: 20px; }}
+    background: {var("surface")}; color: {var("fg")}; font-size: {var("fs-legacy-20")}; }}
   .caller-sidebar {{ display: none; border-right: none;
     border-bottom: 1px solid {var("line")}; }}
   .caller-sidebar[data-open="true"] {{ display: block; grid-column: 1 / -1; }}

@@ -80,6 +80,13 @@ GLOBAL_TOKENS: Final[dict[str, str]] = {
     "r-pill": "99px",
     **{f"fs-{size.replace('.', '-')}": f"{size}px" for size in _FONT_SIZES},
     **{f"fw-{weight}": str(weight) for weight in (400, 600, 650, 700)},
+    # Preserve existing sizes and weights outside the v2 design scale.
+    "fs-legacy-16": "16px",
+    "fs-legacy-20": "20px",
+    "fs-legacy-markdown-h1": "1.5em",
+    "fs-legacy-markdown-h2": "1.25em",
+    "fs-legacy-markdown-h3": "1.1em",
+    "fw-legacy-500": "500",
     "lh-body": "1.45",
     **{f"sp-{size}": f"{size}px" for size in (2, 4, 6, 8, 10, 12, 14, 16, 20, 24)},
 }

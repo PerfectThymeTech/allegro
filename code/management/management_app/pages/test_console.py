@@ -24,7 +24,7 @@ CONTROL_STYLE = {
     "background": var("surface"),
     "color": var("fg"),
     "font_family": "inherit",
-    "font_size": "14px",
+    "font_size": var("fs-14"),
     "letter_spacing": "0",
 }
 
@@ -56,7 +56,9 @@ def device_control(label: str, identifier: str) -> rx.Component:
     return cast(
         rx.Component,
         rx.vstack(
-            rx.el.label(label, html_for=identifier, font_size="14px", font_weight="600"),
+            rx.el.label(
+                label, html_for=identifier, font_size=var("fs-14"), font_weight=var("fw-600")
+            ),
             rx.el.select(
                 rx.el.option("System default", value=""),
                 id=identifier,
@@ -96,7 +98,12 @@ def console_controls() -> rx.Component:
         rx.vstack(
             rx.flex(
                 rx.vstack(
-                    rx.el.label("Mode", html_for="test-mode", font_size="14px", font_weight="600"),
+                    rx.el.label(
+                        "Mode",
+                        html_for="test-mode",
+                        font_size=var("fs-14"),
+                        font_weight=var("fw-600"),
+                    ),
                     rx.el.select(
                         rx.el.option("Text", value="text"),
                         rx.el.option("Speech", value="speech"),
@@ -153,14 +160,14 @@ def console_controls() -> rx.Component:
             rx.grid(
                 *[
                     rx.el.div(
-                        rx.el.dt(label, color=var("fg-muted"), font_size="13px"),
+                        rx.el.dt(label, color=var("fg-muted"), font_size=var("fs-13")),
                         rx.el.dd(
                             initial,
                             id="test-" + identifier,
                             margin="4px 0 0",
                             overflow_wrap="anywhere",
-                            font_size="14px",
-                            font_weight="600",
+                            font_size=var("fs-14"),
+                            font_weight=var("fw-600"),
                         ),
                         min_width="0",
                     )
@@ -187,7 +194,7 @@ def console_controls() -> rx.Component:
                 width="100%",
                 align="center",
                 wrap="wrap",
-                font_size="14px",
+                font_size=var("fs-14"),
             ),
             rx.foreach(
                 Console.rule_notices,
@@ -218,7 +225,7 @@ def console_controls() -> rx.Component:
                 id="test-error",
                 role="alert",
                 color=var("danger-ink"),
-                font_size="14px",
+                font_size=var("fs-14"),
                 min_height="24px",
                 overflow_wrap="anywhere",
             ),
@@ -227,11 +234,16 @@ def console_controls() -> rx.Component:
                 id="test-error-hint",
                 role="status",
                 color=var("fg-muted"),
-                font_size="14px",
+                font_size=var("fs-14"),
                 overflow_wrap="anywhere",
             ),
             rx.el.form(
-                rx.el.label("Message", html_for="test-text", font_size="14px", font_weight="600"),
+                rx.el.label(
+                    "Message",
+                    html_for="test-text",
+                    font_size=var("fs-14"),
+                    font_weight=var("fw-600"),
+                ),
                 rx.el.textarea(
                     id="test-text",
                     aria_label="Message",

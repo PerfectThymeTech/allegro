@@ -24,7 +24,12 @@ def relationship_row(relationship: ObjectVar[dict[str, Any]]) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.fieldset(
-            rx.el.legend(label, font_weight="600", font_size="16px", overflow_wrap="anywhere"),
+            rx.el.legend(
+                label,
+                font_weight=var("fw-600"),
+                font_size=var("fs-legacy-16"),
+                overflow_wrap="anywhere",
+            ),
             rx.flex(
                 rx.cond(
                     relationship["required"].to(bool), rx.badge("Required", color_scheme="gray")

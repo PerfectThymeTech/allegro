@@ -57,7 +57,7 @@ def _outline_community(row: ObjectVar[dict[str, Any]]) -> rx.Component:
                 on_click=PICK(row["id"].to(str)),
                 aria_pressed=row["selected"].to(bool),
                 class_name="caller-outline-button",
-                font_weight="600",
+                font_weight=var("fw-600"),
             ),
             rx.el.ul(
                 rx.foreach(row["agents"].to(list[dict[str, Any]]), _outline_item),
@@ -359,7 +359,7 @@ def _add_community_form() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.details(
-            rx.el.summary("Add a community", cursor="pointer", font_weight="600"),
+            rx.el.summary("Add a community", cursor="pointer", font_weight=var("fw-600")),
             rx.el.form(
                 *[
                     rx.el.input(
@@ -398,7 +398,7 @@ def community_agent_content() -> rx.Component:
                 " min-height: 32px; text-align: left; cursor: pointer; color: inherit;"
                 " font: inherit; }"
                 f".caller-outline-button[aria-pressed='true'] {{ color: {var('fg')};"
-                " text-decoration: underline; font-weight: 700; }"
+                f" text-decoration: underline; font-weight: {var('fw-700')}; }}"
             ),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
             Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),

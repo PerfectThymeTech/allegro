@@ -48,7 +48,9 @@ pair the design failed now passes, and that white text reads on every `--btn` st
 `tests/unit/test_theme_css.py` checks the stylesheet that `theme_css()` writes, and holds the
 literal-colour guard. The guard fails when a string in `management_app/pages/` or
 `management_app/components/` contains a hex colour, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `white`,
-`black` or `transparent`; use `theme.var()` instead.
+`black` or `transparent`; use `theme.var()` instead. `tests/unit/test_typography_tokens.py`
+also guards application-owned font sizes, weights, and families in Python and embedded CSS/JS
+and verifies that legacy type tokens preserve their existing values in both themes.
 
 ## Actual-image smoke scans
 

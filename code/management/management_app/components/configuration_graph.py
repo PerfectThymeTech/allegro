@@ -99,17 +99,19 @@ function CallerGraphNode({id, data, selected}) {
         createElement(Handle, {type: "target", position: Position.Top}),
         createElement("div", {style: {display: "flex", gap: 6, alignItems: "center"}},
             createElement("span", {"aria-hidden": true}, data.glyph),
-            createElement("strong", {style: {overflowWrap: "anywhere", fontSize: 14}},
+            createElement("strong", {style: {overflowWrap: "anywhere", fontSize: "var(--fs-14)"}},
                 data.label),
             community ? createElement("button", {
                 type: "button", onClick: toggle, className: "caller-node-toggle nodrag",
                 "aria-label": (data.collapsed ? "Expand " : "Collapse ") + data.label,
                 "aria-expanded": !data.collapsed
             }, data.collapsed ? "+" : "\\u2212") : null),
-        createElement("div", {style: {display: "flex", flexWrap: "wrap", gap: 6, fontSize: 12}},
+        createElement("div", {style: {
+            display: "flex", flexWrap: "wrap", gap: 6, fontSize: "var(--fs-12)"
+        }},
             ...badges),
-        data.note ? createElement("div", {style: {fontSize: 12}}, data.note) : null,
-        community && data.collapsed ? createElement("div", {style: {fontSize: 12}},
+        data.note ? createElement("div", {style: {fontSize: "var(--fs-12)"}}, data.note) : null,
+        community && data.collapsed ? createElement("div", {style: {fontSize: "var(--fs-12)"}},
             data.count + (data.count === 1 ? " agent" : " agents")) : null,
         createElement(Handle, {type: "source", position: Position.Bottom}));
 }
@@ -196,7 +198,7 @@ function CallerInterval({seconds, onTick}) {
 """
 
 NODE_CSS = """
-.caller-node-badge { font-weight: 600; }
+.caller-node-badge { font-weight: var(--fw-600); }
 .caller-node-toggle { margin-left: auto; min-width: 28px; min-height: 28px;
   border-radius: var(--r-legacy-4);
   border: 1px solid var(--control-line); background: var(--surface); color: var(--fg);

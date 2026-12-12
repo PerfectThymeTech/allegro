@@ -37,7 +37,10 @@ def field_control(
             rx.cond(
                 ERRORS.contains(path),
                 rx.el.span(
-                    message, id=identifier + "-error", color=var("danger-ink"), font_size="13px"
+                    message,
+                    id=identifier + "-error",
+                    color=var("danger-ink"),
+                    font_size=var("fs-13"),
                 ),
             ),
             display="flex",
@@ -95,7 +98,10 @@ def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
         rx.Component,
         rx.el.fieldset(
             rx.el.legend(
-                agent["name"].to(str), font_weight="600", font_size="16px", overflow_wrap="anywhere"
+                agent["name"].to(str),
+                font_weight=var("fw-600"),
+                font_size=var("fs-legacy-16"),
+                overflow_wrap="anywhere",
             ),
             rx.flex(
                 rx.badge(agent["role"].to(str), color_scheme="gray"),

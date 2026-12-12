@@ -16,7 +16,7 @@ def _row(label: str, field: str, test_id: str) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
-            rx.el.dt(label, color=var("fg-muted"), font_size="13px"),
+            rx.el.dt(label, color=var("fg-muted"), font_size=var("fs-13")),
             rx.el.dd(
                 SessionText.create(field=field),
                 margin="2px 0 0",
