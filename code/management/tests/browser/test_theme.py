@@ -706,7 +706,7 @@ LANDMARKS = """() => {
 BODY = """() => {
     const style = getComputedStyle(document.body);
     return {
-        image: style.backgroundImage, color: style.backgroundColor,
+        image: style.backgroundImage, backgroundColor: style.backgroundColor,
         attachment: style.backgroundAttachment, font: style.fontFamily,
     };
 }"""
@@ -794,7 +794,7 @@ def test_each_view_keeps_its_content_in_both_themes_with_the_v2_look(
             # The glow's layers, then the colour layer, which has no image.
             glow = computed(page, "backgroundImage", "var(--glow)")
             assert body["image"] == glow + ", none", body
-            assert body["color"] == computed(page, "backgroundColor", "var(--bg)"), body
+            assert body["backgroundColor"] == computed(page, "backgroundColor", "var(--bg)"), body
             assert set(body["attachment"].split(", ")) == {"fixed"}, body
             assert body["font"].startswith('"Segoe UI Variable Text"'), body
             assert page.evaluate(COVERS) == []
