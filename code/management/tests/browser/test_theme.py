@@ -358,6 +358,13 @@ def expect_ring(page: Page) -> None:
 
 
 def expect_graph(page: Page, theme: str) -> dict:
+    # xyflow takes the colour mode on the React render after `<html>` changes class.
+    flow = expect(page.locator(".react-flow").first)
+    dark = re.compile(r"(^|\s)dark(\s|$)")
+    if theme == "dark":
+        flow.to_have_class(dark)
+    else:
+        flow.not_to_have_class(dark)
     graph = page.evaluate(GRAPH)
     assert graph["mode"] == theme
     assert graph["canvas"] == token(page, "canvas-bg")
