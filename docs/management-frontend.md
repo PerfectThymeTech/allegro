@@ -169,6 +169,7 @@ graph state:
 | Entry agent | as its kind | as its kind | flag in `--agent-ink` | Entry |
 | Community nothing routes to | `--warn-soft` | as its kind | warning in `--warn-ink` | Unreachable |
 | Community without an enabled entry | `--danger-soft` | as its kind | error in `--danger-ink` | Invalid |
+| Disabled community or agent | as its kind | as its kind, fully opaque | as its kind | note "Disabled" |
 
 Links between communities are 2 px `--edge` lines. Fixed links use `--edge-soft` with a dashed
 stroke and the label "Fixed": at 3:1 the two colours are close, so a fixed link differs by its dash

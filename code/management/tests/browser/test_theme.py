@@ -82,9 +82,13 @@ document.addEventListener("readystatechange", () => {
 def theme_host(editor_host_factory):
     from tests.conftest import configuration_graph_document
 
-    with editor_host_factory(
-        graph=configuration_graph_document(), identities=USERS, mode="local"
-    ) as host:
+    graph = configuration_graph_document()
+    # A disabled agent inside a community and a disabled community on the canvas.
+    graph["agents"].append(
+        {**graph["agents"][3], "agentId": "agent-alpha-off", "name": "alpha-off", "enabled": False}
+    )
+    graph["communities"][1]["enabled"] = False
+    with editor_host_factory(graph=graph, identities=USERS, mode="local") as host:
         yield host
 
 
@@ -398,6 +402,80 @@ def expect_graph(page: Page, theme: str) -> dict:
             expected = "edge-soft" if edge["dashed"] else "edge"
         assert edge["stroke"] == token(page, expected), edge
     return graph
+
+
+NODE_BOUNDARY = """() => {
+    const parse = value => {
+        const [r, g, b, a = 1] = value.match(/[\\d.]+/g).map(Number);
+        return [r, g, b, a];
+    };
+    const over = (top, bottom) =>
+        [0, 1, 2].map(i => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1);
+    const faded = element => {
+        let opacity = 1;
+        for (let e = element; e && !e.classList.contains("react-flow"); e = e.parentElement)
+            opacity *= Number(getComputedStyle(e).opacity);
+        return opacity;
+    };
+    const paint = (element, property) => {
+        const colour = parse(getComputedStyle(element)[property]);
+        colour[3] *= faded(element);
+        return colour;
+    };
+    const canvas = parse(
+        getComputedStyle(document.querySelector('[data-testid="graph"]')).backgroundColor
+    );
+    const nodes = [...document.querySelectorAll(".caller-node")];
+    const inside = (inner, outer) => {
+        const a = inner.getBoundingClientRect(), b = outer.getBoundingClientRect();
+        return inner !== outer && a.left >= b.left && a.right <= b.right
+            && a.top >= b.top && a.bottom <= b.bottom;
+    };
+    return nodes.map(node => {
+        const holder = nodes.find(
+            other => other.dataset.kind === "community" && inside(node, other)
+        );
+        const backdrop = holder ? over(paint(holder, "backgroundColor"), canvas) : canvas;
+        return {
+            label: node.querySelector("strong").textContent, kind: node.dataset.kind,
+            enabled: node.dataset.enabled, opacity: faded(node), text: node.innerText,
+            border: over(paint(node, "borderTopColor"), backdrop), backdrop,
+            contained: !!holder,
+        };
+    });
+}"""
+
+
+def contrast(first: list[float], second: list[float]) -> float:
+    def luminance(colour: list[float]) -> float:
+        channels = [value / 255 for value in colour[:3]]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    light, dark = sorted((luminance(first), luminance(second)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_disabled_graph_nodes_keep_an_opaque_outline(browser: Browser, theme_host, theme):
+    context = new_context(browser, theme_host, stored=theme)
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host, "/communities")
+    expect_theme(page, theme)
+    expect(page.locator('.caller-node[data-enabled="false"]').first).to_be_visible()
+    nodes = page.evaluate(NODE_BOUNDARY)
+    disabled = [node for node in nodes if node["enabled"] == "false"]
+    assert {(node["kind"], node["contained"]) for node in disabled} == {
+        ("agent", True),
+        ("community", False),
+    }, disabled
+    for node in nodes:
+        # No fade on the node or its wrappers; disabled shows as text instead.
+        assert node["opacity"] == 1, node
+        assert ("Disabled" in node["text"]) == (node["enabled"] == "false"), node
+        # The outline, composited over the canvas or its community, stays at 3:1.
+        assert contrast(node["border"], node["backdrop"]) >= 3, node
+    context.close()
 
 
 @pytest.mark.parametrize("start", ["light", "dark"])

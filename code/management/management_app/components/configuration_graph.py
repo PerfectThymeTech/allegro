@@ -89,9 +89,10 @@ function CallerGraphNode({id, data, selected}) {
     return createElement("div", {
         className: "caller-node", "data-kind": data.kind, "data-variant": data.variant,
         "data-selected": selected ? "true" : "false",
+        "data-enabled": data.enabled ? "true" : "false",
         style: {
             background: data.fill, borderColor: data.border, borderStyle: data.borderStyle,
-            borderWidth: selected ? 3 : 2, opacity: data.enabled ? 1 : 0.7,
+            borderWidth: selected ? 3 : 2,
             width: "100%", height: "100%", boxSizing: "border-box", borderRadius: "var(--r-8)",
             padding: "6px 8px", color: "var(--fg)", overflow: "hidden"
         }

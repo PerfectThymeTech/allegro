@@ -242,7 +242,15 @@ class ConfigurationEditorState(rx.State):
                         "borderStyle": style["border_style"],
                         "enabled": community["enabled"],
                         "badges": self._badges(kind, *state),
-                        "note": community.get("note", ""),
+                        # Disabled shows as text, never as a fade, so the outline stays 3:1.
+                        "note": " · ".join(
+                            note
+                            for note in (
+                                community.get("note", ""),
+                                "" if community["enabled"] else "Disabled",
+                            )
+                            if note
+                        ),
                         "count": len(community["agentIds"]),
                     },
                 }
