@@ -6,10 +6,14 @@ first paint. Tests that seed `theme` also seed `last_compiled_theme` (research.m
 """
 
 import re
+import zlib
 from urllib.parse import urlsplit
 
 import pytest
-from playwright.sync_api import Browser, BrowserContext, Page, Request, expect
+from playwright.sync_api import Browser, BrowserContext, Page, Request, Route, expect
+
+from management_app.security import PAGE_ROUTES
+from management_app.theme import THEME_TOKENS
 
 pytestmark = pytest.mark.browser
 
@@ -267,6 +271,90 @@ def test_the_first_paint_is_already_in_the_stored_theme(
     other = "dark" if stored == "light" else "light"
     seen = page.evaluate("[...window.__themeClasses, document.documentElement.className]")
     assert all(other not in value.split() for value in seen), seen
+    context.close()
+
+
+# The body's computed background at "interactive" (before hydration) and on the first frame after.
+PAINT_LOG = """
+window.__themePaints = [];
+const paint = when => window.__themePaints.push(
+    [when, getComputedStyle(document.body).backgroundColor]
+);
+document.addEventListener("readystatechange", () => {
+    if (document.readyState !== "interactive") return;
+    paint("interactive");
+    requestAnimationFrame(() => paint("first-frame"));
+});
+"""
+
+
+def painted(page: Page) -> str:
+    """The theme whose `bg` is nearest the pixel painted at the viewport's bottom-right corner.
+
+    The page background carries the decorative glow, so the pixel is near `bg`, not equal to it.
+    """
+    size = page.viewport_size or {"width": 1280, "height": 720}
+    clip = {"x": size["width"] - 4, "y": size["height"] - 4, "width": 1, "height": 1}
+    png = page.screenshot(clip=clip, animations="disabled")
+    chunks, offset = b"", 8
+    while offset < len(png):
+        length = int.from_bytes(png[offset : offset + 4], "big")
+        if png[offset + 4 : offset + 8] == b"IDAT":
+            chunks += png[offset + 8 : offset + 8 + length]
+        offset += length + 12
+    # One pixel: every PNG filter leaves its bytes unchanged, so skip the filter byte.
+    pixel = zlib.decompress(chunks)[1:4]
+
+    def distance(theme: str) -> int:
+        bg = THEME_TOKENS[theme]["bg"]  # type: ignore[index]
+        return sum((int(bg[1 + 2 * i : 3 + 2 * i], 16) - pixel[i]) ** 2 for i in range(3))
+
+    return min(OTHER, key=distance)
+
+
+def rgb(hex_colour: str) -> str:
+    return "rgb({}, {}, {})".format(*(int(hex_colour[i : i + 2], 16) for i in (1, 3, 5)))
+
+
+@pytest.mark.parametrize("route", list(PAGE_ROUTES.values()))
+@pytest.mark.parametrize(
+    ("scheme", "stored", "theme"),
+    [
+        ("light", "dark", "dark"),
+        ("dark", "light", "light"),
+        ("light", None, "light"),
+        ("dark", None, "dark"),
+    ],
+    ids=["stored-dark-os-light", "stored-light-os-dark", "os-light", "os-dark"],
+)
+def test_the_loading_view_paints_the_resolved_background(
+    browser: Browser, theme_host, route, scheme, stored, theme
+):
+    expected = rgb(THEME_TOKENS[theme]["bg"])
+    context = new_context(browser, theme_host, scheme, stored)
+    context.add_init_script(PAINT_LOG)
+    sign_in(context, theme_host)
+    held: list[Route] = []
+    context.route(re.compile(r"/auth/session(\?|$)"), lambda held_route: held.append(held_route))
+    page = context.new_page()
+    page.goto(theme_host["ui"] + route, wait_until="commit")
+    for _ in range(200):
+        if held:
+            break
+        page.wait_for_timeout(25)
+    page.wait_for_load_state("load")
+    # The session answer is held, so the frame is still loading.
+    assert held and page.get_by_role("button", name="Sign out").count() == 0
+    paints = page.evaluate("window.__themePaints")
+    assert [when for when, _ in paints] == ["interactive", "first-frame"], paints
+    assert all(colour == expected for _, colour in paints), (paints, expected)
+    assert painted(page) == theme
+    expect_theme(page, theme)
+    for held_route in held:
+        held_route.continue_()
+    expect(page.get_by_role("button", name="Sign out")).to_be_visible()
+    expect_theme(page, theme)
+    assert painted(page) == theme
     context.close()
 
 
