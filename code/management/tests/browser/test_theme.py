@@ -9,7 +9,7 @@ import re
 from urllib.parse import urlsplit
 
 import pytest
-from playwright.sync_api import Browser, BrowserContext, Page, expect
+from playwright.sync_api import Browser, BrowserContext, Page, Request, expect
 
 pytestmark = pytest.mark.browser
 
@@ -312,7 +312,61 @@ def test_switching_never_sends_the_theme_to_the_server(browser: Browser, theme_h
     for value in [str(frame) for frame in sent] + requests:
         lowered = value.lower()
         assert "theme" not in lowered and "dark" not in lowered and "light" not in lowered, value
+    # The choice lives only in localStorage: no cookie is named after it or carries it.
+    assert page.evaluate("localStorage.getItem('theme')") == "dark"
+    expect_no_theme_cookie(context.cookies())
+    # A reload and a new tab apply the stored choice locally and send it nowhere.
+    sent.clear()
+    loads: list[Request] = []
+    context.on("request", lambda request: loads.append(request))
+    page.reload(wait_until="networkidle")
+    expect_theme(page, "dark")
+    tab = context.new_page()
+    tab.on("websocket", lambda socket: socket.on("framesent", lambda data: sent.append(data)))
+    tab.goto(theme_host["ui"] + "/communities", wait_until="networkidle")
+    expect_theme(tab, "dark")
+    tab.wait_for_timeout(500)
+    assert len({urlsplit(request.frame.url).path for request in loads}) >= 2, "two loads"
+    for request in loads:
+        expect_no_theme_in(request)
+    for frame in sent:
+        assert not THEME_WORDS & words(str(frame)), "a socket frame carries the theme"
+    expect_no_theme_cookie(context.cookies())
     context.close()
+
+
+THEME_WORDS = {"theme", "dark", "light"}
+# Build-time files are the same in every theme, so their names cannot carry the choice.
+STATIC = re.compile(r"\.(js|mjs|css|map|svg|png|ico|woff2?|ttf)$")
+
+
+def words(value: str) -> set[str]:
+    return set(re.findall(r"[a-z]+", value.lower()))
+
+
+def expect_no_theme_cookie(cookies: list) -> None:
+    """Check cookie names and values without printing either."""
+    names = [cookie["name"] for cookie in cookies if "theme" in cookie["name"].lower()]
+    assert not names, f"{len(names)} theme cookie(s)"
+    carriers = [cookie for cookie in cookies if cookie["value"].lower() in THEME_WORDS]
+    assert not carriers, f"{len(carriers)} cookie value(s) hold a theme"
+
+
+def expect_no_theme_in(request: Request) -> None:
+    """No path, query, body or header of `request` carries the theme (values never printed)."""
+    url = urlsplit(request.url)
+    if not STATIC.search(url.path):
+        assert not THEME_WORDS & words(url.path), url.path
+    assert not THEME_WORDS & words(url.query), url.path + " query"
+    assert not THEME_WORDS & words(request.post_data or ""), url.path + " body"
+    for name, value in request.all_headers().items():
+        assert "theme" not in name and "color-scheme" not in name, url.path + " " + name
+        if name == "cookie":
+            pairs = [part.strip().partition("=") for part in value.split(";")]
+            assert all("theme" not in key.lower() for key, _, _ in pairs), url.path + " cookie"
+            assert all(item.lower() not in THEME_WORDS for _, _, item in pairs), url.path
+        else:
+            assert not THEME_WORDS & words(value), url.path + " " + name
 
 
 @pytest.mark.parametrize("width", [1280, 767])
