@@ -10,7 +10,7 @@ import reflex as rx
 
 from management_app.components.frame import SIDEBAR, gate
 from management_app.security import PAGE_ROUTES
-from management_app.theme import COLORS
+from management_app.theme import var
 
 DESCRIPTIONS = {
     "communities": "Shape communities, agents, handovers and tools, then publish.",
@@ -27,20 +27,20 @@ def dashboard_content() -> rx.Component:
             rx.link(
                 rx.vstack(
                     rx.hstack(
-                        rx.icon(icon, size=20, color=COLORS["brand"], aria_hidden="true"),
+                        rx.icon(icon, size=20, color=var("fg-2"), aria_hidden="true"),
                         rx.text(label, weight="bold", size="4"),
                         align="center",
                     ),
-                    rx.text(DESCRIPTIONS[page], color=COLORS["text-muted"], size="2"),
+                    rx.text(DESCRIPTIONS[page], color=var("fg-muted"), size="2"),
                     spacing="2",
                     align="start",
                 ),
                 href=PAGE_ROUTES[page],
                 display="block",
                 padding="16px",
-                border=f"1px solid {COLORS['border']}",
+                border=f"1px solid {var('control-line')}",
                 border_radius="8px",
-                color=COLORS["text"],
+                color=var("fg"),
                 text_decoration="none",
                 data_testid="dashboard-" + page,
             ),
@@ -53,7 +53,7 @@ def dashboard_content() -> rx.Component:
         rx.Component,
         rx.vstack(
             rx.heading("Welcome to Allegro", size="7"),
-            rx.text("Choose where to start.", color=COLORS["text-muted"]),
+            rx.text("Choose where to start.", color=var("fg-muted")),
             rx.grid(
                 *cards,
                 columns=rx.breakpoints(initial="1", sm="2", lg="3"),

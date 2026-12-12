@@ -37,7 +37,7 @@ from management_app.services.default_prompts import (
     WELCOME_PROMPT,
 )
 from management_app.state.editor_draft import Document, EditorDraft, EditorServices
-from management_app.theme import COLORS, NODE_STYLES
+from management_app.theme import NODE_STYLES, var
 
 COMMUNITY_WIDTH, AGENT_WIDTH, AGENT_HEIGHT, GAP = 340, 150, 64, 60
 PATH_ITEM = re.compile(r"^(agents|communities|relationships|tools)\[(\d+)\]")
@@ -197,7 +197,7 @@ class ConfigurationEditorState(rx.State):
                 {
                     "label": style["label"],
                     "glyph": glyph,
-                    "color": style.get("color", COLORS["text"]),
+                    "color": style.get("color", var("fg")),
                 }
             )
         return badges
@@ -291,6 +291,7 @@ class ConfigurationEditorState(rx.State):
         edges: list[Document] = []
         for link in view["links"]:
             fixed = link["kind"] == "fixed"
+            stroke = var("edge-soft") if fixed else var("edge")
             edges.append(
                 {
                     "id": "l-" + link["id"],
@@ -298,9 +299,9 @@ class ConfigurationEditorState(rx.State):
                     "target": node_id("community", link["target"]),
                     "deletable": False,
                     "label": "Fixed" if fixed else "",
-                    "markerEnd": {"type": "arrowclosed", "color": COLORS["brand"]},
+                    "markerEnd": {"type": "arrowclosed", "color": stroke},
                     "style": {
-                        "stroke": COLORS["default-border"] if fixed else COLORS["brand"],
+                        "stroke": stroke,
                         "strokeWidth": 2,
                         "strokeDasharray": "6 4" if fixed else "0",
                     },
@@ -313,8 +314,8 @@ class ConfigurationEditorState(rx.State):
                     "source": node_id("agent", handover["source"]),
                     "target": node_id("agent", handover["target"]),
                     "deletable": False,
-                    "markerEnd": {"type": "arrowclosed", "color": COLORS["brand-strong"]},
-                    "style": {"stroke": COLORS["brand-strong"], "strokeWidth": 2},
+                    "markerEnd": {"type": "arrowclosed", "color": var("agent")},
+                    "style": {"stroke": var("agent"), "strokeWidth": 2},
                 }
             )
         return edges

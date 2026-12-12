@@ -1,0 +1,815 @@
+"""The light and dark theme in a real browser: resolution, the theme button and persistence.
+
+Feature 117 (contracts/theme-tokens.md). Reflex's colour mode keeps the choice in
+`localStorage["theme"]`; its head script sets the `light` or `dark` class on `<html>` before the
+first paint. Tests that seed `theme` also seed `last_compiled_theme` (research.md R1).
+"""
+
+import re
+from urllib.parse import urlsplit
+
+import pytest
+from playwright.sync_api import Browser, BrowserContext, Page, expect
+
+pytestmark = pytest.mark.browser
+
+USERS = ("theme-one", "theme-two")
+SWITCH = {"light": "Switch to dark theme", "dark": "Switch to light theme"}
+ICON = {"light": "lucide-moon", "dark": "lucide-sun"}
+OTHER = {"light": "dark", "dark": "light"}
+# The computed colour of a token, in the browser's `rgb()` or `rgba()` form.
+TOKEN = """name => {
+    const probe = document.createElement("div");
+    probe.style.color = `var(--${name})`;
+    document.body.appendChild(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+}"""
+GRAPH = """() => {
+    const style = (selector, property) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element)[property] : null;
+    };
+    return {
+        mode: document.querySelector(".react-flow").classList.contains("dark") ? "dark" : "light",
+        canvas: style('[data-testid="graph"]', "backgroundColor"),
+        pattern: style(".react-flow__background-pattern", "fill"),
+        custom: style('.caller-node[data-variant="custom"]', "backgroundColor"),
+        border: style('.caller-node[data-variant="custom"]', "borderTopColor"),
+        fixed: style('.caller-node[data-variant="default"]', "backgroundColor"),
+        text: style(".caller-node", "color"),
+        edges: [...document.querySelectorAll(".react-flow__edge")].map(edge => {
+            const path = getComputedStyle(edge.querySelector(".react-flow__edge-path"));
+            const dashed = path.strokeDasharray.includes(",");
+            return {id: edge.dataset.id, stroke: path.stroke, dashed};
+        }),
+    };
+}"""
+RING = """() => {
+    const element = document.activeElement;
+    const style = getComputedStyle(element);
+    return {
+        visible: element.matches(":focus-visible"), style: style.outlineStyle,
+        width: style.outlineWidth, color: style.outlineColor, offset: style.outlineOffset,
+    };
+}"""
+# Every earlier class of `<html>` (the init script runs before `<html>` exists, so it watches the
+# document), and the class at "interactive": after parsing, before any deferred or module script
+# runs, so before React hydrates.
+CLASS_LOG = """
+window.__themeClasses = [];
+new MutationObserver((records) => {
+    for (const record of records)
+        if (record.target === document.documentElement)
+            window.__themeClasses.push(record.oldValue || "");
+}).observe(document, {
+    subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class"],
+});
+document.addEventListener("readystatechange", () => {
+    if (document.readyState === "interactive")
+        window.__themeBeforeHydration = document.documentElement.className;
+});
+"""
+
+
+@pytest.fixture(scope="module")
+def theme_host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(), identities=USERS, mode="local"
+    ) as host:
+        yield host
+
+
+def new_context(
+    browser: Browser,
+    host: dict,
+    scheme: str = "light",
+    stored: str | None = None,
+    forced: bool = False,
+    reduced: bool = False,
+) -> BrowserContext:
+    storage = []
+    if stored is not None:
+        storage = [
+            {"name": "theme", "value": stored},
+            {"name": "last_compiled_theme", "value": "system"},
+        ]
+    context = browser.new_context(
+        ignore_https_errors=True,
+        color_scheme=scheme,  # type: ignore[arg-type]
+        forced_colors="active" if forced else "none",
+        reduced_motion="reduce" if reduced else "no-preference",
+        storage_state={"cookies": [], "origins": [{"origin": host["ui"], "localStorage": storage}]},
+    )
+    context.add_init_script(CLASS_LOG)
+    return context
+
+
+def sign_in(
+    context: BrowserContext, host: dict, roles: str = "editor+tester", session_seconds: int = 900
+) -> None:
+    query = {"roles": roles, "target": "/", "session_seconds": session_seconds}
+    assert context.request.get(host["management"] + "/_test/login/theme-one", params=query).ok
+
+
+def open_page(context: BrowserContext, host: dict, route: str = "/") -> Page:
+    page = context.new_page()
+    page.goto(host["ui"] + route, wait_until="networkidle")
+    return page
+
+
+def html_theme(page: Page) -> str:
+    classes = page.evaluate("document.documentElement.classList.value").split()
+    themes = [name for name in classes if name in ("light", "dark")]
+    assert len(themes) == 1, classes
+    return themes[0]
+
+
+def expect_theme(page: Page, theme: str) -> None:
+    expect(page.locator("html")).to_have_class(re.compile(rf"(^|\s){theme}(\s|$)"))
+    assert html_theme(page) == theme
+    scheme = page.evaluate("getComputedStyle(document.documentElement).colorScheme")
+    assert scheme == theme
+
+
+def expect_view(page: Page, heading: str | None) -> None:
+    """The Login view (no heading, a Sign in link) or the view with `heading`."""
+    if heading is None:
+        expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    else:
+        expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+
+
+def expect_button(page: Page, theme: str) -> None:
+    button = page.get_by_test_id("theme-toggle")
+    expect(button).to_be_visible()
+    expect(button).to_have_attribute("aria-label", SWITCH[theme])
+    expect(button).to_have_attribute("title", SWITCH[theme])
+    expect(button.locator("svg." + ICON[theme])).to_have_count(1)
+    expect(button.locator("svg." + ICON["dark" if theme == "light" else "light"])).to_have_count(0)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark", "no-preference"])
+@pytest.mark.parametrize("signed", [True, False], ids=["console", "login"])
+def test_without_a_stored_choice_the_os_preference_decides(
+    browser: Browser, theme_host, scheme, signed
+):
+    context = new_context(browser, theme_host, scheme)
+    if signed:
+        sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    if signed:
+        expect(page.get_by_role("heading", name="Welcome to Allegro")).to_be_visible()
+    else:
+        expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    expect_theme(page, "dark" if scheme == "dark" else "light")
+    context.close()
+
+
+def test_a_changed_os_preference_switches_the_open_page(browser: Browser, theme_host):
+    context = new_context(browser, theme_host, "light")
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    expect_theme(page, "light")
+    page.emulate_media(color_scheme="dark")
+    expect_theme(page, "dark")
+    page.emulate_media(color_scheme="light")
+    expect_theme(page, "light")
+    context.close()
+
+
+@pytest.mark.parametrize("activate", ["click", "Enter", "Space"])
+def test_the_button_switches_at_once_and_keeps_focus(browser: Browser, theme_host, activate):
+    context = new_context(browser, theme_host, "dark")
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    expect_theme(page, "dark")
+    expect_button(page, "dark")
+    page.evaluate("window.__notReloaded = true")
+    url = page.url
+    button = page.get_by_test_id("theme-toggle")
+    for expected in ("light", "dark"):
+        if activate == "click":
+            button.click()
+        else:
+            button.focus()
+            page.keyboard.press(activate)
+        expect_theme(page, expected)
+        expect_button(page, expected)
+        assert page.evaluate("document.activeElement.dataset.testid") == "theme-toggle"
+    assert page.evaluate("window.__notReloaded === true") and page.url == url
+    context.close()
+
+
+def test_the_choice_persists_in_this_browser(browser: Browser, theme_host):
+    context = new_context(browser, theme_host, "light")
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    expect_theme(page, "light")
+    page.get_by_test_id("theme-toggle").click()
+    expect_theme(page, "dark")
+    assert page.evaluate("localStorage.getItem('theme')") == "dark"
+    page.reload(wait_until="networkidle")
+    expect_theme(page, "dark")
+    page.goto(theme_host["ui"] + "/status", wait_until="networkidle")
+    expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
+    expect_theme(page, "dark")
+    tab = open_page(context, theme_host, "/settings")
+    expect_theme(tab, "dark")
+    tab.close()
+    page.get_by_role("button", name="Sign out", exact=True).click()
+    page.wait_for_url(lambda url: urlsplit(url).path.rstrip("/") == "/login")
+    expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    expect_theme(page, "dark")
+    sign_in(context, theme_host)
+    page.goto(theme_host["ui"] + "/", wait_until="networkidle")
+    expect(page.get_by_role("heading", name="Welcome to Allegro")).to_be_visible()
+    expect_theme(page, "dark")
+    context.close()
+    # A fresh browser context (a private window) has no stored choice and follows the OS.
+    fresh = new_context(browser, theme_host, "light")
+    expect_theme(open_page(fresh, theme_host), "light")
+    fresh.close()
+
+
+@pytest.mark.parametrize(
+    "roles,route,heading",
+    [
+        (None, "/", None),
+        ("none", "/", "No access"),
+        ("tester", "/communities", "Role required"),
+    ],
+    ids=["login", "no-access", "role-required"],
+)
+@pytest.mark.parametrize("stored", ["light", "dark"])
+def test_the_first_paint_is_already_in_the_stored_theme(
+    browser: Browser, theme_host, roles, route, heading, stored
+):
+    context = new_context(browser, theme_host, "dark" if stored == "light" else "light", stored)
+    if roles is not None:
+        sign_in(context, theme_host, roles)
+    page = open_page(context, theme_host, route)
+    expect_view(page, heading)
+    expect_theme(page, stored)
+    assert page.evaluate("window.__themeBeforeHydration").split() == [stored]
+    other = "dark" if stored == "light" else "light"
+    seen = page.evaluate("[...window.__themeClasses, document.documentElement.className]")
+    assert all(other not in value.split() for value in seen), seen
+    context.close()
+
+
+def test_the_url_cannot_choose_the_theme(browser: Browser, theme_host):
+    context = new_context(browser, theme_host, "light")
+    page = open_page(context, theme_host, "/?theme=dark")
+    expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    expect_theme(page, "light")
+    context.close()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_an_unknown_stored_value_follows_the_os(browser: Browser, theme_host, scheme):
+    context = new_context(browser, theme_host, scheme, "foo")
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    expect(page.get_by_role("heading", name="Welcome to Allegro")).to_be_visible()
+    expect_theme(page, scheme)
+    context.close()
+
+
+def test_switching_never_sends_the_theme_to_the_server(browser: Browser, theme_host):
+    context = new_context(browser, theme_host, "light")
+    sign_in(context, theme_host)
+    sent: list[str] = []
+    page = context.new_page()
+    page.on("websocket", lambda socket: socket.on("framesent", lambda data: sent.append(data)))
+    page.goto(theme_host["ui"] + "/", wait_until="networkidle")
+    expect_button(page, "light")
+    sent.clear()
+    requests: list[str] = []
+    page.on(
+        "request",
+        lambda request: requests.append(
+            urlsplit(request.url).query + " " + (request.post_data or "")
+        ),
+    )
+    button = page.get_by_test_id("theme-toggle")
+    for expected in ("dark", "light", "dark"):
+        button.click()
+        expect_theme(page, expected)
+    page.wait_for_timeout(500)
+    for value in [str(frame) for frame in sent] + requests:
+        lowered = value.lower()
+        assert "theme" not in lowered and "dark" not in lowered and "light" not in lowered, value
+    context.close()
+
+
+@pytest.mark.parametrize("width", [1280, 767])
+def test_the_button_is_in_the_top_bar_at_every_width(browser: Browser, theme_host, width):
+    context = new_context(browser, theme_host, "light")
+    sign_in(context, theme_host)
+    page = context.new_page()
+    page.set_viewport_size({"width": width, "height": 900})
+    page.goto(theme_host["ui"] + "/", wait_until="networkidle")
+    banner = page.get_by_role("banner")
+    expect(banner.get_by_test_id("theme-toggle")).to_be_visible()
+    order = banner.evaluate(
+        "bar => [...bar.querySelectorAll('[data-testid]')].map(e => e.dataset.testid)"
+    )
+    assert order.index("theme-toggle") + 1 == order.index("open-profile"), order
+    context.close()
+
+
+@pytest.mark.parametrize("roles,heading", [(None, None), ("none", "No access")])
+def test_login_and_no_access_have_no_theme_button(browser: Browser, theme_host, roles, heading):
+    context = new_context(browser, theme_host, "dark")
+    if roles is not None:
+        sign_in(context, theme_host, roles)
+    page = open_page(context, theme_host)
+    expect_view(page, heading)
+    expect_theme(page, "dark")
+    expect(page.get_by_test_id("theme-toggle")).to_have_count(0)
+    context.close()
+
+
+def token(page: Page, name: str) -> str:
+    return page.evaluate(TOKEN, name)
+
+
+def tab_to(page: Page, target, limit: int = 40) -> None:
+    """Move focus to `target` with the Tab key only, so `:focus-visible` applies."""
+    for _ in range(limit):
+        page.keyboard.press("Tab")
+        if target.evaluate("element => element === document.activeElement"):
+            return
+    raise AssertionError(f"{target} is not reachable with Tab")
+
+
+def expect_ring(page: Page) -> None:
+    assert page.evaluate(RING) == {
+        "visible": True,
+        "style": "solid",
+        "width": "2px",
+        "color": token(page, "focus"),
+        "offset": "2px",
+    }
+
+
+def expect_graph(page: Page, theme: str) -> dict:
+    # xyflow takes the colour mode on the React render after `<html>` changes class.
+    flow = expect(page.locator(".react-flow").first)
+    dark = re.compile(r"(^|\s)dark(\s|$)")
+    if theme == "dark":
+        flow.to_have_class(dark)
+    else:
+        flow.not_to_have_class(dark)
+    graph = page.evaluate(GRAPH)
+    assert graph["mode"] == theme
+    assert graph["canvas"] == token(page, "canvas-bg")
+    assert graph["pattern"] == token(page, "grid-dot")
+    assert graph["custom"] == token(page, "node-bg")
+    assert graph["border"] == token(page, "node-line")
+    assert graph["fixed"] == token(page, "grp-def")
+    assert graph["text"] == token(page, "fg")
+    assert graph["edges"], "the fixture graph draws edges"
+    for edge in graph["edges"]:
+        if edge["id"].startswith("h-"):
+            expected = "agent"
+        else:
+            expected = "edge-soft" if edge["dashed"] else "edge"
+        assert edge["stroke"] == token(page, expected), edge
+    return graph
+
+
+@pytest.mark.parametrize("start", ["light", "dark"])
+def test_the_graph_redraws_in_the_new_theme_without_a_reload(browser: Browser, theme_host, start):
+    context = new_context(browser, theme_host, start)
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host, "/communities")
+    expect(page.get_by_test_id("graph")).to_be_visible()
+    expect(page.locator(".caller-node").first).to_be_visible()
+    page.evaluate("window.__notReloaded = true")
+    before = expect_graph(page, start)
+    page.get_by_test_id("theme-toggle").click()
+    expect_theme(page, OTHER[start])
+    after = expect_graph(page, OTHER[start])
+    assert before["canvas"] != after["canvas"] and before["custom"] != after["custom"]
+    assert page.evaluate("window.__notReloaded === true")
+    context.close()
+
+
+def test_an_open_dialog_follows_the_theme_and_an_os_change(browser: Browser, theme_host):
+    context = new_context(browser, theme_host, "dark", stored="system")
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    expect_theme(page, "dark")
+    page.get_by_role("button", name="User Profile").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_test_id("profile-name")).to_be_visible()
+    background = "element => getComputedStyle(element).backgroundColor"
+    dark = dialog.evaluate(background)
+    assert dark == token(page, "surface")
+    page.emulate_media(color_scheme="light")
+    expect_theme(page, "light")
+    expect(dialog.get_by_test_id("profile-name")).to_be_visible()
+    light = dialog.evaluate(background)
+    assert light == token(page, "surface") and light != dark
+    context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_keyboard_focus_shows_the_token_ring(browser: Browser, theme_host, theme):
+    context = new_context(browser, theme_host, theme)
+    page = open_page(context, theme_host)
+    tab_to(page, page.get_by_role("link", name="Sign in", exact=True))
+    expect_ring(page)
+    context.close()
+
+    context = new_context(browser, theme_host, theme)
+    sign_in(context, theme_host)
+    page = context.new_page()
+    page.set_viewport_size({"width": 767, "height": 900})
+    page.goto(theme_host["ui"] + "/communities", wait_until="networkidle")
+    expect_theme(page, theme)
+    tab_to(page, page.get_by_role("button", name="Menu", exact=True))
+    expect_ring(page)
+    # A node is focusable, and its collapse button is the next Tab stop.
+    node = page.locator(".react-flow__node:has(.caller-node-toggle)").first
+    node.focus()
+    page.keyboard.press("Tab")
+    expect(node.locator(".caller-node-toggle")).to_be_focused()
+    expect_ring(page)
+    page.get_by_role("button", name="User Profile").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Tab")
+    assert dialog.evaluate("dialog => dialog.contains(document.activeElement)")
+    expect_ring(page)
+    context.close()
+
+
+def test_forced_colours_keep_focus_borders_and_the_current_page_visible(
+    browser: Browser, theme_host
+):
+    context = new_context(browser, theme_host, "dark", forced=True)
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    button = page.get_by_test_id("theme-toggle")
+    tab_to(page, button)
+    lines = """element => {
+        const style = getComputedStyle(element);
+        return {outline: style.outlineStyle, border: style.borderTopStyle,
+            width: style.borderTopWidth};
+    }"""
+    focused = button.evaluate(lines)
+    assert focused["outline"] != "none", focused
+    assert focused["border"] == "solid" and focused["width"] == "1px", focused
+    current = page.get_by_role("navigation", name="Main").locator('[aria-current="page"]')
+    assert current.evaluate(lines)["outline"] == "solid"
+    context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_menu_opens_the_sidebar_in_both_themes(browser: Browser, theme_host, theme):
+    context = new_context(browser, theme_host, stored=theme)
+    sign_in(context, theme_host)
+    page = context.new_page()
+    page.set_viewport_size({"width": 767, "height": 900})
+    page.goto(theme_host["ui"] + "/", wait_until="networkidle")
+    expect_theme(page, theme)
+    menu = page.get_by_role("button", name="Menu", exact=True)
+    sidebar = page.locator("#caller-sidebar")
+    expect(menu).to_be_visible()
+    expect(sidebar).to_be_hidden()
+    menu.click()
+    expect(sidebar).to_be_visible()
+    expect(menu).to_have_attribute("aria-expanded", "true")
+    context.close()
+
+
+def test_switching_during_a_text_test_keeps_the_session(browser: Browser, theme_host):
+    context = new_context(browser, theme_host, "light")
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host, "/test")
+    expect(page.get_by_role("heading", name="Test", exact=True)).to_be_visible()
+    page.evaluate("""() => {
+        window.callerThemeSockets = [];
+        const NativeSocket = window.WebSocket;
+        window.WebSocket = class extends NativeSocket {
+            constructor(...arguments_) {
+                super(...arguments_);
+                if (String(arguments_[0]).endsWith("/v1/console/sessions"))
+                    window.callerThemeSockets.push(this);
+            }
+        };
+        navigator.mediaDevices.getUserMedia = () => Promise.reject(
+            new DOMException("Synthetic denied permission", "NotAllowedError"));
+    }""")
+    page.get_by_role("button", name="Start published test", exact=True).click()
+    status = page.locator("#test-status")
+    expect(status).to_have_text("ready")
+    page.get_by_label("Message", exact=True).fill("Synthetic theme question")
+    page.get_by_role("button", name="Send text", exact=True).click()
+    conversation = page.get_by_role("log", name="Conversation")
+    expect(conversation).to_contain_text("Synthetic shared reply")
+    transcript = conversation.inner_text()
+    revision = page.locator("#test-revision").inner_text()
+    page.get_by_test_id("theme-toggle").click()
+    expect_theme(page, "dark")
+    expect(status).to_have_text("ready")
+    expect(page.locator("#test-revision")).to_have_text(revision)
+    assert conversation.inner_text() == transcript
+    assert page.evaluate(
+        "window.callerThemeSockets.length === 1 && "
+        "window.callerThemeSockets[0].readyState === WebSocket.OPEN"
+    )
+    page.get_by_role("button", name="Stop test", exact=True).click()
+    expect(status).to_have_text("ended")
+    context.close()
+
+
+# The computed value of `property` (a camelCase style name) when it is set to `value`.
+PROBE = """([property, value]) => {
+    const probe = document.createElement("div");
+    probe.style[property] = value;
+    document.body.appendChild(probe);
+    const result = getComputedStyle(probe)[property];
+    probe.remove();
+    return result;
+}"""
+LOOK = """element => {
+    const style = getComputedStyle(element);
+    return {
+        image: style.backgroundImage, color: style.color, shadow: style.boxShadow,
+        borders: [
+            style.borderTopColor, style.borderRightColor,
+            style.borderBottomColor, style.borderLeftColor,
+        ],
+    };
+}"""
+# A primary action outside the Login view, as the session warning renders it.
+PRIMARY = """look => {
+    const button = document.createElement("button");
+    button.className = "caller-button caller-button-primary";
+    document.body.appendChild(button);
+    const value = look(button);
+    button.remove();
+    return value;
+}"""
+
+
+def computed(page: Page, property: str, value: str) -> str:
+    return page.evaluate(PROBE, [property, value])
+
+
+def expect_primary(page: Page, look: dict) -> None:
+    assert look["image"].startswith("linear-gradient("), look
+    assert look["image"] == computed(page, "backgroundImage", "var(--btn)")
+    assert look["color"] == "rgb(255, 255, 255)"
+    assert look["shadow"] == computed(page, "boxShadow", "var(--btn-shadow)")
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_primary_actions_use_the_button_gradient_with_white_text(
+    browser: Browser, theme_host, theme
+):
+    context = new_context(browser, theme_host, theme)
+    page = open_page(context, theme_host)
+    expect_view(page, None)
+    expect_theme(page, theme)
+    expect_primary(page, page.get_by_role("link", name="Sign in", exact=True).evaluate(LOOK))
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    expect_button(page, theme)
+    expect_primary(page, page.evaluate(f"({PRIMARY})({LOOK})"))
+    context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_inputs_selects_and_textareas_use_the_control_line_border(
+    browser: Browser, theme_host, theme
+):
+    context = new_context(browser, theme_host, theme)
+    sign_in(context, theme_host)
+    editor = open_page(context, theme_host, "/communities")
+    expect_theme(editor, theme)
+    editor.get_by_test_id("graph-outline").get_by_role(
+        "button", name="alpha (Custom)", exact=True
+    ).click()
+    community = editor.get_by_test_id("community-settings")
+    settings = open_page(context, theme_host, "/settings")
+    expect_theme(settings, theme)
+    controls = [
+        community.get_by_label("New agent name", exact=True),
+        community.get_by_label("Destination community", exact=True),
+        settings.locator("input.caller-input").first,
+        settings.locator("select.caller-input").first,
+        settings.locator("textarea.caller-input").first,
+    ]
+    for control in controls:
+        expect(control).to_be_visible()
+        line = token(control.page, "control-line")
+        assert control.evaluate(LOOK)["borders"] == [line] * 4, control
+    context.close()
+
+
+# Running animations, and every element or pseudo-element whose transition still takes time.
+MOTION = """() => {
+    const moving = style => style.transitionDuration.split(",").some(time => parseFloat(time) > 0);
+    const name = element => element.tagName.toLowerCase()
+        + [...element.classList].map(item => "." + item).join("");
+    const transitions = [];
+    for (const element of document.querySelectorAll("*"))
+        for (const pseudo of [null, "::before", "::after"])
+            if (moving(getComputedStyle(element, pseudo)))
+                transitions.push(name(element) + (pseudo || ""));
+    return {
+        animations: document.getAnimations().map(animation =>
+            animation.animationName || animation.transitionProperty || "script"),
+        transitions,
+    };
+}"""
+TEST_IDS = """() => [...new Set(
+    [...document.querySelectorAll("[data-testid]")].map(element => element.dataset.testid)
+)].sort()"""
+# Each view and what shows it is ready; the editor is measured while its spinner shows.
+MOTION_VIEWS = {
+    "dashboard": ("/", lambda page: page.get_by_test_id("dashboard-widgets")),
+    "editor-loading": ("/communities", lambda page: page.get_by_test_id("page-loading")),
+    "status": ("/status", lambda page: page.get_by_test_id("status-state").first),
+    "test": (
+        "/test",
+        lambda page: page.get_by_role("button", name="Start published test", exact=True),
+    ),
+}
+
+
+def set_fault(context: BrowserContext, host: dict, delay: float = 0, fail: bool = False) -> None:
+    query = {"path": "/v2/configuration", "delay": delay, "fail": fail}
+    assert context.request.get(host["management"] + "/_test/fault", params=query).ok
+
+
+def open_view(context: BrowserContext, host: dict, view: str) -> Page:
+    route, ready = MOTION_VIEWS[view]
+    sign_in(context, host)
+    page = context.new_page()
+    if view == "editor-loading":
+        set_fault(context, host, delay=6)
+        page.goto(host["ui"] + route)
+    else:
+        page.goto(host["ui"] + route, wait_until="networkidle")
+    expect(ready(page)).to_be_visible()
+    return page
+
+
+@pytest.mark.parametrize("view", list(MOTION_VIEWS))
+def test_reduced_motion_stops_every_animation_and_keeps_the_content(
+    browser: Browser, theme_host, view
+):
+    reduced = new_context(browser, theme_host, reduced=True)
+    usual = new_context(browser, theme_host)
+    try:
+        page = open_view(reduced, theme_host, view)
+        assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        motion = page.evaluate(MOTION)
+        test_ids = page.evaluate(TEST_IDS)
+        if view == "editor-loading":
+            loading = page.get_by_test_id("page-loading")
+            expect(loading).to_have_attribute("role", "status")
+            expect(loading.locator(".rt-Spinner")).to_have_count(1)
+        assert open_view(usual, theme_host, view).evaluate(TEST_IDS) == test_ids
+        assert motion == {"animations": [], "transitions": []}
+    finally:
+        if view == "editor-loading":
+            set_fault(reduced, theme_host)
+        reduced.close()
+        usual.close()
+
+
+# Landmarks in document order, by role and label.
+LANDMARKS = """() => {
+    const implicit = {
+        HEADER: "banner", NAV: "navigation", MAIN: "main", ASIDE: "complementary",
+        FOOTER: "contentinfo", FORM: "form", SECTION: "region",
+    };
+    const landmark = /^(banner|navigation|main|complementary|contentinfo|form|region|search)$/;
+    return [...document.querySelectorAll("header, nav, main, aside, footer, form, section, [role]")]
+        .map(element => [
+            element.getAttribute("role") || implicit[element.tagName],
+            element.getAttribute("aria-label") || "",
+        ])
+        .filter(([role]) => landmark.test(role))
+        .map(([role, label]) => role + ":" + label);
+}"""
+BODY = """() => {
+    const style = getComputedStyle(document.body);
+    return {
+        image: style.backgroundImage, color: style.backgroundColor,
+        attachment: style.backgroundAttachment, font: style.fontFamily,
+    };
+}"""
+# Elements that cover the whole viewport and paint a background of their own, which hides the
+# body's glow.
+COVERS = """() => [document.documentElement, ...document.body.querySelectorAll("*")]
+    .filter(element => {
+        const box = element.getBoundingClientRect();
+        return box.left <= 0 && box.top <= 0
+            && box.right >= innerWidth && box.bottom >= innerHeight;
+    })
+    .map(element => {
+        const style = getComputedStyle(element);
+        return [element.tagName, element.getAttribute("class") || "", style.backgroundColor,
+            style.backgroundImage];
+    })
+    .filter(([, , colour, image]) => colour !== "rgba(0, 0, 0, 0)" || image !== "none")"""
+REJECT_MEDIA = """() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(
+        new DOMException("Synthetic denied permission", "NotAllowedError"));
+}"""
+LOCAL = {"localhost", "127.0.0.1", "::1"}
+FONT_FILE = re.compile(r"\.(woff2?|ttf|otf|eot)$", re.IGNORECASE)
+
+
+def heading(name: str):
+    return lambda page: page.get_by_role("heading", name=name, exact=True)
+
+
+def by_test_id(name: str):
+    return lambda page: page.get_by_test_id(name).first
+
+
+# Each User Story 5 view: who signs in (None: nobody), the route, and what shows it is ready.
+LOOK_VIEWS = {
+    "login": (None, "/", lambda page: page.get_by_role("link", name="Sign in", exact=True)),
+    "no-access": ("none", "/", heading("No access")),
+    "role-required": ("tester", "/communities", heading("Role required")),
+    "dashboard": ("editor+tester", "/", by_test_id("dashboard-widgets")),
+    "community-agent": ("editor+tester", "/communities", by_test_id("graph")),
+    "test": ("editor+tester", "/test", heading("Test")),
+    "status": ("editor+tester", "/status", by_test_id("status-state")),
+    "settings": ("editor+tester", "/settings", heading("Settings")),
+    "session-warning": ("editor+tester", "/", by_test_id("session-warning")),
+    "test-left": ("editor+tester", "/test", by_test_id("test-left-notice")),
+    "loading": ("editor+tester", "/communities", by_test_id("page-loading")),
+    "error": ("editor+tester", "/communities", by_test_id("page-error")),
+}
+
+
+def open_look(context: BrowserContext, host: dict, view: str) -> Page:
+    roles, route, ready = LOOK_VIEWS[view]
+    if roles is not None:
+        sign_in(context, host, roles, session_seconds=290 if view == "session-warning" else 900)
+    if view == "loading":
+        set_fault(context, host, delay=6)
+    elif view == "error":
+        set_fault(context, host, fail=True)
+    page = context.new_page()
+    page.goto(host["ui"] + route, wait_until="commit" if view == "loading" else "networkidle")
+    if view == "test-left":
+        page.evaluate(REJECT_MEDIA)
+        page.get_by_role("button", name="Start published test", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("ready")
+        page.get_by_role("navigation", name="Main").get_by_role(
+            "link", name="Dashboard", exact=True
+        ).click()
+    expect(ready(page)).to_be_visible()
+    return page
+
+
+@pytest.mark.parametrize("view", list(LOOK_VIEWS))
+def test_each_view_keeps_its_content_in_both_themes_with_the_v2_look(
+    browser: Browser, theme_host, view
+):
+    seen = {}
+    requests: list[tuple[str, str]] = []
+    for theme in ("light", "dark"):
+        context = new_context(browser, theme_host, theme)
+        context.on("request", lambda request: requests.append((request.url, request.resource_type)))
+        try:
+            page = open_look(context, theme_host, view)
+            expect_theme(page, theme)
+            body = page.evaluate(BODY)
+            # The glow's layers, then the colour layer, which has no image.
+            glow = computed(page, "backgroundImage", "var(--glow)")
+            assert body["image"] == glow + ", none", body
+            assert body["color"] == computed(page, "backgroundColor", "var(--bg)"), body
+            assert set(body["attachment"].split(", ")) == {"fixed"}, body
+            assert body["font"].startswith('"Segoe UI Variable Text"'), body
+            assert page.evaluate(COVERS) == []
+            seen[theme] = {
+                "test ids": page.evaluate(TEST_IDS),
+                "landmarks": page.evaluate(LANDMARKS),
+                "text": page.evaluate("document.body.innerText"),
+            }
+        finally:
+            if view in ("loading", "error"):
+                set_fault(context, theme_host)
+            context.close()
+    assert seen["light"] == seen["dark"]
+    remote = [url for url, _ in requests if urlsplit(url).hostname not in LOCAL]
+    fonts = [
+        url for url, kind in requests if kind == "font" or FONT_FILE.search(urlsplit(url).path)
+    ]
+    assert remote == [] and fonts == [], (remote, fonts)

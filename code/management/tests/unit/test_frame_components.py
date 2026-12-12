@@ -144,3 +144,60 @@ def test_the_management_api_is_titled_allegro_management():
     from management_app.settings import Settings
 
     assert create_health_api(Settings()).title == "Allegro Management"
+
+
+# Feature 117 (FR-006, FR-007): the top-bar theme button (contracts/theme-tokens.md).
+def _theme_toggle() -> dict:
+    from management_app.components.theme_toggle import theme_toggle
+
+    return theme_toggle().render()
+
+
+def _branches(rendered: dict) -> tuple[str, str]:
+    """The (light, dark) icon names of the button's colour-mode condition."""
+    (cond,) = rendered["children"][0]["children"]
+    assert cond["cond_state"] == '(resolvedColorMode?.valueOf?.() === "light"?.valueOf?.())'
+    return (
+        cond["true_value"]["children"][0]["name"],
+        cond["false_value"]["children"][0]["name"],
+    )
+
+
+def test_theme_toggle_is_a_ghost_icon_button_of_34_px():
+    rendered = _theme_toggle()
+    props = rendered["props"]
+    assert rendered["name"] == "RadixThemesIconButton"
+    assert '"data-testid":"theme-toggle"' in props
+    assert 'variant:"ghost"' in props
+    css = next(prop for prop in props if prop.startswith("css:"))
+    assert '["width"] : "34px"' in css and '["height"] : "34px"' in css
+
+
+def test_theme_toggle_shows_the_moon_in_light_and_the_sun_in_dark():
+    assert _branches(_theme_toggle()) == ("LucideMoon", "LucideSun")
+
+
+def test_theme_toggle_names_the_action_not_the_state():
+    props = _theme_toggle()["props"]
+    light_first = (
+        '((resolvedColorMode?.valueOf?.() === "light"?.valueOf?.())'
+        ' ? "Switch to dark theme" : "Switch to light theme")'
+    )
+    assert '"aria-label":' + light_first in props
+    assert "title:" + light_first in props
+
+
+def test_theme_toggle_switches_on_the_client_without_a_server_event():
+    props = _theme_toggle()["props"]
+    (click,) = [prop for prop in props if prop.startswith("onClick:")]
+    assert click == "onClick:((_e) => (toggleColorMode(_e)))"
+    assert "addEvents" not in click and "Event(" not in click
+
+
+def test_theme_toggle_sits_directly_before_the_profile_trigger():
+    from management_app.components.frame import _top_bar
+
+    children = [str(child.render()) for child in _top_bar().children]
+    (index,) = [i for i, child in enumerate(children) if "theme-toggle" in child]
+    assert "open-profile" in children[index + 1]
+    assert all("open-profile" not in child for child in children[: index + 1])

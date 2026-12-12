@@ -64,6 +64,7 @@ config = rx.Config(
     backend_host="127.0.0.1",
     telemetry_enabled=False,
     show_built_with_reflex=False,
+    default_color_mode="system",
     frontend_packages=["react-debounce-input@3.3.0", "@xyflow/react@12.12.0"],
     state_manager_mode=rx.constants.StateManagerMode.MEMORY,
     plugins=[
@@ -72,7 +73,12 @@ config = rx.Config(
         rx.plugins.TailwindV4Plugin(),
         rx.plugins.RadixThemesPlugin(
             theme=rx.theme(
-                appearance="light", accent_color="teal", gray_color="gray", radius="small"
+                appearance="inherit",
+                accent_color="indigo",
+                gray_color="slate",
+                radius="small",
+                # The body paints the glow over --bg; an opaque root theme would hide it.
+                has_background=False,
             )
         ),
     ],

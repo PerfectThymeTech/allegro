@@ -15,6 +15,7 @@ from reflex.vars.object import ObjectVar
 
 from management_app.pages.agents import ERRORS, field_control
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.theme import var
 
 EDIT_TOOL = cast(EventHandler, Editor.edit_tool)
 ENABLE_TOOL = cast(EventHandler, Editor.set_tool_enabled)
@@ -27,7 +28,7 @@ SET_ACTION = cast(EventHandler, Editor.set_action)
 INPUT = {
     "width": "100%",
     "padding": "9px 10px",
-    "border": "1px solid #b8c3bd",
+    "border": f"1px solid {var('control-line')}",
     "border_radius": "4px",
 }
 
@@ -147,7 +148,7 @@ def tool_row(tool: ObjectVar[dict[str, Any]]) -> rx.Component:
                 ),
             ),
             aria_label="Tool " + tool["groupLabel"].to(str),
-            border="1px solid #dce1df",
+            border=f"1px solid {var('line')}",
             border_radius="6px",
             padding="18px",
             margin="0",
@@ -257,12 +258,12 @@ def connection_row(connection: ObjectVar[dict[str, Any]]) -> rx.Component:
                         action["actionName"].to(str),
                         " / public / read_only",
                         padding="8px 0",
-                        border_top="1px solid #dce1df",
+                        border_top=f"1px solid {var('line')}",
                     ),
                 ),
             ),
             aria_label="MCP connection " + connection["groupLabel"].to(str),
-            border="1px solid #dce1df",
+            border=f"1px solid {var('line')}",
             border_radius="6px",
             padding="18px",
             margin="0",
@@ -329,7 +330,7 @@ def assignment_group(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
                 ),
                 role="group",
                 aria_label="Assignment " + tool["name"].to(str),
-                border_top="1px solid #dce1df",
+                border_top=f"1px solid {var('line')}",
                 padding="14px 0",
                 display="flex",
                 flex_direction="column",
@@ -344,7 +345,7 @@ def assignment_group(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
             rx.el.legend(agent["name"].to(str), font_weight="600", font_size="16px"),
             rx.foreach(agent["tools"].to(list[dict[str, Any]]), assignment),
             aria_label="Assignments for " + agent["name"].to(str),
-            border="1px solid #dce1df",
+            border=f"1px solid {var('line')}",
             border_radius="6px",
             padding="18px",
             margin="0",

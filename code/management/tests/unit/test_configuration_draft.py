@@ -361,6 +361,8 @@ const useNodesState = nodes => [nodes, () => {}, () => {}];
 const useState = value => [value, () => {}];
 const useMemo = compute => compute();
 const useEffect = () => {};
+const ColorModeContext = {resolvedColorMode: "dark"};
+const useContext = context => context;
 const createElement = (tag, props, ...children) => ({tag, props, children});
 const ReactFlow = "flow", Background = "background", Controls = "controls";
 const Handle = "handle", Position = {Top: "top", Bottom: "bottom"};
@@ -370,6 +372,7 @@ const tree = CallerConfigurationGraph({
     nodes: [{id: "c-community-alpha", position: {x: 40, y: 40}, data: {}}], edges: [],
     actor: "actor-one", dirty: false
 });
+if (tree.children[0].props.colorMode !== "dark") throw new Error("color_mode_not_followed");
 const changed = tree.children[0].props.onNodesChange;
 changed([{type: "position", id: "c-community-alpha", position: {x: 90, y: 40}, dragging: true}]);
 if (store.size !== 0) throw new Error("intermediate_drag_was_stored");

@@ -295,7 +295,7 @@ def test_keyboard_only_walkthrough_reaches_every_page_with_visible_focus(
                 continue
             # Tab from the top of the page to the sidebar entry and open it with Enter only.
             page.evaluate("document.activeElement && document.activeElement.blur()")
-            for _ in range(30):
+            for _ in range(40):
                 page.keyboard.press("Tab")
                 if page.evaluate("document.activeElement.textContent.trim()") == label and (
                     page.evaluate("document.activeElement.closest('nav') !== null")

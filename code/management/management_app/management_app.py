@@ -17,6 +17,7 @@ from reflex_base.registry import RegistrationContext
 from reflex_base.utils.exceptions import ReflexRuntimeError
 from starlette.types import ASGIApp
 
+from management_app import theme
 from management_app.health import create_health_api, lifecycle
 from management_app.services.ports import ReadinessPort
 from management_app.settings import Settings
@@ -73,6 +74,7 @@ def create_app(
         application = rx.App(
             api_transformer=api,
             style={"letter_spacing": "0"},
+            head_components=[rx.el.style(theme.theme_css())],
         )
         application.app_wraps[(5, "Overlay")] = _signed_in_overlay
         application.register_lifespan_task(lifecycle, api=api, settings=configuration)

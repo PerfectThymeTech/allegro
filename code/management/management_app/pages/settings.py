@@ -15,7 +15,7 @@ from management_app.components.configuration_graph import Interval
 from management_app.components.frame import frame, page_content
 from management_app.pages.community_agent import NOTICE_SECONDS
 from management_app.state.settings import IDLE_RANGE, SettingsState
-from management_app.theme import COLORS
+from management_app.theme import var
 
 SET_TEXT = cast(EventHandler, SettingsState.set_text)
 RESTORE_TEXT = cast(EventHandler, SettingsState.restore_text)
@@ -28,7 +28,7 @@ def _field_error(field: str) -> rx.Component:
             cast(Any, SettingsState.field_errors).contains(field),
             rx.text(
                 SettingsState.field_errors[field],
-                color=COLORS["danger"],
+                color=var("danger-ink"),
                 size="2",
                 role="alert",
                 data_testid=f"settings-error-{field}",
@@ -75,7 +75,7 @@ def _number(label: str, field: str, value: Any, on_change: Any, note: Any) -> rx
                 aria_describedby=f"settings-{field}-help",
                 class_name="caller-input",
             ),
-            rx.text(note, id=f"settings-{field}-help", size="2", color=COLORS["text-muted"]),
+            rx.text(note, id=f"settings-{field}-help", size="2", color=var("fg-muted")),
             _field_error(field),
             spacing="1",
             width="100%",
@@ -114,15 +114,13 @@ def _text(field: str, label: str, help_text: str) -> rx.Component:
                 force_notify_on_blur=True,
             ),
             rx.hstack(
-                rx.text(
-                    help_text, id=f"settings-{field}-help", size="2", color=COLORS["text-muted"]
-                ),
+                rx.text(help_text, id=f"settings-{field}-help", size="2", color=var("fg-muted")),
                 rx.spacer(),
                 rx.text(
                     cast(Any, SettingsState.text_bytes)[field].to(str),
                     id=f"settings-{field}-bytes",
                     size="2",
-                    color=COLORS["text-muted"],
+                    color=var("fg-muted"),
                     data_testid=f"settings-bytes-{field}",
                 ),
                 rx.button(
@@ -186,7 +184,7 @@ def settings_content() -> rx.Component:
             rx.text(
                 "Changes are published as a new revision and apply to conversations started "
                 "after publication; running conversations keep their values.",
-                color=COLORS["text-muted"],
+                color=var("fg-muted"),
             ),
             page_content(
                 loading=cast(rx.Var[bool], SettingsState.loading),
@@ -220,7 +218,8 @@ def settings_content() -> rx.Component:
                                 role="status",
                                 data_testid="settings-revision-notice",
                                 padding="10px 12px",
-                                background=COLORS["warning-fill"],
+                                color=var("warn-ink"),
+                                background=var("warn-soft"),
                                 border_radius="6px",
                                 align="center",
                             ),
@@ -253,7 +252,7 @@ def settings_content() -> rx.Component:
                                 "The voice spoken replies use in voice conversations.",
                                 id="settings-voice-help",
                                 size="2",
-                                color=COLORS["text-muted"],
+                                color=var("fg-muted"),
                             ),
                             rx.cond(
                                 SettingsState.read_only,
@@ -324,7 +323,7 @@ def settings_content() -> rx.Component:
                                 "the work started each time it hands a request to the agents.",
                                 id="settings-quietHandover-help",
                                 size="2",
-                                color=COLORS["text-muted"],
+                                color=var("fg-muted"),
                             ),
                         ),
                         _section(
@@ -369,7 +368,7 @@ def settings_content() -> rx.Component:
                                 "When off, agents hand over to each other without saying so.",
                                 id="settings-announceAgentChanges-help",
                                 size="2",
-                                color=COLORS["text-muted"],
+                                color=var("fg-muted"),
                             ),
                         ),
                         _section(
@@ -378,7 +377,7 @@ def settings_content() -> rx.Component:
                                 rx.foreach(
                                     SettingsState.environment,
                                     lambda row: rx.fragment(
-                                        rx.el.dt(row["label"], color=COLORS["text-muted"]),
+                                        rx.el.dt(row["label"], color=var("fg-muted")),
                                         rx.el.dd(row["value"], margin="0 0 8px 0"),
                                     ),
                                 ),

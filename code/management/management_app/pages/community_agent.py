@@ -26,7 +26,7 @@ from management_app.pages.communities import community_connection_row, community
 from management_app.pages.relationships import relationship_row
 from management_app.pages.tools import INPUT, assignment_group, tools
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
-from management_app.theme import COLORS
+from management_app.theme import var
 
 NOTICE_SECONDS = 15
 PICK = cast(EventHandler, Editor.pick)
@@ -182,17 +182,13 @@ def settings_panel() -> rx.Component:
                             align="stretch",
                             width="100%",
                         ),
-                        rx.text(
-                            "Default communities have no handovers.", color=COLORS["text-muted"]
-                        ),
+                        rx.text("Default communities have no handovers.", color=var("fg-muted")),
                     ),
                     rx.heading("Tools", size="4"),
                     rx.cond(
                         ~agent["protected"].to(bool),
                         assignment_group(Editor.selected_assignment),
-                        rx.text(
-                            "Pre-defined agents cannot receive tools.", color=COLORS["text-muted"]
-                        ),
+                        rx.text("Pre-defined agents cannot receive tools.", color=var("fg-muted")),
                     ),
                     data_testid="agent-settings",
                     aria_label="Agent settings",
@@ -235,7 +231,7 @@ def settings_panel() -> rx.Component:
                     rx.text(
                         "\U0001f512 Default communities are fixed: they cannot be renamed, "
                         "deleted, changed or given agents.",
-                        color=COLORS["text-muted"],
+                        color=var("fg-muted"),
                     ),
                     data_testid="default-settings",
                     aria_label="Default community settings",
@@ -324,7 +320,8 @@ def _messages() -> rx.Component:
                     role="status",
                     data_testid="revision-notice",
                     padding="10px 12px",
-                    background=COLORS["warning-fill"],
+                    color=var("warn-ink"),
+                    background=var("warn-soft"),
                     border_radius="6px",
                     align="center",
                 ),
@@ -334,20 +331,20 @@ def _messages() -> rx.Component:
                 rx.el.div(
                     Editor.error,
                     role="alert",
-                    color=COLORS["danger"],
+                    color=var("danger-ink"),
                     data_testid="editor-error",
                 ),
             ),
             rx.cond(
                 Editor.selection_error != "",
-                rx.el.div(Editor.selection_error, role="alert", color=COLORS["danger"]),
+                rx.el.div(Editor.selection_error, role="alert", color=var("danger-ink")),
             ),
             rx.foreach(
                 Editor.graph_errors,
-                lambda line: rx.el.div(line, role="alert", color=COLORS["danger"]),
+                lambda line: rx.el.div(line, role="alert", color=var("danger-ink")),
             ),
             rx.el.span(
-                Editor.status, role="status", color=COLORS["brand"], data_testid="editor-status"
+                Editor.status, role="status", color=var("fg-2"), data_testid="editor-status"
             ),
             min_height="28px",
             padding="8px 0",
@@ -400,7 +397,7 @@ def community_agent_content() -> rx.Component:
                 + ".caller-outline-button { background: none; border: none; padding: 6px 4px;"
                 " min-height: 32px; text-align: left; cursor: pointer; color: inherit;"
                 " font: inherit; }"
-                ".caller-outline-button[aria-pressed='true'] { color: #125a4e;"
+                f".caller-outline-button[aria-pressed='true'] {{ color: {var('fg')};"
                 " text-decoration: underline; font-weight: 700; }"
             ),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
