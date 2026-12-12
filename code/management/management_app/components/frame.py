@@ -16,6 +16,7 @@ from typing import Any, cast
 import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
+from management_app.components.brand import brand_mark
 from management_app.components.theme_toggle import theme_toggle
 from management_app.security import PAGE_ROUTES
 from management_app.theme import NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
@@ -328,7 +329,7 @@ def _top_bar(page: str) -> rx.Component:
         rx.Component,
         rx.el.header(
             rx.link(
-                rx.image(src="/caller-ai-mark.svg", alt="", width="32px", height="32px"),
+                brand_mark("32px", var("r-8")),
                 rx.text("Allegro", weight="bold", size="4", color=var("fg")),
                 href="/",
                 display="flex",

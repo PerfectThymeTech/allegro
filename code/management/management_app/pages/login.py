@@ -9,6 +9,7 @@ from typing import cast
 
 import reflex as rx
 
+from management_app.components.brand import brand_logo
 from management_app.components.frame import LoginNotice, SignIn
 from management_app.theme import var
 
@@ -18,13 +19,7 @@ def login_view() -> rx.Component:
         rx.Component,
         rx.center(
             rx.vstack(
-                rx.image(
-                    src="/caller-ai-logo.svg",
-                    alt="Allegro",
-                    width="240px",
-                    height="auto",
-                    data_testid="login-logo",
-                ),
+                brand_logo(),
                 rx.text(
                     "Sign in with your organization account to manage Allegro.",
                     color=var("fg-muted"),

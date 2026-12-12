@@ -43,8 +43,10 @@ flowchart LR
   Without a session every route shows the login view; the sign-in link carries `returnTo` with
   the current page, and only exact page routes are accepted as return targets.
 - The top bar holds the mark and the product name **Allegro**, linking to the dashboard. The login
-  page shows the full logo with the "Allegro" wordmark. The asset files keep their names
-  (`assets/caller-ai-logo.svg`, mark `assets/caller-ai-mark.svg`). The top bar also holds
+  page shows the full logo with the "Allegro" wordmark, named "Allegro" for screen readers; the
+  top-bar mark is decorative. Both are inline SVG in `components/brand.py` whose colours are
+  tokens (`btn` tile, `glyph` and `glyph-2` artwork, `fg` and `text-ink` wordmark), so they
+  follow the theme without a reload. The top bar also holds
   **User Profile** (name, account and roles, read-only), **User Settings** ("Coming soon") and
   **Sign out**. Sign-out ends the server session and clears the tab's session storage.
 - The theme button, left of **User Profile**, switches between the light and the dark theme at

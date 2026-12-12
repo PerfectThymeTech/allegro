@@ -369,6 +369,60 @@ def expect_no_theme_in(request: Request) -> None:
             assert not THEME_WORDS & words(value), url.path + " " + name
 
 
+BRAND = """root => {
+    const fill = selector => [...root.querySelectorAll(selector)].map(
+        element => getComputedStyle(element).fill
+    );
+    const tile = root.matches('[data-testid="brand-mark"]')
+        ? root : root.querySelector('[data-testid="brand-mark"]');
+    const box = root.getBoundingClientRect();
+    return {
+        width: box.width, height: box.height,
+        tile: getComputedStyle(tile).backgroundImage,
+        glyph: fill("path"), bars: fill("rect"), words: fill("tspan"),
+    };
+}"""
+
+
+def expect_brand(page: Page, root, size: tuple[float, float], words: list[str]) -> None:
+    brand = root.evaluate(BRAND)
+    assert (round(brand["width"], 1), round(brand["height"], 1)) == size, brand
+    assert brand["tile"].startswith("linear-gradient("), brand
+    assert brand["glyph"] == [token(page, "glyph")] * 2, brand
+    assert brand["bars"] == [token(page, "glyph-2")] * 4, brand
+    assert brand["words"] == [token(page, name) for name in words], brand
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_brand_mark_and_wordmark_are_drawn_in_tokens(browser: Browser, theme_host, theme):
+    other = "dark" if theme == "light" else "light"
+    context = new_context(browser, theme_host, theme)
+    page = open_page(context, theme_host)
+    logo = page.get_by_role("img", name="Allegro", exact=True)
+    expect(logo).to_be_visible()
+    assert logo.evaluate("element => element.dataset.testid") == "login-logo"
+    expect_brand(page, logo, (240.0, 58.8), ["fg", "text-ink"])
+    before = logo.evaluate(BRAND)["words"]
+    # The wordmark redraws on a live OS switch, without a reload.
+    page.emulate_media(color_scheme=other)
+    expect_theme(page, other)
+    expect_brand(page, logo, (240.0, 58.8), ["fg", "text-ink"])
+    assert logo.evaluate(BRAND)["words"] != before
+    context.close()
+
+    context = new_context(browser, theme_host, theme)
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    mark = page.get_by_role("banner").get_by_test_id("brand-mark")
+    expect(mark).to_have_attribute("aria-hidden", "true")
+    expect(page.get_by_role("banner").get_by_role("img")).to_have_count(0)
+    expect_brand(page, mark, (32.0, 32.0), [])
+    page.get_by_test_id("theme-toggle").click()
+    expect_theme(page, other)
+    expect_brand(page, mark, (32.0, 32.0), [])
+    context.close()
+
+
 @pytest.mark.parametrize("width", [1280, 767])
 def test_the_button_is_in_the_top_bar_at_every_width(browser: Browser, theme_host, width):
     context = new_context(browser, theme_host, "light")
