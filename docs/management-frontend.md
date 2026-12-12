@@ -50,9 +50,10 @@ flowchart LR
 - The theme button, left of **User Profile**, switches between the light and the dark theme at
   once, without a reload, and keeps focus. In the dark theme it shows a sun and is named "Switch
   to light theme"; in the light theme, a moon and "Switch to dark theme". The choice is stored
-  only in this browser (`localStorage["theme"]`), applies to every tab and is never sent to the
-  server. Sign-out clears only session storage, so the choice survives signing out and in again.
-  Without a stored choice the console follows the operating system (see
+  only in this browser (`localStorage["theme"]`) and is never sent to the server. New tabs use
+  the stored choice on load; other open tabs keep their current theme until they reload. Sign-out
+  clears only session storage, so the choice survives signing out and in again. Without a stored
+  choice the console follows the operating system (see
   [Design Tokens](#design-tokens)).
 - Every page title ends with `| Allegro` (for example `Status | Allegro`).
 - Five minutes before the session ends a warning offers **Stay signed in**. It extends the
