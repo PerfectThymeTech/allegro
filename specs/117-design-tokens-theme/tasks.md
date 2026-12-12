@@ -222,7 +222,7 @@ the pages keep working after each commit.
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T030 [P] Update `docs/management-frontend.md` (FR-028, Principle III):
+- [X] T030 [P] Update `docs/management-frontend.md` (FR-028, Principle III):
   - **Design Tokens**: the token groups and both themes, the mechanism for adding a token, the contrast rule and the fixed values, and a Mermaid diagram of theme resolution (plan.md Theme resolution).
   - **Graph Conventions**: token-driven node and edge colours, dashed soft and fixed edges, and `colorMode`.
   - **Frame and Session**: the theme button, storage in this browser only, and that sign-out keeps the choice.

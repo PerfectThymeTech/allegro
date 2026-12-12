@@ -47,6 +47,13 @@ flowchart LR
   (`assets/caller-ai-logo.svg`, mark `assets/caller-ai-mark.svg`). The top bar also holds
   **User Profile** (name, account and roles, read-only), **User Settings** ("Coming soon") and
   **Sign out**. Sign-out ends the server session and clears the tab's session storage.
+- The theme button, left of **User Profile**, switches between the light and the dark theme at
+  once, without a reload, and keeps focus. In the dark theme it shows a sun and is named "Switch
+  to light theme"; in the light theme, a moon and "Switch to dark theme". The choice is stored
+  only in this browser (`localStorage["theme"]`), applies to every tab and is never sent to the
+  server. Sign-out clears only session storage, so the choice survives signing out and in again.
+  Without a stored choice the console follows the operating system (see
+  [Design Tokens](#design-tokens)).
 - Every page title ends with `| Allegro` (for example `Status | Allegro`).
 - Five minutes before the session ends a warning offers **Stay signed in**. It extends the
   session while the sign-in token allows; when the token itself is about to end, it signs in
@@ -57,28 +64,113 @@ flowchart LR
 - Leaving the Test page during a running test stops it like an explicit stop; the next page
   shows a notice.
 - Below 768 px the sidebar collapses behind a **Menu** button. Every interactive element has a
-  visible focus outline.
+visible focus outline: 2 px `--focus`, 2 px offset, 6 px radius.
 - Data areas share one wrapper: a loading indicator after 1 second, or an error with **Retry**.
 
 ## Design Tokens
 
-Colors, node styles and font live in `management_app/theme.py`. Every text pair meets WCAG 2.1 AA
-(4.5:1) and every graphic pair 3:1; `tests/unit/test_theme.py` checks both. The brand color is
-`#197767`, the focus outline `#1f5fbf`, warnings `#8a4b00` on `#fff4e5` and errors `#a12622` on
-`#fdecea`.
+The console has a dark and a light theme. Every colour, gradient, shadow, font, radius, spacing
+and layout size is a named token in `management_app/theme.py`. `theme_css()` writes the tokens as
+CSS custom properties into the stylesheet in the head of every route, the login page included.
+Pages and components use `theme.var("<name>")`, which returns `var(--<name>)` and raises
+`KeyError` for an unknown name. A unit test fails if any page or component file contains a literal
+colour, so a theme switch restyles every page at once.
+
+| Group | Tokens | Value |
+|-------|--------|-------|
+| Surfaces | `bg`, `nav-bg`, `top-bg`, `surface`, `surface-2`, `surface-3`, `glass`, `code-bg`, `glow`, `hover`, `active-bg`, `sel-bg`, `chip-bg` | per theme |
+| Lines | `line`, `line-soft`, `line-strong` (decorative dividers); `control-line` (the border of inputs, selects and other controls) | per theme |
+| Text | `fg`, `fg-2`, `fg-muted`, `fg-subtle`, `toast-bg`, `toast-fg` | per theme |
+| Colour families | `voice`, `text`, `agent`, `tool`, `warn`, `danger`, `ok`, each with `-ink` for text and `-soft` for fills; most also have `-line` and `-ghost` | per theme |
+| Focus and depth | `focus`, `shadow` | per theme |
+| Graph and chat | `canvas-bg`, `grid-dot`, `grp-bg`, `grp-def`, `node-bg`, `node-shadow`, `node-line`, `edge`, `edge-soft`, `bubble`, `bubble-voice`, `bubble-text` | per theme |
+| Gradients and effects | `tempo`, `btn`, `bot`, `avatar`, `mic`, `on-btn`, `glyph`, `glyph-2`, `scrim`, `dialog-shadow`, `btn-shadow`, `mark-shadow`, `seg-shadow`, `ping`, `pulse` | shared |
+| Type | `font`, `font-d`, `mono`, `fs-10-5` to `fs-54`, `fw-400` to `fw-700`, `lh-body` | shared |
+| Layout | `nav-w`, `nav-w-rail`, `top-h`, `r-5` to `r-14`, `r-pill`, `sp-2` to `sp-24` | shared |
+
+The fonts are system fonts (Segoe UI Variable, then Segoe UI, Liberation Sans and Arial; Cascadia
+Code for code), so no font file is downloaded. The page background is the `--glow` gradient over
+`--bg`. Primary actions, such as the sign-in link and `.caller-button-primary`, use the `--btn`
+gradient with white `--on-btn` text, which measures 5.2 to 5.7:1 on each gradient stop.
+
+To add a token, put it in `GLOBAL_TOKENS` when both themes share it, or in both `dark` and `light`
+of `THEME_TOKENS`. Register each text or graphic pair it forms in `TEXT_PAIRS` or `GRAPHIC_PAIRS`,
+and use it through `theme.var()`.
+
+Every text pair in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) and every graphic pair in
+`GRAPHIC_PAIRS` the 3:1 non-text minimum, in both themes. Translucent tokens are blended over the
+surface they sit on before measuring. `tests/unit/test_theme.py` checks both lists. `line`,
+`line-soft` and `line-strong` are decorative and never the only cue for a control, so they are not
+graphic pairs. The design values that failed were changed, keeping their hue:
+
+| Token | Dark | Light |
+|-------|------|-------|
+| `edge` | `#6876A5` | `#7A85A4` |
+| `edge-soft` | `#6B769D` | `#7D859C` |
+| `control-line` (new) | `#6B76A0` | `#7E859B` |
+| `node-line` | `#6C7699` | `#7F8599` |
+| `fg-subtle` | `#8894B8` | `#5D688C` |
+| `warn`, `warn-ink` | design value | `#C96E06`, `#9F4908` |
+| `ok`, `ok-ink` | design value | `#159946`, `#137136` |
+| `voice-ink` | design value | `#0D6B85` |
+| `agent-ink` | design value | `#047051` |
+
+The theme uses the colour mode built into Reflex. A stored choice wins, then the operating
+system's preference, then light. Reflex's script in the document head puts `light` or `dark` on
+`<html>` before the first paint, so every view, including Login, **No access** and **Role
+required**, paints in the right theme without a flash. Each theme sets `color-scheme`, so native
+controls and scrollbars match it. Radix Themes uses `appearance="inherit"` and
+`has_background=False`: its dialogs, selects and spinners follow the theme, and its root lets the
+page glow show through.
+
+```mermaid
+flowchart TD
+    Load[Page request: any route, including Login and No access] --> Head[Document head: token CSS and Reflex pre-paint script]
+    Head --> Stored{"localStorage['theme']"}
+    Stored -->|light or dark| Apply[Set the html class and color-scheme]
+    Stored -->|system or missing| OS{"prefers-color-scheme: dark?"}
+    Stored -->|unknown value| Media[No valid class: the token CSS follows the OS media query]
+    OS -->|yes| Dark[dark]
+    OS -->|no or no preference| Light[light]
+    Dark --> Apply
+    Light --> Apply
+    Apply --> Paint[First paint in the resolved theme]
+    Media --> Paint
+    Paint --> Hydrate[React hydrates: Radix and the graph follow the same class]
+    Hydrate --> Toggle[Theme button: switches in the browser only]
+    Toggle -->|stores light or dark| Stored
+    Toggle --> Apply
+```
+
+In both themes:
+
+- Focus: every focusable element shows a 2 px `--focus` outline with a 2 px offset and a 6 px
+  radius, graph nodes and edges included.
+- Forced colours (Windows high contrast): focus outlines use `Highlight`, controls and graph nodes
+  get a `CanvasText` border, and the current page and selected items get a `Highlight` outline.
+- Reduced motion: with `prefers-reduced-motion: reduce`, no animation or transition runs, and a
+  loading spinner shows as a still ring.
 
 ## Graph Conventions
 
 Default and custom nodes differ in fill, border style, icon and label, so the difference never
-depends on color alone:
+depends on color alone. Every graph colour is a `var(--…)` token from `theme.NODE_STYLES` and the
+graph state:
 
 | Kind | Fill | Border | Icon | Label |
 |------|------|--------|------|-------|
-| Default community or pre-defined agent | grey-blue | dashed | lock | Default |
-| Custom community or agent | white | solid brand | pencil | Custom |
-| Entry agent | as its kind | as its kind | flag | Entry |
-| Community nothing routes to | warning fill | as its kind | warning | Unreachable |
-| Community without an enabled entry | error fill | as its kind | warning | Invalid |
+| Default community or pre-defined agent | `--grp-def` | dashed `--node-line` | lock | Default |
+| Custom community or agent | `--node-bg` | solid `--node-line` | pencil | Custom |
+| Entry agent | as its kind | as its kind | flag in `--agent-ink` | Entry |
+| Community nothing routes to | `--warn-soft` | as its kind | warning in `--warn-ink` | Unreachable |
+| Community without an enabled entry | `--danger-soft` | as its kind | error in `--danger-ink` | Invalid |
+
+Links between communities are 2 px `--edge` lines. Fixed links use `--edge-soft` with a dashed
+stroke and the label "Fixed": at 3:1 the two colours are close, so a fixed link differs by its dash
+and label, not by colour alone. Handovers are `--agent` lines, and every arrowhead takes its line's
+colour. The canvas is `--canvas-bg` with a `--grid-dot` dot grid. The graph reads Reflex's
+`ColorModeContext` and passes it to xyflow as `colorMode`, so on a theme switch the canvas, dots,
+nodes, edges and controls redraw in the new theme without a reload.
 
 ```mermaid
 flowchart LR
@@ -137,6 +229,7 @@ within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`) and the Settings page (`test_settings_page.py`). They run
+the Status page (`test_status_page.py`), the Settings page (`test_settings_page.py`) and the two
+themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
 a runtime status double and delayed or failing responses. See [testing](testing.md).
