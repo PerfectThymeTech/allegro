@@ -186,7 +186,7 @@ the pages keep working after each commit.
 ### Tests for User Story 4
 
 - [X] T025 [P] [US4] Add a failing test to `code/management/tests/unit/test_theme_css.py`: `theme_css()` has a `@media (prefers-reduced-motion: reduce)` block that sets `animation: none !important`, `transition: none !important` and `scroll-behavior: auto !important` on `*`, `*::before` and `*::after` (FR-020).
-- [ ] T026 [P] [US4] Add failing browser tests to `code/management/tests/browser/test_theme.py` with `reduced_motion="reduce"`:
+- [X] T026 [P] [US4] Add failing browser tests to `code/management/tests/browser/test_theme.py` with `reduced_motion="reduce"`:
   - on the dashboard, the configuration editor while loading (spinner, using `/_test/fault` to delay `/v2/configuration`), the Status page and the Test page, `document.getAnimations()` is empty and no element has a non-zero computed `transition-duration`;
   - the same `data-testid` elements are present as without the preference (FR-020, SC-005).
 

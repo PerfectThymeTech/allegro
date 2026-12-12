@@ -89,6 +89,7 @@ def new_context(
     scheme: str = "light",
     stored: str | None = None,
     forced: bool = False,
+    reduced: bool = False,
 ) -> BrowserContext:
     storage = []
     if stored is not None:
@@ -100,6 +101,7 @@ def new_context(
         ignore_https_errors=True,
         color_scheme=scheme,  # type: ignore[arg-type]
         forced_colors="active" if forced else "none",
+        reduced_motion="reduce" if reduced else "no-preference",
         storage_state={"cookies": [], "origins": [{"origin": host["ui"], "localStorage": storage}]},
     )
     context.add_init_script(CLASS_LOG)
@@ -602,3 +604,76 @@ def test_inputs_selects_and_textareas_use_the_control_line_border(
         line = token(control.page, "control-line")
         assert control.evaluate(LOOK)["borders"] == [line] * 4, control
     context.close()
+
+
+# Running animations, and every element or pseudo-element whose transition still takes time.
+MOTION = """() => {
+    const moving = style => style.transitionDuration.split(",").some(time => parseFloat(time) > 0);
+    const name = element => element.tagName.toLowerCase()
+        + [...element.classList].map(item => "." + item).join("");
+    const transitions = [];
+    for (const element of document.querySelectorAll("*"))
+        for (const pseudo of [null, "::before", "::after"])
+            if (moving(getComputedStyle(element, pseudo)))
+                transitions.push(name(element) + (pseudo || ""));
+    return {
+        animations: document.getAnimations().map(animation =>
+            animation.animationName || animation.transitionProperty || "script"),
+        transitions,
+    };
+}"""
+TEST_IDS = """() => [...new Set(
+    [...document.querySelectorAll("[data-testid]")].map(element => element.dataset.testid)
+)].sort()"""
+# Each view and what shows it is ready; the editor is measured while its spinner shows.
+MOTION_VIEWS = {
+    "dashboard": ("/", lambda page: page.get_by_test_id("dashboard-widgets")),
+    "editor-loading": ("/communities", lambda page: page.get_by_test_id("page-loading")),
+    "status": ("/status", lambda page: page.get_by_test_id("status-state").first),
+    "test": (
+        "/test",
+        lambda page: page.get_by_role("button", name="Start published test", exact=True),
+    ),
+}
+
+
+def set_fault(context: BrowserContext, host: dict, delay: float = 0) -> None:
+    query = {"path": "/v2/configuration", "delay": delay}
+    assert context.request.get(host["management"] + "/_test/fault", params=query).ok
+
+
+def open_view(context: BrowserContext, host: dict, view: str) -> Page:
+    route, ready = MOTION_VIEWS[view]
+    sign_in(context, host)
+    page = context.new_page()
+    if view == "editor-loading":
+        set_fault(context, host, delay=6)
+        page.goto(host["ui"] + route)
+    else:
+        page.goto(host["ui"] + route, wait_until="networkidle")
+    expect(ready(page)).to_be_visible()
+    return page
+
+
+@pytest.mark.parametrize("view", list(MOTION_VIEWS))
+def test_reduced_motion_stops_every_animation_and_keeps_the_content(
+    browser: Browser, theme_host, view
+):
+    reduced = new_context(browser, theme_host, reduced=True)
+    usual = new_context(browser, theme_host)
+    try:
+        page = open_view(reduced, theme_host, view)
+        assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        motion = page.evaluate(MOTION)
+        test_ids = page.evaluate(TEST_IDS)
+        if view == "editor-loading":
+            loading = page.get_by_test_id("page-loading")
+            expect(loading).to_have_attribute("role", "status")
+            expect(loading.locator(".rt-Spinner")).to_have_count(1)
+        assert open_view(usual, theme_host, view).evaluate(TEST_IDS) == test_ids
+        assert motion == {"animations": [], "transitions": []}
+    finally:
+        if view == "editor-loading":
+            set_fault(reduced, theme_host)
+        reduced.close()
+        usual.close()
