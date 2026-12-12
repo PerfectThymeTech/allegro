@@ -135,8 +135,14 @@ LITERAL_RADIUS = re.compile(
 )
 
 
+def page_and_component_sources(app: Path) -> list[Path]:
+    return sorted(
+        path for directory in ("pages", "components") for path in (app / directory).rglob("*.py")
+    )
+
+
 def test_pages_and_components_use_radius_tokens():
-    files = sorted([*(APP / "pages").rglob("*.py"), *(APP / "components").rglob("*.py")])
+    files = page_and_component_sources(APP)
     assert files
     found = []
     for path in files:
@@ -149,11 +155,36 @@ def test_pages_and_components_use_radius_tokens():
 
 
 HEX = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?!\w)")
-FUNCTION = re.compile(r"\b(?:rgba?|hsla?)\(", re.IGNORECASE)
-NAMED = re.compile(
-    r"(?:^|[\s:(,\"'])(?:white|black|transparent)(?=\s*(?:[;,)}\"']|!important|$))",
+FUNCTION = re.compile(
+    r"(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk)\(",
     re.IGNORECASE,
 )
+CSS_NAMED_COLOURS = frozenset(
+    """
+    aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet
+    brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan
+    darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen
+    darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey
+    darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite
+    forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew
+    hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue
+    lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon
+    lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen
+    linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen
+    mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose
+    moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
+    paleturquoise palevioletred papayawhipp peachpuff peru pink plum powderblue purple rebeccapurple
+    red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue
+    slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent
+    turquoise violet wheat white whitesmoke yellow yellowgreen
+    """.split()
+)
+WORD = re.compile(r"(?<![\w#-])[a-z]+(?![\w-])", re.IGNORECASE)
+DECLARATION = re.compile(
+    r"(?:^|[\n{;,])\s*[\"']?(?P<key>[A-Za-z][\w-]*)[\"']?\s*:\s*"
+)
+DECLARATION_VALUE = re.compile(r'''"[^"\n]*"|'[^'\n]*'|[^;{}\n]+''')
+URL = re.compile(r"\burl\([^)]*\)", re.IGNORECASE)
 TEXT_TOKENS = {
     tokenize.STRING,
     *(
@@ -164,16 +195,61 @@ TEXT_TOKENS = {
 }
 
 
+def takes_colour(name: str) -> bool:
+    key = re.sub(r"(?<=[a-z])[A-Z]", lambda match: "-" + match[0].lower(), name)
+    key = key.replace("_", "-")
+    return key.endswith("-color") or key in {
+        "color",
+        "background",
+        "background-image",
+        "border",
+        "border-top",
+        "border-right",
+        "border-bottom",
+        "border-left",
+        "outline",
+        "box-shadow",
+        "text-shadow",
+        "fill",
+        "stroke",
+        "text-decoration",
+        "caret",
+    }
+
+
+def colours_in_value(value: str) -> list[tuple[int, str]]:
+    # Skip URL fragments, but keep literal fallbacks inside var().
+    value = URL.sub(lambda match: " " * len(match[0]), value)
+    found = [(match.start(), match[0]) for match in HEX.finditer(value)]
+    found.extend((match.start(), match[0][:-1]) for match in FUNCTION.finditer(value))
+    found.extend(
+        (match.start(), match[0])
+        for match in WORD.finditer(value)
+        if match[0].lower() in CSS_NAMED_COLOURS
+    )
+    return found
+
+
 def literal_colours(source: str) -> list[tuple[int, str]]:
-    """Return `(line, colour)` for each literal colour inside a string of `source`."""
-    found = []
+    """Return literal colours used as Python style values or in embedded CSS and JS styles."""
+    found: list[tuple[int, str]] = []
+    previous: list[str] = []
     for item in tokenize.generate_tokens(io.StringIO(source).readline):
-        if item.type not in TEXT_TOKENS:
-            continue
-        for pattern in (HEX, FUNCTION, NAMED):
-            for match in pattern.finditer(item.string):
-                line = item.start[0] + item.string.count("\n", 0, match.start())
-                found.append((line, match.group().strip(" \t:(,\"'")))
+        if item.type in TEXT_TOKENS:
+            values = [
+                (value.start(), value[0])
+                for match in DECLARATION.finditer(item.string)
+                if takes_colour(match["key"])
+                if (value := DECLARATION_VALUE.match(item.string, match.end()))
+            ]
+            if len(previous) == 2 and previous[1] in ("=", ":") and takes_colour(previous[0]):
+                values.append((0, item.string))
+            for start, value in values:
+                for offset, colour in colours_in_value(value):
+                    line = item.start[0] + item.string.count("\n", 0, start + offset)
+                    found.append((line, colour))
+        if item.type not in (tokenize.COMMENT, tokenize.NL):
+            previous = [*previous[-1:], item.string.strip("\"'")]
     return sorted(found)
 
 
@@ -184,7 +260,11 @@ def test_the_literal_colour_guard_flags_colours_and_ignores_anchors():
         'CSS = f""".box {{ background: {var(\'surface\')}; white-space: nowrap;\n'
         '  border: 1px solid #DCE1DF; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }}"""\n'
         'other = {"color": "white", "fill": "hsl(0 0% 0%)", "outline": "2px solid transparent"}\n'
-        'prose = "Black and white are not colour values here."\n'
+        'prose = "Black, #abc and oklch(60% .2 30) are not style values here."\n'
+        'link = rx.link("white", href="#abc", title="rebeccapurple")\n'
+        'note = rx.text("x", color="rebeccapurple")\n'
+        'CSS = ".note { background: oklch(60% .2 30); fill: url(#abc); }"\n'
+        'JS = "const style = {backgroundColor: \'red\', borderColor: \'color(display-p3 1 0 0)\'}"\n'
     )
     assert literal_colours(sample) == [
         (2, "#a12622"),
@@ -193,15 +273,31 @@ def test_the_literal_colour_guard_flags_colours_and_ignores_anchors():
         (5, "hsl"),
         (5, "transparent"),
         (5, "white"),
+        (8, "rebeccapurple"),
+        (9, "oklch"),
+        (10, "color"),
+        (10, "red"),
+    ]
+
+
+def literal_colour_findings(app: Path) -> list[str]:
+    return [
+        f"{path.relative_to(app.parent)}:{line}: {colour}"
+        for path in page_and_component_sources(app)
+        for line, colour in literal_colours(path.read_text(encoding="utf-8"))
+    ]
+
+
+def test_the_literal_colour_guard_checks_nested_components(tmp_path):
+    package = tmp_path / "management_app" / "components" / "nested"
+    package.mkdir(parents=True)
+    (package / "widget.py").write_text('style = {"color": "rebeccapurple"}\n', encoding="utf-8")
+    assert literal_colour_findings(tmp_path / "management_app") == [
+        "management_app/components/nested/widget.py:1: rebeccapurple",
     ]
 
 
 def test_pages_and_components_contain_no_literal_colour():
-    files = sorted([*(APP / "pages").glob("*.py"), *(APP / "components").glob("*.py")])
-    assert files
-    found = [
-        f"{path.relative_to(APP.parent)}:{line}: {colour}"
-        for path in files
-        for line, colour in literal_colours(path.read_text(encoding="utf-8"))
-    ]
+    assert page_and_component_sources(APP)
+    found = literal_colour_findings(APP)
     assert not found, "literal colours (use theme.var):\n" + "\n".join(found)

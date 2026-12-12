@@ -236,6 +236,9 @@ Notes:
   run, so ordinary fragments pass.
 - **Alternatives considered**: A lint plugin. It is new tooling, and the repo
   adds none without need (rejected).
+- **Review coverage**: The guard walks subpackages and checks CSS colour
+  keywords and modern colour functions in Python, CSS and JavaScript style
+  values. URL fragments and ordinary UI text are not style values.
 
 ## R10. Privacy and logging (FR-008, SC-007)
 
