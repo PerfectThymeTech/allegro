@@ -31,11 +31,10 @@
 
 ## Notes
 
-- Three `[NEEDS CLARIFICATION]` markers remain, taken from the issue's open
-  questions: the default theme without a stored choice (Edge Cases, FR-005),
-  the `?theme=` link parameter (FR-013), and adjusting the line tokens versus
-  adding control-border tokens (FR-016). They become the first questions of the
-  clarify loop (`/speckit-clarify`).
+- The initial questions about the default theme (FR-005), the `?theme=` link
+  parameter (FR-013), and the control-border token (FR-016) were resolved in
+  clarify round 1. See the [spec's clarifications](../spec.md#clarifications)
+  and the [gate ledger](../gates.md).
 - The **Design token reference** names CSS-style token identifiers and colour
   values. They are the design's vocabulary that the issue specifies and later
   issues build on, not an implementation choice, so they stay in the spec.
