@@ -80,7 +80,7 @@ def test_keyboard_focus_shows_the_token_ring_everywhere(css):
     ring = declarations(block(css, ":where(:focus-visible)"))
     assert ring["outline"] == "2px solid var(--focus)"
     assert ring["outline-offset"] == "2px"
-    assert ring["border-radius"] == "var(--r-6)"
+    assert ring["border-radius"] == "var(--r-6) !important"
     # xyflow sets `outline: none` on focused nodes and edges, so the graph repeats the ring with
     # enough specificity to win regardless of stylesheet order.
     parts = ("node", "edge", "pane", "controls-button")

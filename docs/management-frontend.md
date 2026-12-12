@@ -148,7 +148,8 @@ flowchart TD
 In both themes:
 
 - Focus: every focusable element shows a 2 px `--focus` outline with a 2 px offset and a 6 px
-  radius, graph nodes and edges included.
+  radius, graph nodes and edges included. The 6 px corners apply only while focused; at rest
+  each control keeps its own radius.
 - Forced colours (Windows high contrast): focus outlines use `Highlight`, controls and graph node
   borders use `CanvasText`, and the current page and selected items get a `Highlight` outline.
   Graph nodes keep their solid or dashed borders and their selected border width.

@@ -43,7 +43,7 @@ It is placed in the document head of every route through
 | `:root.light` | Every light token, `color-scheme: light` |
 | `:root.dark` | Every dark token, `color-scheme: dark` |
 | `body` | `background: var(--glow), var(--bg)` with `background-attachment: fixed`; `color: var(--fg)`; `font: var(--fs-14)/var(--lh-body) var(--font)` |
-| `:where(:focus-visible)` | `outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-6)` |
+| `:where(:focus-visible)` | `outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-6) !important` (6 px corners only while focused) |
 | `@media (prefers-reduced-motion: reduce)` | `*, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }` |
 | `@media (forced-colors: active)` | `Highlight` focus outlines; `CanvasText` control borders; `Highlight` outline on `[aria-current="page"]`, `[aria-selected="true"]` and `[aria-pressed="true"]` |
 | `.radix-themes` | Radix surface, overlay, font and focus variables mapped to tokens |

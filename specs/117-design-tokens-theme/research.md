@@ -188,10 +188,13 @@ Notes:
 ## R7. Focus ring, reduced motion and forced colours (FR-019 to FR-021)
 
 - **Focus**: The rule is
-  `:where(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-6); }`.
-  `:where` has zero specificity, so a component's own radius (a pill, for
-  example) wins, and the 6 px radius applies only where none is set. The rule
-  replaces the 3 px `#1f5fbf` rules in `FRAME_CSS` and `configuration_graph.py`.
+  `:where(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-6) !important; }`.
+  Review (r4900551564) found that with a plain radius a component's own
+  radius (the graph collapse button's 4 px, for example) won, so the ring
+  lost its 6 px corners. `!important` enforces them, but only while the
+  element matches `:focus-visible`; the resting radius comes back once focus
+  moves on. The rule replaces the 3 px `#1f5fbf` rules in `FRAME_CSS` and
+  `configuration_graph.py`.
 - **Reduced motion**: The rule is
   `@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }`.
   A Radix spinner then shows as a static ring. It keeps its `role="status"` and

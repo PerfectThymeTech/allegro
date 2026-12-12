@@ -224,10 +224,12 @@ def theme_css() -> str:
         "color": "var(--fg)",
         "font": "var(--fs-14)/var(--lh-body) var(--font)",
     }
+    # The ring's corners are 6 px only while focused: `!important` outranks a component's own
+    # radius (a pill, the graph collapse button), which comes back once focus moves on.
     ring = {
         "outline": "2px solid var(--focus)",
         "outline-offset": "2px",
-        "border-radius": "var(--r-6)",
+        "border-radius": "var(--r-6) !important",
     }
     # xyflow sets `outline: none` on focused nodes and edges; these selectors outrank its rules.
     graph_focus = ", ".join(

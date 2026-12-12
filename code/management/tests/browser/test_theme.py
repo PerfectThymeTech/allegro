@@ -52,8 +52,13 @@ RING = """() => {
     return {
         visible: element.matches(":focus-visible"), style: style.outlineStyle,
         width: style.outlineWidth, color: style.outlineColor, offset: style.outlineOffset,
+        radius: [
+            style.borderTopLeftRadius, style.borderTopRightRadius,
+            style.borderBottomRightRadius, style.borderBottomLeftRadius,
+        ],
     };
 }"""
+RADIUS = "element => getComputedStyle(element).borderTopLeftRadius"
 # Every earlier class of `<html>` (the init script runs before `<html>` exists, so it watches the
 # document), and the class at "interactive": after parsing, before any deferred or module script
 # runs, so before React hydrates.
@@ -365,6 +370,7 @@ def expect_ring(page: Page) -> None:
         "width": "2px",
         "color": token(page, "focus"),
         "offset": "2px",
+        "radius": ["6px"] * 4,
     }
 
 
@@ -446,12 +452,18 @@ def test_keyboard_focus_shows_the_token_ring(browser: Browser, theme_host, theme
     expect_theme(page, theme)
     tab_to(page, page.get_by_role("button", name="Menu", exact=True))
     expect_ring(page)
-    # A node is focusable, and its collapse button is the next Tab stop.
+    # A node is focusable, and its collapse button is the next Tab stop. The ring has 6 px
+    # corners only while focused; the button keeps its own radius at rest.
     node = page.locator(".react-flow__node:has(.caller-node-toggle)").first
+    toggle = node.locator(".caller-node-toggle")
+    assert toggle.evaluate(RADIUS) == "4px"
     node.focus()
     page.keyboard.press("Tab")
-    expect(node.locator(".caller-node-toggle")).to_be_focused()
+    expect(toggle).to_be_focused()
     expect_ring(page)
+    page.keyboard.press("Tab")
+    expect(toggle).not_to_be_focused()
+    assert toggle.evaluate(RADIUS) == "4px"
     page.get_by_role("button", name="User Profile").click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_be_visible()
