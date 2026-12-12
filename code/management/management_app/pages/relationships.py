@@ -85,7 +85,7 @@ def relationship_row(relationship: ObjectVar[dict[str, Any]]) -> rx.Component:
                 relationship["error"].to(str) != "", identifier + "-error", ""
             ),
             border=f"1px solid {var('line')}",
-            border_radius="6px",
+            border_radius=var("r-6"),
             padding="18px",
             margin="0",
             display="flex",

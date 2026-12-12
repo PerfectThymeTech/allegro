@@ -76,6 +76,7 @@ GLOBAL_TOKENS: Final[dict[str, str]] = {
     "pulse": "rgba(34,211,238,.55)",
     "seg-shadow": "0 1px 2px rgba(0,0,0,.2)",
     **{f"r-{size}": f"{size}px" for size in (5, 6, 7, 8, 9, 10, 12, 14)},
+    "r-legacy-4": "4px",
     "r-pill": "99px",
     **{f"fs-{size.replace('.', '-')}": f"{size}px" for size in _FONT_SIZES},
     **{f"fw-{weight}": str(weight) for weight in (400, 600, 650, 700)},

@@ -191,28 +191,28 @@ FRAME_CSS = f"""
 .caller-sidebar {{ background: {var("nav-bg")};
   border-right: 1px solid {var("line")}; padding: 16px 12px; }}
 .caller-sidebar a {{ display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-  border-radius: 6px; color: {var("fg")}; text-decoration: none; min-height: 40px; }}
+  border-radius: {var("r-6")}; color: {var("fg")}; text-decoration: none; min-height: 40px; }}
 .caller-sidebar a[aria-current="page"] {{
   background: {var("tempo")} left / 3px 100% no-repeat, {var("active-bg")};
   color: {var("fg")}; font-weight: 600; }}
 .caller-menu-button {{ display: none; }}
 .caller-button {{ display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
-  padding: 8px 16px; border-radius: 6px; border: 1px solid {var("control-line")};
+  padding: 8px 16px; border-radius: {var("r-6")}; border: 1px solid {var("control-line")};
   background: {var("surface")}; color: {var("fg")}; font: inherit;
   text-decoration: none; cursor: pointer; }}
 .caller-button-primary {{ background: {var("btn")}; border: 0; padding: 9px 17px;
   color: {var("on-btn")}; box-shadow: {var("btn-shadow")}; font-weight: 600; }}
 .caller-notice {{ color: {var("danger-ink")}; background: {var("danger-soft")};
-  padding: 10px 12px; border-radius: 6px; }}
+  padding: 10px 12px; border-radius: {var("r-6")}; }}
 .caller-leave-notice {{ color: {var("warn-ink")}; background: {var("warn-soft")};
-  padding: 10px 12px; border-radius: 6px; margin: 0 0 16px; }}
-.caller-input {{ min-height: 40px; padding: 8px 10px; border-radius: 6px; width: 100%;
+  padding: 10px 12px; border-radius: {var("r-6")}; margin: 0 0 16px; }}
+.caller-input {{ min-height: 40px; padding: 8px 10px; border-radius: {var("r-6")}; width: 100%;
   max-width: 420px; border: 1px solid {var("control-line")}; background: {var("surface")};
   color: {var("fg")}; font: inherit; }}
 @media (max-width: {NARROW_BREAKPOINT_PX - 1}px) {{
   .caller-frame {{ grid-template-columns: minmax(0, 1fr); }}
   .caller-menu-button {{ display: inline-flex; align-items: center; justify-content: center;
-    width: 40px; height: 40px; border: 1px solid {var("control-line")}; border-radius: 6px;
+    width: 40px; height: 40px; border: 1px solid {var("control-line")}; border-radius: {var("r-6")};
     background: {var("surface")}; color: {var("fg")}; font-size: 20px; }}
   .caller-sidebar {{ display: none; border-right: none;
     border-bottom: 1px solid {var("line")}; }}
@@ -470,7 +470,7 @@ def page_content(
                     align="center",
                     padding="12px",
                     background=var("danger-soft"),
-                    border_radius="6px",
+                    border_radius=var("r-6"),
                 ),
             ),
             content,

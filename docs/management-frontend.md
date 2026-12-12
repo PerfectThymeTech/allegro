@@ -86,7 +86,7 @@ colour, so a theme switch restyles every page at once.
 | Graph and chat | `canvas-bg`, `grid-dot`, `grp-bg`, `grp-def`, `node-bg`, `node-shadow`, `node-line`, `edge`, `edge-soft`, `bubble`, `bubble-voice`, `bubble-text` | per theme |
 | Gradients and effects | `tempo`, `btn`, `bot`, `avatar`, `mic`, `on-btn`, `glyph`, `glyph-2`, `scrim`, `dialog-shadow`, `btn-shadow`, `mark-shadow`, `seg-shadow`, `ping`, `pulse` | shared |
 | Type | `font`, `font-d`, `mono`, `fs-10-5` to `fs-54`, `fw-400` to `fw-700`, `lh-body` | shared |
-| Layout | `nav-w`, `nav-w-rail`, `top-h`, `r-5` to `r-14`, `r-pill`, `sp-2` to `sp-24` | shared |
+| Layout | `nav-w`, `nav-w-rail`, `top-h`, `r-5` to `r-14`, `r-pill`, `r-legacy-4` (existing 4 px corners), `sp-2` to `sp-24` | shared |
 
 The fonts are system fonts (Segoe UI Variable, then Segoe UI, Liberation Sans and Arial; Cascadia
 Code for code), so no font file is downloaded. The page background is the `--glow` gradient over

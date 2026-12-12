@@ -38,7 +38,7 @@ def login_view() -> rx.Component:
                 width="100%",
                 padding="32px 24px",
                 border=f"1px solid {var('line')}",
-                border_radius="12px",
+                border_radius=var("r-12"),
                 background=var("surface"),
             ),
             class_name="caller-login",

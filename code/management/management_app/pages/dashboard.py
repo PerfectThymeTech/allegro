@@ -39,7 +39,7 @@ def dashboard_content() -> rx.Component:
                 display="block",
                 padding="16px",
                 border=f"1px solid {var('control-line')}",
-                border_radius="8px",
+                border_radius=var("r-8"),
                 color=var("fg"),
                 text_decoration="none",
                 data_testid="dashboard-" + page,

@@ -130,6 +130,24 @@ def test_graph_background_edges_nodes_and_handles_follow_the_tokens(css):
 
 
 APP = Path(theme.__file__).parent
+LITERAL_RADIUS = re.compile(
+    r"\b(?:border_radius|borderRadius|border-radius)[\"']?\s*[:=]\s*[\"']?[+-]?(?:\d|\.\d)"
+)
+
+
+def test_pages_and_components_use_radius_tokens():
+    files = sorted([*(APP / "pages").rglob("*.py"), *(APP / "components").rglob("*.py")])
+    assert files
+    found = []
+    for path in files:
+        source = path.read_text(encoding="utf-8")
+        for match in LITERAL_RADIUS.finditer(source):
+            line = source.count("\n", 0, match.start()) + 1
+            found.append(f"{path.relative_to(APP.parent)}:{line}: {match[0]}")
+    assert not found, "literal radii (use a radius token):\n" + "\n".join(found)
+    assert theme.GLOBAL_TOKENS["r-legacy-4"] == "4px"
+
+
 HEX = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?!\w)")
 FUNCTION = re.compile(r"\b(?:rgba?|hsla?)\(", re.IGNORECASE)
 NAMED = re.compile(

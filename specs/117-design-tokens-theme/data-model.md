@@ -67,6 +67,7 @@ Validation rules:
 | `ping`, `pulse` | rgba(74,222,128,.55), rgba(34,211,238,.55) |
 | `seg-shadow` | 0 1px 2px rgba(0,0,0,.2) |
 | `r-5` … `r-14`, `r-pill` | 5, 6, 7, 8, 9, 10, 12, 14 px; 99px |
+| `r-legacy-4` | 4px; preserves existing corners outside the design scale |
 | `fs-10-5` … `fs-15`, `fs-17`, `fs-18`, `fs-24`, `fs-30`, `fs-54` | 10.5 to 15 px in half steps, then 17, 18, 24, 30, 54 px |
 | `fw-400`, `fw-600`, `fw-650`, `fw-700` | 400, 600, 650, 700 |
 | `lh-body` | 1.45 (body text is `fs-14`) |

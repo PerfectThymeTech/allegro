@@ -92,7 +92,7 @@ function CallerGraphNode({id, data, selected}) {
         style: {
             background: data.fill, borderColor: data.border, borderStyle: data.borderStyle,
             borderWidth: selected ? 3 : 2, opacity: data.enabled ? 1 : 0.7,
-            width: "100%", height: "100%", boxSizing: "border-box", borderRadius: 8,
+            width: "100%", height: "100%", boxSizing: "border-box", borderRadius: "var(--r-8)",
             padding: "6px 8px", color: "var(--fg)", overflow: "hidden"
         }
     },
@@ -163,7 +163,7 @@ function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, g
     return createElement("div", {
         role: "region", "aria-label": "Community and agent graph", "data-testid": "graph",
         style: {height: "520px", width: "100%", minWidth: 0,
-            border: "1px solid var(--line)", borderRadius: "6px", background: "var(--canvas-bg)"}
+            border: "1px solid var(--line)", borderRadius: "var(--r-6)", background: "var(--canvas-bg)"}
     }, createElement(ReactFlow, {
         nodes: localNodes, edges: shownEdges, onNodesChange: changed, nodeTypes: callerNodeTypes,
         fitView: true, minZoom: 0.2, maxZoom: 2,
@@ -197,7 +197,8 @@ function CallerInterval({seconds, onTick}) {
 
 NODE_CSS = """
 .caller-node-badge { font-weight: 600; }
-.caller-node-toggle { margin-left: auto; min-width: 28px; min-height: 28px; border-radius: 4px;
+.caller-node-toggle { margin-left: auto; min-width: 28px; min-height: 28px;
+  border-radius: var(--r-legacy-4);
   border: 1px solid var(--control-line); background: var(--surface); color: var(--fg);
   cursor: pointer; }
 """

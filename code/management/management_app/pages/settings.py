@@ -220,7 +220,7 @@ def settings_content() -> rx.Component:
                                 padding="10px 12px",
                                 color=var("warn-ink"),
                                 background=var("warn-soft"),
-                                border_radius="6px",
+                                border_radius=var("r-6"),
                                 align="center",
                             ),
                         ),

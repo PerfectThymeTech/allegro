@@ -29,7 +29,7 @@ INPUT = {
     "width": "100%",
     "padding": "9px 10px",
     "border": f"1px solid {var('control-line')}",
-    "border_radius": "4px",
+    "border_radius": var("r-legacy-4"),
 }
 
 
@@ -149,7 +149,7 @@ def tool_row(tool: ObjectVar[dict[str, Any]]) -> rx.Component:
             ),
             aria_label="Tool " + tool["groupLabel"].to(str),
             border=f"1px solid {var('line')}",
-            border_radius="6px",
+            border_radius=var("r-6"),
             padding="18px",
             margin="0",
             display="flex",
@@ -264,7 +264,7 @@ def connection_row(connection: ObjectVar[dict[str, Any]]) -> rx.Component:
             ),
             aria_label="MCP connection " + connection["groupLabel"].to(str),
             border=f"1px solid {var('line')}",
-            border_radius="6px",
+            border_radius=var("r-6"),
             padding="18px",
             margin="0",
             display="flex",
@@ -346,7 +346,7 @@ def assignment_group(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
             rx.foreach(agent["tools"].to(list[dict[str, Any]]), assignment),
             aria_label="Assignments for " + agent["name"].to(str),
             border=f"1px solid {var('line')}",
-            border_radius="6px",
+            border_radius=var("r-6"),
             padding="18px",
             margin="0",
             min_width="0",

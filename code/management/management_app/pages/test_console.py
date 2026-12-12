@@ -20,7 +20,7 @@ CONTROL_STYLE = {
     "min_height": "40px",
     "padding": "8px 12px",
     "border": f"1px solid {var('control-line')}",
-    "border_radius": "4px",
+    "border_radius": var("r-legacy-4"),
     "background": var("surface"),
     "color": var("fg"),
     "font_family": "inherit",
