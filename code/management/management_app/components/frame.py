@@ -321,7 +321,7 @@ def _sidebar(current: str) -> rx.Component:
     return Menu.create(*links, label="Menu")
 
 
-def _top_bar() -> rx.Component:
+def _top_bar(page: str) -> rx.Component:
     from management_app.components.profile import profile_menu
 
     return cast(
@@ -338,7 +338,7 @@ def _top_bar() -> rx.Component:
                 aria_label="Allegro",
             ),
             rx.spacer(),
-            theme_toggle(),
+            gate("allowed", theme_toggle(), page=page),
             profile_menu(),
             class_name="caller-topbar",
             role="banner",
@@ -410,7 +410,7 @@ def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
             gate(
                 "signed_in",
                 rx.box(
-                    _top_bar(),
+                    _top_bar(page),
                     _sidebar(page),
                     rx.el.main(
                         LeaveNotice.create(),

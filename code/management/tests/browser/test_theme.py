@@ -322,14 +322,25 @@ def test_the_button_is_in_the_top_bar_at_every_width(browser: Browser, theme_hos
     context.close()
 
 
-@pytest.mark.parametrize("roles,heading", [(None, None), ("none", "No access")])
-def test_login_and_no_access_have_no_theme_button(browser: Browser, theme_host, roles, heading):
-    context = new_context(browser, theme_host, "dark")
+@pytest.mark.parametrize(
+    "roles,route,heading",
+    [
+        (None, "/", None),
+        ("none", "/", "No access"),
+        ("tester", "/communities", "Role required"),
+    ],
+    ids=["login", "no-access", "role-required"],
+)
+@pytest.mark.parametrize("stored", [None, "light"], ids=["os", "stored"])
+def test_login_no_access_and_role_required_have_no_theme_button(
+    browser: Browser, theme_host, roles, route, heading, stored
+):
+    context = new_context(browser, theme_host, "dark", stored)
     if roles is not None:
         sign_in(context, theme_host, roles)
-    page = open_page(context, theme_host)
+    page = open_page(context, theme_host, route)
     expect_view(page, heading)
-    expect_theme(page, "dark")
+    expect_theme(page, stored or "dark")
     expect(page.get_by_test_id("theme-toggle")).to_have_count(0)
     context.close()
 

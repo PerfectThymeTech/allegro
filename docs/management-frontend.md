@@ -54,7 +54,8 @@ flowchart LR
   the stored choice on load; other open tabs keep their current theme until they reload. Sign-out
   clears only session storage, so the choice survives signing out and in again. Without a stored
   choice the console follows the operating system (see
-  [Design Tokens](#design-tokens)).
+  [Design Tokens](#design-tokens)). Login, **No access** and **Role required** show no theme
+  button; they use the stored choice, else the operating system.
 - Every page title ends with `| Allegro` (for example `Status | Allegro`).
 - Five minutes before the session ends a warning offers **Stay signed in**. It extends the
   session while the sign-in token allows; when the token itself is about to end, it signs in

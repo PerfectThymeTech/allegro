@@ -197,7 +197,8 @@ def test_theme_toggle_switches_on_the_client_without_a_server_event():
 def test_theme_toggle_sits_directly_before_the_profile_trigger():
     from management_app.components.frame import _top_bar
 
-    children = [str(child.render()) for child in _top_bar().children]
+    children = [str(child.render()) for child in _top_bar("dashboard").children]
     (index,) = [i for i, child in enumerate(children) if "theme-toggle" in child]
+    assert "CallerSessionGate" in children[index] and '"allowed"' in children[index]
     assert "open-profile" in children[index + 1]
     assert all("open-profile" not in child for child in children[: index + 1])
