@@ -13,6 +13,8 @@ Every `ContrastPair` in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) a
 over the surface they sit on; `tests/unit/test_theme.py` checks both.
 Default and custom graph nodes differ in fill, border style, icon and label, so the difference
 never depends on color alone.
+With `prefers-reduced-motion: reduce`, no animation or transition runs (a spinner shows as a
+static ring), and forced colours keep focus outlines, control borders and selection visible.
 """
 
 import re
@@ -237,6 +239,11 @@ def theme_css() -> str:
             "  ",
         ),
     )
+    still = {
+        "animation": "none !important",
+        "transition": "none !important",
+        "scroll-behavior": "auto !important",
+    }
     radix = {
         "--color-background": "var(--surface)",
         "--color-panel-solid": "var(--surface)",
@@ -265,6 +272,9 @@ def theme_css() -> str:
         _rule(":where(:focus-visible)", ring),
         _rule(graph_focus, ring),
         "@media (forced-colors: active) {\n" + "\n".join(forced) + "\n}",
+        "@media (prefers-reduced-motion: reduce) {\n"
+        + _rule("*, *::before, *::after", still, "  ")
+        + "\n}",
         _rule(":root .radix-themes", radix),
         _rule(".react-flow", flow),
     )

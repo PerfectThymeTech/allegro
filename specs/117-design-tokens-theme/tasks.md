@@ -192,7 +192,7 @@ the pages keep working after each commit.
 
 ### Implementation for User Story 4
 
-- [ ] T027 [US4] Add the reduced-motion block to `theme_css()` in `code/management/management_app/theme.py` (research.md R7). T025 and T026 pass.
+- [X] T027 [US4] Add the reduced-motion block to `theme_css()` in `code/management/management_app/theme.py` (research.md R7). T025 and T026 pass.
 
 **Checkpoint**: The reduced-motion preference stops every animation and transition.
 
