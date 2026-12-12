@@ -227,7 +227,7 @@ the pages keep working after each commit.
   - **Graph Conventions**: token-driven node and edge colours, dashed soft and fixed edges, and `colorMode`.
   - **Frame and Session**: the theme button, storage in this browser only, and that sign-out keeps the choice.
 - [X] T031 [P] Update `docs/testing.md`: add `test_theme.py` to the management browser suites table, and describe the two-theme contrast and literal-colour guard unit tests.
-- [ ] T032 Run `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `uv run --project code/tools --locked python code/tools/scripts/ci.py test`, then follow the manual checks in `specs/117-design-tokens-theme/quickstart.md`. Fix any finding in the file that caused it.
+- [X] T032 Run `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `uv run --project code/tools --locked python code/tools/scripts/ci.py test`, then follow the manual checks in `specs/117-design-tokens-theme/quickstart.md`. Fix any finding in the file that caused it.
 
 ---
 
