@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-12
 ---
 
@@ -74,3 +74,4 @@ on the human's behalf.
 - 2026-12-12 — implement session: T030–T032 (Phase 8: Polish & Cross-Cutting Concerns)
 - 2026-12-12 — implementation complete
 - 2026-12-12 — converged after 1 pass(es); tests green
+- 2026-12-12 — review round 1: 2 applied, 0 rejected, 6 escalated
