@@ -91,7 +91,8 @@ def test_keyboard_focus_shows_the_token_ring_everywhere(css):
 def test_forced_colours_keep_focus_borders_and_selection_visible(css):
     media = block(css, "@media (forced-colors: active)")
     assert declarations(block(media, ":focus-visible"))["outline-color"] == "Highlight"
-    controls = 'input, select, textarea, button, [role="combobox"], .caller-node'
+    assert declarations(block(media, ".caller-node")) == {"border-color": "CanvasText !important"}
+    controls = 'input, select, textarea, button, [role="combobox"]'
     assert declarations(block(media, controls))["border"] == "1px solid CanvasText"
     selected = '[aria-current="page"], [aria-selected="true"], [aria-pressed="true"]'
     assert declarations(block(media, selected))["outline"] == "2px solid Highlight"

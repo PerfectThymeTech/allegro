@@ -230,10 +230,12 @@ def theme_css() -> str:
     forced = (
         _rule(":focus-visible", {"outline-color": "Highlight"}, "  "),
         _rule(
-            'input, select, textarea, button, [role="combobox"], .caller-node',
+            'input, select, textarea, button, [role="combobox"]',
             {"border": "1px solid CanvasText"},
             "  ",
         ),
+        # Override the inline node colour, but preserve dashed borders and selection widths.
+        _rule(".caller-node", {"border-color": "CanvasText !important"}, "  "),
         _rule(
             '[aria-current="page"], [aria-selected="true"], [aria-pressed="true"]',
             {"outline": "2px solid Highlight"},

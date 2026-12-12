@@ -146,8 +146,9 @@ In both themes:
 
 - Focus: every focusable element shows a 2 px `--focus` outline with a 2 px offset and a 6 px
   radius, graph nodes and edges included.
-- Forced colours (Windows high contrast): focus outlines use `Highlight`, controls and graph nodes
-  get a `CanvasText` border, and the current page and selected items get a `Highlight` outline.
+- Forced colours (Windows high contrast): focus outlines use `Highlight`, controls and graph node
+  borders use `CanvasText`, and the current page and selected items get a `Highlight` outline.
+  Graph nodes keep their solid or dashed borders and their selected border width.
 - Reduced motion: with `prefers-reduced-motion: reduce`, no animation or transition runs, and a
   loading spinner shows as a still ring.
 
