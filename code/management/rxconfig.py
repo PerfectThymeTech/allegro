@@ -73,7 +73,12 @@ config = rx.Config(
         rx.plugins.TailwindV4Plugin(),
         rx.plugins.RadixThemesPlugin(
             theme=rx.theme(
-                appearance="inherit", accent_color="indigo", gray_color="slate", radius="small"
+                appearance="inherit",
+                accent_color="indigo",
+                gray_color="slate",
+                radius="small",
+                # The body paints the glow over --bg; an opaque root theme would hide it.
+                has_background=False,
             )
         ),
     ],

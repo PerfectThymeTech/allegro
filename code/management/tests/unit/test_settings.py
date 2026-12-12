@@ -76,13 +76,14 @@ def test_theme_is_configured_by_the_plugin() -> None:
     assert plugin.enabled and plugin.theme is not None
     theme = {
         name: str(getattr(plugin.theme, name))
-        for name in ("accent_color", "appearance", "gray_color", "radius")
+        for name in ("accent_color", "appearance", "gray_color", "radius", "has_background")
     }
     assert theme == {
         "accent_color": '"indigo"',
         "appearance": '"inherit"',
         "gray_color": '"slate"',
         "radius": '"small"',
+        "has_background": "false",
     }
     assert config.default_color_mode == "system"
 

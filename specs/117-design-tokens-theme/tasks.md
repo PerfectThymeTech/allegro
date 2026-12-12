@@ -214,7 +214,7 @@ the pages keep working after each commit.
 
 ### Implementation for User Story 5
 
-- [ ] T029 [US5] Run the existing suites `code/management/tests/browser/test_frame.py`, `test_shell.py`, `test_configuration_editor.py`, `test_test_page.py`, `test_status_page.py`, `test_settings_page.py` and `test_test_console_formatting.py`. Fix only colour or font assertions, and only in those files. Fix any layout, copy or test-id regression in the page or component that caused it, not in the test (FR-024, SC-006, in the default theme). T028 passes.
+- [X] T029 [US5] Run the existing suites `code/management/tests/browser/test_frame.py`, `test_shell.py`, `test_configuration_editor.py`, `test_test_page.py`, `test_status_page.py`, `test_settings_page.py` and `test_test_console_formatting.py`. Fix only colour or font assertions, and only in those files. Fix any layout, copy or test-id regression in the page or component that caused it, not in the test (FR-024, SC-006, in the default theme). T028 passes.
 
 **Checkpoint**: Today's pages look v2 in both themes with their layout unchanged.
 

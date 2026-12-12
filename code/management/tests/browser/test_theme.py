@@ -729,7 +729,7 @@ def heading(name: str):
     return lambda page: page.get_by_role("heading", name=name, exact=True)
 
 
-def test_id(name: str):
+def by_test_id(name: str):
     return lambda page: page.get_by_test_id(name).first
 
 
@@ -738,15 +738,15 @@ LOOK_VIEWS = {
     "login": (None, "/", lambda page: page.get_by_role("link", name="Sign in", exact=True)),
     "no-access": ("none", "/", heading("No access")),
     "role-required": ("tester", "/communities", heading("Role required")),
-    "dashboard": ("editor+tester", "/", test_id("dashboard-widgets")),
-    "community-agent": ("editor+tester", "/communities", test_id("graph")),
+    "dashboard": ("editor+tester", "/", by_test_id("dashboard-widgets")),
+    "community-agent": ("editor+tester", "/communities", by_test_id("graph")),
     "test": ("editor+tester", "/test", heading("Test")),
-    "status": ("editor+tester", "/status", test_id("status-state")),
+    "status": ("editor+tester", "/status", by_test_id("status-state")),
     "settings": ("editor+tester", "/settings", heading("Settings")),
-    "session-warning": ("editor+tester", "/", test_id("session-warning")),
-    "test-left": ("editor+tester", "/test", test_id("test-left-notice")),
-    "loading": ("editor+tester", "/communities", test_id("page-loading")),
-    "error": ("editor+tester", "/communities", test_id("page-error")),
+    "session-warning": ("editor+tester", "/", by_test_id("session-warning")),
+    "test-left": ("editor+tester", "/test", by_test_id("test-left-notice")),
+    "loading": ("editor+tester", "/communities", by_test_id("page-loading")),
+    "error": ("editor+tester", "/communities", by_test_id("page-error")),
 }
 
 
