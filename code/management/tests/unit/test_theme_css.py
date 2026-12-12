@@ -97,6 +97,15 @@ def test_forced_colours_keep_focus_borders_and_selection_visible(css):
     assert declarations(block(media, selected))["outline"] == "2px solid Highlight"
 
 
+def test_reduced_motion_stops_every_animation_and_transition(css):
+    media = block(css, "@media (prefers-reduced-motion: reduce)")
+    assert declarations(block(media, "*, *::before, *::after")) == {
+        "animation": "none !important",
+        "transition": "none !important",
+        "scroll-behavior": "auto !important",
+    }
+
+
 def test_radix_surfaces_overlay_font_and_focus_follow_the_tokens(css):
     radix = declarations(block(css, ":root .radix-themes"))
     assert radix["--color-background"] == "var(--surface)"
