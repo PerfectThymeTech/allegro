@@ -1,8 +1,8 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-12 — spec created from issue #119; three NEEDS CLARIFICATION markers carried into clarify
+- 2026-12-12 — clarify round 1: 5 question(s) posted
