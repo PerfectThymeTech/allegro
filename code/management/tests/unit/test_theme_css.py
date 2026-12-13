@@ -1,8 +1,10 @@
 """The token stylesheet sets every token per theme, follows the OS without a class and is static."""
 
+import ast
 import io
 import re
 import tokenize
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -234,10 +236,42 @@ def colours_in_value(value: str) -> list[tuple[int, str]]:
     return found
 
 
+def python_style_values(tree: ast.AST) -> Iterator[ast.expr]:
+    """Yield Python expressions assigned to colour-bearing style properties."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg is not None and takes_colour(node.arg):
+            yield node.value
+        elif isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values, strict=True):
+                if (
+                    isinstance(key, ast.Constant)
+                    and isinstance(key.value, str)
+                    and takes_colour(key.value)
+                ):
+                    yield value
+        elif isinstance(node, ast.Assign) and any(
+            takes_colour(target.id if isinstance(target, ast.Name) else target.attr)
+            for target in node.targets
+            if isinstance(target, (ast.Name, ast.Attribute))
+        ):
+            yield node.value
+
+
 def literal_colours(source: str) -> list[tuple[int, str]]:
     """Return literal colours used as Python style values or in embedded CSS and JS styles."""
     found: list[tuple[int, str]] = []
-    previous: list[str] = []
+    # Nested style values can share AST nodes; report each literal only once.
+    literals = {
+        node
+        for value in python_style_values(ast.parse(source))
+        for node in ast.walk(value)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+    for literal in literals:
+        for offset, colour in colours_in_value(literal.value):
+            line = literal.lineno + literal.value.count("\n", 0, offset)
+            found.append((min(line, literal.end_lineno or literal.lineno), colour))
+
     for item in tokenize.generate_tokens(io.StringIO(source).readline):
         if item.type in TEXT_TOKENS:
             values = [
@@ -247,14 +281,10 @@ def literal_colours(source: str) -> list[tuple[int, str]]:
                 if takes_colour(match["key"])
                 if (value := DECLARATION_VALUE.match(item.string, match.end()))
             ]
-            if len(previous) == 2 and previous[1] in ("=", ":") and takes_colour(previous[0]):
-                values.append((0, item.string))
             for start, value in values:
                 for offset, colour in colours_in_value(value):
                     line = item.start[0] + item.string.count("\n", 0, start + offset)
                     found.append((line, colour))
-        if item.type not in (tokenize.COMMENT, tokenize.NL):
-            previous = [*previous[-1:], item.string.strip("\"'")]
     return sorted(found)
 
 
@@ -283,6 +313,30 @@ def test_the_literal_colour_guard_flags_colours_and_ignores_anchors():
         (10, "color"),
         (10, "red"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ('note = rx.text("Status", color=rx.cond(active, "#a12622", var("fg")))', [(1, "#a12622")]),
+        ('style = {"color": ("white")}', [(1, "white")]),
+        ('note = rx.text(color=var("fg") if active else "black")', [(1, "black")]),
+        ('style = {\n    "fill": nested(wrap("red")),\n}', [(2, "red")]),
+        ('style = {"background": make_style(color="white")}', [(1, "white")]),
+        ('style.color = "black"', [(1, "black")]),
+    ],
+)
+def test_the_literal_colour_guard_checks_python_style_expressions(source, expected):
+    assert literal_colours(source) == expected
+
+
+def test_the_literal_colour_guard_accepts_nested_token_calls_prose_and_anchors():
+    sample = (
+        'note = rx.text("Black and #abc are prose.", color=rx.cond(active, var("fg"), '
+        'theme.var("danger-ink")))\n'
+        'link = rx.link("white", href="#abc", style={"fill": ("url(#abc)")})\n'
+    )
+    assert not literal_colours(sample)
 
 
 def test_the_literal_colour_guard_checks_direct_javascript_style_assignments():
