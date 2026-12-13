@@ -9,6 +9,15 @@
         "timeoutSec": 65,
         "__speckit_event__": true
       }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 .specify/events.py speckit.agentic.budget post_tool_use 10",
+        "powershell": "& 'python' '.specify/events.py' 'speckit.agentic.budget' 'post_tool_use' '10'",
+        "timeoutSec": 15,
+        "__speckit_event__": true
+      }
     ]
   }
 }

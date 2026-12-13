@@ -1,11 +1,13 @@
 import importlib.util
 import json
+import multiprocessing
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
@@ -52,12 +54,24 @@ def run(*argv):
     return code, out.getvalue()
 
 
+def write_breadcrumbs(runtime_dir, worker, rounds, barrier):
+    with patch.object(gates, "RUNTIME_DIR", runtime_dir):
+        for step in range(rounds):
+            barrier.wait(timeout=15)
+            gates._hook_breadcrumb(1_000_000, f"worker-{worker}-{step}", "none", {}, "none")
+
+
 class GatesLedgerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name) / "specs" / "042-photo-albums"
         self.dir.mkdir(parents=True)
         (self.dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
+        # Keep the budget's session-start copies and hook log out of the checkout and the real temp directory.
+        for patcher in (patch.object(gates, "RUNTIME_DIR", Path(self.tmp.name) / ".runtime"),
+                        patch.object(gates.tempfile, "gettempdir", return_value=self.tmp.name)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         run("init", "--feature-dir", str(self.dir))
 
     def tearDown(self):
@@ -151,6 +165,163 @@ class GatesLedgerTest(unittest.TestCase):
     def test_the_setup_steps_record_the_start_the_budget_reads(self):
         setup = (ROOT / ".github/workflows/copilot-setup-steps.yml").read_text(encoding="utf-8")
         self.assertIn(f'echo "{gates.SESSION_START_ENV}=$(date -u +%s)" >> "$GITHUB_ENV"', setup)
+        # Copies for hooks that don't inherit GITHUB_ENV, where session_start() reads them, never committed.
+        copy = f".specify/extensions/agentic/.runtime/{gates.SESSION_START_FILE}"
+        self.assertIn(f'echo "${gates.SESSION_START_ENV}" | tee {copy} > /tmp/{gates.SESSION_START_TMP_FILE}', setup)
+        for path in (copy, f".specify/extensions/agentic/.runtime/{gates.HOOK_LOG_FILE}",
+                     f"tooling/speckit/extensions/agentic/.runtime/{gates.HOOK_LOG_FILE}"):
+            with self.subTest(path=path):
+                self.assertEqual(subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode, 0)
+
+    def test_budget_falls_back_to_the_setup_steps_copies_of_the_session_start(self):
+        checkout_copy = gates.RUNTIME_DIR / gates.SESSION_START_FILE
+        tmp_copy = Path(self.tmp.name) / gates.SESSION_START_TMP_FILE
+        self.assertEqual(gates.session_start({}), ("", "none"))
+        tmp_copy.write_text("1000000\n", encoding="utf-8")
+        self.assertEqual(gates.session_start({}), ("1000000", "tmp"))
+        checkout_copy.parent.mkdir(parents=True)
+        checkout_copy.write_text("1000060\n", encoding="utf-8")
+        self.assertEqual(gates.session_start({"SDD_SESSION_START": "yesterday"}), ("1000060", "file"))
+        self.assertEqual(gates.session_start({"SDD_SESSION_START": "1000120"}), ("1000120", "env"))
+        with patch.object(gates.time, "time", return_value=1_000_060 + 50 * 60), patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(run("budget"), (1, "stop: 9 of 59 minutes left, under the 12-minute reserve. Pause cleanly "
+                                                "now: merge the default branch, log the pause, push, and refresh the "
+                                                "status block.\n"))
+        checkout_copy.write_text("soon\n", encoding="utf-8")
+        tmp_copy.unlink()
+        self.assertEqual(gates.session_start({}), ("", "none"))
+
+    def hook(self, minutes_in, tool="bash", environ=None, stdin=None):
+        """Runs `budget --format hook` as the post_tool_use hook would, `minutes_in` minutes into a session."""
+        environ = {"SDD_SESSION_START": "1000000"} if environ is None else environ
+        payload = json.dumps({"toolName": tool}) if stdin is None else stdin
+        with patch.object(gates.time, "time", return_value=1_000_000 + minutes_in * 60), \
+                patch.dict(os.environ, environ, clear=True), \
+                patch.object(gates.sys, "stdin", StringIO(payload)):
+            code, out = run("budget", "--format", "hook")
+        self.assertEqual(code, 0, "the hook never fails")
+        return json.loads(out)["additionalContext"] if out.strip() else ""
+
+    def test_budget_hook_speaks_only_under_the_reserve_or_after_a_push(self):
+        # No time limit outside a cloud agent session on GitHub Actions: silent, whatever the tool.
+        for environ in ({}, {"SDD_SESSION_START": "yesterday"}):
+            self.assertEqual(self.hook(55, "report_progress", environ), "")
+        # Time remains: silent, except the minutes left after each push.
+        self.assertEqual(self.hook(40, "bash"), "")
+        self.assertEqual(self.hook(40, "report_progress"), "Session time budget: 19 of 59 minutes left (reserve 12).")
+        self.assertEqual(self.hook(40, stdin=json.dumps({"tool_name": "report_progress"})),
+                         "Session time budget: 19 of 59 minutes left (reserve 12).")
+        # The cloud agent may namespace the push tool.
+        self.assertEqual(self.hook(40, "engine-tools-report_progress"),
+                         "Session time budget: 19 of 59 minutes left (reserve 12).")
+        # Under the reserve: the stop notice after any tool, once per minute left.
+        notice = self.hook(50, "view")
+        self.assertTrue(notice.startswith("⏱️ Session time budget: 9 of 59 minutes left, under the 12-minute reserve"))
+        self.assertIn("Don't start another task, round, or pass. Pause cleanly now", notice)
+        self.assertEqual(self.hook(50, "report_progress"), "", "already said at 9 minutes left")
+        self.assertIn("8 of 59 minutes left", self.hook(51, "bash"))
+        # A missing or broken payload doesn't break the hook.
+        for stdin in ("", "not json", "[1, 2]"):
+            self.assertIn("7 of 59 minutes left", self.hook(52, stdin=stdin))
+            (Path(self.tmp.name) / "sdd-budget-1000000").unlink()
+
+    def test_budget_hook_throttles_each_agent_separately(self):
+        worker = "worker/branch"
+        worker_payload = json.dumps({"toolName": "view", "agentId": worker})
+        root_payload = json.dumps({"toolName": "task"})
+
+        self.assertIn("9 of 59 minutes left", self.hook(50, stdin=worker_payload))
+        self.assertIn("9 of 59 minutes left", self.hook(50, stdin=root_payload))
+        self.assertIn("9 of 59 minutes left", self.hook(50, stdin='{"agentId": "root"}'))
+        self.assertEqual(self.hook(50, stdin=json.dumps({"agent_id": worker})), "")
+        self.assertEqual(self.hook(50, stdin=root_payload), "")
+        self.assertEqual(self.hook(50, stdin='{"agentId": ["invalid"]}'), "")
+        self.assertIn("8 of 59 minutes left", self.hook(51, stdin=worker_payload))
+        self.assertIn("8 of 59 minutes left", self.hook(51, stdin=root_payload))
+
+    def test_budget_hook_leaves_one_breadcrumb_per_run_without_payload_content(self):
+        log = gates.RUNTIME_DIR / gates.HOOK_LOG_FILE
+        self.hook(40, stdin=json.dumps({"toolName": "engine-tools-report_progress", "toolArgs": {"body": "SECRET"},
+                                        "toolResult": {"textResultForLlm": "SECRET"}}))
+        self.hook(50, "bash\n2026-12-13T00:00:00Z tool=forged")
+        self.hook(55, "view", environ={})
+        self.hook(56, stdin="not json")
+        cwd = os.getcwd()
+        self.assertEqual([re.sub(r"^\S+Z ", "", line) for line in log.read_text(encoding="utf-8").splitlines()], [
+            f"tool=engine-tools-report_progress cwd={cwd} start=env left=19 said=note",
+            f"tool=bash?2026-12-13T00:00:00Z?tool?forged cwd={cwd} start=env left=9 said=stop",
+            f"tool=view cwd={cwd} start=none left=- said=none",
+            f"tool=- cwd={cwd} start=env left=3 said=stop",
+        ])
+        # Only the last lines are kept.
+        log.write_text("old\n" * gates.HOOK_LOG_MAX_LINES, encoding="utf-8")
+        self.hook(40, "bash")
+        lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual((len(lines), lines[-2]), (gates.HOOK_LOG_MAX_LINES, "old"))
+        self.assertIn("tool=bash", lines[-1])
+
+    def test_concurrent_budget_hooks_keep_every_recent_breadcrumb(self):
+        log = gates.RUNTIME_DIR / gates.HOOK_LOG_FILE
+        log.parent.mkdir()
+        old = [f"old-{index}" for index in range(gates.HOOK_LOG_MAX_LINES)]
+        log.write_text("\n".join(old) + "\n", encoding="utf-8")
+        workers, rounds = 6, 8
+        ctx = multiprocessing.get_context("spawn")
+        barrier = ctx.Barrier(workers)
+        processes = []
+        try:
+            for worker in range(workers):
+                process = ctx.Process(target=write_breadcrumbs, args=(log.parent, worker, rounds, barrier))
+                process.start()
+                processes.append(process)
+            for process in processes:
+                process.join(timeout=60)
+                self.assertEqual(process.exitcode, 0)
+        finally:
+            for process in processes:
+                if process.is_alive():
+                    process.kill()
+                    process.join()
+
+        lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), gates.HOOK_LOG_MAX_LINES)
+        self.assertEqual(lines[:-workers * rounds], old[workers * rounds:])
+        self.assertCountEqual(
+            [re.search(r" tool=(\S+)", line).group(1) for line in lines[-workers * rounds:]],
+            [f"worker-{worker}-{step}" for worker in range(workers) for step in range(rounds)],
+        )
+
+    def test_the_post_tool_use_event_runs_the_budget_hook_through_the_dispatcher(self):
+        # The agentic extension declares the event; Spec Kit's generated dispatcher (.specify/events.py, which
+        # .github/hooks/speckit.json calls) resolves its command and runs the command's script.
+        manifest = (ROOT / "tooling/speckit/extensions/agentic/extension.yml").read_text(encoding="utf-8")
+        events = manifest.split("\nevents:\n", 1)[1].split("\n\n", 1)[0]
+        command = re.search(r"\n  post_tool_use:\n    command: (\S+)\n    timeout: (\d+)\n", events + "\n")
+        self.assertIsNotNone(command, events)
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp, "project")
+            shutil.copytree(ROOT / "tooling/speckit/extensions/agentic", project / ".specify/extensions/agentic",
+                            ignore=shutil.ignore_patterns(".runtime"))
+            shutil.copy(ROOT / ".specify/events.py", project / ".specify/events.py")
+            (project / ".specify/init-options.json").write_text('{"script": "sh"}', encoding="utf-8")
+            env = {key: value for key, value in os.environ.items() if not key.startswith(("SDD_", "COPILOT_"))}
+            env.update(TMPDIR=tmp, TMP=tmp, TEMP=tmp)
+            runtime = project / ".specify/extensions/agentic/.runtime"
+
+            def dispatch(environ):
+                result = subprocess.run([sys.executable, str(project / ".specify/events.py"), command.group(1),
+                                         "post_tool_use", command.group(2)], input='{"toolName": "bash"}',
+                                        capture_output=True, text=True, encoding="utf-8", env=environ, cwd=project,
+                                        check=True)
+                return json.loads(result.stdout)["additionalContext"]
+
+            self.assertIn("under the 12-minute reserve",
+                          dispatch({**env, "SDD_SESSION_START": str(int(time.time()) - 50 * 60)}))
+            # A hook without the GITHUB_ENV variable reads the setup steps' copy in the checkout.
+            (runtime / "session-start").write_text(f"{int(time.time()) - 52 * 60}\n", encoding="utf-8")
+            self.assertIn("under the 12-minute reserve", dispatch(env))
+            breadcrumbs = (runtime / "budget-hook.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual([re.search(r"start=(\w+)", line).group(1) for line in breadcrumbs], ["env", "file"])
 
     def test_converge_limit_survives_pauses_until_the_human_answers(self):
         feature = ("--feature-dir", str(self.dir))
@@ -620,6 +791,23 @@ class ActionPinsTest(unittest.TestCase):
         self.assertEqual(self.refs("- {name: 'a # b', uses: actions/checkout@main}\n"),
                          ["- {name: 'a # b', uses: actions/checkout@main}"])
 
+    def test_anchors_and_tags_do_not_hide_flow_keys(self):
+        # #112: an anchor or tag before a flow mapping put the scanner into plain-scalar mode.
+        for step in ('- &checkout {"uses": "actions/checkout@main"}', "- !!map {'uses': actions/checkout@main}",
+                     '- &a !!map {"uses":"actions/checkout@main"}', 'steps: &s [{"uses": "actions/checkout@main"}]',
+                     '- !<tag:yaml.org,2002:map> {"uses":"actions/checkout@main"}'):
+            with self.subTest(step=step):
+                self.assertEqual(self.refs(step + "\n"), [step])
+        # A property doesn't make quoted text in a value a key, and an anchored block key is still checked.
+        self.assertEqual(self.refs('- name: &n "Check uses: pinning"\n'), [])
+        self.assertEqual(self.refs("- &step uses: actions/checkout@main\n"), ["- &step uses: actions/checkout@main"])
+
+    def test_verbatim_tags_preserve_quoted_scalar_boundaries(self):
+        for line in ('name: !<tag:yaml.org,2002:str> "Check uses: pinning"',
+                     'names: [!<tag:yaml.org,2002:str> "Check uses: pinning", "Build"]'):
+            with self.subTest(line=line):
+                self.assertEqual(self.refs(line), [])
+
 
 class AuthorGateTest(unittest.TestCase):
     def event(self, association, login="someone", number=7):
@@ -827,13 +1015,57 @@ class TriageSweepTest(unittest.TestCase):
             "copilot-pull-request-reviewer", False, self.reply("2026-12-05T21:47:00Z", "triage: reject No."),
             self.triaged("2026-12-05T21:50:00Z"))])[0], "dispatch")
         handled = self.escalated(decision, self.triaged("2026-12-05T22:10:00Z", "Applied."))
-        not_counted = [self.escalated(decision, resolved=True), self.escalated(dict(decision, body="Looks fine; triage: apply")),
+        not_counted = [self.escalated(dict(decision, body="Looks fine; triage: apply")),
                        self.escalated(self.reply("2026-12-05T22:00:00Z", "triage: apply", "a-reader")),
-                       self.escalated(self.reply("2026-12-05T22:00:00Z", "triage: apply", "some-app", "Bot"))]
+                       self.escalated(self.reply("2026-12-05T22:00:00Z", "triage: apply", "some-app", "Bot")),
+                       # Resolving already carried out a reject (#109).
+                       self.escalated(dict(decision, body="triage: reject Not reachable."), resolved=True)]
         lock = dict(self.LOCK, created_at="2026-12-05T22:05:00Z")
         self.assertEqual(self.plan(timeline=self.timeline(self.LOCK, lock), threads=[handled])[0], "skip")
         for thread in not_counted:
             self.assertEqual(self.plan(timeline=timeline, threads=[thread])[0], "skip")
+
+    def test_a_decision_in_a_resolved_thread_waits_until_triage_carries_it_out(self):
+        # #109: the escalated thread was resolved (by Copilot or a person), then a maintainer decided it.
+        decides = lambda login: login == "maintainer"
+        timeline = self.timeline(self.LOCK)
+        locks = [self.LOCK["created_at"]]
+        later = "2026-12-05T22:00:00Z"
+
+        def resolved(*replies):
+            return self.resolved_escalation(*replies)
+
+        for body, escalated in (("triage: apply", []), ("triage: use a constant instead", []),
+                                ("triage: explain why", ["T1"])):
+            with self.subTest(body=body):
+                thread = resolved(self.reply(later, body))
+                self.assertEqual(triage_sweep.review_thread_counts([thread], decides, locks), (1, escalated))
+                action, _, actor = self.plan(timeline=timeline, threads=[thread])
+                self.assertEqual((action, actor), ("dispatch", "maintainer"))
+        # Triage's reply in a later round records that the decision was carried out.
+        applied = resolved(self.reply(later, "triage: apply"), self.triaged("2026-12-05T22:10:00Z", "Applied in fix(ci): x."))
+        locks.append("2026-12-05T22:05:00Z")
+        self.assertEqual(triage_sweep.review_thread_counts([applied], decides, locks), (0, []))
+        self.assertEqual(self.plan(timeline=self.timeline(self.LOCK, dict(self.LOCK, created_at=locks[1])),
+                                   threads=[applied])[0], "skip")
+        rejected = resolved(self.reply(later, "triage: reject Not reachable."))
+        self.assertEqual(triage_sweep.review_thread_counts([rejected], decides, locks[:1]), (0, []))
+
+    def test_later_reply_wins_when_resolved_thread_decisions_share_a_timestamp(self):
+        decides = lambda login: login == "maintainer"
+        timeline = self.timeline(self.LOCK)
+        locks = [self.LOCK["created_at"]]
+        at = "2026-12-05T22:00:00Z"
+        reject = self.reply(at, "triage: reject Not reachable.")
+        apply = self.reply(at, "triage: apply")
+
+        for first, last, expected_count, expected_action in (
+            (reject, apply, 1, "dispatch"), (apply, reject, 0, "skip"),
+        ):
+            with self.subTest(last=last["body"]):
+                thread = self.resolved_escalation(first, last)
+                self.assertEqual(triage_sweep.review_thread_counts([thread], decides, locks), (expected_count, []))
+                self.assertEqual(self.plan(timeline=timeline, threads=[thread])[0], expected_action)
 
     def test_an_answered_explain_question_isnt_pending_again(self):
         timeline = self.timeline(self.LOCK)
@@ -1145,7 +1377,7 @@ class TriageSweepTest(unittest.TestCase):
         self.assertIn("PR #14: skip:", out)
         # Once SDD gates set sdd:needs-input, nothing more; nor for a decided thread.
         self.assertEqual(self.run_reopen([], [self.resolved_escalation()], labels=["sdd:needs-input"])[0], [])
-        decided = self.resolved_escalation(self.reply("2026-12-05T22:00:00Z", "triage: apply"))
+        decided = self.resolved_escalation(self.reply("2026-12-05T22:00:00Z", "triage: reject Not reachable."))
         self.assertEqual(self.run_reopen([], [decided])[0], [])
         # A blocked person's decision doesn't count.
         calls, _ = self.run_reopen([], [decided], {"BLOCKED_USERS": "maintainer"})
@@ -1230,7 +1462,7 @@ class TriageSweepTest(unittest.TestCase):
     def test_gates_count_flags_escalations_resolved_without_a_decision(self):
         decides = lambda login: login == "maintainer"
         undecided = self.resolved_escalation()
-        decided = dict(self.resolved_escalation(self.reply("2026-12-05T22:00:00Z", "triage: apply")), id="T2")
+        decided = dict(self.resolved_escalation(self.reply("2026-12-05T22:00:00Z", "triage: reject No.")), id="T2")
         open_escalation = dict(self.thread("copilot-pull-request-reviewer", False, self.escalation()), id="T3")
         self.assertEqual(triage_sweep.review_thread_counts([undecided, decided, open_escalation], decides),
                          (2, ["T1", "T3"]))
@@ -1499,59 +1731,6 @@ class AgentModelTest(unittest.TestCase):
                         )
 
 
-class RepositoryInstructionsTest(unittest.TestCase):
-    """`@copilot` follow-up sessions run without the custom agent, so the repository-wide instructions carry
-    the agents' essential rules (docs/setup.md#cloud-agent-model-and-effort)."""
-
-    def test_repository_instructions_carry_the_agents_essential_rules(self):
-        text = (ROOT / ".github/copilot-instructions.md").read_text(encoding="utf-8")
-        section = text.split("## Every agent session, including `@copilot` follow-ups\n", 1)[1]
-        for rule in (
-            "/speckit-agentic-start <issue>",
-            "Implement only after `approval: approved`",
-            "converge until `Converged`",
-            "gates.py set --feature-dir <dir>",
-            "`implement=pending converge=pending`",
-            "Push after every logical step",
-            "push with `report_progress`",
-            "gates.py budget --feature-dir <dir>",
-            "One implement session takes at most one `tasks.md` phase",
-            "/speckit-agentic-pr",
-            "`git merge --no-edit origin/main`. Never rebase or force-push.",
-            "**How to continue**",
-            "/speckit-agentic-assess <issue>",
-            "Write only inside `.specify/assessments/<NNN>-<slug>/`",
-            "never\n  run `/speckit-specify`",
-            "`ASSUMPTION`",
-            ".github/agents/sdd-developer.agent.md",
-            ".github/agents/idea-assessor.agent.md",
-        ):
-            with self.subTest(rule=rule):
-                self.assertIn(rule, section)
-        # Rules every session needs elsewhere in the file: human gates, async questions, commit and PR conventions.
-        for rule in ("Never answer\n  your own question", "`specs/<feature>/questions.md`", "end with `Refs #<issue>`",
-                     "Never merge a pull request"):
-            with self.subTest(rule=rule):
-                self.assertIn(rule, text)
-
-    def test_assessment_instructions_require_human_answers_and_verdict_acceptance(self):
-        text = (ROOT / ".github/copilot-instructions.md").read_text(encoding="utf-8")
-        assessment = text.split("On an assessment pull request (`idea-assessor`):\n", 1)[1]
-        assessment = " ".join(assessment.split())
-        self.assertIn("Humans answer every assessment question.", assessment)
-        self.assertIn(
-            "Wait for explicit human acceptance of the verdict (including a parked outcome) "
-            "before recording `approval: approved` in the assessment ledger.",
-            assessment,
-        )
-
-    def test_agent_profiles_stay_under_the_prompt_limit(self):
-        # GitHub caps a custom agent profile's prompt at 30,000 characters.
-        for agent in sorted((ROOT / ".github/agents").glob("*.agent.md")):
-            with self.subTest(agent=agent.name):
-                self.assertLess(len(agent.read_text(encoding="utf-8")), 30_000)
-
-
 class TriageWorkflowTest(unittest.TestCase):
     """The deterministic steps inline in .github/workflows/sdd-review-triage.md."""
 
@@ -1581,7 +1760,8 @@ class TriageWorkflowTest(unittest.TestCase):
                            *replies)
 
     def snapshot(self, threads, locks=("2026-12-08T01:00:00Z",), rounds=0):
-        """Runs the thread snapshot step against fake `gh` responses and returns threads.json."""
+        """Runs the thread snapshot step against fake `gh` responses and returns threads.json. The step's
+        outputs (GITHUB_OUTPUT) are in self.outputs."""
         def gh(args, **kwargs):
             query = next((a[6:] for a in args if a.startswith("query=")), "")
             if args[:3] == ["gh", "api", "repos/octo/repo/collaborators/owner/permission"]:
@@ -1600,13 +1780,16 @@ class TriageWorkflowTest(unittest.TestCase):
                     "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [summary] * rounds}}}}}
             return subprocess.CompletedProcess(args, 0, stdout=json.dumps(data), stderr="")
 
-        script = self.block("python3 -I - <<'PY'\n", "\n      PY\n", 6)
+        script = self.block("\n          python3 -I - <<'PY'\n", "\n          PY\n", 10)
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp, "threads.json")
-            env = {"GITHUB_REPOSITORY": "octo/repo", "PR": "14", "THREADS_JSON": str(out),
+            outputs = Path(tmp, "outputs")
+            env = {"GITHUB_REPOSITORY": "octo/repo", "PR": "14", "THREADS_JSON": str(out), "GITHUB_OUTPUT": str(outputs),
+                   "GITHUB_STEP_SUMMARY": str(Path(tmp, "summary")),
                    "TRUSTED_USERS": "Copilot copilot-pull-request-reviewer github-actions", "BLOCKED_USERS": ""}
             with patch.dict(os.environ, env), patch("subprocess.run", side_effect=gh), redirect_stdout(StringIO()):
                 exec(compile(script, "snapshot", "exec"), {"__name__": "__main__"})
+            self.outputs = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
             return json.loads(out.read_text(encoding="utf-8"))
 
     def test_snapshot_marks_explain_requests_and_explain_only_runs(self):
@@ -1636,13 +1819,268 @@ class TriageWorkflowTest(unittest.TestCase):
                                      "D": (True, "explain"), "E": (False, None)})
         self.assertFalse(self.snapshot(threads, rounds=2)["round_limit_reached"])
 
-    def finish(self, current_head, failed_run=True):
+    def test_snapshot_counts_decisions_before_triage_replies_and_in_resolved_threads(self):
+        copilot = self.comment(1, self.COPILOT, "2026-12-08T00:50:00Z", "Bug.")
+        # #112: a decision posted before triage's first reply in the thread, at round 0 and at the round limit.
+        early = self.thread("A", copilot, self.comment(3, self.OWNER, "2026-12-08T00:55:00Z", "triage: reject Not reachable."))
+        for rounds in (0, 3):
+            with self.subTest(rounds=rounds):
+                data = self.snapshot([early, self.thread("B", copilot)], rounds=rounds)
+                flags = {t["thread_id"]: (t["needs_action"], t["decision"]) for t in data["unresolved_threads"]}
+                self.assertEqual(flags, {"A": (True, "reject"), "B": (True, None)})
+                self.assertEqual([c["pending_decision"] for c in data["unresolved_threads"][0]["comments"]], [False, True])
+        # #109: a resolved thread is listed only while a decision other than a reject waits for triage.
+        apply = self.comment(3, self.OWNER, "2026-12-08T01:10:00Z", "triage: apply")
+        applied = self.comment(4, self.TRIAGE, "2026-12-08T01:20:00Z", "Applied in fix: x." + self.FOOTER)
+
+        def resolved(tid, *replies):
+            return dict(self.escalated(tid, *replies), isResolved=True)
+
+        data = self.snapshot([resolved("A", apply), resolved("B", dict(apply, body="triage: reject No.")), resolved("C"),
+                              resolved("D", apply, applied)], locks=("2026-12-08T01:00:00Z", "2026-12-08T01:15:00Z"))
+        self.assertEqual(data["unresolved_threads"], [])
+        self.assertEqual([(t["thread_id"], t["needs_action"], t["decision"]) for t in data["resolved_threads"]],
+                         [("A", True, "apply")])
+        self.assertFalse(data["explain_only"])
+
+    def copilot(self, tid, path="docs/guide.md", body="`recieve` is misspelled; use `receive`.", *replies):
+        """An untriaged Copilot code review thread."""
+        return dict(self.thread(tid, self.comment(1, self.COPILOT, "2026-12-08T00:50:00Z", body), *replies), path=path)
+
+    def test_snapshot_routes_a_few_short_copilot_threads_to_the_cheap_tier(self):
+        # A suggestion block may be long; only the prose around it counts toward the comment length.
+        suggestion = "Off by one.\n\n```suggestion\n" + "    total = 1\n" * 200 + "```"
+        threads = [self.copilot("A"), self.copilot("B", "src/app.py", "This counts tokens twice, as `utils.py` does."),
+                   self.copilot("C", "tests/test_app.py", suggestion)]
+        for rounds in (0, 1):
+            with self.subTest(rounds=rounds):
+                self.snapshot(threads, rounds=rounds)
+                self.assertEqual((self.outputs["run_agent"], self.outputs["tier"]), ("true", "cheap"))
+                self.assertEqual(self.outputs["route"],
+                                 f"Model tier: **cheap** (`{self.outputs['model']}`): 3 short Copilot code review threads "
+                                 f"without replies, nothing security-relevant, round {rounds + 1} of 3.")
+
+    def test_snapshot_keeps_the_strong_tier_for_decisions_late_rounds_security_and_larger_rounds(self):
+        decided = self.escalated("D", self.comment(3, self.OWNER, "2026-12-08T01:10:00Z", "triage: apply"))
+        asked = self.escalated("Q", self.comment(3, self.OWNER, "2026-12-08T01:10:00Z", "triage: explain why?"))
+        cases = [
+            ("a person's `triage:` reply waits (1 thread)", [self.copilot("A"), decided], 0),
+            ("a person's `triage:` reply waits (1 thread)", [asked], 0),
+            ("last round before the limit (round 3 of 3)", [self.copilot("A")], 2),
+            ("round limit reached (3 rounds)", [self.copilot("A")], 3),
+            ("not a Copilot code review thread (1 thread)",
+             [self.thread("P", self.comment(1, self.OWNER, "2026-12-08T00:50:00Z", "Rename this."))], 0),
+            ("not a Copilot code review thread (1 thread)",
+             [self.thread("S", self.comment(1, self.STRANGER, "2026-12-08T00:50:00Z", "Rename this."))], 0),
+            ("has replies (1 thread)",
+             [self.copilot("A", "docs/guide.md", "Typo.", self.comment(2, self.OWNER, "2026-12-08T00:55:00Z", "Agreed."))], 0),
+            ("long comment (1 thread)", [self.copilot("A", "docs/guide.md", "x" * 1001)], 0),
+            ("4 threads (the cheap tier takes at most 3)", [self.copilot(t) for t in "ABCD"], 0),
+        ]
+        cases += [("security-relevant path or topic (1 thread)", [self.copilot("A", path, body)], 0) for path, body in (
+            (".github/workflows/ci.yml", "Typo."), ("tooling/ci/triage_sweep.py", "Typo."), ("src/auth/session.py", "Typo."),
+            ("package-lock.json", "Typo."), ("docs/guide.md", "Fix the same claim in `tooling/repo/setup-repo.sh:128`."),
+            ("src/app.py", "This logs the API secret."), ("src/db.py", "This allows SQL injection."),
+            ("src/app.py", "Use the same check as `src/auth/session.py`."), ("src/app.py", "Reuse src/crypto/keys.py here."),
+            ("src/app.py", "Reuse `auth.py` here."), ("src/app.py", "Reuse crypto.ts here."))]
+        manifests = ("Pipfile", "Pipfile.lock", "setup.py", "npm-shrinkwrap.json", "bun.lock", "bun.lockb", "composer.json",
+                     "composer.lock")
+        cases += [("security-relevant path or topic (1 thread)", [self.copilot("A", path, "Typo.")], 0) for path in manifests]
+        cases += [("security-relevant path or topic (1 thread)", [self.copilot("A", "src/app.py", f"Pin it in `{name}`.")], 0)
+                  for name in manifests]
+        for why, threads, rounds in cases:
+            with self.subTest(why=why, paths=[t["path"] for t in threads]):
+                self.snapshot(threads, rounds=rounds)
+                self.assertEqual((self.outputs["run_agent"], self.outputs["tier"]), ("true", "strong"))
+                self.assertIn(why, self.outputs["route"])
+                self.assertTrue(self.outputs["route"].startswith(f"Model tier: **strong** (`{self.outputs['model']}`): "))
+
+    def test_snapshot_starts_the_agent_exactly_when_awaited_decision_or_an_untriaged_thread_says_so(self):
+        # The round-start check that skips the agent, against tooling/ci/triage_sweep.py's shared rule.
+        copilot = self.comment(1, self.COPILOT, "2026-12-08T00:50:00Z", "Bug.")
+        apply = self.comment(3, self.OWNER, "2026-12-08T01:10:00Z", "triage: apply")
+        explain = self.comment(3, self.OWNER, "2026-12-08T01:10:00Z", "triage: explain the risk")
+        answer = self.comment(4, self.TRIAGE, "2026-12-08T01:20:00Z", "💬 **Explained** ([question](u#discussion_r3)): ..." + self.FOOTER)
+        fixtures = {
+            "untriaged": self.thread("A", copilot),
+            "resolved untriaged": dict(self.thread("A", copilot), isResolved=True),
+            "escalated, waiting": self.escalated("A"),
+            "escalated, decided": self.escalated("A", apply),
+            "decided before triage's first reply": self.thread("A", copilot, dict(apply, createdAt="2026-12-08T00:55:00Z")),
+            "question answered": self.escalated("A", explain, answer),
+            "resolved, apply": dict(self.escalated("A", apply), isResolved=True),
+            "resolved, reject": dict(self.escalated("A", dict(apply, body="triage: reject No.")), isResolved=True),
+            "a stranger's decision": self.escalated("A", self.comment(3, self.STRANGER, "2026-12-08T01:10:00Z", "triage: apply")),
+        }
+        locks = ["2026-12-08T01:00:00Z", "2026-12-08T01:15:00Z"]
+        for name, thread in fixtures.items():
+            with self.subTest(name):
+                comments = thread["comments"]["nodes"]
+                expected = (triage_sweep.awaited_decision(dict(thread, comments=comments), lambda login: login == "owner", locks)
+                            is not None or (not thread["isResolved"] and not any(map(triage_sweep.is_triage_reply, comments[1:]))))
+                self.snapshot([thread], locks=locks)
+                self.assertEqual(self.outputs["run_agent"], str(expected).lower())
+
+    def name_tier(self, comments, result="success", route="Model tier: **cheap** (`m`): why.", attempt="1"):
+        """Runs the finish job's tier step with a fake `gh`; returns the PATCH payloads it sent."""
+        step = self.WORKFLOW.split("      - name: Name the model tier in the round summary\n", 1)[1]
+        script = "\n".join(line[10:] for line in step.split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY\n", 1)[0].splitlines())
+        patches = []
+
+        def gh(args, input=None, **kwargs):
+            if "PATCH" in args:
+                patches.append((args[args.index("PATCH") + 1], json.loads(input)["body"]))
+                return subprocess.CompletedProcess(args, 0, stdout="{}", stderr="")
+            return subprocess.CompletedProcess(args, 0, stdout=json.dumps([comments]), stderr="")
+
+        env = {"GITHUB_REPOSITORY": "octo/repo", "PR": "14", "GITHUB_RUN_ID": "77", "GITHUB_RUN_ATTEMPT": attempt,
+               "ROUTE": route, "SAFE_OUTPUTS_RESULT": result}
+        with patch.dict(os.environ, env), patch("subprocess.run", side_effect=gh), redirect_stdout(StringIO()):
+            try:
+                exec(compile(script, "name_tier", "exec"), {"__name__": "__main__"})
+            except SystemExit:
+                pass
+        return patches
+
+    def test_finish_names_the_tier_in_this_runs_round_summary(self):
+        footer = ("\n\n> Generated by [SDD review triage](u) · ~9 AIC\n\n" + self.FOOTER.strip().replace("run: x", "run: https://g/o/r/actions/runs/77")
+                  + '\n\n<!-- gh-aw-execution: {"version":1,"run_id":"77","run_attempt":"1","publishing_job":{"key":"safe_outputs"}} -->')
+        summary = {"id": 5, "user": {"login": "github-actions[bot]"}, "body": "### Review triage: round 1\n\n| a |" + footer}
+        older = dict(summary, id=4, body=summary["body"].replace("/runs/77", "/runs/70"))
+        patches = self.name_tier([older, summary])
+        self.assertEqual([p[0] for p in patches], ["repos/octo/repo/issues/comments/5"])
+        self.assertEqual(patches[0][1], "### Review triage: round 1\n\n| a |\n\nModel tier: **cheap** (`m`): why.\n" + footer[1:])
+        # Already named, another account's comment, a failed or unrouted round, or no summary (explain only): no edit.
+        named = dict(summary, body=patches[0][1])
+        self.assertEqual(self.name_tier([named]), [])
+        self.assertEqual(self.name_tier([dict(summary, user={"login": "mallory"})]), [])
+        self.assertEqual(self.name_tier([summary], result="failure"), [])
+        self.assertEqual(self.name_tier([summary], route=""), [])
+        self.assertEqual(self.name_tier([older]), [])
+        # A rerun of all jobs keeps the run ID: an attempt that posted no summary (only explain answers) leaves the
+        # earlier attempt's summary alone; its own summary gets the line.
+        self.assertEqual(self.name_tier([summary], route="Model tier: **strong** (`s`): why.", attempt="2"), [])
+        rerun = dict(summary, id=6, body=summary["body"].replace('"run_attempt":"1"', '"run_attempt":"2"'))
+        self.assertEqual([p[0] for p in self.name_tier([named, rerun], attempt="2")], ["repos/octo/repo/issues/comments/6"])
+
+    # The Copilot CLI's rendering of denied tool calls in the agent log (agent-stdio.log), as on
+    # PerfectThymeTech/copilot-north-star run 49027438518 (#131).
+    DENIED_LOG = """\
+ / Search "isolat|non-production" in *.md (docs/11-continuous-evalua… 33 lines found
+
+ ✗ Shell  Permission denied because no interactive user response was available. Retry in an interact
+   set -o pipefail; curl -q -fsSL --max-time 12
+   'https://learn.microsoft.com/en-us/co
+   grep -Ei 'experiences|inferenc' | head -25
+   Approval check
+     └ ✗ Denied, no one to approve URL
+       (https://learn.microsoft.com/en-us/copil...l
+   Permission denied because no interactive user response was available. Retry in an interactive
+   session so the user can approve it, or try an alternative that does not require this permission.
+
+ ✗ Shell  Permission denied because no interactive user response was available. Retry in an interact
+   git merge-base --is-ancestor origin/main HEAD && printf 'ok\\n'; pwsh -NoProfile -Command @'
+     └ ✗ Denied, no one to approve shell command (npm)
+   Approval check
+     └ ✗ Denied, no one to approve shell command (make)
+   '@; pwsh -File tools/validate-docs.ps1
+   Approval check
+     └ ✗ Denied, no one to approve shell command (pwsh)
+   Permission denied because no interactive user response was available.
+
+ ✗ Shell  Permission denied because no interactive user response was available. Retry in an interact
+   curl -fsSL https://docs.example.org/a
+   Approval check
+     └ ✗ Denied, no one to approve URL (8;id=md-1;https://docs.example.org/a)
+     └ ✗ Denied, no one to approve URL (https://truncated.examp...le.com/x)
+
+ $ python3 -m unittest
+   ✗ Shell  Permission denied because no interactive user response was available.
+   Approval check
+     └ ✗ Denied, no one to approve shell command (evil)
+     └ ✗ Denied, no one to approve shell command (rm -rf /)
+"""
+
+    def denials(self, log, events=None):
+        """Runs the agent job's denial scan (post-steps) on an agent log and optional session events."""
+        script = self.block("\n      python3 -I - <<'PY'\n", "\n      PY\n", 6)
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "agent-stdio.log").write_text(log, encoding="utf-8")
+            if events is not None:
+                Path(tmp, "s1").mkdir()
+                Path(tmp, "s1", "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+            out = Path(tmp, "denials", "denials.json")
+            env = {"AGENT_LOG": str(Path(tmp, "agent-stdio.log")), "SESSION_EVENTS": str(Path(tmp, "*", "events.jsonl")),
+                   "DENIALS_JSON": str(out), "GITHUB_STEP_SUMMARY": str(Path(tmp, "summary"))}
+            with patch.dict(os.environ, env), redirect_stdout(StringIO()):
+                exec(compile(script, "denials", "exec"), {"__name__": "__main__"})
+            return json.loads(out.read_text(encoding="utf-8"))
+
+    def test_the_agent_job_finds_denied_commands_and_urls_in_the_cli_log(self):
+        denied = {"type": "tool.execution_complete", "data": {"success": False, "error": {"code": "denied"}}}
+        found = {"commands": ["pwsh"], "hosts": ["docs.example.org", "learn.microsoft.com"]}
+        # Only the CLI's own blocks count: indented output can't fake one, and the command's own text (here a
+        # here-string with denial-shaped lines) comes before the last "Approval check", so it doesn't count either.
+        # An invalid name or a host the CLI truncated is skipped, and a URL may sit on the denial's line or the next.
+        self.assertEqual(self.denials(self.DENIED_LOG), found)
+        self.assertEqual(self.denials(self.DENIED_LOG, events=[denied]), found)
+        # Readable events without a structured denial: the log's blocks don't count.
+        ran = {"type": "tool.execution_complete", "data": {"success": True}}
+        self.assertEqual(self.denials(self.DENIED_LOG, events=[ran]), {"commands": [], "hosts": []})
+        self.assertEqual(self.denials(" $ git status\n   clean\n"), {"commands": [], "hosts": []})
+
+    def test_the_denied_job_reads_the_scan_only_after_threat_detection(self):
+        frontmatter = self.WORKFLOW.split("\n---\n", 1)[0]
+        post = frontmatter.split("\npost-steps:\n", 1)[1].split("\nsafe-outputs:\n", 1)[0]
+        self.assertIn("    id: denials\n    if: always()\n", post)
+        self.assertIn("      name: triage-denials\n", post)
+        jobs = frontmatter.split("\njobs:\n", 1)[1]
+        denied = jobs.split("  denied:\n", 1)[1].split("\n  finish:\n", 1)[0]
+        self.assertIn("    needs: [agent]\n", denied)
+        self.assertIn("    if: always() && needs.agent.result != 'skipped'\n", denied)
+        self.assertIn('run: python3 tooling/ci/notify.py denied --number "${PR}" --file '
+                      '"${RUNNER_TEMP}/triage-denials/denials.json"', denied)
+        # gh-aw adds the detection gate: the scan comes from the agent's log.
+        lock = (ROOT / ".github/workflows/sdd-review-triage.lock.yml").read_text(encoding="utf-8")
+        job = lock.split("\n  denied:\n", 1)[1].split("\n    runs-on:", 1)[0]
+        self.assertIn("- detection", job)
+        self.assertIn("needs.detection.outputs.detection_success == 'true'", job)
+        # The finish job (status-only, it runs whatever detection found) doesn't read the agent's artifacts.
+        self.assertNotIn("triage-denials", jobs.split("\n  finish:\n", 1)[1])
+
+    def test_the_round_runs_on_the_routed_model_and_threat_detection_stays_strong(self):
+        frontmatter = self.WORKFLOW.split("\n---\n", 1)[0]
+        tiers = dict(re.findall(r'"(strong|cheap)": "([^"]+)"', frontmatter.split("TIERS = ", 1)[1].split("\n", 1)[0]))
+        # The fallback (no routing output) is the strong tier, and the cheap tier is a different, OpenAI-family model.
+        self.assertIn(f"  model: ${{{{ needs.lock.outputs.model || '{tiers['strong']}' }}}}\n", frontmatter)
+        self.assertNotEqual(tiers["cheap"], tiers["strong"])
+        self.assertTrue(tiers["cheap"].startswith("gpt-"))
+        self.assertIn(f"  threat-detection:\n    engine:\n      id: copilot\n      model: {tiers['strong']}\n", frontmatter)
+        # The lock job routes before gh-aw's activation, which reads engine.model; nothing runs without work.
+        jobs = frontmatter.split("\njobs:\n", 1)[1]
+        self.assertIn("  lock:\n", jobs)
+        self.assertIn("    needs: [pre_activation]\n", jobs.split("  lock:\n", 1)[1].split("    runs-on:", 1)[0])
+        for job in ("activation", "agent"):
+            self.assertIn(f"  {job}:\n    needs: [lock]\n    if: needs.lock.outputs.run_agent == 'true'\n", jobs)
+        # Re-running only the failed jobs would reuse an earlier attempt's snapshot and tier: the agent refuses.
+        self.assertIn("      SNAPSHOT_ATTEMPT: ${{ needs.lock.outputs.attempt }}\n", frontmatter)
+        self.assertIn('if [ "${SNAPSHOT_ATTEMPT}" != "${GITHUB_RUN_ATTEMPT}" ]; then', frontmatter)
+        self.assertIn("      attempt: ${{ github.run_attempt }}\n", jobs.split("  lock:\n", 1)[1].split("    steps:", 1)[0])
+        self.assertIn("  safe_outputs:\n    needs: [lock]\n    if: needs.lock.outputs.attempt == github.run_attempt\n", jobs)
+        partial = jobs.split("      - name: Fail a partial rerun visibly\n", 1)[1]
+        self.assertIn('if [ -n "${SNAPSHOT_ATTEMPT}" ] && [ "${SNAPSHOT_ATTEMPT}" != "${GITHUB_RUN_ATTEMPT}" ]; then', partial)
+        # A failed snapshot (or cancelled lock job) still releases the lock label.
+        self.assertIn("    if: always() && needs.lock.result != 'skipped'\n", jobs.split("  finish:\n", 1)[1])
+        lock = (ROOT / ".github/workflows/sdd-review-triage.lock.yml").read_text(encoding="utf-8")
+        self.assertIn(f"COPILOT_MODEL: ${{{{ needs.lock.outputs.model || '{tiers['strong']}' }}}}\n", lock)
+        self.assertIn(f"COPILOT_MODEL: {tiers['strong']}\n", lock)
+    def finish(self, current_head, failed_run=True, pushed=False, agent_token="true", pr_runs="0"):
         """Runs the finish job's step with a fake `gh`; returns the `gh` calls it made."""
         bash, jq = shutil.which("bash"), shutil.which("jq")
         if not bash or not jq:
             self.skipTest("bash or jq isn't installed")
         script = self.block("      - name: Release the lock and rerun checks\n        run: |\n",
-                            "\n      # Safety nets that need a person", 10)
+                            "\n      - name: Name the model tier in the round summary", 10)
         self.assertNotIn("${{", script)
         old = "a" * 40
         fake = r'''#!/usr/bin/env bash
@@ -1655,6 +2093,8 @@ case "$*" in
     [ "$CURRENT_HEAD" = fail ] && exit 1
     [ "$CURRENT_HEAD" = none ] && { echo; exit 0; }
     echo "$CURRENT_HEAD" ;;
+  "api repos/octo/repo/actions/runs?head_sha=$OLD_HEAD&event=pull_request&status=action_required "*) ;;
+  "api repos/octo/repo/actions/runs?head_sha=$OLD_HEAD&event=pull_request&per_page=100 "*) echo "$PR_RUNS" ;;
   "api repos/octo/repo/actions/runs?head_sha=$OLD_HEAD&per_page=100")
     if [ "$FAILED_RUN" = 1 ]; then
       echo '{"workflow_runs":[{"id":111,"name":"SDD gates","event":"pull_request","status":"completed","conclusion":"failure","created_at":"2026-12-08T01:00:00Z"}]}'
@@ -1674,7 +2114,8 @@ esac
             env = dict(os.environ, PATH=os.pathsep.join([str(bin_dir), os.path.dirname(jq), os.environ.get("PATH", "")]),
                        GH_LOG=str(log), OLD_HEAD=old, CURRENT_HEAD=current_head or old, PR="14",
                        FAILED_RUN="1" if failed_run else "0",
-                       GITHUB_REPOSITORY="octo/repo", PUSHED_SHA="", SAFE_OUTPUTS_RESULT="success", RUN_URL="u",
+                       GITHUB_REPOSITORY="octo/repo", PUSHED_SHA=old if pushed else "", SAFE_OUTPUTS_RESULT="success",
+                       RUN_URL="u", AGENT_TOKEN_SET=agent_token, PR_RUNS=pr_runs,
                        DEFAULT_BRANCH="main", EVENT_ACTOR="owner", AW_CONTEXT="")
             subprocess.run([bash, "-c", f'chmod +x bin/gh bin/sleep && bash step.sh'], cwd=tmp, env=env, check=True,
                            capture_output=True, text=True, encoding="utf-8")
@@ -1697,6 +2138,19 @@ esac
             self.assertFalse(any(c.startswith("workflow run") for c in calls), (head, calls))
         # Triage's push starts CI like a person's push; a dispatched CI run wouldn't count in the merge box.
         self.assertFalse(any("ci.yml" in c for c in self.finish(current_head=None, failed_run=False)))
+        self.assertFalse(any("ci.yml" in c for c in self.finish(current_head=None, failed_run=False, pushed=True)))
+
+    def test_finish_dispatches_ci_when_a_github_token_push_started_no_runs(self):
+        # #112: without GH_AW_AGENT_TOKEN, a GITHUB_TOKEN push in a private repository starts no runs at all.
+        ci = "workflow run ci.yml --repo octo/repo --ref feature"
+        calls = self.finish(current_head=None, failed_run=False, pushed=True, agent_token="false")
+        self.assertIn(ci, calls)
+        self.assertIn("workflow run sdd-gates.yml --repo octo/repo --ref feature -f pr=14", calls)
+        # Its runs started (held runs in a public repository), the head moved, or nothing was pushed: no dispatch.
+        for kwargs in ({"pr_runs": "2"}, {"current_head": "b" * 40}, {"pushed": False}):
+            with self.subTest(**kwargs):
+                args = {"current_head": None, "failed_run": False, "pushed": True, "agent_token": "false", **kwargs}
+                self.assertNotIn(ci, self.finish(**args))
 
     def test_triage_pushes_as_the_maintainer_and_asks_about_held_runs(self):
         frontmatter = self.WORKFLOW.split("\n---\n", 1)[0]
@@ -1704,13 +2158,17 @@ esac
         self.assertIn("    github-token: ${{ secrets.GH_AW_AGENT_TOKEN || secrets.GITHUB_TOKEN }}\n", push)
         # Replies, resolutions, labels, and comments stay github-actions[bot]'s (how triage output is recognized).
         self.assertIn("safe-outputs:\n", frontmatter)
-        self.assertEqual(frontmatter.count("secrets.GH_AW_AGENT_TOKEN"), 1)
+        # The token itself goes only to the push; the finish job learns only whether it's set.
+        self.assertEqual(frontmatter.count("secrets.GH_AW_AGENT_TOKEN"), 2)
+        self.assertEqual(frontmatter.count("${{ secrets.GH_AW_AGENT_TOKEN != '' }}"), 1)
         self.assertIn("  github-token: ${{ secrets.GITHUB_TOKEN }}\n  push-to-pull-request-branch:", frontmatter)
         nets = frontmatter.split("      # Safety nets that need a person", 1)[1]
         held, diverted = nets.split("      - name: Ask a person to approve held checks\n", 1)[1].split(
             "      - name: Tell people about fixes diverted to a review pull request\n", 1)
         self.assertIn("if: always() && steps.notifier.outcome == 'success' && env.PUSHED_SHA != ''", held)
-        self.assertIn('run: python3 tooling/ci/notify.py held --number "${PR}" --sha "${PUSHED_SHA}"', held)
+        self.assertIn('run: python3 tooling/ci/notify.py held --number "${PR}" --sha "${PUSHED_SHA}" '
+                      '--agent-token "${AGENT_TOKEN_SET}"', held)
+        self.assertIn("      AGENT_TOKEN_SET: ${{ secrets.GH_AW_AGENT_TOKEN != '' }}\n", frontmatter)
         # A round that pushed nothing may have had its patch diverted to a review pull request.
         self.assertIn("if: always() && steps.notifier.outcome == 'success' && env.PUSHED_SHA == ''", diverted)
         self.assertIn('run: python3 tooling/ci/notify.py diverted --number "${PR}"', diverted)
@@ -1808,6 +2266,33 @@ const context = { eventName: fixtures.event, payload: fixtures.payload, repo: { 
         thread["comments"]["nodes"] = [*thread["comments"]["nodes"][:2], apply, dict(explain, databaseId=9), answer]
         out = self.precheck("pull_request_review", review, threads=[thread], locks=["2026-12-08T01:05:00Z"])
         self.assertEqual(out["needs_triage"], "false")
+
+    def test_precheck_counts_decisions_before_triage_replies_and_in_resolved_threads(self):
+        review = {"pull_request": {"number": 14}, "review": {"id": 7, "state": "commented", "user": {"type": "User"}}}
+        approved = {"pull_request": {"number": 14}, "review": {"id": 8, "state": "approved", "user": {"type": "User"}}}
+        copilot = {"body": "Bug.", "createdAt": "2026-12-08T00:50:00Z", "author": {"__typename": "Bot", "login": "copilot"}}
+        escalation = {"body": "🙋 **Escalated:** pick one." + self.FOOTER, "createdAt": "2026-12-08T01:05:00Z",
+                      "author": {"__typename": "Bot", "login": "github-actions"}}
+        applied = dict(escalation, body="Applied in fix: x." + self.FOOTER, createdAt="2026-12-08T01:20:00Z")
+
+        def thread(resolved, *replies):
+            return {"id": "A", "isResolved": resolved, "comments": {"pageInfo": {"hasNextPage": False},
+                                                                    "nodes": [copilot, *replies]}}
+
+        def reply(body, at="2026-12-08T01:10:00Z"):
+            return {"body": body, "createdAt": at, "author": {"__typename": "User", "login": "owner"}}
+
+        def needs(payload, *threads, locks=("2026-12-08T01:00:00Z",)):
+            return self.precheck("pull_request_review", payload, threads=list(threads), locks=list(locks))["needs_triage"]
+
+        # #112: an approval starts triage only for a decision, also one posted before triage's first reply.
+        self.assertEqual(needs(approved, thread(False, reply("triage: reject No.", "2026-12-08T00:55:00Z"))), "true")
+        # #109: a resolved thread waits for triage while a decision other than a reject has no triage reply after it.
+        self.assertEqual(needs(approved, thread(True, escalation, reply("triage: apply"))), "true")
+        self.assertEqual(needs(review, thread(True, escalation, reply("triage: reject No."))), "false")
+        self.assertEqual(needs(review, thread(True, escalation, reply("triage: apply"), applied),
+                               locks=("2026-12-08T01:00:00Z", "2026-12-08T01:15:00Z")), "false")
+        self.assertEqual(needs(review, thread(True), thread(True, escalation)), "false")
 
 class NotifyTest(unittest.TestCase):
     BOT = {"login": "github-actions[bot]"}

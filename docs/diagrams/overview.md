@@ -31,6 +31,6 @@ flowchart TD
 | Clarify, analyze, approve | Human | Pull request comments (`@copilot ...`) or a live session |
 | Intake | SDD intake agentic workflow (checks the issue's author and completeness, then assigns Copilot) | Issue labels and comments |
 | Reviews | Copilot code review, the spec-conformance review agentic workflow | Pull request reviews |
-| Review triage | SDD review triage agentic workflow; a human answers escalated threads | Review threads (`triage: apply` / `triage: reject`) |
+| Review triage | SDD review triage agentic workflow; a human answers escalated threads | Review threads (`triage: apply`, `triage: reject <reason>`, `triage: <instructions>`, or `triage: explain <question>`) |
 | Gates | GitHub Actions (`SDD gates`, `CI`) | Pull request checks |
 | Merge | Human | Pull request |

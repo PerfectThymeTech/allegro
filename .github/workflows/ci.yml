@@ -3,7 +3,8 @@
 # Allegro's own. `Project checks` passes only when every application job
 # passed, so the default-branch ruleset needs to require that one check only.
 # SDD review triage pushes its fixes with GH_AW_AGENT_TOKEN, so they start
-# this workflow like a person's push and count in the merge box.
+# this workflow like a person's push and count in the merge box. Without that
+# secret it dispatches this workflow when its push started no runs.
 # `merge_group` runs the required checks on the merge queue's commit (base
 # plus the queued pull request).
 name: Foundation CI
@@ -34,7 +35,7 @@ jobs:
       ACTIONLINT_REF: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12 # pragma: allowlist secret
       # gh-aw CLI that compiles .github/workflows/*.md into *.lock.yml. Keep it
       # in step with the setup-cli action pin below.
-      GH_AW_VERSION: v1.4.4
+      GH_AW_VERSION: v1.4.8
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check out
@@ -52,7 +53,9 @@ jobs:
           path: .test-dependency-review-action
           persist-credentials: false
 
-      - name: Unit tests (gate ledger, SDD gates, action pins)
+      # Includes the drift check that keeps the SDD agents' rules in one place
+      # (tooling/tests/test_agent_rules.py).
+      - name: Unit tests (gate ledger, SDD gates, action pins, agent rules)
         env:
           DEPENDENCY_REVIEW_ACTION: .test-dependency-review-action/dist/index.js
         run: python3 -m unittest discover -s tooling/tests -v

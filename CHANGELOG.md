@@ -35,6 +35,19 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   checks start like a person's push. `SDD_INTAKE_ASSIGN` chooses how the
   intakes start Copilot. The *Every agent session* rules are in
   `.github/copilot-instructions.md`, and `docs/vision.md` is new.
+- Upgraded the harness to template release 1.4.0 from `v1.2.0`
+  (`tooling/TEMPLATE_VERSION` is `1.4.0`), taking 1.2.1 and 1.3.0 too.
+  The SDD agents' rules live in one marked block in
+  `.github/copilot-instructions.md` (`sdd-agents:start` to `sdd-agents:end`),
+  which upgrades replace as a unit; Allegro's own section stays after it, and
+  the agent profiles keep only their front matter and a pointer. A Copilot
+  `postToolUse` hook checks the session time budget after every tool call
+  (`agentic` extension 1.4.0, `.github/hooks/speckit.json`), review triage
+  routes short rounds to a cheaper model tier and reports commands or hosts
+  it was denied, and the agentic workflows compile with gh-aw v1.4.8. Review
+  triage now carries out decisions posted before its first reply and in
+  resolved threads, and `Harness checks` fails anchored or tagged flow-mapping
+  steps (the three findings from #114).
 
 ### Changed (Allegro differences from the template)
 

@@ -277,9 +277,16 @@ def lock_times(timeline: list[dict]) -> list[str]:
             if event.get("event") == "labeled" and (event.get("label") or {}).get("name") == LOCK_LABEL]
 
 
+def _kind(comment: dict) -> str:
+    """The kind of a `triage:` reply, as the triage workflow's thread snapshot names it: apply, reject,
+    explain, or instructions."""
+    found = KIND.search(comment.get("body") or "")
+    word = found.group(1).lower() if found else ""
+    return word if word in ("apply", "reject", "explain") else "instructions"
+
+
 def _is_explain(comment: dict) -> bool:
-    kind = KIND.search(comment.get("body") or "")
-    return bool(kind) and kind.group(1).lower() == "explain"
+    return _kind(comment) == "explain"
 
 
 def _answered(comments: list[dict], question: dict) -> bool:
@@ -289,33 +296,44 @@ def _answered(comments: list[dict], question: dict) -> bool:
                and link.search(c.get("body") or "") for c in comments)
 
 
+def awaited_decision(thread: dict, decides: Callable[[str], bool], locks: list[str]) -> dict | None:
+    """The person's `triage:` reply in a thread that triage still has to carry out, or None. One rule for
+    the triage workflow's pre-check and thread snapshot, this sweep, and SDD gates:
+    - the newest reply by someone who `decides` (write access, not blocked) wins;
+    - it counts after the start of the round that wrote the thread's last triage reply (a round reads the
+      threads after taking the lock), or at any time when triage hasn't replied yet (#112);
+    - an answered `triage: explain` question doesn't count;
+    - in a resolved thread it counts too, except `triage: reject`, which the resolution already carried
+      out (#109). Triage replies there without resolving it again."""
+    comments = thread.get("comments") or []
+    # Only replies count as triage output: a reviewer's own comment may quote the footer.
+    last = max((i for i, c in enumerate(comments) if i > 0 and is_triage_reply(c)), default=-1)
+    since = ""
+    if last != -1:
+        replied = comments[last].get("createdAt") or ""
+        since = max((lock for lock in locks if lock <= replied), default=replied)
+    replies = [c for c in comments
+               if (c.get("createdAt") or "") > since and DECISION.search(c.get("body") or "")
+               and (c.get("author") or {}).get("__typename") == "User" and decides(_login(c.get("author")))]
+    if not replies:
+        return None
+    # max keeps the first match on ties; prefer the later comment, like the workflow does.
+    newest = max(reversed(replies), key=lambda c: c.get("createdAt") or "")
+    if _is_explain(newest) and _answered(comments, newest):
+        return None
+    if thread.get("isResolved") and _kind(newest) == "reject":
+        return None
+    return newest
+
+
 def pending_decision(threads: list[dict], timeline: list[dict], decides: Callable[[str], bool]) -> tuple[str, str]:
-    """The newest person's `triage:` reply that no triage reply has handled: (its time, its author), or
-    ("", ""). Mirrors the triage workflow's pre-check: in each unresolved thread, a reply by someone who
-    `decides` (write access) counts after the start of the round that wrote the thread's last triage reply
-    (a round reads the threads after taking the lock), the newest one wins, and an answered `triage:
-    explain` question doesn't count."""
+    """The newest person's `triage:` reply that triage still has to carry out (awaited_decision), in any
+    thread: (its time, its author), or ("", "")."""
     locks = lock_times(timeline)
     found = ("", "")
     for thread in threads:
-        comments = thread.get("comments") or []
-        if thread.get("isResolved") or not comments:
-            continue
-        # Only replies count as triage output: a reviewer's own comment may quote the footer.
-        last = max((i for i, c in enumerate(comments) if i > 0 and is_triage_reply(c)), default=-1)
-        since = ""
-        if last != -1:
-            replied = comments[last].get("createdAt") or ""
-            since = max((lock for lock in locks if lock <= replied), default=replied)
-        replies = [c for c in comments
-                   if (c.get("createdAt") or "") > since and DECISION.search(c.get("body") or "")
-                   and (c.get("author") or {}).get("__typename") == "User" and decides(_login(c.get("author")))]
-        if not replies:
-            continue
-        newest = max(replies, key=lambda c: c.get("createdAt") or "")
-        if _is_explain(newest) and _answered(comments, newest):
-            continue
-        if (newest.get("createdAt") or "") > found[0]:
+        newest = awaited_decision(thread, decides, locks)
+        if newest and (newest.get("createdAt") or "") > found[0]:
             found = (newest.get("createdAt") or "", _login(newest.get("author")))
     return found
 
@@ -507,12 +525,15 @@ def undecided_resolutions(threads: list[dict], decides: Callable[[str], bool],
 def review_thread_counts(threads: list[dict], decides: Callable[[str], bool],
                          locks: list[str] = ()) -> tuple[int, list[str]]:
     """SDD gates' counts: (threads that block the merge, IDs of the escalated ones, which wait on a person).
-    An escalation resolved without a decision still counts as both: unresolved and escalated."""
+    An escalation resolved without a decision still counts as both: unresolved and escalated. A resolved
+    thread with a decision that triage still has to carry out (awaited_decision) blocks too (#109)."""
     locks = list(locks)
     open_threads = [t for t in threads if not t.get("isResolved")]
     undecided = undecided_resolutions(threads, decides, locks)
+    awaiting = [t for t in threads if t.get("isResolved") and t not in undecided
+                and awaited_decision(t, decides, locks)]
     escalated = [t["id"] for t in open_threads if pending_escalation(t, decides, locks)] + [t["id"] for t in undecided]
-    return len(open_threads) + len(undecided), sorted(escalated)
+    return len(open_threads) + len(undecided) + len(awaiting), sorted(escalated)
 
 
 def gates_stale(pr: dict, threads: list[dict], decides: Callable[[str], bool], locks: list[str]) -> bool:
