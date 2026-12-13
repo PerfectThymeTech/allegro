@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 14
+review_rounds: 15
 updated: 2026-12-13
 ---
 
@@ -93,3 +93,4 @@ on the human's behalf.
 - 2026-12-13 — review round 13: 2 applied, 2 rejected, 0 escalated
 - 2026-12-13 — review round 13: maintainer deferred the rendered Stay signed in check to #180 and kept the real Sign in check; the approved plan stays unchanged, with the as-built focus radius documented in research.md R7.
 - 2026-12-13 — review round 14: 0 applied, 0 rejected, 1 escalated
+- 2026-12-13 — review round 15: 0 applied, 0 rejected, 2 escalated
