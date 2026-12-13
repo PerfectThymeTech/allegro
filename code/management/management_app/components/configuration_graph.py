@@ -165,8 +165,8 @@ function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, g
     };
     return createElement("div", {
         role: "region", "aria-label": "Community and agent graph", "data-testid": "graph",
-        style: {height: "520px", width: "100%", minWidth: 0,
-            border: "1px solid var(--line)", borderRadius: "var(--r-6)", background: "var(--canvas-bg)"}
+        style: {height: "520px", width: "100%", minWidth: 0, border: "1px solid var(--line)",
+            borderRadius: "var(--r-6)", background: "var(--canvas-bg)"}
     }, createElement(ReactFlow, {
         nodes: localNodes, edges: shownEdges, onNodesChange: changed, nodeTypes: callerNodeTypes,
         fitView: true, minZoom: 0.2, maxZoom: 2,

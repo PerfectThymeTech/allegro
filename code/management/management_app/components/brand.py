@@ -19,19 +19,25 @@ LOGO_HEIGHT = "calc(240px * 48 / 196)"
 
 
 def _glyphs() -> rx.Component:
-    return rx.el.svg(
-        rx.el.svg.path(d=BUBBLE, style={"fill": var("glyph")}),
-        rx.el.svg.g(
-            *[rx.el.svg.rect(x=x, y=y, width=3, height=height, rx="1.5") for x, y, height in BARS],
-            style={"fill": var("glyph-2")},
+    return cast(
+        rx.Component,
+        rx.el.svg(
+            rx.el.svg.path(d=BUBBLE, style={"fill": var("glyph")}),
+            rx.el.svg.g(
+                *[
+                    rx.el.svg.rect(x=x, y=y, width=3, height=height, rx="1.5")
+                    for x, y, height in BARS
+                ],
+                style={"fill": var("glyph-2")},
+            ),
+            rx.el.svg.path(d=SPARKLE, style={"fill": var("glyph")}),
+            view_box="0 0 48 48",
+            width="100%",
+            height="100%",
+            aria_hidden="true",
+            focusable="false",
+            display="block",
         ),
-        rx.el.svg.path(d=SPARKLE, style={"fill": var("glyph")}),
-        view_box="0 0 48 48",
-        width="100%",
-        height="100%",
-        aria_hidden="true",
-        focusable="false",
-        display="block",
     )
 
 

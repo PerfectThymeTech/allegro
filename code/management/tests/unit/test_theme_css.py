@@ -170,21 +170,19 @@ CSS_NAMED_COLOURS = frozenset(
     forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew
     hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue
     lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon
-    lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen
-    linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen
-    mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose
-    moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
-    paleturquoise palevioletred papayawhipp peachpuff peru pink plum powderblue purple rebeccapurple
-    red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue
-    slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent
-    turquoise violet wheat white whitesmoke yellow yellowgreen
+    lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime
+    limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple
+    mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue
+    mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid
+    palegoldenrod palegreen paleturquoise palevioletred papayawhipp peachpuff peru pink plum
+    powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen
+    seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal
+    thistle tomato transparent turquoise violet wheat white whitesmoke yellow yellowgreen
     """.split()
 )
 WORD = re.compile(r"(?<![\w#-])[a-z]+(?![\w-])", re.IGNORECASE)
-DECLARATION = re.compile(
-    r"(?:^|[\n{;,])\s*[\"']?(?P<key>[A-Za-z][\w-]*)[\"']?\s*:\s*"
-)
-DECLARATION_VALUE = re.compile(r'''"[^"\n]*"|'[^'\n]*'|[^;{}\n]+''')
+DECLARATION = re.compile(r"(?:^|[\n{;,])\s*[\"']?(?P<key>[A-Za-z][\w-]*)[\"']?\s*:\s*")
+DECLARATION_VALUE = re.compile(r""""[^"\n]*"|'[^'\n]*'|[^;{}\n]+""")
 URL = re.compile(r"\burl\([^)]*\)", re.IGNORECASE)
 TEXT_TOKENS = {
     tokenize.STRING,
@@ -265,7 +263,7 @@ def test_the_literal_colour_guard_flags_colours_and_ignores_anchors():
         'link = rx.link("white", href="#abc", title="rebeccapurple")\n'
         'note = rx.text("x", color="rebeccapurple")\n'
         'CSS = ".note { background: oklch(60% .2 30); fill: url(#abc); }"\n'
-        'JS = "const style = {backgroundColor: \'red\', borderColor: \'color(display-p3 1 0 0)\'}"\n'
+        "JS = \"const style = {backgroundColor: 'red', borderColor: 'color(display-p3 1 0 0)'}\"\n"
     )
     assert literal_colours(sample) == [
         (2, "#a12622"),
