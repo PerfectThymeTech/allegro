@@ -47,9 +47,10 @@ themes, blending translucent tokens over the surface they sit on first. It also 
 pair the design failed now passes, and that white text reads on every `--btn` stop.
 `tests/unit/test_theme_css.py` checks the stylesheet that `theme_css()` writes, and holds the
 literal-colour guard. The guard rejects hex colours, colour functions and CSS colour names in style
-values under `management_app/pages/` and `management_app/components/`, including direct embedded
-JavaScript assignments such as `element.style.backgroundColor = "#123456"`. It ignores ordinary
-text and URL fragments. Use `theme.var()` instead of literal colours.
+values under `management_app/pages/` and `management_app/components/`, including embedded
+JavaScript assignments such as `element.style.backgroundColor = "#123456"` and calls such as
+`element.style.setProperty("background-color", "#123456")`. It ignores ordinary text and URL
+fragments. Use `theme.var()` instead of literal colours.
 `tests/unit/test_typography_tokens.py` also guards application-owned font sizes, weights, and
 families in Python and embedded CSS/JS.
 It accepts registered typography tokens written as `theme.var("fs-14")`, an imported `var("fs-14")`,

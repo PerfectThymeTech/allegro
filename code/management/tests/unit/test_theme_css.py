@@ -183,6 +183,10 @@ CSS_NAMED_COLOURS = frozenset(
 WORD = re.compile(r"(?<![\w#-])[a-z]+(?![\w-])", re.IGNORECASE)
 DECLARATION = re.compile(r"(?:^|[\n{;,])\s*[\"']?(?P<key>[A-Za-z][\w-]*)[\"']?\s*:\s*")
 STYLE_ASSIGNMENT = re.compile(r"""\.style\.(?P<key>[A-Za-z]\w*)\s*=\s*(?=["'`])""")
+STYLE_SET_PROPERTY = re.compile(
+    r"""\.\s*style\s*\.\s*setProperty\s*\(\s*(?P<quote>["'`])(?P<key>[A-Za-z][\w-]*)"""
+    r"""(?P=quote)\s*,\s*(?=["'`])"""
+)
 DECLARATION_VALUE = re.compile(r""""[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^;{}\n]+""")
 URL = re.compile(r"\burl\([^)]*\)", re.IGNORECASE)
 TEXT_TOKENS = {
@@ -238,7 +242,7 @@ def literal_colours(source: str) -> list[tuple[int, str]]:
         if item.type in TEXT_TOKENS:
             values = [
                 (value.start(), value[0])
-                for pattern in (DECLARATION, STYLE_ASSIGNMENT)
+                for pattern in (DECLARATION, STYLE_ASSIGNMENT, STYLE_SET_PROPERTY)
                 for match in pattern.finditer(item.string)
                 if takes_colour(match["key"])
                 if (value := DECLARATION_VALUE.match(item.string, match.end()))
@@ -295,6 +299,23 @@ const isRed = row.style.color === 'red';
 '''
 """
     assert literal_colours(sample) == [(2, "#123456"), (3, "rgba"), (4, "red")]
+
+
+def test_the_literal_colour_guard_checks_javascript_style_set_property():
+    sample = """JS = '''
+row.style.setProperty("background-color", "#123456");
+row.style.setProperty("background-color", "var(--surface)");
+row.style.setProperty(
+    'box-shadow',
+    '0 0 2px rgba(0, 0, 0, .2)',
+    'important'
+);
+row.style.setProperty(`color`, `red`);
+row.style.setProperty('fill', 'url(#abc)');
+row.style.setProperty('font-family', 'black');
+'''
+"""
+    assert literal_colours(sample) == [(2, "#123456"), (6, "rgba"), (9, "red")]
 
 
 def literal_colour_findings(app: Path) -> list[str]:
