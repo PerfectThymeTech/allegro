@@ -182,7 +182,8 @@ CSS_NAMED_COLOURS = frozenset(
 )
 WORD = re.compile(r"(?<![\w#-])[a-z]+(?![\w-])", re.IGNORECASE)
 DECLARATION = re.compile(r"(?:^|[\n{;,])\s*[\"']?(?P<key>[A-Za-z][\w-]*)[\"']?\s*:\s*")
-DECLARATION_VALUE = re.compile(r""""[^"\n]*"|'[^'\n]*'|[^;{}\n]+""")
+STYLE_ASSIGNMENT = re.compile(r"""\.style\.(?P<key>[A-Za-z]\w*)\s*=\s*(?=["'`])""")
+DECLARATION_VALUE = re.compile(r""""[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^;{}\n]+""")
 URL = re.compile(r"\burl\([^)]*\)", re.IGNORECASE)
 TEXT_TOKENS = {
     tokenize.STRING,
@@ -237,7 +238,8 @@ def literal_colours(source: str) -> list[tuple[int, str]]:
         if item.type in TEXT_TOKENS:
             values = [
                 (value.start(), value[0])
-                for match in DECLARATION.finditer(item.string)
+                for pattern in (DECLARATION, STYLE_ASSIGNMENT)
+                for match in pattern.finditer(item.string)
                 if takes_colour(match["key"])
                 if (value := DECLARATION_VALUE.match(item.string, match.end()))
             ]
@@ -277,6 +279,22 @@ def test_the_literal_colour_guard_flags_colours_and_ignores_anchors():
         (10, "color"),
         (10, "red"),
     ]
+
+
+def test_the_literal_colour_guard_checks_direct_javascript_style_assignments():
+    sample = """JS = '''
+row.style.backgroundColor = "#123456";
+row.style.boxShadow = '0 0 2px rgba(0, 0, 0, .2)';
+row.style.color = `red`;
+row.style.color = "var(--fg)";
+row.style.fill = 'url(#abc)';
+row.style.whiteSpace = "pre-wrap";
+row.href = '#abc';
+row.textContent = 'Black and #abc are prose.';
+const isRed = row.style.color === 'red';
+'''
+"""
+    assert literal_colours(sample) == [(2, "#123456"), (3, "rgba"), (4, "red")]
 
 
 def literal_colour_findings(app: Path) -> list[str]:
