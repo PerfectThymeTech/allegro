@@ -150,6 +150,32 @@ def test_surface_and_canvas_sets_match_the_design():
     assert theme.CANVAS == CANVAS
 
 
+# Text on graph nodes: titles and notes in `fg`, badges in `fg` or an ink, on each node fill.
+NODE_FILLS = (
+    ("node-bg", ()),
+    ("grp-def", ("canvas-bg",)),
+    ("grp-def", ("grp-def", "canvas-bg")),
+)
+NODE_TEXT_PAIRS = [
+    (foreground, background, over, "text")
+    for foreground in ("fg", "agent-ink", "warn-ink", "danger-ink")
+    for background, over in NODE_FILLS
+]
+
+
+def test_graph_node_fills_are_the_painted_ones():
+    assert theme.NODE_FILLS == NODE_FILLS
+    assert theme.NODE_STYLES["custom"]["fill"] == theme.var("node-bg")
+    assert theme.NODE_STYLES["default"]["fill"] == theme.var("grp-def")
+
+
+@pytest.mark.parametrize("mode", theme.THEMES)
+@pytest.mark.parametrize("pair", NODE_TEXT_PAIRS, ids=pair_id)
+def test_graph_node_text_pair_is_declared_and_reads_at_4_5_to_1(pair, mode):
+    assert pair in declared()
+    assert measure(*pair[:3], mode) >= MINIMUM["text"]
+
+
 NAMED_PAIRS = [
     *[("FR-015", "dark", "edge", name, (), 3.0) for name in ("surface-2", "surface-3")],
     *[("FR-015", "light", "edge", name, over, 3.0) for name, over in SURFACES],

@@ -104,7 +104,9 @@ and use it through `theme.var()`.
 
 Every text pair in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) and every graphic pair in
 `GRAPHIC_PAIRS` the 3:1 non-text minimum, in both themes. Translucent tokens are blended over the
-surface they sit on before measuring. `tests/unit/test_theme.py` checks both lists. `line`,
+surface they sit on before measuring. Text on a graph node is measured on the node's fill
+(`NODE_FILLS`), including a default agent's translucent fill over its default community's.
+`tests/unit/test_theme.py` checks both lists. `line`,
 `line-soft` and `line-strong` are decorative and never the only cue for a control, so they are not
 graphic pairs. The design values that failed were changed, keeping their hue:
 

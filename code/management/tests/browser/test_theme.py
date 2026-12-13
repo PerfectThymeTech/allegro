@@ -13,7 +13,7 @@ import pytest
 from playwright.sync_api import Browser, BrowserContext, Page, Request, Route, expect
 
 from management_app.security import PAGE_ROUTES
-from management_app.theme import THEME_TOKENS
+from management_app.theme import TEXT_PAIRS, THEME_TOKENS, ContrastPair
 
 pytestmark = pytest.mark.browser
 
@@ -87,10 +87,13 @@ def theme_host(editor_host_factory):
     from tests.conftest import configuration_graph_document
 
     graph = configuration_graph_document()
-    # A disabled agent inside a community and a disabled community on the canvas.
+    # A disabled agent inside a community and a disabled community on the canvas. Beta's entry
+    # agent is disabled too, so enabling beta in a draft makes it Unreachable and Invalid.
     graph["agents"].append(
         {**graph["agents"][3], "agentId": "agent-alpha-off", "name": "alpha-off", "enabled": False}
     )
+    beta = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-beta")
+    beta["enabled"] = False
     graph["communities"][1]["enabled"] = False
     with editor_host_factory(graph=graph, identities=USERS, mode="local") as host:
         yield host
@@ -822,6 +825,153 @@ def test_disabled_graph_nodes_keep_an_opaque_outline(browser: Browser, theme_hos
         assert ("Disabled" in node["text"]) == (node["enabled"] == "false"), node
         # The outline, composited over the canvas or its community, stays at 3:1.
         assert contrast(node["border"], node["backdrop"]) >= 3, node
+    context.close()
+
+
+# Each piece of text on a graph node: its colour and its background, composited as painted. The
+# node's fill sits over the canvas, or over the community whose box holds the node (xyflow draws
+# every node as a sibling); the text's own ancestors inside the node go on top.
+NODE_TEXT = """() => {
+    const parse = value => {
+        const [r, g, b, a = 1] = value.match(/[\\d.]+/g).map(Number);
+        return [r, g, b, a];
+    };
+    const over = (top, bottom) =>
+        [0, 1, 2].map(i => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1);
+    const faded = element => {
+        let opacity = 1;
+        for (let e = element; e && !e.classList.contains("react-flow"); e = e.parentElement)
+            opacity *= Number(getComputedStyle(e).opacity);
+        return opacity;
+    };
+    const paint = (element, property) => {
+        const colour = parse(getComputedStyle(element)[property]);
+        colour[3] *= faded(element);
+        return colour;
+    };
+    // The backgrounds from `top` (excluded) down to `element`, composited over `base`.
+    const fill = (element, top, base) => {
+        const layers = [];
+        for (let e = element; e !== top; e = e.parentElement) layers.unshift(e);
+        return layers.reduce((under, e) => over(paint(e, "backgroundColor"), under), base);
+    };
+    const graph = document.querySelector('[data-testid="graph"]');
+    const nodes = [...document.querySelectorAll(".caller-node")];
+    const layer = nodes[0].closest(".react-flow__node").parentElement;
+    const canvas = fill(layer, graph, parse(getComputedStyle(graph).backgroundColor));
+    const inside = (inner, outer) => {
+        const a = inner.getBoundingClientRect(), b = outer.getBoundingClientRect();
+        return inner !== outer && a.left >= b.left && a.right <= b.right
+            && a.top >= b.top && a.bottom <= b.bottom;
+    };
+    const texts = [];
+    for (const node of nodes) {
+        const holder = nodes.find(
+            other => other.dataset.kind === "community" && inside(node, other)
+        );
+        const backdrop = holder ? fill(holder, layer, canvas) : canvas;
+        const filled = fill(node, layer, backdrop);
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        const seen = new Set();
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+            const element = text.parentElement;
+            if (!text.data.trim() || seen.has(element)) continue;
+            seen.add(element);
+            const badge = element.closest(".caller-node-badge");
+            const back = fill(element, node, filled);
+            texts.push({
+                node: node.querySelector("strong").textContent, kind: node.dataset.kind,
+                variant: node.dataset.variant, contained: !!holder,
+                alpha: paint(node, "backgroundColor")[3], fill: filled,
+                part: element.tagName === "STRONG" ? "title"
+                    : element.tagName === "BUTTON" ? "toggle"
+                    : badge ? "badge" : element.closest("[aria-hidden]") ? "glyph" : "note",
+                badge: badge ? badge.dataset.badge : null,
+                text: element === badge ? badge.dataset.badge : text.data.trim(),
+                raw: getComputedStyle(element).color,
+                colour: over(paint(element, "color"), back), back,
+            });
+        }
+    }
+    return texts;
+}"""
+# The token each badge is drawn in (theme.NODE_STYLES), and the fill each node is drawn on, with
+# what shows through it (theme.NODE_FILLS).
+BADGE_INK = {
+    "Default": "fg",
+    "Custom": "fg",
+    "Entry": "agent-ink",
+    "Unreachable": "warn-ink",
+    "Invalid": "danger-ink",
+}
+NODE_FILL = {
+    ("community", "custom"): ("node-bg", ()),
+    ("agent", "custom"): ("node-bg", ()),
+    ("community", "default"): ("grp-def", ("canvas-bg",)),
+    ("agent", "default"): ("grp-def", ("grp-def", "canvas-bg")),
+}
+
+
+def stack(page: Page, background: str, under: tuple[str, ...]) -> list[float]:
+    """The colour of `background` over `under` (nearest first), from the page's tokens."""
+    layers = []
+    for name in (background, *under):
+        red, green, blue, *alpha = map(float, re.findall(r"[\d.]+", token(page, name)))
+        layers.append([red, green, blue, alpha[0] if alpha else 1.0])
+    result = layers[-1]
+    assert result[3] == 1, "the deepest layer is opaque"
+    for top in reversed(layers[:-1]):
+        result = [top[i] * top[3] + result[i] * (1 - top[3]) for i in range(3)] + [1.0]
+    return result
+
+
+def same_colour(first: list[float], second: list[float]) -> bool:
+    return all(abs(a - b) <= 1 for a, b in zip(first, second, strict=True))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_graph_node_text_and_badges_read_at_4_5_to_1_on_their_fill(
+    browser: Browser, theme_host, theme
+):
+    context = new_context(browser, theme_host, stored=theme)
+    sign_in(context, theme_host)
+    page = open_page(context, theme_host, "/communities")
+    expect_theme(page, theme)
+    # Enabling beta in this session's draft, with its entry agent disabled, shows both errors.
+    page.get_by_test_id("graph-outline").get_by_role(
+        "button", name="beta (Custom)", exact=True
+    ).click()
+    enabled = page.get_by_role("group", name="Community beta", exact=True).get_by_label(
+        "Enabled", exact=True
+    )
+    enabled.click()
+    expect(enabled).to_be_checked()
+    for label in ("Unreachable", "Invalid"):
+        expect(page.locator(f'.caller-node [data-badge="{label}"]')).to_have_count(1)
+    texts = page.evaluate(NODE_TEXT)
+
+    # Every node kind and its text are on the canvas, with the translucent default agent drawn
+    # over its translucent default community.
+    assert {(text["kind"], text["variant"]) for text in texts} == set(NODE_FILL), texts
+    nested = [text for text in texts if (text["kind"], text["variant"]) == ("agent", "default")]
+    assert all(text["contained"] and text["alpha"] < 1 for text in nested), nested
+    assert {text["badge"] for text in texts if text["part"] == "badge"} == set(BADGE_INK)
+    notes = {text["text"] for text in texts if text["part"] == "note"}
+    assert {"Disabled", "Reachable from every community"} <= notes, notes
+    assert {text["part"] for text in texts} >= {"title", "toggle", "badge", "note"}
+
+    for text in texts:
+        place = NODE_FILL[text["kind"], text["variant"]]
+        # The painted fill is the declared one, so the pair below is the one measured in both
+        # themes by tests/unit/test_theme.py.
+        assert same_colour(text["fill"], stack(page, *place)), text
+        ink = BADGE_INK[text["badge"]] if text["badge"] else "fg"
+        if text["part"] == "toggle":
+            place = ("surface", ())
+        assert same_colour(text["back"], stack(page, *place)), text
+        assert text["raw"] == token(page, ink), text
+        assert ContrastPair(ink, *place) in TEXT_PAIRS, text
+        assert contrast(text["colour"], text["back"]) >= 4.5, text
     context.close()
 
 

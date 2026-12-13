@@ -328,6 +328,13 @@ CANVAS: Final[tuple[Place, ...]] = (
     ("grp-bg", ("canvas-bg",)),
     ("grp-def", ("canvas-bg",)),
 )
+# The fills under a graph node's title, notes and badges: a custom node's, a default community's
+# over the canvas, and a default agent's over its default community.
+NODE_FILLS: Final[tuple[Place, ...]] = (
+    ("node-bg", ()),
+    ("grp-def", ("canvas-bg",)),
+    ("grp-def", ("grp-def", "canvas-bg")),
+)
 _FAMILIES = ("voice", "text", "agent", "tool", "warn", "danger", "ok")
 
 
@@ -347,6 +354,8 @@ def _text_pairs() -> tuple[ContrastPair, ...]:
         for surface, over in SURFACES:
             pairs.append(ContrastPair(f"{family}-ink", f"{family}-soft", (surface, *over)))
         pairs += _on(f"{family}-ink", SURFACES, "text")
+    for foreground in ("fg", "agent-ink", "warn-ink", "danger-ink"):
+        pairs += _on(foreground, NODE_FILLS, "text")
     pairs += [ContrastPair("on-btn", "btn"), ContrastPair("toast-fg", "toast-bg")]
     return tuple(pairs)
 
