@@ -39,7 +39,7 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_status_page.py` | Status values, runtime down, loading and Retry |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
-| `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw, graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
+| `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw (each edge and its arrowhead), graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
 
 The theme also has unit tests that run in the quick tier. `tests/unit/test_theme.py` measures every
 pair in `theme.TEXT_PAIRS` (at least 4.5:1) and `theme.GRAPHIC_PAIRS` (at least 3:1) in both

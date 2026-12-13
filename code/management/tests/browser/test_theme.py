@@ -44,9 +44,20 @@ GRAPH = """() => {
         fixed: style('.caller-node[data-variant="default"]', "backgroundColor"),
         text: style(".caller-node", "color"),
         edges: [...document.querySelectorAll(".react-flow__edge")].map(edge => {
-            const path = getComputedStyle(edge.querySelector(".react-flow__edge-path"));
+            const line = edge.querySelector(".react-flow__edge-path");
+            const path = getComputedStyle(line);
             const dashed = path.strokeDasharray.includes(",");
-            return {id: edge.dataset.id, stroke: path.stroke, dashed};
+            // The arrowhead is the SVG marker that `marker-end` points to.
+            const end = line.getAttribute("marker-end") || "";
+            const url = end.match(/^url\\(['"]?#(.+?)['"]?\\)$/);
+            const marker = url && document.getElementById(url[1]);
+            const head = marker && marker.querySelector("polyline, path");
+            const ink = head && getComputedStyle(head);
+            return {
+                id: edge.dataset.id, stroke: path.stroke, dashed,
+                marker: marker ? marker.tagName.toLowerCase() : null,
+                head: ink ? {stroke: ink.stroke, fill: ink.fill} : null,
+            };
         }),
     };
 }"""
@@ -95,6 +106,15 @@ def theme_host(editor_host_factory):
     beta = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-beta")
     beta["enabled"] = False
     graph["communities"][1]["enabled"] = False
+    # A handover, drawn beside the solid community links and the dashed fixed link.
+    graph["relationships"] = [
+        {
+            "relationshipId": "alpha-handover",
+            "sourceAgentId": "agent-alpha",
+            "targetAgentId": "agent-alpha-off",
+            "allowedContextFields": [],
+        }
+    ]
     with editor_host_factory(graph=graph, identities=USERS, mode="local") as host:
         yield host
 
@@ -745,12 +765,19 @@ def expect_graph(page: Page, theme: str) -> dict:
     assert graph["fixed"] == token(page, "grp-def")
     assert graph["text"] == token(page, "fg")
     assert graph["edges"], "the fixture graph draws edges"
+    kinds = set()
     for edge in graph["edges"]:
         if edge["id"].startswith("h-"):
-            expected = "agent"
+            kind, expected = "handover", "agent"
         else:
-            expected = "edge-soft" if edge["dashed"] else "edge"
-        assert edge["stroke"] == token(page, expected), edge
+            kind, expected = ("fixed", "edge-soft") if edge["dashed"] else ("link", "edge")
+        kinds.add(kind)
+        colour = token(page, expected)
+        assert edge["stroke"] == colour, edge
+        # The arrowhead is painted in its line's token.
+        assert edge["marker"] == "marker", edge
+        assert edge["head"] == {"stroke": colour, "fill": colour}, edge
+    assert kinds == {"link", "fixed", "handover"}, graph["edges"]
     return graph
 
 
