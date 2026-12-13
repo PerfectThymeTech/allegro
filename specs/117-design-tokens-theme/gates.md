@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 11
+review_rounds: 12
 updated: 2026-12-13
 ---
 
@@ -88,3 +88,4 @@ on the human's behalf.
 - 2026-12-13 — review round 10: 0 applied, 0 rejected, 3 escalated
 - 2026-12-13 — review round 11: 2 applied, 1 rejected, 0 escalated
 - 2026-12-13 — review round 11: maintainer deferred the early per-view first-paint regression to #180; existing class-history and held-shell checks stay unchanged
+- 2026-12-13 — review round 12: 0 applied, 0 rejected, 4 escalated
