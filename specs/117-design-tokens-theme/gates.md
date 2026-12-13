@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 18
+review_rounds: 19
 updated: 2026-12-13
 ---
 
@@ -99,3 +99,4 @@ on the human's behalf.
 - 2026-12-13 — review round 17: 0 applied, 0 rejected, 2 escalated
 - 2026-12-13 — review round 18: 1 applied, 1 rejected, 0 escalated
 - 2026-12-13 — T018: the literal-colour guard walks ASTs for Python style values, including nested expressions, and retains the embedded CSS and CSSOM checks. The maintainer deferred the Graph Conventions correction to #180.
+- 2026-12-13 — review round 19: 0 applied, 0 rejected, 2 escalated
