@@ -49,8 +49,9 @@ pair the design failed now passes, and that white text reads on every `--btn` st
 literal-colour guard. The guard fails when a string in `management_app/pages/` or
 `management_app/components/` contains a hex colour, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `white`,
 `black` or `transparent`; use `theme.var()` instead. `tests/unit/test_typography_tokens.py`
-also guards application-owned font sizes, weights, and families in Python and embedded CSS/JS
-and verifies that legacy type tokens preserve their existing values in both themes.
+also guards application-owned font sizes, weights, and families in Python and embedded CSS/JS.
+It accepts registered typography tokens written as `theme.var("fs-14")`, an imported `var("fs-14")`,
+or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in both themes.
 
 ## Actual-image smoke scans
 

@@ -9,9 +9,9 @@ from management_app import theme
 APP = Path(theme.__file__).parent
 DECLARATION = re.compile(
     r"\bfont(?:[_-](?:size|weight|family)|Size|Weight|Family)?[\"']?\s*[:=]\s*[\"']?"
-    r"(?P<value>\{?var\([^)]+\)\}?|[-\w.]+)"
+    r"(?P<value>\{?(?:theme\.)?var\([^)]+\)\}?|[-\w.]+)"
 )
-TOKEN = re.compile(r"\{?var\((?:--([\w-]+)|[\"']([\w-]+)[\"'])\)\}?")
+TOKEN = re.compile(r"\{?(?:var\(--([\w-]+)\)|(?:theme\.)?var\([\"']([\w-]+)[\"']\))\}?")
 
 
 def unthemed_typography(source: str) -> list[tuple[int, str]]:
@@ -49,6 +49,21 @@ class TestTypographyTokens(unittest.TestCase):
                 (5, "var(--does-not-exist)"),
                 (7, "16px"),
             ],
+        )
+
+    def test_guard_accepts_qualified_calls_and_flags_unknown_tokens(self):
+        sample = "\n".join(
+            (
+                'rx.el.legend(label, font_size=theme.var("fs-14"))',
+                "{'font_weight': theme.var('fw-600')}",
+                "f'.menu {{ font-family: {theme.var(\"font\")}; }}'",
+                'rx.el.legend(label, font_size=theme.var("does-not-exist"))',
+                "f'.menu {{ font-size: {theme.var(\"does-not-exist\")}; }}'",
+            )
+        )
+        self.assertEqual(
+            unthemed_typography(sample),
+            [(4, 'theme.var("does-not-exist")'), (5, '{theme.var("does-not-exist")}')],
         )
 
     def test_pages_and_components_use_named_type_sizes_weights_and_families(self):

@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 7
-updated: 2026-12-12
+review_rounds: 8
+updated: 2026-12-13
 ---
 
 # Gate ledger: 117-design-tokens-theme
@@ -81,3 +81,5 @@ on the human's behalf.
 - 2026-12-12 — review round 5: 1 applied, 0 rejected, 6 escalated
 - 2026-12-12 — review round 6: 1 applied, 0 rejected, 1 escalated
 - 2026-12-12 — review round 7: 0 applied, 0 rejected, 1 escalated
+- 2026-12-13 — review round 8: 1 applied, 0 rejected, 1 escalated
+- 2026-12-13 — review round 8: maintainer selected the measured 32-Tab bound; applying it requires an approved SC-006/T029 exception (PR #177 review comment 4904020636)
