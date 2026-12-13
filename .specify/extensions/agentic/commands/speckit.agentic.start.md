@@ -55,7 +55,9 @@ specify → [human] clarify loop → plan → tasks → [human] analyze loop + a
   `gates.py budget --feature-dir <FEATURE_DIR>`. When it exits non-zero, the
   command pauses cleanly: it merges the default branch, logs
   `paused ...` in the ledger, pushes, refreshes the status block, and ends
-  the session. One implement session takes at most one `tasks.md` phase, and
+  the session. A hook also checks the budget after every tool call and adds
+  a ⏱️ stop notice to the tool's result under the reserve: pause the same way
+  as soon as you see it. One implement session takes at most one `tasks.md` phase, and
   at most 10 of its tasks (`gates.py progress` names them).
 - Keep the branch mergeable. When you resume an existing branch, and again
   before you end a session that pushed commits, merge the latest default

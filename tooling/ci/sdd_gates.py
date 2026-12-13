@@ -254,7 +254,7 @@ def review_problems(draft: bool, unresolved: int, escalated: int, triage_running
             parts.append(f"{escalated} escalated to a human: reply in the thread with "
                          "`triage: apply` or `triage: reject <reason>`")
         if waiting:
-            parts.append(f"{waiting} not yet triaged: the SDD review triage handles them, or add `sdd:re-triage`")
+            parts.append(f"{waiting} waiting for triage: the SDD review triage handles them, or add `sdd:re-triage`")
         problems.append(f"{unresolved} unresolved review thread(s) ({'; '.join(parts)}).")
     return problems
 

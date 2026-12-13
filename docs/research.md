@@ -79,7 +79,7 @@ inline; check them for changes before you rely on details.
   available for private and internal repositories only
   ([about Automations](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-automations)).
 - **GitHub Agentic Workflows** (`gh aw`, generally available since October 2026;
-  v1.4.4 used here) are Markdown workflows compiled to Actions lock files. The
+  v1.4.8 used here) are Markdown workflows compiled to Actions lock files. The
   agent runs read-only in a firewalled sandbox, and every write goes through
   *safe outputs* that a separate job applies after a threat-detection pass.
   They support role and bot allowlists, pre-activation steps, label filters,

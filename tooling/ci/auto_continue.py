@@ -211,7 +211,8 @@ def relay_body(ledger: dict, decision: dict, cap: int = CAP) -> str:
     return "\n".join([
         f"@copilot continue: run `/speckit-agentic-start{target}` and resume from the gate ledger and the "
         "ticked tasks. Take the next session scope, push after every task, and pause cleanly as the "
-        "implement and converge commands describe.",
+        "implement and converge commands describe. Follow the *Implementing an SDD feature* rules in "
+        "`.github/copilot-instructions.md`: this session runs without the custom agent.",
         "",
         f"Automatic continuation {decision['session']} of up to {cap} (`SDD_AUTO_CONTINUE`): the previous "
         f"session ended with {done}/{total} tasks done.",
