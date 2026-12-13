@@ -190,7 +190,17 @@ timeout-minutes: 30
 #   network:
 #     allowed: [defaults, node, learn.microsoft.com]
 # docs/setup.md#let-review-triage-run-your-checks-and-read-sources
-network: defaults
+# Allegro: the hosts that allegro's Linux project checks (`ci.py prepare`,
+# `check`, `frontend`, `test`) download from, so triage can verify its fixes.
+network:
+  allowed:
+    - defaults
+    - python      # PyPI and files.pythonhosted.org: uv sync of the hashed locks
+    - node        # npm registry and Bun: the Reflex frontend build (ci.py frontend)
+    - playwright  # Chromium download (playwright install chromium)
+    - github      # GitHub release assets: uv's managed Pythons and Reflex's Bun binary
+    - terraform   # HashiCorp releases: Terraform for ci.py prepare and the pre-commit hook
+    - local       # loopback: the browser tests drive the management app on localhost
 imports:
   - .github/agents/review-triager.agent.md
 checkout:
@@ -225,9 +235,21 @@ tools:
   # ecosystem for their packages to `network` above, then run
   # `gh aw compile`. After a round, a 🔔 on the pull request names any
   # command or URL triage was denied.
-  bash: ["git:*", "python3:*", "python:*"]
+  # Allegro: every project check starts with `uv run ...` (ci.yml).
+  bash: ["git:*", "python3:*", "python:*", "uv:*"]
   # web-fetch:
 pre-agent-steps:
+  # Allegro: the same pinned uv and Node.js as ci.yml, installed before the
+  # agent starts. These steps run no pull request code.
+  - name: Set up uv (as in ci.yml)
+    uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+    with:
+      version: "0.13.10"
+  - name: Set up Node.js (as in ci.yml)
+    uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+    with:
+      node-version: "24.22.3"
+      package-manager-cache: false
   - name: Write the pull request's changes for the agent
     # In public repositories gh-aw's integrity filter withholds pull request
     # diffs and file contents from the GitHub tools, so the agent reads them

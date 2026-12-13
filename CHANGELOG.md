@@ -67,6 +67,12 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
 - Allegro's development guide moved from `docs/setup.md` to
   `docs/development-setup.md`; `docs/setup.md` is the harness setup page.
 - Features 001 to 008 keep their numbers and have no gate ledger.
+- Review triage may run `uv` and reach the `python`, `node`, `playwright`,
+  `github`, `terraform`, and `local` network ecosystems, with uv and Node.js
+  installed by pinned pre-agent steps as in `ci.yml`, so it can run Allegro's
+  Linux project checks before it pushes a fix (template: `git` and `python`
+  only, `defaults` network). The maintainers approved it in #185;
+  `docs/setup.md` explains it.
 - `docs/vision.md` and three of its icons end with a newline, and the vision
   page names its icon folder without linking it, because Allegro's
   whitespace and documentation checks require final newlines and links to
