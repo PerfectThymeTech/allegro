@@ -281,7 +281,7 @@ def test_the_literal_colour_guard_flags_colours_and_ignores_anchors():
 
 def literal_colour_findings(app: Path) -> list[str]:
     return [
-        f"{path.relative_to(app.parent)}:{line}: {colour}"
+        f"{path.relative_to(app.parent).as_posix()}:{line}: {colour}"
         for path in page_and_component_sources(app)
         for line, colour in literal_colours(path.read_text(encoding="utf-8"))
     ]
