@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 15
+review_rounds: 16
 updated: 2026-12-13
 ---
 
@@ -94,3 +94,5 @@ on the human's behalf.
 - 2026-12-13 — review round 13: maintainer deferred the rendered Stay signed in check to #180 and kept the real Sign in check; the approved plan stays unchanged, with the as-built focus radius documented in research.md R7.
 - 2026-12-13 — review round 14: 0 applied, 0 rejected, 1 escalated
 - 2026-12-13 — review round 15: 0 applied, 0 rejected, 2 escalated
+- 2026-12-13 — review round 16: 0 applied, 1 rejected, 0 escalated
+- 2026-12-13 — review round 16: in [PR #177 review comment 4905798244](https://github.com/PerfectThymeTech/allegro/pull/177#discussion_r4905798244), the maintainer deferred the unrun screen-reader portion of quickstart check 2 (T032) to [#180](https://github.com/PerfectThymeTech/allegro/issues/180#issuecomment-7678768789). The existing aria-label and title assertions remain; they do not verify what a screen reader announces.
