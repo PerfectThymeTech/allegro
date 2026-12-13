@@ -376,50 +376,102 @@ def test_an_unknown_stored_value_follows_the_os(browser: Browser, theme_host, sc
     context.close()
 
 
-def test_switching_never_sends_the_theme_to_the_server(browser: Browser, theme_host):
-    context = new_context(browser, theme_host, "light")
+def requests_while_switching(page: Page, start: str) -> list[Request]:
+    """Every HTTP request the page sends while its theme button switches away, back and away."""
+    requests: list[Request] = []
+    page.on("request", lambda request: requests.append(request))
+    button = page.get_by_test_id("theme-toggle")
+    for expected in (OTHER[start], start, OTHER[start]):
+        button.click()
+        expect_theme(page, expected)
+    page.wait_for_timeout(500)
+    return list(requests)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_switching_never_sends_the_theme_to_the_server(browser: Browser, theme_host, scheme):
+    chosen = OTHER[scheme]
+    context = new_context(browser, theme_host, scheme)
     sign_in(context, theme_host)
     sent: list[str] = []
     page = context.new_page()
     page.on("websocket", lambda socket: socket.on("framesent", lambda data: sent.append(data)))
     page.goto(theme_host["ui"] + "/", wait_until="networkidle")
-    expect_button(page, "light")
+    expect_button(page, scheme)
     sent.clear()
-    requests: list[str] = []
-    page.on(
-        "request",
-        lambda request: requests.append(
-            urlsplit(request.url).query + " " + (request.post_data or "")
-        ),
-    )
-    button = page.get_by_test_id("theme-toggle")
-    for expected in ("dark", "light", "dark"):
-        button.click()
-        expect_theme(page, expected)
-    page.wait_for_timeout(500)
-    for value in [str(frame) for frame in sent] + requests:
-        lowered = value.lower()
-        assert "theme" not in lowered and "dark" not in lowered and "light" not in lowered, value
+    switches = requests_while_switching(page, scheme)
+    # Substrings, not words, in what the switch sends: `isDark` would carry the choice too.
+    for value in [str(frame) for frame in sent] + [
+        urlsplit(request.url).query + " " + (request.post_data or "") for request in switches
+    ]:
+        found = {word for word in THEME_WORDS if word in value.lower()}
+        assert not found, "a socket frame, query or body sent while switching carries the theme"
+    for request in switches:
+        expect_no_theme_in(request)
     # The choice lives only in localStorage: no cookie is named after it or carries it.
-    assert page.evaluate("localStorage.getItem('theme')") == "dark"
+    assert page.evaluate("localStorage.getItem('theme')") == chosen
     expect_no_theme_cookie(context.cookies())
     # A reload and a new tab apply the stored choice locally and send it nowhere.
     sent.clear()
     loads: list[Request] = []
     context.on("request", lambda request: loads.append(request))
     page.reload(wait_until="networkidle")
-    expect_theme(page, "dark")
+    expect_theme(page, chosen)
     tab = context.new_page()
     tab.on("websocket", lambda socket: socket.on("framesent", lambda data: sent.append(data)))
     tab.goto(theme_host["ui"] + "/communities", wait_until="networkidle")
-    expect_theme(tab, "dark")
+    expect_theme(tab, chosen)
     tab.wait_for_timeout(500)
     assert len({urlsplit(request.frame.url).path for request in loads}) >= 2, "two loads"
     for request in loads:
         expect_no_theme_in(request)
     for frame in sent:
-        assert not THEME_WORDS & words(str(frame)), "a socket frame carries the theme"
+        found = THEME_WORDS & words(str(frame))
+        assert not found, "a socket frame carries the theme"
     expect_no_theme_cookie(context.cookies())
+    context.close()
+
+
+# On every activation of the theme button, send the resolved theme in a path and in a header.
+# It listens in the capture phase: the switch replaces the clicked icon before the click bubbles.
+LEAKY_SWITCH = """() => {
+    document.addEventListener("click", event => {
+        if (!event.target.closest('[data-testid="theme-toggle"]')) return;
+        setTimeout(() => {
+            const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+            fetch(`/_probe/${theme}`);
+            fetch("/_probe/header", {headers: {"X-Probe": `${theme} unprinted`}});
+        }, 100);
+    }, true);
+}"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_switching_check_rejects_a_request_that_sends_the_theme(
+    browser: Browser, theme_host, scheme
+):
+    """Self-check: requests sent only on a switch, with the theme in the path or a header."""
+    context = new_context(browser, theme_host, scheme)
+    sign_in(context, theme_host)
+    context.route("**/_probe/**", lambda route: route.fulfill(status=204))
+    page = open_page(context, theme_host)
+    expect_button(page, scheme)
+    page.evaluate(LEAKY_SWITCH)
+    probes = [
+        request
+        for request in requests_while_switching(page, scheme)
+        if urlsplit(request.url).path.startswith("/_probe/")
+    ]
+    paths = [urlsplit(request.url).path for request in probes]
+    assert len(paths) == 6 and paths.count("/_probe/header") == 3, paths
+    assert set(paths) <= {"/_probe/dark", "/_probe/light", "/_probe/header"}, paths
+    for request in probes:
+        path = urlsplit(request.url).path
+        with pytest.raises(AssertionError) as rejected:
+            expect_no_theme_in(request)
+        reason = str(rejected.value)
+        assert reason.splitlines()[0] == (path + " x-probe" if path == "/_probe/header" else path)
+        assert "unprinted" not in reason, "the rejection prints a header value"
     context.close()
 
 
@@ -441,12 +493,18 @@ def expect_no_theme_cookie(cookies: list) -> None:
 
 
 def expect_no_theme_in(request: Request) -> None:
-    """No path, query, body or header of `request` carries the theme (values never printed)."""
+    """No path, query, body or header of `request` carries the theme (values never printed).
+
+    Each check keeps only the theme words it found, so a failure shows those, never the value.
+    """
     url = urlsplit(request.url)
     if not STATIC.search(url.path):
-        assert not THEME_WORDS & words(url.path), url.path
-    assert not THEME_WORDS & words(url.query), url.path + " query"
-    assert not THEME_WORDS & words(request.post_data or ""), url.path + " body"
+        found = THEME_WORDS & words(url.path)
+        assert not found, url.path
+    found = THEME_WORDS & words(url.query)
+    assert not found, url.path + " query"
+    found = THEME_WORDS & words(request.post_data or "")
+    assert not found, url.path + " body"
     for name, value in request.all_headers().items():
         assert "theme" not in name and "color-scheme" not in name, url.path + " " + name
         if name == "cookie":
@@ -454,7 +512,8 @@ def expect_no_theme_in(request: Request) -> None:
             assert all("theme" not in key.lower() for key, _, _ in pairs), url.path + " cookie"
             assert all(item.lower() not in THEME_WORDS for _, _, item in pairs), url.path
         else:
-            assert not THEME_WORDS & words(value), url.path + " " + name
+            found = THEME_WORDS & words(value)
+            assert not found, url.path + " " + name
 
 
 BRAND = """root => {
