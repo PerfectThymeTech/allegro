@@ -564,7 +564,10 @@ def test_the_brand_mark_and_wordmark_are_drawn_in_tokens(browser: Browser, theme
     page = open_page(context, theme_host)
     banner = page.get_by_role("banner")
     link = banner.get_by_role("link", name="Allegro", exact=True)
-    mark = link.locator(":scope > :has(> svg path)")
+    # The link's child that holds the artwork. After an outer `:scope`, Playwright's `:has(> ...)`
+    # matches nothing, so the artwork is matched as a descendant.
+    mark = link.locator(":scope > :has(svg path)")
+    expect(mark).to_have_count(1)
     expect(mark).to_have_attribute("aria-hidden", "true")
     expect(banner.get_by_role("img")).to_have_count(0)
     expect_brand(page, mark, (32.0, 32.0), [])
