@@ -358,11 +358,96 @@ def test_the_loading_view_paints_the_resolved_background(
     context.close()
 
 
-def test_the_url_cannot_choose_the_theme(browser: Browser, theme_host):
-    context = new_context(browser, theme_host, "light")
-    page = open_page(context, theme_host, "/?theme=dark")
-    expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
-    expect_theme(page, "light")
+HOME = "Welcome to Allegro"
+
+
+def stored_theme(page: Page) -> str | None:
+    """`localStorage.theme`, read once a write that follows the first load would have landed."""
+    page.wait_for_timeout(500)
+    return page.evaluate("localStorage.getItem('theme')")
+
+
+def open_linked(context: BrowserContext, host: dict, linked: str, signed: bool) -> Page:
+    """Open `/?theme=<linked>`; the view loads and the query is still in the address."""
+    page = open_page(context, host, "/?theme=" + linked)
+    expect_view(page, HOME if signed else None)
+    assert urlsplit(page.url).query == "theme=" + linked, page.url
+    return page
+
+
+def revisit(page: Page, host: dict, signed: bool) -> None:
+    """The next visit: `/` without the query."""
+    page.goto(host["ui"] + "/", wait_until="networkidle")
+    expect_view(page, HOME if signed else None)
+    assert not urlsplit(page.url).query, page.url
+
+
+def expect_the_link_ignored(page: Page, theme: str, stored: str | None) -> None:
+    """`localStorage.theme` is still `stored` and the page renders `theme`."""
+    assert stored_theme(page) == stored, "the stored choice changed"
+    expect_theme(page, theme)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("signed", [True, False], ids=["console", "login"])
+def test_the_url_cannot_choose_the_theme(browser: Browser, theme_host, signed, theme):
+    """`?theme=` changes neither the rendered theme nor the stored choice, then or on the next
+    visit (FR-013)."""
+    linked = OTHER[theme]
+    # What a query-free load of `/` leaves in a fresh context.
+    context = new_context(browser, theme_host, theme)
+    if signed:
+        sign_in(context, theme_host)
+    page = open_page(context, theme_host)
+    expect_view(page, HOME if signed else None)
+    expect_theme(page, theme)
+    left = stored_theme(page)
+    context.close()
+    assert left != linked, left
+    # A fresh context: the link leaves the same, and the OS still decides on the next visit.
+    context = new_context(browser, theme_host, theme)
+    if signed:
+        sign_in(context, theme_host)
+    page = open_linked(context, theme_host, linked, signed)
+    expect_the_link_ignored(page, theme, left)
+    revisit(page, theme_host, signed)
+    expect_the_link_ignored(page, theme, left)
+    context.close()
+    # A conflicting stored choice survives the link and still wins over it and the OS.
+    context = new_context(browser, theme_host, linked, theme)
+    if signed:
+        sign_in(context, theme_host)
+    page = open_linked(context, theme_host, linked, signed)
+    expect_the_link_ignored(page, theme, theme)
+    revisit(page, theme_host, signed)
+    expect_the_link_ignored(page, theme, theme)
+    context.close()
+
+
+# A regression: save the link's theme once the first load has resolved.
+SAVE_THE_LINK = "localStorage.setItem('theme', new URLSearchParams(location.search).get('theme'))"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("seeded", [False, True], ids=["fresh", "stored"])
+def test_the_link_check_rejects_a_saved_url_value(browser: Browser, theme_host, seeded, theme):
+    """Self-check: saving the `?theme=` value fails the check, then and on the next visit."""
+    linked = OTHER[theme]
+    context = new_context(
+        browser, theme_host, linked if seeded else theme, theme if seeded else None
+    )
+    page = open_linked(context, theme_host, linked, signed=False)
+    left = stored_theme(page)
+    assert (left == theme) if seeded else (left != linked), left
+    page.evaluate(SAVE_THE_LINK)
+    with pytest.raises(AssertionError, match="the stored choice changed"):
+        expect_the_link_ignored(page, theme, left)
+    # The first render is still right, so only the stored value shows the regression.
+    expect_theme(page, theme)
+    revisit(page, theme_host, signed=False)
+    with pytest.raises(AssertionError, match="the stored choice changed"):
+        expect_the_link_ignored(page, theme, left)
+    expect_theme(page, linked)
     context.close()
 
 
