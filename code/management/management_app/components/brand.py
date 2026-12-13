@@ -54,7 +54,6 @@ def brand_mark(size: str, radius: str) -> rx.Component:
             background=var("btn"),
             box_shadow=var("mark-shadow"),
             aria_hidden="true",
-            data_testid="brand-mark",
         ),
     )
 
@@ -72,7 +71,6 @@ def brand_logo() -> rx.Component:
                 border_radius=var("r-14"),
                 background=var("btn"),
                 box_shadow=var("mark-shadow"),
-                data_testid="brand-mark",
             ),
             rx.el.svg(
                 rx.el.svg.text(
