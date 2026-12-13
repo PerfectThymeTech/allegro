@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 12
+review_rounds: 13
 updated: 2026-12-13
 ---
 
@@ -89,3 +89,6 @@ on the human's behalf.
 - 2026-12-13 — review round 11: 2 applied, 1 rejected, 0 escalated
 - 2026-12-13 — review round 11: maintainer deferred the early per-view first-paint regression to #180; existing class-history and held-shell checks stay unchanged
 - 2026-12-13 — review round 12: 0 applied, 0 rejected, 4 escalated
+- 2026-12-13 — SC-006/T029 keyboard-test exception: supersedes the round 9 account of the 40-Tab bound. In [the maintainer decision on PR #177](https://github.com/PerfectThymeTech/allegro/pull/177#discussion_r4904257104), @marvinbuss explicitly accepted the measured Chromium deviation (30 Tabs before and 32 with the approved theme button). Commit `ab85856` (`test(management): bound the keyboard walkthrough at 32 Tabs`) set the current bound to 32 in `code/management/tests/browser/test_frame.py`. The approved spec, plan, tasks, and gate decisions are unchanged.
+- 2026-12-13 — review round 13: 2 applied, 2 rejected, 0 escalated
+- 2026-12-13 — review round 13: maintainer deferred the rendered Stay signed in check to #180 and kept the real Sign in check; the approved plan stays unchanged, with the as-built focus radius documented in research.md R7.
