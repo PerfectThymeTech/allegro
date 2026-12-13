@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 8
+review_rounds: 9
 updated: 2026-12-13
 ---
 
@@ -83,3 +83,5 @@ on the human's behalf.
 - 2026-12-12 — review round 7: 0 applied, 0 rejected, 1 escalated
 - 2026-12-13 — review round 8: 1 applied, 0 rejected, 1 escalated
 - 2026-12-13 — review round 8: maintainer selected the measured 32-Tab bound; applying it requires an approved SC-006/T029 exception (PR #177 review comment 4904020636)
+- 2026-12-13 — review round 9: 0 applied, 1 rejected, 0 escalated
+- 2026-12-13 — review round 9: maintainer rejected restoring the 30-Tab bound, citing the reported Chromium measurement of 30 before and 32 after the approved theme button (PR #177 review comment 4904257104). The requested 32-Tab follow-up was not applied: SC-006/T029 still disallow that test edit. The test remains at 40; the spec, plan, tasks, and approval state are unchanged.
