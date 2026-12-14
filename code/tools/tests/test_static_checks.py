@@ -1179,7 +1179,9 @@ def test_ci_file_scan_covers_root_docs_navigation_and_feature_artifacts(monkeypa
 
     commands, scans = [], []
     monkeypatch.setattr(ci, "ROOT", tmp_path)
-    for name in ("docs/setup.md", "README.md", "specs/002-feature/spec.md"):
+    files = ["docs/setup.md", "README.md", "specs/002-feature/spec.md"]
+    files.extend(f"code/management/tests/{'long name ' * 8}{i}.py" for i in range(340))
+    for name in files:
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# Synthetic\n")
@@ -1188,15 +1190,17 @@ def test_ci_file_scan_covers_root_docs_navigation_and_feature_artifacts(monkeypa
 
     def scan(command, **options):
         scans.append(command)
-        return SimpleNamespace(stdout="docs/setup.md\nREADME.md\nspecs/002-feature/spec.md\n")
+        return SimpleNamespace(stdout="\n".join(files) + "\n")
 
     monkeypatch.setattr(ci.subprocess, "run", scan)
     ci.check()
     assert len(scans) == 1 and {"code", "docs", "README.md", "specs", ".github/workflows"} <= set(
         scans[0]
     )
-    checked = next(command for command in commands if "pre-commit" in command)
-    assert {"docs/setup.md", "README.md", "specs/002-feature/spec.md"} <= set(checked)
+    checks = [command for command in commands if "pre-commit" in command]
+    assert [path for cmd in checks for path in cmd[cmd.index("--files") + 1 :]] == files
+    for cmd in checks:
+        assert len(subprocess.list2cmdline(cmd).encode("utf-16-le")) < 32767 * 2
     # Feature 008 (SC-007): the product name guard runs with every check.
     assert any(command[-1] == "code/tools/scripts/check_product_name.py" for command in commands)
 
