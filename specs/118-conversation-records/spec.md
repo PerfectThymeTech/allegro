@@ -42,6 +42,10 @@ consume it later, and #125 adds per-turn timing to the record.
 - Q: What should happen to the record when a text turn arrives after its conversation was closed as idle, since the stored history lets the caller continue? → A: Reopen the same record: back to `active`, end fields cleared, original start time and bucket kept, the new turns appended, and the outcome recalculated at the next close.
 - Q: What end time, and so what length, should a text conversation closed as idle get? → A: The end of the last reply; the final idle wait is not counted, even though the close is detected later.
 - Q: Which time should place a record in a list range and in an aggregate bucket, and should conversations that are still active count? → A: Start time; active records appear in lists and count in totals and by channel; outcomes count only ended records.
+- Q: Should a text turn that fails with a public error code, or whose client disconnects, end the conversation's record? → A: No; the record stays `active` and keeps the failed turn's public error code (or lost client); a turn failure makes the outcome `error` only if the last turn failed.
+- Q: Should a text turn that arrives after a goodbye, or after a runtime restart ended the record, also reopen the same record, as round 2 decided for an idle close? → A: Reopen after an idle close or a runtime restart; after a goodbye the record stays closed and unchanged, and later turns count only in metrics.
+- Q: Should the length of a text record that was reopened include the time it was closed between its end and the late turn? → A: No; the length is the sum of the active periods, excluding the time it was closed and the final idle wait.
+- Q: Should a record's retention (90 days for production, 30 days for test origins) run from its start time or from its last write, given that a text record can reopen? → A: From the last write (latest checkpoint or end); a reopen extends the 90-day production or 30-day test window. This does not extend the retention of identifiable evaluation data.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -73,10 +77,10 @@ outcome, and a privacy scan finds no forbidden content.
 3. **Given** an active conversation, **When** time passes, **Then** its record
    is checkpointed at most once every 10 seconds and written once at the end,
    never once per event.
-4. **Given** a conversation ends (voice ended, text goodbye, text idle close,
-   error), **When** the end is final, **Then** the record has `status: ended`,
-   an end time, its length in seconds, an end reason and exactly one outcome
-   (see FR-010).
+4. **Given** a conversation ends (voice ended or failed, text goodbye, text
+   idle close, runtime restart), **When** the end is final, **Then** the
+   record has `status: ended`, an end time, its length in seconds, an end
+   reason and exactly one outcome (see FR-010).
 5. **Given** a handover is applied or refused, **When** the record is next
    written, **Then** it lists the from and to agents, the path (`peer`,
    `direct`, `routing`, `lifecycle`), the result (`applied` or the refusal
@@ -97,11 +101,22 @@ outcome, and a privacy scan finds no forbidden content.
     the revision's idle timeout passes after the last reply, **Then** the
     record ends with end reason `idle` and an end time equal to the end of the
     last reply, so the final idle wait is not part of its length.
-11. **Given** a text conversation closed as idle, **When** a new turn with its
-    conversation id arrives, **Then** the same record returns to `active`
-    with its start time kept and its end fields cleared, the new rows are
-    appended, and it gets a new end time, end reason and outcome at its next
-    end.
+11. **Given** a text conversation closed as idle or ended by a runtime
+    restart, **When** a new turn with its conversation id arrives, **Then**
+    the same record returns to `active` with its start time kept and its end
+    fields cleared, the new rows are appended, and it gets a new end time, end
+    reason and outcome at its next end.
+12. **Given** a reopened text record, **When** it ends again, **Then** its
+    length is the sum of its active periods (from the start, or from each
+    reopen, to the following end time), so neither the time it was closed nor
+    the final idle wait counts.
+13. **Given** a text turn fails with a public error code or loses its client,
+    **When** the turn ends, **Then** the record stays `active` and lists the
+    failed turn's offset and public error code (or lost client); at the
+    record's next end, the outcome is `error` only if its last turn failed.
+14. **Given** a text conversation ended by goodbye, **When** a later turn with
+    its conversation id arrives, **Then** the record stays ended and
+    unchanged, and the late turn counts only in a content-free metric.
 
 ---
 
@@ -133,8 +148,9 @@ contract.
 3. **Given** any caller without the management workload role, **When** it
    calls any record read, **Then** it gets `401` or `403` with a fixed error
    code and no record data.
-4. **Given** a record whose retention has expired, **When** management lists
-   or reads it, **Then** no read returns it.
+4. **Given** a record whose retention, counted from its last write, has
+   expired, **When** management lists or reads it, **Then** no read returns
+   it.
 5. **Given** the record store is unavailable or does not answer in time,
    **When** management calls any record read, **Then** it gets `503` with a
    fixed error code within 5 seconds and no partial data.
@@ -290,15 +306,26 @@ records and aggregates filtered by origin.
   without checkpoints. An idle close sets the end time to the end of the last
   reply, so the final idle wait is not part of its length, even though the
   close is detected later.
-- A text turn arrives after an idle close (the stored history lets the caller
-  continue for 30 days): the same record reopens. It returns to `active`, its
-  end time, length, end reason and outcome are cleared, and it keeps its start
-  time, so its list position and bucket do not change. The new rows are
-  appended, and it gets a new end time, end reason and outcome at its next
-  end; until then it counts in no outcome.
-  [NEEDS CLARIFICATION: Does a turn after a text goodbye or after a runtime
-  restart also reopen the record, and does a reopened record's length include
-  the time it was closed? (clarify round 3, Q2 and Q3)]
+- A text turn arrives after an idle close or after a runtime restart ended
+  the record (the stored history lets the caller continue for 30 days): the
+  same record reopens. It returns to `active`, its end time, length, end
+  reason and outcome are cleared, and it keeps its start time, so its list
+  position and bucket do not change. The new rows are appended, and it gets a
+  new end time, end reason and outcome at its next end; until then it counts
+  in no outcome. Its length is the sum of its active periods, so the time it
+  was closed is not counted.
+- A text turn arrives after a goodbye: the record stays ended and unchanged.
+  The late turn, and its handovers and tool calls, are not recorded; it
+  counts only in a content-free late-turn metric, and the conversation does
+  not appear in the live read.
+- A text turn fails with a public error code or loses its client: the record
+  stays `active`, because the stored history is unchanged and the caller can
+  retry. It lists the failed turn's offset and public error code (or lost
+  client). When the record ends, its outcome is `error` only if its last turn
+  failed; a failed turn followed by an answered one does not make it `error`.
+- A text record keeps being written while its conversation can continue:
+  retention runs from its last write, so a reopen extends it. A record ended
+  by goodbye is never written again and expires on schedule.
 - A text conversation can span revisions because each turn pins the current
   revision: the record keeps the start revision plus the list of revisions
   used (at most 8).
@@ -306,7 +333,8 @@ records and aggregates filtered by origin.
   running: the record stays with its last checkpoint; once it has not been
   checkpointed for 30 seconds it is no longer live, and a later sweep or read
   treats it as ended with outcome `error` (runtime restart). This rule does
-  not apply to a text conversation waiting for its next turn.
+  not apply to a text conversation waiting for its next turn. A later text
+  turn reopens a record ended this way.
 - A channel switch (#121) does not exist yet: `channels` lists one channel and
   `switches` stays empty until #121 adds switching.
 - The `advisor` outcome exists in the taxonomy, but nothing produces it until
@@ -334,8 +362,9 @@ records and aggregates filtered by origin.
 - **FR-001**: The runtime MUST create exactly one conversation record per
   admitted conversation: on the open request or first turn of a text
   conversation, and when a voice session reaches `ready`. A text turn after
-  an idle close MUST reopen that record instead of creating a new one
-  (FR-009).
+  an idle close or a runtime-restart end MUST reopen that record instead of
+  creating a new one; a text turn after a goodbye MUST NOT create or change a
+  record (FR-009).
 - **FR-002**: A record MUST hold: id (the conversation or session id), schema
   version, status (`active` or `ended`), start time, end time, length in
   seconds, channels, channel switches with offsets, start revision id and
@@ -343,7 +372,8 @@ records and aggregates filtered by origin.
   current community, first community after Routing, handovers, tool calls,
   interrupt count and interrupt offsets, end reason, outcome, truncated flag,
   the time of its last checkpoint and, for a text conversation, the end of its
-  last reply. Optional opaque run and item ids MAY be
+  last reply, failed turns (offset and public error code or lost client) and
+  the offsets at which it was reopened. Optional opaque run and item ids MAY be
   stored for `simulated_caller` and `quality_run` origins (#126).
 - **FR-003**: The origin MUST be one of `console_test`, `simulated_caller`,
   `quality_run` or `production`. Conversations admitted through the Test Lab
@@ -364,19 +394,30 @@ records and aggregates filtered by origin.
 - **FR-009**: When a conversation ends, the record MUST be finalized with
   status `ended`, end time, length, an end reason and exactly one outcome. End
   reasons MUST cover at least voice `stopped`, `inactivity`, `time_limit`,
-  `ended_by_server`, text `goodbye`, text `idle`, a public error code, a lost
-  client and a runtime restart. A text conversation ends on goodbye or when no
-  new turn arrives within the revision's idle timeout after the last reply; an
-  idle close sets the end time to the end of the last reply. Between turns a
-  text record stays `active`. A text turn after an idle close MUST reopen the
-  record: status `active`, end time, length, end reason and outcome cleared,
-  start time kept, new rows appended; it is finalized again at its next end.
-  The 30-second runtime-restart rule applies only while a voice session or a
-  text turn is running.
-  [NEEDS CLARIFICATION: Does a text turn that fails with a public error code,
-  or whose client disconnects, end the record? (clarify round 3, Q1)]
+  `ended_by_server`, a voice public error code, a lost voice client, text
+  `goodbye`, text `idle` and a runtime restart. A text conversation ends on
+  goodbye, when no new turn arrives within the revision's idle timeout after
+  the last reply (an idle close), or by the runtime-restart rule. Between turns
+  a text record stays `active`. A text turn that fails with a public error
+  code or loses its client MUST NOT end the record; the record MUST list the
+  failed turn's offset and public error code (or lost client). For text, the
+  end of the last reply is the end of the last turn: its last reply event or,
+  when the turn failed, its final error event or the moment its client was
+  lost. An idle close sets the end time to the end of the last reply. A text
+  turn after an idle close or a runtime-restart end MUST reopen the record:
+  status `active`, end time, length, end reason and outcome cleared, start
+  time kept, new rows appended; it is finalized again at its next end. A text
+  turn after a goodbye MUST NOT change the record; it counts only in a
+  content-free metric (FR-027). Length MUST be the sum of the record's active
+  periods, each from the start or a reopen to the following end time, so
+  neither the time a record was closed nor the final idle wait counts. The
+  30-second runtime-restart rule applies only while a voice session or a text
+  turn is running.
 - **FR-010**: The outcome MUST be derived from content-free facts, first match
-  wins: **error** (public error code, lost client or runtime restart);
+  wins: **error** (a voice session ended by a public error code or a lost
+  client, a text record whose last turn failed with a public error code or
+  lost its client, or a runtime restart; an earlier failed text turn followed
+  by an answered one does not count);
   **tool_timeout** (the last work item ended by a tool deadline, or the work
   deadline was exceeded during a tool call, with no later answer); **advisor**
   (human transfer; never produced until #171); **ended_at_routing** (Routing
@@ -414,10 +455,11 @@ records and aggregates filtered by origin.
 - **FR-014**: Each record MUST be deleted automatically when its retention
   expires: 90 days for origin `production` and 30 days for the test origins
   (`console_test`, `simulated_caller`, `quality_run`), each configurable per
-  environment. No read MUST return an expired record.
-  [NEEDS CLARIFICATION: Does a record's retention run from its start time or
-  from its last write, given that a text record can reopen? (clarify round 3,
-  Q4)]
+  environment. Retention MUST run from the record's last write (its latest
+  checkpoint or end), so a reopen extends it. No read MUST return an expired
+  record. Extending a record's retention MUST NOT extend the retention of any
+  other data, including identifiable evaluation data (#126, #139), which keeps
+  its own rules.
 
 **Read interface (management only)**
 
@@ -483,7 +525,7 @@ records and aggregates filtered by origin.
   `conversation_record.write` and `conversation_record.read` that follow the
   shared structured log schema and carry the correlation and trace ids of the
   conversation or request where available, and metrics for written, dropped
-  and failed records.
+  and failed records and for text turns that arrive after a goodbye.
 - **FR-028**: An alert on sustained record drops MUST exist with a documented
   threshold, an owner and a runbook entry.
 - **FR-029**: The record store, its access for the runtime only, and its
@@ -501,7 +543,9 @@ records and aggregates filtered by origin.
   - a read-path sequence diagram: management calls the runtime, the workload
     check runs, then the list, single record, aggregates and live reads answer;
   - a state diagram of the record lifecycle: `active` to `ended`, labelled
-    with the end reasons.
+    with the end reasons, and `ended` back to `active` when a text turn
+    reopens the record after an idle close or a runtime restart (never after
+    a goodbye).
 
   The diagrams go in `docs/architecture.md` and
   `docs/conversation-endpoints.md`. At a glance, a reader sees where a record
@@ -512,9 +556,11 @@ records and aggregates filtered by origin.
 
 - **FR-031**: Automated tests that run in CI MUST cover outcome rules,
   truncation and percentile computation (unit); both conversation endpoints
-  writing records, including the text idle close, its end time and the reopen
-  of an idle-closed record, and the start-time range and bucket rules and the
-  live read for voice and text (integration); the read contract on the runtime
+  writing records, including the text idle close, its end time, failed text
+  turns, the reopen after an idle close or a runtime restart, the unchanged
+  record after a goodbye, the length of a reopened record, retention from the
+  last write, and the start-time range and bucket rules and the live read for
+  voice and text (integration); the read contract on the runtime
   and on management's client (contract); a privacy scan of records and record
   events (sensitive-data exclusion); correlation ids on record events;
   unchanged conversation behaviour (FR-035); and load and failure behaviour
@@ -525,10 +571,11 @@ records and aggregates filtered by origin.
 - **Conversation record**: one per conversation; id, schema version, status,
   times, length, channels, switches, revisions, origin, agents and communities,
   handover rows, tool-call rows, interrupts, end reason, outcome, truncated
-  flag, last checkpoint time and, for text, the end of the last reply.
-  Content-free.
+  flag, last checkpoint time and, for text, the end of the last reply,
+  failed-turn rows and reopen offsets. Content-free.
 - **Handover row**: from agent, to agent, path, result, offset.
 - **Tool-call row**: tool id, action, start offset, duration, outcome.
+- **Failed-turn row** (text): offset, public error code or lost client.
 - **Channel switch**: from channel, to channel, offset (filled after #121).
 - **Origin**: `console_test`, `simulated_caller`, `quality_run`,
   `production`.
@@ -574,7 +621,8 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   dropped record is counted.
 - **SC-006**: After a restart, the status endpoint reports the same last call
   time for each model as before the restart.
-- **SC-007**: No read returns a record after its retention has expired.
+- **SC-007**: No read returns a record after its retention, counted from its
+  last write, has expired.
 - **SC-008**: With a healthy record store, every ended conversation in the
   integration and load tests has exactly one final record and the
   dropped-records metric stays at zero. With the store unavailable, every
