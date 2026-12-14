@@ -1,14 +1,14 @@
 """Shared Console layout and data-display components."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from math import isfinite
 from sys import float_info
-from typing import Final, Literal, cast
+from typing import Any, Final, Literal, cast
 
 import reflex as rx
 
-from management_app.components.icons import IconName, icon
+from management_app.components.icons import IconName, TileTone, icon, icon_tile
 from management_app.theme import METER_MIN_OPACITY, var
 
 Text = str | rx.Var[str]
@@ -375,7 +375,7 @@ def check_row(state: CheckState, text: Text, *, detail: Text | None = None) -> r
     )
     return cast(
         rx.Component,
-        rx.el.div(
+        rx.el.li(
             rx.el.span(icon(symbol, size=14), display="flex", color=var(ink)),
             _spoken(f"{state.title()}: "),
             content,
@@ -386,6 +386,138 @@ def check_row(state: CheckState, text: Text, *, detail: Text | None = None) -> r
             overflow_wrap="anywhere",
         ),
     )
+
+
+def row_group(
+    name: Text,
+    *rows: rx.Component,
+    variant: Literal["bordered", "divided", "plain"] = "plain",
+) -> rx.Component:
+    """Group list items, including rows produced by rx.foreach."""
+    style = {}
+    if variant == "bordered":
+        style["& > li"] = {
+            "padding": "9px 10px",
+            "border_radius": var("r-10"),
+            "background": var("surface-2"),
+            "border": f"1px solid {var('line')}",
+        }
+    elif variant == "divided":
+        style["& > li:not(:last-child)"] = {"border_bottom": f"1px solid {var('line-soft')}"}
+    return cast(
+        rx.Component,
+        rx.el.ul(
+            *rows,
+            role="list",
+            aria_label=name,
+            display="grid",
+            grid_template_columns="minmax(0, 1fr)",
+            list_style="none",
+            padding="0",
+            margin="0",
+            gap="11px" if variant == "plain" else var("sp-8"),
+            style=style,
+        ),
+    )
+
+
+_ROW: Final = {
+    "display": "grid",
+    "grid_template_columns": "30px minmax(0, 1fr) auto",
+    "align_items": "center",
+    "gap": var("sp-10"),
+    "font_size": var("fs-13"),
+}
+_ROW_BUTTON: Final = {
+    **_ROW,
+    "width": "100%",
+    "padding": var("sp-8"),
+    "border_radius": var("r-10"),
+    "background": "none",
+    "cursor": "pointer",
+    "text_align": "start",
+    "&:hover": {"background": var("hover")},
+}
+
+
+def _row_text(title: Text, detail: Text) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.span(
+            rx.el.strong(title, display="block", style=_TRUNCATE, font_weight=var("fw-700")),
+            rx.el.span(
+                detail,
+                display="block",
+                style=_TRUNCATE,
+                font_size=var("fs-12"),
+                color=var("fg-subtle"),
+            ),
+            min_width="0",
+        ),
+    )
+
+
+def list_row(
+    symbol: IconName,
+    title: Text,
+    detail: Text,
+    *,
+    tone: TileTone = "neutral",
+    right: rx.Component | None = None,
+) -> rx.Component:
+    """An informational list item with an optional trailing slot for text or actions."""
+    return cast(
+        rx.Component,
+        rx.el.li(icon_tile(symbol, tone=tone), _row_text(title, detail), right, style=_ROW),
+    )
+
+
+def selectable_row(
+    symbol: IconName,
+    title: Text,
+    detail: Text,
+    *,
+    key: Text,
+    selected: Text | None,
+    on_select: Callable[[Text], Any],
+    tone: TileTone = "neutral",
+) -> rx.Component:
+    """One native Tab stop per row. Only the owner changes the selected key."""
+    pressed = selected is not None and key == selected
+    button = rx.el.button(
+        icon_tile(symbol, tone=tone),
+        _row_text(title, detail),
+        rx.cond(pressed, icon("i-check", size=14)),
+        type="button",
+        aria_pressed=pressed,
+        on_click=on_select(key),
+        style={
+            **_ROW_BUTTON,
+            "color": var("fg"),
+            "border": f"1px solid {var('surface')}",
+            '&[aria-pressed="true"]': {
+                "background": var("sel-bg"),
+                "border_color": var("voice-line"),
+            },
+        },
+    )
+    return cast(rx.Component, rx.el.li(button, key=key))
+
+
+def new_row(title: Text, *, on_click: Any) -> rx.Component:
+    """An action rather than a pressed choice."""
+    button = rx.el.button(
+        icon_tile("i-plus"),
+        title,
+        type="button",
+        on_click=on_click,
+        style={
+            **_ROW_BUTTON,
+            "color": var("fg-2"),
+            "border": f"1px dashed {var('line-strong')}",
+        },
+    )
+    return cast(rx.Component, rx.el.li(button))
 
 
 @dataclass(frozen=True)

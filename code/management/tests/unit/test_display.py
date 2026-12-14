@@ -21,9 +21,13 @@ from management_app.components import (
     icon,
     icon_tile,
     kpi_card,
+    list_row,
     meter,
+    new_row,
     page_container,
     page_header,
+    row_group,
+    selectable_row,
 )
 from management_app.components.icons import ICONS
 from tests.icon_reference import DESIGN_NAMES, assert_design_drawings
@@ -76,8 +80,6 @@ def test_facts_preserve_order_and_accept_text_and_control_slots():
 
 
 def test_row_controls_are_siblings_not_nested_actions():
-    from management_app.components import list_row, new_row, row_group, selectable_row
-
     owner = rx.client_state("a")
     root = row_group(
         "Profiles",
