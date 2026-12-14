@@ -3,6 +3,8 @@
 from datetime import UTC, datetime
 
 import pytest
+from pydantic import ValidationError
+
 from caller_runtime.domain.records import (
     DETAIL_BYTES,
     FailedTurn,
@@ -11,7 +13,6 @@ from caller_runtime.domain.records import (
     Revision,
     ToolCall,
 )
-from pydantic import ValidationError
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 START = Revision(id="r1", number=1)
@@ -57,6 +58,7 @@ def test_closed_identity_and_position():
         {"startedAt": "2026-12-01T00:00:00"},
         {"switches": [1]},
         {"handoverCount": True},
+        {"switchCount": 1},
     ):
         with pytest.raises(ValidationError):
             Record.model_validate(initial.model_dump(by_alias=True) | changes)
@@ -118,6 +120,10 @@ def test_all_rows_share_one_limit_and_dropped_rows_still_update_facts():
     assert voice.truncated
     with pytest.raises(ValueError):
         voice.add_interrupt(-1)
+    with pytest.raises(ValueError):
+        voice.add_tool({"arguments": "forbidden"})
+    with pytest.raises(ValueError):
+        voice.add_failure(FailedTurn(offset_ms=0, code="lost_client"))
 
 
 def test_exact_escaped_byte_boundary_and_latched_overflow():
@@ -129,12 +135,15 @@ def test_exact_escaped_byte_boundary_and_latched_overflow():
         current = current.add_tool(large)
         remaining -= size + (current.tool_call_count > 1)
     # Fill the remaining space exactly, including commas and escaped characters.
-    overhead = len(tool("x").model_dump_json(by_alias=True).encode())
-    while remaining > overhead + 127:
+    overhead = len(tool("x").model_dump_json(by_alias=True).encode()) + 1
+    while remaining > overhead + 126:
         current = current.add_tool(tool("x"))
         remaining -= overhead
     exact = current.add_tool(tool("x" * (remaining - overhead + 1)))
     assert not exact.truncated
+    assert len(b",".join(t.model_dump_json(by_alias=True).encode() for t in exact.tool_calls)) == (
+        DETAIL_BYTES
+    )
     assert len(exact.model_dump_json(by_alias=True).encode()) <= 32768
     overflow = current.add_tool(tool("x" * (remaining - overhead + 2))).add_reopen(1)
     assert overflow.truncated and overflow.tool_calls == current.tool_calls

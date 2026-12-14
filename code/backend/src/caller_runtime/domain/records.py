@@ -1,14 +1,58 @@
 """Content-free conversation metadata, independent of transcript and admission storage."""
 
 from datetime import datetime
-from typing import Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from caller_runtime.domain.conversation import AwareTime, Identifier, Metadata
+from caller_runtime.domain.shared_history import HandoverPath, HandoverReason
 
 Channel = Literal["text", "voice"]
 Origin = Literal["console_test", "simulated_caller", "quality_run", "production"]
+Count = Annotated[int, Field(ge=0, le=2**63 - 1)]
+MAX_ROWS = 256
+MAX_DOCUMENT_BYTES = 32 * 1024
+# Reserve space for nine revision pairs, all mutable ids, counters, lifecycle and storage fields.
+DETAIL_BYTES = MAX_DOCUMENT_BYTES - 5 * 1024
+
+
+class Handover(Metadata):
+    from_agent_id: Identifier = Field(alias="fromAgentId")
+    to_agent_id: Identifier = Field(alias="toAgentId")
+    community_id: Identifier | None = Field(alias="communityId")
+    path: HandoverPath
+    result: HandoverReason
+    offset_ms: Count = Field(alias="offsetMs")
+
+
+class ToolCall(Metadata):
+    tool_id: Identifier = Field(alias="toolId")
+    action_name: str = Field(alias="actionName", min_length=1, max_length=128)
+    offset_ms: Count = Field(alias="offsetMs")
+    duration_ms: Count = Field(alias="durationMs")
+    outcome: Literal["ok", "error", "timeout", "denied"]
+
+
+class FailedTurn(Metadata):
+    offset_ms: Count = Field(alias="offsetMs")
+    code: Literal[
+        "lost_client",
+        "unauthorized",
+        "forbidden",
+        "settings_not_supported",
+        "limit_exceeded",
+        "capacity_unavailable",
+        "invalid_request",
+        "upstream_unavailable",
+        "internal_error",
+    ]
+
+
+def _row_bytes(row: Metadata | int) -> int:
+    if isinstance(row, int):
+        return len(str(row))
+    return len(row.model_dump_json(by_alias=True).encode())
 
 
 class Revision(Metadata):
@@ -33,7 +77,111 @@ class Record(Position):
     revisions_used: tuple[Revision, ...] = Field(alias="revisionsUsed", min_length=1, max_length=8)
     entry_agent_id: Identifier = Field(alias="entryAgentId")
     first_community_id: Identifier | None = Field(alias="firstCommunityId")
+    handovers: tuple[Handover, ...] = Field(default=(), max_length=MAX_ROWS)
+    tool_calls: tuple[ToolCall, ...] = Field(default=(), alias="toolCalls", max_length=MAX_ROWS)
+    interrupt_offsets_ms: tuple[Count, ...] = Field(
+        default=(), alias="interruptOffsetsMs", max_length=MAX_ROWS
+    )
+    failed_turns: tuple[FailedTurn, ...] = Field(
+        default=(), alias="failedTurns", max_length=MAX_ROWS
+    )
+    reopen_offsets_ms: tuple[Count, ...] = Field(
+        default=(), alias="reopenOffsetsMs", max_length=MAX_ROWS
+    )
+    switches: tuple[()] = ()
+    switch_count: int = Field(default=0, alias="switchCount", ge=0, le=0)
+    handover_count: Count = Field(default=0, alias="handoverCount")
+    tool_call_count: Count = Field(default=0, alias="toolCallCount")
+    interrupt_count: Count = Field(default=0, alias="interruptCount")
+    failed_turn_count: Count = Field(default=0, alias="failedTurnCount")
+    reopen_count: Count = Field(default=0, alias="reopenCount")
     truncated: bool = False
+    _detail_bytes: int = PrivateAttr(default=0)
+
+    @model_validator(mode="after")
+    def validate_details(self) -> Self:
+        if self.channels == ("voice",) and (self.failed_turn_count or self.reopen_count):
+            raise ValueError("text_event_on_voice")
+        if self.channels == ("text",) and self.interrupt_count:
+            raise ValueError("voice_event_on_text")
+        size = 0
+        for rows, count in (
+            (self.handovers, self.handover_count),
+            (self.tool_calls, self.tool_call_count),
+            (self.interrupt_offsets_ms, self.interrupt_count),
+            (self.failed_turns, self.failed_turn_count),
+            (self.reopen_offsets_ms, self.reopen_count),
+        ):
+            if len(rows) > count or (len(rows) != count and not self.truncated):
+                raise ValueError("invalid_record_count")
+            size += sum(_row_bytes(row) for row in rows) + max(0, len(rows) - 1)
+        if self._rows() > MAX_ROWS or size > DETAIL_BYTES:
+            raise ValueError("record_details_too_large")
+        self._detail_bytes = size
+        return self
+
+    def _rows(self) -> int:
+        return (
+            len(self.handovers)
+            + len(self.tool_calls)
+            + len(self.interrupt_offsets_ms)
+            + len(self.failed_turns)
+            + len(self.reopen_offsets_ms)
+        )
+
+    def _append(self, field: str, counter: str, row: Metadata | int, **updates: Any) -> Self:
+        rows = getattr(self, field)
+        count = getattr(self, counter)
+        if count == 2**63 - 1:
+            raise ValueError("record_count_overflow")
+        updates[counter] = count + 1
+        retained = self._rows()
+        total = (
+            self.handover_count
+            + self.tool_call_count
+            + self.interrupt_count
+            + self.failed_turn_count
+            + self.reopen_count
+        )
+        # Revision eviction also sets truncated, but only a lost detail row stops capture.
+        if retained == MAX_ROWS or retained < total:
+            return self.model_copy(update={**updates, "truncated": True})
+        size = self._detail_bytes + _row_bytes(row) + bool(rows)
+        if size > DETAIL_BYTES:
+            return self.model_copy(update={**updates, "truncated": True})
+        result = self.model_copy(update={**updates, field: (*rows, row)})
+        result._detail_bytes = size
+        return result
+
+    def add_handover(self, row: Handover) -> Self:
+        if type(row) is not Handover:
+            raise ValueError("invalid_handover")
+        position: dict[str, str | None] = {}
+        if row.result == "applied":
+            position.update(current_agent_id=row.to_agent_id, current_community_id=row.community_id)
+            if row.path == "routing" and self.first_community_id is None:
+                position["first_community_id"] = row.community_id
+        return self._append("handovers", "handover_count", row, **position)
+
+    def add_tool(self, row: ToolCall) -> Self:
+        if type(row) is not ToolCall:
+            raise ValueError("invalid_tool_call")
+        return self._append("tool_calls", "tool_call_count", row)
+
+    def add_failure(self, row: FailedTurn) -> Self:
+        if self.channels != ("text",) or type(row) is not FailedTurn:
+            raise ValueError("invalid_failed_turn")
+        return self._append("failed_turns", "failed_turn_count", row)
+
+    def add_interrupt(self, offset_ms: int) -> Self:
+        if self.channels != ("voice",) or type(offset_ms) is not int or not 0 <= offset_ms < 2**63:
+            raise ValueError("invalid_interrupt")
+        return self._append("interrupt_offsets_ms", "interrupt_count", offset_ms)
+
+    def add_reopen(self, offset_ms: int) -> Self:
+        if self.channels != ("text",) or type(offset_ms) is not int or not 0 <= offset_ms < 2**63:
+            raise ValueError("invalid_reopen")
+        return self._append("reopen_offsets_ms", "reopen_count", offset_ms)
 
     @model_validator(mode="after")
     def validate_identity(self) -> Self:
@@ -76,6 +224,8 @@ class Record(Position):
         )
 
     def use_revision(self, revision: Revision) -> Self:
+        if type(revision) is not Revision:
+            raise ValueError("invalid_record_revision")
         if revision == self.revision:
             return self
         others = tuple(r for r in self.revisions_used[1:] if r != revision) + (revision,)
