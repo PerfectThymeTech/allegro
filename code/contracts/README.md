@@ -15,6 +15,17 @@ Contract changes require review of the design source, both application consumers
 tests and documentation in the same change. Breaking changes require an explicit version
 and compatibility decision; do not silently diverge the implementation-owned copy.
 
+## Evaluation 1.0.0
+
+[evaluation.openapi.json](evaluation.openapi.json) defines the private `/v1`
+interface for versioned callers, datasets, judges, private drafts and ratings.
+It is a contract, not a deployed endpoint. See the
+[design](../../specs/119-evaluation-foundation/contracts/evaluation.md) for
+authorization, retention and compatibility rules. `x-maxUtf8Bytes` measures
+decoded text before normalization, summed across turn texts for arrays.
+Run the [schema tests](../evaluation/tests/contract/test_schema.py) with
+`uv run --directory code/evaluation --locked python -m pytest tests/contract`.
+
 ## Configuration V2
 
 Feature-002 application alert events use fixed `test.alert` reasons `cleanup_uncertain`,
