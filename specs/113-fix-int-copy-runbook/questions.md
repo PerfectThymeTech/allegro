@@ -1,76 +1,39 @@
 ---
 feature: 113-fix-int-copy-runbook
 gate: clarify
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open questions: clarify round 2
 
-The agent paused because these decisions need a human. Answer them from any
+Round 1 (`Q1: A, Q2: A, Q3: A`, PR #190 comment 7717757285) is integrated in `spec.md` under
+`## Clarifications`. The re-scan found one remaining decision.
+
+The agent paused because this decision needs a human. Answer it from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
 
 - **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: B, Q2: yes, Q3: 15 minutes`.
+  example: `@copilot Q1: A`.
 - **In a live agent session**, answer in chat when the agent asks.
 
 `yes` or `recommended` accepts the recommended option. You can also answer in
 your own words in five words or fewer for short-answer questions. Write
-`defer Qn: <reason>` to defer a low-impact clarify question, or
-`accept Qn: <reason>` to accept a LOW or MEDIUM analyze finding as a known risk.
+`defer Qn: <reason>` to defer a low-impact clarify question.
 
-## Q1: Where the short-lived GHCR credential may live
+## Q1: How the runbook path is verified on a mirror workstation
 
-**Question:** Where may the maintainer's short-lived GHCR credential be stored while the temporary Docker configuration is in use? (FR-003)
+**Question:** How is SC-001 ("on a mirror workstation, the runbook's copy commands run as written") verified for this fix? (SC-001, FR-001, FR-003, FR-006)
 
-Why it matters: The runbook today says "memory-backed configuration or credential helper, not on disk", but on Windows and macOS an empty temporary configuration makes `docker login` fall back to the operating system's credential store, which is shared with the normal configuration, so signing out of the temporary one also signs out any normal `ghcr.io` sign-in.
+Why it matters: The agent's sandbox has no package mirror, no GHCR sign-in and no Windows or macOS credential helper. It can run the script's tests and reproduce the lock refusal and the hidden Buildx, but it can't run the runbook end to end. Without a decision, SC-001 can't be marked met at converge, or the pull request would merge with the original failure unproven on real hardware.
 
-**Recommended:** Option A: it works on every platform the development setup supports, keeps the token out of plain-text files, and the runbook can warn about the shared sign-out explicitly.
-
-| Option | Description |
-| --- | --- |
-| A | Per platform: on Linux (and WSL) put the temporary configuration on memory-backed storage (`$XDG_RUNTIME_DIR` or `/dev/shm`) so the file credential stays in memory; on Windows and macOS use the operating system's credential helper (Credential Manager or Keychain) from the temporary configuration. Afterwards `docker logout ghcr.io` and delete the directory; the runbook warns that this also removes a normal `ghcr.io` sign-in held by the same helper. |
-| B | Memory-backed only: require running the copy from Linux or WSL with the temporary configuration on memory-backed storage; no operating-system credential helper on Windows or macOS. |
-| C | Allow a temporary configuration on ordinary disk with the credential in its file, deleted right after sign-out (weakens today's "not on disk" rule). |
-| Short | Provide a different short answer (<=5 words) |
-
-You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
-
-## Q2: Whether the script names a missing Buildx
-
-**Question:** Should this fix also change the copy script so that a missing Buildx produces its own failure reason instead of `inspection_inconclusive`? (FR-005)
-
-Why it matters: The issue marks the script change as optional; including it adds a code change and tests, leaving it out keeps this a documentation-only fix where the cause stays hidden in the script's output.
-
-**Recommended:** Option A: a check before any lookup makes the cause obvious (`buildx_unavailable`) without weakening fail-closed behavior, and it is small and fully testable with the existing stubs.
+**Recommended:** Option A: it proves the two reported failures are gone on the workstation where they happened, uses only read-only steps (the copy is already done and verified), and needs no write rights.
 
 | Option | Description |
 | --- | --- |
-| A | Yes: before any lookup, the script checks that Buildx runs and otherwise stops with `buildx_unavailable` (exit 2, no writes); registry problems keep `inspection_inconclusive`. |
-| B | Yes, but keep the `inspection_inconclusive` reason and add the cause to it (for example `inspection_inconclusive: buildx_unavailable`), so tooling that matches the old prefix keeps working. |
-| C | No: documentation only (the runbook's Buildx check covers it); the script stays unchanged. |
+| A | Before merge, the maintainer follows the updated runbook once on a mirror workstation with the read-only steps only: tools preparation, temporary sign-in, Buildx check, preview without `--apply`, sign-out and clean-up, and the credential-free pull of both int references. They confirm the result in a PR comment. `--apply` isn't rerun: it is the preview command plus one flag, and the automated tests cover its write path. The agent verifies everything else in the sandbox. SC-001 is reworded to match. |
+| B | The agent's sandbox checks are enough to merge. The maintainer's run moves to the next real copy, rerun or rollback, and SC-001 becomes a post-merge check named in the runbook. |
+| C | As A, but the maintainer also reruns `--apply`. Both tags already match, so the script skips them and writes nothing, but the run needs write rights on both packages. |
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
-
-## Q3: Which command the runbook gives for mirror workstations
-
-**Question:** Which script invocation should the runbook give for a workstation that uses the package mirror? (FR-001)
-
-Why it matters: The command decides whether the copy runs with the hash-checked versions of the tools lock or with a version typed into the runbook that can drift from the lock.
-
-**Recommended:** Option A: it is the path `docs/development-setup.md` already documents, follows the lock with hash checks, and repeats no version in the runbook.
-
-| Option | Description |
-| --- | --- |
-| A | Prepare once with `ci.py prepare` (which loads the ignored mirror settings), then run the script in the prepared tools environment without syncing (`uv run --project code/tools --no-sync ...`); keep `--locked` for CI and the public registry. |
-| B | Document only a pinned one-off command (`uv run --no-project --with httpx==<locked version> ...`), with a test that keeps the version equal to the lock. |
-| C | Document both A and B, with A preferred. |
-| Short | Provide a different short answer (<=5 words) |
-
-You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
-
-## Answers
-
-Answered by @marvinbuss in PR #190 comment 7717757285: `Q1: A, Q2: A, Q3: A`. Integrated in `spec.md` under
-`## Clarifications` → `### Session 2026-12-14` (FR-001 to FR-005, FR-008, SC-003).

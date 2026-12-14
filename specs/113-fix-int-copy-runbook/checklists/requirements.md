@@ -38,3 +38,5 @@
   sign-in with a shared-helper warning (FR-003), the `buildx_unavailable` reason checked before any lookup (FR-005),
   and the hash-checked `ci.py prepare` plus no-sync invocation for mirror workstations (FR-001, FR-002).
   Re-validated against the updated spec: all items still pass.
+- Re-scan after round 1 added the credential-helper fallback edge case (Docker's default store for a configuration
+  without a sign-in) and posted clarify round 2: how SC-001 is verified on a mirror workstation.

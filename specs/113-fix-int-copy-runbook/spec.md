@@ -133,6 +133,10 @@ links to or repeats the same approach, and the Terraform delivery table matches 
   it, so the maintainer knows to sign in again afterwards.
 - Linux or WSL without memory-backed storage for the temporary configuration: the runbook says to stop rather than
   write the credential to ordinary disk.
+- Docker picks a credential helper by itself for a configuration that holds no sign-in (Credential Manager on
+  Windows, Keychain on macOS, and `pass` or Secret Service on Linux when installed): on Linux and WSL the credential
+  must still stay in the memory-backed configuration, and a credential-free session on any platform must not send a
+  `ghcr.io` sign-in stored in that helper.
 - Buildx is present but the registry answers with an unknown error: the existing `inspection_inconclusive` reason
   and fail-closed behavior stay unchanged.
 - Windows (PowerShell) and Linux, WSL or macOS shells: the runbook gives commands for each platform's sign-in and
