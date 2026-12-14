@@ -4,10 +4,14 @@ import json
 import math
 import re
 import unicodedata
-from typing import Any, Never
+from typing import Annotated, Any, Never
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from pydantic import Field, TypeAdapter, ValidationError
+
+type Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
+type Version = Annotated[str, Field(pattern=r"^v[1-9][0-9]*$")]
 
 
 class Refusal(Exception):
@@ -22,6 +26,22 @@ class Refusal(Exception):
             {"code": self.code, "path": self.path, "correlationId": correlation},
             status_code=self.status,
         )
+
+
+def validate[T](schema: TypeAdapter[T], data: dict[str, Any], *, partial: bool = False) -> None:
+    try:
+        schema.validate_python(data, strict=True, extra="forbid")
+    except ValidationError as error:
+        for issue in error.errors(include_input=False, include_context=False, include_url=False):
+            if partial and issue["type"] == "missing" and len(issue["loc"]) == 1:
+                continue
+            # Never echo a submitted unknown key as a field path.
+            path = ""
+            if issue["type"] != "extra_forbidden":
+                for part in issue["loc"]:
+                    path += f"[{part}]" if isinstance(part, int) else ("." if path else "") + part
+            code = "invalid_threshold" if path == "gateThreshold" else "invalid_text"
+            raise Refusal(code, path) from None
 
 
 def text(value: object, path: str, *, name: bool = False, limit: int | None = None) -> str:

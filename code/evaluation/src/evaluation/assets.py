@@ -6,41 +6,15 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter
 
 from evaluation.audit import Action
+from evaluation.callers import validate_caller
 from evaluation.policy import Document, authorize
 from evaluation.store import LIMITS, Mutation, Store, conflict
-from evaluation.validation import Refusal, decode, identifier, text
+from evaluation.validation import Id, Refusal, decode, identifier, text, validate
 
-type Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
-type Version = Annotated[str, Field(pattern=r"^v[1-9][0-9]*$")]
 type ETag = Annotated[str, Field(pattern=r'^"[^"\s]+"$')]
-
-
-class Persona(TypedDict):
-    language: str
-    accent: str
-    background: str
-    mood: str
-    interruptions: str
-
-
-class Pin(TypedDict):
-    id: Id
-    version: Version
-
-
-class Caller(TypedDict):
-    name: str
-    summary: str
-    channelPlan: Literal["voice", "text", "voice_then_text"]
-    instructions: str
-    persona: Persona
-    minutes: Annotated[int, Field(gt=0)]
-    turns: Annotated[int, Field(gt=0)]
-    criteria: list[str]
-    judges: list[Pin]
 
 
 class Model(TypedDict):
@@ -78,33 +52,22 @@ class DraftReference(TypedDict):
 
 
 SHAPES: dict[str, TypeAdapter[Any]] = {
-    "callers": TypeAdapter(Caller),
     "judges": TypeAdapter(Judge),
     "datasets": TypeAdapter(Dataset),
 }
 REFERENCE = TypeAdapter(DraftReference)
 
 
-def validate[T](schema: TypeAdapter[T], data: Document, *, partial: bool = False) -> None:
-    try:
-        schema.validate_python(data, strict=True, extra="forbid")
-    except ValidationError as error:
-        for issue in error.errors(include_input=False, include_context=False, include_url=False):
-            if partial and issue["type"] == "missing" and len(issue["loc"]) == 1:
-                continue
-            # Unknown keys are input, not safe field paths.
-            path = "" if issue["type"] == "extra_forbidden" else ".".join(map(str, issue["loc"]))
-            code = "invalid_threshold" if path == "gateThreshold" else "invalid_text"
-            raise Refusal(code, path) from None
-
-
 def validate_asset(kind: str, body: Document, *, partial: bool = False) -> None:
+    if kind == "callers":
+        validate_caller(body, partial=partial)
+        return
     if kind not in SHAPES:
         raise Refusal("invalid_text", "kind")
     validate(SHAPES[kind], body, partial=partial)
     for field, value in body.items():
         if isinstance(value, str):
-            limit = {"instructions": 4096, "rubric": 8192}.get(field)
+            limit = 8192 if field == "rubric" else None
             text(value, field, name=field == "name", limit=limit)
         elif isinstance(value, dict):
             for key, child in value.items():
@@ -114,12 +77,6 @@ def validate_asset(kind: str, body: Document, *, partial: bool = False) -> None:
             raise Refusal("invalid_text", field)
     if not partial and body.get("type") in {"llm", "audio_judge"} and "model" not in body:
         raise Refusal("invalid_text", "model")
-    criteria = body.get("criteria", [])
-    if len(criteria) > 10 or any(len(text(c, "criteria")) > 200 for c in criteria):
-        raise Refusal("limit_exceeded", "criteria")
-    pins = body.get("judges", [])
-    if len({(p["id"], p["version"]) for p in pins}) != len(pins):
-        raise Refusal("invalid_text", "judges")
     if len(body.get("cases", [])) > 2000:
         raise Refusal("limit_exceeded", "cases")
 
