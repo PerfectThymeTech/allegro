@@ -26,6 +26,16 @@ variant and state in a gallery in the browser-test fixture host. Issue #124
 (Shared UI components: layout and data display) delivers cards, tables, lists,
 icons and states in parallel.
 
+## Clarifications
+
+### Session 2026-12-14
+
+- Q: Should the gallery be one "Actions and form controls" section, grouped by control family, showing one theme at a time with the existing theme button, and ending with three sample compositions that rebuild the issue's screenshots from the new controls? → A: Yes (A). One gallery section grouped by control family, with the states as labelled examples; one theme at a time through the existing theme button; plus all three screenshot compositions with sample data. (@marvinbuss, PR comment 7709379412)
+- Q: Should today's pages switch to the new controls in this feature, or should this feature only build the controls and the gallery? → A: New controls and gallery only (A). Existing pages adopt the controls during their own v2 redesigns, not here. (@marvinbuss, PR comment 7709379412)
+- Q: How should disabled controls look? → A: Muted theme tokens (B): a `--surface-3` fill, a `--fg-subtle` label and icon and a `--line` border, with text at least 4.5:1; no gradient, shadow or hover change; a not-allowed pointer. (@marvinbuss, PR comment 7709379412)
+- Q: From which point should a byte counter turn to the warning colour? → A: From 90% of the limit, rounded up (A), for example 3,687 of 4,096 bytes. (@marvinbuss, PR comment 7709379412)
+- Q: Should a toast stay visible while the pointer is over it, or always hide after about 3.4 s? → A: Pause on hover (A): dismissal pauses while the pointer is over the toast and the full 3.4 s restart when it leaves; the toast is announced once and never takes focus. (@marvinbuss, PR comment 7709379412)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Actions and labels mean the same everywhere (Priority: P1)
@@ -62,7 +72,9 @@ and state that assistive technology reports.
    link styled as a button.
 5. **Given** a disabled button, **When** a user clicks it or presses Enter or
    Space on it, **Then** nothing happens, assistive technology reports it as
-   disabled, and it looks muted.
+   disabled, and it looks muted: a `--surface-3` fill, a `--fg-subtle` label
+   and icon, a `--line` border, no gradient, shadow or hover change, and a
+   not-allowed pointer.
 6. **Given** a busy button, **When** it renders, **Then** it can't be
    activated, shows a spinner in place of its icon, keeps its width, and
    announces "Working".
@@ -114,8 +126,9 @@ above the warning threshold and the limit.
    counter shows "x of y bytes" with thousands separators ("315 of 4,096
    bytes"), counting UTF-8 bytes exactly as the server does.
 3. **Given** a field with a byte limit, **When** its content reaches the
-   warning threshold [NEEDS CLARIFICATION: the issue proposes 90 % of the
-   limit; confirm the threshold], **Then** the counter shows in `--warn-ink`.
+   warning threshold, 90% of the limit rounded up to a whole byte (3,687 of
+   4,096 bytes; 922 of 1,024; 11,060 of 12,288), **Then** the counter shows
+   in `--warn-ink`; one byte below the threshold it doesn't.
 4. **Given** a field whose content is over its byte limit, **When** it
    renders, **Then** the counter shows in `--danger-ink`, the field is marked
    invalid, and "Too long by N bytes." is announced once (not on every
@@ -219,9 +232,10 @@ live region's content, focus, position, timing and replacement.
    the newer one replaces it and its timer starts again.
 3. **Given** any page, **When** it loads, **Then** one persistent polite status
    region exists, and each toast is announced through it without moving focus.
-4. **Given** the pointer is over a toast or a toast is otherwise being read,
-   **When** the hide timer runs out, **Then** [NEEDS CLARIFICATION: whether
-   toasts pause while hovered or focused].
+4. **Given** a toast is showing, **When** the pointer moves over it, **Then**
+   it stays visible for as long as the pointer is over it, and when the
+   pointer leaves, the full 3.4 s start again; pausing and restarting don't
+   announce the toast again, and the toast never takes focus.
 
 ---
 
@@ -246,8 +260,28 @@ the gallery browser tests in both themes and with reduced motion.
    **Then** it shows the focus outline defined by #117.
 3. **Given** reduced motion, **When** controls change state or a toast shows,
    **Then** nothing pings, slides or fades; the state change is immediate.
-4. **Given** the gallery, **When** it opens, **Then** every control, variant and
-   state in this specification shows in both themes.
+4. **Given** the gallery, **When** it opens, **Then** one "Actions and form
+   controls" section shows every control, variant and state in this
+   specification, grouped by control family (Buttons; Chips, badges and dots;
+   Segmented control and tabs; Switch, slider and stepper; Fields, inputs,
+   select trigger and textareas; Key hints and toast), with each state
+   (default, hover, focus, disabled, busy, invalid, over limit) as a labelled
+   example.
+5. **Given** the gallery, **When** the user switches the theme with the
+   existing theme button, **Then** the whole section shows in the other
+   theme; one theme shows at a time.
+6. **Given** the gallery, **When** it opens, **Then** it ends with three
+   compositions that rebuild the issue's three screenshots from the new
+   controls with sample data: the run setup (select trigger "Target" with
+   the draft chip "Draft R14", the "Conversations per caller" stepper, the
+   "Vary voice, accent and noise" switch and the wide primary "Start run");
+   the idle-timeout setting (draft chip "30 s → 45 s", the slider at "45 s"
+   with its hint, and the "Quiet update on delegation" switch with "On"); and
+   the agent editor (the chips "Changed in draft", "2 tools" and "2
+   handovers", the "Agent enabled" switch, the tabs "Instructions",
+   "Handovers", "Tools" and "History", the "Show the stack for" segmented
+   control, the hint with "55 of 1,024 bytes", and the small buttons "Preview
+   full prompt" and "Try in Test Lab").
 
 ---
 
@@ -275,7 +309,9 @@ the gallery browser tests in both themes and with reduced motion.
 - **Long labels** in buttons, chips, tabs or segmented options: text is not
   clipped without a way to read it; buttons and chips keep their height.
 - **Toasts triggered in quick succession**: only the newest shows and is
-  announced; earlier ones are not queued.
+  announced; earlier ones are not queued. If the pointer is over the toast
+  when a newer one replaces it, the newer one stays until the pointer leaves,
+  then hides after the full 3.4 s.
 - **Busy button whose action ends**: the label and icon come back, and the
   button keeps focus if it had it.
 - **Forced-colours mode**: control boundaries, the switch state, the selected
@@ -296,8 +332,14 @@ the gallery browser tests in both themes and with reduced motion.
 - **FR-003**: A button that navigates MUST be a link styled as a button.
 - **FR-004**: A disabled or busy button MUST NOT be activatable by pointer or
   keyboard, MUST be reported as disabled to assistive technology, and MUST
-  look muted [NEEDS CLARIFICATION: how disabled controls look]. A busy button
-  MUST show a spinner, keep its width, and announce "Working".
+  look muted. A busy button MUST show a spinner, keep its width, and announce
+  "Working". Every disabled control (buttons, inputs, select triggers,
+  textareas, switches, sliders, steppers, segmented options and tabs) MUST
+  look muted with theme tokens: a `--surface-3` fill, a `--fg-subtle` label
+  and icon and a `--line` border, with its text still at least 4.5:1 in both
+  themes; no gradient, shadow or hover change; and a not-allowed pointer. It
+  MUST keep showing its value or state (for example the switch knob's
+  position, the slider's value, the selected tab or option).
 - **FR-005**: The console MUST provide a chip (normal 22 px and small 18 px)
   with the default, voice, text, agent, warn, danger, ok, tool, draft and
   gating variants, an optional 12 px icon or 8 px dot, and text in every
@@ -340,8 +382,9 @@ the gallery browser tests in both themes and with reduced motion.
 - **FR-015**: A field with a byte limit MUST show "x of y bytes" with thousands
   separators, counting the UTF-8 bytes of the current content exactly as the
   server does, and update on every change while the user types.
-- **FR-016**: A byte counter MUST use `--warn-ink` from the warning threshold
-  (User Story 2, scenario 3) and `--danger-ink` over the limit; over the
+- **FR-016**: A byte counter MUST use `--warn-ink` from the warning threshold,
+  90% of the limit rounded up to a whole byte (User Story 2, scenario 3),
+  through the limit itself, and `--danger-ink` over the limit; over the
   limit, the field MUST
   be marked invalid and "Too long by N bytes." MUST be announced once per
   crossing of the limit.
@@ -360,8 +403,9 @@ the gallery browser tests in both themes and with reduced motion.
   ("Ctrl K", "Enter", "Esc", "↑").
 - **FR-021**: The console MUST provide one persistent polite status region per
   page for toasts, and a way for any page to show a toast that replaces the
-  current one, hides after about 3.4 s (see User Story 4, scenario 4, for
-  pausing), and never moves focus.
+  current one, hides after about 3.4 s, pauses while the pointer is over it
+  and restarts the full 3.4 s when the pointer leaves (User Story 4, scenario
+  4), is announced once, and never takes or moves focus.
 - **FR-022**: Toasts MUST only confirm results that are also visible elsewhere
   on the page and MUST NOT be used for errors.
 
@@ -375,7 +419,8 @@ the gallery browser tests in both themes and with reduced motion.
   trigger, textarea, stepper, segmented control or switch MUST use the control
   border token from #117 (`--control-line`), which reaches 3:1; the design's
   `--line` stays on controls whose text identifies them (buttons, chips, key
-  hints) and on dividers.
+  hints), on dividers, and on disabled controls (FR-004), which WCAG exempts
+  from the 3:1 boundary rule.
 - **FR-025**: With the reduced-motion preference, no control pings, slides or
   fades, and state changes are immediate.
 - **FR-026**: In forced-colours mode, control boundaries, the switch state, the
@@ -388,8 +433,12 @@ the gallery browser tests in both themes and with reduced motion.
 **Gallery, tests and documentation**
 
 - **FR-029**: The browser-test fixture host (not the product) MUST serve a
-  gallery that shows every control, variant and state of this feature in both
-  themes, in its own section so that #124 and #128 can add theirs.
+  gallery with one "Actions and form controls" section, in its own file so
+  that #124 and #128 can add theirs, that shows every control, variant and
+  state of this feature grouped by control family with labelled states (User
+  Story 5, scenario 4), in one theme at a time switched with the existing
+  theme button, and ends with the three compositions of User Story 5,
+  scenario 6, using sample data only.
 - **FR-030**: Browser tests on the gallery MUST cover keyboard use, names,
   roles and states, the toast region, and multibyte byte counting, in both
   themes; unit tests MUST cover the byte count and the contrast pairs the
@@ -403,8 +452,8 @@ the gallery browser tests in both themes and with reduced motion.
 - **Control variant**: a named look of a control (for example the danger
   button or the draft chip), defined only by design tokens.
 - **Byte limit**: the maximum UTF-8 size of a field's content, supplied by the
-  owner from the server's limits; the counter's warning threshold is a share
-  of it.
+  owner from the server's limits; the counter's warning threshold is 90% of
+  it, rounded up to a whole byte.
 - **Toast**: a short confirmation message; at most one is visible, and the
   newest replaces the current one.
 
@@ -413,7 +462,8 @@ the gallery browser tests in both themes and with reduced motion.
 ### Measurable Outcomes
 
 - **SC-001**: 100% of the controls, variants and states listed in this
-  specification appear in the gallery in both themes.
+  specification appear in the gallery in both themes, and the gallery shows
+  all three compositions of User Story 5, scenario 6.
 - **SC-002**: 100% of the gallery's controls can be reached and operated with
   the keyboard alone, and report a name, role and state, as checked by the
   browser tests in both themes.
@@ -421,8 +471,9 @@ the gallery browser tests in both themes and with reduced motion.
   the counter matches the server's byte count in 100% of cases, and shows the
   warning and danger states at the same boundaries as the server's limit.
 - **SC-004**: The counter updates within 100 ms of each keystroke.
-- **SC-005**: 100% of control text pairs measure at least 4.5:1 and 100% of
-  identifying boundaries at least 3:1 in both themes in the contrast check.
+- **SC-005**: 100% of control text pairs (disabled controls included) measure
+  at least 4.5:1 and 100% of identifying boundaries of enabled controls at
+  least 3:1 in both themes in the contrast check.
 - **SC-006**: Each toast is announced exactly once by the status region, and
   focus stays where it was in 100% of toast tests.
 - **SC-007**: With the reduced-motion preference, 0 animations or transitions
@@ -440,6 +491,10 @@ the gallery browser tests in both themes and with reduced motion.
   (`services/default_prompts.py`); this feature adds no limit and changes no
   server behaviour, data, contract or infrastructure.
 - "Illustrative data" chips are a prototype marker and are not built.
+- This feature builds the controls and the gallery only; today's pages keep
+  their current controls, and the `.caller-button` and `.caller-input` styles
+  stay until the page issues adopt the new controls in their own v2
+  redesigns.
 - Out of scope (owned elsewhere): cards, page header, tiles, list rows, icons,
   tables, meters, timeline and audit rows, empty, loading and error states
   (#124); charts and waves (#128); the shell and account menu (#127); the

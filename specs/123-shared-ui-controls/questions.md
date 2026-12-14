@@ -2,7 +2,7 @@
 feature: 123-shared-ui-controls
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1
@@ -55,6 +55,8 @@ screenshots (sample data only).
 You can reply with the option letter (e.g., "A"), accept the recommendation by
 saying "yes" or "recommended", or provide your own short answer.
 
+**Answer** (@marvinbuss, PR comment 7709379412): A. One gallery section grouped by control family with labelled states, one theme at a time using the existing theme button, plus all three screenshot compositions with sample data.
+
 ## Q2: Existing pages
 
 **Question:** Should today's pages switch to the new controls in this feature,
@@ -82,6 +84,8 @@ remove them.
 You can reply with the option letter (e.g., "A"), accept the recommendation by
 saying "yes" or "recommended", or provide your own short answer.
 
+**Answer** (@marvinbuss, PR comment 7709379412): A. New controls and gallery only. Existing pages adopt the controls during their own v2 redesigns, not here.
+
 ## Q3: Disabled look
 
 **Question:** How should disabled controls (buttons, inputs, switches,
@@ -106,6 +110,8 @@ because the gradient, shadow and hover go away.
 You can reply with the option letter (e.g., "A"), accept the recommendation by
 saying "yes" or "recommended", or provide your own short answer.
 
+**Answer** (@marvinbuss, PR comment 7709379412): B. Use muted theme tokens (`--surface-3` fill, `--fg-subtle` label and icon, `--line` border) with at least 4.5:1 text contrast, no gradient, shadow or hover change, and a not-allowed pointer.
+
 ## Q4: Byte-counter warning threshold
 
 **Question:** From which point should a byte counter turn to the warning
@@ -127,6 +133,8 @@ warning.
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by
 saying "yes" or "recommended", or provide your own short answer.
+
+**Answer** (@marvinbuss, PR comment 7709379412): A. Start the byte-counter warning at 90% of the limit, rounded up (3,687 for 4,096 bytes).
 
 ## Q5: Toast timing
 
@@ -150,3 +158,5 @@ once either way.
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by
 saying "yes" or "recommended", or provide your own short answer.
+
+**Answer** (@marvinbuss, PR comment 7709379412): A. Pause toast dismissal on hover and restart the full 3.4 seconds on pointer leave. Announce once without taking focus.

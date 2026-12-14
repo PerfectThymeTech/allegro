@@ -13,13 +13,13 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
 - [x] Edge cases are identified
-- [ ] Scope is clearly bounded
+- [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness
@@ -31,12 +31,14 @@
 
 ## Notes
 
-- Three `[NEEDS CLARIFICATION]` markers come from the issue's open questions:
-  the disabled look (FR-004), the byte-counter warning threshold (User Story
-  2, scenario 3) and whether toasts pause (User Story 4, scenario 4). They go
-  to clarify round 1.
-- "Scope is clearly bounded" stays open until clarify decides whether today's
-  pages switch to the new controls in this feature.
+- Clarify round 1 (PR comment 7709379412) resolved the three
+  `[NEEDS CLARIFICATION]` markers: the disabled look (FR-004), the 90%
+  byte-counter warning threshold, rounded up (User Story 2, scenario 3;
+  FR-016), and pausing toasts on hover (User Story 4, scenario 4; FR-021). It
+  also fixed the gallery layout (User Story 5, scenarios 4 to 6; FR-029).
+- Scope is bounded: this feature builds the controls and the gallery only,
+  and today's pages adopt the controls in their own v2 redesigns (Q2,
+  Assumptions).
 - Token names (`--line`, `--control-line`, `--danger-ink`, ...) and pixel
   values are the design's vocabulary that the issue specifies and later
   issues build on, not an implementation choice, so they stay in the spec.
