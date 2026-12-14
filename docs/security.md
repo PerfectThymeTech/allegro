@@ -121,6 +121,12 @@ approved mirror (`gap_confirmed=false`), but the latest `@react-router/fs-routes
 `^10.2.5` and 10.2.6 is still the newest 10.x release. The owner renewed both exceptions for a new
 seven-day window ending **2026-12-14T00:10:20Z**.
 
+On 2026-12-14 the window had expired and CI failed closed (`mirror_gap_policy_invalid`). Revalidation on
+the approved mirror found no path: the latest `@react-router/fs-routes` is still 8.5.3 and requires
+`^10.2.5`, the newest 10.x `minimatch` is still the affected 10.2.6, its latest release 11.0.10 still
+doesn't export `makeRe`, and Reflex 0.11.0 is the latest stable release (0.12.0a1 is a prerelease). The
+owner renewed both exceptions for a new seven-day window ending **2026-12-21T07:14:43Z**.
+
 Each entry must bind the exact ecosystem (`npm` or `PyPI`), package, installed version,
 advisory, fixed version, accountable owner, reason and UTC verification/expiry. No wildcard
 or version range is supported. Maximum approval duration is seven days; expired/future,
