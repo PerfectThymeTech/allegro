@@ -1,13 +1,13 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -67,3 +67,4 @@ on the human's behalf.
 - 2026-12-14 — clarify recheck after pass 3 answers: FR-009 and FR-023 updated; fresh scan clear after 2 rounds, 16/16 checklist items still pass
 - 2026-12-14 — plan updated: 69,888 source bytes per maximum case; dated owner evidence and verified-capacity sizing required before any deployment including protected CI, not before implementation approval
 - 2026-12-14 — tasks updated: independent UTF-8 validation and multibyte boundary coverage, full-size fixtures and pre-deployment evidence checks; preserved 48 unchecked tasks
+- 2026-12-14 — analyze passed after 4 passes; C1 resolved by mandatory pre-deployment evidence and sizing, U2 by independent case limits. No unresolved findings or accepted risks; waiting for maintainer approval, deployment remains blocked
