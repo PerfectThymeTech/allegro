@@ -113,8 +113,9 @@ def test_meter_handles_absence_zero_nonfinite_targets_and_low_contrast_opacity()
     from management_app.components.display import MeterSegment, meter
 
     segments = [MeterSegment(50, "warn", 0.5), MeterSegment(20, "text", 0.8)]
-    missing = meter(None, segments)
+    missing = meter(None, segments, target=10)
     assert "No value" in str(missing.render())
+    assert len(missing.children[1].children) == 1
     assert not missing.children[1].children[0].children
     assert "0%" in str(meter("0%", []).render())
     for target in (None, nan, inf, -inf):
@@ -123,6 +124,23 @@ def test_meter_handles_absence_zero_nonfinite_targets_and_low_contrast_opacity()
         warn, text = drawing.children[0].children
         assert float(str(warn.style["opacity"])) == 1
         assert float(str(text.style["opacity"])) == 0.8
+
+
+def test_reactive_meter_keeps_nonfinite_literals_out_of_styles():
+    import reflex as rx
+
+    from management_app.components.display import MeterSegment, meter
+
+    result = meter(
+        rx.Var.create("45%"),
+        [MeterSegment(rx.Var.create(25)), MeterSegment(inf), MeterSegment(20, "muted", nan)],
+        target=rx.Var.create(80),
+    )
+    rendered = str(result.render())
+    assert "Infinity" not in rendered and "NaN" not in rendered
+    assert "45%" in rendered and "No value" in rendered
+    assert "var(--fg-muted)" in rendered
+    assert len(result.children[1].children[0].children) == 2
 
 
 @pytest.mark.parametrize("target,percent", [(-5, 0), (0, 0), (37.5, 37.5), (100, 100), (130, 100)])

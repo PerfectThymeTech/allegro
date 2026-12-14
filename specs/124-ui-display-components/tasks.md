@@ -24,7 +24,7 @@ Check off each task with its work, not in advance.
 - [X] T004 [P] Add independent registry and geometry tests in `tests/unit/test_display.py` for all 52 names, sizes, strokes, optional fill, unsafe/unknown names, fallback separation, meter clamping, missing and nonfinite values and target bounds (FR-013, FR-016, FR-020).
 - [X] T005 Extend `management_app/theme.py` with missing tokens such as danger ghost and register all new text and graphic pairs. Verify the existing `tests/unit/test_theme_css.py` literal-colour guard still covers new modules (FR-031, SC-002, SC-007).
 - [X] T006 Build the static SVG registry and decorative icon and tile factories in `management_app/components/icons.py` using `data-model.md` `Icon.name`, `Icon.size`, `IconTile.tone`, `IconTile.size`. Reproduce the exact 52 drawings in [PR #188, comment 7712461953](https://github.com/PerfectThymeTech/allegro/pull/188#issuecomment-7712461953), including explicit fill and stroke overrides. Permit named Lucide fallback only outside the set (FR-013, FR-014, FR-015, FR-016).
-- [ ] T007 Implement the text-backed meter and bounded segment/target geometry in `management_app/components/display.py` per `data-model.md` `Meter.value`, `Meter.segments`, `Meter.height`, `Meter.target`. Use contrast-tested opacity and forced-colour boundaries (FR-020, SC-002).
+- [X] T007 Implement the text-backed meter and bounded segment/target geometry in `management_app/components/display.py` per `data-model.md` `Meter.value`, `Meter.segments`, `Meter.height`, `Meter.target`. Use contrast-tested opacity and forced-colour boundaries (FR-020, SC-002).
 
 **Checkpoint:** Shared primitives pass unit checks; visual coverage follows in US3 and US4.
 
