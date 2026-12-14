@@ -311,6 +311,8 @@ browser set to a non-UTC zone and check that its times are local.
   a wrong time.
 - **Time zone the browser cannot name**: the zone label falls back to the UTC
   offset ("UTC+1").
+- **Browser set to another language or to 12-hour times**: times stay 24-hour
+  and dates keep the "7 Dec" shape; only the time zone follows the browser.
 - **Reduced motion**: the loading spinner doesn't spin; "Loading" still shows.
 - **Forced-colours mode**: selected rows, meter segments, timeline dots and
   icon tiles remain distinguishable by border or text.

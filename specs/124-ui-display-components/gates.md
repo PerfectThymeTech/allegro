@@ -1,7 +1,7 @@
 ---
 feature: 124-ui-display-components
 issue: 124
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-14 — spec created from issue #124; three NEEDS CLARIFICATION markers from the issue's open questions go to the clarify loop
 - 2026-12-14 — clarify round 1: 5 question(s) posted
 - 2026-12-14 — clarify round 1: 5 answered, 0 deferred (answers from @marvinbuss in PR comment 7709379394)
+- 2026-12-14 — clarify round 2: 3 question(s) posted
