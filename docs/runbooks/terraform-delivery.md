@@ -78,10 +78,31 @@ refused for `state`. Remove `app_environment` before `bootstrap`.
 
 ## Administrative steps
 
-Steps outside Terraform, each documented, owned and verified (Constitution Principle VIII):
+Steps outside Terraform, each documented, owned and verified (Constitution Principle VIII). Every step listed here
+meets this checklist:
+
+- **Administrative script** (a prerequisite Terraform cannot or should not perform, such as directory objects and role
+  grants that need elevated directory rights, or the one-time creation of the remote state storage):
+  - a version-controlled, reviewed script that shows exactly how the task is done, so it can be handed to the
+    administrators who hold the rights;
+  - idempotent, with a preview mode that changes nothing;
+  - states the rights, inputs, failure behavior and recovery steps it needs, and prints the identifiers the Terraform
+    configuration consumes;
+  - creates or manages no resource that Terraform can manage, and follows Principle II for any secret it handles;
+  - has automated tests (Principle IX).
+- **Manual rollback step** (a one-time data-plane step during a rollback, such as deleting a stored item that an
+  earlier release cannot read):
+  - the rollback runbook documents its preconditions, exact steps, verification and owner;
+  - it creates, changes or deletes no infrastructure that Terraform manages, and follows Principle II for any secret it
+    touches;
+  - it needs no script.
+
+Neither kind is an alternative infrastructure-as-code tool. Each is listed below with its owner.
 
 | Step | When | Owner | Runbook |
 |------|------|-------|---------|
+| Create the remote state storage (`terraform_delivery.py --operation state-create`) | Once per environment, before the first bootstrap; the only operation allowed to use local state | Platform owner | [Environment bring-up: state](environment-bring-up.md#3-state) |
+| Create the directory objects and sign-in secret (`Initialize-Identity.ps1`, preview with `-WhatIf` first) | Once per environment after the bootstrap, and with `-Phase redirect` after the app environment exists | Directory administrator | [Environment bring-up: bootstrap, then identity](environment-bring-up.md#4-bootstrap-then-identity) |
 | Delete the test authority item `browser-test-authority-v1` | Only to roll the runtime back past feature 008 (authority 1.1.0), with no test active | Platform owner | [Runtime rollback across authority 1.1.0](scaling.md#runtime-rollback-across-authority-110) |
 | Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (Managed Identity Contributor on the deployment identity) | [Renaming the repository](#renaming-the-repository) |
 | Run `copy_int_images.py` to copy the int-pinned image tags with the same digests | Once, after the first successful public publication under `ghcr.io/perfectthymetech/allegro/*` and before the next int deploy | Maintainer with read access to the source and write access to both destination packages | [One-time copy of the int tags](image-publishing.md#one-time-copy-of-the-int-tags) |
