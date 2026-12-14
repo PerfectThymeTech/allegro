@@ -28,7 +28,7 @@ product app has neither the gallery route nor a navigation entry.
 
 - [X] T003 [P] Test fixture versus product route registration and isolation of the scoped stylesheet in `code/management/tests/unit/test_controls.py` (FR-027, FR-029).
 - [X] T004 [P] Add failing `/gallery` navigation, heading, real theme switch and no-reload checks plus reusable focus and computed-token probes in `code/management/tests/browser/test_controls.py` (FR-029, FR-030).
-- [ ] T005 Add the single page-level stylesheet factory and shared focus, sizing and disabled rules using #117 tokens in `code/management/management_app/components/control_styles.py` (FR-004, FR-023, FR-024, FR-027).
+- [X] T005 Add the single page-level stylesheet factory and shared focus, sizing and disabled rules using #117 tokens in `code/management/management_app/components/control_styles.py` (FR-004, FR-023, FR-024, FR-027).
 - [ ] T006 Register `/gallery` only in `code/management/tests/editor_app.py` before export. Compose `theme_toggle` and independent sections in `code/management/tests/gallery.py`, reusing a prior host if present. Mount the stylesheet and labelled section in `code/management/tests/gallery_controls.py`. Preserve #124/#128 registrations; run T003–T004.
 
 ## Phase 3: User Story 1 — Actions and labels (P1, MVP)
