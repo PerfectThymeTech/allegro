@@ -20,6 +20,7 @@ REPOSITORY_KEYS = {
     "configuration-audit": ("/dayBucket", MANAGEMENT / "adapters/audit_repository.py", "dayBucket"),
     "text-conversations": ("/ownerKey", BACKEND / "adapters/text_history_repository.py", None),
     "call-sessions": ("/id", BACKEND / "adapters/admission_repository.py", "id"),
+    "conversation-records": ("/id", BACKEND / "adapters/record_repository.py", "id"),
 }
 
 
@@ -54,7 +55,22 @@ def test_call_audit_shares_the_audit_partition_key() -> None:
     assert declared()["call-audit"][0] == "/dayBucket"
 
 
-@pytest.mark.parametrize("container", ["configuration", "text-conversations"])
+def test_only_runtime_identity_gets_the_record_role_on_the_private_account() -> None:
+    root = MODULE.parents[2] / "app_environment/data_store.tf"
+    text = root.read_text(encoding="utf-8")
+    assert re.search(
+        r"records_principal_id\s*=\s*data\.azurerm_user_assigned_identity\.runtime\.principal_id",
+        text,
+    )
+    assert re.search(r"target_resource_id\s*=\s*module\.data_store\.id", text)
+    assert 'local.zones["cosmos"]' in text
+    assert "conversation-records" not in text
+    assert "azurerm_cosmosdb_sql_role_definition.records.id" in MODULE.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "container", ["configuration", "text-conversations", "conversation-records"]
+)
 def test_containers_with_item_level_ttl_enable_it_without_a_default_expiry(
     container: str,
 ) -> None:
