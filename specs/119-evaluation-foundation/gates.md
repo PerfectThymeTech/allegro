@@ -2,7 +2,7 @@
 feature: 119-evaluation-foundation
 issue: 119
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 2
 plan: pending
 tasks: pending
@@ -49,3 +49,4 @@ on the human's behalf.
 - 2026-12-14 — clarify round 1: 7 answered (Q1-Q5, R2a, R2b), 0 deferred
 - 2026-12-14 — clarify round 2: 4 question(s) posted
 - 2026-12-14 — clarify round 2: 4 answered, 0 deferred
+- 2026-12-14 — clarify passed after 2 round(s); fresh scan found no remaining questions

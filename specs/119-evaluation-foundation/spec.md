@@ -741,7 +741,8 @@ data datasets are absent, and every write except a rating is refused.
   evaluation before their first release and before each change to them is
   released (Principle XVIII): a versioned set of synthetic cases, with planted identifiers of
   every category in FR-031 and instruction-like content, in each language
-  the checks support. The pass criterion is that 0 kept de-identified
+  the plan names as supported for de-identification (fields of cases in
+  other languages count as unverified, FR-031). The pass criterion is that 0 kept de-identified
   fields hold an identifier. The set runs in CI against the prompt and
   model, the results are recorded in the pull request, and a regression
   blocks release.
