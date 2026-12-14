@@ -102,10 +102,12 @@ def decode(raw: bytes) -> dict[str, Any]:
         raise Refusal("invalid_text") from None
 
 
-async def read_body(request: Request, maximum: int) -> bytes:
+async def read_body(request: Request, maximum: int, *, audio: bool = False) -> bytes:
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > maximum:
+            if audio:
+                raise Refusal("audio_too_large", "audio", 413)
             raise Refusal("limit_exceeded")
         data.extend(chunk)
     return bytes(data)

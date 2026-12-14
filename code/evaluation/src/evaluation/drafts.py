@@ -75,7 +75,7 @@ def routes(store: Store) -> APIRouter:
         etag = if_match(request)
         result = await store.replay(op)
         if result is None:
-            draft = await store.draft(op.actor, draftId)
+            draft = await store.draft(op.actor, draftId, include_staging=False)
             changes = body_of(request)
             validate_asset(draft["kind"], changes, partial=True)
             result = await store.update_draft(op, draftId, changes, etag)

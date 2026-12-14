@@ -200,12 +200,27 @@ def test_revalidate_draft_after_catalogue_change(
         for field, code in (("targets", "unknown_target"), ("scenarios", "unknown_scenario_code")):
             revised = replace(catalogue, version="v2", **{field: frozenset()})
             app = create_app(
-                settings, cosmos, records, audit, clock.now, blob=blob, catalogue=revised
+                replace(settings, allow_real_personal_data=True),
+                cosmos,
+                records,
+                audit,
+                clock.now,
+                blob=blob,
+                catalogue=revised,
             )
             refused = await sender(app, assertion)(
                 "POST", path + "/save", 422, etag=edit.headers["etag"]
             )
             assert refused.json()["code"] == code
+            promotion = await sender(app, assertion)(
+                "PUT",
+                path,
+                422,
+                {**DATA, "classification": "real", "cases": [case.json()["caseId"]]},
+                roles=["Configuration.Manager", "Evaluation.PersonalData.Reader"],
+                etag=edit.headers["etag"],
+            )
+            assert promotion.json()["code"] == code
             assert (await dataset_api("GET", path, 200)).headers["etag"] == edit.headers["etag"]
         await dataset_api(
             "PUT",
@@ -214,5 +229,22 @@ def test_revalidate_draft_after_catalogue_change(
             {**DATA, "classification": "real", "cases": [case.json()["caseId"]]},
             etag=edit.headers["etag"],
         )
+
+    asyncio.run(run())
+
+
+def test_oversized_audio_is_rejected_before_staging(dataset_api, blob):
+    async def run():
+        draft = await new_draft(dataset_api)
+        case = await reserve(dataset_api, draft)
+        path = case.headers["location"] + "/audio"
+        etag = case.headers["etag"]
+        refused = await dataset_api(
+            "PUT", path, 413, bytes(28_800_045), media="audio/wav", etag=etag
+        )
+        assert refused.json()["code"] == "audio_too_large"
+        await dataset_api("PUT", path, 422, wav(), etag=etag)
+        assert not blob.objects
+        assert (await dataset_api("GET", draft.headers["location"], 200)).headers["etag"] == etag
 
     asyncio.run(run())

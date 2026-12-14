@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Any
@@ -17,6 +18,19 @@ from azure.cosmos.exceptions import (
 
 from evaluation.audit import Action, Documents, Journal, Sink
 from evaluation.callers import judge_fences, review_state
+from evaluation.datasets import MAX_CASES, Catalogue, origin_of, validate_dataset
+from evaluation.manifests import (
+    CHUNK_SIZE,
+    Entries,
+    Manifest,
+    fields,
+    member,
+    publication_manifest,
+    read_entries,
+    references,
+    validate_entry,
+)
+from evaluation.media import Blob, Media
 from evaluation.observability import Signal, Telemetry
 from evaluation.policy import Actor, Batch, Clock, Document, authorize
 from evaluation.settings import Settings
@@ -98,6 +112,9 @@ class Store:
         audit: Sink,
         now: Clock,
         telemetry: Telemetry | None = None,
+        *,
+        blob: Blob | None = None,
+        catalogue: Catalogue | None = None,
     ) -> None:
         self.settings = settings
         self.partition = settings.tenant
@@ -106,6 +123,8 @@ class Store:
         self.now = now
         self.telemetry = telemetry or Telemetry(settings.environment)
         self.journal = Journal(self.partition, control, audit, now, self.telemetry)
+        self.media = Media(blob, self.telemetry)
+        self.catalogue = catalogue or Catalogue("unconfigured", frozenset(), frozenset())
 
     async def _find(self, key: str) -> Document | None:
         try:
@@ -227,40 +246,111 @@ class Store:
                 await asyncio.sleep(0.01 * (2**attempt))
         raise Refusal("dependency_unavailable", status=503)
 
-    async def _stage(self, writes: Batch, content: Document) -> str:
-        # Bulk case text/audio never belongs in a Cosmos version or draft.
+    async def _entries(self, pointer: Document) -> Entries:
+        return await read_entries(
+            self.records, self.partition + ":" + pointer["publication"], pointer.get("count", 0)
+        )
+
+    async def _stage(
+        self, writes: Batch, content: Document, manifest: Manifest | None = None
+    ) -> str:
         if content.get("source") == "recorded_calls" and content.get("classification") != "real":
             raise Refusal("recorded_calls_require_real", "classification")
-        if content.get("cases"):
+        if content.get("cases") and manifest is None:
             raise Refusal("unverified_origin", "cases")
         size = len(json.dumps(content, allow_nan=False).encode())
         self.telemetry.signals[Signal.SATURATION].record(size / 2_000_000)
         if size > 1_900_000:
             raise Refusal("limit_exceeded")
-        publication = uuid4().hex
+        publication = manifest.publication if manifest else uuid4().hex
+        if manifest and manifest.transfers:
+            self.media.storage()
+        bucket = self.partition + ":" + publication
         marker = "stage:" + publication
-        await self.control.commit(
-            self.partition,
-            {marker: (None, {"started": self.now().timestamp(), "publication": publication})},
-        )
+        stage = {
+            "started": self.now().timestamp(),
+            "publication": publication,
+            "count": len(manifest.entries) if manifest else 0,
+        }
+        await self.control.commit(self.partition, {marker: (None, stage)})
         staged = await self._get(marker)
-        await self.records.commit(
-            self.partition + ":" + publication, {publication: (None, {"content": content})}
-        )
+        await self.records.commit(bucket, {publication: (None, {"content": content})})
         if await self._body(staged) != content:
             raise Refusal("dependency_unavailable", status=503)
+        if manifest and manifest.entries:
+            await manifest.write(self.records, bucket)
+            # Only upload after every destination is discoverable on restart.
+            for destination, source in manifest.transfers.items():
+                if not staged.get("ready") or self.now().timestamp() - staged["started"] > 60:
+                    staged.update(ready=True, started=self.now().timestamp())
+                    await self.control.commit(self.partition, {marker: (staged["_etag"], staged)})
+                    staged = await self._get(marker)
+                    if staged.get("abandoned"):
+                        raise conflict()
+                # Bound a transfer within the renewed five-minute stage lease.
+                async with asyncio.timeout(120):
+                    await self.media.promote(destination, source)
         writes[marker] = (staged["_etag"], {"committed": True, "ttl": 300})
         return publication
 
+    async def _unreferenced(self, marker: Document) -> set[str]:
+        candidates = references(await self._entries(marker))
+        if not candidates:
+            return candidates
+        if draft := marker.get("draftId"):
+            key = "draft:" + draft
+            pointer = await self._get(key)
+            kept = set() if pointer.get("closed") else references(await self._entries(pointer))
+            await self._fence({key: pointer})
+            return candidates - kept
+        asset = marker["asset"]
+        key = "head:datasets:" + asset
+        head = await self._get(key)
+        # Read each locator by number: a stale scan could miss an entire new pin.
+        for number in range(1, head["counter"] + 1):
+            locator = f"pin:datasets:{asset}:v{number}"
+            pin = await self._get(locator)
+            if pin.get("deletedAt") or pin["publication"] == marker["publication"]:
+                continue
+            shared = candidates.intersection(references(await self._entries(pin)))
+            if shared:
+                # A stale, already tombstoned pin cannot take responsibility for cleanup.
+                await self._fence({locator: pin})
+                candidates.difference_update(shared)
+                if not candidates:
+                    break
+        await self._fence({key: head})
+        return candidates
+
     async def _reclaim(self, key: str, publication: str) -> None:
         bucket = self.partition + ":" + publication
-        await self.records.delete(bucket, publication)
-        try:
-            await self.records.read(bucket, publication)
-        except KeyError:
-            await self.control.delete(self.partition, key)
+        marker = await self._find(key)
+        if not marker or marker.get("committed"):
             return
-        raise TimeoutError("deletion_unverified")
+        count = marker.get("count", 0)
+        if count and not marker.get("erased"):
+            if key.startswith("stage:"):
+                candidates = set()
+                if marker.get("ready"):
+                    candidates = {
+                        ref
+                        for ref in references(await self._entries(marker))
+                        if ref.rsplit("/", 1)[-1] in {publication, publication + ".json"}
+                    }
+            else:
+                candidates = await self._unreferenced(marker)
+            for ref in candidates:
+                await self.media.erase(ref)
+            marker["erased"] = True
+            await self.control.commit(self.partition, {key: (marker["_etag"], marker)})
+        for item in [*(f"cases:{offset}" for offset in range(0, count, CHUNK_SIZE)), publication]:
+            await self.records.delete(bucket, item)
+            try:
+                await self.records.read(bucket, item)
+            except KeyError:
+                continue
+            raise TimeoutError("deletion_unverified")
+        await self.control.delete(self.partition, key)
 
     async def recover(self) -> None:
         """Drain durable work after a crash; fence abandoned staging before reclaiming."""
@@ -269,6 +359,7 @@ class Store:
             if item.get("committed") or item["started"] > self.now().timestamp() - 300:
                 continue
             try:
+                item["abandoned"] = True
                 await self._fence({item["id"]: item})
             except Refusal:
                 continue
@@ -277,6 +368,32 @@ class Store:
             await self._reclaim(item["id"], item["publication"])
         async for item in self.control.scan(self.partition, "remove:"):
             await self._sweep(item)
+
+    async def _source(self, actor: Actor, origin: Document, writes: Batch) -> Document:
+        asset, version = origin["datasetId"], origin["version"]
+        key = "head:datasets:" + asset
+        head = await self._get(key)
+        authorize(self.settings, actor, "read", real=head["policy"] == "real")
+        if head.get("deletedAt"):
+            raise Refusal("not_found", status=404)
+        if head["policy"] == "real":
+            raise Refusal("classification_downgrade", "classification")
+        pin = await self._get(f"pin:datasets:{asset}:{version}")
+        if pin.get("deletedAt"):
+            raise Refusal("not_found", status=404)
+        writes.setdefault(key, (head["_etag"], head))
+        return {
+            **member(await self._entries(pin), origin["caseId"]),
+            "sourcePolicy": head["policy"],
+        }
+
+    async def _base_entries(self, asset: str, version: str | None) -> Entries:
+        if not version:
+            return {}
+        pin = await self._get(f"pin:datasets:{asset}:{version}")
+        if pin.get("deletedAt"):
+            raise conflict()
+        return await self._entries(pin)
 
     async def publish(
         self,
@@ -325,7 +442,25 @@ class Store:
         number = head.get("counter", 0) + 1
         version = f"v{number}"
         etag = revision()
-        publication = await self._stage(writes, content)
+        manifest = None
+        if kind == "datasets" and content.get("cases"):
+            validate_dataset(content, partial=False, manifest=bool(draft))
+            if real:
+                raise Refusal("real_data_disabled", status=403)
+            manifest = Manifest(asset, version)
+            await publication_manifest(
+                manifest,
+                content["cases"],
+                await self._base_entries(asset, head.get("latest")),
+                await self._entries(pointer) if draft else {},
+                lambda origin: self._source(op.actor, origin, writes),
+                self.media,
+                self.catalogue,
+                content["classification"],
+                self.now().isoformat(),
+            )
+            content = {**content, "cases": list(manifest.entries)}
+        publication = await self._stage(writes, content, manifest)
         writes[head_key] = (
             head.get("_etag"),
             {
@@ -408,6 +543,41 @@ class Store:
         )
         return pointer
 
+    @asynccontextmanager
+    async def case_read(
+        self, actor: Actor, asset: str, version: str | None = None
+    ) -> AsyncIterator[tuple[str, Entries]]:
+        if version is None:
+            pointer = await self._draft_pointer(actor, asset)
+            if pointer["kind"] != "datasets":
+                raise Refusal("not_found", status=404)
+            base = await self._base(pointer)
+            authorize(self.settings, actor, "draft", owner=pointer["owner"], real=pointer["real"])
+            guards = {"draft:" + asset: pointer, **{k: v for k, (_, v) in base.items()}}
+        else:
+            key = "head:datasets:" + asset
+            head = await self._get(key)
+            authorize(self.settings, actor, "read", real=head["policy"] == "real")
+            pin = f"pin:datasets:{asset}:{version}"
+            pointer = await self._get(pin)
+            if head.get("deletedAt") or pointer.get("deletedAt"):
+                raise Refusal("not_found", status=404)
+            guards = {key: head, pin: pointer}
+        yield pointer["publication"], await self._entries(pointer)
+        await self._fence(guards)
+
+    async def visible_counts(self, actor: Actor) -> dict[str, int]:
+        counts = dict.fromkeys(LIMITS, 0)
+        async for head in self.control.scan(self.partition, "head:"):
+            if head.get("deletedAt") or not head.get("latest"):
+                continue
+            try:
+                authorize(self.settings, actor, "read", real=head["policy"] == "real")
+            except Refusal:
+                continue
+            counts[head["id"].split(":")[1]] += 1
+        return counts
+
     async def _base(self, pointer: Document) -> Batch:
         if not pointer.get("baseId"):
             return {}
@@ -418,18 +588,77 @@ class Store:
         pointer["real"] |= head["policy"] == "real"
         return {key: (head["_etag"], head)}
 
-    async def draft(self, actor: Actor, draft: str) -> Document:
+    async def draft(self, actor: Actor, draft: str, *, include_staging: bool = True) -> Document:
         pointer = await self._draft_pointer(actor, draft)
         base = await self._base(pointer)
         authorize(self.settings, actor, "draft", owner=pointer["owner"], real=pointer["real"])
         changes = await self._body(pointer)
+        staging = []
+        if include_staging:
+            for case_id, entry in (await self._entries(pointer)).items():
+                staging.append(
+                    {
+                        "caseId": case_id,
+                        "changes": {**fields(entry), **await self.media.content(entry)},
+                        "hasAudio": "audioRef" in entry,
+                    }
+                )
         await self._fence({"draft:" + draft: pointer, **{k: v for k, (_, v) in base.items()}})
         result: Document = {
             k: pointer[k]
             for k in ("draftId", "assetId", "kind", "etag", "baseVersion", "baseEtag")
             if k in pointer
         }
-        return {**result, "changes": changes, "staging": []}
+        return {**result, "changes": changes, "staging": staging}
+
+    async def change_case(
+        self,
+        op: Mutation,
+        draft: str,
+        expected: str,
+        data: Document | bytes,
+        case_id: str | None = None,
+    ) -> Document:
+        pointer = await self._draft_pointer(op.actor, draft)
+        writes = await self._base(pointer)
+        authorize(self.settings, op.actor, "draft", owner=pointer["owner"], real=pointer["real"])
+        if pointer["kind"] != "datasets":
+            raise Refusal("not_found", status=404)
+        if pointer["real"]:
+            raise Refusal("real_data_disabled", status=403)
+        if previous := await self.replay(op):
+            return previous
+        if pointer["etag"] != expected:
+            raise conflict()
+        changes = await self._body(pointer)
+        manifest = Manifest(
+            pointer["assetId"], "draft-" + draft, entries=await self._entries(pointer)
+        )
+        if case_id is None:
+            ids = changes.setdefault("cases", [])
+            if len(ids) >= MAX_CASES:
+                raise Refusal("limit_exceeded", "cases")
+            if not isinstance(data, dict) or set(data) != {"origin"}:
+                raise Refusal("unverified_origin", "origin")
+            origin = origin_of(data["origin"])
+            case_id = uuid4().hex
+            ids.append(case_id)
+            if origin["kind"] == "pinned_case_copy":
+                source = await self._source(op.actor, origin, writes)
+                await validate_entry(
+                    source, self.media, self.catalogue, changes.get("classification", "none")
+                )
+                manifest.copy(case_id, source)
+            else:
+                manifest.entries[case_id] = {}
+        else:
+            entry = member(manifest.entries, case_id)
+            if "sourcePolicy" in entry:
+                raise Refusal("unverified_origin", "origin")
+            if isinstance(data, bytes) and "turns" in await self.media.content(entry):
+                raise Refusal("invalid_text", "channel")
+            manifest.edit(case_id, data, self.now().isoformat(), self.catalogue, partial=True)
+        return await self._save_draft(op, pointer, changes, writes, manifest, case_id)
 
     async def create_draft(
         self,
@@ -483,7 +712,13 @@ class Store:
         return await self._save_draft(op, pointer, changes, writes)
 
     async def _save_draft(
-        self, op: Mutation, pointer: Document, changes: Document, writes: Batch
+        self,
+        op: Mutation,
+        pointer: Document,
+        changes: Document,
+        writes: Batch,
+        manifest: Manifest | None = None,
+        case_id: str | None = None,
     ) -> Document:
         if pointer["real"] and changes.get("classification", "real") != "real":
             raise Refusal("classification_downgrade", "classification")
@@ -492,15 +727,47 @@ class Store:
         if pointer["kind"] == "callers":
             writes.update(await judge_fences(changes, self._find))
         old = pointer.get("publication")
+        if pointer["kind"] == "datasets" and manifest is None:
+            validate_dataset(changes, partial=True, manifest=True)
+            ids = changes.get("cases", [])
+            staged = await self._entries(pointer) if old else {}
+            base = (
+                await self._base_entries(pointer["assetId"], pointer.get("baseVersion"))
+                if ids
+                else {}
+            )
+            manifest = Manifest(pointer["assetId"], "draft-" + pointer["draftId"])
+            for index, item in enumerate(ids):
+                entry = staged[item] if item in staged else member(base, item)
+                try:
+                    await validate_entry(
+                        entry,
+                        self.media,
+                        self.catalogue,
+                        changes.get("classification", "none"),
+                        partial=item in staged,
+                    )
+                except Refusal as error:
+                    raise Refusal(
+                        error.code, f"cases[{index}].{error.path}", error.status
+                    ) from None
+                if item in staged:
+                    manifest.entries[item] = entry
+            if ids and pointer["real"]:
+                raise Refusal("real_data_disabled", status=403)
         if old:
-            writes["gc:" + old] = (None, {"publication": old, "asset": pointer["assetId"]})
-        pointer.update(publication=await self._stage(writes, changes), etag=revision())
+            self._queue_draft_gc(writes, pointer)
+        pointer.update(
+            publication=await self._stage(writes, changes, manifest),
+            etag=revision(),
+            count=len(manifest.entries) if manifest else 0,
+        )
         draft = pointer["draftId"]
         writes["draft:" + draft] = (pointer.get("_etag"), pointer)
         result = await self._commit(
             op,
             writes,
-            {"draftId": draft, "etag": pointer["etag"]},
+            {"draftId": draft, "etag": pointer["etag"], **({"caseId": case_id} if case_id else {})},
             Action.DRAFT,
             pointer["kind"],
             draft,
@@ -520,17 +787,26 @@ class Store:
             writes[slot] = (reserved["_etag"], {})
         else:
             await self._quota(writes, "draft:" + pointer["owner"], -1, 20)
+        self._queue_draft_gc(writes, pointer)
+
+    @staticmethod
+    def _queue_draft_gc(writes: Batch, pointer: Document) -> None:
         publication = pointer["publication"]
         writes["gc:" + publication] = (
             None,
-            {"publication": publication, "asset": pointer["assetId"]},
+            {
+                "publication": publication,
+                "asset": pointer["assetId"],
+                "draftId": pointer["draftId"],
+                "count": pointer.get("count", 0),
+            },
         )
 
     async def _cleanup(self, publication: str) -> bool:
         try:
             await self._reclaim("gc:" + publication, publication)
             return True
-        except TimeoutError, CosmosHttpResponseError:
+        except TimeoutError, CosmosHttpResponseError, FileExistsError, Refusal:
             self.telemetry.failure("store")
             return False
 
@@ -614,7 +890,7 @@ class Store:
         writes[key] = (pin["_etag"], {"deletedAt": deleted, "count": pin["count"]})
         writes["gc:" + publication] = (
             None,
-            {"publication": publication, "asset": asset},
+            {"publication": publication, "asset": asset, "count": pin["count"]},
         )
         return publication
 
@@ -649,6 +925,6 @@ class Store:
                     await self._reclaim(item["id"], item["publication"])
             await self.control.delete(self.partition, marker["marker"])
             return True
-        except TimeoutError, CosmosHttpResponseError, FileExistsError:
+        except TimeoutError, CosmosHttpResponseError, FileExistsError, Refusal:
             self.telemetry.failure("store")
             return False

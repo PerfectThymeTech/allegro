@@ -126,7 +126,7 @@ async def save_draft(
 ) -> JSONResponse:
     if previous := await store.replay(op):
         return published(previous["kind"], previous)
-    draft = await store.draft(op.actor, draft_id)
+    draft = await store.draft(op.actor, draft_id, include_staging=False)
     kind = draft["kind"]
     base = draft.get("baseEtag")
     if draft["etag"] != etag or (target and target != (kind, draft["assetId"], base)):

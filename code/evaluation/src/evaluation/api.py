@@ -1,6 +1,7 @@
 """Compose the private evaluation service with explicit dependencies and safe probes."""
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -9,8 +10,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.middleware.base import RequestResponseEndpoint
 
-from evaluation import assets, drafts
+from evaluation import assets, cases, drafts
 from evaluation.audit import Action, Documents, Sink
+from evaluation.datasets import Catalogue
+from evaluation.media import MAX_WAV, Blob
 from evaluation.observability import Telemetry, correlation_id
 from evaluation.policy import Clock, Verifier
 from evaluation.settings import Settings
@@ -33,11 +36,13 @@ def create_app(
     *,
     probes: Probes | None = None,
     telemetry: Telemetry | None = None,
+    blob: Blob | None = None,
+    catalogue: Catalogue | None = None,
 ) -> FastAPI:
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
     verifier = Verifier(settings, control, now)
     monitor = telemetry or Telemetry(settings.environment)
-    store = Store(settings, control, records, audit, now, monitor)
+    store = Store(settings, control, records, audit, now, monitor, blob=blob, catalogue=catalogue)
     journal = store.journal
     checks = dict(probes or {})
 
@@ -56,7 +61,14 @@ def create_app(
                 if request.url.path in {"/healthz", "/readyz"}:
                     response = await call_next(request)
                 else:
-                    raw = await read_body(request, 2_000_000)
+                    path = request.url.path
+                    audio = request.method == "PUT" and bool(
+                        re.fullmatch(r"/v1/drafts/[^/]+/cases/[^/]+/audio", path)
+                    )
+                    maximum = 2_000_000
+                    if path.startswith("/v1/datasets") or "/cases/" in path:
+                        maximum = 4_000_000
+                    raw = await read_body(request, MAX_WAV if audio else maximum, audio=audio)
                     target = request.scope["raw_path"].decode("ascii")
                     if request.scope["query_string"]:
                         target += "?" + request.scope["query_string"].decode("ascii")
@@ -133,6 +145,7 @@ def create_app(
             headers={"Cache-Control": "no-store"},
         )
 
+    app.include_router(cases.routes(store))
     app.include_router(drafts.routes(store))
     app.include_router(assets.routes(store))
     return app

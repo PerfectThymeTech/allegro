@@ -26,6 +26,15 @@ decoded text before normalization, summed across turn texts for arrays.
 Run the [schema tests](../evaluation/tests/contract/test_schema.py) with
 `uv run --directory code/evaluation --locked python -m pytest tests/contract`.
 
+For audio, reserve a case in the owner's dataset draft before sending a
+canonical mono 24 kHz PCM16 WAV. Use each returned draft ETag for the next
+change. Stage cases individually for datasets larger than the 4,000,000-byte
+direct JSON request limit. A failed save leaves the draft available for
+correction; a successful save publishes one ordered manifest. Playback returns
+headerless PCM through the API, never a Blob address. The
+[offline media tests](../evaluation/tests/integration/test_media.py)
+exercise interrupted publication and cleanup using synthetic samples.
+
 ## Configuration V2
 
 Feature-002 application alert events use fixed `test.alert` reasons `cleanup_uncertain`,
