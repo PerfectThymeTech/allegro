@@ -17,7 +17,7 @@ against the story's acceptance scenarios, not snapshots alone.
 **Goal:** Establish the existing test host and regression baseline without
 changing dependencies, product routes or other features.
 
-- [ ] T001 Follow `specs/123-shared-ui-controls/quickstart.md` to prepare Chromium and run the existing `code/management/tests/unit/test_theme.py`, `code/management/tests/unit/test_theme_css.py` and `code/management/tests/browser/test_theme.py` baseline. Check main for #188 and existing fixture sections before choosing FR-032 assets.
+- [X] T001 Follow `specs/123-shared-ui-controls/quickstart.md` to prepare Chromium and run the existing `code/management/tests/unit/test_theme.py`, `code/management/tests/unit/test_theme_css.py` and `code/management/tests/browser/test_theme.py` baseline. Check main for #188 and existing fixture sections before choosing FR-032 assets.
 - [ ] T002 Add a module-scoped fixture host and fresh signed-in browser contexts for both colour schemes in `code/management/tests/browser/test_controls.py`, using `editor_host_factory` and the browser marker. Verify the existing theme toggle on a fixture view before depending on `/gallery`.
 
 ## Phase 2: Foundational prerequisites

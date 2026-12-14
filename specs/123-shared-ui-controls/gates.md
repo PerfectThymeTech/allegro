@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,5 @@ on the human's behalf.
 - 2026-12-14 — analyze pass 1: @marvinbuss chose Q1 A (I1: announce only displayed toasts) and Q2 A (C1: shared disabled and busy matrix) in PR comment 7712460882; tasks revised, analysis reopened, no risks accepted
 - 2026-12-14 — analyze passed after 2 passes; I1 and C1 resolved, 40/40 requirements and success criteria covered, 0 unresolved findings; waiting for approval
 - 2026-12-14 — approved for implementation by @marvinbuss in PR comment 7713540704
+- 2026-12-14 — implement session: T001–T002 (Phase 1: Setup)
+- 2026-12-14 — T001: Playwright Chromium ready; 805 theme unit and 94 theme browser tests passed. No gallery on main (9a8c1f7); #188 open, use FR-032 stand-ins until integration.
