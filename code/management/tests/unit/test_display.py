@@ -6,6 +6,7 @@ from math import inf, nan
 from typing import get_args
 
 import pytest
+import reflex as rx
 
 from management_app.components import IconName, MeterSegment, fallback_icon, icon, icon_tile, meter
 from management_app.components.icons import ICONS
@@ -31,6 +32,87 @@ def test_gallery_is_fixture_only(editor_test_app):
     assert export_app().router("/gallery") is None
     assert editor_test_app.app.router("/gallery") == "gallery"
     assert not editor_test_app.app.get_load_events("/gallery")
+
+
+def _elements(node, tag):
+    if node.get("name") == f'"{tag}"':
+        yield node
+    for child in node.get("children", []):
+        yield from _elements(child, tag)
+
+
+def test_page_header_keeps_inline_items_and_actions_outside_the_heading():
+    from management_app.components.display import page_container, page_header
+
+    header = page_header(
+        rx.Var.create("Overview"),
+        inline=rx.el.span("Preview"),
+        subtitle="Today",
+        actions=[rx.el.button("Edit"), rx.el.button("Save")],
+    )
+    root = page_container(header).render()
+    (heading,) = _elements(root, "h1")
+    assert "Overview" in str(heading) and "Preview" not in str(heading)
+    page = str(root)
+    assert page.index("Overview") < page.index("Preview") < page.index("Today")
+    assert page.index("Today") < page.index("Edit") < page.index("Save")
+    assert '"button"' not in str(page_header("Overview").render())
+
+
+def test_card_slots_and_optional_header():
+    from management_app.components.display import card
+
+    body = rx.el.p("Details")
+    plain = card(body)
+    assert len(plain.children) == 1
+    assert '"h2"' not in str(plain.render())
+    assert "Details" in str(plain.render())
+
+    full = card(
+        body,
+        title="Health",
+        tile=icon_tile("i-check", tone="ok"),
+        subtext=rx.Var.create("Checked just now"),
+        right=rx.el.button("Refresh"),
+    )
+    header, content = full.children
+    rendered = str(header.render())
+    assert rendered.count('"h2"') == 1
+    assert rendered.index('"svg"') < rendered.index("Health") < rendered.index("Checked just now")
+    assert "Refresh" in rendered and "Details" not in rendered
+    assert "Details" in str(content.render())
+    assert '"h2"' in str(card(body, title="Health").render())
+
+
+@pytest.mark.parametrize("direction,arrow", [("up", "▲"), ("down", "▼")])
+@pytest.mark.parametrize("judgement,ink", [("better", "ok"), ("worse", "danger")])
+def test_kpi_judgement_is_independent_of_direction(direction, arrow, judgement, ink):
+    from management_app.components.display import KpiDelta, kpi_card
+
+    result = kpi_card(
+        "Latency",
+        "1.2 s",
+        "i-clock",
+        delta=KpiDelta(direction, "0.2 s", judgement, "vs. yesterday"),
+        sparkline=rx.el.span("Trend"),
+    )
+    rendered = str(result.render())
+    assert f"var(--{ink}-ink)" in rendered
+    assert f"{direction} 0.2 s, {judgement}" in rendered
+    assert "vs. yesterday" in rendered and "Trend" in rendered
+    assert any(
+        '"aria-hidden":"true"' in span["props"]
+        and {"contents": json.dumps(f"{arrow} 0.2 s")} in span["children"]
+        for span in _elements(result.render(), "span")
+    )
+
+
+def test_kpi_without_delta_has_no_implied_trend():
+    from management_app.components.display import kpi_card
+
+    rendered = str(kpi_card("Live now", rx.Var.create("12"), "i-status").render())
+    assert "Live now" in rendered and "12" in rendered
+    assert not any(word in rendered for word in ("better", "worse", r"\u25b2", r"\u25bc"))
 
 
 def test_registry_matches_every_original_drawing():
@@ -120,8 +202,6 @@ def test_meter_handles_absence_zero_nonfinite_targets_and_low_contrast_opacity()
 
 
 def test_reactive_meter_keeps_nonfinite_literals_out_of_styles():
-    import reflex as rx
-
     result = meter(
         rx.Var.create("45%"),
         [MeterSegment(rx.Var.create(25)), MeterSegment(inf), MeterSegment(20, "muted", nan)],
