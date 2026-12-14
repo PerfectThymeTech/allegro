@@ -60,22 +60,32 @@ principals. Assert persisted state and audit outcomes, not just response codes.
 Use only a reviewed non-production private environment, approved plan and
 synthetic fixtures. Confirm service-only data access, DNS, role preview and
 repeatability, real-off default, no shared keys/public access, expiry backstop,
-recovery after restart and alert routing. Verify [regional prerequisites](research.md).
+recovery after restart and alert routing. Verify [evidence by stage](research.md#evidence-by-decision-point).
 No live role grants, plan files, credentials or sample text in evidence.
 
 Before T033 verify the separate prerequisite PR delivered an isolated
 protected VNet runner and synthetic model environment. Reject unreviewed
-revisions and changes after review. Confirm the dated regional GPT-6.2
-evidence, measure token demand, throughput and independent English PII
-capacity per [sizing](research.md#gpt-62-sizing-pending-verification).
-No substitute deployment. Keep real ingestion off until the removal and
-recovery drills pass.
+revisions and changes after review. Verify the selected Global Standard
+deployment and model version independently of the runtime. Check `int`
+resource location (Sweden Central), regional stores and Language separately
+from global processing. Measure demand, throttling, throughput and English
+detection/PII capacity per [sizing](research.md#sizing-by-model). Verify
+private identity access, disabled inference storage and Language logging
+opt-out. Simulate an insufficient remaining lifetime: no provider request.
+Keep real ingestion off pending provider and jurisdictional review and drills.
 
 In trusted CI run the versioned English conversation set against the pinned
 prompt, model and real checks. Include clean controls, each FR-031 category,
 mixed passing/failing fields and instruction-like turns. Compare retained text
 against planted identifiers independently of the detector. Require successful
 inference, expected clean fields and **zero retained identifiers**; a missing,
-skipped, all-dropped or regressed run fails. Record revision, model, prompt and
-fixture versions, case IDs, aggregate outcomes and run link in the PR. This
-is not the #126 run engine or a replacement for manual agent Test Lab checks.
+skipped, all-dropped or regressed run fails. Apply the
+[quality comparison](research.md#quality-comparison) to `gpt-6-luna`
+(`2026-09-22`) first. Test that timeouts, throttling, malformed responses
+and failed checks never invoke a second model. Only after a documented
+quality deficit compare `gpt-6.2-sol` (`2026-11-17`) under identical conditions.
+Record revision, pins, prompt, fixtures and check versions, case IDs,
+per-field pass/fail, totals, baseline differences and run links in the PR
+without content. Require a reviewed change, demonstrated correction and no
+regression before switching. This is not the #126 engine or a substitute for
+manual agent Test Lab checks.

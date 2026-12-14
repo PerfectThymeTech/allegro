@@ -4,7 +4,7 @@ issue: 119
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 2
@@ -60,3 +60,4 @@ on the human's behalf.
 - 2026-12-14 — analyze pass 2: 1 finding posted as a question; A1/A2/A3/U1/I1 resolved, C1 remains critical pending dated platform-owner evidence for regional Standard GPT-6.2 in Sweden Central and English PII; approval blocked
 - 2026-12-14 — reopened clarification and downstream gates for analysis pass 2 Q1 (PR #183 comment 7711178403): Global Standard supersedes regional inference; no approval
 - 2026-12-14 — clarify recheck after pass 2 answer: global inference, regional storage and representative quality criteria recorded; fresh scan clear after 2 rounds, checklist 16/16; FR-023 evidence remains for analysis
+- 2026-12-14 — plan updated: verified public Global Standard pins and limits, separated owner evidence from deployment and production checks, sized Luna and conditional Sol and defined quality comparison

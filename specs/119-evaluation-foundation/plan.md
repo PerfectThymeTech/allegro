@@ -2,11 +2,11 @@
 
 **Branch**: `copilot/feature-console-v2-evaluation-foundation` | **Date**: 2026-12-14 | **Spec**: [#119](spec.md)
 
-**Approval blocked (C1).** The sole design target is GPT-6.2 on regional
-Standard in Sweden Central with independent English Azure AI Language PII.
-No deployment ID, version or usable capacity is assumed. Require the dated
-[platform-owner evidence and sizing](research.md#one-regional-transformation-no-conversation)
-before approval. No model substitution or non-regional fallback.
+**Approval blocked (C1, FR-023).** Public support is documented; subscription
+capacity, private identity access and provider terms still need dated
+[platform-owner evidence](research.md#evidence-by-decision-point).
+Use the [per-model sizing](research.md#sizing-by-model) to assess feasibility.
+No deployment ID, usable quota or quality result is assumed.
 
 ## Summary
 
@@ -24,7 +24,7 @@ and use only `POST /v1/conversations/text` and `WS /v1/conversations/voice`.
 | --- | --- |
 | Application | Python 3.15, FastAPI, Pydantic, async HTTPX and Azure Identity, Cosmos and Blob SDKs, JWT verification, OpenTelemetry. Separate uv lock, digest-pinned Linux image and tests. |
 | Hosting | Internal-only Azure Container App in the environment VNet, minimum one replica for maintenance. Health probes expose no data. |
-| Data | Evaluation-only Cosmos containers, regional StorageV2 block blobs and a regional Standard text deployment with Azure AI Language. Private access, TLS, encryption at rest and user-assigned managed identity. |
+| Data | Regional Cosmos containers, StorageV2 block blobs and Azure AI Language. Dedicated Global Standard inference; `int` resources in Sweden Central. Private access, TLS, encryption at rest and user-assigned managed identity. |
 | Limits | 200 callers, 100 datasets, 50 judges, 20 new drafts per owner, 2,000 cases/version, pages ≤100. One maximal audio version is 57.6 GB before sharing. Never fetch a dataset's media as a unit. |
 | Backpressure | Bound concurrent uploads by memory, one in-flight transformation per environment, finite timeouts and two transient retries with jitter for idempotent dependencies. Honor throttles. Save does not await inference. Prioritize deletion over enrichment. |
 | Verification | pytest unit, contract, integration and end-to-end tests, Ruff, mypy, existing CI scripts, Terraform native checks and Pester. [Validation guide](quickstart.md). |
@@ -46,9 +46,9 @@ flowchart LR
     end
     I[Managed identity] --> E
     I --> L
-    L -->|Case text only| G[Regional model]
+    L -->|Case text only| G[Global Standard inference worldwide]
     G -->|Untrusted fields| L
-    L -->|Independent verification| P[Regional Language PII]
+    L -->|Source and field checks| P[Regional Language detection and PII]
 ```
 
 ## Storage and processing
@@ -64,13 +64,17 @@ flowchart LR
    conditional lease per sample. On a raise include retained history. Check the
    environment and deadline again before reading and before writing. Never
    process private drafts. No dependence on an in-memory callback succeeding.
-3. Submit name, expected result and turns as data in one stateless request
+3. Verify English source text, then submit name, expected result and turns
+   or transcript as data in one stateless Azure OpenAI v1 request
    with a versioned, fixed instruction, no tools, no agent, no history. Parse
    bounded output for exactly three known destinations. Validate each separately
    for encoding, size, English, PII entities and deterministic patterns covering
    every FR-031 category, including contextual customer/contract IDs. Store only
    passing fields. Audit a terminal outcome for each field even on outage,
-   invalid envelope, timeout or unsupported language. Never store raw responses.
+   invalid envelope, timeout or unsupported language. Disable inference storage
+   and opt out of Language logging. Never store raw responses. Check remaining
+   lifetime against verified provider handling before each disclosure; if
+   insufficient, send nothing and mark affected fields unverified.
 4. At first storage + 89 days, report expiry and start verified deletion.
    Schedule a separate evaluation-owned Azure Container Apps Job in Terraform
    to reconcile due records and purge independently of API uptime. Use the
@@ -78,6 +82,17 @@ flowchart LR
    identity with no inference access. Page immediately on failure, verify
    absence by day 90 regardless of active runs, model or API health. Blob
    lifecycle is a backstop, not a timing guarantee.
+
+## Model selection
+
+Pin `gpt-6-luna` version `2026-09-22` independently of runtime, judges and
+coding agent. The dates are model versions, not API parameters. Global
+Standard may process prompts and outputs outside Sweden and the EU. Neither
+this nor private access changes the [storage rules](research.md#global-inference-and-regional-storage).
+Only if Luna misses the [representative quality criteria](research.md#quality-comparison)
+may a reviewed paired evaluation justify switching to `gpt-6.2-sol` version
+`2026-11-17`. Require FR-023 evidence for that pin too. Configure one model,
+never an automatic fallback or a retry on Sol, including on outage or PII failure.
 
 ## Deployment and operations
 
@@ -116,18 +131,20 @@ flowchart LR
   expired content or rely on disabling real access to stop deletion. Block
   real ingestion until outage drills demonstrate verified removal by day 90
   with the primary loop down and no resurrection after recovery. Gate
-  production on reviewed Terraform plan, access and recovery drills, regional
-  and provider evidence, and jurisdictional collection/disclosure review.
+  real ingestion and production on verified provider handling and jurisdictional
+  recording, disclosure and global processing review. Require a reviewed
+  Terraform plan before apply, synthetic private access and throughput checks
+  before activation, and recorded release evaluation before production.
 
 ## Constitution Check
 
-Before research: no exception requested. Check regional processing, immutable
+Before research: no exception requested. Check processing geography, immutable
 publication, retention, authorization and delivery before approving this design.
 
 | Principles | Post-design evidence and required checks |
 | --- | --- |
-| I, II, XV | Dedicated regional services, signed human context, scoped identities, hostile input and leakage tests. No agent writes. **Approval blocked** on regional capacity and retention evidence. Scan secrets, locked dependencies and actual images; block unresolved critical/high findings per II. |
-| III, IV, V, XVI | Python service and contract, three diagrams here and in linked design files. Reject management co-location (shared permissions and failure domain), embedded cases (size), delegated media (audit bypass) and runtime model reuse (residency). Maintain architecture, security, environment, configuration, contract and runbook docs with implementation. |
+| I, II, XV | Azure global inference, regional stores and Language, signed human context, scoped identities, hostile input and leakage tests. No agent writes. FR-023 requires owner evidence even though this is not realtime. Scan secrets, locked dependencies and actual images; block unresolved critical/high findings per II. |
+| III, IV, V, XVI | Python service and contract, three diagrams here and in linked design files. Reject management co-location (shared permissions and failure domain), embedded cases (size), delegated media (audit bypass) and runtime model reuse (shared load and permissions). Maintain architecture, security, environment, configuration, contract and runbook docs with implementation. |
 | VI, VII | No telephony, handoffs or call-path changes. Exercise bounded failures, correlation, telemetry exclusion and alerts above. |
 | VIII | Pinned Terraform, private state, fmt/validate/security and plan review; preview and test the documented directory-only exception. |
 | IX–XIV | Test first, map the spec to tasks, independent reviews and convergence. XII folded into IX. Shared workflow prerequisites need a separate PR. Only #119 artifacts here; no implementation before human approval. |
