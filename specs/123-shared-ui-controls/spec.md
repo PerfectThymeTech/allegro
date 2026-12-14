@@ -302,8 +302,9 @@ the gallery browser tests in both themes and with reduced motion.
   shown; the counter only informs (Principle II).
 - **Stepper at a limit**: the button at that limit is disabled; focus that was
   on it moves to the other stepper button so focus is never lost.
-- **Slider value between steps** (from data): the slider shows the value and
-  the next key press snaps to the nearest step in that direction.
+- **Slider value between steps** (from data): the slider shows the value as
+  it is; how the keys move from it is open [NEEDS CLARIFICATION: from an
+  off-step value, which step do the arrow and Page keys land on?].
 - **Tab set with one tab**: it still renders as a tab list; arrow keys keep
   the selection on that tab.
 - **Long labels** in buttons, chips, tabs or segmented options: text is not
@@ -361,7 +362,9 @@ the gallery browser tests in both themes and with reduced motion.
   the selected panel; other panels are hidden.
 - **FR-010**: The console MUST provide a switch (34×20 px, 14 px knob) that is
   reported as a switch with its checked state and its name, toggles on click
-  and on Space, and can show "On" or "Off" text that follows its state.
+  and on Space, and can show "On" or "Off" text that follows its state. Its
+  clickable area MUST be at least 24×24 px (FR-023) while the visible switch
+  keeps the design's size.
 - **FR-011**: The console MUST provide a slider with a voice or ok fill and a
   mono value label, operable by arrow keys (one step), Page Up and Page Down
   (ten steps), Home and End (minimum and maximum), dragging and clicking the
@@ -464,9 +467,10 @@ the gallery browser tests in both themes and with reduced motion.
 - **SC-001**: 100% of the controls, variants and states listed in this
   specification appear in the gallery in both themes, and the gallery shows
   all three compositions of User Story 5, scenario 6.
-- **SC-002**: 100% of the gallery's controls can be reached and operated with
-  the keyboard alone, and report a name, role and state, as checked by the
-  browser tests in both themes.
+- **SC-002**: 100% of the gallery's enabled controls can be reached and
+  operated with the keyboard alone and report a name, role and state, and
+  100% of its disabled and busy examples can't be activated and report their
+  state, as checked by the browser tests in both themes.
 - **SC-003**: For a test set of ASCII, accented, CJK, emoji and line-break text,
   the counter matches the server's byte count in 100% of cases, and shows the
   warning and danger states at the same boundaries as the server's limit.
@@ -491,6 +495,11 @@ the gallery browser tests in both themes and with reduced motion.
   (`services/default_prompts.py`); this feature adds no limit and changes no
   server behaviour, data, contract or infrastructure.
 - "Illustrative data" chips are a prototype marker and are not built.
+- Icons, cards and tiles come from #124, which is built in parallel and isn't
+  merged yet; the controls need icons (`i-shield`, `i-chev-d`, `i-play`,
+  `i-stop`, the spinner, 14 px button icons) and the compositions of User
+  Story 5, scenario 6, sit in #124's cards and tiles [NEEDS CLARIFICATION:
+  what do the controls and the gallery use until #124 merges?].
 - This feature builds the controls and the gallery only; today's pages keep
   their current controls, and the `.caller-button` and `.caller-input` styles
   stay until the page issues adopt the new controls in their own v2

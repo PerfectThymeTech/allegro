@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-14 — spec created from issue #123; three NEEDS CLARIFICATION markers from the issue's open questions go to the clarify loop
 - 2026-12-14 — clarify round 1: 5 question(s) posted
 - 2026-12-14 — clarify round 1: 5 answered, 0 deferred (answers from @marvinbuss in PR comment 7709379412)
+- 2026-12-14 — clarify round 2: 2 question(s) posted
