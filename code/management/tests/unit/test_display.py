@@ -14,7 +14,9 @@ from management_app.components import (
     TableColumn,
     TableRow,
     card,
+    check_row,
     data_table,
+    facts,
     fallback_icon,
     icon,
     icon_tile,
@@ -44,8 +46,6 @@ def _elements(node, tag):
 
 @pytest.mark.parametrize("state", ["warning", "done", "pending"])
 def test_check_state_is_text_even_when_the_symbol_is_hidden(state):
-    from management_app.components import check_row
-
     for detail in (None, rx.Var.create("Last run")):
         row = check_row(state, "Validation", detail=detail).render()
         (symbol,) = _elements(row, "svg")
@@ -55,8 +55,6 @@ def test_check_state_is_text_even_when_the_symbol_is_hidden(state):
 
 
 def test_facts_preserve_order_and_accept_text_and_control_slots():
-    from management_app.components import facts
-
     root = facts(
         ("Retention", rx.Var.create("30 days")),
         ("Access", rx.el.span("Private")),

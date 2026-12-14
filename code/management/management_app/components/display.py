@@ -13,7 +13,10 @@ from management_app.theme import METER_MIN_OPACITY, var
 
 Text = str | rx.Var[str]
 Percent = float | rx.Var[float] | rx.Var[int]
+TileKind = Literal["persona", "estimate", "key-value", "metric"]
+CheckState = Literal["warning", "done", "pending"]
 _FORCED = "@media (forced-colors: active)"
+_TRUNCATE: Final = {"white_space": "nowrap", "overflow": "hidden", "text_overflow": "ellipsis"}
 _CARD_STYLE: Final = {
     "background": var("surface"),
     "color": var("fg"),
@@ -164,6 +167,21 @@ class KpiDelta:
     comparison: Text
 
 
+def _spoken(text: Text) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.span(
+            text,
+            position="absolute",
+            width="1px",
+            height="1px",
+            overflow="hidden",
+            clip_path="inset(50%)",
+            white_space="nowrap",
+        ),
+    )
+
+
 def _delta_row(delta: KpiDelta) -> rx.Component:
     arrow = "▲" if delta.direction == "up" else "▼"
     ink = "ok-ink" if delta.judgement == "better" else "danger-ink"
@@ -176,15 +194,7 @@ def _delta_row(delta: KpiDelta) -> rx.Component:
                 font_weight=var("fw-700"),
                 color=var(ink),
             ),
-            rx.el.span(
-                f"{delta.direction} {delta.amount}, {delta.judgement}",
-                position="absolute",
-                width="1px",
-                height="1px",
-                overflow="hidden",
-                clip_path="inset(50%)",
-                white_space="nowrap",
-            ),
+            _spoken(f"{delta.direction} {delta.amount}, {delta.judgement}"),
             rx.el.span(delta.comparison, color=var("fg-subtle")),
             display="flex",
             flex_wrap="wrap",
@@ -272,6 +282,112 @@ def separator() -> rx.Component:
     )
 
 
+def _tile(kind: TileKind, label: Text, value: Text | rx.Component) -> rx.Component:
+    if kind == "persona":
+        content = rx.el.div(
+            value, style=_TRUNCATE, font_size=var("fs-13"), font_weight=var("fw-600")
+        )
+    elif kind == "estimate":
+        content = rx.el.div(
+            value, white_space="nowrap", font_size=var("fs-15"), font_variant_numeric="tabular-nums"
+        )
+    else:
+        content = rx.el.div(value, font_size=var("fs-13"), font_variant_numeric="tabular-nums")
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.div(label, color=var("fg-subtle"), font_size=var("fs-11-5")),
+            content,
+            display="grid",
+            grid_template_columns="minmax(0, 1fr)",
+            align_content="start",
+            gap=var("sp-4"),
+            padding=var("sp-10"),
+            background=var("surface-2"),
+            border=f"1px solid {var('line')}",
+            border_radius=var("r-9") if kind == "persona" else var("r-10"),
+            overflow_wrap="anywhere",
+        ),
+    )
+
+
+def tile_group(
+    name: Text, kind: TileKind, *items: tuple[Text, Text | rx.Component]
+) -> rx.Component:
+    """Cap columns by variant and reduce the count as the containing card narrows."""
+    columns = {"persona": 3, "estimate": 3, "key-value": 4, "metric": 2}[kind]
+    share = f"(100% - {8 * (columns - 1)}px) / {columns}"
+    return cast(
+        rx.Component,
+        rx.el.div(
+            *(_tile(kind, label, value) for label, value in items),
+            role="group",
+            aria_label=name,
+            display="grid",
+            grid_template_columns=f"repeat(auto-fill, minmax(min(100%, max(132px, {share})), 1fr))",
+            gap=var("sp-8"),
+        ),
+    )
+
+
+def facts(*items: tuple[Text, Text | rx.Component]) -> rx.Component:
+    """Keep term/value pairs in reading order, including controls supplied by the owner."""
+    pairs: list[rx.Component] = []
+    for term, value in items:
+        pairs.extend(
+            (
+                rx.el.dt(term, color=var("fg-subtle")),
+                rx.el.dd(value, margin="0", font_size=var("fs-12-5")),
+            )
+        )
+    return cast(
+        rx.Component,
+        rx.el.dl(
+            *pairs,
+            margin="0",
+            display="grid",
+            grid_template_columns="96px minmax(0, 1fr)",
+            gap=var("sp-8"),
+            align_items="center",
+            font_size=var("fs-12"),
+            overflow_wrap="anywhere",
+        ),
+    )
+
+
+_CHECKS: Final[dict[CheckState, tuple[IconName, str]]] = {
+    "warning": ("i-warn", "warn-ink"),
+    "done": ("i-check", "ok-ink"),
+    "pending": ("i-clock", "fg-muted"),
+}
+
+
+def check_row(state: CheckState, text: Text, *, detail: Text | None = None) -> rx.Component:
+    """Add an accessible state to a check or a named checklist entry."""
+    symbol, ink = _CHECKS[state]
+    content = (
+        rx.el.div(
+            rx.el.strong(text, font_weight=var("fw-700")),
+            rx.el.div(detail, color=var("fg-subtle"), font_size=var("fs-12")),
+        )
+        if detail is not None
+        else text
+    )
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.span(icon(symbol, size=14), display="flex", color=var(ink)),
+            _spoken(f"{state.title()}: "),
+            content,
+            display="flex",
+            align_items="center",
+            gap=var("sp-8"),
+            font_size=var("fs-13"),
+            overflow_wrap="anywhere",
+        ),
+    )
+
+
 @dataclass(frozen=True)
 class MeterSegment:
     """One owner's share of the track, in percentage points."""
@@ -279,6 +395,11 @@ class MeterSegment:
     percent: Percent
     tone: Literal["agent", "voice", "text", "tool", "muted", "warn"] = "agent"
     opacity: float = 1
+
+
+def metric_value(value: Text, total: Text, segments: Sequence[MeterSegment]) -> rx.Component:
+    """Pair the metric tile's actual value and total with its decorative meter."""
+    return meter(f"{value} of {total}", segments)
 
 
 def _segments(segments: Sequence[MeterSegment]) -> list[rx.Component]:
