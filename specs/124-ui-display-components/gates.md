@@ -1,13 +1,13 @@
 ---
 feature: 124-ui-display-components
 issue: 124
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 3
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,4 @@ on the human's behalf.
 - 2026-12-14 — clarify passed after 3 round(s); fresh scan found no remaining questions
 - 2026-12-14 — plan created or updated
 - 2026-12-14 — tasks created or updated
+- 2026-12-14 — analyze pass 1: 1 finding(s) posted as questions (U1 HIGH: icon reference for FR-013 and T006)
