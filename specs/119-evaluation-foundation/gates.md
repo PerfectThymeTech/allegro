@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 2
 accepted_risks: 0
@@ -61,3 +61,4 @@ on the human's behalf.
 - 2026-12-14 — reopened clarification and downstream gates for analysis pass 2 Q1 (PR #183 comment 7711178403): Global Standard supersedes regional inference; no approval
 - 2026-12-14 — clarify recheck after pass 2 answer: global inference, regional storage and representative quality criteria recorded; fresh scan clear after 2 rounds, checklist 16/16; FR-023 evidence remains for analysis
 - 2026-12-14 — plan updated: verified public Global Standard pins and limits, separated owner evidence from deployment and production checks, sized Luna and conditional Sol and defined quality comparison
+- 2026-12-14 — tasks updated for pass 2: synthetic quality controls, protected comparison, provider handling and separate deployment checks; T001–T048 unchanged in scope and unchecked
