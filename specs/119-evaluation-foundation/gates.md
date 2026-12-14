@@ -1,12 +1,12 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -58,3 +58,5 @@ on the human's behalf.
 - 2026-12-14 — plan updated for pass 1: GPT-6.2 demand only, independent purge, origin checks, case allocation and isolated CI dependency; C1 still blocks approval
 - 2026-12-14 — tasks updated for pass 1 decisions, preserving T001–T048; isolated protected CI PR required before T033
 - 2026-12-14 — analyze pass 2: 1 finding posted as a question; A1/A2/A3/U1/I1 resolved, C1 remains critical pending dated platform-owner evidence for regional Standard GPT-6.2 in Sweden Central and English PII; approval blocked
+- 2026-12-14 — reopened clarification and downstream gates for analysis pass 2 Q1 (PR #183 comment 7711178403): Global Standard supersedes regional inference; no approval
+- 2026-12-14 — clarify recheck after pass 2 answer: global inference, regional storage and representative quality criteria recorded; fresh scan clear after 2 rounds, checklist 16/16; FR-023 evidence remains for analysis

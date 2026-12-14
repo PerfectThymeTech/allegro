@@ -127,10 +127,9 @@ behavior in its own right and has its own evaluation (FR-033).
   criterion? → A: Option B. Editors and testers. Rating a
   real-personal-data case also needs the administrator or personal-data
   reader role. The rating right gives testers no edit rights on assets.
-- Q: What regional processing may the design target? → A: Analysis Q1:
-  GPT-6.2, regional Standard in Sweden Central only, with independent
-  English Azure AI Language PII checks. This is not verified capacity.
-  Approval waits for dated platform-owner evidence (FR-023); no substitute.
+- Q: What regional processing may the design target? → A: Analysis pass 1
+  Q1 required regional GPT-6.2 (model and inference location superseded
+  by pass 2) and dated platform-owner evidence before approval (FR-023).
 - Q: When do real inputs expire? → A: Analysis Q2: visibly at day 89 from
   first storage. Start verified deletion then, with independent scheduled
   purge and immediate escalation. Day 90 is the hard removal deadline.
@@ -145,6 +144,14 @@ behavior in its own right and has its own evaluation (FR-033).
 - Q: How is audio staged for a new case? → A: Analysis Q6: the service
   allocates a draft case ID once before upload, returning the updated
   draft revision. Publication requires complete input.
+- Q: Which model and processing boundary apply to summarization and
+  de-identification? → A: [Analysis pass 2 Q1](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7711178403):
+  Azure Global Standard, `int` resources in Sweden Central, inference
+  worldwide. Use `gpt-6-luna` version `2026-09-22` first; `gpt-6.2-sol`
+  version `2026-11-17` only after a representative comparison shows
+  insufficient Luna quality (FR-033). Keep independent English Azure AI
+  Language PII and local checks. This selects neither the caller-facing
+  runtime model nor the coding agent. Public listings are not owner evidence.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -624,7 +631,8 @@ data datasets are absent, and every write except a rating is refused.
   for everyone, administrators included; deletion and retention still run.
   Recorded calls MUST be classified as real, including in drafts and
   copies. Real ingestion MUST remain off until outage drills demonstrate
-  verified removal and recovery.
+  verified removal and recovery and the applicable jurisdictional review
+  covers recording, disclosure and global processing.
 - **FR-017**: Content classified as none or synthetic MUST be kept until an
   editor deletes it. Each input MUST identify a fresh upload, pinned case
   copy or trusted source reference. Stamp fresh content when first stored.
@@ -711,13 +719,16 @@ data datasets are absent, and every write except a rating is refused.
   MUST be private (private network access only), have shared-key access
   disabled, use managed identities only, stay in the environment's region,
   be encrypted at rest and in transit, and have lifecycle rules matching
-  FR-017. The de-identification model and the privacy checks (FR-031) MUST
-  be Azure-hosted in the environment's region and reached with managed
-  identities over private network access. Before approval the plan MUST
-  record dated platform-owner evidence of the exact deployable model,
-  version, regional SKU and availability, usable TPM/RPM, context and output
-  limits, independent PII capacity, private identity access, residency and
-  provider retention terms. No model substitution or non-regional fallback.
+  FR-017. Evaluation records and media MUST stay in the environment's
+  region. The model and independent Language checks (FR-031) MUST use
+  Azure resources there with private access and managed identities.
+  Only model inference may run globally, without a Sweden or EU boundary;
+  this does not change storage or permit other uses of the text.
+  Before approval the plan MUST record dated platform-owner evidence for
+  the selected model/version and Global Standard availability, usable
+  TPM/RPM, applicable token limits, independent Language capacity, private
+  identity access, processing and storage locations and provider retention
+  compatible with FR-017. Repeat for any proposed switch.
 - **FR-024**: Every log event MUST follow the shared structured schema (UTC
   timestamp, severity, service, environment, event name, outcome,
   correlation id, and trace id where available), use fixed event names and
@@ -732,7 +743,9 @@ data datasets are absent, and every write except a rating is refused.
 - **FR-025**: Documentation MUST cover data ownership, classification and
   access, the personal-data setting, roles (including the administrator and
   personal-data reader roles and their provisioning), the contract, drafts,
-  the de-identification step (inputs, model, checks and what is kept), and
+  the de-identification step (inputs, model, checks and what is kept),
+  global processing versus storage geography, provider access, monitoring
+  and deletion of prompts and outputs, and
   a storage, retention and deletion runbook, with three Mermaid diagrams: an
   entity diagram (caller, dataset, dataset version, case, judge and rating,
   with their version links), a flowchart of the service boundary and data
@@ -783,11 +796,15 @@ data datasets are absent, and every write except a rating is refused.
   released (Principle XVIII): a versioned set of synthetic cases, with planted identifiers of
   every category in FR-031 and instruction-like content, in each language
   the plan names as supported for de-identification (fields of cases in
-  other languages count as unverified, FR-031). The pass criterion is that 0 kept de-identified
-  fields hold an identifier. The set runs in isolated protected CI only
+  other languages count as unverified, FR-031). Require both privacy and
+  useful, faithful output (SC-014). The set runs in isolated protected CI only
   on reviewed revisions against the prompt and model in a synthetic
   environment, the results are recorded in the pull request, and a regression
-  blocks release.
+  blocks release. A switch to Sol requires a reviewed comparison on the
+  same cases, prompt, output rules and independent checks showing a Luna
+  quality shortfall that Sol fixes while passing every criterion. Never
+  switch automatically or retry with another model on an outage, throttling,
+  invalid output or a failed privacy check.
 
 ### Key Entities
 
@@ -866,7 +883,10 @@ data datasets are absent, and every write except a rating is refused.
   stored data.
 - **SC-014**: Across the versioned de-identification evaluation set
   (FR-033), instruction-like cases included, 0 kept de-identified fields
-  hold an identifier; with a moved clock, 100 % of missing, failed or
+  hold an identifier. All designated positive controls MUST retain the
+  expected safe fields: names identify the scenario, results preserve the
+  intended outcome and summaries cover the required facts without invented
+  claims. Dropping everything fails. With a moved clock, 100 % of missing, failed or
   unverified fields are dropped at expiry and 0 deletions wait for
   de-identification.
 - **SC-015**: 100 % of reads of dataset versions with expired cases report
@@ -885,10 +905,10 @@ data datasets are absent, and every write except a rating is refused.
 How the principles changed or emphasized by constitution 3.0.0 apply to
 this feature. The plan repeats this check with design evidence.
 
-- **I, Azure-First Platform**: the de-identification model and the privacy
-  checks are Azure-hosted in the environment's region (FR-023). The plan
-  verifies model availability, regional support and quotas before the
-  design is approved.
+- **I, Azure-First Platform**: the Azure transformation of stored text
+  uses global inference, not a realtime integration (FR-029). The
+  pre-approval evidence requirement here comes from FR-023, not the
+  constitution's realtime quota clause.
 - **II, Security-First Engineering**: threats to assess in the plan are
   recorded calls in datasets, instruction-like text stored for agents to
   read later, path tricks in names and uploads, malformed audio,
@@ -954,7 +974,7 @@ this feature. The plan repeats this check with design evidence.
   behavior (agent instructions, tools or routing). It adds one model step,
   de-identification (FR-031), whose prompt and model are model behavior
   under XVIII. FR-033 evaluates them with a versioned set of synthetic
-  cases with a pass criterion (0 kept identifiers), run in CI against the
+  cases with privacy and fidelity criteria (SC-014), run in CI against the
   change, with results recorded in the pull request; a regression blocks
   release. The manual Test Lab check does not fit this step, because the
   Test page talks to agents, and the versioned set meets the principle
@@ -981,9 +1001,8 @@ this feature. The plan repeats this check with design evidence.
   identifiable content in a real-personal-data dataset. Drafts are not
   de-identified, because their unsaved content is deleted, not kept.
 - The privacy-check categories in FR-031 and the 500-character summary are
-  assumed defaults. The plan picks the Azure services, for example a
-  personal-data detection service plus pattern checks, and documents the
-  model provider's own handling of prompts, as for live calls today.
+  assumed defaults. Provider handling must be verified independently of
+  any arrangements for live calls.
 - De-identified fields follow their dataset's access rules after expiry
   too, so testers still don't see expired cases of real-personal-data
   datasets.
