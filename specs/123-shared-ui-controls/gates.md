@@ -1,7 +1,7 @@
 ---
 feature: 123-shared-ui-controls
 issue: 123
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -54,3 +54,4 @@ on the human's behalf.
 - 2026-12-14 — analyze pass 1: 2 finding(s) posted as questions
 - 2026-12-14 — analyze pass 1: @marvinbuss chose Q1 A (I1: announce only displayed toasts) and Q2 A (C1: shared disabled and busy matrix) in PR comment 7712460882; tasks revised, analysis reopened, no risks accepted
 - 2026-12-14 — analyze passed after 2 passes; I1 and C1 resolved, 40/40 requirements and success criteria covered, 0 unresolved findings; waiting for approval
+- 2026-12-14 — approved for implementation by @marvinbuss in PR comment 7713540704
