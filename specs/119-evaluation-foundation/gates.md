@@ -76,3 +76,4 @@ on the human's behalf.
 - 2026-12-14 — paused after T012: Phase 2: Shared foundation done; 61 evaluation tests and 2,725 quick tests passed, locked checks passed. Resume at T013. No deployment or live model access.
 - 2026-12-14 — resumed: T013 (automatic continuation 2, PR #183 comment 7714678293)
 - 2026-12-14 — implement session: T013–T016 (Phase 3: US1 — Versioned simulated callers)
+- 2026-12-14 — paused after T016: Phase 3: Versioned simulated callers done; 89 evaluation tests, 2,753 quick tests and locked checks passed. Resume at T017. No deployment or live model access.
