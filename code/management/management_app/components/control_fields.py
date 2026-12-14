@@ -11,19 +11,41 @@ from .controls import Flag
 
 type Text = str | rx.Var[str]
 
-_EDITOR_CODE = """
+_COUNTER_CODE = """
+function allegroByteFeedback(value, limit, warning) {
+    const count = new TextEncoder().encode(value).length;
+    const state = count > limit ? "overflow" : count >= warning ? "warning" : "normal";
+    const text = count.toLocaleString("en-US") + " of " + limit.toLocaleString("en-US") + " bytes";
+    return {state, text, error: count > limit ? `Too long by ${count - limit} bytes.` : ""};
+}
+function AllegroByteCounter({id, feedback, value, limit, warning}) {
+    const {state, text} = feedback || allegroByteFeedback(value, limit, warning);
+    return createElement("span", {id, className: "allegro-counter", "data-state": state}, text);
+}
+"""
+
+_EDITOR_CODE = r"""
 function AllegroTextEditor({controlId, descriptionIds, ownerError, initialValue, onValue,
-                            disabled, readOnly, mode, maxHeight, children}) {
-    const [value, setValue] = useState(initialValue);
-    useEffect(() => setValue(initialValue), [initialValue]);
+                            disabled, readOnly, mode, maxHeight, limit, warning, children}) {
     const multiline = mode !== "input";
+    const initial = initialValue.replace(/\r\n?|\n/g, multiline ? "\n" : "");
+    const [value, setValue] = useState(initial);
+    useEffect(() => setValue(initial), [initial]);
+    const feedback = limit ? allegroByteFeedback(value, limit, warning) : null;
+    const overflow = feedback?.error || "";
+    const [announcement, setAnnouncement] = useState("");
+    // Keep the first message stable while the visible excess continues to change.
+    useEffect(() => setAnnouncement(overflow), [Boolean(overflow)]);
+    const counterId = controlId + "-counter";
+    const overflowId = controlId + "-overflow";
     const errorId = controlId + "-error";
-    const descriptions = [descriptionIds, ownerError && errorId].filter(Boolean);
+    const descriptions = [descriptionIds, feedback && counterId, overflow && overflowId,
+                          ownerError && errorId].filter(Boolean);
     const input = createElement(multiline ? "textarea" : "input", {
         id: controlId, value, disabled, readOnly,
         className: "allegro-control allegro-editor allegro-" + mode,
         "aria-describedby": descriptions.join(" ") || undefined,
-        "aria-invalid": ownerError ? true : undefined,
+        "aria-invalid": ownerError || overflow ? true : undefined,
         style: multiline ? {maxHeight} : undefined,
         onChange(event) {
             if (disabled || readOnly) return;
@@ -34,10 +56,47 @@ function AllegroTextEditor({controlId, descriptionIds, ownerError, initialValue,
     });
     return createElement(Fragment, null,
         createElement("div", {className: "allegro-input-wrap"}, children, input),
+        feedback && createElement(AllegroByteCounter, {id: counterId, feedback}),
+        overflow && createElement("span", {id: overflowId, className: "allegro-error"}, overflow),
+        feedback && createElement("span", {
+            id: controlId + "-announcement", className: "allegro-sr-only", "aria-live": "polite"
+        }, announcement),
         ownerError && createElement("span", {id: errorId, className: "allegro-error"}, ownerError)
     );
 }
 """
+
+
+class _ByteCounter(rx.Component):
+    tag = "AllegroByteCounter"
+    value: rx.Var[str]
+    limit: rx.Var[int]
+    warning: rx.Var[int]
+
+    def add_imports(self) -> ImportDict:
+        return {"react": [ImportVar(tag="createElement")]}
+
+    def add_custom_code(self) -> list[str]:
+        return [_COUNTER_CODE]
+
+
+def _warning_threshold(limit: int) -> int:
+    if type(limit) is not int or limit <= 0:
+        raise ValueError("Expected a positive integer byte limit")
+    return (9 * limit + 9) // 10
+
+
+def byte_counter(value: Text, limit: int) -> rx.Component:
+    """Display a non-live count beside a heading, without sending static text to the client."""
+    warning = _warning_threshold(limit)
+    if isinstance(value, rx.Var):
+        return _ByteCounter.create(value=value, limit=limit, warning=warning)
+    count = len(value.encode("utf-8"))
+    state = "overflow" if count > limit else "warning" if count >= warning else "normal"
+    result = rx.el.span(
+        f"{count:,} of {limit:,} bytes", class_name="allegro-counter", data_state=state
+    )
+    return cast(rx.Component, result)
 
 
 class _TextEditor(rx.Component):
@@ -48,6 +107,8 @@ class _TextEditor(rx.Component):
     initial_value: rx.Var[str]
     mode: rx.Var[str]
     max_height: rx.Var[int]
+    limit: rx.Var[int]
+    warning: rx.Var[int]
     disabled: rx.Var[bool]
     read_only: rx.Var[bool]
     on_value: rx.EventHandler
@@ -65,7 +126,7 @@ class _TextEditor(rx.Component):
         }
 
     def add_custom_code(self) -> list[str]:
-        return [_EDITOR_CODE]
+        return [_COUNTER_CODE, _EDITOR_CODE]
 
 
 @dataclass(frozen=True)
@@ -116,6 +177,7 @@ def field(
     hint: str = "",
     hint_icon: str | None = None,
     error: Text = "",
+    byte_limit: int | None = None,
 ) -> rx.Component:
     """Bind a visible label and only the descriptions present on this field."""
     if not control_id or any(c.isspace() for c in control_id) or not label.strip():
@@ -141,6 +203,8 @@ def field(
         initial_value=control.value,
         mode=control.mode,
         max_height=control.max_height,
+        limit=byte_limit,
+        warning=_warning_threshold(byte_limit) if byte_limit is not None else None,
         disabled=control.disabled,
         read_only=control.read_only,
         on_value=control.on_change,

@@ -182,7 +182,7 @@ CONTROL_CSS = f"""
   font-size: {var("fs-11-5")};
   color: {var("fg-subtle")};
 }}
-.allegro-hint, .allegro-error {{
+.allegro-hint, .allegro-error, .allegro-counter {{
   font-size: {var("fs-12")};
   color: {var("fg-subtle")};
   overflow-wrap: anywhere;
@@ -222,7 +222,9 @@ textarea.allegro-editor {{
   font: {var("fs-13")}/1.4 {var("font")};
 }}
 .allegro-input-wrap svg + .allegro-input {{ padding-inline-start: 32px; }}
-.allegro-error {{ color: {var("danger-ink")}; }}
+.allegro-counter {{ font-variant-numeric: tabular-nums; }}
+.allegro-counter[data-state="warning"] {{ color: {var("warn-ink")}; }}
+.allegro-counter[data-state="overflow"], .allegro-error {{ color: {var("danger-ink")}; }}
 .allegro-editor[aria-invalid="true"] {{ border-color: {var("danger")}; }}
 .allegro-control:disabled,
 .allegro-control[aria-disabled="true"] {{
