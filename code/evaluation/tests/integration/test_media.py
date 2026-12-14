@@ -3,11 +3,38 @@
 import asyncio
 import json
 from datetime import timedelta
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+from azure.core.exceptions import ResourceNotFoundError
 
 from evaluation.store import Store
 from tests.samples import DATA, FRESH, PCM, TEXT, stage_voice, wav
+
+
+def test_azure_objects_create_only_and_verify_absence():
+    from evaluation.media import AzureBlob, Media
+
+    async def run():
+        container = AsyncMock()
+        storage = Media(AzureBlob(container), Mock())
+        download = Mock()
+        download.chunks.return_value = aiter_of(PCM)
+        container.download_blob.return_value = download
+        await storage.promote("destination", PCM)
+        container.upload_blob.assert_awaited_once_with("destination", PCM, overwrite=False)
+        absent = ResourceNotFoundError()
+        absent.error_code = "ContainerNotFound"
+        container.download_blob.side_effect = absent
+        with pytest.raises(TimeoutError):
+            await storage.erase("destination")
+        absent.error_code = "BlobNotFound"
+        await storage.erase("destination")
+
+    async def aiter_of(value):
+        yield value
+
+    asyncio.run(run())
 
 
 def test_maximum_manifest_is_ordered_bounded_and_content_free(dataset_api, records, cosmos, audit):
@@ -149,7 +176,6 @@ def test_delete_wins_before_publication_fence(dataset_api, blob, cosmos, monkeyp
 
 def test_wav_ceiling_and_stream_abort():
     from evaluation.media import pcm, stream
-
     from evaluation.validation import Refusal
 
     assert len(pcm(wav(bytes(28_800_000)))) == 28_800_000

@@ -81,6 +81,12 @@ class Blob(Faults):
         self.check("read")
         return self.objects[key]
 
+    async def chunks(self, key: str):
+        data = await self.read(key)
+        for offset in range(0, len(data), 8192):
+            self.check("chunk")
+            yield data[offset : offset + 8192]
+
     async def delete(self, key: str) -> None:
         self.check("delete")
         self.objects.pop(key, None)
