@@ -4,12 +4,17 @@ import reflex as rx
 
 from management_app.components import (
     button,
+    byte_counter,
     chip,
     count_badge,
+    field,
     icon_button,
     shared_control_styles,
     status_dot,
+    text_input,
+    textarea,
 )
+from management_app.services.default_prompts import ADDITION_LIMIT, TEXT_LIMITS
 from management_app.theme import var
 
 
@@ -84,6 +89,55 @@ def _indicators() -> rx.Component:
     )
 
 
+def _fields() -> rx.Component:
+    initial = "é中😀\n"
+    prompt = rx.client_state(initial)
+    error = rx.client_state("")
+    return _group(
+        "Fields, inputs, select trigger and textareas",
+        field(
+            "alias",
+            "Display name",
+            text_input("Editor", icon="user"),
+            chip=chip("Default", size="sm"),
+            note="Optional",
+            hint="Shown to editors",
+            hint_icon="info",
+        ),
+        field(
+            "prompt",
+            "Prompt addition",
+            textarea(prompt.value, max_height=160, on_change=prompt.set),
+            byte_limit=ADDITION_LIMIT,
+            hint="Keep the original instructions intact.",
+            error=error.value,
+        ),
+        button(
+            "Simulate rejection", on_click=rx.call_function(error.set("This prompt needs review."))
+        ),
+        button("Clear rejection", on_click=rx.call_function(error.set(""))),
+        button("Reset prompt", on_click=rx.call_function(prompt.set(initial))),
+        rx.el.details(
+            rx.el.summary("Owner preview"),
+            rx.el.pre(
+                prompt.value,
+                data_testid="owner-preview",
+                white_space="pre-wrap",
+                overflow_wrap="anywhere",
+            ),
+            width="100%",
+        ),
+        field("description", "Description", textarea(mode="prose", max_height=160)),
+        field("published", "Published prompt", textarea("First line\nSecond line", read_only=True)),
+        field("inactive-name", "Disabled input", text_input("Unavailable", disabled=True)),
+        field("inactive-body", "Disabled textarea", textarea("Unavailable", disabled=True)),
+        field("invalid", "Invalid input", text_input("Reserved"), error="Choose another name."),
+        field("excess", "Over limit", text_input("é中😀"), byte_limit=8),
+        rx.el.h4("Voice instructions"),
+        byte_counter("a" * 1760, TEXT_LIMITS["voiceInstructions"][1]),
+    )
+
+
 def controls_section() -> rx.Component:
     return rx.el.section(
         shared_control_styles(),
@@ -95,6 +149,7 @@ def controls_section() -> rx.Component:
         ),
         _buttons(),
         _indicators(),
+        _fields(),
         aria_labelledby="controls-heading",
         min_width="0",
     )
