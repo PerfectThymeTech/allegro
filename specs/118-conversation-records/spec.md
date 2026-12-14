@@ -38,6 +38,10 @@ consume it later, and #125 adds per-turn timing to the record.
 - Q: Should records of test conversations carry a hashed owner key so a future screen can show "my tests", or no identity at all? → A: No identity at all; no "my tests" filter.
 - Q: Do you accept the proposed outcome rules, bucket range limits, and the capacity, latency, availability, recovery and cost targets as written? → A: Accept all as written.
 - Q: Which Mermaid diagrams should the documentation use to show how records are written and read? → A: Two sequence diagrams (write path, read path) plus a state diagram of the record lifecycle, in `docs/architecture.md` and `docs/conversation-endpoints.md`, each with a Mermaid `accTitle` and `accDescr`.
+- Q: How should the record of a text conversation behave while it waits for the caller's next turn, when no runtime replica is checkpointing it? → A: It stays `active` and live until the revision's idle timeout passes after the last reply; the 30-second restart rule applies only while a text turn or a voice session is running.
+- Q: What should happen to the record when a text turn arrives after its conversation was closed as idle, since the stored history lets the caller continue? → A: Reopen the same record: back to `active`, end fields cleared, original start time and bucket kept, the new turns appended, and the outcome recalculated at the next close.
+- Q: What end time, and so what length, should a text conversation closed as idle get? → A: The end of the last reply; the final idle wait is not counted, even though the close is detected later.
+- Q: Which time should place a record in a list range and in an aggregate bucket, and should conversations that are still active count? → A: Start time; active records appear in lists and count in totals and by channel; outcomes count only ended records.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -89,6 +93,15 @@ outcome, and a privacy scan finds no forbidden content.
 9. **Given** any record, **When** the privacy scan inspects it, **Then** it
    contains no transcript, audio, prompt, tool argument or result, model
    output, permit, actor or tenant id, IP address, phone number or token.
+10. **Given** a text conversation waiting for its caller's next turn, **When**
+    the revision's idle timeout passes after the last reply, **Then** the
+    record ends with end reason `idle` and an end time equal to the end of the
+    last reply, so the final idle wait is not part of its length.
+11. **Given** a text conversation closed as idle, **When** a new turn with its
+    conversation id arrives, **Then** the same record returns to `active`
+    with its start time kept and its end fields cleared, the new rows are
+    appended, and it gets a new end time, end reason and outcome at its next
+    end.
 
 ---
 
@@ -113,7 +126,8 @@ contract.
 1. **Given** management lists records for a range of at most 31 days with
    optional filters (origin, channel, outcome, community, revision, agent id,
    tool id, record id), **When** the workload token is valid, **Then** it gets
-   at most 100 records per page, newest first, with a continuation token.
+   the records whose start time falls in the range, active ones included, at
+   most 100 per page, newest first, with a continuation token.
 2. **Given** an unknown or expired id, **When** management reads it, **Then**
    it gets `404` with a fixed error code.
 3. **Given** any caller without the management workload role, **When** it
@@ -153,6 +167,10 @@ computation over the seeded records.
    value (#125's timing, once present), **When** the runtime answers, **Then**
    p50, p95 and p99 are computed over all turns of each bucket and of the whole
    range; a range value is never an average of bucket values.
+4. **Given** active and ended records in a range, **When** management asks for
+   aggregates, **Then** each record counts in the bucket of its start time, in
+   the totals and by channel, and only ended records count by outcome, so
+   outcome counts can add up to less than the total.
 
 ---
 
@@ -164,18 +182,24 @@ current community and elapsed time.
 **Why this priority**: The Overview "Live now" panel (#147) needs it; it is
 useful but not required to answer historical questions.
 
-**Independent Test**: Start conversations, let one stop checkpointing, and
-call the live read: only conversations checkpointed in the last 30 seconds are
-returned, with the expected fields.
+**Independent Test**: Start voice and text conversations, let a voice session
+stop checkpointing and let a text conversation wait between turns, then call
+the live read: the stopped voice session drops out once 30 seconds pass
+without a checkpoint, the waiting text conversation stays until its idle
+timeout passes after its last reply, and each returned conversation has the
+expected fields.
 
 **Acceptance Scenarios**:
 
 1. **Given** management calls the live read, **When** it answers, **Then** it
-   returns active records checkpointed in the last 30 seconds, with channel,
-   current agent, current community and start time.
-2. **Given** a conversation whose replica stopped without finalizing it,
-   **When** more than 30 seconds pass without a checkpoint, **Then** it no
-   longer appears as live.
+   returns every live record (FR-022), with channel, current agent, current
+   community and start time.
+2. **Given** a voice session or a running text turn whose replica stopped
+   without finalizing it, **When** more than 30 seconds pass without a
+   checkpoint, **Then** it no longer appears as live.
+3. **Given** a text conversation waiting for its caller's next turn, **When**
+   no checkpoint is written, **Then** it stays live until the revision's idle
+   timeout passes after its last reply.
 
 ---
 
@@ -261,19 +285,25 @@ records and aggregates filtered by origin.
 ### Edge Cases
 
 - A text conversation has no explicit end event: it ends on goodbye, or when
-  no new turn arrives within the revision's idle timeout.
-  [NEEDS CLARIFICATION: How does a text record behave while it waits for the
-  next turn, what end time does an idle close set, and what happens to a turn
-  that arrives after the idle close? (clarify round 2, Q1 to Q3)]
+  no new turn arrives within the revision's idle timeout after the last reply
+  (end reason `idle`). Between turns its record stays `active` and live
+  without checkpoints. An idle close sets the end time to the end of the last
+  reply, so the final idle wait is not part of its length, even though the
+  close is detected later.
+- A text turn arrives after an idle close (the stored history lets the caller
+  continue for 30 days): the same record reopens. It returns to `active`, its
+  end time, length, end reason and outcome are cleared, and it keeps its start
+  time, so its list position and bucket do not change. The new rows are
+  appended, and it gets a new end time, end reason and outcome at its next
+  end; until then it counts in no outcome.
 - A text conversation can span revisions because each turn pins the current
   revision: the record keeps the start revision plus the list of revisions
   used (at most 8).
-- A replica stops or restarts during a conversation: the record stays with
-  its last checkpoint; once it has not been checkpointed for 30 seconds it is
-  no longer live, and a later sweep or read treats it as ended with outcome
-  `error` (runtime restart).
-  [NEEDS CLARIFICATION: Does this 30-second rule also apply to a text
-  conversation that is waiting for its next turn? (clarify round 2, Q1)]
+- A replica stops or restarts while a voice session or a text turn is
+  running: the record stays with its last checkpoint; once it has not been
+  checkpointed for 30 seconds it is no longer live, and a later sweep or read
+  treats it as ended with outcome `error` (runtime restart). This rule does
+  not apply to a text conversation waiting for its next turn.
 - A channel switch (#121) does not exist yet: `channels` lists one channel and
   `switches` stays empty until #121 adds switching.
 - The `advisor` outcome exists in the taxonomy, but nothing produces it until
@@ -300,14 +330,17 @@ records and aggregates filtered by origin.
 
 - **FR-001**: The runtime MUST create exactly one conversation record per
   admitted conversation: on the open request or first turn of a text
-  conversation, and when a voice session reaches `ready`.
+  conversation, and when a voice session reaches `ready`. A text turn after
+  an idle close MUST reopen that record instead of creating a new one
+  (FR-009).
 - **FR-002**: A record MUST hold: id (the conversation or session id), schema
   version, status (`active` or `ended`), start time, end time, length in
   seconds, channels, channel switches with offsets, start revision id and
   number, revisions used (at most 8), origin, entry agent, current agent,
   current community, first community after Routing, handovers, tool calls,
   interrupt count and interrupt offsets, end reason, outcome, truncated flag,
-  and the time of its last checkpoint. Optional opaque run and item ids MAY be
+  the time of its last checkpoint and, for a text conversation, the end of its
+  last reply. Optional opaque run and item ids MAY be
   stored for `simulated_caller` and `quality_run` origins (#126).
 - **FR-003**: The origin MUST be one of `console_test`, `simulated_caller`,
   `quality_run` or `production`. Conversations admitted through the Test Lab
@@ -330,7 +363,13 @@ records and aggregates filtered by origin.
   reasons MUST cover at least voice `stopped`, `inactivity`, `time_limit`,
   `ended_by_server`, text `goodbye`, text `idle`, a public error code, a lost
   client and a runtime restart. A text conversation ends on goodbye or when no
-  new turn arrives within the revision's idle timeout.
+  new turn arrives within the revision's idle timeout after the last reply; an
+  idle close sets the end time to the end of the last reply. Between turns a
+  text record stays `active`. A text turn after an idle close MUST reopen the
+  record: status `active`, end time, length, end reason and outcome cleared,
+  start time kept, new rows appended; it is finalized again at its next end.
+  The 30-second runtime-restart rule applies only while a voice session or a
+  text turn is running.
 - **FR-010**: The outcome MUST be derived from content-free facts, first match
   wins: **error** (public error code, lost client or runtime restart);
   **tool_timeout** (the last work item ended by a tool deadline, or the work
@@ -384,9 +423,8 @@ records and aggregates filtered by origin.
 - **FR-017**: The list read MUST accept a range of at most 31 days and optional
   filters (origin, channel, outcome, community, revision, agent id, tool id,
   record id), return at most 100 records per page, newest first, with a
-  continuation token.
-  [NEEDS CLARIFICATION: Which time places a record in a list range and in an
-  aggregate bucket, and do active conversations count? (clarify round 2, Q4)]
+  continuation token. A record falls in a range by its start time, and the
+  list includes active records.
 - **FR-018**: The list and aggregates reads MUST return every origin unless
   the caller passes an origin filter; each consuming screen chooses and shows
   its own default filter.
@@ -396,14 +434,19 @@ records and aggregates filtered by origin.
   (range up to 24 hours), `hour` (up to 31 days) or `day` (up to 366 days) and
   the same filters as the list. Each bucket and the whole range MUST hold
   counts by channel, channel switches, counts by outcome, counts by first
-  community after Routing, and interrupts. A range or bucket outside the limits
-  MUST answer `400` with a fixed error code.
+  community after Routing, and interrupts. Each record counts in the bucket of
+  its start time. Active records count in the totals and by channel; only
+  ended records count by outcome, so outcome counts can add up to less than
+  the total. A range or bucket outside the limits MUST answer `400` with a
+  fixed error code.
 - **FR-021**: Percentiles (p50, p95, p99) of per-turn values, once #125 adds
   them, MUST be computed by the runtime over all turns of each bucket and of
   the whole range; a range value MUST never be an average of bucket values.
-- **FR-022**: The live read MUST return active records checkpointed in the last
-  30 seconds, each with id, channel(s), current agent, current community and
-  start time.
+- **FR-022**: The live read MUST return every live record: an active voice
+  session or running text turn checkpointed in the last 30 seconds, or an
+  active text conversation waiting for its next turn whose idle timeout has
+  not passed since its last reply. Each has id, channel(s), current agent,
+  current community and start time.
 - **FR-023**: Invalid requests (range, bucket, filter, continuation token) MUST
   answer `400` with a fixed error code and no data.
 - **FR-033**: When the record store is unavailable or does not answer within 5
@@ -460,19 +503,22 @@ records and aggregates filtered by origin.
 **Verification**
 
 - **FR-031**: Automated tests that run in CI MUST cover outcome rules,
-  truncation and percentile computation (unit), both conversation endpoints
-  writing records (integration), the read contract on the runtime and on
-  management's client (contract), a privacy scan of records and record events
-  (sensitive-data exclusion), correlation ids on record events, unchanged
-  conversation behaviour (FR-035), and load and failure behaviour with a slow,
-  failing and recovering store using test doubles.
+  truncation and percentile computation (unit); both conversation endpoints
+  writing records, including the text idle close, its end time and the reopen
+  of an idle-closed record, and the start-time range and bucket rules and the
+  live read for voice and text (integration); the read contract on the runtime
+  and on management's client (contract); a privacy scan of records and record
+  events (sensitive-data exclusion); correlation ids on record events;
+  unchanged conversation behaviour (FR-035); and load and failure behaviour
+  with a slow, failing and recovering store using test doubles.
 
 ### Key Entities *(include if feature involves data)*
 
 - **Conversation record**: one per conversation; id, schema version, status,
   times, length, channels, switches, revisions, origin, agents and communities,
   handover rows, tool-call rows, interrupts, end reason, outcome, truncated
-  flag, last checkpoint time. Content-free.
+  flag, last checkpoint time and, for text, the end of the last reply.
+  Content-free.
 - **Handover row**: from agent, to agent, path, result, offset.
 - **Tool-call row**: tool id, action, start offset, duration, outcome.
 - **Channel switch**: from channel, to channel, offset (filled after #121).
@@ -527,9 +573,11 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   record read answers `503` within 5 seconds and the status endpoint still
   answers.
 - **SC-009**: After the record store recovers from an outage, record writes
-  resume within 30 seconds without a restart or manual step. A conversation
-  left active by a runtime restart is no longer live, and reads report it as
-  ended with outcome `error`, once 30 seconds pass without a checkpoint.
+  resume within 30 seconds without a restart or manual step. A voice session
+  or text turn left running by a runtime restart is no longer live, and reads
+  report it as ended with outcome `error`, once 30 seconds pass without a
+  checkpoint; a text conversation waiting for its next turn stays live until
+  its idle timeout passes after its last reply.
 - **SC-010**: Recording adds no model call or token. Each conversation costs at
   most one create, one checkpoint per 10 seconds of length and one final
   write, each at most 32 KiB, and each model at most one last-call write per
