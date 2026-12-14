@@ -62,7 +62,7 @@ version then the last reference. Verify bytes, counts and atomic rejection
 **Test independently:** save all types, change a rubric and retrieve both versions;
 reject out-of-range thresholds and wrong model references (SC-001–003, SC-010–011).
 
-- [ ] T022 [P] [US3] Test scales, gating boundaries, byte limits, inputs, hostile rubrics and pinned models in `code/evaluation/tests/unit/test_judges.py` (FR-004, FR-009–010, FR-026).
+- [X] T022 [P] [US3] Test scales, gating boundaries, byte limits, inputs, hostile rubrics and pinned models in `code/evaluation/tests/unit/test_judges.py` (FR-004, FR-009–010, FR-026).
 - [ ] T023 [P] [US3] Exercise drafts, immutable judge routes, scope, caller pins and deleted references in `code/evaluation/tests/contract/test_judges.py` (FR-006–008, FR-027).
 - [ ] T024 [US3] Implement `code/evaluation/src/evaluation/judges.py` per `data-model.md` `Judge.name`, `Judge.type`, `Judge.scale`, `Judge.rubric`, `Judge.model`, `Judge.inputs`, `Judge.scope`, `Judge.channels`, `Judge.gating`, `Judge.gateThreshold`, `Judge.unsureToHuman`.
 - [ ] T025 [US3] Bind judge routes to version storage in `code/evaluation/src/evaluation/api.py` and verify caller-to-judge references in `code/evaluation/tests/integration/test_judge_pins.py`; no execution or judge provisioning.
