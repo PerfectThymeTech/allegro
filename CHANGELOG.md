@@ -80,7 +80,9 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   from PyPI and npm, uv downloads Python 3.14 and 3.15 from GitHub release
   assets, and `ci.py prepare` and `frontend` download Terraform, its
   providers, and Chromium. Without them triage can't verify a fix and
-  escalates it instead.
+  escalates it instead. It also allows `local` (the browser tests drive the
+  management app on localhost) and installs CI's pinned Node.js 24.22.3 in a
+  pre-agent step, completing the allowlist the maintainers approved.
 
 ### Fixed
 

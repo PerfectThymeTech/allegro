@@ -537,10 +537,16 @@ can't verify its fixes and escalates them instead (#131).
 
 > **Allegro:** every Allegro check starts with `uv`, so triage also allows
 > `"uv:*"`, installs uv with the version and pinned action that CI uses (the
-> runner image has none), and allows the `python`, `node`, `github`,
-> `terraform`, and `playwright` ecosystems for the packages, the managed
-> Python builds, Terraform, and Chromium that the checks download
-> ([CHANGELOG](../CHANGELOG.md)).
+> runner image has none), installs CI's pinned Node.js 24.22.3 in a pre-agent
+> step, and allows the `python`, `node`, `github`, `terraform`, and
+> `playwright` ecosystems for the packages, the managed Python builds,
+> Terraform, and Chromium that the checks download, plus `local`, because the
+> browser tests drive the management app on localhost. The maintainers
+> approved this allowlist on 2026-12-14. A misled agent could install a package
+> outside the hashed locks; threat detection, the read-only token, the patch
+> size limit, and the protected files (`uv.lock`, `pyproject.toml`,
+> `package.json`) still limit what triage can push. Checks that need Docker or
+> Windows stay CI-only ([CHANGELOG](../CHANGELOG.md)).
 
 **Your project checks.** For each command your `Project checks` job runs
 (`.github/workflows/ci.yml`), add its name to `tools.bash` in

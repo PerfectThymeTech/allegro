@@ -194,9 +194,10 @@ timeout-minutes: 30
 # python code/tools/scripts/ci.py ...`), which installs from PyPI (python), the
 # frontend and Mermaid tools from npm (node), uv's managed Python 3.14 and 3.15
 # from GitHub release assets (github), the pinned Terraform and its providers
-# (terraform), and Chromium (playwright).
+# (terraform), and Chromium (playwright). The browser tests drive the management
+# app on localhost (local).
 network:
-  allowed: [defaults, python, node, github, terraform, playwright]
+  allowed: [defaults, python, node, github, terraform, playwright, local]
 # Allegro: the runner image has no uv; pin the version and action that CI uses.
 runtimes:
   uv:
@@ -241,6 +242,13 @@ tools:
   bash: ["git:*", "python3:*", "python:*", "uv:*"]
   # web-fetch:
 pre-agent-steps:
+  # Allegro: the Reflex frontend build and Mermaid rendering use the same
+  # pinned Node.js as CI (ci.yml), not the runner image's default.
+  - name: Set up Node.js (as in ci.yml)
+    uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+    with:
+      node-version: "24.22.3"
+      package-manager-cache: false
   - name: Write the pull request's changes for the agent
     # In public repositories gh-aw's integrity filter withholds pull request
     # diffs and file contents from the GitHub tools, so the agent reads them
