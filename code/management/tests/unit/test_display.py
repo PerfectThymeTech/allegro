@@ -10,11 +10,13 @@ import reflex as rx
 
 from management_app.components import (
     IconName,
+    KpiDelta,
     MeterSegment,
     card,
     fallback_icon,
     icon,
     icon_tile,
+    kpi_card,
     meter,
     page_container,
     page_header,
@@ -93,8 +95,6 @@ def test_card_slots_and_optional_header():
 @pytest.mark.parametrize("direction,arrow", [("up", "▲"), ("down", "▼")])
 @pytest.mark.parametrize("judgement,ink", [("better", "ok"), ("worse", "danger")])
 def test_kpi_judgement_is_independent_of_direction(direction, arrow, judgement, ink):
-    from management_app.components.display import KpiDelta, kpi_card
-
     result = kpi_card(
         "Latency",
         "1.2 s",
@@ -114,8 +114,6 @@ def test_kpi_judgement_is_independent_of_direction(direction, arrow, judgement, 
 
 
 def test_kpi_without_delta_has_no_implied_trend():
-    from management_app.components.display import kpi_card
-
     rendered = str(kpi_card("Live now", rx.Var.create("12"), "i-status").render())
     assert "Live now" in rendered and "12" in rendered
     assert not any(word in rendered for word in ("better", "worse", r"\u25b2", r"\u25bc"))

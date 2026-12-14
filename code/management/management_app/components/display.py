@@ -8,6 +8,7 @@ from typing import Final, Literal, cast
 
 import reflex as rx
 
+from management_app.components.icons import IconName, icon
 from management_app.theme import METER_MIN_OPACITY, var
 
 Text = str | rx.Var[str]
@@ -147,6 +148,123 @@ def card_grid(*cards: rx.Component, columns: Literal[2, 3, 4] = 4) -> rx.Compone
                 },
             },
         ),
+    )
+
+
+@dataclass(frozen=True)
+class KpiDelta:
+    """A change and its meaning, supplied separately by the metric owner."""
+
+    direction: Literal["up", "down"]
+    amount: Text
+    judgement: Literal["better", "worse"]
+    comparison: Text
+
+
+def _delta_row(delta: KpiDelta) -> rx.Component:
+    arrow = "▲" if delta.direction == "up" else "▼"
+    ink = "ok-ink" if delta.judgement == "better" else "danger-ink"
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.span(
+                f"{arrow} {delta.amount}",
+                aria_hidden="true",
+                font_weight=var("fw-700"),
+                color=var(ink),
+            ),
+            rx.el.span(
+                f"{delta.direction} {delta.amount}, {delta.judgement}",
+                position="absolute",
+                width="1px",
+                height="1px",
+                overflow="hidden",
+                clip_path="inset(50%)",
+                white_space="nowrap",
+            ),
+            rx.el.span(delta.comparison, color=var("fg-subtle")),
+            display="flex",
+            flex_wrap="wrap",
+            gap=var("sp-6"),
+            font_size=var("fs-12"),
+        ),
+    )
+
+
+def _number(value: Text, size: Literal[30, 54]) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            value,
+            font_family=var("font-d"),
+            font_weight=var("fw-650"),
+            font_size=var(f"fs-{size}"),
+            font_variant_numeric="tabular-nums",
+            line_height="1.2",
+        ),
+    )
+
+
+def kpi_card(
+    label: Text,
+    value: Text,
+    symbol: IconName,
+    *,
+    delta: KpiDelta | None = None,
+    sparkline: rx.Component | None = None,
+) -> rx.Component:
+    """Display a metric without inferring its trend or drawing a chart."""
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.div(
+                icon(symbol, size=14),
+                label,
+                display="flex",
+                align_items="center",
+                gap=var("sp-6"),
+                font_size=var("fs-12-5"),
+                color=var("fg-muted"),
+            ),
+            rx.el.div(
+                _number(value, 30),
+                rx.el.div(sparkline, min_width="0"),
+                display="flex",
+                justify_content="space-between",
+                align_items="center",
+                margin="6px 0",
+            ),
+            _delta_row(delta) if delta is not None else None,
+            padding=var("sp-16"),
+            style=_CARD_STYLE,
+        ),
+    )
+
+
+def large_number(value: Text) -> rx.Component:
+    """A prominent tabular count."""
+    return _number(value, 54)
+
+
+def section_label(label: Text) -> rx.Component:
+    """A small caption that does not introduce a heading level."""
+    return cast(
+        rx.Component,
+        rx.el.div(
+            label,
+            text_transform="uppercase",
+            font_weight=var("fw-700"),
+            font_size=var("fs-10-5"),
+            color=var("fg-subtle"),
+        ),
+    )
+
+
+def separator() -> rx.Component:
+    """A semantic rule between sections."""
+    return cast(
+        rx.Component,
+        rx.el.hr(height="1px", background=var("line"), border="0", margin="0", width="100%"),
     )
 
 
