@@ -20,9 +20,10 @@ def test_gallery_is_registered_only_on_the_fixture(editor_test_app):
 
 
 def test_control_styles_are_opt_in_and_use_theme_tokens():
-    from management_app.components.control_styles import CONTROL_CSS, control_styles
+    from management_app.components import shared_control_styles
+    from management_app.components.control_styles import CONTROL_CSS
 
-    style = control_styles()
+    style = shared_control_styles()
     assert style.tag == "style"
     assert json.dumps(CONTROL_CSS) in str(style)
     assert ".allegro-control" not in theme.theme_css()

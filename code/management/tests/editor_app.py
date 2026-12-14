@@ -58,6 +58,7 @@ from management_app.settings import Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
+from tests.gallery import gallery
 
 get_config().app_module_import = "tests.editor_app"
 fixture_path = Path(os.environ["CALLER_EDITOR_TEST_FIXTURE"])
@@ -441,6 +442,7 @@ async def fixture_login(
 
 
 app = create_app(settings, editor=EditorServices(api=api, guard=guard, reviewed=reviewed))
+app.add_page(gallery, route="/gallery", title="Component gallery | Allegro")
 
 
 @asynccontextmanager
