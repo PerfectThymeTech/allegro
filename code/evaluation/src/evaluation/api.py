@@ -3,12 +3,17 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
+from uuid import uuid4
 
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+from starlette.middleware.base import RequestResponseEndpoint
 
-from evaluation.policy import Clock, ConditionalWriter, Verifier
+from evaluation.audit import Action, Documents, Journal, Sink
+from evaluation.observability import Telemetry, correlation_id
+from evaluation.policy import Clock, Verifier
 from evaluation.settings import Settings
+from evaluation.validation import Refusal, read_body
 
 type Probes = Mapping[str, Callable[[], Awaitable[bool]]]
 
@@ -19,16 +24,87 @@ def utc_now() -> datetime:
 
 def create_app(
     settings: Settings,
-    control: ConditionalWriter,
-    records: ConditionalWriter,
-    audit: object,
+    control: Documents,
+    records: Documents,
+    audit: Sink,
     now: Clock = utc_now,
     *,
     probes: Probes | None = None,
+    telemetry: Telemetry | None = None,
 ) -> FastAPI:
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
-    app.state.verifier = Verifier(settings, control, now)
+    verifier = Verifier(settings, control, now)
+    monitor = telemetry or Telemetry(settings.environment)
+    journal = Journal(settings.tenant, control, audit, now, monitor)
     checks = dict(probes or {})
+
+    @app.middleware("http")
+    async def boundary(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        correlation = correlation_id(request.headers.get("x-correlation-id"))
+        request.state.correlation = correlation
+        request.state.action = Action.REQUEST
+        request.state.kind = "request"
+        request.state.entity = ""
+        request.state.version = ""
+        subject = "anonymous"
+        unavailable = Refusal("dependency_unavailable", status=503)
+        with monitor.request(correlation) as span:
+            try:
+                if request.url.path in {"/healthz", "/readyz"}:
+                    response = await call_next(request)
+                else:
+                    raw = await read_body(request, 2_000_000)
+                    target = request.scope["raw_path"].decode("ascii")
+                    if request.scope["query_string"]:
+                        target += "?" + request.scope["query_string"].decode("ascii")
+                    headers = request.headers.getlist("authorization")
+                    if len(headers) != 1 or not headers[0].startswith("Bearer "):
+                        raise Refusal("authentication_required", status=401)
+                    actor = await verifier.verify(headers[0][7:], request.method, target, raw)
+                    subject = actor.subject
+                    request.state.actor = actor
+                    request.state.body = raw
+                    request.state.target = target
+                    response = await call_next(request)
+                    if response.status_code in {404, 405}:
+                        raise Refusal("not_found", status=404)
+                    if request.method == "GET":
+                        await journal.record(
+                            "audit:" + uuid4().hex,
+                            journal.intent(
+                                subject,
+                                correlation,
+                                Action.READ,
+                                request.state.kind,
+                                request.state.entity,
+                                request.state.version,
+                            ),
+                        )
+            except Refusal as error:
+                try:
+                    await journal.record(
+                        "audit:" + uuid4().hex,
+                        journal.intent(
+                            subject,
+                            correlation,
+                            request.state.action,
+                            request.state.kind,
+                            request.state.entity,
+                            request.state.version,
+                            denied=True,
+                        ),
+                    )
+                    response = error.response(correlation)
+                except Exception:
+                    monitor.failure("audit")
+                    response = unavailable.response(correlation)
+            except Exception:
+                monitor.failure("store")
+                response = unavailable.response(correlation)
+            monitor.finish(span, correlation, response.status_code)
+        response.headers["X-Correlation-ID"] = correlation
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.get("/healthz")
     async def health() -> JSONResponse:

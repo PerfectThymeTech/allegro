@@ -43,6 +43,16 @@ class Cosmos(Faults):
         self.check("read")
         return deepcopy(self.records[partition, key])
 
+    async def delete(self, partition: str, key: str) -> None:
+        self.check("delete")
+        self.records.pop((partition, key), None)
+
+    async def scan(self, partition: str, prefix: str):
+        self.check("scan")
+        for (scope, key), body in list(self.records.items()):
+            if scope == partition and key.startswith(prefix):
+                yield {**deepcopy(body), "id": key}
+
     async def commit(self, partition: str, writes: dict[str, tuple[str | None, dict]]) -> None:
         """Apply one partition batch. A missing expected ETag means create only."""
         self.check("commit")

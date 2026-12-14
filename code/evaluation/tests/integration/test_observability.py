@@ -3,10 +3,12 @@
 import asyncio
 import json
 import logging
+from datetime import timedelta
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
+import pytest
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import TracerProvider
@@ -14,6 +16,8 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from evaluation.api import create_app
+from evaluation.audit import Action, Journal
+from evaluation.observability import Signal, Telemetry
 from tests.doubles import Cosmos
 
 SENTINEL = "synthetic-private-instructions"
@@ -22,8 +26,6 @@ SENTINEL = "synthetic-private-instructions"
 def test_redaction_correlation_and_dependency_failure(
     settings, clock, cosmos, audit, assertion, caplog
 ):
-    from evaluation.observability import Telemetry
-
     spans = InMemorySpanExporter()
     tracer = TracerProvider()
     tracer.add_span_processor(SimpleSpanProcessor(spans))
@@ -81,6 +83,43 @@ def test_redaction_correlation_and_dependency_failure(
     assert "evaluation.request.duration" in metrics
     assert "evaluation.dependency.failures" in metrics
     assert SENTINEL not in str((caplog.text, exported, audit.events, metrics))
+
+
+def test_recover_persisted_intent_across_midnight(clock, cosmos, audit):
+    async def run():
+        monitor = Telemetry("tests")
+        journal = Journal("org", cosmos, audit, clock.now, monitor)
+        event = journal.intent("editor", "correlation", Action.CREATE, "datasets", "d", "v1")
+        cosmos.fail_next("delete", TimeoutError())
+        with pytest.raises(TimeoutError):
+            await journal.record("audit:create", event)
+        clock.advance(timedelta(days=1))
+        await Journal("org", cosmos, audit, clock.now, monitor).drain()
+        assert audit.events == {"audit:create": event}
+        assert event["time"].startswith("2026-01-01")
+        assert not cosmos.records
+
+    asyncio.run(run())
+
+
+def test_alert_signals_have_fixed_dimensions():
+    reader = InMemoryMetricReader()
+    meter = MeterProvider(metric_readers=[reader])
+    monitor = Telemetry("tests", meter=meter.get_meter("test"))
+    for signal in Signal:
+        monitor.signals[signal].record(1)
+    monitor.failure(SENTINEL)
+    output = reader.get_metrics_data().to_json()
+    for dimension in (
+        "saturation",
+        "backlog.seconds",
+        "purge.late",
+        "purge.failure",
+        "purge.heartbeat",
+        "dependency.failures",
+    ):
+        assert "evaluation." + dimension in output
+    assert SENTINEL not in output
 
 
 def test_readiness_fails_closed_without_disclosing_details(settings, cosmos, audit, clock):
