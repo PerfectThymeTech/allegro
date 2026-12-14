@@ -40,6 +40,10 @@ delivered by #117. Names such as `i-warn` are the design's icon symbols.
 - Q: Should the design's icons replace the current icon library on today's shell and pages in this feature, or only be used by the new components? → A: New components only (B). The shell and existing pages move to the design's icons when #127 and their page issues rebuild them. The current library (Lucide) stays as the fallback where the design has no icon. (@marvinbuss, PR comment 7709379394)
 - Q: Is the shared time formatter in scope of this feature, and should today's Status page switch from its server-formatted UTC times to it? → A: Yes (A). This feature builds the formatter (24-hour times, short dates, the browser's time zone and its name), and the Status page's times switch to it now. (@marvinbuss, PR comment 7709379394)
 - Q: Apart from the shared data-area wrapper, should today's pages be rebuilt on the new card and facts-list components in this feature? → A: No (A). Apart from the Status page's times, only the shared data-area wrapper changes (loading after one second, error with **Retry**); existing page cards and facts lists wait for their own redesigns. (@marvinbuss, PR comment 7709379394)
+- Q: Once the Status page's check, last-success and last-call times use the shared formatter, how should each of them read? → A: A. Every Status time shows a short date, a 24-hour time with seconds and the zone's short name, in the browser's time zone ("11 Nov, 11:00:00 CET"); the page's layout doesn't change. (@marvinbuss, PR comment 7710774002)
+- Q: Should a short date show the year when the instant isn't in the current year? → A: A. The year is added only when the instant falls outside the current year in the browser's time zone ("7 Dec 2025"). (@marvinbuss, PR comment 7710774002)
+- Q: Should the gallery show one theme at a time and follow the console's theme switch, or show both themes side by side? → A: One theme at a time (A), switched with the console's existing theme switch; the tests check every component in both themes. (@marvinbuss, PR comment 7710774002)
+- Q: While #123 (PR #189) and this feature are built in parallel, what do #123's controls and gallery use for this feature's icons, cards and tiles, and who switches them? → A: On #189 the maintainer chose temporary icons from the existing library and plain gallery containers in place of cards and tiles, with no second icon implementation and no waiting for the other pull request. Whichever of PR #188 and PR #189 merges second completes the switch of #123's controls and gallery to this feature's shared icons, cards and tiles, like the small-button handoff for **Retry** (FR-035). (@marvinbuss, PR comment 7710774002; #189 PR comment 7710774009)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -54,7 +58,8 @@ they appear, and card grids collapse at the same width.
 **Why this priority**: Page container, page header and card are the frame of
 every later v2 page; nothing else can be laid out without them.
 
-**Independent Test**: Open the gallery in each theme and check the page
+**Independent Test**: Open the gallery, switch it between the two themes with
+the console's theme switch, and in each theme check the page
 container, page header (regular and compact), cards (with and without header
 parts, spanning two columns), the KPI card with a good and a bad delta, the
 large number, section label and separator, at widths above and below
@@ -265,23 +270,28 @@ time zone, and a card can name the zone ("times in CET").
 rows and releases; one formatter lets #168 switch the zone in one place.
 
 **Independent Test**: In the gallery, render fixed instants in browsers set to
-different time zones, including instants on either side of local midnight,
-and check the time, the date and the zone name; open the Status page in a
-browser set to a non-UTC zone and check that its times are local.
+different time zones, including instants on either side of local midnight and
+an instant from another year, and check the time, the date and the zone name;
+open the Status page in a browser set to a non-UTC zone and check that its
+times are local.
 
 **Acceptance Scenarios**:
 
 1. **Given** any absolute time or date, **When** it renders, **Then** one
    shared formatter gives 24-hour times ("23:43") and short dates ("7 Dec") in
-   the browser's time zone.
+   the browser's time zone; a date outside the current year in that zone also
+   shows the year ("7 Dec 2025").
 2. **Given** a card that names the zone, **When** it renders, **Then** it shows
    the browser zone's short name ("times in CET").
 3. **Given** an instant just before or after local midnight, **When** it
    renders, **Then** the date is the local calendar date, not the UTC date.
 4. **Given** the Status page, **When** it shows its check, last-success and
-   last-call times, **Then** the browser formats them with the shared
-   formatter in its time zone, instead of the server's UTC text; "Never" and
-   "No call yet" stay as they are.
+   last-call times, **Then** the browser formats each of them with the shared
+   formatter as a short date, a 24-hour time with seconds and the zone's short
+   name, in its time zone, in place of the server's UTC text: in a Berlin
+   browser, a check at 10:00 UTC on 11 November reads "11 Nov, 11:00:00 CET"
+   and a last call "Succeeded at 11 Nov, 10:58:12 CET". The page's layout
+   doesn't change, and "Never" and "No call yet" stay as they are.
 
 ---
 
@@ -312,7 +322,12 @@ browser set to a non-UTC zone and check that its times are local.
 - **Time zone the browser cannot name**: the zone label falls back to the UTC
   offset ("UTC+1").
 - **Browser set to another language or to 12-hour times**: times stay 24-hour
-  and dates keep the "7 Dec" shape; only the time zone follows the browser.
+  and dates keep the "7 Dec" and "7 Dec 2025" shapes; only the time zone
+  follows the browser.
+- **Around New Year**: the year shows only when the instant's year in the
+  browser's time zone differs from the current year there; an instant at
+  23:30 UTC on 31 December that is already 1 January locally counts as the
+  new year.
 - **Reduced motion**: the loading spinner doesn't spin; "Loading" still shows.
 - **Forced-colours mode**: selected rows, meter segments, timeline dots and
   icon tiles remain distinguishable by border or text.
@@ -427,11 +442,13 @@ browser set to a non-UTC zone and check that its times are local.
 
 - **FR-028**: The console MUST format absolute times and dates in the browser
   with one shared formatter: 24-hour times ("23:43", "23:41:02"), short dates
-  ("7 Dec"), in the browser's time zone, and the zone's short name for cards
-  that state it ("times in CET"); invalid times show "–". The Status page's
-  times MUST switch from the server's UTC text to this formatter, as
-  described in User Story 6, scenario 4; the server passes the instants
-  unformatted.
+  ("7 Dec", with the year only outside the current year: "7 Dec 2025"), in
+  the browser's time zone, and the zone's short name for cards that state it
+  ("times in CET"); invalid times show "–". The Status page's times MUST
+  switch from the server's UTC text to this formatter, each as a short date,
+  a 24-hour time with seconds and the zone's short name ("11 Nov, 11:00:00
+  CET"), as described in User Story 6, scenario 4; the server passes
+  the instants unformatted, and its layout doesn't change.
 - **FR-029**: The time zone MUST be chosen in one place, so that #168 can
   switch it without changing any component.
 
@@ -443,8 +460,9 @@ browser set to a non-UTC zone and check that its times are local.
   MUST meet WCAG 2.1 AA in both themes, including contrast for warn meters
   (the #117 fix) and no colour-only meaning.
 - **FR-032**: The test fixture host (not the product) MUST show a gallery of
-  every component, variant and state in this specification, in both themes,
-  with sample data only. Next to this catalogue, it MUST rebuild the three
+  every component, variant and state in this specification, with sample data
+  only, in one theme at a time, switched with the console's existing theme
+  switch. Next to this catalogue, it MUST rebuild the three
   compositions of the issue's images with sample data: the dataset table
   with "GPT-Live samples" selected, the "Service health" card with three
   divided rows, and the conversation card with key-value tiles and a
@@ -453,8 +471,9 @@ browser set to a non-UTC zone and check that its times are local.
   (table, list, definition list, ordered list, headings, status and alert),
   row selection by mouse and keyboard (the table's one Tab stop and arrow
   keys, the list rows' pressed state), the one-second loading delay,
-  **Retry** reloading only its area, the time formatter (time zones and
-  midnight), the Status page's local times and both themes.
+  **Retry** reloading only its area, the time formatter (time zones,
+  midnight and the year rule), the Status page's local times, and every
+  component in both themes.
 - **FR-034**: The maintained documentation MUST describe the components (layout,
   data display and states) in the management frontend guide, replacing the
   "Data areas share one wrapper" bullet, and the gallery tests in the testing
@@ -462,6 +481,14 @@ browser set to a non-UTC zone and check that its times are local.
 - **FR-035**: Until #123's small button is available, **Retry** MUST use the
   console's existing button style; whichever of #123 and this feature merges
   second switches it to the small button.
+- **FR-036**: Until this feature merges, #123's controls and gallery (PR #189)
+  use temporary icons from the existing library and plain containers in
+  place of cards and tiles. If this feature merges after #123, it MUST
+  complete the switch: #123's controls take their icons from this feature's
+  icon set (the current library stays the fallback only where the design has
+  no icon, FR-016), and #123's gallery compositions sit in this feature's
+  cards and tiles, with no second icon implementation left behind. If #123
+  merges second, #123 completes that switch.
 
 ### Key Entities
 
@@ -497,7 +524,8 @@ The brand glyph belongs to #127.
 ### Measurable Outcomes
 
 - **SC-001**: The gallery shows 100% of the components, variants and states in
-  this specification, in both themes.
+  this specification in each theme, one theme at a time through the console's
+  theme switch.
 - **SC-002**: 100% of text pairs used by the components measure at least 4.5:1
   and 100% of graphic pairs (meter segments, target markers, icon-tile icons,
   selection bar) at least 3:1, in both themes.
@@ -511,7 +539,9 @@ The brand glyph belongs to #127.
 - **SC-005**: Error states show 0 internal details (exception text, status
   codes, identifiers).
 - **SC-006**: The formatter gives the expected local time, date and zone name
-  for every tested zone, including instants on either side of local midnight.
+  for every tested zone, including instants on either side of local midnight,
+  and shows the year for 100% of tested instants outside the current year and
+  for none inside it.
 - **SC-007**: 0 literal colours in the new component files, as reported by the
   #117 guard, and 0 data requests made by any component.
 - **SC-008**: The existing browser tests keep passing; only the Status page's
@@ -527,7 +557,9 @@ The brand glyph belongs to #127.
   FR-028 say so (the shared data-area wrapper and the Status page's times).
 - Buttons, chips, badges, form controls and toasts come from #123. Until it
   merges, the gallery uses the console's existing buttons and plain text in
-  their place (for example in facts values and card right slots).
+  their place (for example in facts values and card right slots); **Retry**
+  follows FR-035, and #123's own use of this feature's icons, cards and tiles
+  follows FR-036.
 - Sparklines and other charts come from #128; the KPI card leaves a slot.
 - The design has no empty, loading or error states and its clickable rows
   can't be reached with the keyboard; this feature adds those states and

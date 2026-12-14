@@ -2,7 +2,7 @@
 feature: 124-ui-display-components
 gate: clarify
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 2
@@ -36,6 +36,8 @@ Why it matters: it is the only product page whose look changes in this feature, 
 | C | As on the design's Service health card: today's instants show only the time ("11:00"), older ones only the short date ("7 Dec"), and the page names the zone once ("Times in CET") |
 | Short | Provide a different short answer (<=5 words) |
 
+**Answer** (@marvinbuss, PR comment 7710774002): A. Every Status time shows a short date, a 24-hour time with seconds and the short zone name in the browser's time zone (for example "11 Nov, 11:00:00 CET"); the layout stays.
+
 ## Q2: Dates from another year
 
 **Question:** Should a short date show the year when the instant isn't in the current year, for example "7 Dec 2025" for a last success or audit entry from last year? (FR-028)
@@ -51,6 +53,8 @@ Why it matters: the design only shows recent dates ("7 Dec"); without a rule, an
 | C | Always add the year: "7 Dec 2026" |
 | Short | Provide a different short answer (<=5 words) |
 
+**Answer** (@marvinbuss, PR comment 7710774002): A. The year is added only when the instant falls outside the current year in the browser's time zone.
+
 ## Q3: How the gallery shows both themes
 
 **Question:** Should the gallery show one theme at a time and follow the console's theme switch, or show the dark and light themes side by side on the same page? (FR-032, SC-001)
@@ -64,3 +68,14 @@ Why it matters: today a theme applies to the whole page (#117), so side by side 
 | A | One theme at a time: the gallery follows the console's theme switch, and the tests check every component in each theme |
 | B | Side by side: the gallery shows every component twice, once in each theme, on the same page |
 | Short | Provide a different short answer (<=5 words) |
+
+**Answer** (@marvinbuss, PR comment 7710774002): A. One theme at a time through the console's existing theme switch; every component is checked in both themes.
+
+## Recorded dependency: coordination with #123 (PR #189)
+
+The same comment recorded a decision, not a question: on PR #189 the
+maintainer chose temporary icons from the existing library and plain gallery
+containers for #123. Whichever of PR #188 and PR #189 merges second completes
+the switch of #123's controls and gallery to this feature's shared icons,
+cards and tiles, like the small-button handoff for **Retry**. The spec records
+it in `## Clarifications`, FR-035 and FR-036.
