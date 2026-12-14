@@ -2,7 +2,7 @@
 feature: 123-shared-ui-controls
 gate: clarify
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 2
@@ -56,6 +56,8 @@ gallery.
 You can reply with the option letter (e.g., "A"), accept the recommendation by
 saying "yes" or "recommended", or provide your own short answer.
 
+**Answer** (@marvinbuss, PR comment 7710774009): A. Use existing library icons temporarily and plain gallery containers in place of cards and tiles. Whichever PR (#188 or #189) merges second must complete the switch to #124's shared icons, cards and tiles. No duplicate icon implementation or dependency on waiting for the other PR before work can begin.
+
 ## Q2: Slider keys from a value between steps
 
 **Question:** When a slider shows a value that isn't on a step (it came from
@@ -78,3 +80,5 @@ counting from that first step, and Home and End are unchanged.
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by
 saying "yes" or "recommended", or provide your own short answer.
+
+**Answer** (@marvinbuss, PR comment 7710774009): A. Show the stored off-step value until interaction. Arrow keys move to the next step in the requested direction (47 on a 5-second step: Right 50, Left 45). Page Up/Down move to the tenth step in that direction, capped at the limit (47 to 95 on Page Up). Home/End go to min/max.

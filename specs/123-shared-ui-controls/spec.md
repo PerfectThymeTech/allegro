@@ -35,6 +35,8 @@ icons and states in parallel.
 - Q: How should disabled controls look? → A: Muted theme tokens (B): a `--surface-3` fill, a `--fg-subtle` label and icon and a `--line` border, with text at least 4.5:1; no gradient, shadow or hover change; a not-allowed pointer. (@marvinbuss, PR comment 7709379412)
 - Q: From which point should a byte counter turn to the warning colour? → A: From 90% of the limit, rounded up (A), for example 3,687 of 4,096 bytes. (@marvinbuss, PR comment 7709379412)
 - Q: Should a toast stay visible while the pointer is over it, or always hide after about 3.4 s? → A: Pause on hover (A): dismissal pauses while the pointer is over the toast and the full 3.4 s restart when it leaves; the toast is announced once and never takes focus. (@marvinbuss, PR comment 7709379412)
+- Q: Until #124 (layout and data display) merges, what should this feature's controls and gallery use for the parts #124 owns: the design icons the controls need and the cards and tiles around the three gallery compositions? → A: Stand-ins (A): icons from the console's existing icon library for now, and plain gallery containers in place of cards and tiles. Whichever pull request merges second (#188 for #124 or #189 for this feature) completes the switch to #124's shared icons, cards and tiles. No duplicate icon implementation, and neither waits for the other before work begins. (@marvinbuss, PR comment 7710774009)
+- Q: When a slider shows a value that isn't on a step (it came from stored data, for example 47 s on a 5 s step), where should the keys take it? → A: To the next step in the direction pressed (A). The stored off-step value shows until the user interacts; arrow keys go to the next step in that direction (from 47: Right 50, Left 45); Page Up and Page Down go to the tenth step in that direction, capped at the limit (from 47: Page Up 95); Home and End go to the minimum and maximum. (@marvinbuss, PR comment 7710774009)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -302,9 +304,12 @@ the gallery browser tests in both themes and with reduced motion.
   shown; the counter only informs (Principle II).
 - **Stepper at a limit**: the button at that limit is disabled; focus that was
   on it moves to the other stepper button so focus is never lost.
-- **Slider value between steps** (from data): the slider shows the value as
-  it is; how the keys move from it is open [NEEDS CLARIFICATION: from an
-  off-step value, which step do the arrow and Page keys land on?].
+- **Slider value between steps** (from data, for example 47 s on a 5 s step,
+  where a step is the minimum plus a whole number of step sizes): the slider
+  shows the stored value as it is until the user interacts. Arrow keys go to
+  the next step in the direction pressed (Right 50, Left 45); Page Up and Page
+  Down go to the tenth step in that direction, capped at the limit (Page Up
+  95); Home and End go to the minimum and maximum.
 - **Tab set with one tab**: it still renders as a tab list; arrow keys keep
   the selection on that tab.
 - **Long labels** in buttons, chips, tabs or segmented options: text is not
@@ -369,7 +374,9 @@ the gallery browser tests in both themes and with reduced motion.
   mono value label, operable by arrow keys (one step), Page Up and Page Down
   (ten steps), Home and End (minimum and maximum), dragging and clicking the
   track, and reporting its minimum, maximum, value and human-readable value
-  text.
+  text. A stored value between steps MUST show unchanged until the user
+  interacts; from it, the arrow keys and Page keys MUST go to the first and
+  the tenth step in the direction pressed, capped at the limit (Edge Cases).
 - **FR-012**: The console MUST provide a stepper whose minus and plus buttons
   carry owner-supplied names, are disabled at the minimum and maximum, and
   whose new value is announced when it changes.
@@ -450,6 +457,18 @@ the gallery browser tests in both themes and with reduced motion.
   variants and their keyboard behaviour (a "Components" section in the
   management frontend guide) and the gallery tests (testing guide).
 
+**Integration with #124**
+
+- **FR-032**: Until #124's shared icons, cards and tiles are merged, the
+  controls' built-in icons (the gating chip's `i-shield`, the select
+  trigger's `i-chev-d`, the spinner, and icons such as `i-play` and `i-stop`
+  in the gallery) MUST come from the console's existing icon library, and the
+  gallery's compositions MUST sit in plain gallery containers in place of
+  cards and tiles. This feature MUST NOT build its own copy of the design
+  icons, cards or tiles and MUST NOT wait for #124 before work begins.
+  Whichever pull request merges second (#188 for #124 or #189 for this
+  feature) MUST complete the switch to #124's shared icons, cards and tiles.
+
 ### Key Entities
 
 - **Control variant**: a named look of a control (for example the danger
@@ -496,10 +515,9 @@ the gallery browser tests in both themes and with reduced motion.
   server behaviour, data, contract or infrastructure.
 - "Illustrative data" chips are a prototype marker and are not built.
 - Icons, cards and tiles come from #124, which is built in parallel and isn't
-  merged yet; the controls need icons (`i-shield`, `i-chev-d`, `i-play`,
-  `i-stop`, the spinner, 14 px button icons) and the compositions of User
-  Story 5, scenario 6, sit in #124's cards and tiles [NEEDS CLARIFICATION:
-  what do the controls and the gallery use until #124 merges?].
+  merged yet; until it is, the controls use stand-ins from the console's
+  existing icon library and the gallery uses plain containers, and whichever
+  pull request merges second completes the switch (FR-032).
 - This feature builds the controls and the gallery only; today's pages keep
   their current controls, and the `.caller-button` and `.caller-input` styles
   stay until the page issues adopt the new controls in their own v2

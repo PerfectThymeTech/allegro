@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -36,12 +36,13 @@
   byte-counter warning threshold, rounded up (User Story 2, scenario 3;
   FR-016), and pausing toasts on hover (User Story 4, scenario 4; FR-021). It
   also fixed the gallery layout (User Story 5, scenarios 4 to 6; FR-029).
-- The fresh scan after round 1 added two `[NEEDS CLARIFICATION]` markers for
-  clarify round 2: what the controls and the gallery use until #124's icons,
-  cards and tiles merge (Assumptions), and how the slider's keys move from a
-  value between steps (Edge Cases). It also fixed SC-002, which required
-  disabled examples to be operable, and stated the switch's 24×24 px
-  clickable area that FR-023 already requires (FR-010).
+- The fresh scan after round 1 added two `[NEEDS CLARIFICATION]` markers,
+  and clarify round 2 (PR comment 7710774009) resolved both: stand-in icons
+  and plain gallery containers until #124 merges, with whichever pull request
+  merges second completing the switch (FR-032), and the slider's keys from a
+  value between steps (Edge Cases; FR-011). That scan also fixed SC-002,
+  which required disabled examples to be operable, and stated the switch's
+  24×24 px clickable area that FR-023 already requires (FR-010).
 - Scope is bounded: this feature builds the controls and the gallery only,
   and today's pages adopt the controls in their own v2 redesigns (Q2,
   Assumptions).
