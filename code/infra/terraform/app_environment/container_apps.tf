@@ -34,6 +34,11 @@ module "runtime_app" {
     CALLER_COSMOS_ENDPOINT          = module.data_store.endpoint
     CALLER_COSMOS_DATABASE          = module.data_store.database_name
     CALLER_TEXT_HISTORY_TTL_SECONDS = tostring(var.app_environment.application.text_history_ttl)
+
+    CALLER_RECORDS_ENABLED               = tostring(var.app_environment.application.records_enabled)
+    CALLER_RECORD_PRODUCTION_TTL_SECONDS = tostring(var.app_environment.application.record_production_ttl)
+    CALLER_RECORD_TEST_TTL_SECONDS       = tostring(var.app_environment.application.record_test_ttl)
+
     CALLER_MANAGEMENT_ENDPOINT      = local.management_origin
     CALLER_MANAGEMENT_AUDIENCE      = var.app_environment.identity.management_app_client_id
     CALLER_TEXT_ENDPOINT            = local.text_endpoint
