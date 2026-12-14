@@ -1,0 +1,233 @@
+"""Conditional writes and point reads for runtime-owned conversation metadata."""
+
+import asyncio
+import json
+import math
+import random
+import re
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from azure.core import MatchConditions
+from azure.core.exceptions import HttpResponseError, ServiceRequestError, ServiceResponseError
+from pydantic import TypeAdapter
+
+from caller_runtime.domain.configuration import ETAG
+from caller_runtime.domain.conversation import Identifier
+from caller_runtime.domain.ports import RecordContainerPort
+from caller_runtime.domain.records import MAX_DOCUMENT_BYTES, Record
+
+COSMOS_METADATA = frozenset({"_etag", "_rid", "_self", "_attachments", "_ts"})
+MUTATION_ID = re.compile(r"[a-f0-9]{32}")
+RECORD_ID = TypeAdapter(Identifier)
+WRITE_BUDGET = 2.0
+
+
+class RecordUnavailable(Exception):
+    """The store failed, returned invalid data or could not confirm the write."""
+
+
+class RecordConflict(Exception):
+    """A competing snapshot won. Reconcile rather than replacing its ETag."""
+
+
+class RecordExpired(Exception):
+    """Positive evidence of expiry, unlike a session-consistent miss."""
+
+
+@dataclass(frozen=True, slots=True)
+class StoredRecord:
+    record: Record = field(repr=False)
+    etag: str
+    mutation_id: str
+    expires_at: datetime
+
+
+def _ttl(value: Any) -> int:
+    if type(value) is not int or not 1 <= value <= 2_147_483_647:
+        raise ValueError("invalid_record_ttl")
+    return value
+
+
+def _encoded(body: Mapping[str, Any]) -> bytes:
+    data = json.dumps(body, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+    if len(data) > MAX_DOCUMENT_BYTES:
+        raise RecordUnavailable
+    return data
+
+
+def _deadline(deadline: float | None) -> float:
+    now = asyncio.get_running_loop().time()
+    if deadline is None:
+        return now + WRITE_BUDGET
+    if not math.isfinite(deadline) or deadline <= now:
+        raise RecordUnavailable
+    return min(deadline, now + WRITE_BUDGET)
+
+
+def _retry_delay(error: Exception) -> float:
+    headers = getattr(error, "headers", None) or {}
+    if "x-ms-retry-after-ms" in headers:
+        delay = float(headers["x-ms-retry-after-ms"]) / 1000
+    else:
+        delay = float(headers.get("Retry-After", 0))
+    if not math.isfinite(delay) or delay < 0:
+        raise RecordUnavailable
+    return delay + random.uniform(0.01, 0.05)
+
+
+class RecordRepository:
+    def __init__(
+        self,
+        *,
+        container: RecordContainerPort,
+        utc_now: Callable[[], datetime],
+        production_ttl_seconds: int = 7_776_000,
+        test_ttl_seconds: int = 2_592_000,
+        before_attempt: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
+        self._container = container
+        self._utc_now = utc_now
+        self._production_ttl = _ttl(production_ttl_seconds)
+        self._test_ttl = _ttl(test_ttl_seconds)
+        self._before_attempt = before_attempt
+
+    def _stored(self, item: str, document: Mapping[str, Any]) -> StoredRecord:
+        etag = document["_etag"]
+        timestamp = document["_ts"]
+        if not isinstance(etag, str) or not ETAG.fullmatch(etag) or type(timestamp) is not int:
+            raise RecordUnavailable
+        body = {k: v for k, v in document.items() if k not in COSMOS_METADATA}
+        _encoded(body)
+        if body.pop("kind") != "record" or body["id"] != item:
+            raise RecordUnavailable
+        expires_at = datetime.fromtimestamp(timestamp + _ttl(body.pop("ttl")), UTC)
+        mutation = body.pop("mutationId")
+        if not isinstance(mutation, str) or not MUTATION_ID.fullmatch(mutation):
+            raise RecordUnavailable
+        record = Record.model_validate_json(_encoded(body), by_name=False)
+        if body != record.model_dump(mode="json", by_alias=True):
+            raise RecordUnavailable
+        if self._utc_now() >= expires_at:
+            raise RecordExpired
+        return StoredRecord(record, etag, mutation, expires_at)
+
+    async def _read(self, item: str) -> StoredRecord | None:
+        try:
+            raw = await self._container.read_item(item=item, partition_key=item)
+        except HttpResponseError as error:
+            if error.status_code == 404:
+                return None
+            raise RecordUnavailable from None
+        return self._stored(item, raw)
+
+    async def load(self, item: str, *, deadline: float | None = None) -> StoredRecord | None:
+        """A miss is not proof of absence. Only a visible expired item raises RecordExpired."""
+        RECORD_ID.validate_python(item, strict=True)
+        try:
+            async with asyncio.timeout_at(_deadline(deadline)):
+                return await self._read(item)
+        except RecordExpired:
+            raise
+        except Exception:
+            raise RecordUnavailable from None
+
+    async def save(
+        self,
+        record: Record,
+        *,
+        mutation_id: str,
+        previous: StoredRecord | None = None,
+        deadline: float | None = None,
+    ) -> StoredRecord:
+        """Create on admission only. An update must carry the exact snapshot it extends."""
+        try:
+            limit = _deadline(deadline)
+            async with asyncio.timeout_at(limit):
+                if not MUTATION_ID.fullmatch(mutation_id):
+                    raise RecordUnavailable
+                if previous is not None:
+                    if self._utc_now() >= previous.expires_at:
+                        raise RecordExpired
+                    prior = previous.record
+                    if (
+                        prior.id != record.id
+                        or prior.started_at != record.started_at
+                        or prior.revision != record.revision
+                        or prior.origin != record.origin
+                        or prior.entry_agent_id != record.entry_agent_id
+                        or prior.channels != record.channels
+                        or prior.run_id != record.run_id
+                        or prior.item_id != record.item_id
+                    ):
+                        raise RecordConflict
+                    if previous.mutation_id == mutation_id:
+                        if prior != record:
+                            raise RecordConflict
+                        return previous
+                body = record.model_dump(mode="json", by_alias=True, warnings="error")
+                if Record.model_validate_json(_encoded(body), by_name=False) != record:
+                    raise RecordUnavailable
+                ttl = self._production_ttl if record.origin == "production" else self._test_ttl
+                body.update(kind="record", ttl=ttl, mutationId=mutation_id)
+                _encoded(body)
+                return await self._write(record, body, previous, limit)
+        except RecordConflict, RecordExpired, RecordUnavailable:
+            raise
+        except Exception:
+            raise RecordUnavailable from None
+
+    async def _write(
+        self, record: Record, body: dict[str, Any], previous: StoredRecord | None, limit: float
+    ) -> StoredRecord:
+        loop = asyncio.get_running_loop()
+        for attempt in range(2):
+            if self._before_attempt is not None:
+                await self._before_attempt()
+            if loop.time() >= limit:
+                raise RecordUnavailable
+            if previous is not None and self._utc_now() >= previous.expires_at:
+                raise RecordExpired
+            try:
+                if previous is None:
+                    document = await self._container.create_item(body=body)
+                else:
+                    document = await self._container.replace_item(
+                        item=record.id,
+                        body=body,
+                        etag=previous.etag,
+                        match_condition=MatchConditions.IfNotModified,
+                    )
+            except (
+                HttpResponseError,
+                ServiceRequestError,
+                ServiceResponseError,
+                TimeoutError,
+            ) as exc:
+                status = getattr(exc, "status_code", None)
+                if status not in (None, 408, 409, 412, 429, 500, 502, 503, 504):
+                    raise RecordUnavailable from None
+                if status != 429:
+                    # A lost response can follow a successful commit. Never advance the
+                    # condition to a competing version just because the retry read saw it.
+                    current = await self._read(record.id)
+                    if current is not None and current.mutation_id == body["mutationId"]:
+                        if current.record != record:
+                            raise RecordConflict from None
+                        return current
+                    if status in (409, 412) or (
+                        current and (previous is None or current.etag != previous.etag)
+                    ):
+                        raise RecordConflict from None
+                delay = _retry_delay(exc)
+                if attempt or loop.time() + delay >= limit:
+                    raise RecordUnavailable from None
+                await asyncio.sleep(delay)
+            else:
+                stored = self._stored(record.id, document)
+                if stored.record != record or stored.mutation_id != body["mutationId"]:
+                    raise RecordUnavailable
+                return stored
+        raise RecordUnavailable

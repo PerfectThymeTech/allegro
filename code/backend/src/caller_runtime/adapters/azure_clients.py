@@ -11,17 +11,19 @@ from collections.abc import Callable
 from typing import Any, Final
 
 from azure.cosmos.aio import CosmosClient
+from azure.cosmos.documents import ConnectionPolicy
 from azure.identity.aio import ManagedIdentityCredential
 
-from caller_runtime.domain.ports import ContainerPort, CredentialPort
+from caller_runtime.domain.ports import ContainerPort, CredentialPort, RecordContainerPort
 from caller_runtime.settings import LiveSettings
 
 COSMOS_SCOPE: Final = "https://cosmos.azure.com/.default"
-ALLOWED_CONTAINERS: Final = frozenset({"call-sessions", "text-conversations"})
+RECORD_CONTAINER: Final = "conversation-records"
+ALLOWED_CONTAINERS: Final = frozenset({"call-sessions", "text-conversations", RECORD_CONTAINER})
 
 
 class AzureClients:
-    """Owns the credential and the Cosmos client; also answers the readiness probe."""
+    """Owns the credential and isolated Cosmos clients; also answers the readiness probe."""
 
     def __init__(
         self,
@@ -33,6 +35,8 @@ class AzureClients:
         self._settings = settings
         self._credential: Any = credential_factory(client_id=settings.azure_client_id)
         self._cosmos: Any = cosmos_factory(settings.cosmos_endpoint, credential=self._credential)
+        self._cosmos_factory = cosmos_factory
+        self._records: Any = None
         self._closed = False
 
     async def credential(self) -> CredentialPort:
@@ -42,8 +46,28 @@ class AzureClients:
     async def container(self, name: str) -> ContainerPort:
         if name not in ALLOWED_CONTAINERS:
             raise ValueError("container_not_allowed")
+        if name == RECORD_CONTAINER:
+            return self.record_container()
         database = self._cosmos.get_database_client(self._settings.cosmos_database)
         container: ContainerPort = database.get_container_client(name)
+        return container
+
+    def record_container(self) -> RecordContainerPort:
+        if self._closed:
+            raise RuntimeError("clients_closed")
+        if self._records is None:
+            # Cosmos treats retry_total=0 as unset for throttling. Disable both retry layers.
+            policy = ConnectionPolicy()
+            policy.RetryOptions = type(policy.RetryOptions)(max_retry_attempt_count=0)
+            self._records = self._cosmos_factory(
+                self._settings.cosmos_endpoint,
+                credential=self._credential,
+                connection_policy=policy,
+                retry_total=0,
+                retry_write=False,
+            )
+        database = self._records.get_database_client(self._settings.cosmos_database)
+        container: RecordContainerPort = database.get_container_client(RECORD_CONTAINER)
         return container
 
     async def ready(self) -> bool:
@@ -58,7 +82,7 @@ class AzureClients:
         if self._closed:
             return
         self._closed = True
-        for client in (self._cosmos, self._credential):
+        for client in (self._records, self._cosmos, self._credential):
             close = getattr(client, "close", None)
             if callable(close):
                 try:

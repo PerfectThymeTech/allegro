@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pytest
 from azure.cosmos.exceptions import CosmosHttpResponseError
+
 from caller_runtime.adapters.record_repository import (
     RecordConflict,
     RecordExpired,
@@ -12,7 +13,6 @@ from caller_runtime.adapters.record_repository import (
     RecordUnavailable,
 )
 from caller_runtime.domain.records import Record, Revision
-
 from tests.record_doubles import RecordStore
 
 pytestmark = pytest.mark.anyio
@@ -58,6 +58,7 @@ async def test_conditional_create_and_expiry_before_cosmos_cleanup(store, origin
     assert await repository(store, "b").load(record.id) == created
     raw = await store.replica("a").read_item("c1", "c1")
     assert raw["ttl"] == ttl and raw["kind"] == "record"
+    assert raw["startedAt"] < "2026-12-01T00:00:00.000001Z"
     with pytest.raises(RecordConflict):
         await repo.save(record, mutation_id=NEXT)
     store.clock.advance(ttl)
@@ -120,6 +121,51 @@ async def test_throttling_has_one_retry_and_one_dispatch_deadline(store):
     assert await repo.load("c1") is None
 
 
+async def test_retry_after_cannot_extend_the_budget(store):
+    container = store.replica("a")
+    repo = RecordRepository(container=container, utc_now=store.clock.utc_now)
+    attempts = []
+
+    async def throttle(**kwargs):
+        attempts.append(kwargs)
+        error = CosmosHttpResponseError(status_code=429)
+        error.headers["x-ms-retry-after-ms"] = "5000"
+        raise error
+
+    container.create_item = throttle
+    with pytest.raises(RecordUnavailable):
+        await repo.save(initial(store), mutation_id=FIRST)
+    assert len(attempts) == 1
+
+
+async def test_each_retry_is_paced_and_checks_expiry_after_waiting(store):
+    container = store.replica("a")
+    created = await repository(store).save(initial(store), mutation_id=FIRST)
+    container.failures.append(429)
+    permits = []
+
+    async def pace():
+        permits.append(store.clock.utc_now())
+        store.clock.advance(15)
+
+    repo = RecordRepository(container=container, utc_now=store.clock.utc_now, before_attempt=pace)
+    with pytest.raises(RecordExpired):
+        await repo.save(created.record.add_reopen(1), previous=created, mutation_id=NEXT)
+    assert len(permits) == 2
+    assert len(store.attempts) == 2
+
+
+async def test_retry_cannot_change_identity_or_replay_a_committed_snapshot(store):
+    repo = repository(store)
+    created = await repo.save(initial(store), mutation_id=FIRST)
+    assert await repo.save(created.record, previous=created, mutation_id=FIRST) == created
+    with pytest.raises(RecordConflict):
+        await repo.save(initial(store, "production"), previous=created, mutation_id=NEXT)
+    with pytest.raises(RecordConflict):
+        await repo.save(created.record.add_reopen(10), previous=created, mutation_id=FIRST)
+    assert len(store.attempts) == 1
+
+
 @pytest.mark.parametrize(
     "invalid",
     [
@@ -131,12 +177,20 @@ async def test_throttling_has_one_retry_and_one_dispatch_deadline(store):
         {"transcript": "private-store-details"},
         {"interruptCount": -1},
         {"schemaVersion": "2.0.0"},
+        {"mutationId": "private-store-details"},
+        {"toolCalls": [{"arguments": "private-store-details"}]},
     ],
 )
 async def test_malformed_storage_is_not_a_miss_or_a_diagnostic(store, invalid):
-    repo = repository(store)
+    container = store.replica("a")
+    repo = RecordRepository(container=container, utc_now=store.clock.utc_now)
     await repo.save(initial(store), mutation_id=FIRST)
-    store._container.records["c1"].update(invalid)
+    read = container.read_item
+
+    async def corrupt_response(**kwargs):
+        return await read(**kwargs) | invalid
+
+    container.read_item = corrupt_response
     with pytest.raises(RecordUnavailable) as error:
         await repo.load("c1")
     assert "private-store-details" not in str(error.value)

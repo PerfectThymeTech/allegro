@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, PrivateAttr, model_validator
+from pydantic import Field, PlainSerializer, PrivateAttr, model_validator
 
 from caller_runtime.domain.conversation import AwareTime, Identifier, Metadata
 from caller_runtime.domain.shared_history import HandoverPath, HandoverReason
@@ -11,6 +11,15 @@ from caller_runtime.domain.shared_history import HandoverPath, HandoverReason
 Channel = Literal["text", "voice"]
 Origin = Literal["console_test", "simulated_caller", "quality_run", "production"]
 Count = Annotated[int, Field(ge=0, le=2**63 - 1)]
+# Cosmos sorts timestamps lexically, including those exactly on a second boundary.
+RecordTime = Annotated[
+    AwareTime,
+    PlainSerializer(
+        lambda t: t.isoformat(timespec="microseconds").replace("+00:00", "Z"),
+        return_type=str,
+        when_used="json",
+    ),
+]
 MAX_ROWS = 256
 MAX_DOCUMENT_BYTES = 32 * 1024
 # Reserve space for nine revision pairs, all mutable ids, counters, lifecycle and storage fields.
@@ -62,7 +71,7 @@ class Revision(Metadata):
 
 class Position(Metadata):
     id: Identifier
-    started_at: AwareTime = Field(alias="startedAt")
+    started_at: RecordTime = Field(alias="startedAt")
     channels: tuple[Channel]
     current_agent_id: Identifier = Field(alias="currentAgentId")
     current_community_id: Identifier | None = Field(alias="currentCommunityId")

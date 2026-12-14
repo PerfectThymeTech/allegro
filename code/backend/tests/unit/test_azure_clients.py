@@ -147,6 +147,11 @@ def test_the_real_clients_construct_with_their_async_transport(
         clients = AzureClients(live)
         await clients.container("call-sessions")
         await clients.container("conversation-records")
+        policy = clients._records.client_connection.connection_policy
+        assert policy.RetryOptions.MaxRetryAttemptCount == 0
+        assert policy.ConnectionRetryConfiguration.total_retries == 0
+        assert not policy.RetryNonIdempotentWrites
+        assert clients._cosmos.client_connection.connection_policy is not policy
         await clients.close()
 
     asyncio.run(construct())
