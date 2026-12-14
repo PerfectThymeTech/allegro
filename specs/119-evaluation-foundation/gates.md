@@ -1,13 +1,13 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: in-progress
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,4 @@ on the human's behalf.
 - 2026-12-14 — clarify recheck: pass 1 maintainer decisions integrated, 16/16 checklist items, no new questions; C1 evidence still required at analysis
 - 2026-12-14 — plan updated for pass 1: GPT-6.2 demand only, independent purge, origin checks, case allocation and isolated CI dependency; C1 still blocks approval
 - 2026-12-14 — tasks updated for pass 1 decisions, preserving T001–T048; isolated protected CI PR required before T033
+- 2026-12-14 — analyze pass 2: 1 finding posted as a question; A1/A2/A3/U1/I1 resolved, C1 remains critical pending dated platform-owner evidence for regional Standard GPT-6.2 in Sweden Central and English PII; approval blocked
