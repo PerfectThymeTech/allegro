@@ -262,6 +262,9 @@ records and aggregates filtered by origin.
 
 - A text conversation has no explicit end event: it ends on goodbye, or when
   no new turn arrives within the revision's idle timeout.
+  [NEEDS CLARIFICATION: How does a text record behave while it waits for the
+  next turn, what end time does an idle close set, and what happens to a turn
+  that arrives after the idle close? (clarify round 2, Q1 to Q3)]
 - A text conversation can span revisions because each turn pins the current
   revision: the record keeps the start revision plus the list of revisions
   used (at most 8).
@@ -269,6 +272,8 @@ records and aggregates filtered by origin.
   its last checkpoint; once it has not been checkpointed for 30 seconds it is
   no longer live, and a later sweep or read treats it as ended with outcome
   `error` (runtime restart).
+  [NEEDS CLARIFICATION: Does this 30-second rule also apply to a text
+  conversation that is waiting for its next turn? (clarify round 2, Q1)]
 - A channel switch (#121) does not exist yet: `channels` lists one channel and
   `switches` stays empty until #121 adds switching.
 - The `advisor` outcome exists in the taxonomy, but nothing produces it until
@@ -380,6 +385,8 @@ records and aggregates filtered by origin.
   filters (origin, channel, outcome, community, revision, agent id, tool id,
   record id), return at most 100 records per page, newest first, with a
   continuation token.
+  [NEEDS CLARIFICATION: Which time places a record in a list range and in an
+  aggregate bucket, and do active conversations count? (clarify round 2, Q4)]
 - **FR-018**: The list and aggregates reads MUST return every origin unless
   the caller passes an origin filter; each consuming screen chooses and shows
   its own default filter.

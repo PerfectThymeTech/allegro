@@ -1,7 +1,7 @@
 ---
 feature: 118-conversation-records
 issue: 118
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -47,3 +47,4 @@ on the human's behalf.
 - 2026-12-12 — clarify round 1: 5 question(s) posted
 - 2026-12-14 — clarify round 1 re-checked against constitution 3.0.0 and harness v1.4.0 (#185): spec adds constitution applicability (II write tools out of scope, XVII and XVIII not applicable), FR-032 to FR-035 and SC-008 to SC-010; Q4 extended with availability, recovery and cost targets; Q1-Q3 and Q5 options unchanged
 - 2026-12-14 — clarify round 1: 5 answered, 0 deferred (Q1-Q5 A; Q5 with alt text) by @marvinbuss
+- 2026-12-14 — clarify round 2: 4 question(s) posted (text record between turns, turn after idle close, idle end time, range and bucket time)
