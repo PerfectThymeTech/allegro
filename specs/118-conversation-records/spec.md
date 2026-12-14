@@ -296,6 +296,9 @@ records and aggregates filtered by origin.
   time, so its list position and bucket do not change. The new rows are
   appended, and it gets a new end time, end reason and outcome at its next
   end; until then it counts in no outcome.
+  [NEEDS CLARIFICATION: Does a turn after a text goodbye or after a runtime
+  restart also reopen the record, and does a reopened record's length include
+  the time it was closed? (clarify round 3, Q2 and Q3)]
 - A text conversation can span revisions because each turn pins the current
   revision: the record keeps the start revision plus the list of revisions
   used (at most 8).
@@ -370,6 +373,8 @@ records and aggregates filtered by origin.
   start time kept, new rows appended; it is finalized again at its next end.
   The 30-second runtime-restart rule applies only while a voice session or a
   text turn is running.
+  [NEEDS CLARIFICATION: Does a text turn that fails with a public error code,
+  or whose client disconnects, end the record? (clarify round 3, Q1)]
 - **FR-010**: The outcome MUST be derived from content-free facts, first match
   wins: **error** (public error code, lost client or runtime restart);
   **tool_timeout** (the last work item ended by a tool deadline, or the work
@@ -410,6 +415,9 @@ records and aggregates filtered by origin.
   expires: 90 days for origin `production` and 30 days for the test origins
   (`console_test`, `simulated_caller`, `quality_run`), each configurable per
   environment. No read MUST return an expired record.
+  [NEEDS CLARIFICATION: Does a record's retention run from its start time or
+  from its last write, given that a text record can reopen? (clarify round 3,
+  Q4)]
 
 **Read interface (management only)**
 

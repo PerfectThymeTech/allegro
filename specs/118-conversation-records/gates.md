@@ -1,7 +1,7 @@
 ---
 feature: 118-conversation-records
 issue: 118
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 2
 plan: pending
@@ -49,3 +49,4 @@ on the human's behalf.
 - 2026-12-14 — clarify round 1: 5 answered, 0 deferred (Q1-Q5 A; Q5 with alt text) by @marvinbuss
 - 2026-12-14 — clarify round 2: 4 question(s) posted (text record between turns, turn after idle close, idle end time, range and bucket time)
 - 2026-12-14 — clarify round 2: 4 answered, 0 deferred (Q1-Q4 A) by @marvinbuss
+- 2026-12-14 — clarify round 3: 4 question(s) posted (failed text turn, turn after goodbye or restart, length of a reopened record, retention start)

@@ -1,11 +1,11 @@
 ---
 feature: 118-conversation-records
 gate: clarify
-round: 2
-status: answered
+round: 3
+status: open
 ---
 
-# Open questions: clarify round 2
+# Open questions: clarify round 3
 
 The agent paused because these decisions need a human. Answer them from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
@@ -18,88 +18,89 @@ device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
 your own words in five words or fewer for short-answer questions. Write
 `defer Qn: <reason>` to defer a low-impact clarify question.
 
-Round 1's answers are recorded in the spec's *Clarifications* section. A fresh
-scan of the updated spec found these four gaps. Three come from how text
-conversations work today: each turn is one request that any runtime replica
-may serve, and the stored history lets the caller continue the same
-conversation for 30 days. The issue proposes that a text conversation ends on
-goodbye, or when no new turn arrives within the revision's idle timeout (30 to
-120 seconds).
+Rounds 1 and 2's answers are recorded in the spec's *Clarifications* section.
+A fresh scan of the updated spec found these four gaps. All of them follow
+from round 2's decision that a text record reopens, and from how text works
+today (`docs/conversation-endpoints.md`): a failed turn leaves the stored
+history unchanged so the caller can retry, Goodbye is an ordinary `lifecycle`
+handover after which the same `conversationId` is still accepted, and the
+stored history expires 30 days after its last turn.
 
-## Q1: Text conversations between turns
+## Q1: A failed text turn
 
-**Question:** How should the record of a text conversation behave while it waits for the caller's next turn, when no runtime replica is checkpointing it? (FR-009, FR-022)
+**Question:** Should a text turn that fails with a public error code, or whose client disconnects, end the conversation's record? (FR-009, FR-010)
 
-Why it matters: as written, the 30-second rule ("no checkpoint for 30 seconds
-means a runtime restart, outcome `error`") would end every text conversation
-whose caller takes more than 30 seconds to type, and drop it from the live
-read; that would distort the outcome counts, "Live now" and the restart tests.
+Why it matters: it decides whether a text conversation the caller recovers
+from by retrying counts as an `error`, and whether "Errors" in the outcome
+counts means "failed conversations" or "failed turns".
 
-**Recommended:** Option A: a waiting caller is never counted as an error, the
-live read shows every text conversation that can still continue, and the
-issue's proposed idle rule stays as it is.
+**Recommended:** Option A: the stored history lets the caller retry, so the
+conversation hasn't ended; judging by the last turn matches the existing
+`tool_timeout` rule ("the last work item") and doesn't count a recovered
+conversation as an error.
 
 | Option | Description |
 | --- | --- |
-| A | The record stays `active` and appears in the live read until the revision's idle timeout passes after the last reply; then it ends with end reason `idle` and an outcome from the normal rules. The 30-second restart rule applies only while a voice session or a text turn is running |
-| B | Same end rule as A, but the live read shows a text conversation only while a turn is running (checkpointed in the last 30 seconds) |
-| C | Same as A, but text uses a fixed idle limit of 10 minutes, configurable per environment, instead of the revision's 30 to 120 second idle timeout |
+| A | A failed turn does not end the record; it stays `active` until goodbye or idle close (end reason `goodbye` or `idle`). The outcome is `error` only if the last turn failed; the failed turn's public error code is listed on the record |
+| B | A failed turn ends the record at once, with the public error code or lost client as end reason and outcome `error`; a retry then reopens it as decided in round 2 |
+| C | Same as A, but the outcome is `error` if any turn failed, even when a later turn succeeded |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q2: A turn after the idle close
+## Q2: A turn after a goodbye or a runtime restart
 
-**Question:** What should happen to the record when a text turn arrives after its conversation was closed as idle, since the stored history lets the caller continue? (FR-001, FR-009)
+**Question:** Should a text turn that arrives after a goodbye, or after a runtime restart ended the record, also reopen the same record, as round 2 decided for an idle close? (FR-001, FR-009)
 
-Why it matters: it decides whether one conversation id always maps to exactly
-one record (the single-record read and "what happened in conversation `c1`"),
-and whether an ended conversation's outcome can still change.
+Why it matters: the runtime accepts both turns today, so it decides whether
+the record shows every turn, tool call and handover of a conversation id, and
+whether an ended record's outcome can still change after a goodbye or a
+restart.
 
-**Recommended:** Option A: it keeps one record per conversation id, as the
-issue's acceptance criteria assume (the record id is the `conversationId`);
-the record keeps its start time and bucket and gets exactly one new outcome
-when it ends again.
+**Recommended:** Option A: one rule for every text end keeps one record per
+conversation id and hides no traffic; a retry after a restart is the normal
+recovery, and its outcome is recalculated at the next end like any reopen.
 
 | Option | Description |
 | --- | --- |
-| A | Reopen the same record: back to `active`, end fields cleared, the new turn's rows appended; it keeps its start time and gets a new end time, end reason and outcome at its next end |
-| B | Start a new record for the continuation, with its own id and a reference to the earlier record; both carry the conversation id |
-| C | Keep the record ended and record nothing about the late turn except a metric |
+| A | Any later text turn reopens the same record, whatever its end reason (`goodbye`, `idle`, runtime restart), exactly as decided for an idle close |
+| B | Reopen after an idle close or a runtime restart; after a goodbye the record stays ended and the late turn is counted only in a metric |
+| C | Reopen only after an idle close; after a goodbye or a restart the record stays ended and late turns are counted only in a metric |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q3: End time of an idle-closed text conversation
+## Q3: Length of a reopened record
 
-**Question:** What end time, and so what length, should a text conversation closed as idle get? (FR-009)
+**Question:** Should the length of a text record that was reopened include the time it was closed between its end and the late turn? (FR-002, FR-009)
 
-Why it matters: it sets the "Length" of most text conversations and any
-average length; counting the idle wait adds 30 to 120 seconds to every
-idle-closed text conversation.
+Why it matters: a conversation resumed after hours or days would otherwise
+show that whole gap as its "Length", which skews average and longest lengths
+on the overview and in insights.
 
-**Recommended:** Option A: the length then measures the conversation itself,
-not the wait after the last reply.
+**Recommended:** Option A: it is consistent with round 2's decision to leave
+the final idle wait out of the length, so the length always measures time in
+conversation.
 
 | Option | Description |
 | --- | --- |
-| A | The end of the last reply; the idle wait is not counted |
-| B | The moment the idle timeout passed (the last reply plus the idle timeout) |
+| A | Length is the sum of the active periods: from the start to the first end, plus from each reopen to the next end; time the record was closed is not counted. The start and end times stay as they are |
+| B | Length is the end time minus the start time, including the time it was closed |
+| C | Length covers only the last active period, from the latest reopen to the end |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q4: Time that places a record in a range or bucket
+## Q4: When retention starts
 
-**Question:** Which time should place a record in a list range and in an aggregate bucket, and should conversations that are still active count? (FR-017, FR-020)
+**Question:** Should a record's retention (90 days for production, 30 days for test origins) run from its start time or from its last write, given that a text record can reopen? (FR-014)
 
-Why it matters: it decides whether "Conversations today" counts
-conversations that started or ended today, whether running conversations
-appear in the counts, and how the list and aggregate tests are built.
+Why it matters: it sets how long conversation data is actually kept, and
+whether a record can expire while its conversation can still continue; a
+turn after such an expiry would then find no record to reopen.
 
-**Recommended:** Option A: start time matches the list's "Started" column and
-its newest-first order and gives every conversation one stable bucket;
-running conversations show in totals and channel counts right away, and
-outcome counts include only ended conversations, so they can add up to less
-than the total.
+**Recommended:** Option A: it matches the stored text history, which expires
+30 days after its last turn, so a record never expires before its
+conversation can no longer continue, and every record is still deleted on a
+fixed schedule once it stops changing.
 
 | Option | Description |
 | --- | --- |
-| A | Start time. Active records appear in the list and count in the total and by channel; they count by outcome only once they end |
-| B | Start time. The list shows active records, but aggregates count only ended records |
-| C | End time. Only ended records appear in the list range and in aggregates |
+| A | Retention runs from the record's last write (its latest checkpoint or end); a reopen extends it |
+| B | Retention runs from the start time, a fixed limit per record; a late turn after expiry starts a new record with the same id |
+| C | Retention runs from the last write, but never beyond twice the retention after the start time |
 | Short | Provide a different short answer (<=5 words) |
