@@ -3,7 +3,7 @@
 from urllib.parse import urlsplit
 
 import pytest
-from playwright.sync_api import Browser, Request, expect
+from playwright.sync_api import Browser, Locator, Request, expect
 
 from tests.conftest import configuration_graph_document
 
@@ -40,3 +40,145 @@ def test_gallery_switches_theme_without_fetching_data(browser: Browser, gallery_
             toggle.click()
         expect(page.locator("html")).to_contain_class("light")
         assert not requests
+
+
+def _expect_token(element: Locator, prop: str, token: str) -> None:
+    expected = element.evaluate(
+        """(el, [prop, token]) => {
+            const probe = document.createElement("div");
+            probe.style.setProperty(prop, `var(--${token})`);
+            document.body.appendChild(probe);
+            const value = getComputedStyle(probe).getPropertyValue(prop);
+            probe.remove();
+            return value;
+        }""",
+        [prop, token],
+    )
+    expect(element).to_have_css(prop, expected)
+
+
+def _check_page_header(page):
+    title = page.get_by_role("heading", level=1, name="Component gallery", exact=True)
+    expect(page.locator("h1")).to_have_count(1)
+    expect(page.get_by_role("heading").first).to_have_text("Component gallery")
+    expect(title).to_have_css("font-size", "24px")
+    expect(title).to_have_css("font-weight", "650")
+    expect(title).to_have_css("line-height", "28.8px")
+    _expect_token(title, "font-family", "font-d")
+    header = page.locator("header").filter(has=title)
+    expect(header.locator("..")).to_have_css("padding", "18px 24px 20px")
+    expect(header).to_have_css("align-items", "flex-end")
+    expect(header).to_have_css("margin-bottom", "14px")
+    subtitle = header.get_by_text("Preview the shared Console components.")
+    _expect_token(subtitle, "color", "fg-muted")
+    expect(subtitle).to_have_css("margin-top", "4px")
+    toggle = header.get_by_role("button", name="Compact header")
+    actions = toggle.locator("..")
+    expect(actions).to_have_css("gap", "8px")
+    right = "el => el.getBoundingClientRect().right"
+    assert actions.evaluate(right) == pytest.approx(header.evaluate(right), abs=1)
+    toggle.click()
+    expect(title).to_have_css("font-size", "18px")
+    expect(page.locator("h1")).to_have_count(1)
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    toggle.click()
+    expect(title).to_have_css("font-size", "24px")
+
+
+def _check_cards(section: Locator):
+    grid = section.get_by_role("group", name="Card layouts").locator(":scope > div")
+    full, minimal, plain = grid.locator(":scope > *").all()
+    _expect_token(full, "background-color", "surface")
+    _expect_token(full, "border-top-color", "line")
+    _expect_token(full, "box-shadow", "shadow")
+    expect(full).to_have_css("border-radius", "14px")
+    expect(full).to_have_css("border-top-width", "1px")
+    header, body = full.locator(":scope > *").all()
+    expect(header).to_have_css("padding", "14px 16px 0px")
+    expect(body).to_have_css("padding", "14px 16px 16px")
+    title = header.get_by_role("heading", level=2, name="Sample dataset")
+    expect(title).to_have_css("font-size", "14.5px")
+    expect(title).to_have_css("font-weight", "650")
+    expect(header.locator("svg")).to_be_visible()
+    expect(header.get_by_role("link", name="View metrics")).to_be_visible()
+    subtext = header.get_by_text("Updated just now")
+    expect(subtext).to_have_css("font-size", "12px")
+    _expect_token(subtext, "color", "fg-subtle")
+    expect(minimal.get_by_role("heading", level=2)).to_be_visible()
+    expect(plain.get_by_role("heading")).to_have_count(0)
+    expect(plain.locator(":scope > *")).to_have_count(1)
+    expect(section.get_by_test_id("flush-example").locator(":scope > *")).to_have_css(
+        "padding", "0px"
+    )
+    number = minimal.get_by_text("12", exact=True)
+    expect(number).to_have_css("font-size", "54px")
+    expect(number).to_have_css("font-weight", "650")
+    expect(number).to_have_css("font-variant-numeric", "tabular-nums")
+    label = plain.get_by_text("Last turn · text · 00:38", exact=True)
+    expect(label).to_have_css("text-transform", "uppercase")
+    expect(label).to_have_css("font-weight", "700")
+    expect(label).to_have_css("font-size", "10.5px")
+    _expect_token(label, "color", "fg-subtle")
+    rule = plain.get_by_role("separator")
+    expect(rule).to_have_css("height", "1px")
+    _expect_token(rule, "background-color", "line")
+
+
+def _check_kpis(group: Locator):
+    cards = group.locator(":scope > div > *")
+    expect(cards).to_have_count(4)
+    first = cards.first
+    expect(first).to_have_css("padding", "16px")
+    label = first.get_by_text("Conversations", exact=True)
+    expect(label).to_have_css("font-size", "12.5px")
+    _expect_token(label, "color", "fg-muted")
+    expect(first.locator("svg")).to_have_css("width", "14px")
+    value = first.get_by_text("1,284", exact=True)
+    expect(value).to_have_css("font-size", "30px")
+    expect(value).to_have_css("font-weight", "650")
+    expect(value).to_have_css("font-variant-numeric", "tabular-nums")
+    _expect_token(value, "font-family", "font-d")
+    comparison = first.get_by_text("vs. yesterday", exact=True)
+    expect(comparison).to_have_css("font-size", "12px")
+    _expect_token(comparison, "color", "fg-subtle")
+    for text, spoken, ink in (
+        ("▲ 8%", "up 8%, better", "ok-ink"),
+        ("▼ 0.2 s", "down 0.2 s, better", "ok-ink"),
+        ("▲ 3%", "up 3%, worse", "danger-ink"),
+        ("▼ 2%", "down 2%, worse", "danger-ink"),
+    ):
+        delta = group.get_by_text(text, exact=True)
+        expect(delta).to_have_css("font-weight", "700")
+        expect(delta).to_have_css("font-size", "12px")
+        _expect_token(delta, "color", ink)
+        snapshot = cards.filter(has=delta).aria_snapshot()
+        assert spoken in snapshot and text not in snapshot
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_layout_gallery_and_inclusive_grid_breakpoint(browser: Browser, gallery_host, theme):
+    with browser.new_context(ignore_https_errors=True, color_scheme=theme) as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.set_viewport_size({"width": 1181, "height": 900})
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        expect(page.locator("html")).to_contain_class(theme)
+        section = page.get_by_role("region", name="Layout and data display")
+        kpis = section.get_by_role("group", name="KPI cards")
+        _check_page_header(page)
+        _check_cards(section)
+        _check_kpis(kpis)
+        layouts = section.get_by_role("group", name="Card layouts")
+        for width, four, multi in ((1181, 4, 3), (1180, 2, 1), (320, 2, 1)):
+            page.set_viewport_size({"width": width, "height": 900})
+            for group, count in ((kpis, four), (layouts, multi)):
+                grid = group.locator(":scope > div")
+                tracks = grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ')")
+                assert len(tracks) == count
+                assert grid.evaluate("el => el.scrollWidth <= el.clientWidth")
+            wide, single = layouts.locator(":scope > div > *").all()[:2]
+            if multi == 1:
+                assert wide.bounding_box()["width"] == single.bounding_box()["width"]
+            else:
+                assert wide.bounding_box()["width"] >= 2 * single.bounding_box()["width"]
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

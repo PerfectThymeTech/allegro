@@ -31,7 +31,7 @@ Check off each task with its work, not in advance.
 ## Phase 3: US1 — consistent page layout (P1, MVP)
 
 - [X] T008 [P] [US1] Test layout slots and accessible judgement independent of delta direction in `tests/unit/test_display.py` (FR-003, FR-005, FR-006).
-- [ ] T009 [P] [US1] Test computed spacing, heading order, fonts, flush and compact variants, card spans and 1181/1180 px collapse in `tests/browser/test_display.py` (FR-001 through FR-007).
+- [X] T009 [P] [US1] Test computed spacing, heading order, fonts, flush and compact variants, card spans and 1181/1180 px collapse in `tests/browser/test_display.py` (FR-001 through FR-007).
 - [ ] T010 [US1] Build page container, header, card/grid and optional slots in `management_app/components/display.py` per `data-model.md` `Layout.padding`, `Layout.heading`, `Layout.grid`, `Card.span`, `Card.header` (FR-001, FR-002, FR-003, FR-004).
 - [ ] T011 [US1] Add KPI with spoken delta, large number, section label and separator to `management_app/components/display.py` per `data-model.md` `KPI.delta`, `KPI.sparkline` (FR-005, FR-006, FR-007).
 - [ ] T012 [US1] Exercise all combinations from US1 in `tests/gallery_display.py`, switching header examples without simultaneous page h1s and leaving an empty #128 slot (FR-032, SC-001).
