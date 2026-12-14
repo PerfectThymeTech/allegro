@@ -75,3 +75,5 @@ on the human's behalf.
 - 2026-12-14 — paused after T017: Phase 4: US2 — readable and selectable tables (P1) done
 - 2026-12-14 — resumed: T018, Phase 5 tiles, lists, facts and icons
 - 2026-12-14 — implement session: T018–T022 (Phase 5: US3 — tiles, lists, facts and icon catalogue (P1))
+- 2026-12-14 — T018–T022: Chrome verified the 52 original drawings at four sizes in both themes, responsive tile groups at 320 px, named lists and keyboard-operated pressed buttons. Checked accessible checklist states and Copy in both themes. Management: 2001 non-browser and 101 gallery/theme Chrome tests passed; applicable pre-commit checks passed; CodeQL found no alerts.
+- 2026-12-14 — paused after T022: Phase 5: US3 — tiles, lists, facts and icon catalogue (P1) done
