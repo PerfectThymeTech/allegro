@@ -2,8 +2,11 @@
 
 **Branch**: `copilot/feature-console-v2-evaluation-foundation` | **Date**: 2026-12-14 | **Spec**: [#119](spec.md)
 
-Proposal for analysis, not approval. [Research](research.md) distinguishes public
-capabilities from missing subscription and deletion evidence.
+**Approval blocked (C1).** The sole design target is GPT-6.2 on regional
+Standard in Sweden Central with independent English Azure AI Language PII.
+No deployment ID, version or usable capacity is assumed. Require the dated
+[platform-owner evidence and sizing](research.md#one-regional-transformation-no-conversation)
+before approval. No model substitution or non-regional fallback.
 
 ## Summary
 
@@ -35,6 +38,9 @@ flowchart LR
         E -->|Private media and text| B[(Blob)]
         E -->|Metadata only| A[(Audit)]
         L[Maintenance] --> C
+        J[Independent scheduled purge] --> C
+        J --> B
+        J --> A
         L --> B
         L --> A
     end
@@ -48,8 +54,11 @@ flowchart LR
 ## Storage and processing
 
 1. Authenticate, enforce the [contract](contracts/evaluation.md) and validate
-   before publication. The [data model](data-model.md) defines the visibility
-   boundary, draft ownership, reference lifetime and retry behavior.
+   origin and classification before accepting content. Allocate draft case
+   IDs conditionally before upload. At publication require complete cases,
+   approved scenario codes and validated agent/community IDs, including
+   drafts promoted to real. The [data model](data-model.md) defines the
+   visibility boundary, reference lifetime and retry behavior.
 2. A committed save makes new/changed real samples eligible for processing
    immediately. Poll committed manifests on restart and on a timer, with a
    conditional lease per sample. On a raise include retained history. Check the
@@ -62,12 +71,21 @@ flowchart LR
    every FR-031 category, including contextual customer/contract IDs. Store only
    passing fields. Audit a terminal outcome for each field even on outage,
    invalid envelope, timeout or unsupported language. Never store raw responses.
-4. Sweep due originals independently of model health. Never delay removal for
-   missing fields, pending runs or provider errors. Private Blob lifecycle is a
-   backstop, not a timing guarantee. Verify the proposed safety margin with the
-   data owner before approval. See [research](research.md).
+4. At first storage + 89 days, report expiry and start verified deletion.
+   Schedule a separate evaluation-owned Azure Container Apps Job in Terraform
+   to reconcile due records and purge independently of API uptime. Use the
+   same idempotent deletion logic and durable audit keys under a purge-only
+   identity with no inference access. Page immediately on failure, verify
+   absence by day 90 regardless of active runs, model or API health. Blob
+   lifecycle is a backstop, not a timing guarantee.
 
 ## Deployment and operations
+
+- **Prerequisite before T033 (separate PR, not provisioned here):** require
+  an isolated protected VNet runner and synthetic model environment independent
+  of T046. Record the merged PR reference and verify that only the exact
+  reviewed revision may run, with no production access. A new revision
+  requires new review. Missing infrastructure or evidence blocks T033.
 
 - Extend `code/infra/terraform/app_environment` and environment validation
   using the existing locked providers, remote backend and modules. Add an
@@ -88,14 +106,16 @@ flowchart LR
   Monitor liveness separately from readiness (policy, store, audit, Blob);
   inference failure degrades enrichment, not saves or expiry.
 - Evaluation on-call owns alerts and `docs/runbooks/evaluation.md`: page on
-  missed 5-minute retention heartbeat for 10 minutes, any overdue object or
+  the first purge failure, a missed 5-minute purge heartbeat, any overdue object or
   audit failure; alert on >1% API/dependency failures or p95 metadata latency
   >2 s over 5 min, >80% item/partition/storage quotas, or oldest pending model
   work >1 hour. Triage by correlation ID, verify cleanup and recheck quotas.
 - Roll out the service before management; rehearse pinned reads and deletion
   in isolation. Roll back the client then service image to compatible digests,
   retain stores and keep a compatible retention loop running. Never restore
-  expired content or rely on disabling real access to stop deletion. Gate
+  expired content or rely on disabling real access to stop deletion. Block
+  real ingestion until outage drills demonstrate verified removal by day 90
+  with the primary loop down and no resurrection after recovery. Gate
   production on reviewed Terraform plan, access and recovery drills, regional
   and provider evidence, and jurisdictional collection/disclosure review.
 

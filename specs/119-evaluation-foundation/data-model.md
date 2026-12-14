@@ -50,7 +50,7 @@ Canonical field names for the constraints above (in descriptive order):
   `Judge.inputs`, `Judge.scope`, `Judge.channels`, `Judge.gating`,
   `Judge.gateThreshold`, `Judge.unsureToHuman`
 - `Dataset.name`, `Dataset.source`, `Dataset.classification`, `Dataset.use`, `Dataset.cases`
-- `Case.id`, `Case.scenarioTag`, `Case.channel`, `Case.expectedTarget`,
+- `Case.id`, `Case.origin`, `Case.scenarioTag`, `Case.channel`, `Case.expectedTarget`,
   `Case.duration`, `Case.firstStoredAt`, `Case.expiresAt`, `Case.name`,
   `Case.expectedResult`, `Case.turns`, `Case.transcript`, `Case.audioRef`
 - `Checked.name`, `Checked.expectedResult`, `Checked.summary`, `Checked.status`
@@ -59,6 +59,24 @@ Canonical field names for the constraints above (in descriptive order):
 - `Rating.id`, `Rating.rater`, `Rating.time`, `Rating.judgeId`, `Rating.judgeVersion`,
   `Rating.criterion`, `Rating.target`, `Rating.verdict`, `Rating.score`, `Rating.supersedes`
 - `Tombstone.id`, `Tombstone.version`, `Tombstone.deletedAt`, `Tombstone.counts`
+
+## Case admission
+
+- `Case.id` is allocated in the owner's draft before staging audio. Bind
+  allocation and its replay result to the draft, owner, ETag and idempotency
+  key. A reserved ID is neither a shared case nor a new dataset version.
+- `Case.origin` is exactly one of the [three input variants](contracts/evaluation.md#case-inputs).
+  Derive `Case.firstStoredAt` and the minimum classification from verified
+  inputs, never an editor-supplied timestamp. `Dataset.source=recorded_calls`
+  requires `Dataset.classification=real`, even when empty or staged. Copies
+  retain protection regardless of destination source. Do not retain raw
+  attestations or source content in permanent metadata.
+- `Case.scenarioTag` must match the reviewed scenario-code allowlist.
+  `Case.expectedTarget` must resolve by kind and ID against the approved
+  agent/community catalogue for this environment. Use a versioned, reviewed
+  reference set, not client labels or direct reads of management storage.
+  Reject unknowns at save, including when promoting drafts to real. Recheck
+  on publication; later catalogue changes never rewrite pinned references.
 
 ## Visibility and recovery
 
@@ -107,9 +125,10 @@ Canonical field names for the constraints above (in descriptive order):
 
 ## Retention
 
-1. Stamp first storage at upload or first draft write. For internal sources
-   require authoritative source time via versioned interface, not user input;
-   refuse unverifiable provenance. Own the copy, never read another store.
+1. Stamp fresh content at upload or first draft write, not ID reservation.
+   For internal sources verify the pinned sample or source-owner attestation
+   binding content, original timestamp and classification. Refuse unverifiable
+   provenance. Own the copy, never read another store.
    Carry the oldest applicable timestamp on reuse, edits and copies. No
    expiry for none/synthetic unless deleted or reclassified.
 2. A raise sets a dataset-wide effective policy across history, drafts,
@@ -117,9 +136,13 @@ Canonical field names for the constraints above (in descriptive order):
    Refuse lowering and copying to a weaker classification. Tag all affected
    originals for lifecycle cleanup. Block access during transition; overdue
    samples expire immediately, never go to inference. Recheck at publication.
-3. Hard limit = first storage + 90 days. Proposed safety window for review:
-   expire at day 89, sweep every five minutes, verify object absence and
-   page on first failed purge. Retry independently until verified. Filter
+3. `Case.expiresAt` = first storage + 89 days for real data. At that UTC
+   instant start deletion against a durable inventory of due objects. A
+   separate scheduled purge checks every five minutes even if the service
+   loop stalls. Reconcile missing objects idempotently, verify absence of
+   every original by first storage + 90 days and escalate any failure
+   immediately. Retry until verified; neither a lease nor a model response
+   extends the deadline. Filter
    real originals including staging by Blob index tag for a creation-age
    deletion backstop at 89 days. Never apply to synthetic or checked fields.
    The backstop cannot enforce an earlier source deadline. See [limitations](research.md).

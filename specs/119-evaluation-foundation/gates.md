@@ -4,7 +4,7 @@ issue: 119
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 1
@@ -55,3 +55,4 @@ on the human's behalf.
 - 2026-12-14 — analyze pass 1: 6 finding(s) posted as questions
 - 2026-12-14 — reopened clarification and downstream gates for pass 1 answers: expiry, case provenance, metadata and draft allocation (PR #183 comment 7710774005); no approval
 - 2026-12-14 — clarify recheck: pass 1 maintainer decisions integrated, 16/16 checklist items, no new questions; C1 evidence still required at analysis
+- 2026-12-14 — plan updated for pass 1: GPT-6.2 demand only, independent purge, origin checks, case allocation and isolated CI dependency; C1 still blocks approval

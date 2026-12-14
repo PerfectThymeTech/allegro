@@ -53,6 +53,7 @@ completed deletion. Report pending cleanup as `202` until verified.
 | `GET /datasets/{id}/versions/{v}/cases/{caseId}/audio` | Authorized, active media bytes, never a storage address. |
 | `POST /drafts`, `GET /drafts` | Kind, optional asset ID/base ETag and changes → private draft with ETag; list only own drafts. |
 | `GET`, `PUT`, `DELETE /drafts/{draftId}` | Read, conditionally replace draft changes, or discard. |
+| `POST /drafts/{draftId}/cases` | Owner supplies `If-Match` draft ETag, `Idempotency-Key` and origin → `201 {caseId}` and updated draft `ETag` before staging audio. |
 | `PUT /drafts/{draftId}/cases/{caseId}` | Stage one draft case or replacement with draft `If-Match`; return updated draft ETag. |
 | `PUT`, `GET /drafts/{draftId}/cases/{caseId}/audio` | Stage validated WAV under draft `If-Match`, or read own staged PCM. |
 | `POST /drafts/{draftId}/save` | Draft `If-Match` plus stored base check → created shared version; discard staging only on success. |
@@ -72,6 +73,30 @@ Recheck authorization on retries. Reuse the original committed result for a
 matching retry, reject mismatched reuse. Successful reads and writes propagate
 `X-Correlation-ID` (validated or generated); never use it as proof of identity.
 
+## Case inputs
+
+New cases require exactly one `origin` variant. A fresh upload cannot carry
+an internal source reference, attestation or client-set first-storage time.
+
+| `origin.kind` | Authority for content, original time and classification |
+| --- | --- |
+| `fresh_upload` | Server stamps first storage of the new input, including draft content. Recorded calls require `real` for all variants, before staging. |
+| `pinned_case_copy` | Resolve `{datasetId,version,caseId}` under the reader's current permissions. Copy the exact active input internally with its original time and effective classification; refuse a weaker destination. |
+| `trusted_source_reference` | Require `{sourceType,sourceId,attestation}` from the source owner. Verify issuer, audience, signature and validity over the reference, content digest, original timestamp and classification; match the actual content before acceptance. |
+
+Do not fetch arbitrary URLs or access another store. Refuse missing, mismatched
+or unverifiable proof without a fresh-upload fallback. On every save, including
+draft promotion to real, validate scenario codes and typed agent/community IDs
+against the approved reference sets. No free labels. `nextExpiryAt` and
+`expiredCases` use first storage + 89 days, not the day-90 purge deadline.
+
+Allocation reserves an ID only within the editor's own dataset draft. After
+authorization, replay the same allocation key, input and original `If-Match`
+as the original ID and ETag, not another reservation. Conflicting reuse or a
+new stale mutation returns `409`. Require the allocated ID and current draft
+ETag to stage bytes. Enforce completeness, including the transcript, at
+publication; failure leaves the private draft available for correction.
+
 ## Validation and failures
 
 `{code,path,correlationId}` uses stable field paths such as `cases[2].transcript`
@@ -82,7 +107,8 @@ Use `401 authentication_required`, `403 permission_denied` or `real_data_disable
 `413 audio_too_large`, `429 throttled` and `503 dependency_unavailable`.
 `422` includes `invalid_text`, `limit_exceeded`, `invalid_threshold`,
 `invalid_rating`, `invalid_audio`, `audio_required`, `transcript_required`,
-`transcript_incomplete`, `classification_downgrade` and `dataset_case_expired`.
+`transcript_incomplete`, `classification_downgrade`, `recorded_calls_require_real`,
+`unverified_origin`, `unknown_scenario_code`, `unknown_target` and `dataset_case_expired`.
 No partial commit on rejection. No fabricated JSON error after bytes have been
 sent: abort a broken stream and emit a correlated failure metric.
 
@@ -92,9 +118,13 @@ sequenceDiagram
     participant E as Evaluation API
     participant B as Private Blob
     participant C as Records and audit
-    M->>E: PUT own draft audio
+    M->>E: POST /drafts/{draftId}/cases with If-Match and Idempotency-Key
+    E->>C: Check owner and origin, reserve ID once
+    E-->>M: 201 caseId and updated draft ETag
+    M->>E: PUT own draft audio with caseId and If-Match
     E->>E: Check editor, owner, setting, name, PCM and size
     E->>B: Stage under opaque ID
+    E-->>M: Updated draft ETag
     M->>E: Save with complete transcript and draft ETag
     E->>B: Verify version object
     E->>C: Conditional publish and audit intents
