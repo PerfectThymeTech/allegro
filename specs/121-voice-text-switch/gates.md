@@ -1,8 +1,8 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-14 — spec created from issue #121; three NEEDS CLARIFICATION markers from the issue's open questions go to the clarify loop
+- 2026-12-14 — clarify round 1: 5 question(s) posted
