@@ -125,6 +125,8 @@ class DecideTest(unittest.TestCase):
         led = ledger(done=3, total=20)
         body = auto_continue.relay_body(led, {"after": "7", "session": 2})
         self.assertTrue(body.startswith("@copilot continue: run `/speckit-agentic-start 42`"))
+        # The relayed session runs without the custom agent, so the comment names where the rules are.
+        self.assertIn("*Implementing an SDD feature* rules in `.github/copilot-instructions.md`", body)
         self.assertIn("Automatic continuation 2 of up to 8", body)
         self.assertIn("3/20 tasks done", body)
         trusted = lambda c: True

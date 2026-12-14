@@ -9,8 +9,9 @@ from typing import cast
 
 import reflex as rx
 
+from management_app.components.brand import brand_logo
 from management_app.components.frame import LoginNotice, SignIn
-from management_app.theme import COLORS
+from management_app.theme import var
 
 
 def login_view() -> rx.Component:
@@ -18,16 +19,10 @@ def login_view() -> rx.Component:
         rx.Component,
         rx.center(
             rx.vstack(
-                rx.image(
-                    src="/caller-ai-logo.svg",
-                    alt="Allegro",
-                    width="240px",
-                    height="auto",
-                    data_testid="login-logo",
-                ),
+                brand_logo(),
                 rx.text(
                     "Sign in with your organization account to manage Allegro.",
-                    color=COLORS["text-muted"],
+                    color=var("fg-muted"),
                     text_align="center",
                 ),
                 LoginNotice.create(),
@@ -37,15 +32,14 @@ def login_view() -> rx.Component:
                 max_width="420px",
                 width="100%",
                 padding="32px 24px",
-                border=f"1px solid {COLORS['divider']}",
-                border_radius="12px",
-                background=COLORS["surface"],
+                border=f"1px solid {var('line')}",
+                border_radius=var("r-12"),
+                background=var("surface"),
             ),
             class_name="caller-login",
             role="main",
             min_height="100vh",
             padding="16px",
-            background=COLORS["surface-muted"],
         ),
     )
 
@@ -77,6 +71,6 @@ def login_page() -> rx.Component:
                 ),
             ),
             gate("allowed", Redirect.create(to="/")),
-            color=COLORS["text"],
+            color=var("fg"),
         ),
     )

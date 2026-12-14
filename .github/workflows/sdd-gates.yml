@@ -183,7 +183,9 @@ jobs:
         # reply leaves the thread escalated, and so does resolving it without a
         # decision (Copilot code review resolves its own outdated threads): such
         # a thread still counts, as unresolved and escalated, because the
-        # workflows' token can't unresolve it
+        # workflows' token can't unresolve it. A resolved thread whose
+        # `triage:` decision (other than a reject) no triage reply followed
+        # counts as unresolved until triage carries it out
         # (tooling/ci/triage_sweep.py --count-review-threads).
         env:
           GH_TOKEN: ${{ github.token }}

@@ -423,10 +423,10 @@ CONTROL_CODE = r"""
         const cell = {border: "1px solid", padding: "0.25em 0.5em"};
         const styles = {ul: {listStyleType: "disc", paddingInlineStart: "1.5em"},
             ol: {listStyleType: "decimal", paddingInlineStart: "1.5em"},
-            h1: {fontSize: "1.5em", fontWeight: "bold"},
-            h2: {fontSize: "1.25em", fontWeight: "bold"},
-            h3: {fontSize: "1.1em", fontWeight: "bold"},
-            th: {...cell, fontWeight: "bold"}, td: cell};
+            h1: {fontSize: "var(--fs-legacy-markdown-h1)", fontWeight: "var(--fw-700)"},
+            h2: {fontSize: "var(--fs-legacy-markdown-h2)", fontWeight: "var(--fw-700)"},
+            h3: {fontSize: "var(--fs-legacy-markdown-h3)", fontWeight: "var(--fw-700)"},
+            th: {...cell, fontWeight: "var(--fw-700)"}, td: cell};
         let count = 0;
         const https = url => {
             if (typeof url !== "string") throw Error("invalid_format");
