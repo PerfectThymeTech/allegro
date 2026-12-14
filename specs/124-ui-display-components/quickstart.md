@@ -19,7 +19,10 @@ uv run --directory code/management --locked python -m pytest -m browser tests/br
    the full catalogue and the dataset table, Service health and conversation
    examples. No fixture route appears in the product. Check 1181, 1180 and
    320 CSS px, including long content and horizontal table scrolling.
-2. Compare all 52 named icons against the agreed reference, sizes and fills.
+2. In both themes compare all 52 gallery icons by name with the
+   [original SVG definitions](https://github.com/PerfectThymeTech/allegro/pull/188#issuecomment-7712461953).
+   Check geometry at each size, including the filled, unstroked `i-play`
+   triangle and `i-more` dots. No design icon may use a Lucide substitute.
    Confirm 4.5:1 text and 3:1 graphics, including translucent backgrounds,
    warn segments and the target. Check forced colours and reduced motion.
 3. Follow the [keyboard matrix](contracts/display.md#selectable-grid).

@@ -21,13 +21,17 @@ the parallel features merge.
 ## Design symbols and contrast
 
 **Decision.** Use a closed, typed `i-*` registry of reviewed, static geometry
-rendered with Reflex SVG elements, not input markup. Check the exact names
-against the spec independently of the registry. #176 names
-`Allegro-Console-Design-v2.html`; #124 references lines 667–722. Neither issue
-body links the source file and it isn't tracked here. The screenshots and
-names don't specify every path. Obtain the maintainer's reference or an
-explicit fidelity decision before drawing the set; do not silently replace
-these 52 icons with Lucide. FR-016 permits a distinct fallback for other names.
+rendered with Reflex SVG elements, not input markup. The exact FR-013 drawing
+reference is [PR #188, comment 7712461953](https://github.com/PerfectThymeTech/allegro/pull/188#issuecomment-7712461953)
+(`Allegro-Console-Design-v2.html`, lines 667–722). Its 52 distinct symbol IDs
+match the [icon set](spec.md#icon-set) and all use `viewBox="0 0 24 24"`.
+FR-016 permits a named Lucide fallback only outside this set.
+
+Compare the gallery by symbol ID against independent, local expectations
+from the comment, not the registry or a live GitHub request. Preserve child
+order, shape types, coordinates and path data. The `i-play` path and all
+three `i-more` circles explicitly set `fill="currentColor"` and `stroke="none"`;
+the wrapper's default line styling must not override them.
 
 **Rationale.** Inline elements inherit `currentColor` and permit the 11 px
 stroke adjustment. An external image cannot reliably inherit stroke; runtime

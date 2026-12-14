@@ -78,8 +78,8 @@ sequenceDiagram
 
 1. Start with the fixture boundary and common tokens. Scope styles to
    the component family. Share icon, meter and time primitives rather than
-   duplicating them in each composition. Confirm the geometry reference for
-   FR-013 before implementation; the named HTML isn't in the checkout.
+   duplicating them in each composition. Use the [original SVG symbols](research.md#design-symbols-and-contrast)
+   for FR-013 and verify the gallery against the same reference.
 2. Keep native tables rather than grids for read-only content, and native
    buttons rather than clickable list items. Keep focus and time conversion
    in the browser rather than requiring server events for either.
