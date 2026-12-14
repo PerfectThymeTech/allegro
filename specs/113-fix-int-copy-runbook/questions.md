@@ -2,7 +2,7 @@
 feature: 113-fix-int-copy-runbook
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1
@@ -69,3 +69,8 @@ Why it matters: The command decides whether the copy runs with the hash-checked 
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
+
+## Answers
+
+Answered by @marvinbuss in PR #190 comment 7717757285: `Q1: A, Q2: A, Q3: A`. Integrated in `spec.md` under
+`## Clarifications` → `### Session 2026-12-14` (FR-001 to FR-005, FR-008, SC-003).

@@ -22,9 +22,10 @@ temporary Docker config"
 A maintainer follows [One-time copy of the int tags](../../docs/runbooks/image-publishing.md#one-time-copy-of-the-int-tags)
 on a workstation configured with the documented package mirror (`docs/development-setup.md`). Today the documented
 `--locked` invocation is refused by the package manager because the lock names the public index, so the maintainer
-has to improvise an unpinned command. After the fix, the runbook gives an invocation for mirror workstations that
-uses the same locked, hash-checked tools environment as the rest of the development setup, and says when the
-plain locked invocation is the right one (CI or the public registry).
+has to improvise an unpinned command. After the fix, the runbook tells mirror workstations to prepare the tools
+environment with the existing hash-checked preparation of the development setup and then run the script in that
+environment without syncing it. It keeps the plain locked invocation and says it is the right one in CI and with
+the public registry.
 
 **Why this priority**: Without a working command, the copy (and any future rerun or recovery) depends on
 undocumented workarounds that bypass the lock.
@@ -36,8 +37,8 @@ on the lock. Without a mirror, the plain locked command still works.
 **Acceptance Scenarios**:
 
 1. **Given** a workstation whose package index points at the documented mirror, **When** the maintainer runs the
-   runbook's preparation and preview commands as written, **Then** the script runs with the dependency versions of
-   the tools lock, without rewriting any lock file.
+   runbook's hash-checked preparation and then the preview command without syncing, as written, **Then** the script
+   runs with the dependency versions of the tools lock, without rewriting any lock file.
 2. **Given** a workstation or CI runner that uses the public registry, **When** the maintainer runs the locked
    command, **Then** it works as before, and the runbook says that this is the case in which it applies.
 
@@ -48,16 +49,19 @@ on the lock. Without a mirror, the plain locked command still works.
 The runbook asks for a short-lived, ephemeral Docker sign-in. A maintainer who points Docker at a new, empty
 configuration directory also hides the Docker CLI plugins (Buildx) and the active Docker context, so the script's
 inspection fails and the preview or `--apply` stops with `inspection_inconclusive` and no hint of the cause. After
-the fix, the runbook describes a short-lived sign-in that keeps Buildx and the active context available, keeps the
-credential out of the repository and off persistent plain-text storage, and removes the sign-in and the temporary
-configuration afterwards. It also adds a quick check that Buildx is available before the preview.
+the fix, the runbook describes a short-lived sign-in that keeps Buildx and the active context available and keeps
+the credential out of the repository and off ordinary plain-text disk: on Linux and WSL the temporary configuration
+lives on memory-backed storage, and on Windows and macOS it uses the operating system's credential helper. The
+runbook removes the sign-in and the temporary configuration afterwards, and warns that the shared credential helper
+can also remove the usual `ghcr.io` sign-in. It also adds a quick check that Buildx is available before the
+preview.
 
 **Why this priority**: The copy (and any recovery rerun) fails closed at the first step otherwise; the maintainer
 can't tell a missing tool from a registry answer.
 
 **Independent Test**: Follow the runbook's sign-in steps on a workstation with Docker Desktop; the Buildx check
 prints a version, the preview runs, and after sign-out the temporary configuration is gone and the registry
-credential is no longer stored.
+credential is no longer stored in memory or in the credential helper.
 
 **Acceptance Scenarios**:
 
@@ -67,24 +71,28 @@ credential is no longer stored.
    registry with the active Docker context and the short-lived credential.
 3. **Given** the copy is finished or abandoned, **When** the maintainer follows the clean-up step, **Then** the
    registry sign-in is removed and the temporary configuration is deleted.
+4. **Given** a Windows or macOS workstation whose usual Docker configuration is signed in to `ghcr.io` through the
+   same operating-system credential helper, **When** the maintainer reads the sign-in and clean-up steps, **Then**
+   the runbook warns that the temporary sign-in and its sign-out can replace and remove that usual sign-in.
 
 ---
 
 ### User Story 3 - Tell a missing Buildx apart from a registry answer (Priority: P2)
 
 A maintainer runs the script where Buildx isn't available. Today the script reports `inspection_inconclusive`,
-exactly as for an unclear registry answer. After the fix, it reports a distinct reason that names Buildx as the
-cause, still before any write and still with a failing exit status.
+exactly as for an unclear registry answer. After the fix, it first verifies that Buildx is runnable and otherwise
+stops with `buildx_unavailable`, before any lookup or write and with exit status 2.
 
 **Why this priority**: It removes guesswork, but the documentation fix alone unblocks the maintainer.
 
 **Independent Test**: Run the script's automated tests with a stubbed Docker command that reports Buildx as missing;
-the run fails with the distinct reason, makes no copy, and every existing fail-closed test still passes.
+the run fails with `buildx_unavailable` and exit status 2, makes no lookup or copy, and every existing fail-closed
+test still passes.
 
 **Acceptance Scenarios**:
 
 1. **Given** Buildx is unavailable, **When** the script previews or applies, **Then** it stops before any lookup or
-   write with a reason that names Buildx and a non-zero exit status.
+   write with the reason `buildx_unavailable` and exit status 2.
 2. **Given** Buildx is available and the registry answer is unclear, **When** the script inspects a reference,
    **Then** it still reports `inspection_inconclusive` and stops without writing.
 
@@ -115,35 +123,52 @@ links to or repeats the same approach, and the Terraform delivery table matches 
 ### Edge Cases
 
 - The mirror is configured, but the tools environment hasn't been prepared yet: the runbook names the preparation
-  step first; the no-sync run must not silently install unlocked versions.
+  step first; running without syncing must not silently install unlocked versions.
 - The tools lock changes later: the documented invocation keeps following the lock, with no version repeated in the
   runbook that could drift from it.
-- Docker isn't installed or isn't on the path at all: the script still fails closed without writing; the reason
-  names the missing tool rather than the registry.
-- The maintainer's normal Docker configuration already holds a GHCR sign-in: the temporary sign-in and its removal
-  must not leave the maintainer unsure which sign-in remains; the runbook states the effect.
+- Docker isn't installed or isn't on the path at all: Buildx isn't runnable either, so the script stops with
+  `buildx_unavailable` before any lookup and without writing.
+- The maintainer's normal Docker configuration already holds a GHCR sign-in through the operating system's credential
+  helper (Windows or macOS): the runbook warns that the temporary sign-in can replace it and signing out can remove
+  it, so the maintainer knows to sign in again afterwards.
+- Linux or WSL without memory-backed storage for the temporary configuration: the runbook says to stop rather than
+  write the credential to ordinary disk.
 - Buildx is present but the registry answers with an unknown error: the existing `inspection_inconclusive` reason
   and fail-closed behavior stay unchanged.
-- Windows (PowerShell) and Linux or macOS shells: the runbook gives commands for the shells the development setup
-  documents.
+- Windows (PowerShell) and Linux, WSL or macOS shells: the runbook gives commands for each platform's sign-in and
+  clean-up, matching the shells the development setup documents.
+
+## Clarifications
+
+### Session 2026-12-14
+
+- Q: Where may the maintainer's short-lived GHCR credential be stored while the temporary Docker configuration is in use? → A: Per platform: on Linux and WSL the temporary configuration lives on memory-backed storage, so the credential stays in memory; on Windows and macOS the temporary configuration uses the operating system's credential helper. Credentials stay off ordinary plain-text disk. The runbook documents signing out and deleting the temporary directory, and warns explicitly that signing out through the shared helper can also remove the usual `ghcr.io` sign-in (FR-003).
+- Q: Should this fix also change the copy script so that a missing Buildx produces its own failure reason instead of `inspection_inconclusive`? → A: Yes. Before any lookup, the script verifies that Buildx is runnable; otherwise it stops with `buildx_unavailable`, exit status 2 and no writes. Registry inspection problems keep `inspection_inconclusive` (FR-005).
+- Q: Which script invocation should the runbook give for a workstation that uses the package mirror? → A: The existing hash-checked `ci.py prepare` path of `docs/development-setup.md`, then running the script in the prepared tools environment with `--no-sync`; `--locked` stays for CI and the public registry (FR-001, FR-002).
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The image publishing runbook MUST give a script invocation for the one-time copy (preview and
-  `--apply`) that works on a workstation whose package index points at the documented mirror, using the locked,
-  hash-checked tools environment prepared as in `docs/development-setup.md`, without rewriting a lock and without
-  repeating dependency versions in the runbook.
-- **FR-002**: The runbook MUST state when the plain locked invocation applies (CI or the public registry) and keep
-  it for that case.
+- **FR-001**: For a workstation whose package index points at the documented mirror, the image publishing
+  runbook MUST tell the maintainer to prepare the tools environment with the existing hash-checked preparation of
+  `docs/development-setup.md` (`ci.py prepare`) and then run the copy script (preview and `--apply`) in that
+  prepared environment without syncing it. The runbook MUST NOT rewrite a lock, install unlocked versions, or repeat
+  dependency versions.
+- **FR-002**: The runbook MUST keep the plain locked invocation (`--locked`) and state that it applies in CI and with
+  the public registry.
 - **FR-003**: The runbook MUST describe a short-lived Docker sign-in for the copy that keeps the Docker CLI plugins
-  (Buildx) and the active Docker context available, keeps the registry credential out of the repository and off
-  persistent plain-text storage, and ends with signing out and deleting the temporary configuration.
+  (Buildx) and the active Docker context available and keeps the registry credential out of the repository and off
+  ordinary plain-text disk: on Linux and WSL, the temporary configuration MUST live on memory-backed storage so the
+  credential stays in memory; on Windows and macOS, the temporary configuration MUST use the operating system's
+  credential helper. The steps MUST end with signing out of the registry and deleting the temporary configuration
+  directory, and MUST warn explicitly that signing in and out through the shared credential helper can replace and
+  remove the maintainer's usual `ghcr.io` sign-in. The runbook MUST give these commands for each platform.
 - **FR-004**: The runbook MUST add a check that Buildx is available in the temporary configuration before the
   preview, and say what to do when it fails.
-- **FR-005**: When Buildx is unavailable, the copy script MUST stop before any registry lookup or write with a
-  distinct reason that names Buildx, and a non-zero exit status. An unclear registry answer MUST still produce
+- **FR-005**: Before any registry lookup, in preview and with `--apply`, the copy script MUST verify that Buildx is
+  runnable. If it isn't (including when Docker itself is missing), the script MUST stop with the reason
+  `buildx_unavailable`, exit status 2 and no writes. Registry inspection problems MUST still produce
   `inspection_inconclusive`; no existing fail-closed behavior may be weakened, and no Docker or registry error text
   may be exposed.
 - **FR-006**: Every runbook step that uses a temporary or credential-free Docker configuration (the copy's final
@@ -151,15 +176,16 @@ links to or repeats the same approach, and the Terraform delivery table matches 
   context, without registry credentials.
 - **FR-007**: `docs/runbooks/terraform-delivery.md` and the copy script's own usage text MUST be consistent with
   the updated runbook.
-- **FR-008**: Automated tests MUST cover the distinct Buildx-unavailable reason (no copy attempted, failing exit
-  status) and keep every existing copy-script test passing.
+- **FR-008**: Automated tests MUST cover the `buildx_unavailable` reason (Buildx check fails or Docker is missing:
+  no lookup, no copy, exit status 2) and keep every existing copy-script test passing.
 
 ### Key Entities
 
 - **Tools environment**: the locked Python environment of `code/tools` that runs the copy script.
 - **Temporary Docker configuration**: a short-lived Docker client configuration used only for the copy or a
   credential-free check, with access to the CLI plugins and the active context.
-- **Failure reason**: the machine-readable `reason` that the copy script prints when it stops.
+- **Failure reason**: the machine-readable `reason` that the copy script prints when it stops, such as
+  `buildx_unavailable` (Buildx isn't runnable) or `inspection_inconclusive` (an unclear registry answer).
 
 ## Success Criteria *(mandatory)*
 
@@ -168,8 +194,8 @@ links to or repeats the same approach, and the Terraform delivery table matches 
 - **SC-001**: On a mirror workstation, 100% of the runbook's copy commands (preparation, Buildx check, preview,
   apply, clean-up) run as written, with no improvised command.
 - **SC-002**: 0 dependency versions are hard-coded in the runbook's script invocations.
-- **SC-003**: A run without Buildx reports a reason that names Buildx in 100% of the automated test cases, with 0
-  copy attempts.
+- **SC-003**: A run without Buildx reports `buildx_unavailable` with exit status 2 in 100% of the automated test
+  cases, with 0 registry lookups and 0 copy attempts.
 - **SC-004**: Every existing copy-script test passes unchanged in intent (0 fail-closed behaviors removed).
 - **SC-005**: Every runbook step that uses a temporary or credential-free Docker configuration (at least the copy
   sign-in, the copy's final pull and the rollback pull) describes the same approach.
@@ -177,7 +203,7 @@ links to or repeats the same approach, and the Terraform delivery table matches 
 ## Assumptions
 
 - The copy itself is complete and verified (issue #113); this feature fixes documentation for future copies,
-  reruns and rollbacks, plus the optional failure reason.
+  reruns and rollbacks, plus the script's `buildx_unavailable` reason (clarify session 2026-12-14).
 - The documented mirror path is the one in `docs/development-setup.md` (the ignored `code/.local/feeds.toml`
   file loaded by `ci.py prepare`); maintainers have Docker Desktop or Docker Engine with the Buildx plugin.
 - No workflow, image, package, tag or Terraform configuration changes.

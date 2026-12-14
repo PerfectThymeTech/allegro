@@ -1,9 +1,9 @@
 ---
 feature: 113-fix-int-copy-runbook
 issue: 113
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-14 — spec created from issue #113 (bug; restores FR-010 of specs/098-fix-image-publish-path)
 - 2026-12-14 — clarify round 1: 3 question(s) posted
+- 2026-12-14 — clarify round 1: 3 answered, 0 deferred (@marvinbuss, PR comment 7717757285: Q1 A, Q2 A, Q3 A)

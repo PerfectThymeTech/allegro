@@ -34,5 +34,7 @@
 - This bug is about a runbook's commands, so the package lock, the package mirror, Docker Buildx, the Docker
   context and the script's `inspection_inconclusive` reason are the subject of the requirements rather than
   implementation choices. The spec names them because the issue does; the exact commands are left to the plan.
-- Clarify round 1 asks the maintainer about the credential storage of the temporary sign-in (FR-003), whether the
-  script change (FR-005) is in scope, and the mirror invocation (FR-001).
+- Clarify round 1 (answered 2026-12-14, Q1: A, Q2: A, Q3: A): per-platform credential storage for the temporary
+  sign-in with a shared-helper warning (FR-003), the `buildx_unavailable` reason checked before any lookup (FR-005),
+  and the hash-checked `ci.py prepare` plus no-sync invocation for mirror workstations (FR-001, FR-002).
+  Re-validated against the updated spec: all items still pass.
