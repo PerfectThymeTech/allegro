@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -65,3 +65,4 @@ on the human's behalf.
 - 2026-12-14 — tasks created or updated
 - 2026-12-14 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-14 — approved for implementation by @marvinbuss (PR #182 comment 7711988317, faa3ac8)
+- 2026-12-14 — implement session: T001–T003 (Phase 1: Setup)
