@@ -1,0 +1,111 @@
+# Evaluation records and invariants
+
+All keys are service-issued opaque IDs scoped to one environment and organization.
+Times are UTC. An asset has a high-water version counter, latest surviving pointer,
+policy and ETag. Numbers are never reused. Immutable means no in-place update of
+published input, not permanent permission to read it.
+
+```mermaid
+erDiagram
+    CALLER ||--|{ CALLER_VERSION : publishes
+    CALLER_VERSION }o--o{ JUDGE_VERSION : pins
+    JUDGE ||--|{ JUDGE_VERSION : publishes
+    JUDGE_VERSION ||--o{ RATING : qualifies
+    DATASET ||--|{ DATASET_VERSION : publishes
+    DATASET_VERSION ||--o{ MEMBERSHIP : orders
+    MEMBERSHIP }o--|| CASE : references
+    CASE ||--o| AUDIO : uses
+    CASE ||--o| CHECKED_FIELDS : preserves
+    MEMBERSHIP o|--o{ RATING : receives
+    OWNER ||--o{ DRAFT : edits
+```
+
+## Shapes
+
+Use the wire names and enumerations in [the API](contracts/evaluation.md).
+Validate strict types, required fields and references on the server. Reject
+unknown fields, malformed UTF-8 and controls except LF/tab in free text;
+reject controls, separators and relative path segments in names. Count bytes
+before normalization, preserve text verbatim, never treat it as instructions
+or paths. Reject an invalid whole save, not just the offending case.
+
+| Record | Stored fields and constraints |
+| --- | --- |
+| Caller version | Name, summary, `voice`, `text` or `voice_then_text` plan, instructions ≤4,096 UTF-8 bytes, persona (language, accent, background, mood, interruptions), positive minute/turn limits, ≤10 criteria of ≤200 characters, judge ID/version pairs. Synthetic; manual `ready`, trusted #160 origin forces `needs_review` until a subsequent editor save. |
+| Judge version | Name, type (`llm`, `code_check`, `audio_check`, `audio_judge`, `human_rating`), scale (`pass_fail`, `one_to_five`), rubric ≤8,192 bytes, pinned deployment/model version for model-based types, inputs (transcript, trace, case), dataset/caller scope, channels, gate flag, inclusive 80–100 percentage threshold and unsure-to-human flag. References only; never execute. |
+| Dataset version | Name, source (`synthetic_speech`, `recorded_calls`, `simulated_callers`, `chats`, `human_ratings`), classification (`none`, `synthetic`, `real`), use (`quality_gate`, `exploratory`, `judge_calibration`), ordered manifest of 0–2,000 distinct case IDs and immutable content references. No independently addressable case history. |
+| Case | ID, scenario tag, voice/text channel, expected agent or community ID, duration if audio, original storage time, optional deadline. Erasable object holds name, expected result and either text turns or complete transcript (≤64 KiB UTF-8 per case); audio is a separate object. At least one turn, each with `caller` or `agent` and nonblank text. No tool fields. |
+| Checked fields | Separate from runnable input, keyed by immutable sample. Name, expected result and summary (≤500 characters), each with `pending`, `passed`, `failed`, `missing` or `unverified`; only `passed` has a value. No caller-supplied outcomes. |
+| Draft | Owner reference, asset kind and reserved ID, base version/ETag (absent for new), own ETag, partial changes and private staging references. One per existing asset/owner, ≤20 new assets per owner. Not a version. |
+| Rating | Immutable ID, server rater and time, judge ID/version and criterion, exactly `pass`/`fail` or integer 1–5 matching the scale, dataset ID/version/case ID or run/item IDs, optional superseded ID. Same rater, target and criterion for corrections; preserve both. |
+| Tombstone | ID, version, deletion time, original dataset counts if applicable. No content. Retain a separate access-policy marker for protected references including ratings. |
+
+## Visibility and recovery
+
+- `evaluation-control` (`/organizationId`): small heads, counters, draft
+  pointers, version locators, short-lived operation state and audit intents.
+  `evaluation-records` (`/bucket`): immutable version bodies and manifest
+  chunks by publication, sample metadata by content ID, rating chains by
+  target. `evaluation-audit` (`/dayBucket`): metadata only. Monitor partition
+  headroom; fail new writes before saturation, reserve space for cleanup and
+  audit. Keep bulk content out of the control partition.
+- Allocate a unique publication ID. Validate owner, base, references, limits,
+  classification and expiry. Stage immutable records in bounded chunks and
+  promote new audio once to `datasetId/version/caseId/publicationId` using
+  create-only writes. Verify destinations before committing. Unchanged cases
+  share references to the original version's objects. A copied case in
+  another dataset owns independent objects and inherits the first-storage time.
+- In one control-partition batch, recheck conditional head and draft ETags,
+  apply quota counters, insert version locator, advance head, consume draft
+  and persist operation result and audit intents. A version locator is the
+  visibility boundary. No batch of 2,000 individual writes. If the batch
+  loses a race, return `409`, preserve the draft and reclaim only losing
+  staging objects. Resolve an ambiguous timeout by operation ID before retry
+  or cleanup. Readers require committed references and retry missing staged
+  documents with bounded backoff; never return a partial version.
+- Serialize policy changes, publication and reclamation with a conditional
+  per-asset fence. With session consistency, validate current policy/epoch
+  against the write authority (conditional operation), not a stale cached
+  head. Recheck before releasing protected data. On asset removal block new
+  drafts immediately and sweep all existing drafts. Discard removes private
+  objects. An outdated draft stays private after `409`.
+- Deleting a version makes it inaccessible, selects the newest remaining
+  version as default and leaves a tombstone. Under the fence walk retained
+  manifests before reclaiming any object; never delete by version prefix.
+  Drafts referencing removed shared inputs must revalidate, not resurrect
+  them. Restart interrupted cleanup from a durable marker. Whole-asset
+  deletion tombstones every version, including callers and judges. Previously
+  stored references resolve as deleted; never repoint them to latest.
+- For each FR-019 action, persist actor reference, action, entity kind, ID,
+  version, outcome and correlation ID. Use a service operation ID plus action
+  and subject (including field for checks) as a unique event key. Project
+  committed intents by create-only insert into the original day's bucket,
+  then acknowledge; replay cannot duplicate. Persist denials and read
+  decisions before replying or sending bytes. Fail closed on audit failure;
+  expiry continues from its durable deletion intent. No body, rejected
+  value, names, paths, prompt or provider diagnostics.
+
+## Retention
+
+1. Stamp first storage at upload or first draft write. For internal sources
+   require authoritative source time via versioned interface, not user input;
+   refuse unverifiable provenance. Own the copy, never read another store.
+   Carry the oldest applicable timestamp on reuse, edits and copies. No
+   expiry for none/synthetic unless deleted or reclassified.
+2. A raise sets a dataset-wide effective policy across history, drafts,
+   ratings and reads without rewriting pinned classification snapshots.
+   Refuse lowering and copying to a weaker classification. Tag all affected
+   originals for lifecycle cleanup. Block access during transition; overdue
+   samples expire immediately, never go to inference. Recheck at publication.
+3. Hard limit = first storage + 90 days. Proposed safety window for review:
+   expire at day 89, sweep every five minutes, verify object absence and
+   page on first failed purge. Retry independently until verified. Filter
+   real originals including staging by Blob index tag for a creation-age
+   deletion backstop at 89 days. Never apply to synthetic or checked fields.
+   The backstop cannot enforce an earlier source deadline. See [limitations](research.md).
+4. Every read computes expiry against the clock even during a stalled sweep.
+   Remove originals including all copied audio, names, results and turns;
+   discard draft content and ignore late model replies. Keep only the
+   structured FR-017 fields and individually passing checked text for retained
+   versions. Keep real access controls. Affected versions are never pinnable;
+   no silent replacement, partial run or saving carried expired inputs.
