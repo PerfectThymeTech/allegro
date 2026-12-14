@@ -82,3 +82,4 @@ on the human's behalf.
 - 2026-12-14 — paused after T021: Phase 4: Dataset versions and media done; 112 evaluation tests, 2,766 quick tests and locked checks passed. Resume at T022. Synthetic fixtures only; no deployment or live model access.
 - 2026-12-14 — resumed: T022 (automatic continuation 4, PR #183 comment 7715748334)
 - 2026-12-14 — implement session: T022–T025 (Phase 5: US3 — Versioned judges)
+- 2026-12-14 — paused after T025: Phase 5: Versioned judges done; 168 evaluation tests, 2,820 quick tests and locked checks passed. Resume at T026. Synthetic fixtures only; no deployment, judge execution or live model access.
