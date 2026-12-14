@@ -1,11 +1,30 @@
 ---
 feature: 119-evaluation-foundation
-gate: analyze
-round: 4
-status: answered
+gate: implement
+round: 1
+status: open
 ---
 
-# Implementation approval: analysis pass 4
+# Implementation: protected evaluation prerequisite
+
+## Q1: T033 prerequisite
+
+**Question:** Which merged PR provides the isolated protected VNet runner
+and synthetic model environment, and where are its pre-deployment FR-023
+evidence, recalculated sizing and reviewed-revision controls recorded?
+
+T026–T032 passed offline with synthetic doubles. No qualifying merged PR
+or evidence references were found at `9a8c1f7`. The separate prerequisite
+must establish [provider eligibility, capacity, private access and handling](research.md#evidence-by-decision-point)
+and [sizing](research.md#sizing-by-model) **before provisioning**. It must
+allow only reviewed revisions to run. Luna availability is not this evidence.
+No live evaluation, deployment or real-data ingestion is authorized here.
+
+Once available, reply on PR #183 with
+`@copilot Q1: proceed — <merged PR>, <dated evidence and sizing references>, <reviewed-revision control>`
+using non-sensitive references only. Until verified, T033 stays open.
+
+## Prior approval: analysis pass 4
 
 [Pass 3 decisions](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7711910395)
 Q1 B and Q2 A are recorded in [clarifications](spec.md#clarifications).
@@ -19,7 +38,7 @@ Pass 4 found no unresolved findings. No risks were accepted. All 16
   independent UTF-8 byte limits for case names and expected results at draft
   write and publication, in addition to the full conversation allowance.
 
-## Q1: Implementation approval
+### Implementation approval (answered)
 
 **Question:** Do you approve the spec, plan, and tasks for implementation?
 

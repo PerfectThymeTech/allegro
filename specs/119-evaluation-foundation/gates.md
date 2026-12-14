@@ -1,7 +1,7 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -85,3 +85,4 @@ on the human's behalf.
 - 2026-12-14 — paused after T025: Phase 5: Versioned judges done; 168 evaluation tests, 2,820 quick tests and locked checks passed. Resume at T026. Synthetic fixtures only; no deployment, judge execution or live model access.
 - 2026-12-14 — resumed: T026 (automatic continuation 5, PR #183 comment 7716027570)
 - 2026-12-14 — implement session: T026–T033 (Phase 6: US5 — Personal data, retention and audit)
+- 2026-12-14 — paused after T032: T033 blocked on a separate merged protected CI PR and dated pre-deployment FR-023 evidence, verified sizing and reviewed-revision isolation (implementation Q1). Local checks: 194 evaluation tests, 2,837 quick tests, locked checks and CodeQL passed. Synthetic doubles only; no deployment or live inference.
