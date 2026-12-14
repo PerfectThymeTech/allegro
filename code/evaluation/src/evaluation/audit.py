@@ -41,6 +41,8 @@ class Action(StrEnum):
     DRAFT = "draft"
     DISCARD = "discard"
     READ = "read"
+    EXPIRY = "expiry"
+    CHECK = "check"
     RATE = "rate"
     REQUEST = "request"
 

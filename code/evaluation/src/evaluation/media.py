@@ -50,6 +50,7 @@ def pcm(raw: bytes) -> bytes:
 
 class Blob(Protocol):
     async def create(self, key: str, data: bytes) -> None: ...
+    async def protect(self, key: str) -> None: ...
     async def read(self, key: str) -> bytes: ...
     def chunks(self, key: str) -> AsyncIterator[bytes]: ...
     async def delete(self, key: str) -> None: ...
@@ -63,6 +64,9 @@ class AzureBlob:
 
     async def create(self, key: str, data: bytes) -> None:
         await self.container.upload_blob(key, data, overwrite=False)
+
+    async def protect(self, key: str) -> None:
+        await self.container.get_blob_client(key).set_blob_tags({"classification": "real"})
 
     async def chunks(self, key: str) -> AsyncIterator[bytes]:
         try:
@@ -149,7 +153,7 @@ class Media:
             self.telemetry.failure("blob")
             raise TimeoutError("deletion_unverified") from None
 
-    async def playback(self, entry: Document) -> StreamingResponse:
+    async def playback(self, entry: Document, expired: Callable[[], bool]) -> StreamingResponse:
         if "audioRef" not in entry:
             raise Refusal("not_found", status=404)
         expected = round(entry["duration"] * BYTES_PER_SECOND)
@@ -163,8 +167,12 @@ class Media:
             raise Refusal("dependency_unavailable", status=503) from None
 
         async def body() -> AsyncIterator[bytes]:
+            if expired():
+                raise RuntimeError("case_expired")
             yield first
             async for chunk in chunks:
+                if expired():
+                    raise RuntimeError("case_expired")
                 yield chunk
 
         return StreamingResponse(

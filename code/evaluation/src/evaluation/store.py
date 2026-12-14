@@ -18,7 +18,15 @@ from azure.cosmos.exceptions import (
 
 from evaluation.audit import Action, Documents, Journal, Sink
 from evaluation.callers import judge_fences, review_state
-from evaluation.datasets import MAX_CASES, Catalogue, origin_of, require_policy, validate_dataset
+from evaluation.datasets import (
+    MAX_CASES,
+    Catalogue,
+    deadline,
+    origin_of,
+    require_active,
+    require_policy,
+    validate_dataset,
+)
 from evaluation.manifests import (
     CHUNK_SIZE,
     Entries,
@@ -33,6 +41,7 @@ from evaluation.manifests import (
 from evaluation.media import Blob, Media
 from evaluation.observability import Signal, Telemetry
 from evaluation.policy import Actor, Batch, Clock, Document, attest, authorize
+from evaluation.retention import projection, sample_key
 from evaluation.settings import Settings
 from evaluation.validation import Refusal
 
@@ -263,6 +272,10 @@ class Store:
         if size > 1_900_000:
             raise Refusal("limit_exceeded")
         publication = manifest.publication if manifest else uuid4().hex
+        real = content.get("classification") == "real"
+        if manifest and real:
+            for index, entry in enumerate(manifest.entries.values()):
+                require_active(entry, True, self.now(), f"cases[{index}]")
         if manifest and manifest.transfers:
             self.media.storage()
         bucket = self.partition + ":" + publication
@@ -290,6 +303,11 @@ class Store:
                 # Bound a transfer within the renewed five-minute stage lease.
                 async with asyncio.timeout(120):
                     await self.media.promote(destination, source)
+                    if real:
+                        await self.media.storage().protect(destination)
+            if real:
+                for index, entry in enumerate(manifest.entries.values()):
+                    require_active(entry, True, self.now(), f"cases[{index}]")
         writes[marker] = (staged["_etag"], {"committed": True, "ttl": 300})
         return publication
 
@@ -341,6 +359,8 @@ class Store:
                 candidates = await self._unreferenced(marker)
             for ref in candidates:
                 await self.media.erase(ref)
+                if ref.endswith(".json"):
+                    await self.control.delete(self.partition, sample_key({"textRef": ref}))
             marker["erased"] = True
             await self.control.commit(self.partition, {key: (marker["_etag"], marker)})
         for item in [*(f"cases:{offset}" for offset in range(0, count, CHUNK_SIZE)), publication]:
@@ -354,7 +374,6 @@ class Store:
 
     async def recover(self) -> None:
         """Drain durable work after a crash; fence abandoned staging before reclaiming."""
-        await self.journal.drain()
         async for item in self.control.scan(self.partition, "stage:"):
             if item.get("committed") or item["started"] > self.now().timestamp() - 300:
                 continue
@@ -368,10 +387,13 @@ class Store:
             await self._reclaim(item["id"], item["publication"])
         async for item in self.control.scan(self.partition, "remove:"):
             await self._sweep(item)
+        await self.journal.drain()
 
     async def _source(self, op: Mutation, origin: Document, writes: Batch) -> Document:
         if origin["kind"] == "trusted_source_reference":
-            return attest(self.settings, origin, self.now())
+            verified = attest(self.settings, origin, self.now())
+            require_active(verified, verified["sourcePolicy"] == "real", self.now())
+            return verified
         asset, version = origin["datasetId"], origin["version"]
         key = "head:datasets:" + asset
         head = await self._get(key)
@@ -383,6 +405,7 @@ class Store:
             if head.get("deletedAt") or pin.get("deletedAt"):
                 raise Refusal("not_found", status=404)
             entry = member(await self._entries(pin), origin["caseId"])
+            require_active(entry, real, self.now())
             denied = False
         finally:
             if real:
@@ -514,6 +537,9 @@ class Store:
             locator["reviewState"] = review_state(origin)
         elif kind == "judges":
             locator["scope"] = content["scope"]
+        elif real:
+            locator["real"] = True
+            locator["tagged"] = new or was_real
         writes[f"pin:{kind}:{asset}:{version}"] = (None, locator)
         result = await self._commit(
             op,
@@ -558,7 +584,8 @@ class Store:
                 name=content["name"],
             )
             if kind == "datasets":
-                result.update(nextExpiryAt=None, expiredCases=[], pinnable=True, reasonCode=None)
+                entries = await self._entries(pin) if head["policy"] == "real" else {}
+                result.update(projection(entries, self.now()))
             if kind == "callers":
                 result["reviewState"] = pin["reviewState"]
         await self._fence({head_key: head, key: pin})
@@ -580,7 +607,7 @@ class Store:
     @asynccontextmanager
     async def case_read(
         self, actor: Actor, asset: str, version: str | None = None
-    ) -> AsyncIterator[tuple[str, Entries]]:
+    ) -> AsyncIterator[tuple[str, Entries, bool]]:
         if version is None:
             pointer = await self._draft_pointer(actor, asset)
             if pointer["kind"] != "datasets":
@@ -588,6 +615,7 @@ class Store:
             base = await self._base(pointer)
             authorize(self.settings, actor, "draft", owner=pointer["owner"], real=pointer["real"])
             guards = {"draft:" + asset: pointer, **{k: v for k, (_, v) in base.items()}}
+            real = pointer["real"]
         else:
             key = "head:datasets:" + asset
             head = await self._get(key)
@@ -597,7 +625,8 @@ class Store:
             if head.get("deletedAt") or pointer.get("deletedAt"):
                 raise Refusal("not_found", status=404)
             guards = {key: head, pin: pointer}
-        yield pointer["publication"], await self._entries(pointer)
+            real = head["policy"] == "real"
+        yield pointer["publication"], await self._entries(pointer), real
         await self._fence(guards)
 
     async def visible_counts(self, actor: Actor) -> dict[str, int]:
@@ -628,8 +657,13 @@ class Store:
         authorize(self.settings, actor, "draft", owner=pointer["owner"], real=pointer["real"])
         changes = await self._body(pointer)
         staging = []
+        deadlines = []
         if include_staging:
             for case_id, entry in (await self._entries(pointer)).items():
+                if pointer["real"] and "firstStoredAt" in entry:
+                    if deadline(entry) <= self.now():
+                        continue
+                    deadlines.append(deadline(entry))
                 staging.append(
                     {
                         "caseId": case_id,
@@ -638,11 +672,15 @@ class Store:
                     }
                 )
         await self._fence({"draft:" + draft: pointer, **{k: v for k, (_, v) in base.items()}})
+        if deadlines and min(deadlines) <= self.now():
+            raise Refusal("case_expired", status=410)
         result: Document = {
             k: pointer[k]
             for k in ("draftId", "assetId", "kind", "etag", "baseVersion", "baseEtag")
             if k in pointer
         }
+        if deadlines:
+            result["_deadline"] = min(deadlines)
         return {**result, "changes": changes, "staging": staging}
 
     async def change_case(
@@ -663,6 +701,8 @@ class Store:
         if pointer["etag"] != expected:
             raise conflict()
         changes = await self._body(pointer)
+        if pointer["real"] and changes.get("classification") != "real":
+            raise Refusal("classification_downgrade", "classification")
         manifest = Manifest(
             pointer["assetId"], "draft-" + draft, entries=await self._entries(pointer)
         )
@@ -688,6 +728,7 @@ class Store:
                     manifest.copy(case_id, source)
         else:
             entry = member(manifest.entries, case_id)
+            require_active(entry, pointer["real"], self.now(), "caseId")
             if "sourcePolicy" in entry and "binding" not in entry:
                 raise Refusal("unverified_origin", "origin")
             if isinstance(data, bytes) and "turns" in await self.media.content(entry):
@@ -755,7 +796,7 @@ class Store:
         manifest: Manifest | None = None,
         case_id: str | None = None,
     ) -> Document:
-        if pointer["real"] and changes.get("classification", "real") != "real":
+        if pointer["real"] and changes.get("classification") != "real":
             raise Refusal("classification_downgrade", "classification")
         pointer["real"] |= changes.get("classification") == "real"
         authorize(self.settings, op.actor, "draft", owner=pointer["owner"], real=pointer["real"])
@@ -774,6 +815,7 @@ class Store:
             manifest = Manifest(pointer["assetId"], "draft-" + pointer["draftId"])
             for index, item in enumerate(ids):
                 entry = staged[item] if item in staged else member(base, item)
+                require_active(entry, pointer["real"], self.now(), f"cases[{index}]")
                 try:
                     await validate_entry(
                         entry,
@@ -792,6 +834,7 @@ class Store:
             self._queue_draft_gc(writes, pointer)
         pointer.update(
             publication=await self._stage(writes, changes, manifest),
+            tagged=(pointer["real"] and not old) or pointer.get("tagged", False),
             etag=revision(),
             count=len(manifest.entries) if manifest else 0,
         )

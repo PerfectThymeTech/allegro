@@ -26,6 +26,7 @@ def restart(settings, cosmos, records, audit, clock, blob):
 def test_late_model_reply_cannot_resurrect_expired_input(protected, restart, clock, blob):
     async def run():
         from evaluation.maintenance import enrich
+
         from evaluation.retention import purge
 
         saved, case = await publish_text(protected)
@@ -161,5 +162,35 @@ def test_raise_overdue_history_without_extending_lifetime(protected, restart, cl
         await purge(restart())
         assert (await protected("GET", path, 200)).json()["expiredCases"][0]["id"] == case
         assert len(blob.objects) == 1 and next(iter(blob.objects)).startswith(kept.json()["id"])
+
+    asyncio.run(run())
+
+
+def test_raise_tags_existing_objects_and_retries_unverified_delete(protected, restart, clock, blob):
+    async def run():
+        from evaluation.retention import purge
+
+        saved, _ = await publish_text(protected, DATA)
+        await protected(
+            "POST", saved.headers["location"][:-3], 201, REAL, etag=saved.headers["etag"]
+        )
+        await purge(restart())
+        assert blob.tagged and blob.tagged == set(blob.objects)
+        clock.advance(timedelta(days=89))
+        delete = blob.delete
+
+        async def lost(key):
+            pass
+
+        blob.delete = lost
+        worker = restart()
+        failure = Mock()
+        worker.telemetry.signals[Signal.PURGE_FAILURE] = failure
+        await purge(worker)
+        failure.record.assert_called_once()
+        assert blob.objects
+        blob.delete = delete
+        await purge(restart())
+        assert not blob.objects
 
     asyncio.run(run())

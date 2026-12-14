@@ -8,9 +8,11 @@ from fastapi.responses import JSONResponse, Response
 
 from evaluation.assets import body_of, if_match, mutation
 from evaluation.audit import Action
-from evaluation.manifests import fields, member, summary
+from evaluation.datasets import deadline
+from evaluation.manifests import member, summary
 from evaluation.media import pcm
 from evaluation.policy import authorize
+from evaluation.retention import detail as case_detail
 from evaluation.store import Store
 from evaluation.validation import Refusal, identifier
 
@@ -65,29 +67,37 @@ def routes(store: Store) -> APIRouter:
         params = request.path_params
         asset = params.get("draftId") or params["id"]
         identify(request, asset, params.get("v", ""), caseId)
-        async with store.case_read(request.state.actor, asset, params.get("v")) as (_, entries):
-            return await store.media.playback(member(entries, caseId))
+        async with store.case_read(request.state.actor, asset, params.get("v")) as (
+            _,
+            entries,
+            real,
+        ):
+            entry = member(entries, caseId)
+
+            def expired() -> bool:
+                return real and "firstStoredAt" in entry and deadline(entry) <= store.now()
+
+            if expired():
+                raise Refusal("case_expired", status=410)
+            if real and "firstStoredAt" in entry:
+                request.state.deadline = deadline(entry)
+            return await store.media.playback(entry, expired)
 
     @router.get(shared + "/{caseId}")
     async def detail(request: Request, id: str, v: str, caseId: str) -> JSONResponse:
         identify(request, id, v, caseId)
-        async with store.case_read(request.state.actor, id, v) as (_, entries):
+        async with store.case_read(request.state.actor, id, v) as (_, entries, real):
             entry = member(entries, caseId)
-            return JSONResponse(
-                {
-                    **summary(caseId, entry),
-                    **fields(entry),
-                    **await store.media.content(entry),
-                    "firstStoredAt": entry["firstStoredAt"],
-                    "expiresAt": None,
-                }
-            )
+            result = await case_detail(store, caseId, entry, real)
+            if real and result["status"] == "active":
+                request.state.deadline = deadline(entry)
+            return JSONResponse(result)
 
     @router.get(shared)
     async def page(request: Request, id: str, v: str) -> JSONResponse:
         identify(request, id, v)
         actor = request.state.actor
-        async with store.case_read(actor, id, v) as (publication, entries):
+        async with store.case_read(actor, id, v) as (publication, entries, real):
             query = request.query_params
             if set(query) - {"limit", "cursor"} or len(query.multi_items()) != len(query):
                 raise Refusal("invalid_text")
@@ -109,9 +119,15 @@ def routes(store: Store) -> APIRouter:
                 else:
                     raise Refusal("invalid_text", "cursor")
             end = start + limit
+            items = []
+            for key in list(entries)[start:end]:
+                item = summary(key, entries[key])
+                if real and deadline(entries[key]) <= store.now():
+                    item["status"] = "expired"
+                items.append(item)
             return JSONResponse(
                 {
-                    "items": [summary(k, entries[k]) for k in list(entries)[start:end]],
+                    "items": items,
                     "total": len(entries),
                     "nextCursor": cursor(end) if end < len(entries) else None,
                     "counts": await store.visible_counts(actor),

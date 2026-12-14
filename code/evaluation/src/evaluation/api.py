@@ -99,6 +99,8 @@ def create_app(
                                 request.state.version,
                             ),
                         )
+                        if (due := getattr(request.state, "deadline", None)) and now() >= due:
+                            response = Refusal("case_expired", status=410).response(correlation)
             except Refusal as error:
                 try:
                     await journal.record(

@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import Literal, NotRequired, TypedDict
 
@@ -85,6 +85,15 @@ def require_policy(entry: Document, policy: str) -> None:
     levels = ("none", "synthetic", "real")
     if levels.index(entry.get("sourcePolicy", "none")) > levels.index(policy):
         raise Refusal("classification_downgrade", "classification")
+
+
+def deadline(entry: Document) -> datetime:
+    return datetime.fromisoformat(entry["firstStoredAt"]) + timedelta(days=89)
+
+
+def require_active(entry: Document, real: bool, now: datetime, path: str = "") -> None:
+    if real and "firstStoredAt" in entry and now >= deadline(entry):
+        raise Refusal("dataset_case_expired", path)
 
 
 def verify_content(binding: Document, changes: Document | bytes, now: str) -> None:
