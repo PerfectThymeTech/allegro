@@ -79,7 +79,7 @@ def test_actions_require_exactly_one_destination():
         button("Save", href="/", on_click=rx.noop())
 
 
-@pytest.mark.parametrize("name", ["", " \t"])
+@pytest.mark.parametrize("name", [None, "", " \t"])
 def test_action_names_and_icons_are_required(name):
     from management_app.components import button, icon_button
 
@@ -102,7 +102,7 @@ def test_action_choices_are_closed():
         icon_button("Copy", "copy", size="wide", on_click=rx.noop())
 
 
-@pytest.mark.parametrize("text", ["", " \n"])
+@pytest.mark.parametrize("text", [None, "", " \n"])
 def test_indicators_require_visible_text(text):
     from management_app.components import chip, count_badge, status_dot
 

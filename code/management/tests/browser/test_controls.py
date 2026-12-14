@@ -205,6 +205,7 @@ def try_inert_pointer(page: Page, control: Locator) -> None:
 
 
 def test_unavailable_actions(gallery: Page, actions: Locator):
+    original_url = gallery.url
     link = actions.get_by_role("link", name="Disabled link")
     assert link.get_attribute("href") is None
     for item in (
@@ -224,10 +225,35 @@ def test_unavailable_actions(gallery: Page, actions: Locator):
             background_image="none",
         )
         assert item.evaluate("el => el.disabled || el.tabIndex === -1")
-        for key in ("Enter", "Space"):
-            item.press(key)
+        if item.evaluate("el => el === document.activeElement"):
+            for key in ("Enter", "Space"):
+                gallery.keyboard.press(key)
         expect(actions.get_by_test_id("activations")).to_have_text("Activations: 0")
-        assert gallery.url.endswith("/gallery")
+        assert gallery.url == original_url
+    tab_to(gallery, actions.get_by_role("button", name="Wide", exact=True))
+    gallery.keyboard.press("Tab")
+    expect(actions.get_by_role("button", name="Run checks")).to_be_focused()
+
+
+def test_long_labels_remain_readable_on_narrow_screens(gallery: Page, actions: Locator):
+    gallery.set_viewport_size({"width": 320, "height": 800})
+    button = actions.get_by_role("button", name="Preview the full prompt", exact=False)
+    chip = gallery.get_by_text("Waiting for confirmation from the delegated agent", exact=True)
+    expect(button).to_have_css("height", "34px")
+    expect(chip).to_have_css("height", "22px")
+    assert gallery.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for label in (button, chip):
+        assert label.evaluate("""el => {
+            if (el.scrollWidth <= el.clientWidth) return true;
+            if (getComputedStyle(el).overflowX !== "auto") return false;
+            el.scrollLeft = el.scrollWidth;
+            return el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+        }""")
+    tab_to(gallery, button)
+    gallery.keyboard.press("Tab")
+    assert not gallery.get_by_role("group", name="Chips, badges and dots").evaluate(
+        "group => group.contains(document.activeElement)"
+    )
 
 
 def test_busy_guards_activation_without_moving_focus(gallery: Page, actions: Locator):
@@ -336,4 +362,4 @@ def test_chips_badges_and_status(gallery: Page):
         expect_styles(dot, width=size, height=size, background_color=color)
         if label == "Live":
             assert dot.evaluate("el => getComputedStyle(el, '::after').animationDuration") == "2s"
-    expect(group.locator("button, a, [tabindex]")).to_have_count(0)
+    expect(group.locator('button, a, [tabindex]:not([tabindex="-1"])')).to_have_count(0)

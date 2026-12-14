@@ -32,7 +32,7 @@ CONTROL_CSS = f"""
   position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: {var("sp-6")};
   max-width: 100%;
   height: 34px;
@@ -43,13 +43,13 @@ CONTROL_CSS = f"""
   font: {var("fw-600")} {var("fs-13")}/1 {var("font")};
   text-decoration: none;
   cursor: pointer;
-}}
-.allegro-button svg {{ flex: none; color: currentColor; }}
-.allegro-label {{
   white-space: nowrap;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }}
+.allegro-button svg {{ flex: none; color: currentColor; }}
+.allegro-label {{ flex: none; }}
 .allegro-button-default:hover {{ border-color: {var("line-strong")}; }}
 .allegro-button-primary, .allegro-button-ghost {{
   border: none;
@@ -108,6 +108,7 @@ CONTROL_CSS = f"""
   border-radius: {var("r-pill")};
   white-space: nowrap;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }}
 .allegro-chip {{

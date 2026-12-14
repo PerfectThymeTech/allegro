@@ -18,7 +18,7 @@ CompactSize = Literal["default", "sm"]
 
 
 def _require_text(text: str | rx.Var[str]) -> None:
-    if isinstance(text, str) and not text.strip():
+    if not isinstance(text, rx.Var) and (not isinstance(text, str) or not text.strip()):
         raise ValueError("A non-blank name or label is required")
 
 
@@ -159,7 +159,8 @@ def chip(
         marks.append(_dot())
     family = "ok" if variant == "gating" else variant
     classes = f"allegro-chip allegro-chip-{size} allegro-family-{family}"
-    return cast(rx.Component, rx.el.span(*marks, text, class_name=classes))
+    # Chromium otherwise adds a Tab stop when a long label becomes scrollable.
+    return cast(rx.Component, rx.el.span(*marks, text, class_name=classes, tab_index=-1))
 
 
 def count_badge(text: str | rx.Var[str], *, variant: BadgeVariant = "default") -> rx.Component:
@@ -169,9 +170,8 @@ def count_badge(text: str | rx.Var[str], *, variant: BadgeVariant = "default") -
         raise ValueError("Unknown badge variant")
     family = {"live": "ok", "draft": "text"}.get(variant, variant)
     marks = [_dot()] if variant == "live" else []
-    return cast(
-        rx.Component, rx.el.span(*marks, text, class_name=f"allegro-badge allegro-family-{family}")
-    )
+    classes = f"allegro-badge allegro-family-{family}"
+    return cast(rx.Component, rx.el.span(*marks, text, class_name=classes, tab_index=-1))
 
 
 def status_dot(text: str | rx.Var[str], *, variant: StatusVariant = "default") -> rx.Component:
