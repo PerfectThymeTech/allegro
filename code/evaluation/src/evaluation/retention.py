@@ -9,9 +9,10 @@ from uuid import uuid4
 
 from evaluation.audit import Action
 from evaluation.datasets import deadline
+from evaluation.deidentification import FIELDS
 from evaluation.manifests import REFS, Entries, fields, summary
 from evaluation.observability import Signal
-from evaluation.policy import Document
+from evaluation.policy import Batch, Document
 
 if TYPE_CHECKING:
     from evaluation.store import Store
@@ -46,16 +47,14 @@ async def detail(store: Store, case: str, entry: Document, real: bool) -> Docume
     result["expiresAt"] = due.isoformat() if due else None
     if due:
         state = await store._find(sample_key(entry)) or {}
-        checked = state.get("checked", {})
+        checked = (await store._body(state))["checked"] if state.get("publication") else {}
         if store.now() >= due or state.get("expired"):
             result["status"] = "expired"
             passed = {k: v["value"] for k, v in checked.items() if v["status"] == "passed"}
             if passed:
                 result["checked"] = passed
             return result
-        result["checked"] = checked or {
-            field: {"status": "pending"} for field in ("name", "expectedResult", "summary")
-        }
+        result["checked"] = checked or {field: {"status": "pending"} for field in FIELDS}
     result.update(await store.media.content(entry), firstStoredAt=entry["firstStoredAt"])
     return result
 
@@ -111,11 +110,22 @@ async def inventory(store: Store, *, drafts: bool) -> AsyncIterator[Sample]:
                 store.telemetry.signals[Signal.PURGE_FAILURE].record(1)
 
 
+def check_events(store: Store, sample: Sample, checks: Document, correlation: str) -> Batch:
+    events: Batch = {}
+    for field in FIELDS:
+        event = store.journal.intent(
+            "deidentification", correlation, Action.CHECK, "cases", sample.case, sample.version
+        )
+        event.update(field=field, outcome=checks.get(field, {}).get("status", "unverified"))
+        events[f"audit:check:{sample.key}:{field}"] = (None, {"event": event})
+    return events
+
+
 async def expire(store: Store, sample: Sample) -> None:
     state = await store._find(sample.key) or {}
     if state.get("expired"):
         return
-    if store.now() >= sample.due + timedelta(days=1):
+    if store.now() > sample.due:
         store.telemetry.signals[Signal.PURGE_LATE].record(1)
     # Verify every object before acknowledgement. A crash can only repeat
     # an idempotent erase, never extend a lease or enable another read.
@@ -127,13 +137,13 @@ async def expire(store: Store, sample: Sample) -> None:
     )
     audit_key = "audit:expiry:" + sample.key
     result: Document = {"expired": True}
-    if "checked" in state:
-        result["checked"] = state["checked"]
+    writes: Batch = {sample.key: (state.get("_etag"), result), audit_key: (None, {"event": event})}
+    if "publication" in state:
+        result["publication"] = state["publication"]
+    elif sample.version:
+        writes.update(check_events(store, sample, {}, event["correlationId"]))
     try:
-        await store.control.commit(
-            store.partition,
-            {sample.key: (state.get("_etag"), result), audit_key: (None, {"event": event})},
-        )
+        await store.control.commit(store.partition, writes)
     except FileExistsError:
         if not (await store._get(sample.key)).get("expired"):
             raise

@@ -26,7 +26,6 @@ def restart(settings, cosmos, records, audit, clock, blob):
 def test_late_model_reply_cannot_resurrect_expired_input(protected, restart, clock, blob):
     async def run():
         from evaluation.maintenance import enrich
-
         from evaluation.retention import purge
 
         saved, case = await publish_text(protected)

@@ -359,8 +359,19 @@ class Store:
                 candidates = await self._unreferenced(marker)
             for ref in candidates:
                 await self.media.erase(ref)
-                if ref.endswith(".json"):
-                    await self.control.delete(self.partition, sample_key({"textRef": ref}))
+                sample = sample_key({"textRef": ref})
+                state = await self._find(sample)
+                if state:
+                    if checked := state.get("publication"):
+                        scope = self.partition + ":" + checked
+                        await self.records.delete(scope, checked)
+                        try:
+                            await self.records.read(scope, checked)
+                        except KeyError:
+                            pass
+                        else:
+                            raise TimeoutError("deletion_unverified")
+                    await self.control.delete(self.partition, sample)
             marker["erased"] = True
             await self.control.commit(self.partition, {key: (marker["_etag"], marker)})
         for item in [*(f"cases:{offset}" for offset in range(0, count, CHUNK_SIZE)), publication]:

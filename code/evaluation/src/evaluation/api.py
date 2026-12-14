@@ -2,7 +2,8 @@
 
 import asyncio
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -13,6 +14,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from evaluation import assets, cases, drafts
 from evaluation.audit import Action, Documents, Sink
 from evaluation.datasets import Catalogue
+from evaluation.maintenance import Maintenance, Processor
 from evaluation.media import MAX_WAV, Blob
 from evaluation.observability import Telemetry, correlation_id
 from evaluation.policy import Clock, Verifier
@@ -38,11 +40,21 @@ def create_app(
     telemetry: Telemetry | None = None,
     blob: Blob | None = None,
     catalogue: Catalogue | None = None,
+    processor: Processor | None = None,
 ) -> FastAPI:
-    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
     verifier = Verifier(settings, control, now)
     monitor = telemetry or Telemetry(settings.environment)
     store = Store(settings, control, records, audit, now, monitor, blob=blob, catalogue=catalogue)
+    maintenance = Maintenance(store, processor)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        async with maintenance.running():
+            yield
+
+    app = FastAPI(
+        openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=lifespan
+    )
     journal = store.journal
     checks = dict(probes or {})
 
@@ -85,6 +97,12 @@ def create_app(
                     request.state.body = raw
                     request.state.target = target
                     response = await call_next(request)
+                    if (
+                        request.method != "GET"
+                        and response.status_code < 300
+                        and request.state.kind in {"datasets", "drafts"}
+                    ):
+                        maintenance.wake()
                     if response.status_code in {404, 405}:
                         raise Refusal("not_found", status=404)
                     if request.method == "GET":
