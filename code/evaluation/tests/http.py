@@ -4,24 +4,30 @@ import json
 from uuid import uuid4
 
 import httpx
-import pytest
 
-from evaluation.api import create_app
 from tests.contract.test_schema import CONTRACT, schema
-from tests.doubles import Cosmos
 
 API = json.loads(CONTRACT.read_text(encoding="utf-8"))
 
 
-@pytest.fixture
-def send(settings, cosmos, audit, clock, assertion):
-    app = create_app(settings, cosmos, Cosmos(), audit, clock.now)
-
-    async def request(method, target, status, body=None, *, etag=None, key=None, **claims):
-        raw = b"" if body is None else json.dumps(body).encode()
+def sender(app, assertion):
+    async def request(
+        method,
+        target,
+        status,
+        body=None,
+        *,
+        etag=None,
+        key=None,
+        media="application/json",
+        **claims,
+    ):
+        raw = (
+            body if isinstance(body, bytes) else b"" if body is None else json.dumps(body).encode()
+        )
         headers = {
             "Authorization": "Bearer " + assertion(method, target, raw, **claims),
-            "Content-Type": "application/json",
+            "Content-Type": media,
             "Idempotency-Key": key or uuid4().hex,
         }
         if etag is not None:

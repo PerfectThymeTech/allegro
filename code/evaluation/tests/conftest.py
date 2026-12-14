@@ -40,6 +40,35 @@ def blob() -> Blob:
 
 
 @pytest.fixture
+def records():
+    return Cosmos()
+
+
+@pytest.fixture
+def send(settings, cosmos, records, audit, clock, assertion):
+    from evaluation.api import create_app
+    from tests.http import sender
+
+    return sender(create_app(settings, cosmos, records, audit, clock.now), assertion)
+
+
+@pytest.fixture
+def catalogue():
+    from evaluation.datasets import Catalogue
+
+    return Catalogue("synthetic-v1", frozenset({"hours"}), frozenset({("agent", "shop")}))
+
+
+@pytest.fixture
+def dataset_api(settings, cosmos, records, audit, clock, assertion, blob, catalogue):
+    from evaluation.api import create_app
+    from tests.http import sender
+
+    app = create_app(settings, cosmos, records, audit, clock.now, blob=blob, catalogue=catalogue)
+    return sender(app, assertion)
+
+
+@pytest.fixture
 def model() -> AsyncMock:
     return AsyncMock(side_effect=AssertionError("unexpected model call"))
 
