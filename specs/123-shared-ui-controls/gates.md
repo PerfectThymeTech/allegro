@@ -1,7 +1,7 @@
 ---
 feature: 123-shared-ui-controls
 issue: 123
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-14 — spec created from issue #123; three NEEDS CLARIFICATION markers from the issue's open questions go to the clarify loop
+- 2026-12-14 — clarify round 1: 5 question(s) posted
