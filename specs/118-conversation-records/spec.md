@@ -58,6 +58,12 @@ consume it later, and #125 adds per-turn timing to the record.
 - Q: What do filters match after truncation? → A: Only retained metadata. Flag possible omissions on affected lists and aggregates; keep unfiltered totals exact.
 - Q: What if a continuation has no record? → A: Distinguish pending creation. On confirmed absence keep chatting, count only a missing-record metric and never backfill from history.
 
+**Analysis pass 2** ([maintainer decisions](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7711029598), not implementation approval):
+
+- Q: Which traffic must fit the shared 20 writes/s? → A: Balance 50 voice and 50 text sessions lasting 50 s across two replicas, replacing one of each per second. Qualify four waiting/running cycles and a final goodbye per text session with zero drops, including immediate transitions and retries in the cap. Seven cycles test overload only; bursts stay separate.
+- Q: What if a continuation's record is not visible? → A: Order behind known creates and recheck off-path within existing bounds. Apply if found; require positive evidence for absence. Otherwise count an unresolved drop at deadline and fail healthy qualification. No backfill or shared receipts.
+- Q: How do we avoid false restarts under pressure? → A: Prioritize liveness by expiry. Require visibility before the previous 30 s deadline including dispatch, commit and propagation. Test read/sweep races and fail healthy qualification on a miss. Keep the rate cap and 20 s drain.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Every conversation leaves a content-free record (Priority: P1)
@@ -134,6 +140,10 @@ outcome, and a privacy scan finds no forbidden content.
 16. **Given** a valid continuation with no retained record, **When** absence
     is confirmed, **Then** the chat continues with only the missing-record
     metric. A pending creation is not missing.
+17. **Given** a continuation races a create, **When** a bounded recheck
+    finds the record, **Then** the turn is reconciled once. If absence is
+    still uncertain at deadline, count one unresolved drop, not a missing
+    record, and leave the chat unaffected.
 
 ---
 
@@ -242,6 +252,9 @@ expected fields.
 4. **Given** a two-second turn, **When** its running and waiting writes
    commit and become visible, **Then** reads use the running restart rule
    and then the waiting idle deadline without waiting for a periodic write.
+5. **Given** a running session under qualified healthy load, **When** reads
+   and a sweep race an update, **Then** both see fresh evidence before the
+   previous restart deadline and neither reports a false restart.
 
 ---
 
@@ -393,10 +406,12 @@ records and aggregates filtered by origin.
   an idle close or a runtime-restart end MUST reopen that record instead of
   creating a new one; a text turn after a goodbye MUST NOT create or change a
   record (FR-009). These continuation rules apply to retained records.
-  The runtime MUST distinguish a pending create from confirmed absence.
-  On confirmed absence (including expiry or pre-rollout history), it MUST
-  continue the chat, emit only a missing-record metric for that turn and
-  never create a replacement or backfill from history.
+  Recording MUST order continuations behind known pending creates, recheck
+  a miss off the chat path within FR-026's bounds and apply the turn once
+  if found, subject to FR-009. Only positive evidence of absence (such as
+  observed expiry) permits the missing-record metric alone. Repeated misses
+  are not proof. If still uncertain at deadline, count one unresolved drop
+  instead. Never disrupt chat, backfill, recreate or use shared receipts.
 - **FR-002**: A record MUST hold: id (the conversation or session id), schema
   version, status (`active` or `ended`), start time, end time, length in
   seconds, channels, channel switches with offsets, start revision id and
@@ -562,7 +577,9 @@ records and aggregates filtered by origin.
 - **FR-026**: Record writes MUST be asynchronous and off the realtime path,
   with a bounded buffer, bounded retries and a 2-second budget per write. When
   the buffer is full, checkpoints MUST be dropped before final records. A
-  conversation MUST never wait for, or fail because of, a record write. After
+  conversation MUST never wait for, or fail because of, a record write.
+  Prioritize liveness updates by earliest expiry, allowing for dispatch,
+  commit and propagation before the previous 30-second deadline. After
   the store recovers, writes MUST resume within 30 seconds without a restart or
   manual step; dropped records are not backfilled.
 - **FR-027**: The runtime MUST emit fixed, content-free events
@@ -570,7 +587,8 @@ records and aggregates filtered by origin.
   shared structured log schema and carry the correlation and trace ids of the
   conversation or request where available, and metrics for written, dropped
   and failed records, late turns after goodbye and, separately, continuations
-  with a confirmed missing record (once per turn, no identifier).
+  with a confirmed missing record (once per turn, no identifier). Unresolved
+  continuation drops count as drops only, not missing records or outcomes.
 - **FR-028**: An alert on sustained record drops MUST exist with a documented
   threshold, an owner and a runbook entry.
 - **FR-029**: The record store, its access for the runtime only, and its
@@ -658,10 +676,14 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   and voice conversations produce one record that ends with exactly one outcome.
 - **SC-002**: The privacy scan finds zero forbidden values in records from all
   integration and load tests.
-- **SC-003**: With 100 concurrent sessions across two replicas and two
-  replacements per second, all record writes combined, including transitions
-  and retries, MUST stay at or below 20 in every rolling second of steady
-  state. Measure bursts of 100 simultaneous starts and 100 simultaneous ends
+- **SC-003**: Balance 50 voice and 50 text sessions across two replicas.
+  Each lasts 50 seconds; replace one of each per second. Each text session
+  has four waiting/running cycles and a final goodbye. All record writes
+  combined, including immediate transitions and retries, MUST stay at or
+  below 20 in every rolling second with zero healthy drops. Seven cycles
+  are a separate overload test of bounded, counted recording loss and caller
+  isolation under the same cap, never a passing steady-state workload.
+  Measure bursts of 100 simultaneous starts and 100 simultaneous ends
   separately; each MUST drain within 20 seconds with zero healthy-store drops.
   For each recording mode compare five matched runs against disabled. The
   median paired increase in p95 latency MUST be ≤1 ms/turn and ≤0.1 ms/frame.
@@ -676,17 +698,21 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   before the trailing flush and recovery after it commits.
 - **SC-007**: No read returns a record after its retention, counted from its
   last write, has expired.
-- **SC-008**: With a healthy record store, each newly admitted conversation
-  in integration and load tests has one record finalized once per ended
-  active interval and zero drops. With the store unavailable, every
-  record read answers `503` within 5 seconds and the status endpoint still
-  answers.
+- **SC-008**: In healthy integration, steady and burst qualification, each
+  newly admitted conversation has one record finalized once per ended
+  active interval and zero drops. Any unresolved drop fails qualification.
+  Exercise overload and injected failures separately. With the store
+  unavailable, every record read answers `503` within 5 seconds and the
+  status endpoint still answers.
 - **SC-009**: After the record store recovers from an outage, record writes
   resume within 30 seconds without a restart or manual step. A voice session
   or text turn left running by a runtime restart is no longer live, and reads
   report it as ended with outcome `error`, once 30 seconds pass without new
   liveness evidence (FR-022); committed waiting text stays live until
-  its idle timeout passes after its last reply.
+  its idle timeout passes after its last reply. Under qualified healthy load
+  the next evidence for a session that remains running MUST be visible to
+  readers and sweeps on both replicas strictly before the previous evidence
+  expires at 30 seconds. A missed deadline fails qualification.
 - **SC-010**: Recording adds no model call or token. Allow one create per
   conversation, one resume per reopen, one final per active interval, at
   most one periodic checkpoint per ten active seconds, one write per

@@ -2,16 +2,14 @@
 feature: 118-conversation-records
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
-# Open questions: analyze pass 2
+# Answered questions: analyze pass 2
 
-The [eight pass 1 decisions](spec.md#clarifications) are recorded.
-Answer on [PR #182](https://github.com/PerfectThymeTech/allegro/pull/182)
-in one comment starting with `@copilot`, for example
-`@copilot Q1: A, Q2: B, Q3: A`, or answer in a live session.
-All three need a resolution. Answers are not implementation approval.
+The [maintainer](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7711029598)
+chose A for Q1–Q3. See [recorded decisions](spec.md#clarifications).
+These answers do not approve implementation.
 
 ## Q1: Text traffic inside the shared write budget
 

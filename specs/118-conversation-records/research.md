@@ -69,12 +69,22 @@ Deferring a waiting transition can misclassify a completed short turn as
 a restart. Enqueue is not durability: a crash before commit can still lose
 the update. Budget transitions and repeated ends explicitly (SC-010) and
 include them in the shared rate test (SC-003). Two state changes per extra
-turn mean that session turnover alone cannot predict write demand.
+turn mean that session turnover alone cannot predict write demand. In
+SC-003's staggered 50 s mix, two creates, two finals, four voice checkpoints
+and eight text transitions give nominal demand of 16 writes/s before
+retries. Seven cycles give 22/s, so use that case to test overload, not
+steady capacity. These are calculations, not measurements.
 
-Check pending creation before interpreting an absent continuation. A
-single cross-replica miss is not proof of absence (R2). On confirmed
-absence emit only the missing-record metric: neither backfill from
-potentially sensitive history nor recreate an expired goodbye record.
+Prioritize liveness by expiry: a checkpoint due at +10 s cannot use the
+entire 20 s queue allowance and still propagate before +30 s. Test
+visibility on both replicas rather than assuming commit is sufficient.
+
+Order behind known pending creates and recheck misses off-path within
+the existing retry budget. Session consistency (R2) means even repeated
+misses cannot prove absence. Apply a found turn once; reserve the missing
+metric for positive evidence. Count uncertainty at deadline as a drop,
+never a reason to backfill from history. Shared creation receipts would
+add writes and retention obligations without improving chat availability.
 
 **Rejected.** Sticky routing cannot recover state after restart. A write
 for each event violates FR-004. Awaiting a record read or flush inside

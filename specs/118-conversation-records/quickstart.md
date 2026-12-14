@@ -59,11 +59,15 @@ implementation-owned copy under `code/contracts/`.
 5. **Access and expiry.** Missing/incorrect workload → 401/403; malformed
    range, filter or cursor → 400. Advance past each TTL from last write
    while simulating delayed deletion: detail → 404, no list/live/count
-   leakage. Reopen extends only the record window. Continue from retained
-   history after record expiry, dropped creation and pre-rollout: unchanged
-   chat, one missing-record metric per confirmed absent turn, no record
-   writes or backfill. Race a pending create on either replica: no missing
-   count, no second create. Store errors are not absence. No raw exceptions.
+   leakage. Reopen extends only the record window. Continue after observed
+   expiry: unchanged chat and only one missing-record metric per turn.
+   Race a known pending create and a remote create visible on recheck:
+   apply once, no missing count or second create. Separately inject
+   persistent misses (e.g. dropped create or pre-rollout without evidence)
+   and read failures. Within two seconds of dispatch allow at most one
+   off-path retry. If still uncertain at deadline, expect one unresolved
+   drop per turn, no missing count and unchanged chat. Never backfill,
+   create shared receipts or expose raw exceptions.
 6. **Status.** Complete real-model doubles on two replicas; a non-billable
    probe must not change either pair. Commit at second 0 and complete a
    newer call at 20. The writer sees the newer pair; another replica can
@@ -74,14 +78,30 @@ implementation-owned copy under `code/contracts/`.
    schema and local fallback.
 7. **Load and failure.** Compare identical seeded traffic with recording
    disabled, healthy, delayed >2 s, failing and recovering.
-   - Steady: 100 concurrent sessions across two replicas, replacing two/s.
-     Record channel mix, turn cadence, input demand, queue growth and
-     commit delay. Merge timestamped write attempts across replicas.
+   - Steady: stagger 50 voice and 50 text sessions lasting 50 s, 25 of
+     each per replica. Replace one of each per second, alternating replicas
+     per channel. Voice checkpoints at +10/20/30/40 s; use short text turns
+     with four waiting/running cycles and a final goodbye. For example,
+     enter waiting at +2/14/26/38 s and running at +12/24/36/48 s.
+     Expect nominal demand of 16 writes/s before retries. Record input
+     demand, queue growth and visibility delay. Merge timestamped attempts.
      Require ≤20 in every rolling `[t,t+1s)` including creates, resumes,
      transitions, waiting snapshots, periodic checkpoints, finals (including
-     sweeps) and retries. Fail on overload; do not omit transitions or hide
-     excess demand in the queue. Report retries separately from SC-010
-     writes and bytes per conversation. Exercise multiple short intervals.
+     sweeps) and retries. Fail on sustained backlog, any drop (including
+     unresolved continuations) or missed expiry. Report retries separately
+     from SC-010 writes and bytes per conversation. Exercise multiple short
+     intervals in a separate cost test.
+   - Overload only: repeat with seven waiting/running cycles (22 writes/s
+     nominal). Sustain pressure through saturation. Keep the rolling cap,
+     bounded queue, retry and drain limits, count every recording loss and
+     verify unchanged caller events and answers. Never use this run to
+     qualify steady state.
+   - Liveness: pressure the queue and race reads and sweeps on both
+     replicas with a checkpoint due at +10 s. Vary dispatch, commit and
+     propagation independently. Require visibility strictly before +30 s
+     from prior evidence and no false restart under healthy load. Inject
+     visibility at +30 s or later separately to prove the check fails
+     even when commit or queue drain was timely.
    - Bursts: measure 100 simultaneous starts and 100 simultaneous ends
      separately from steady state. Require zero healthy drops and drain
      through commit within 20 s of each burst. Report burst peaks separately.
@@ -91,7 +111,7 @@ implementation-owned copy under `code/contracts/`.
      require median ≤1 ms/turn and ≤0.1 ms/frame. Fail on missing samples
      or insufficient measurement resolution.
    - Compare every caller event, answer and model call count. Verify
-     checkpoint-first eviction, no healthy losses, 503 within five seconds
+     checkpoint-first eviction, zero losses in healthy qualification, 503 within five seconds
      on all four reads without partial data, status still available and
      resumed writes within 30 s. Benchmark ≥100 queries per shape over
      seven days of seeded traffic (100 records/hour); report p95 list

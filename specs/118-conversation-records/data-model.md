@@ -92,7 +92,7 @@ for each pending turn, never by an actor or provider identifier.
 | Successful text goodbye or final voice signal | End once with actual reason and time. Failed text never closes just because the controller is cleaned up. |
 | Text after idle or restart | Submit resume with fresh running evidence. Reuse id and original bucket. Clear end, length, reason and outcome, start another interval and append reopen offset. Keep previous active duration. |
 | Text after goodbye | Leave record and TTL untouched, count in a late-turn metric only. Do not change existing conversation behavior. |
-| Continuation without a visible record | Pending creation is not absence. Order behind the create if pending; on confirmed absence count only the missing-record metric once for the turn. Never reconstruct from history. |
+| Continuation without a visible record | Order behind known pending creation; recheck off-path within the existing retry budget. If found, reconcile once under the rules above. Positive evidence of absence yields only the missing-record metric; uncertainty at deadline yields one unresolved drop instead. No reconstruction or shared receipts. |
 
 Create and resume carry their own initial state; a terminal turn goes
 straight to final, not through a synthetic waiting transition. Count a
@@ -100,6 +100,10 @@ necessary waiting snapshot only if not covered by an existing write.
 Reads use committed state visible to the reader (R2), not queued state.
 A crash before commit can leave the prior state; once visible, a committed
 transition supersedes the prior deadline without a periodic checkpoint.
+For a running record, schedule against the previous `lastCheckpointAt`
+plus 30 s. The next evidence must reach both replicas before that instant
+under healthy load. Neither enqueue nor dispatch extends `dueAt`. Waiting
+text still uses `lastReplyAt` plus `idleSeconds`.
 
 At end, `lengthSeconds = (sumPreviousActiveMs + endMs - activeSinceMs) / 1000`.
 Compute from interval boundaries, not rounded intermediate lengths. For

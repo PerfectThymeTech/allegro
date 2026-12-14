@@ -2,7 +2,7 @@
 
 **Branch**: `copilot/feature-console-v2-conversation-records` | **Date**: 2026-12-14 | **Spec**: [#118](spec.md)
 
-**Input**: Issue #118, three clarification rounds and analysis pass 1 decisions. Not implementation approval.
+**Input**: Issue #118, three clarification rounds and analysis passes 1–2. Not implementation approval.
 
 ## Summary
 
@@ -19,11 +19,13 @@ See [decisions](research.md), [state and concurrency](data-model.md),
   Identity, HTTPX, OpenTelemetry, Container Apps and Azure Monitor. Reuse
   locked environments, pytest/jsonschema and pinned Terraform. No new
   service, model, package or exporter.
-- Qualify 100 concurrent conversations across two replicas with two
-  replacements/s at ≤20 record writes per rolling second combined. Use
+- Qualify 50 voice and 50 text sessions lasting 50 s, balanced across two
+  replicas. Replace one of each per second. Four waiting/running cycles and
+  a final goodbye per text session must fit ≤20 combined record writes per
+  rolling second. Seven cycles exercise overload separately (R3). Use
   five matched runs per mode (median paired p95 increase ≤1 ms/turn and
   ≤0.1 ms/frame), list p95 <1 s, seven-day hourly aggregate p95
-  <2 s and zero healthy-store drops. No change to admission, load-based
+  <2 s and zero drops in healthy qualification. No change to admission, load-based
   scaling, model quotas or the five-slot `int`. No new telephony, model
   calls or tokens.
 - Measure operations, bytes and RU per conversation against SC-010, including
@@ -66,29 +68,36 @@ task per event on the call path. Disabled observer is a no-op. Bound each
 replica to 256 pending snapshots including delayed work and four in flight.
 Coalesce only superseded periodic checkpoints for the same contribution.
 Enqueue each text running/waiting transition immediately, including failed
-turns, without waiting for the periodic timer. Preserve per-id order;
-prioritize finals across ids, evict periodic checkpoints first under
-pressure and count losses. Supersession is not a drop.
+turns, without waiting for the periodic timer. Preserve per-id order.
+Schedule liveness updates earliest expiry first, carrying the earliest
+deadline to any prerequisite at the head of that id's queue. Allow time
+for paced dispatch, the write budget and propagation to both replicas.
+Prefer finals among otherwise equal work; evict periodic checkpoints first
+under pressure and count losses. Supersession is not a drop.
 
-For the two-replica steady test pace each worker at ≤10 attempts per
+For steady and overload tests pace each replica at ≤10 write attempts per
 rolling second, including sweep writes and retries. Measure the combined
 rate independently. Count actual writes once by kind per SC-010, reporting
 retries separately as well. Test synchronized 100-start and 100-end bursts
 separately (drain each within 20 s with zero healthy drops). Measure input
-demand, backlog and commit delay: pacing alone cannot qualify a workload
-whose transition demand exceeds capacity. Bound queue age at 20 s. From dispatch
+demand, backlog and time through visibility, not just commit. A 20 s queue
+age limit is an outer bound, not permission to miss an earlier deadline.
+Fail healthy qualification if reads or sweeps cannot see the next evidence
+before the previous 30 s expiry, even if the write committed. From dispatch
 allow two seconds total for reads, conditional writes and at most one
 retry including jitter and Retry-After; disable nested SDK retries.
-Drain finals first within shutdown budget, count discards and join workers
-before clients close. During outages allow a probe write every five seconds
+Drain finals within shutdown budget respecting liveness deadlines, count
+discards and join workers before clients close. During outages allow a probe write every five seconds
 while due; resume within 30 s, never replay discarded work. Isolate record
 concurrency and connection pools from history and admission.
 
-Only new admissions may create. For continuations, resolve a known pending
-create before applying the turn. Do not infer absence from a failed read
-or a single miss on another replica. Confirmed absence leaves only the
-missing-record metric, never a replacement or history import. Cross-replica
-confirmation must be resolved before relying on this distinction (R2–R3).
+Only new admissions may create. Queue a continuation behind any known
+pending create. On a miss the worker rechecks off-path using the same
+two-second budget and single retry, not a fresh retry loop. If found,
+apply normal lifecycle rules once. Positive evidence such as observed
+expiry yields only the missing-record metric. Otherwise at deadline
+count one unresolved drop per affected turn and fail healthy qualification.
+Neither case permits a replacement, history import or shared receipt (R3).
 
 ### Read path
 
