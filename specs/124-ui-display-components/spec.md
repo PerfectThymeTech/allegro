@@ -559,7 +559,8 @@ The brand glyph belongs to #127.
   merges, the gallery uses the console's existing buttons and plain text in
   their place (for example in facts values and card right slots); **Retry**
   follows FR-035, and #123's own use of this feature's icons, cards and tiles
-  follows FR-036.
+  follows FR-036 [NEEDS CLARIFICATION: who replaces the gallery's other
+  stand-ins with #123's chips, copy button and buttons, and when?].
 - Sparklines and other charts come from #128; the KPI card leaves a slot.
 - The design has no empty, loading or error states and its clickable rows
   can't be reached with the keyboard; this feature adds those states and
