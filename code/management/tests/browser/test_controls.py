@@ -505,3 +505,92 @@ def test_field_text_stays_local_and_inert(controls_page: Page, controls_host):
     observed.append(page.evaluate("JSON.stringify([localStorage, sessionStorage])"))
     observed.append(Path(controls_host["log"]).read_text(encoding="utf-8", errors="replace"))
     assert not any(marker in entry for entry in observed)
+
+
+def test_byte_feedback_boundaries_and_latency(gallery: Page, fields: Locator):
+    prompt = fields.get_by_role("textbox", name="Prompt addition")
+    counter = fields.locator("#prompt-counter")
+    overflow = fields.locator("#prompt-overflow")
+    expect(counter).to_have_text("10 of 4,096 bytes")
+    expect(fields.get_by_text("1,760 of 12,288 bytes", exact=True)).to_be_visible()
+    assert "prompt-counter" in prompt.get_attribute("aria-describedby").split()
+    assert not counter.evaluate("el => el.closest('[aria-live], [role=status], [role=alert]')")
+    prompt.evaluate("""el => {
+        const counter = document.getElementById("prompt-counter");
+        const live = document.getElementById("prompt-announcement");
+        window.timings = [];
+        window.announcements = [];
+        el.addEventListener("input", () => {
+            const start = performance.now();
+            const observer = new MutationObserver(() => {
+                window.timings.push(performance.now() - start);
+                observer.disconnect();
+            });
+            observer.observe(counter, {subtree: true, characterData: true, childList: true});
+        }, true);
+        new MutationObserver(() => {
+            if (live.textContent) window.announcements.push(live.textContent);
+        }).observe(live, {subtree: true, characterData: true, childList: true});
+    }""")
+    expect(fields.locator("#prompt-announcement")).to_have_attribute("aria-live", "polite")
+    edits = 0
+    messages = []
+
+    def check(value: str):
+        nonlocal edits
+        edits += 1
+        count = len(value.encode("utf-8"))
+        expect(counter).to_have_text(f"{count:,} of 4,096 bytes")
+        times = gallery.evaluate("window.timings")
+        assert len(times) == edits
+        assert 0 <= times[-1] <= 100
+        expect(prompt).to_have_value(value)
+        expect(fields.get_by_test_id("owner-preview")).to_have_js_property("textContent", value)
+        if count > 4096:
+            expect(counter).to_have_css("color", token(gallery, "danger-ink"))
+            expect(prompt).to_have_attribute("aria-invalid", "true")
+            expect(prompt).to_have_css("border-color", token(gallery, "danger"))
+            expect(overflow).to_have_text(f"Too long by {count - 4096} bytes.")
+            expect(overflow).to_have_css("color", token(gallery, "danger-ink"))
+            assert "prompt-overflow" in prompt.get_attribute("aria-describedby").split()
+        else:
+            color = "warn-ink" if count >= 3687 else "fg-subtle"
+            expect(counter).to_have_css("color", token(gallery, color))
+            expect(prompt).not_to_have_attribute("aria-invalid", "true")
+            expect(overflow).to_have_count(0)
+            assert "prompt-overflow" not in prompt.get_attribute("aria-describedby").split()
+        assert gallery.evaluate("window.announcements") == messages
+
+    prompt.fill("")
+    check("")
+    value = ""
+    for part in ("a", "é", "中", "👩‍💻", "\n"):
+        if part == "\n":
+            prompt.press("Enter")
+        else:
+            gallery.keyboard.insert_text(part)
+        value += part
+        check(value)
+    for count in (3686, 3687, 3688, 4095, 4096, 4097, 4098, 4096, 3687, 3686):
+        if count == 4097:
+            messages.append("Too long by 1 bytes.")
+        text = "é" + "a" * (count - 2)
+        prompt.fill(text)
+        check(text)
+
+    large = "中😀" * 1200
+    source = fields.get_by_role("textbox", name="Description", exact=True)
+    source.fill(large)
+    source.press("Control+a")
+    source.press("Control+c")
+    prompt.press("Control+a")
+    prompt.press("Control+v")
+    messages.append("Too long by 4304 bytes.")
+    check(large)
+    fields.get_by_role("button", name="Reset prompt").click()
+    expect(prompt).to_have_value("é中😀\n")
+    expect(counter).to_have_text("10 of 4,096 bytes")
+    expect(prompt).not_to_have_attribute("aria-invalid", "true")
+    expect(overflow).to_have_count(0)
+    expect(source).to_have_value(large)
+    assert gallery.evaluate("window.announcements") == messages
