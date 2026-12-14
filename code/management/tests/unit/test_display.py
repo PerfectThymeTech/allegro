@@ -7,6 +7,9 @@ from typing import get_args
 
 import pytest
 
+from management_app.components import IconName, MeterSegment, fallback_icon, icon, icon_tile, meter
+from management_app.components.icons import ICONS
+
 DESIGN_NAMES = """
 i-overview i-studio i-test i-conv i-quality i-release i-channels i-status
 i-phone i-search i-bell i-help i-sun i-moon
@@ -17,7 +20,9 @@ i-headset i-user i-fit i-list i-globe i-layers i-dataset i-bot i-judge i-sim
 """.split()
 
 # PR #188, comment 7712461953: symbol ID -> ordered (element tag, XML attributes).
-DRAWINGS_SHA256 = "4a81d4e18934a3d75fdb53e6c4ab8badfc045192c64a15bdc5fe93a7d4f5cf7f"
+DRAWINGS_SHA256 = (
+    "4a81d4e18934a3d75fdb53e6c4ab8badfc045192c64a15bdc5fe93a7d4f5cf7f"  # pragma: allowlist secret
+)
 
 
 def test_gallery_is_fixture_only(editor_test_app):
@@ -29,8 +34,6 @@ def test_gallery_is_fixture_only(editor_test_app):
 
 
 def test_registry_matches_every_original_drawing():
-    from management_app.components.icons import ICONS, IconName, icon
-
     assert set(get_args(IconName)) == set(ICONS) == set(DESIGN_NAMES)
     drawings = {}
     for name in DESIGN_NAMES:
@@ -46,8 +49,6 @@ def test_registry_matches_every_original_drawing():
 
 @pytest.mark.parametrize("size,stroke", [(11, 2.2), (14, 1.75), (18, 1.75), (22, 1.75)])
 def test_design_and_fallback_icon_sizes_and_paint(size, stroke):
-    from management_app.components.icons import fallback_icon, icon
-
     for name in DESIGN_NAMES:
         svg = icon(name, size=size).render()
         assert svg["name"] == '"svg"'
@@ -70,8 +71,6 @@ def test_design_and_fallback_icon_sizes_and_paint(size, stroke):
 
 
 def test_icon_defaults_and_explicit_fallback_only():
-    from management_app.components.icons import fallback_icon, icon
-
     assert {"width:18", 'fill:"currentColor"'} <= set(icon("i-stop", filled=True).render()["props"])
     for name in ("coffee", "i-missing", "<svg onload=alert(1)>", "https://example.invalid/"):
         assert icon(name).render() == {"name": "Fragment", "props": [], "children": []}
@@ -84,8 +83,6 @@ def test_icon_defaults_and_explicit_fallback_only():
 
 @pytest.mark.parametrize("size,radius,inner", [(28, 8, 14), (30, 9, 14), (42, 12, 22)])
 def test_icon_tile_uses_tone_and_size_tokens(size, radius, inner):
-    from management_app.components.icons import icon_tile
-
     for tone in ("ok", "warn", "voice", "danger", "agent", "text", "tool", "neutral"):
         tile = icon_tile("i-clock", tone=tone, size=size)
         ink, fill = ("fg-2", "surface-3") if tone == "neutral" else (f"{tone}-ink", f"{tone}-soft")
@@ -96,8 +93,6 @@ def test_icon_tile_uses_tone_and_size_tokens(size, radius, inner):
 
 
 def test_meter_clamps_segments_in_order_and_preserves_the_actual_value():
-    from management_app.components.display import MeterSegment, meter
-
     segments = [MeterSegment(p) for p in (-5, nan, 40, inf, 90, 10)]
     result = meter("140%", segments)
     assert "140%" in str(result.render())
@@ -110,8 +105,6 @@ def test_meter_clamps_segments_in_order_and_preserves_the_actual_value():
 
 
 def test_meter_handles_absence_zero_nonfinite_targets_and_low_contrast_opacity():
-    from management_app.components.display import MeterSegment, meter
-
     segments = [MeterSegment(50, "warn", 0.5), MeterSegment(20, "text", 0.8)]
     missing = meter(None, segments, target=10)
     assert "No value" in str(missing.render())
@@ -129,8 +122,6 @@ def test_meter_handles_absence_zero_nonfinite_targets_and_low_contrast_opacity()
 def test_reactive_meter_keeps_nonfinite_literals_out_of_styles():
     import reflex as rx
 
-    from management_app.components.display import MeterSegment, meter
-
     result = meter(
         rx.Var.create("45%"),
         [MeterSegment(rx.Var.create(25)), MeterSegment(inf), MeterSegment(20, "muted", nan)],
@@ -145,8 +136,6 @@ def test_reactive_meter_keeps_nonfinite_literals_out_of_styles():
 
 @pytest.mark.parametrize("target,percent", [(-5, 0), (0, 0), (37.5, 37.5), (100, 100), (130, 100)])
 def test_meter_target_stays_inside_the_track(target, percent):
-    from management_app.components.display import MeterSegment, meter
-
     for height in (6, 7, 8):
         drawing = meter("50%", [MeterSegment(50)], height=height, target=target).children[1]
         assert str(drawing.style["height"]) == f'"{height}px"'
