@@ -59,3 +59,5 @@ on the human's behalf.
 - 2026-12-14 — analyze passed after 2 pass(es); waiting for approval (46/46 requirements and success criteria, 42/42 tasks mapped, 33/33 constrained fields cited, no unresolved findings or accepted risks)
 - 2026-12-14 — approved for implementation by @marvinbuss in PR #188 comment 7713529460 (916be09; 16/16 checklist items checked)
 - 2026-12-14 — implement session: T001–T002 (Phase 1: Setup — fixture boundary)
+- 2026-12-14 — T001–T002: fixture returned 404 before registration; verified production route isolation, fixture SSR, theme switching and no gallery data fetches. Management: 1789 quick, 43 integration and 5 browser checks passed; Ruff passed.
+- 2026-12-14 — paused after T002: Phase 1: Setup — fixture boundary done
