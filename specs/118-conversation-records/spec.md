@@ -111,6 +111,9 @@ contract.
    code and no record data.
 4. **Given** a record whose retention has expired, **When** management lists
    or reads it, **Then** no read returns it.
+5. **Given** the record store is unavailable or does not answer in time,
+   **When** management calls any record read, **Then** it gets `503` with a
+   fixed error code within 5 seconds and no partial data.
 
 ---
 
@@ -199,8 +202,9 @@ are told.
 call (Principles V and VI).
 
 **Independent Test**: Run conversations against a store that is slow, then
-failing; measure turn and frame latency against a baseline and check the
-failure event, dropped-records metric and drop order.
+failing, then recovering; measure turn and frame latency against a baseline,
+check the failure event, dropped-records metric, drop order and the time until
+writes resume, and compare the caller-facing events with recording disabled.
 
 **Acceptance Scenarios**:
 
@@ -209,8 +213,15 @@ failure event, dropped-records metric and drop order.
    a bounded buffer or dropped (checkpoints before final records), and a
    failure event and a dropped-records metric are emitted.
 2. **Given** drops continue for a sustained period, **When** the alert rule
-   evaluates, **Then** an alert fires that names its owner and points to a
-   runbook entry.
+   evaluates, **Then** an alert fires above its documented threshold, names
+   its owner and points to a runbook entry.
+3. **Given** the record store recovers after an outage, **When** the next
+   checkpoint or final write is due, **Then** writes resume within 30 seconds
+   without a restart or manual step.
+4. **Given** recording is enabled, disabled or failing, **When** the same
+   conversation runs, **Then** the caller receives the same events and
+   answers: recording changes no prompt, instruction, tool, routing or
+   handover rule.
 
 ---
 
@@ -229,9 +240,9 @@ records and aggregates filtered by origin.
 **Acceptance Scenarios**:
 
 1. **Given** a conversation's admission, **When** its origin is set, **Then**
-   it is one of `console_test` (Test page), `simulated_caller` and
-   `quality_run` (both set by #126), or `production` (a later production
-   client).
+   it is one of `console_test` (the Test Lab, today's Test page),
+   `simulated_caller` and `quality_run` (both set by #126), or `production`
+   (a later production client).
 2. **Given** a conversation admitted today through the Test page, **When** its
    record is created, **Then** its origin is `console_test`.
 
@@ -259,6 +270,12 @@ records and aggregates filtered by origin.
   dropped-records metric shows it.
 - A list or aggregates request has an invalid range, bucket, filter or
   continuation token: `400` with a fixed error code, no partial data.
+- The record store is unavailable when management reads: every record read
+  answers `503` with a fixed error code within 5 seconds; the status endpoint
+  still answers, with the replica's own last call when the durable value
+  cannot be read.
+- A model later gains a write-capable tool (#170): its tool calls appear as
+  ordinary tool-call rows; the record is never the audit trail of the write.
 
 ## Requirements *(mandatory)*
 
@@ -278,8 +295,8 @@ records and aggregates filtered by origin.
   and the time of its last checkpoint. Optional opaque run and item ids MAY be
   stored for `simulated_caller` and `quality_run` origins (#126).
 - **FR-003**: The origin MUST be one of `console_test`, `simulated_caller`,
-  `quality_run` or `production`. Conversations admitted through the Test page
-  MUST be recorded as `console_test`.
+  `quality_run` or `production`. Conversations admitted through the Test Lab
+  (today's Test page) MUST be recorded as `console_test`.
 - **FR-004**: An active record MUST be checkpointed at most once every 10
   seconds per conversation and written once when the conversation ends; it
   MUST never be written once per event.
@@ -316,12 +333,25 @@ records and aggregates filtered by origin.
   argument or result, model output, permit, actor or tenant id, IP address,
   phone number or token, and MUST NOT carry any caller or owner identifier.
   Agent, community, tool and revision ids are configuration and MAY be stored.
+- **FR-034**: Records are operational metadata, not an audit trail: they can be
+  dropped, truncated and deleted by retention. The contract and documentation
+  MUST say so and MUST NOT present records as the audit of any action,
+  including the write-capable tools of #170, whose audit trail Principle II
+  requires separately.
+- **FR-035**: Recording MUST NOT change any prompt, instruction, tool
+  definition, routing or handover rule, or any event or answer sent to the
+  caller. The existing conversation tests MUST pass with their assertions
+  unchanged with recording enabled, disabled and failing.
 
 **Retention and storage**
 
 - **FR-013**: The runtime MUST own the record store; management MUST read
   records only through the runtime's read interface. The store MUST stay in
   the runtime's region.
+- **FR-032**: The record store MUST be encrypted in transit and at rest. Only
+  the runtime's workload identity MAY access its data, limited to reading and
+  writing records and last calls; no other service and no person has standing
+  data access.
 - **FR-014**: Each record MUST be deleted automatically when its retention
   expires: 90 days for origin `production` and 30 days for the test origins
   (`console_test`, `simulated_caller`, `quality_run`), each configurable per
@@ -363,6 +393,10 @@ records and aggregates filtered by origin.
   start time.
 - **FR-023**: Invalid requests (range, bucket, filter, continuation token) MUST
   answer `400` with a fixed error code and no data.
+- **FR-033**: When the record store is unavailable or does not answer within 5
+  seconds, every record read MUST answer `503` with a fixed error code and no
+  partial data. The status endpoint MUST keep answering and fall back to the
+  replica's own last call when the durable value cannot be read.
 
 **Durable last call**
 
@@ -378,25 +412,33 @@ records and aggregates filtered by origin.
 - **FR-026**: Record writes MUST be asynchronous and off the realtime path,
   with a bounded buffer, bounded retries and a 2-second budget per write. When
   the buffer is full, checkpoints MUST be dropped before final records. A
-  conversation MUST never wait for, or fail because of, a record write.
+  conversation MUST never wait for, or fail because of, a record write. After
+  the store recovers, writes MUST resume within 30 seconds without a restart or
+  manual step; dropped records are not backfilled.
 - **FR-027**: The runtime MUST emit fixed, content-free events
   `conversation_record.write` and `conversation_record.read` that follow the
-  structured log schema, and metrics for written, dropped and failed records.
-- **FR-028**: An alert on sustained record drops MUST exist with an owner and a
-  runbook entry.
+  shared structured log schema and carry the correlation and trace ids of the
+  conversation or request where available, and metrics for written, dropped
+  and failed records.
+- **FR-028**: An alert on sustained record drops MUST exist with a documented
+  threshold, an owner and a runbook entry.
 - **FR-029**: The record store, its access for the runtime only, and its
   retention settings MUST be provisioned as infrastructure as code.
 - **FR-030**: Maintained documentation MUST describe the record model, the
-  write and read paths (with diagrams), the read contract, security, capacity,
-  monitoring and a record store runbook.
+  write and read paths (with diagrams), the read contract, security
+  (including the records' collection, access, retention, deletion and
+  residency rules, and that records are not an audit trail), capacity and
+  cost per conversation, monitoring and a record store runbook.
 
 **Verification**
 
-- **FR-031**: Automated tests MUST cover outcome rules, truncation and
-  percentile computation (unit), both conversation endpoints writing records
-  (integration), the read contract on the runtime and on management's client
-  (contract), a privacy scan of records, and load and failure behaviour with a
-  slow or failing store.
+- **FR-031**: Automated tests that run in CI MUST cover outcome rules,
+  truncation and percentile computation (unit), both conversation endpoints
+  writing records (integration), the read contract on the runtime and on
+  management's client (contract), a privacy scan of records and record events
+  (sensitive-data exclusion), correlation ids on record events, unchanged
+  conversation behaviour (FR-035), and load and failure behaviour with a slow,
+  failing and recovering store using test doubles.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -415,6 +457,23 @@ records and aggregates filtered by origin.
   by outcome, counts by first community after Routing, interrupts, and
   (after #125) percentiles.
 - **Model last call**: model (`text` or `voice`), last call time, outcome.
+
+### Constitution applicability
+
+Checked against constitution 3.0.0. Principles not listed (I, III, V, VIII,
+X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
+
+| Principle | Applies to this feature | How the spec meets it, or what is out of scope |
+| --- | --- | --- |
+| II. Security-First Engineering | Yes: data protection, authentication, least privilege, encryption | Content-free records (FR-012), management-only reads (FR-016), store access for the runtime only, encrypted (FR-032), privacy scan (FR-031, SC-002). Records carry no audio, transcript, prompt or model output. |
+| II. Write-capable tools clause | No: no tool can write today, and this feature adds none | The audit trail of every attempted, refused and executed write belongs to #170 (rules in #120). Records are never that audit (FR-034); write outcomes in records, if wanted, come later as an additive minor version. |
+| IV. Bounded Services | Yes | Runtime-owned store, versioned read contract (FR-013, FR-015). |
+| VI. Scalable Real-Time Call Handling | Yes: recording runs in every conversation | Capacity and latency (SC-003, SC-004), availability (SC-008), recovery (SC-009) and cost per conversation (SC-010), demonstrated by CI load and failure tests with test doubles (FR-031). Demonstrating them on a deployed environment is required before the first production release, which is out of scope. |
+| VII. Structured Logging and Monitoring | Yes | Fixed events with correlation ids, metrics, alert with threshold, owner and runbook (FR-027, FR-028); correlation and sensitive-data exclusion tests in CI (FR-031). An alert-delivery test is required for production call paths before the first production release, which is out of scope. |
+| IX. Test-First Verification | Yes | Every FR has acceptance scenarios; the required tests run in CI (FR-031). |
+| XVII. Accessible Frontends | No: this feature has no frontend | WCAG 2.2 AA belongs to each consuming screen's journeys (#133, #135, #143, #147–#149, #161, #173, #174). |
+| XVIII. Evaluated Agent Behavior | No: recording changes no prompt, instruction, tool or routing (FR-035) | No evaluation or manual Test Lab check is required. Records support evaluation through the origin and opaque run and item ids (#126, #139), but they are not evaluation results; the suite belongs to #119 and #126. |
+| Architecture: sensitive content rules | Records hold none of the listed content | Their collection, access, retention, deletion and residency are documented anyway (FR-030). |
 
 ## Success Criteria *(mandatory)*
 
@@ -435,6 +494,20 @@ records and aggregates filtered by origin.
 - **SC-006**: After a restart, the status endpoint reports the same last call
   time for each model as before the restart.
 - **SC-007**: No read returns a record after its retention has expired.
+- **SC-008**: With a healthy record store, every ended conversation in the
+  integration and load tests has exactly one final record and the
+  dropped-records metric stays at zero. With the store unavailable, every
+  record read answers `503` within 5 seconds and the status endpoint still
+  answers.
+- **SC-009**: After the record store recovers from an outage, record writes
+  resume within 30 seconds without a restart or manual step. A conversation
+  left active by a runtime restart is no longer live, and reads report it as
+  ended with outcome `error`, once 30 seconds pass without a checkpoint.
+- **SC-010**: Recording adds no model call or token. Each conversation costs at
+  most one create, one checkpoint per 10 seconds of length and one final
+  write, each at most 32 KiB, and each model at most one last-call write per
+  minute per replica. The load test reports the store's write cost per
+  conversation in the capacity documentation.
 
 ## Assumptions
 
@@ -455,3 +528,10 @@ records and aggregates filtered by origin.
   per-turn timing (#125), channel switching (#121), evaluation-run linkage
   beyond origin and opaque ids (#126), the advisor outcome's source (#171) and
   content-based insights (#174) are out of scope.
+- Also out of scope, from the constitution re-check: write-capable tools and
+  their audit trail (#170, #120); accessibility of the consuming screens
+  (their own issues); the evaluation suite, judges and their results (#119,
+  #126, #139); and the deployed load, failure and alert-delivery tests
+  required before the first production release (Principles VI and VII).
+- Today no production client and no telephony exist, so the VI targets cover
+  the record store and the conversation endpoints only.
