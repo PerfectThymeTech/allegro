@@ -266,8 +266,8 @@ class HarnessNoticeTest(unittest.TestCase):
 class HeldRunsNoticeTest(unittest.TestCase):
     PUSHED = "a" * 40
 
-    def run_held(self, pr=None, runs=(), comments=()):
-        """Runs `notify.py held` for triage's push PUSHED on #7 with the given held runs."""
+    def run_held(self, pr=None, runs=(), comments=(), agent_token="true", started=()):
+        """Runs `notify.py held` for triage's push PUSHED on #7 with the given held (and all started) runs."""
         pr = pr or {**pull(mergeable=True, state="blocked", ref="feature"), "state": "open"}
         posted = []
 
@@ -283,6 +283,8 @@ class HeldRunsNoticeTest(unittest.TestCase):
             if path == (f"repos/o/r/actions/runs?head_sha={self.PUSHED}&event=pull_request"
                         "&status=action_required&per_page=100"):
                 return json.dumps({"workflow_runs": list(runs)})
+            if path == f"repos/o/r/actions/runs?head_sha={self.PUSHED}&event=pull_request&per_page=100":
+                return json.dumps({"workflow_runs": [*runs, *started]})
             raise AssertionError(f"unexpected gh call: {args}")
 
         def gh_list(path):
@@ -293,7 +295,8 @@ class HeldRunsNoticeTest(unittest.TestCase):
         with patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r", "SDD_MAINTAINERS": "alice bob"}), \
                 patch.object(notify, "gh", side_effect=gh), patch.object(notify, "gh_list", side_effect=gh_list), \
                 redirect_stdout(StringIO()):
-            self.assertEqual(notify.main(["held", "--number", "7", "--sha", self.PUSHED]), 0)
+            self.assertEqual(notify.main(["held", "--number", "7", "--sha", self.PUSHED,
+                                          "--agent-token", agent_token]), 0)
         return posted
 
     def held_run(self, run_id, name, repo="o/r"):
@@ -319,6 +322,22 @@ class HeldRunsNoticeTest(unittest.TestCase):
         self.assertEqual(self.run_held(pr=moved, runs=[self.held_run(1, "CI")]), [])
         closed = {**pull(mergeable=True, state="blocked"), "state": "closed"}
         self.assertEqual(self.run_held(pr=closed, runs=[self.held_run(1, "CI")]), [])
+
+    def test_asks_once_for_a_push_when_a_github_token_push_started_no_runs(self):
+        # #112: without GH_AW_AGENT_TOKEN, triage pushed with GITHUB_TOKEN; a private repository starts no runs.
+        posted = self.run_held(agent_token="false")
+        self.assertEqual([p[0] for p in posted], ["repos/o/r/issues/7/comments"])
+        body = posted[0][1]
+        self.assertTrue(body.startswith("🔔 @carol @alice @bob: review triage pushed `aaaaaaa` with `GITHUB_TOKEN` "
+                                        "because the `GH_AW_AGENT_TOKEN` secret isn't set"), body)
+        self.assertIn("Close and reopen the pull request, or push a commit", body)
+        self.assertIn("docs/setup.md#secrets-for-the-agentic-workflows", body)
+        announced = {"user": BOT, "created_at": "2026-12-09T10:00:00Z", "body": body}
+        self.assertEqual(self.run_held(agent_token="false", comments=[announced]), [], "once per pushed commit")
+        # With the secret, or once a run of the push started (a fork's doesn't count), nothing to ask.
+        self.assertEqual(self.run_held(), [])
+        self.assertEqual(self.run_held(agent_token="false", started=[self.held_run(4, "CI")]), [])
+        self.assertEqual(len(self.run_held(agent_token="false", started=[self.held_run(4, "CI", repo="fork/r")])), 1)
 
 
 class DivertedNoticeTest(unittest.TestCase):
@@ -449,6 +468,90 @@ class DivertedNoticeTest(unittest.TestCase):
                 self.assertFalse(notify.merge_ready(str(d)), "an unchecked task")
                 (d / "tasks.md").write_text("- [x] T001 Build it\n", encoding="utf-8")
                 self.assertTrue(notify.merge_ready(str(d)))
+
+
+class DeniedNoticeTest(unittest.TestCase):
+    def run_denied(self, scan, comments=(), state="open"):
+        """Runs `notify.py denied` for #7 with this denial scan (a dict, or None for no file)."""
+        pr = {**pull(mergeable=True, state="blocked"), "state": state}
+        posted, called = [], []
+
+        def gh(*args, **kwargs):
+            called.append(args)
+            if args[:3] == ("api", "--method", "POST"):
+                posted.append((args[3], kwargs.get("input_text", "")))
+                return "{}"
+            if args[1] == "repos/o/r/pulls/7":
+                return json.dumps(pr)
+            if args[1] == "repos/o/r/issues/3":
+                return json.dumps({"user": {"login": "carol"}})
+            raise AssertionError(f"unexpected gh call: {args}")
+
+        def gh_list(path):
+            if path == "repos/o/r/issues/7/comments?per_page=100":
+                return list(comments)
+            raise AssertionError(f"unexpected list: {path}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "denials.json")
+            if scan is not None:
+                path.write_text(json.dumps(scan), encoding="utf-8")
+            with patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r", "SDD_MAINTAINERS": "alice"}), \
+                    patch.object(notify, "gh", side_effect=gh), patch.object(notify, "gh_list", side_effect=gh_list), \
+                    redirect_stdout(StringIO()):
+                self.assertEqual(notify.main(["denied", "--number", "7", "--file", str(path)]), 0)
+        return posted, called
+
+    def test_names_the_fix_once_per_denied_command_or_host(self):
+        # #131: the north-star rounds were denied `pwsh` (its project check) and URLs on learn.microsoft.com.
+        scan = {"commands": ["pwsh", "curl", "gh"], "hosts": ["learn.microsoft.com"]}
+        posted, _ = self.run_denied(scan)
+        self.assertEqual([p[0] for p in posted], ["repos/o/r/issues/7/comments"])
+        body = posted[0][1]
+        self.assertTrue(body.startswith("🔔 @carol @alice: review triage was denied something it tried"), body)
+        self.assertIn("- `pwsh`: if it runs one of your project checks, add `\"pwsh:*\"` to `tools.bash` in "
+                      "`.github/workflows/sdd-review-triage.md`", body)
+        self.assertIn("matches the command name only", body)
+        self.assertIn("- `curl`: don't allow it", body)
+        self.assertIn("- `gh`: don't allow it. The sandbox has no GitHub token", body)
+        self.assertIn("- A URL on `learn.microsoft.com`: if triage should check sources there, add "
+                      "`learn.microsoft.com` to `network.allowed` and uncomment `web-fetch:`", body)
+        self.assertIn("docs/setup.md#let-review-triage-run-your-checks-and-read-sources", body)
+        for m in ("command=pwsh", "command=curl", "command=gh", "host=learn.microsoft.com"):
+            self.assertIn(f"<!-- sdd-notify:denied {m} -->", body)
+        # Later rounds announce only what's new.
+        announced = {"user": BOT, "created_at": "2026-12-13T10:00:00Z", "body": body}
+        self.assertEqual(self.run_denied(scan, comments=[announced])[0], [], "once per command and host")
+        again = self.run_denied({"commands": ["pwsh", "npm"], "hosts": ["learn.microsoft.com"]}, comments=[announced])[0]
+        self.assertEqual(len(again), 1)
+        self.assertIn("`\"npm:*\"`", again[0][1])
+        self.assertNotIn("pwsh", again[0][1])
+        # Someone else's comment with the marker doesn't suppress the notice.
+        forged = {"user": {"login": "mallory"}, "created_at": "2026-12-13T10:00:00Z", "body": body}
+        self.assertEqual(len(self.run_denied(scan, comments=[forged])[0]), 1)
+
+    def test_distinguishes_denied_commands_with_plus_signs_across_rounds(self):
+        posted, _ = self.run_denied({"commands": ["clang"]})
+        prior = [{"user": BOT, "created_at": "2026-12-13T10:00:00Z", "body": posted[0][1]}]
+
+        scan = {"commands": ["clang", "clang++"]}
+        posted, _ = self.run_denied(scan, comments=prior)
+        self.assertEqual(len(posted), 1)
+        body = posted[0][1]
+        self.assertIn('`"clang++:*"`', body)
+        self.assertIn("<!-- sdd-notify:denied command=clang++ -->", body)
+        self.assertNotIn("<!-- sdd-notify:denied command=clang -->", body)
+
+        prior.append({"user": BOT, "created_at": "2026-12-13T11:00:00Z", "body": body})
+        self.assertEqual(self.run_denied(scan, comments=prior)[0], [])
+
+    def test_stays_quiet_without_a_valid_denial(self):
+        # No scan, an empty one, or only invalid entries (validated again here): no API calls at all.
+        for scan in (None, {}, {"commands": [], "hosts": []}, "not an object",
+                     {"commands": ["rm -rf /", "`x`", 7], "hosts": ["Example.COM", "localhost", "a..b"]}):
+            with self.subTest(scan=scan):
+                self.assertEqual(self.run_denied(scan), ([], []))
+        self.assertEqual(self.run_denied({"commands": ["pwsh"]}, state="closed")[0], [])
 
 
 class StatusBlockTest(unittest.TestCase):

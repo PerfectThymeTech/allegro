@@ -42,3 +42,6 @@ kubeconfig*
 .specify/extensions/.cache/
 .specify/presets/.cache/
 .specify/workflows/.cache/
+
+# Agentic extension runtime files (session start copy, budget hook log)
+**/extensions/agentic/.runtime/
