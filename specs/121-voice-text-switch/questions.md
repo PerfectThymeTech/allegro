@@ -1,17 +1,17 @@
 ---
 feature: 121-voice-text-switch
 gate: clarify
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open questions: clarify round 2
 
 The agent paused because these decisions need a human. Answer them from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
 
 - **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: yes, Q3: B, Q4: A, Q5: A`.
+  example: `@copilot Q1: A, Q2: yes, Q3: B, Q4: A, Q5: B`.
 - **In a live agent session**, answer in chat when the agent asks.
 
 `yes` or `recommended` accepts the recommended option. You can also answer in
@@ -19,96 +19,92 @@ your own words in five words or fewer for short-answer questions. Write
 `defer Qn: <reason>` to defer a low-impact clarify question, or
 `accept Qn: <reason>` to accept a LOW or MEDIUM analyze finding as a known risk.
 
-## Q1: What a switch looks like on today's Test page and in the docs
+Round 1's answers are in `spec.md` (Clarifications, Session 2026-12-14). Q1 to
+Q3 are the recap decisions that the Q3 answer asked to flag. In every option,
+the recap is never stored, logged or put in an event (FR-032). The plan must
+confirm that GPT-Live accepts the recap as conversation content; if it
+doesn't, the decision comes back to you rather than falling back to another
+option (spec, Assumptions, Speaking model input).
 
-**Question:** Should today's Test page show a switch as the issue describes, and should the docs draw the two switches as sequence diagrams like the issue's? (FR-028, FR-030)
+## Q1: What the recap may draw on
 
-Why it matters: This is the only screen this feature changes, and the browser tests and docs will check exactly this structure and copy.
+**Question:** Which parts of the earlier conversation may the text model use to write the recap for the speaking model? (FR-032)
 
-The reading to confirm: changing **Mode** during a conversation keeps the log
-and the agent shown in the metadata, and adds one status row "Switched to
-text · same conversation, same agent" (or "Switched to voice · same
-conversation, same agent") before the first turn in the new mode. A refused or
-failed switch uses today's alert row with the copy of FR-015 to FR-017, and
-the conversation stays in its mode. Stopping a test still clears the
-conversation. `docs/conversation-endpoints.md` gets two Mermaid sequence
-diagrams, voice → text and text → voice, with the participants Browser,
-Management relay, Runtime, History store and GPT-Live, as in the issue.
+Why it matters: It decides which caller and tool data reach the speaking model (GPT-Live). Today GPT-Live hears the caller and speaks Allegro's replies but never sees tool calls or results. The threat model and the privacy tests follow from this choice.
 
-**Recommended:** Option A: it matches the issue's *Expected visuals or UX* and keeps today's page layout until Test Lab (#132) replaces it.
+**Recommended:** Option A: the speaking model then learns no more than the caller already typed, said, read or heard; tool results stay with the working agents, which keep the whole history.
 
 | Option | Description |
 | --- | --- |
-| A | Yes, exactly as described above |
-| B | Keep **Mode** clearing the conversation; add a separate "Switch to text" / "Switch to voice" button that switches, with the same status rows and diagrams |
-| C | As A, but the status row also names the agent ("Switched to text · same conversation, still with <agent>") |
+| A | Only what the caller and Allegro said or wrote to each other in all earlier legs (typed text, caller speech, voice assistant speech, agent answers, greetings, goodbyes and progress updates); no tool calls or results, handover details or prompts |
+| B | The whole shared history of all earlier legs, tool calls and results included |
+| C | As A, but only the latest earlier leg |
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q2: How long saved voice transcripts are kept
+## Q2: What happens when the recap fails
 
-**Question:** How long should the voice transcripts that a switch saves into a conversation be kept? (FR-022)
+**Question:** If the recap isn't written in time or the text model fails, should the voice leg start without it, or should the switch to voice be refused? (FR-033)
 
-Why it matters: Storing voice transcripts is new stored caller data; retention decides the deletion path, the threat model and what conversation records (#118, #133, #143) can show later.
+Why it matters: It decides whether a slow or failing text model also blocks switching to voice, and whether the voice assistant may ask again for something said in text.
 
-**Recommended:** Option A: one retention rule for the whole conversation, matching the Console v2 banner "Test transcripts stay with their owner for 30 days.", with expiry as the only deletion path as for text today.
+**Recommended:** Option A: the tester still gets voice. The working agents still have the whole history, so only the voice assistant's own questions can repeat something, and monitoring shows the recap outcome.
 
 | Option | Description |
 | --- | --- |
-| A | Kept with the conversation for 30 days after its last leg, like text; expiry is the only deletion path |
-| B | Kept only for the console session: a conversation that had a voice leg is deleted when its console session ends; text-only conversations keep 30 days |
-| C | Kept for a shorter fixed time (for example 24 hours) after the last leg, then expired |
+| A | Start the voice leg without a recap (delegation scope only); the console shows the normal status row; the switch event records the recap outcome |
+| B | As A, but the Test page's status row reads "Switched to voice · same conversation, same agent · earlier details may be asked again" |
+| C | Refuse the switch: the conversation stays in text and the console shows "Voice isn't available right now. Keep typing." |
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q3: How the voice assistant learns what was said in text
+## Q3: Recap bounds and switch-time targets
 
-**Question:** When a conversation switches to voice, how should the speaking model (GPT-Live) learn what was said in the earlier legs, so that it doesn't ask again? (FR-010)
+**Question:** What size and time limits should the recap have, and what 90th-percentile switch times should each direction meet? (FR-031, SC-003)
 
-Why it matters: It decides whether the voice assistant can avoid repeating questions on its own, what caller content reaches the speaking model, and how long the switch to voice takes.
+Why it matters: The recap adds a text model call before a continued voice leg is ready. Its bounds decide how much the voice assistant learns and how long the switch to voice takes, and Principle VI needs measured targets before release.
 
-**Recommended:** Option A: the latest entries go in as labelled, untrusted conversation (never as instructions), with no extra model call on the switch; the plan must confirm that GPT-Live accepts initial conversation input, otherwise this question comes back.
+**Recommended:** Option A: 1,000 characters is the example of the round 1 option you chose, and 4 seconds is the text greeting's budget, which keeps the switch well inside the voice leg's 10-second admission budget.
 
 | Option | Description |
 | --- | --- |
-| A | The latest earlier turns (caller and assistant text only, bounded, for example 4 KiB) as untrusted conversation items when the voice leg starts |
-| B | A bounded recap (for example at most 1,000 characters) written by a text model from the history, given as untrusted conversation |
-| C | Nothing beyond the delegation scope: the speaking model delegates, and the working agents answer with the whole history |
+| A | Recap at most 1,000 characters, written within 4 seconds; voice → text at most 2 s; text → voice at most 6 s from the leg request to `ready`, recap included (both at the 90th percentile) |
+| B | Recap at most 2,000 characters within 5 seconds (the voice greeting's budget); voice → text at most 2 s; text → voice at most 7 s (both at the 90th percentile) |
+| C | As A, but text → voice is only measured, without a target |
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q4: When the voice history is saved
+## Q4: Which revision a later leg uses
 
-**Question:** Should a voice leg's history be saved only when it switches (and at a server-side end), or also after every completed exchange? (FR-014, FR-016)
+**Question:** When a revision is published between two legs of a conversation, should the later leg use the newly active revision, or keep the revision the first leg used? (FR-019)
 
-Why it matters: It decides how much a lost voice leg (broken connection, lost browser, runtime restart) loses, and how many history writes a voice call makes.
+Why it matters: Today each text turn uses the active revision, and the runtime can load only the active one. Keeping the first leg's revision needs a new way to load an earlier revision. #142 (Test Lab: revision, voice and Session tab) plans that path for test snapshots, but it comes after this feature (#121 blocks #132, which #142 depends on).
 
-**Recommended:** Option A: a lost leg then loses at most the exchange in progress; each save is one bounded, conditional write off the audio path.
+**Recommended:** Option A: no new revision-loading path and the same behaviour as text today. When #142 adds test snapshots, its permit names the snapshot for every leg of a console session.
 
 | Option | Description |
 | --- | --- |
-| A | After every completed exchange, at a switch and at a server-side end |
-| B | Only at a switch and at a server-side end; a lost voice leg loses everything since its start |
+| A | Each leg uses the revision active when it starts, as text turns do today; an active agent that the new revision no longer allows starts over at Welcome with every entry kept; each leg records its revision; #142 decides pinning for test snapshots |
+| B | Every leg uses the revision the first leg used (the issue's proposal); this feature adds a way for the runtime to load that revision by id, and a leg whose revision can't be loaded is refused |
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q5: Whether call limits count per leg or per conversation
+## Q5: The Test page after a voice leg ends on its own
 
-**Question:** Should the voice idle timeout and the 10-minute call limit count per voice leg, or across all legs of the console session? (FR-018)
+**Question:** After a voice leg on today's Test page ends on its own (idle or time limit, with a goodbye), can the tester continue the same conversation there, or does the test end as today? (FR-028, FR-018)
 
-Why it matters: It decides when a switched conversation must end, how a goodbye-ended voice leg may continue, and how much voice time one conversation can use.
+Why it matters: The runtime allows a later leg after such an end (FR-018). This decides whether the interim page offers it, and what the tester sees and can do after the goodbye.
 
-**Recommended:** Option A: each voice leg behaves exactly like a voice call today; the 20-leg bound (FR-006) and the sign-in expiry cap the total.
+**Recommended:** Option B: it keeps the interim page's states as today. Continuing after a goodbye stays available through the endpoints (the `int` acceptance run, simulated callers) and later in Test Lab (#132).
 
 | Option | Description |
 | --- | --- |
-| A | Per voice leg: each voice leg has its own idle timeout and 10-minute limit; text legs have no new limit |
-| B | Idle per leg, but the 10-minute limit counts the total voice time of the conversation |
-| C | Both per console session: idle and the 10-minute limit run on wall-clock time from the first leg, across voice and text |
+| A | The page keeps the log and the conversation after the goodbye; changing **Mode** or typing continues it with the status row; **Start** still begins a new conversation |
+| B | The test ends as today: the log stays visible until the next **Start**, which begins a new conversation |
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
