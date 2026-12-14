@@ -58,3 +58,5 @@ on the human's behalf.
 - 2026-12-14 — implement session: T001–T002 (Phase 1: Setup)
 - 2026-12-14 — T001: Playwright Chromium ready; 805 theme unit and 94 theme browser tests passed. No gallery on main (9a8c1f7); #188 open, use FR-032 stand-ins until integration.
 - 2026-12-14 — paused after T002: Phase 1: Setup done
+- 2026-12-14 — resumed: T003 after Phase 1 setup
+- 2026-12-14 — implement session: T003–T006 (Phase 2: Foundational prerequisites)
