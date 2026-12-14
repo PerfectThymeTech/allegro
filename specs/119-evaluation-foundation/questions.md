@@ -1,109 +1,120 @@
 ---
 feature: 119-evaluation-foundation
-gate: clarify
-round: 2
-status: answered
+gate: analyze
+round: 1
+status: open
 ---
 
-# Open questions: clarify round 2
+# Open questions: analysis pass 1
 
-The agent paused because these decisions need a human. Answer them from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
+Both clarification rounds are recorded in [the spec](spec.md#clarifications).
+Answer in one comment on [PR #183](https://github.com/PerfectThymeTech/allegro/pull/183),
+for example `@copilot Q1: A, Q2: B, Q3: A, Q4: A, Q5: A, Q6: A`,
+or give your own resolution. Include a non-sensitive evidence reference for
+Q1 when available. An option alone is not proof of capacity or approval.
 
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: A, Q3: A, Q4: B`.
-- **In a live agent session**, answer in chat when the agent asks.
+These findings require fixes, not risk acceptance. After the decisions are
+applied, analysis runs again before a separate implementation approval.
 
-`yes` or `recommended` accepts the recommended option. You can also answer in
-your own words in five words or fewer for short-answer questions. Write
-`defer Qn: <reason>` to defer a low-impact clarify question.
+## Q1: Regional processing evidence
 
-Round 1 (placement, versioning, retention, roles, diagrams, transcripts and
-tool expectations) is answered and recorded in `spec.md` under
-*Clarifications*. These four questions remain after a fresh scan. Q1 and Q2
-are the trade-offs left by the retention answer: identifying data is never
-kept past 90 days and pinned versions never change silently, but what stays
-and what a run may do with it is still open. Q3 follows from "preserve
-private per-user drafts separately", and Q4 is a role that round 1 did not
-cover. None of them can be deferred: they affect personal data, the data
-model or roles.
+**Question:** Which verified regional deployment should the design use for de-identification and independent privacy checks? (C1, CRITICAL)
 
-## Q1: What a de-identified case keeps
+Why it matters: FR-023 and Principle I require evidence before approval.
+[Research](research.md#one-regional-transformation-no-conversation) found a
+published candidate but no subscription quota or confirmation of provider
+handling. The runtime's data-zone deployment is not regional evidence.
 
-**Question:** When the identifiable content of a real-personal-data case is deleted after 90 days, which fields should the remaining de-identified case keep? (FR-017)
-
-Why it matters: the case stays in every kept version that references it,
-so anything it keeps must be free of personal data, and past run results
-use it to say which case was run.
-
-**Recommended:** Option A: it keeps only fields the editor cannot fill with
-caller details, so nothing identifying survives expiry without relying on
-editors. Past results still show the case id, scenario tag and expected
-agent, and coverage (#144) still counts it.
+**Recommended:** Option A: verify Sweden Central capacity and provider terms before committing to the candidate.
 
 | Option | Description |
 | --- | --- |
-| A | Only structured fields: case id, scenario tag, channel, audio duration, expected agent or community, and the expiry time. The name and the expected result statement are deleted with the audio, transcript and text turns |
-| B | As A, plus the case name and expected result statement. Editors must write them without personal data for real-personal-data cases, and the service cannot check that |
-| C | As B, plus a short de-identified summary that the editor writes and confirms when adding the case |
-| Short | Provide a different short answer (<=5 words) |
+| A | Have the platform owner supply a dated reference for regional Standard `gpt-5.1` (2025-11-13), available TPM/RPM, English Language PII capacity, private identity access and provider residency/retention. Record in research and plan; keep approval blocked until verified. |
+| B | Supply the same evidence for another regional deployment. Revise research, plan and T028/T031/T033/T046 for that choice. |
+| Short | Your own resolution (10 words or fewer). |
 
-## Q2: Running a dataset version with expired cases
+## Q2: Deletion safety window
 
-**Question:** May a new run pin a dataset version in which some cases have already expired? (FR-017)
+**Question:** How early may identifiable inputs expire to allow verified removal by day 90? (A1, HIGH)
 
-Why it matters: a quality gate (#169) built on a real-personal-data dataset
-loses cases within 90 days, and a run that quietly skipped them would
-change its pinned input.
+Why it matters: [retention](data-model.md#retention) proposes day 89.
+Blob lifecycle can take days, and a copied recording may already be old.
+Earlier expiry also shortens the time a version can be pinned (FR-017, SC-012).
 
-**Recommended:** Option A: a run never covers fewer cases than its pinned
-version promises, so a gate can't pass on a shrunken set. Past runs keep
-reading the version, with the expired cases marked.
+**Recommended:** Option A: disclose the earlier expiry and reserve a day for retries without extending the hard deadline.
 
 | Option | Description |
 | --- | --- |
-| A | No. New runs refuse the version with a fixed code. It stays readable for past runs, and editors save a new version that drops or replaces the expired cases |
-| B | Yes. The expired cases are not run, and the run reports them as "not run (expired)" with counts |
-| C | Yes for exploratory and judge-calibration datasets, as in B. Quality-gate datasets refuse as in A |
-| Short | Provide a different short answer (<=5 words) |
+| A | Specify day 89 from first storage as visible expiry and start verified deletion then; add an independent scheduled purge if the service stalls, immediate escalation and outage drills to T027/T030/T046. |
+| B | Use day 87 instead and align the reported expiry, purge, lifecycle backstop and tests with this larger margin. |
+| Short | Your own resolution (10 words or fewer). |
 
-## Q3: Where private drafts are kept
+Neither option makes lifecycle a deadline guarantee. Keep real ingestion off
+until the owner demonstrates the removal and recovery controls; never delay
+expiry for the model or a run.
 
-**Question:** Where should a user's unsaved changes to a caller, dataset or judge be kept until they save them as the next shared version? (FR-006)
+## Q3: Source classification and clock
 
-Why it matters: it decides whether the evaluation service stores private
-drafts (with staged audio) that survive sign-out, like the configuration
-drafts of #129, or whether unsaved work lives only in the screens (#130,
-#131, #140) and is lost on sign-out.
+**Question:** How should the API distinguish original uploads from existing Allegro content and enforce the source's classification and first-storage time? (A2, HIGH)
 
-**Recommended:** Option A: it keeps your round 1 answer ("preserve private
-per-user drafts separately") and matches #129's one-draft-per-user model.
-Staged audio needs a private place before the save anyway.
+Why it matters: FR-016/017/032 forbid re-dating copies or weakening protection.
+The [model](data-model.md#retention) expects a trusted source time, but the
+[contract](contracts/evaluation.md#resources) has no source proof. An unchecked
+`recorded_calls` plus `none` combination could bypass the real-data setting.
 
-| Option | Description |
-| --- | --- |
-| A | The evaluation service keeps one private draft per user and asset, including staged audio. Only its owner sees it, it is never pinnable, saving turns it into the next shared version, and discarding deletes it. Real personal data in a draft follows the same access, 90-day retention and audit rules |
-| B | Unsaved changes live only in the screen and are lost on sign-out. The service keeps only staged audio uploads, which are deleted after 24 hours unless a save uses them |
-| C | A for datasets only, whose cases and audio build up over several sessions. Callers and judges are saved directly from the screen, as in B |
-| Short | Provide a different short answer (<=5 words) |
-
-## Q4: Who may save human ratings
-
-**Question:** Which roles may save a human rating of a conversation for a judge criterion? (FR-005, FR-013)
-
-Why it matters: it sets the role check on the ratings endpoint and who can
-take part in judge calibration (#157). Round 1 gave testers read-only access
-to callers and judges but did not cover ratings.
-
-**Recommended:** Option B: testers listen to test conversations and read
-verdicts, so they are the natural raters. A rating holds only a verdict or
-score and references, so it adds no personal data. Rating a
-real-personal-data case still needs the administrator or personal-data
-reader role, because rating requires hearing it.
+**Recommended:** Option A: require real classification for recorded calls and verify internal copies without adding imports or reading another service's store.
 
 | Option | Description |
 | --- | --- |
-| A | Editors (`Configuration.Manager`) only |
-| B | Editors and testers. Rating a real-personal-data case also needs the administrator or personal-data reader role |
-| C | A new dedicated rater role, assigned to no one by default (another reviewed `Initialize-Identity.ps1` change) |
-| Short | Provide a different short answer (<=5 words) |
+| A | Add explicit fresh-upload, pinned-case-copy and trusted source-reference variants to FR-017, contract and T019/T029. Resolve internally or require a source-owner attestation bound to content, time and classification. Refuse unverifiable internal sources. |
+| B | Support fresh uploads and verified evaluation copies only in v1; explicitly defer external Allegro source ingestion to #145 and refuse it meanwhile. Enforce recorded calls as real in both options. |
+| Short | Your own resolution (10 words or fewer). |
+
+## Q4: Preserved metadata
+
+**Question:** How should the service ensure scenario tags and expected targets cannot retain caller details after expiry? (A3, HIGH)
+
+Why it matters: FR-017 preserves these fields without FR-031 checks. The
+[case shape](data-model.md#shapes) does not establish a controlled source
+for tags. A free label could preserve a name or phone number indefinitely.
+
+**Recommended:** Option A: keep stable, validated references rather than editor-entered labels.
+
+| Option | Description |
+| --- | --- |
+| A | Define approved scenario codes and validated agent/community IDs in FR-003, the contract and T017/T019. Reject unknown values at save, including drafts promoted to real. |
+| B | Use opaque service-issued scenario IDs with separately erasable labels and validated target IDs. Update the model, API, T019/T030 and #144 handoff. |
+| Short | Your own resolution (10 words or fewer). |
+
+## Q5: Protected evaluation in CI
+
+**Question:** Which trusted CI path should run the required live synthetic evaluation before release? (U1, HIGH)
+
+Why it matters: T033 requires private model access, but the current hosted CI
+jobs have no such path. T046 provisions the service only later. FR-033 and
+Principles IX/XVIII require actual results, not a mock or a skipped test.
+Principle XIII requires shared workflow changes in a separate PR.
+
+**Recommended:** Option A: separate trusted evaluation infrastructure from the application deployment being tested.
+
+| Option | Description |
+| --- | --- |
+| A | Require a dedicated prerequisite PR for a protected, isolated VNet runner and synthetic model environment. Link it in the plan and tasks before T033; run only reviewed revisions, not arbitrary PR code. |
+| B | Use a separate PR for a protected Azure job triggered by CI against a reviewed image digest. Make T033 define the suite and add a required verification task after T046. |
+| Short | Your own resolution (10 words or fewer). |
+
+## Q6: Creating draft cases
+
+**Question:** How should an editor obtain the service-issued case ID before staging the first audio upload? (I1, HIGH)
+
+Why it matters: the [model](data-model.md) requires service-issued keys, but
+both [draft case routes](contracts/evaluation.md#resources) require an existing
+case ID. The client cannot complete the US2 upload sequence as written.
+
+**Recommended:** Option A: allocate the ID within the owner's draft before accepting bytes.
+
+| Option | Description |
+| --- | --- |
+| A | Add `POST /drafts/{draftId}/cases` with draft ETag and idempotency key to the contract and T002/T017/T021/T039. Return case ID and new ETag; validate completeness at publication. |
+| B | Have draft creation or replacement allocate and return IDs for new entries in its change list, with tests for retries and concurrent replacements in the same tasks. |
+| Short | Your own resolution (10 words or fewer). |
