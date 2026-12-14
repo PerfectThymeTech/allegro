@@ -127,6 +127,24 @@ behavior in its own right and has its own evaluation (FR-033).
   criterion? → A: Option B. Editors and testers. Rating a
   real-personal-data case also needs the administrator or personal-data
   reader role. The rating right gives testers no edit rights on assets.
+- Q: What regional processing may the design target? → A: Analysis Q1:
+  GPT-6.2, regional Standard in Sweden Central only, with independent
+  English Azure AI Language PII checks. This is not verified capacity.
+  Approval waits for dated platform-owner evidence (FR-023); no substitute.
+- Q: When do real inputs expire? → A: Analysis Q2: visibly at day 89 from
+  first storage. Start verified deletion then, with independent scheduled
+  purge and immediate escalation. Day 90 is the hard removal deadline.
+- Q: How is origin established? → A: Analysis Q3: fresh upload, pinned
+  case copy or trusted source reference. Verify internal content, original
+  time and classification. Recorded calls always count as real.
+- Q: What metadata survives? → A: Analysis Q4: only approved scenario
+  codes and validated agent or community IDs for those fields, not labels.
+- Q: Where is the live evaluation run? → A: Analysis Q5: a separate
+  prerequisite PR provides an isolated protected VNet runner and synthetic
+  model environment before T033. Only reviewed revisions may run.
+- Q: How is audio staged for a new case? → A: Analysis Q6: the service
+  allocates a draft case ID once before upload, returning the updated
+  draft revision. Publication requires complete input.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -217,6 +235,13 @@ unaffected.
 7. **Given** two dataset versions that hold the same case, **When** an
    editor deletes one of them, **Then** the case and its content stay
    unchanged in the other version.
+8. **Given** an owner creating a draft case, **When** the allocation is
+   retried with the same key and input, **Then** the same ID and updated
+   draft revision are returned without another case. Audio can be staged
+   before a transcript is complete, but not published without it.
+9. **Given** an unknown scenario code or target ID, **When** an editor
+   saves, including promoting a draft to real, **Then** publication fails
+   with a field path and fixed code and no new version.
 
 ---
 
@@ -312,10 +337,10 @@ reported as not pinnable by new runs.
    **Then** case content that no kept version references is removed, a
    tombstone keeps the version number and counts, and runs that used it
    show it as deleted.
-4. **Given** identifiable content of a real-personal-data case (audio,
-   transcript or text turns) reaches 90 days after it was first stored,
-   **When** the retention job runs, **Then** that content is deleted for
-   every version that holds the case. The case stays as a de-identified case
+4. **Given** a real-personal-data case, **When** 89 days have elapsed
+   since first storage, **Then** every version reports expiry immediately,
+   deletion starts and removal is verified by day 90 even if the primary
+   retention process stalls. The case stays as a de-identified case
    (FR-017, FR-031) while a kept version references it, and every read of
    an affected version reports the case as expired, with the expiry time.
 5. **Given** identifiable content copied into another case, dataset or
@@ -443,10 +468,10 @@ data datasets are absent, and every write except a rating is refused.
 - A draft holds real-personal-data content: only its owner reads it, and
   only with the administrator or personal-data reader role while the
   environment allows real personal data. Its identifiable content follows
-  the same 90-day clock and is deleted, not de-identified, at expiry.
+  the same day-89 expiry and day-90 removal deadline, without de-identification.
 - A dataset is raised to real personal data: no new clock starts, so
-  content first stored more than 90 days earlier expires at the next
-  retention run, and de-identification starts at once.
+  content already at day 89 expires immediately and enters verified
+  deletion, not inference. Only unexpired content enters de-identification.
 - The environment setting is switched to refuse real personal data while
   real-personal-data datasets exist: nobody, administrators included, can
   read their content; deletion by editors and retention still run.
@@ -483,7 +508,10 @@ data datasets are absent, and every write except a rating is refused.
 - **FR-003**: The system MUST store cases with name, scenario tag, channel,
   either audio (reference, duration and a complete transcript) or text
   turns, and an expected outcome (expected agent or community and an
-  expected result statement). A transcript is complete when it has at least
+  expected result statement). The scenario tag MUST be an approved code
+  and the expected target a validated agent or community ID. Reject unknown
+  values at save, including draft promotion to real; never retain free
+  labels in these fields. A transcript is complete when it has at least
   one turn and every turn has a speaker (caller or agent) and non-empty
   text. A save that adds or changes an audio case without both the audio
   and a complete transcript MUST be refused with the field path and a fixed
@@ -522,7 +550,10 @@ data datasets are absent, and every write except a rating is refused.
   the asset's next shared version, and discarding it MUST delete it with
   its staged audio. Drafts MUST follow the same real-personal-data access
   (FR-014, FR-016), retention (FR-017) and audit (FR-019) rules as saved
-  content, and deleting an asset MUST delete its drafts.
+  content, and deleting an asset MUST delete its drafts. Before staging
+  audio the service MUST allocate a case ID in the owner's current draft
+  and return the updated draft revision. Allocation MUST be idempotent
+  and reject stale changes. Check completeness at publication, not allocation.
 - **FR-007**: Any request that edits an existing version in place MUST be
   refused with a fixed code.
 - **FR-008**: A save based on an outdated copy MUST be refused as a conflict
@@ -591,12 +622,21 @@ data datasets are absent, and every write except a rating is refused.
   real-personal-data dataset, changing a classification to it, uploading to
   such a dataset, or reading the content of an existing one MUST be refused
   for everyone, administrators included; deletion and retention still run.
+  Recorded calls MUST be classified as real, including in drafts and
+  copies. Real ingestion MUST remain off until outage drills demonstrate
+  verified removal and recovery.
 - **FR-017**: Content classified as none or synthetic MUST be kept until an
-  editor deletes it. Identifiable content of real-personal-data cases
-  (audio, transcripts and text turns) MUST be deleted at most 90 days after
-  Allegro first stored it: for content taken from an Allegro call, chat or
-  rating, when that source was first stored; for an upload, when it was
-  uploaded. Copying content into another case, dataset or version, and
+  editor deletes it. Each input MUST identify a fresh upload, pinned case
+  copy or trusted source reference. Stamp fresh content when first stored.
+  For internal sources verify the content, original storage time and
+  classification internally or through a source-owner attestation binding
+  all three. Refuse unverifiable sources; never treat them as new uploads.
+  Identifiable originals (including name, expected result, audio, transcript
+  and text turns) MUST visibly expire 89 days after first storage. At that
+  instant stop serving them and start verified deletion. An independent
+  scheduled purge MUST cover failures, with immediate escalation and
+  verified removal by day 90 regardless of model or run status.
+  Copying content into another case, dataset or version, and
   saving a new version, MUST NOT reset this clock. A case MUST hold its own
   copy of content taken from another source, so that it survives the
   source's expiry or deletion, and it MUST survive the deletion of other
@@ -616,9 +656,8 @@ data datasets are absent, and every write except a rating is refused.
   code that #126 returns when it refuses such a run. A save MUST NOT carry
   an expired case into a new version: the editor drops or replaces it, or
   the save is refused with the field path and a fixed code. A
-  storage-level expiry rule MUST back up the retention job, so
-  that no real-personal-data audio stays in storage more than 90 days after
-  it was written.
+  storage-level expiry rule MUST back up deletion, not replace verification
+  against the original deadline.
 - **FR-018**: An editor MUST be able to delete a dataset version. Deletion
   MUST remove the case content that no kept version references, keep
   content that a kept version still references, and keep a tombstone with
@@ -674,9 +713,11 @@ data datasets are absent, and every write except a rating is refused.
   be encrypted at rest and in transit, and have lifecycle rules matching
   FR-017. The de-identification model and the privacy checks (FR-031) MUST
   be Azure-hosted in the environment's region and reached with managed
-  identities over private network access; the plan verifies model
-  availability, regional support and quotas, and decides whether an
-  existing model deployment is reused.
+  identities over private network access. Before approval the plan MUST
+  record dated platform-owner evidence of the exact deployable model,
+  version, regional SKU and availability, usable TPM/RPM, context and output
+  limits, independent PII capacity, private identity access, residency and
+  provider retention terms. No model substitution or non-regional fallback.
 - **FR-024**: Every log event MUST follow the shared structured schema (UTC
   timestamp, severity, service, environment, event name, outcome,
   correlation id, and trace id where available), use fixed event names and
@@ -743,8 +784,9 @@ data datasets are absent, and every write except a rating is refused.
   every category in FR-031 and instruction-like content, in each language
   the plan names as supported for de-identification (fields of cases in
   other languages count as unverified, FR-031). The pass criterion is that 0 kept de-identified
-  fields hold an identifier. The set runs in CI against the prompt and
-  model, the results are recorded in the pull request, and a regression
+  fields hold an identifier. The set runs in isolated protected CI only
+  on reviewed revisions against the prompt and model in a synthetic
+  environment, the results are recorded in the pull request, and a regression
   blocks release.
 
 ### Key Entities
@@ -814,10 +856,11 @@ data datasets are absent, and every write except a rating is refused.
 - **SC-011**: 100 % of pinned caller, dataset and judge versions resolve,
   to their unchanged content (with expired cases reported) or, after
   deletion, to a tombstone.
-- **SC-012**: In a test with a moved clock, 0 identifiable contents of
-  real-personal-data cases remain more than 90 days after Allegro first
-  stored them, including copies and contents carried into new versions,
-  and 100 % of reads of affected versions report the expired cases.
+- **SC-012**: With a moved clock and stalled primary deletion, 100 % of
+  affected reads report expiry from day 89 and 0 identifiable originals
+  remain at day 90 from first storage, including staged data and copies.
+  Verify actual removal, immediate failure alerts and recovery without
+  duplicate audit events.
 - **SC-013**: 100 % of audio case saves without both the audio and a
   complete transcript are refused with a fixed code, and 0 of them change
   stored data.

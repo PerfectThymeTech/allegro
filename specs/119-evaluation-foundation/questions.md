@@ -2,19 +2,15 @@
 feature: 119-evaluation-foundation
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 1
+# Decisions: analysis pass 1
 
-Both clarification rounds are recorded in [the spec](spec.md#clarifications).
-Answer in one comment on [PR #183](https://github.com/PerfectThymeTech/allegro/pull/183),
-for example `@copilot Q1: A, Q2: B, Q3: A, Q4: A, Q5: A, Q6: A`,
-or give your own resolution. Include a non-sensitive evidence reference for
-Q1 when available. An option alone is not proof of capacity or approval.
-
-These findings require fixes, not risk acceptance. After the decisions are
-applied, analysis runs again before a separate implementation approval.
+[Maintainer decisions](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7710774005):
+Q1 A with GPT-6.2 as an unverified target, Q2–Q6 A. See
+[clarifications](spec.md#clarifications). C1 still needs evidence, not another
+model selection. No approval or accepted risk.
 
 ## Q1: Regional processing evidence
 
@@ -29,7 +25,7 @@ handling. The runtime's data-zone deployment is not regional evidence.
 
 | Option | Description |
 | --- | --- |
-| A | Have the platform owner supply a dated reference for regional Standard `gpt-5.1` (2025-11-13), available TPM/RPM, English Language PII capacity, private identity access and provider residency/retention. Record in research and plan; keep approval blocked until verified. |
+| A | Obtain dated platform-owner evidence for the GPT-6.2 regional Standard target and independent checks before approval. |
 | B | Supply the same evidence for another regional deployment. Revise research, plan and T028/T031/T033/T046 for that choice. |
 | Short | Your own resolution (10 words or fewer). |
 

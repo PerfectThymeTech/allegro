@@ -1,12 +1,12 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 1
 accepted_risks: 0
 approval: pending
@@ -53,3 +53,5 @@ on the human's behalf.
 - 2026-12-14 — plan created or updated
 - 2026-12-14 — tasks created or updated
 - 2026-12-14 — analyze pass 1: 6 finding(s) posted as questions
+- 2026-12-14 — reopened clarification and downstream gates for pass 1 answers: expiry, case provenance, metadata and draft allocation (PR #183 comment 7710774005); no approval
+- 2026-12-14 — clarify recheck: pass 1 maintainer decisions integrated, 16/16 checklist items, no new questions; C1 evidence still required at analysis
