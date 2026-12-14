@@ -2,7 +2,7 @@
 feature: 118-conversation-records
 issue: 118
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 3
 plan: pending
 tasks: pending
@@ -51,3 +51,5 @@ on the human's behalf.
 - 2026-12-14 — clarify round 2: 4 answered, 0 deferred (Q1-Q4 A) by @marvinbuss
 - 2026-12-14 — clarify round 3: 4 question(s) posted (failed text turn, turn after goodbye or restart, length of a reopened record, retention start)
 - 2026-12-14 — clarify round 3: 4 answered, 0 deferred (Q1 A, Q2 B, Q3 A, Q4 A) by @marvinbuss
+- 2026-12-14 — clarify passed after 3 round(s); fresh scan found no remaining questions
+- 2026-12-14 — stopped after clarify at the maintainer's request; plan waits for the maintainer
