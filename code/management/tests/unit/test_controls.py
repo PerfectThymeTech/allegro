@@ -124,3 +124,90 @@ def test_indicator_choices_are_closed():
         count_badge("3", variant="voice")
     with pytest.raises(ValueError):
         status_dot("Live", variant="warn")
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("", 0),
+        (" abc ", 5),
+        ("é", 2),
+        ("e\u0301", 3),
+        ("中", 3),
+        ("😀", 4),
+        ("👩‍💻", 11),
+        ("🇨🇦", 8),
+        ("é中😀\n", 10),
+        ("中" * 1000, 3000),
+    ],
+)
+def test_initial_byte_counter(value, expected):
+    from management_app.components import byte_counter
+
+    assert len(value.encode("utf-8")) == expected
+    counter = byte_counter(value, 12288)
+    assert f"{expected:,} of 12,288 bytes" in str(counter)
+    assert "aria-live" not in str(counter)
+
+
+@pytest.mark.parametrize("limit, warning", [(10, 9), (1024, 922), (4096, 3687), (12288, 11060)])
+def test_initial_counter_states(limit, warning):
+    from management_app.components import byte_counter
+
+    for count, state in (
+        (warning - 1, "normal"),
+        (warning, "warning"),
+        (warning + 1, "warning"),
+        (limit, "warning"),
+        (limit + 1, "overflow"),
+    ):
+        counter = byte_counter("a" * count, limit)
+        assert f'"data-state":"{state}"' in counter.render()["props"]
+
+
+@pytest.mark.parametrize("limit", [0, -1, 0.5, True])
+def test_byte_limits_are_positive_integers(limit):
+    from management_app.components import byte_counter, field, textarea
+
+    with pytest.raises(ValueError):
+        byte_counter("", limit)
+    with pytest.raises(ValueError):
+        field("prompt", "Prompt", textarea(), byte_limit=limit)
+
+
+def test_field_contract_rejects_invalid_ids_names_and_textarea_options():
+    from management_app.components import field, text_input, textarea
+
+    for identifier, name in [("", "Name"), ("two ids", "Name"), ("name", "  ")]:
+        with pytest.raises(ValueError):
+            field(identifier, name, text_input())
+    with pytest.raises(ValueError):
+        textarea(mode="html")
+    with pytest.raises(ValueError):
+        textarea(max_height=0)
+
+
+def test_field_label_descriptions_and_owner_error_are_scoped():
+    from management_app.components import field, text_input
+
+    component = field(
+        "alias",
+        "Alias",
+        text_input("short"),
+        note="Optional",
+        hint="Shown to editors",
+        error="Already in use",
+    )
+    rendered = str(component)
+    assert 'htmlFor:"alias"' in rendered
+    assert 'id:"alias-label"' in rendered
+    assert 'id:"alias-note"' in rendered
+    assert 'id:"alias-hint"' in rendered
+    assert 'controlId:"alias"' in rendered
+    assert 'descriptionIds:"alias-note alias-hint"' in rendered
+    assert 'ownerError:"Already in use"' in rendered
+    plain = str(field("other", "Other", text_input()))
+    assert 'htmlFor:"other"' in plain
+    assert "alias-" not in plain
+    assert "other-hint" not in plain
+    assert "other-note" not in plain

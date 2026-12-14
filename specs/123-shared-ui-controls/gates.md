@@ -64,3 +64,5 @@ on the human's behalf.
 - 2026-12-14 — resumed: T007 after Phase 2 prerequisites
 - 2026-12-14 — implement session: T007–T011 (Phase 3: User Story 1 — Actions and labels)
 - 2026-12-14 — paused after T011: Phase 3: User Story 1 — Actions and labels done
+- 2026-12-14 — resumed: T012 after Phase 3 actions and labels
+- 2026-12-14 — implement session: T012–T017 (Phase 4: User Story 2 — Fields and byte feedback)
