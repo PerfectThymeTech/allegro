@@ -61,3 +61,5 @@ on the human's behalf.
 - 2026-12-14 — implement session: T001–T002 (Phase 1: Setup — fixture boundary)
 - 2026-12-14 — T001–T002: fixture returned 404 before registration; verified production route isolation, fixture SSR, theme switching and no gallery data fetches. Management: 1789 quick, 43 integration and 5 browser checks passed; Ruff passed.
 - 2026-12-14 — paused after T002: Phase 1: Setup — fixture boundary done
+- 2026-12-14 — resumed: T003, Phase 2 foundations
+- 2026-12-14 — implement session: T003–T007 (Phase 2: Foundations — shared tokens, symbols and meter)
