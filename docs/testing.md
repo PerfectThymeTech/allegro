@@ -5,7 +5,7 @@ environment. No test is skipped or weakened for speed.
 
 | Tier | Command | Content |
 |------|---------|---------|
-| Quick | `uv run --project code/tools python code/tools/scripts/ci.py quick` (or `pytest -m quick` in `code/backend` or `code/management`) | Unit and contract tests that build no frontend and start no host |
+| Quick | `uv run --project code/tools python code/tools/scripts/ci.py quick` (or `pytest -m quick` in `code/backend`, `code/management` or `code/evaluation`) | Unit and contract tests that build no frontend and start no host |
 | Full | `ci.py test` and `pytest code/tools/tests` | Every test, including integration, owned-host and browser cases (the required gate) |
 | Checks | `ci.py check` | Lock, pre-commit (including `check_modules.py --strict`), Terraform verification and tooling tests |
 | Opt-in | not run by CI | Live provider, real-environment and device acceptance; they need separately approved access |

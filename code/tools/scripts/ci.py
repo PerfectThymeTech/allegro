@@ -1,7 +1,7 @@
 """The commands CI and developers run: prepare, check, frontend, test, quick and diagnostics.
 
 Each command runs its child processes in order and stops at the first failure with a non-zero exit.
-`prepare` builds the three locked environments, `check` runs lint, types, module reachability,
+`prepare` builds the locked environments, `check` runs lint, types, module reachability,
 Terraform, secret and publication checks and the tools tests, `test` runs every suite and `quick`
 runs only the fast tier. Local mirror settings come from the ignored `code/.local/` files; CI uses
 public indexes.
@@ -17,6 +17,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
+APPLICATIONS = ("backend", "management", "evaluation")
+PROJECTS = (*APPLICATIONS, "tools")
 
 
 def build_failure_metadata(log: Path) -> dict[str, int | str | bool]:
@@ -215,7 +217,7 @@ def prepare_local() -> None:
     directory = ROOT / "code/.local"
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="prepare-", dir=directory) as temporary:
-        for project in ("backend", "management", "tools"):
+        for project in PROJECTS:
             path = ROOT / "code" / project
             python = path / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
             if not python.is_file():
@@ -254,7 +256,7 @@ def prepare() -> None:
     if local_feed_settings(dict(os.environ)):
         prepare_local()
     else:
-        for project in ("backend", "management", "tools"):
+        for project in PROJECTS:
             arguments = ["uv", "sync", "--locked", "--project", f"code/{project}"]
             if project != "tools":
                 arguments.extend(("--group", "dev"))
@@ -303,8 +305,9 @@ def collect_editor_diagnostic() -> None:
 
 
 def check() -> None:
-    for project in ("backend", "management", "tools", "e2e"):
+    for project in (*PROJECTS, "e2e"):
         run("uv", "lock", "--check", "--offline", "--project", f"code/{project}")
+    run("uv", "run", "--directory", "code/evaluation", "--locked", "mypy")
     result = subprocess.run(
         [
             "git",
@@ -373,7 +376,7 @@ def main() -> None:
         prepare()
     elif arguments.command == "quick":
         # Fast tier only: unit and contract tests; the full tier (`test`) stays the required gate.
-        for project in ("backend", "management"):
+        for project in APPLICATIONS:
             run(
                 "uv",
                 "run",
@@ -435,7 +438,7 @@ def main() -> None:
             "chromium",
         )
     elif arguments.command == "test":
-        for project in ("backend", "management"):
+        for project in APPLICATIONS:
             run(
                 "uv",
                 "run",

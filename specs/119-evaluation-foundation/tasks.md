@@ -20,7 +20,7 @@ changes. `[P]` means independent within the indicated group after prerequisites.
 - [X] T001 Scaffold the Python service with uv in `code/evaluation/pyproject.toml`, `code/evaluation/src/evaluation/__init__.py` and `code/evaluation/uv.lock`; match the backend Python, lint, type and pytest settings and review dependency pins (FR-022).
 - [X] T002 [P] Define version 1.0.0 schemas with explicit case UTF-8 byte limits, origin variants, endpoints including `POST /drafts/{draftId}/cases`, assertions, ETags, idempotency, refusal bodies, pagination and examples in `code/contracts/evaluation.openapi.json` per `contracts/evaluation.md`; add schema and example validation in `code/evaluation/tests/contract/test_schema.py` (FR-009–010, FR-021).
 - [X] T003 [P] Add isolated identity, fake clock, Cosmos, Blob, model and audit fixtures with failure injection in `code/evaluation/tests/conftest.py` and `code/evaluation/tests/doubles.py`.
-- [ ] T004 Test project discovery in `code/tools/tests/test_evaluation_project.py` and include evaluation in `code/tools/scripts/ci.py`, `code/tools/scripts/check_publication.py` and `code/tools/scripts/audit_dependencies.py` for prepare, check, test, lock and dependency scans (FR-022).
+- [X] T004 Test project discovery in `code/tools/tests/test_evaluation_project.py` and include evaluation in `code/tools/scripts/ci.py`, `code/tools/scripts/check_publication.py` and `code/tools/scripts/audit_dependencies.py` for prepare, check, test, lock and dependency scans (FR-022).
 
 ## Phase 2: Shared foundation
 

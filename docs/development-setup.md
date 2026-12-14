@@ -3,7 +3,7 @@
 ## Scope and Prerequisites
 
 Use native Windows PowerShell or a Linux shell, Git, uv 0.13.10, Python 3.15.2 for the applications
-(`code/backend`, `code/management`, `code/e2e`) and Python 3.14.10 for the development tools (`code/tools`).
+(`code/backend`, `code/management`, `code/evaluation`, `code/e2e`) and Python 3.14.10 for the development tools (`code/tools`).
 The tools stay on 3.14 because `google-re2` publishes no CPython 3.15 wheel; see
 [library decisions](library-decisions.md#versions-kept-below-the-latest).
 Each application and the development tools have independent environments and committed locks.
@@ -359,10 +359,9 @@ without echoing their values. Do not commit this file or local lock backups. TLS
 
 For local preparation, the helper exports exact hashed requirements from the checked public
 locks, installs through the automatically configured mirror into each project's own environment,
-and installs the two editable local applications without changing dependency versions. The real
-three-environment preparation and Terraform preparation passed with all public Python locks
-byte-identical afterward. Prepared verification uses no-sync internally, while `ci.py check`
-still explicitly validates all three public locks offline. No frozen/stale-lock bypass is used.
+and installs the backend, management and evaluation applications as editable packages
+without changing dependency versions. Prepared verification uses no-sync internally,
+while `ci.py check` still validates every public Python lock offline.
 Frontend helpers and direct smoke/editor shutdown also restore registry-relative saved Bun
 lock entries automatically, including after failed builds. Versions and integrity values are
 preserved. The actual cleanup helper passed against the current lock without metadata changes;
@@ -393,6 +392,7 @@ Run from repository root, using either native shell:
 uv python install 3.15.2 3.14.10
 uv sync --project code/backend --locked --group dev
 uv sync --project code/management --locked --group dev
+uv sync --project code/evaluation --locked --group dev
 uv sync --project code/tools --locked
 ```
 

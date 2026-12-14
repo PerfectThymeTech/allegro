@@ -20,9 +20,9 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import json5
+from ci import PROJECTS
 
 ROOT = Path(__file__).resolve().parents[3]
-PROJECTS = ("backend", "management", "tools")
 URLS = re.compile(r"https?://[^\s\"'<>`]+", re.IGNORECASE)
 
 

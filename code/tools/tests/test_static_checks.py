@@ -331,7 +331,7 @@ def test_local_prepare_uses_hashed_mirror_install_without_rewriting_locks(monkey
     )
     commands = []
     monkeypatch.setattr(ci, "run", lambda *arguments: commands.append(arguments))
-    for name in ("backend", "management", "tools"):
+    for name in ("backend", "management", "evaluation", "tools"):
         project = tmp_path / "code" / name
         project.mkdir(parents=True)
         (project / ".python-version").write_text("3.15.2\n")
@@ -340,14 +340,14 @@ def test_local_prepare_uses_hashed_mirror_install_without_rewriting_locks(monkey
     assert not any(command[:2] == ("uv", "sync") for command in commands)
     exports = [command for command in commands if command[:2] == ("uv", "export")]
     installs = [command for command in commands if command[:3] == ("uv", "pip", "sync")]
-    assert len(exports) == len(installs) == 3
+    assert len(exports) == len(installs) == 4
     assert all("--locked" in command and "--no-emit-project" in command for command in exports)
     assert all("--require-hashes" in command and "--python" in command for command in installs)
     assert all(
         (tmp_path / "code" / name / "uv.lock").read_text() == "unchanged-lock\n"
-        for name in ("backend", "management", "tools")
+        for name in ("backend", "management", "evaluation", "tools")
     )
-    assert len([command for command in commands if "--editable" in command]) == 2
+    assert len([command for command in commands if "--editable" in command]) == 3
 
 
 @pytest.fixture
@@ -1252,10 +1252,11 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
     monkeypatch.setattr(ci, "run", lambda *arguments: commands.append(arguments))
     monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
     ci.main()
-    assert len(commands) == 2
+    assert len(commands) == 3
     assert {command[command.index("--directory") + 1] for command in commands} == {
         "code/backend",
         "code/management",
+        "code/evaluation",
     }
     assert all("pytest" in command and "--locked" in command for command in commands)
     assert all(
