@@ -3,6 +3,7 @@
 import hashlib
 import json
 from math import inf, nan
+from typing import get_args
 
 import pytest
 
@@ -28,9 +29,9 @@ def test_gallery_is_fixture_only(editor_test_app):
 
 
 def test_registry_matches_every_original_drawing():
-    from management_app.components.icons import ICONS, icon
+    from management_app.components.icons import ICONS, IconName, icon
 
-    assert set(ICONS) == set(DESIGN_NAMES)
+    assert set(get_args(IconName)) == set(ICONS) == set(DESIGN_NAMES)
     drawings = {}
     for name in DESIGN_NAMES:
         shapes = []
