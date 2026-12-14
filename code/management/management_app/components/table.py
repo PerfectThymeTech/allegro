@@ -224,7 +224,7 @@ def data_table[T](
         background=var("surface"),
         color=var("fg"),
         white_space="normal" if wrap else "nowrap",
-        overflow_wrap="anywhere" if wrap else "normal",
+        overflow_wrap="normal",
         style={
             **(_GRID_STYLE if selectable else {}),
             "& > tbody > tr > td": {"padding": "9px 12px"},

@@ -4,8 +4,11 @@ import reflex as rx
 
 from management_app.components import (
     KpiDelta,
+    TableColumn,
+    TableRow,
     card,
     card_grid,
+    data_table,
     icon_tile,
     kpi_card,
     large_number,
@@ -106,6 +109,112 @@ def _cards() -> rx.Component:
     )
 
 
+def _queue_grid() -> rx.Component:
+    samples = [
+        {"key": "bill", "name": "Billing", "calls": "124", "group": "Accounts and payments"},
+        {"key": "help", "name": "Support", "calls": "58", "group": "Technical support"},
+        {"key": "back", "name": "Returns", "calls": "7", "group": "Refunds and exchanges"},
+    ]
+    queues = rx.client_state(samples)
+    selected = rx.client_state("help")
+    count = rx.client_state(0)
+    return card(
+        rx.el.div(
+            rx.el.span(f"Queue activations: {count.value}"),
+            rx.button(
+                "Reset queues",
+                variant="outline",
+                on_click=[queues.set(samples), selected.set("help"), count.set(0)],
+            ),
+            rx.button(
+                "Reverse queues", variant="outline", on_click=queues.set(queues.value.reverse())
+            ),
+            rx.button(
+                "Remove selected queue",
+                variant="outline",
+                aria_disabled=selected.value == "",
+                on_click=[
+                    queues.set(queues.value.filter(lambda row: row["key"] != selected.value)),
+                    selected.set(""),
+                ],
+            ),
+            display="flex",
+            align_items="center",
+            flex_wrap="wrap",
+            gap=var("sp-8"),
+            margin_bottom=var("sp-14"),
+        ),
+        data_table(
+            "Queues",
+            [
+                TableColumn("Queue"),
+                TableColumn("Calls", numeric=True),
+                TableColumn("Routing group"),
+            ],
+            queues.value,
+            render_row=lambda row: TableRow(
+                row["key"], [rx.el.strong(row["name"]), row["calls"], row["group"]]
+            ),
+            empty="No queues left",
+            selected=selected.value,
+            on_select=lambda key: [selected.set(key), count.set(count.value + 1)],
+        ),
+        title="Queues",
+        subtext="Move with ↑ or ↓. Press Enter or Space to select a row.",
+    )
+
+
+def _channel_grid() -> rx.Component:
+    selected = rx.client_state("")
+    return card(
+        data_table(
+            "Channels",
+            [TableColumn("Channel"), TableColumn("Sessions", numeric=True)],
+            [TableRow("voice", ["Voice", 42]), TableRow("text", ["Text", 16])],
+            empty="No channels",
+            selected=selected.value,
+            on_select=selected.set,
+        ),
+        title="Channels",
+        subtext="Independent selection · no initial choice",
+    )
+
+
+def _read_only_tables() -> rx.Component:
+    return card_grid(
+        card(
+            data_table(
+                "Queue notes",
+                [TableColumn("Queue"), TableColumn("Note")],
+                [
+                    TableRow(
+                        "bill",
+                        [
+                            "Billing",
+                            "Forward international payment questions to the accounts team.",
+                        ],
+                    )
+                ],
+                empty="No notes",
+                wrap=True,
+            ),
+            title="Queue notes",
+            subtext="Read-only · wrapping cells",
+        ),
+        card(
+            data_table(
+                "Archived queues",
+                [TableColumn("Queue"), TableColumn("Calls", numeric=True)],
+                [],
+                empty="No archived queues",
+            ),
+            title="Archived queues",
+            subtext="Read-only · empty",
+        ),
+        columns=2,
+    )
+
+
 def display_section() -> rx.Component:
     return rx.el.section(
         rx.heading("Layout and data display", as_="h2", id="display-title", size="4"),
@@ -113,6 +222,11 @@ def display_section() -> rx.Component:
         _metrics(),
         section_label("Card layouts · flush container · three to one column"),
         rx.el.div(page_container(_cards(), flush=True), data_testid="flush-example"),
+        section_label("Tables · single selection"),
+        _queue_grid(),
+        _channel_grid(),
+        section_label("Tables · read-only"),
+        _read_only_tables(),
         aria_labelledby="display-title",
         display="grid",
         grid_template_columns="minmax(0, 1fr)",

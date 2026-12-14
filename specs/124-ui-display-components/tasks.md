@@ -44,7 +44,7 @@ Check off each task with its work, not in advance.
 - [X] T014 [P] [US2] Exercise the contract keyboard matrix, selected state, focus vs selection, hover, click, callback count, two grids, wrap, numeric alignment and narrow overflow in `tests/browser/test_display.py` (FR-017, FR-018, FR-019, FR-033, SC-003).
 - [X] T015 [US2] Create read-only table, scoped headers and empty spanning cell in `management_app/components/table.py` per `data-model.md` `Table.columns`, `Table.rows` (FR-017, FR-019).
 - [X] T016 [US2] Add selectable grid roles, scoped client focus, entry reset, activation and reflected selection to `management_app/components/table.py` per `data-model.md` `Row.key`, `Selection.key`. Keep navigation local and preserve visible focus (FR-018, SC-003).
-- [ ] T017 [US2] Supply empty, wrapping, long and selectable examples with owner-controlled removal/reordering and activation counts in `tests/gallery_display.py` (FR-030, FR-032).
+- [X] T017 [US2] Supply empty, wrapping, long and selectable examples with owner-controlled removal/reordering and activation counts in `tests/gallery_display.py` (FR-030, FR-032).
 
 **Independent test:** Tab through two grids; arrows alone never select. Activate by mouse, Space and Enter and check header and selection announcements.
 

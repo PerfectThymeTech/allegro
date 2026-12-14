@@ -223,7 +223,13 @@ def _check_table_styles(page, grid: Locator):
     page.set_viewport_size({"width": 320, "height": 700})
     note = notes.get_by_role("cell").last
     expect(note).to_have_css("white-space", "normal")
-    assert note.evaluate("el => el.offsetHeight > 2 * parseFloat(getComputedStyle(el).lineHeight)")
+    lines = """el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+    }"""
+    assert note.evaluate(lines) > 1
+    assert notes.get_by_role("cell").first.evaluate(lines) == 1
     expect(cells.last).to_have_css("white-space", "nowrap")
     assert grid.locator("..").evaluate("el => el.scrollWidth > el.clientWidth")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -280,6 +286,8 @@ def _check_grid_navigation(page, grid: Locator, other: Locator):
 def _check_grid_activation(page, grid: Locator, other: Locator):
     billing = grid.get_by_role("row").filter(has_text="Billing")
     returns = grid.get_by_role("row").filter(has_text="Returns")
+    remove = page.get_by_role("button", name="Remove selected queue")
+    remove.focus()
     page.keyboard.press("Tab")
     for count, (move, key, target) in enumerate(
         [("Home", "Enter", billing), ("End", "Space", returns)], start=1
@@ -306,7 +314,6 @@ def _check_grid_activation(page, grid: Locator, other: Locator):
     expect(grid.locator("tbody tr").last).to_contain_text("Billing")
     expect(billing).to_have_attribute("tabindex", "0")
     expect(billing).to_have_attribute("aria-selected", "true")
-    remove = page.get_by_role("button", name="Remove selected queue")
     remove.click()
     expect(remove).to_be_focused()
     expect(billing).to_have_count(0)
@@ -314,6 +321,17 @@ def _check_grid_activation(page, grid: Locator, other: Locator):
     page.keyboard.press("Tab")
     expect(returns).to_be_focused()
     expect(page.get_by_text("Queue activations: 3", exact=True)).to_be_visible()
+    for _ in range(2):
+        page.keyboard.press("Enter")
+        remove.click()
+        page.keyboard.press("Tab")
+    expect(other.locator("tbody tr").last).to_be_focused()
+    expect(grid.locator("[aria-selected], [tabindex]")).to_have_count(0)
+    expect(grid.get_by_text("No queues left")).to_be_visible()
+    expect(page.get_by_text("Queue activations: 5", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Reset queues").click()
+    expect(grid.get_by_role("row", selected=True)).to_contain_text("Support")
+    expect(grid.locator('[tabindex="0"]')).to_have_count(1)
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
