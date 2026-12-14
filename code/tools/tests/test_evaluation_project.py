@@ -1,5 +1,6 @@
 """Keep the evaluation project in the locked verification and audit paths."""
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -27,6 +28,27 @@ def test_prepare_and_check_evaluation(commands):
     ci.check()
     assert ("uv", "lock", "--check", "--offline", "--project", "code/evaluation") in commands
     assert any("mypy" in cmd and "code/evaluation" in cmd and "--locked" in cmd for cmd in commands)
+
+
+def test_pre_commit_preserves_all_files_within_windows_command_limit(commands, monkeypatch):
+    import ci
+
+    files = [f"code/evaluation/tests/contract/test caller {i}.py" for i in range(1000)]
+    monkeypatch.setattr(
+        ci.subprocess,
+        "run",
+        lambda *a, **kw: subprocess.CompletedProcess(a, 0, stdout="\n".join(files)),
+    )
+    monkeypatch.setattr(Path, "exists", lambda self: True)
+    ci.check()
+    checked = []
+    for command in commands:
+        if "pre-commit" not in command:
+            continue
+        assert "--locked" in command
+        assert len(subprocess.list2cmdline(command).encode("utf-16-le")) < 32767 * 2
+        checked.extend(command[command.index("--files") + 1 :])
+    assert checked == files
 
 
 @pytest.mark.parametrize("tier", ["quick", "test"])

@@ -336,7 +336,7 @@ def check() -> None:
     ]
     if not files:
         raise RuntimeError("No source files found; an empty check is not success.")
-    run(
+    command = (
         "uv",
         "run",
         "--locked",
@@ -347,8 +347,19 @@ def check() -> None:
         "--config",
         "code/.pre-commit-config.yaml",
         "--files",
-        *files,
     )
+    # Leave room for the launcher and flags within Windows' 32,767 UTF-16 unit limit.
+    batch: list[str] = []
+    units = 0
+    for path in files:
+        size = 1 + len(subprocess.list2cmdline([path]).encode("utf-16-le")) // 2
+        if batch and units + size > 30_000:
+            run(*command, *batch)
+            batch = []
+            units = 0
+        batch.append(path)
+        units += size
+    run(*command, *batch)
     for script in (
         "validate_environment.py",
         "check_terraform_structure.py",
