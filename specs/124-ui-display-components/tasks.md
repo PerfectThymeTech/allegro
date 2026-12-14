@@ -13,7 +13,7 @@ Check off each task with its work, not in advance.
 
 ## Phase 1: Setup — fixture boundary
 
-- [ ] T001 Add failing route isolation and theme-switch checks in `tests/unit/test_display.py` and `tests/browser/test_display.py` for one fixture gallery, no product route and no real data calls (FR-030, FR-032, SC-007).
+- [X] T001 Add failing route isolation and theme-switch checks in `tests/unit/test_display.py` and `tests/browser/test_display.py` for one fixture gallery, no product route and no real data calls (FR-030, FR-032, SC-007).
 - [ ] T002 Register or reuse the single gallery in `tests/editor_app.py`, composing `tests/gallery.py` and `tests/gallery_display.py` with labelled sample sections and the existing theme toggle. Preserve any #123/#128 sections and register fixture state before the app fork (FR-032).
 
 **Checkpoint:** The owned host exports and opens the fixture; product routes are unchanged.

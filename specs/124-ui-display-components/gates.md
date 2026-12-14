@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -58,3 +58,4 @@ on the human's behalf.
 - 2026-12-14 — U1 resolved: research and T006 cite the 52 matching FR-013 symbols; plan, T019 and quickstart require the gallery comparison. Task IDs and FR-016 fallback scope unchanged.
 - 2026-12-14 — analyze passed after 2 pass(es); waiting for approval (46/46 requirements and success criteria, 42/42 tasks mapped, 33/33 constrained fields cited, no unresolved findings or accepted risks)
 - 2026-12-14 — approved for implementation by @marvinbuss in PR #188 comment 7713529460 (916be09; 16/16 checklist items checked)
+- 2026-12-14 — implement session: T001–T002 (Phase 1: Setup — fixture boundary)
