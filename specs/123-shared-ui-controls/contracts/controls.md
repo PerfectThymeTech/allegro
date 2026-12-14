@@ -65,8 +65,10 @@ for selection. Keep the selected chip in the trigger, not in the field label.
 
 Mount `toast_region` once per consuming page. Pass the latest confirmation
 identity and text only after its result is visible elsewhere. One stable
-`role=status`, `aria-live=polite` node announces it; no separate live copy,
-focusable content, queue or error mode. Use US4's geometry and motion and
+`role=status`, `aria-live=polite` node announces each displayed toast once.
+Skip results superseded before display. A new identity replacing a visible
+toast gets one announcement even when its text repeats. No separate live
+copy, focusable content, queue or error mode. Use US4's geometry and motion and
 the model's hover/replacement rules. Other controls' messages are independent.
 
 ## Fixture boundary (US5)

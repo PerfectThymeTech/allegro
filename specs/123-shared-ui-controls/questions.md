@@ -2,10 +2,10 @@
 feature: 123-shared-ui-controls
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analyze pass 1
+# Answered questions: analyze pass 1
 
 The seven clarification answers remain in [the spec](spec.md#clarifications).
 All 32 requirements and eight success criteria map to the 37 tasks. These
@@ -43,6 +43,10 @@ verifies speech.
 | B | Change the rapid-toast edge case and SC-006 to require a status update per result, even if not displayed. Update the contract and T027 accordingly. |
 | Short | Your own resolution (10 words or fewer) |
 
+**Answer** (@marvinbuss, PR comment 7712460882): A. Announce once per
+displayed toast. Test replacements before and after display separately,
+including repeated text and manual speech verification.
+
 ## Q2: Disabled control coverage
 
 **Question:** How should the tests verify that every disabled and busy
@@ -64,3 +68,6 @@ owner activation count. Check skipped Tab stops without forcing focus.
 | B | Put equivalent checks in T008, T013, T019 and T020 so each story verifies its own examples first. |
 | C | Accept the coverage risk with a reason; SC-002 still applies. |
 | Short | Your own resolution (10 words or fewer) |
+
+**Answer** (@marvinbuss, PR comment 7712460882): A. Use the shared T031
+matrix for every disabled and busy example in both themes. No risk accepted.

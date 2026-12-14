@@ -62,9 +62,13 @@ sequenceDiagram
 
 ## Confirmation lifetime (FR-021, FR-022)
 
-Mount the empty announcer once. A new result cancels the old timer, replaces
-the visible message and updates the announcer once, even for repeated text
-(replace its keyed child, not the region). Start 3.4 s unless hovered.
+Mount the empty announcer once. Keep only the latest result, never a queue.
+If a result is replaced before display, neither show nor announce it.
+Update the announcer once per displayed toast. Replacing a visible toast
+with a new identity announces the replacement once even if the text is
+identical (replace the keyed child, not the region).
+
+Cancel the previous timer on replacement. Start 3.4 s on display unless hovered.
 Pointer entry cancels dismissal; leave starts a fresh 3.4 s without another
 announcement. Ignore callbacks for stale identities. Expiry clears the
 message; unmount cancels pending work. Neither changes focus. Motion settings

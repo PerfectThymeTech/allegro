@@ -35,9 +35,17 @@ Repeat in light and dark using the existing theme button:
    switch text, stepper focus and click/drag on the slider. Reset to 47 s
    before testing each directional key against the model.
 5. With a screen reader check control names, roles and states, field and
-   stepper updates, and a single polite confirmation without moving focus.
-   Replace a hovered toast, wait past the old deadline, then leave: expect
-   a full new 3.4 s and a durable result. Errors must remain inline.
+   stepper updates. Listen for speech separately from T027's live-region
+   checks. Focus must stay on the trigger in both cases:
+   - **Before display:** trigger two distinct results in the same update.
+     Only the second toast should appear and be spoken, once. The first
+     must not be queued for later.
+   - **After display:** wait for the first visible toast to be spoken, then
+     replace it while visible. Hear the replacement once. Repeat with a new
+     result carrying identical text: expect one announcement per display.
+     Hover through replacement, wait past the old deadline, then leave:
+     expect a full new 3.4 s without another announcement. The result stays
+     visible elsewhere and errors remain inline.
 6. Check a narrow viewport, forced colours and reduced motion. Expect
    readable labels, target sizes, visible focus and selection, no movement
    under reduced motion, and passing text (4.5:1) and graphic (3:1) checks.

@@ -1,12 +1,12 @@
 ---
 feature: 123-shared-ui-controls
 issue: 123
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: in-progress
+analyze: pending
 analyze_passes: 1
 accepted_risks: 0
 approval: pending
@@ -52,3 +52,4 @@ on the human's behalf.
 - 2026-12-14 — plan created or updated
 - 2026-12-14 — tasks created or updated
 - 2026-12-14 — analyze pass 1: 2 finding(s) posted as questions
+- 2026-12-14 — analyze pass 1: @marvinbuss chose Q1 A (I1: announce only displayed toasts) and Q2 A (C1: shared disabled and busy matrix) in PR comment 7712460882; tasks revised, analysis reopened, no risks accepted
