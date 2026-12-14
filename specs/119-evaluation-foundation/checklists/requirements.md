@@ -31,9 +31,15 @@
 
 ## Notes
 
-- Three [NEEDS CLARIFICATION] markers (tester visibility of instructions and
-  rubrics, the role for real-personal-data datasets, retention per
-  classification) are carried into the first `/speckit-clarify` round.
+- Re-validated on 2026-12-14 against constitution 3.0.0. The
+  [NEEDS CLARIFICATION] markers map to clarify round 1: placement (FR-022,
+  Q1), versioning model (FR-006, Q2), retention (FR-017, Q3) and roles
+  (FR-014 and User Story 6, Q4). Q5 (diagrams) has no marker. Transcripts
+  and expected tool actions (FR-003) are queued for round 2.
+- FR-024 to FR-028 and SC-010 to SC-011 were added or extended for
+  Principles VII, XV, XVIII and II. The Constitution check section records
+  how each principle applies; FR-020 now has an acceptance scenario
+  (User Story 6, scenario 4).
 - FR-013, FR-021 and FR-023 name the existing roles, the contract file and
   Terraform because the issue's acceptance criteria and the constitution
   (Principles II, IV and VIII) require them; they are constraints, not design.

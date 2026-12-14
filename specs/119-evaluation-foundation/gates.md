@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-12
+updated: 2026-12-14
 ---
 
 # Gate ledger: 119-evaluation-foundation
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-12 — spec created from issue #119; three NEEDS CLARIFICATION markers carried into clarify
 - 2026-12-12 — clarify round 1: 5 question(s) posted
+- 2026-12-14 — clarify round 1 re-checked against constitution 3.0.0 and harness v1.4.0 (no answers yet): added Q2 versioning model, merged roles into Q4, retention clock in Q3, II/VII/XV/XVII/XVIII applicability and FR-026..FR-028; R2a transcript and R2b tool actions queued for round 2
