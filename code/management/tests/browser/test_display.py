@@ -494,7 +494,8 @@ def _check_list_variants(page):
 
 def _check_pressed_rows(page):
     profiles = page.get_by_role("list", name="Profiles")
-    first, second, new = profiles.get_by_role("button").all()
+    first, second, _ = profiles.get_by_role("button").all()
+    new = profiles.get_by_role("button", name="Create profile")
     expect(first).to_have_css("padding", "8px")
     expect(first).to_have_css("border-radius", "10px")
     expect(first).to_have_attribute("aria-pressed", "true")

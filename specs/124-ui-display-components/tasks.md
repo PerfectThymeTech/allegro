@@ -54,7 +54,7 @@ Check off each task with its work, not in advance.
 - [X] T019 [P] [US3] In `tests/browser/test_display.py`, compare each gallery SVG by ID with independent local expectations from [T006's reference](research.md#design-symbols-and-contrast): viewBox, ordered shapes, geometry and paint overrides. Test all sizes, filled examples, tile tones/sizes, decorative hiding and control names, wrapping/truncation, dividers, list and definition semantics, pressed rows and focus (FR-008 through FR-016, SC-003).
 - [X] T020 [US3] Build responsive tile groups including metric meters, facts and check/checklist rows in `management_app/components/display.py` per `data-model.md` `Tile.kind`, `Fact.value`, `Check.state` (FR-008, FR-011, FR-012).
 - [X] T021 [US3] Build semantic row groups, variants, native pressed buttons, visible selection check and dashed new action in `management_app/components/display.py` per `data-model.md` `Row.variant`, `Row.key`, `Selection.key` (FR-009, FR-010).
-- [ ] T022 [US3] Catalogue every US3 variant in `tests/gallery_display.py`, including names for all icons, long text, keyboard selection, facts chip and Copy slots following FR-037 (FR-032, SC-001).
+- [X] T022 [US3] Catalogue every US3 variant in `tests/gallery_display.py`, including names for all icons, long text, keyboard selection, facts chip and Copy slots following FR-037 (FR-032, SC-001).
 
 **Independent test:** At narrow width inspect tile wrapping and full accessible names. Activate each selectable button independently and read facts in term/value order.
 

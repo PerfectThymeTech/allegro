@@ -1,22 +1,37 @@
 """Synthetic layout and data-display examples for the fixture gallery."""
 
+from typing import get_args
+
 import reflex as rx
 
 from management_app.components import (
+    IconName,
     KpiDelta,
+    MeterSegment,
     TableColumn,
     TableRow,
     card,
     card_grid,
+    check_row,
     data_table,
+    facts,
+    fallback_icon,
+    icon,
     icon_tile,
     kpi_card,
     large_number,
+    list_row,
+    metric_value,
+    new_row,
     page_container,
     page_header,
+    row_group,
     section_label,
+    selectable_row,
     separator,
+    tile_group,
 )
+from management_app.components.icons import TileTone
 from management_app.components.theme_toggle import theme_toggle
 from management_app.theme import var
 
@@ -215,6 +230,220 @@ def _read_only_tables() -> rx.Component:
     )
 
 
+def _tiles() -> rx.Component:
+    return card(
+        rx.el.div(
+            tile_group(
+                "Persona",
+                "persona",
+                ("Role", "International customer support and account services specialist"),
+                ("Language", "English"),
+                ("Tone", "Friendly"),
+            ),
+            tile_group(
+                "Estimates",
+                "estimate",
+                ("Duration", "42 min"),
+                ("Cases", "128"),
+                ("Per case", "20 s"),
+            ),
+            tile_group(
+                "Key values",
+                "key-value",
+                ("Channel", "Voice"),
+                ("Region", "West"),
+                ("Team", "Support"),
+                ("Version", "R13"),
+            ),
+            tile_group(
+                "Metrics",
+                "metric",
+                ("Delegation budget", metric_value("0.9 s", "10 s", [MeterSegment(9)])),
+                ("Cases reviewed", metric_value("36", "50", [MeterSegment(72, "voice")])),
+            ),
+            display="grid",
+            grid_template_columns="minmax(0, 1fr)",
+            gap=var("sp-14"),
+        ),
+        title="Tiles",
+        subtext="Persona, estimates, key values and metrics",
+    )
+
+
+def _profiles() -> rx.Component:
+    selected = rx.client_state("billing")
+    number = rx.client_state(0)
+
+    def profile(key, title, detail):
+        return selectable_row(
+            "i-user", title, detail, key=key, selected=selected.value, on_select=selected.set
+        )
+
+    return card(
+        row_group(
+            "Profiles",
+            profile("billing", "Billing", "Invoices and payments"),
+            profile("support", "Support", "Technical questions"),
+            rx.cond(number.value > 0, profile("draft", f"New profile {number.value}", "Draft")),
+            new_row(
+                "Create profile", on_click=[number.set(number.value + 1), selected.set("draft")]
+            ),
+        ),
+        title="Profiles",
+        subtext="Select a profile or start a fresh draft.",
+    )
+
+
+def _lists() -> rx.Component:
+    return card_grid(
+        card(
+            row_group(
+                "Bordered rows",
+                list_row(
+                    "i-headset",
+                    "International support desk for business accounts",
+                    "Available for incoming calls on weekdays",
+                    tone="voice",
+                    right=rx.el.span("Live"),
+                ),
+                list_row("i-chat", "Chat", "Messages only", tone="text"),
+                variant="bordered",
+            ),
+            title="Bordered rows",
+        ),
+        card(
+            row_group(
+                "Divided rows",
+                list_row("i-dataset", "Test cases", "Recently imported", right=rx.el.span("50")),
+                list_row("i-judge", "Judges", "Ready", tone="agent", right=rx.el.span("3")),
+                variant="divided",
+            ),
+            title="Divided rows",
+        ),
+        card(
+            row_group(
+                "Plain rows",
+                list_row("i-warn", "Review needed", "Open warnings", tone="warn"),
+                list_row("i-check", "Verified", "All checks passed", tone="ok"),
+            ),
+            title="Plain rows",
+        ),
+        _profiles(),
+        columns=2,
+    )
+
+
+def _checks_and_facts() -> rx.Component:
+    reference = "DEMO-42"
+    return card_grid(
+        card(
+            row_group(
+                "Checks",
+                check_row("warning", "Review changes"),
+                check_row("done", "Saved"),
+                check_row("pending", "Waiting for approval"),
+            ),
+            title="Checks",
+        ),
+        card(
+            row_group(
+                "Checklist",
+                check_row("warning", "Validation", detail="Two open warnings"),
+                check_row("done", "Test run", detail="All cases passed"),
+                check_row("pending", "Review", detail="Not started"),
+            ),
+            title="Checklist",
+        ),
+        card(
+            facts(
+                ("Retention", "30 days"),
+                ("Access", rx.badge("Private", variant="soft")),
+                (
+                    "Reference",
+                    rx.flex(
+                        reference,
+                        rx.icon_button(
+                            icon("i-copy", size=14),
+                            aria_label="Copy reference",
+                            on_click=rx.set_clipboard(reference),
+                            variant="outline",
+                        ),
+                        gap=var("sp-6"),
+                        align="center",
+                        wrap="wrap",
+                    ),
+                ),
+            ),
+            title="Facts",
+        ),
+        columns=3,
+    )
+
+
+def _icon_catalogue() -> rx.Component:
+    def samples(name, *symbols):
+        return rx.el.li(
+            rx.el.span(name, font_size=var("fs-12")),
+            *symbols,
+            display="grid",
+            grid_template_columns=f"minmax(72px, 1fr) repeat({len(symbols)}, auto)",
+            align_items="center",
+            gap=var("sp-12"),
+        )
+
+    def catalogue(name, items):
+        return rx.el.ul(
+            *items,
+            role="list",
+            aria_label=name,
+            margin="0",
+            padding="0",
+            display="grid",
+            grid_template_columns="repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
+            gap="12px 24px",
+        )
+
+    return card(
+        rx.el.div(
+            catalogue(
+                "Design symbols",
+                [
+                    samples(name, *(icon(name, size=size) for size in (11, 14, 18, 22)))
+                    for name in get_args(IconName)
+                ],
+            ),
+            separator(),
+            rx.flex(
+                "Filled symbols",
+                icon("i-stop", filled=True),
+                icon("i-flag", filled=True),
+                role="group",
+                aria_label="Filled symbols",
+                align="center",
+                gap=var("sp-8"),
+            ),
+            rx.flex("Fallback · coffee", fallback_icon("coffee"), align="center", gap=var("sp-8")),
+            separator(),
+            section_label("Icon tiles · 28, 30 and 42 px"),
+            catalogue(
+                "Icon tiles",
+                [
+                    samples(
+                        tone, *(icon_tile("i-clock", tone=tone, size=size) for size in (28, 30, 42))
+                    )
+                    for tone in get_args(TileTone)
+                ],
+            ),
+            display="grid",
+            grid_template_columns="minmax(0, 1fr)",
+            gap=var("sp-12"),
+            font_size=var("fs-13"),
+        ),
+        title="Design symbols",
+        subtext="11, 14, 18 and 22 px",
+    )
+
+
 def display_section() -> rx.Component:
     return rx.el.section(
         rx.heading("Layout and data display", as_="h2", id="display-title", size="4"),
@@ -227,6 +456,10 @@ def display_section() -> rx.Component:
         _channel_grid(),
         section_label("Tables · read-only"),
         _read_only_tables(),
+        _tiles(),
+        _lists(),
+        _checks_and_facts(),
+        _icon_catalogue(),
         aria_labelledby="display-title",
         display="grid",
         grid_template_columns="minmax(0, 1fr)",
