@@ -8,6 +8,7 @@ module "data_store" {
   configuration_audit_ttl = var.app_environment.data_store.configuration_audit_ttl
   call_audit_ttl          = var.app_environment.data_store.call_audit_ttl
   call_session_ttl        = var.app_environment.data_store.call_session_ttl
+  records_principal_id    = data.azurerm_user_assigned_identity.runtime.principal_id
   tags                    = local.tags
 
   # Each application reaches only its own containers.

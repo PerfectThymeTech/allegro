@@ -5,7 +5,8 @@ locals {
     "call-sessions"       = { partition_key = "/id", ttl = var.call_session_ttl }
     "call-audit"          = { partition_key = "/dayBucket", ttl = var.call_audit_ttl }
     # -1 turns item-level time to live on without a default expiry.
-    "text-conversations" = { partition_key = "/ownerKey", ttl = -1 }
+    "text-conversations"   = { partition_key = "/ownerKey", ttl = -1 }
+    "conversation-records" = { partition_key = "/id", ttl = -1 }
   }
 
   role_assignments = merge([
@@ -65,6 +66,54 @@ resource "azurerm_cosmosdb_sql_container" "this" {
   partition_key_paths   = [each.value.partition_key]
   partition_key_version = 2
   default_ttl           = each.value.ttl
+
+  dynamic "indexing_policy" {
+    for_each = each.key == "conversation-records" ? [1] : []
+    content {
+      indexing_mode = "consistent"
+      included_path {
+        path = "/*"
+      }
+      composite_index {
+        index {
+          path  = "/startedAt"
+          order = "Descending"
+        }
+        index {
+          path  = "/id"
+          order = "Descending"
+        }
+      }
+    }
+  }
+}
+
+resource "azurerm_cosmosdb_sql_role_definition" "records" {
+  name                = "Conversation Records Runtime"
+  role_definition_id  = uuidv5("dns", "${azurerm_cosmosdb_account.this.name}/records-role")
+  resource_group_name = var.resource_group_name
+  account_name        = azurerm_cosmosdb_account.this.name
+  assignable_scopes   = [azurerm_cosmosdb_account.this.id]
+
+  permissions {
+    data_actions = [
+      "Microsoft.DocumentDB/databaseAccounts/readMetadata",
+      "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/executeQuery",
+      "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/readChangeFeed",
+      "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/items/read",
+      "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/items/create",
+      "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/items/replace",
+    ]
+  }
+}
+
+resource "azurerm_cosmosdb_sql_role_assignment" "records" {
+  name                = uuidv5("dns", "${azurerm_cosmosdb_account.this.name}/runtime/conversation-records")
+  resource_group_name = var.resource_group_name
+  account_name        = azurerm_cosmosdb_account.this.name
+  role_definition_id  = azurerm_cosmosdb_sql_role_definition.records.id
+  principal_id        = var.records_principal_id
+  scope               = "${azurerm_cosmosdb_account.this.id}/dbs/${azurerm_cosmosdb_sql_database.this.name}/colls/${azurerm_cosmosdb_sql_container.this["conversation-records"].name}"
 }
 
 resource "azurerm_cosmosdb_sql_role_assignment" "this" {
