@@ -24,7 +24,7 @@ changes. `[P]` means independent within the indicated group after prerequisites.
 
 ## Phase 2: Shared foundation
 
-- [ ] T005 [P] Test identity verification, expired and replayed assertions, app-only denial, owner isolation, real-off default, combined roles and non-echoing validation in `code/evaluation/tests/unit/test_policy.py` (FR-010, FR-013–016, FR-026, FR-028).
+- [X] T005 [P] Test identity verification, expired and replayed assertions, app-only denial, owner isolation, real-off default, combined roles and non-echoing validation in `code/evaluation/tests/unit/test_policy.py` (FR-010, FR-013–016, FR-026, FR-028).
 - [ ] T006 [P] Test concurrent saves, quotas, draft conflicts, stale reads, retry after unknown commit, staging failure, reclamation and audit replay in `code/evaluation/tests/integration/test_publication.py` (FR-006–009, FR-018–019, FR-027).
 - [ ] T007 [P] Test correlation, alert signals, dependency failures and exclusion of sentinel content across logs, traces, errors and audit in `code/evaluation/tests/integration/test_observability.py` (FR-019, FR-024, FR-026).
 - [ ] T008 Implement settings, signed request verification and default-deny policy in `code/evaluation/src/evaluation/settings.py` and `code/evaluation/src/evaluation/policy.py`; enforce `data-model.md` `Asset.policy` on every operation (T005).

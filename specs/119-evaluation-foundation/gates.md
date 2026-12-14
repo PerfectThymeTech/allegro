@@ -71,3 +71,5 @@ on the human's behalf.
 - 2026-12-14 — approved for implementation by @marvinbuss (PR #183 comment 7713516404 on 53de805); FR-023 still blocks deployment including protected CI
 - 2026-12-14 — implement session: T001–T004 (Phase 1: Setup)
 - 2026-12-14 — paused after T004: Phase 1: Setup done; locked checks and 2,694 quick tests passed. Resume at T005. No deployment or live model access.
+- 2026-12-14 — resumed: T005 (automatic continuation 1, PR #183 comment 7714007852)
+- 2026-12-14 — implement session: T005–T012 (Phase 2: Shared foundation)
