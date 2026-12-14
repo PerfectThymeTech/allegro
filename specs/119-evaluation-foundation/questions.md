@@ -2,7 +2,7 @@
 feature: 119-evaluation-foundation
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1

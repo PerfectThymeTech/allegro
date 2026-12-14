@@ -16,9 +16,10 @@ Allegro can only be tested today by a person on the Test page (`/test`) who
 talks or types against the published revision. There is nothing to store
 simulated callers, datasets of test cases, judges or human ratings, and no
 place to keep test audio. This feature creates the evaluation foundation of
-the Console v2 Test group: the four entities with immutable versions, their
-storage (records plus audio), a versioned service contract, roles, audit,
-personal-data classification, retention and deletion.
+the Console v2 Test group as a new bounded evaluation service: the four
+entities with immutable versions, their storage (records plus audio), a
+versioned service contract, roles, audit, personal-data classification,
+retention and deletion.
 
 It has no user interface. The screens that consume it are #130 (Datasets),
 #131 (Judges) and #140 (Simulated callers). Running anything (queues,
@@ -33,6 +34,63 @@ caller versions) and their pass criteria (expected outcomes, success
 criteria and judge versions). Running them and recording results is #126,
 and the release gate is #169. This feature alone therefore does not end the
 transitional manual Test Lab rule (see Constitution check).
+
+## Clarifications
+
+### Session 2026-12-14
+
+- Q: Should the evaluation data live in a new bounded evaluation service
+  that management calls, or in a module of the management app with its own
+  stores? → A: Option A. A separate evaluation service with its own API,
+  record stores and audio storage. Actual test conversations (#126) use
+  only the backend's existing public speech and text interfaces, never a
+  parallel runtime or a direct model shortcut. This feature records that
+  constraint for #126 and builds no execution.
+- Q: When does a save create a new immutable version of a caller, dataset
+  or judge? → A: Option A. Every successful save of an asset creates its
+  next shared version. Each asset (dataset, simulated caller, judge) has its
+  own independent version history. Cases belong to a dataset version and
+  have no version history of their own, and one save can bundle many case
+  changes. Assets are shared by every authorized user, so people can run
+  the same fixed setup. Private per-user drafts (#129) stay separate from
+  the shared versions. Runs (#126) pin exact asset versions and the target
+  agent revision.
+- Q: How long should dataset versions be kept for each personal-data
+  classification, and when does the clock start? → A: Option A with a
+  preservation requirement. Synthetic and no-personal-data content is kept
+  until deleted. A case included in a dataset survives the expiry of its
+  source and the deletion of other versions while a kept dataset version
+  references it. Identifiable content (audio, transcripts and text turns of
+  real-personal-data cases) is deleted at most 90 days after it was first
+  stored, and copying or versioning never resets that clock. After that,
+  a de-identified case is kept while a kept version references it.
+  Identifying data is never kept past expiry, and pinned inputs never
+  change silently. Round 2 asks what remains unresolved.
+- Q: Who may list the cases and play the audio of a real-personal-data
+  dataset, and may tester-only users read caller instructions and judge
+  rubrics in full? → A: Option A, plus a new Allegro administrator role
+  separate from the configuration editors. The reviewed identity setup
+  creates the administrator role and assigns it to a designated
+  administrator user. It also creates a dedicated personal-data reader role.
+  Administrators read all evaluation data, including real recordings.
+  Holders of the personal-data reader role read real recordings too. Every
+  access to real data is audited, and the environment's personal-data
+  setting is enforced for everyone. Testers read caller instructions and
+  judge rubrics in full, read-only, and have no access to real data by
+  default. No specific account is assumed, and no live access is granted
+  during clarification.
+- Q: Should the documentation show the evaluation model with an entity
+  diagram, a service boundary and data-flow flowchart, and an audio upload
+  and access sequence? → A: Option A. All three, in Mermaid.
+- Q: Must an audio case carry a transcript? → A: Option B (R2a). Saving an
+  audio case requires both the audio and a complete transcript. Missing or
+  incomplete input is refused with a fixed code and can be submitted again
+  with both. This is a dataset save rule and does not change how the
+  backend handles calls.
+- Q: Should a case's expected outcome also list expected tool actions? →
+  A: Option A (R2b). Contract 1.0.0 adds no structured tool-expectation
+  fields. The expected result statement and trace-based checks (#139)
+  cover tool behavior.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -77,15 +135,18 @@ the default.
 
 An editor keeps datasets of test cases (audio or text, each with an expected
 outcome) in immutable versions, so that a quality run always uses a fixed
-version. Every dataset carries a personal-data classification and an intended
-use.
+version. Datasets are shared by every authorized user, so people can run the
+same fixed setup. Every dataset carries a personal-data classification and an
+intended use.
 
 **Why this priority**: Datasets are the input of every quality run (#126,
 #169) and the main holder of potentially personal data.
 
 **Independent Test**: Create a dataset, add text and audio cases, create a
 new version, and verify the earlier version's cases and audio are unchanged
-and the audio is stored only once per case, outside the case record.
+and the audio is stored only once per case, outside the case record. Delete
+the earlier version and verify the cases the new version still holds are
+unaffected.
 
 **Acceptance Scenarios**:
 
@@ -95,18 +156,26 @@ and the audio is stored only once per case, outside the case record.
    gate, exploratory, judge calibration), **Then** it is saved as `v1` with
    zero or more cases.
 2. **Given** a case, **When** it is stored, **Then** it has a name, a
-   scenario tag, a channel, either audio with its duration and an optional
+   scenario tag, a channel, either audio with its duration and a complete
    transcript or text turns, and an expected outcome (expected agent or
    community and an expected result statement).
 3. **Given** an audio upload for a case, **When** it passes the format and
-   size checks, **Then** the audio is kept under that dataset version and
-   case, and the case record holds only a reference and the duration.
+   size checks, **Then** the audio is kept once, outside the case record,
+   for every dataset version that contains the case, and the case record
+   holds only a reference and the duration.
 4. **Given** an audio upload with the wrong format, an oversized body, a
    length over 10 minutes, or a name with path tricks, **When** it arrives,
    **Then** it is refused with a fixed code and nothing is stored.
-5. **Given** a change to a dataset or its cases, **When** it is saved,
-   **Then** a new version is created and earlier versions keep their case
-   lists and audio.
+5. **Given** a save that adds or changes an audio case without both the
+   audio and a complete transcript, **When** it arrives, **Then** the whole
+   save is refused with the field path and a fixed code, nothing is stored,
+   and the editor can submit it again with both.
+6. **Given** a change to a dataset or its cases, **When** it is saved,
+   **Then** one new version is created for the whole save, however many
+   cases it changes, and earlier versions keep their case lists and audio.
+7. **Given** two dataset versions that hold the same case, **When** an
+   editor deletes one of them, **Then** the case and its content stay
+   unchanged in the other version.
 
 ---
 
@@ -172,48 +241,62 @@ these rules before any recorded call is stored.
 
 **Independent Test**: In an environment that refuses real personal data,
 try to create a real-personal-data dataset; delete a dataset version and
-check the tombstone and audit records.
+check the tombstone and audit records. In a test environment that allows
+real personal data, move the clock past 90 days and check that the
+identifiable content is gone and the case reads as expired.
 
 **Acceptance Scenarios**:
 
 1. **Given** the environment setting does not allow real personal data,
    **When** an editor creates a dataset classified as containing it, or
    uploads to one, **Then** the request is refused.
-2. **Given** a dataset with real personal data, **When** a user without the
-   required role lists its cases or requests its audio, **Then** access is
-   refused, and every allowed access is audited.
-3. **Given** a dataset version reaches its retention limit or an editor
-   deletes it, **When** deletion runs, **Then** its audio and case contents
-   are removed, a tombstone keeps the version number and counts, and runs
-   that used it show it as deleted.
-4. **Given** any create, new version, delete, classification change, rating
-   or personal-data audio access, **When** it succeeds or is denied, **Then**
-   exactly one metadata-only audit record is written (actor reference,
-   action, entity type, id, version, outcome, correlation id).
+2. **Given** a dataset with real personal data, **When** an Allegro
+   administrator or a holder of the personal-data reader role lists its
+   cases or plays its audio, **Then** access is allowed and audited; **When**
+   anyone else does (an editor or tester without either role), **Then**
+   access is refused with `403` and the denial is audited.
+3. **Given** an editor deletes a dataset version, **When** deletion runs,
+   **Then** case content that no kept version references is removed, a
+   tombstone keeps the version number and counts, and runs that used it
+   show it as deleted.
+4. **Given** identifiable content of a real-personal-data case (audio,
+   transcript or text turns) reaches 90 days after it was first stored,
+   **When** the retention job runs, **Then** that content is deleted for
+   every version that holds the case. The case stays as a de-identified case
+   while a kept version references it, and every read of an affected
+   version reports the case as expired, with the expiry time.
+5. **Given** identifiable content copied into another case, dataset or
+   version, **When** its retention is checked, **Then** the clock counts from
+   when the original content was first stored, not from the copy.
+6. **Given** any create, new version, delete, classification change, rating,
+   retention expiry or real-personal-data access, **When** it succeeds or is
+   denied, **Then** exactly one metadata-only audit record is written (actor
+   reference, action, entity type, id, version, outcome, correlation id).
 
 ---
 
 ### User Story 6 - Tester read access (Priority: P2)
 
-A tester sees the callers, datasets and judges they may run, without seeing
-recorded calls they may not hear.
+A tester sees the callers, datasets and judges they may run, including the
+caller instructions and judge rubrics in full, without seeing recorded calls
+they may not hear.
 
 **Why this priority**: Testers start runs in #126; the read boundary must
 exist first.
 
-**Independent Test**: As a tester-only user, list callers, datasets and
-judges; real-personal-data datasets and restricted fields are absent.
+**Independent Test**: As a tester-only user, list and read callers,
+datasets and judges; instructions and rubrics are complete, real-personal-
+data datasets are absent, and every write is refused.
 
 **Acceptance Scenarios**:
 
 1. **Given** a tester-only user, **When** they list callers, datasets and
    judges, **Then** they see the items they may run, and no dataset with
-   real personal data.
+   real personal data unless they also hold the personal-data reader role.
 2. **Given** a tester-only user, **When** they read a caller or judge,
-   **Then** they receive caller instructions and judge rubrics only as
-   allowed by [NEEDS CLARIFICATION: roles (questions.md Q4): may tester-only
-   users read caller instructions and judge rubrics in full, only a summary,
-   or not at all?].
+   **Then** they receive the caller instructions and judge rubric in full,
+   and any create, version, delete or rating request from them is refused
+   with `403`.
 3. **Given** any user, **When** they call any endpoint, **Then** the role
    check runs on the server.
 4. **Given** a list with more than 100 items, **When** any permitted user
@@ -254,9 +337,25 @@ judges; real-personal-data datasets and restricted fields are absent.
 - Deleting a dataset version removes only content that no kept version still
   references; content shared with a kept version stays until that version
   is deleted too.
-- A new version of a real-personal-data dataset does not extend the
-  retention of case content it carries over; how the retention clock is
-  counted is part of questions.md Q3.
+- A new version of a real-personal-data dataset, or a copy of a case into
+  another dataset, does not extend the retention of its identifiable
+  content: the clock counts from when Allegro first stored that content.
+- The source of a case (a call session, chat or rating) expires or is
+  deleted: the case keeps its own copy, still within the 90-day limit for
+  identifiable content counted from the source's first storage.
+- A pinned dataset version holds a case whose identifiable content expired:
+  reads return the de-identified case marked as expired, with its expiry
+  time. What the case keeps and whether new runs may pin the version are
+  questions.md round 2 Q1 and Q2.
+- The environment setting is switched to refuse real personal data while
+  real-personal-data datasets exist: nobody, administrators included, can
+  read their content; deletion by editors and retention still run.
+- An audio case is saved with audio but no transcript, with a transcript
+  but no audio, or with a transcript turn that has no speaker or no text:
+  the whole save is refused with the field path and a fixed code, and the
+  editor can submit it again with both.
+- A user holds the tester role and the personal-data reader role: they also
+  see real-personal-data datasets, and every such access is audited.
 - A judge or caller version pinned by a past run (#126) is deleted with its
   item: the pin still resolves, to a tombstone with the id, version and
   deletion time.
@@ -282,11 +381,17 @@ judges; real-personal-data datasets and restricted fields are absent.
   intended use (quality gate, exploratory, judge calibration) and a case
   list per version.
 - **FR-003**: The system MUST store cases with name, scenario tag, channel,
-  either audio (reference and duration, optional transcript) or text turns,
-  and an expected outcome (expected agent or community and an expected
-  result statement). Whether an audio case may lack a transcript, and
-  whether a case also states expected tool actions, are queued for clarify
-  round 2 (questions.md, "Round 2 queue").
+  either audio (reference, duration and a complete transcript) or text
+  turns, and an expected outcome (expected agent or community and an
+  expected result statement). A transcript is complete when it has at least
+  one turn and every turn has a speaker (caller or agent) and non-empty
+  text. A save that adds or changes an audio case without both the audio
+  and a complete transcript MUST be refused with the field path and a fixed
+  code (distinct codes for missing audio, missing transcript and incomplete
+  transcript), and MAY be submitted again with both. This is a dataset save
+  rule; it does not change how the backend handles calls. Contract 1.0.0
+  MUST NOT add structured tool-expectation fields: the expected result
+  statement and trace-based checks (#139) cover tool behavior.
 - **FR-004**: The system MUST store judges with type (LLM judge, code check,
   audio check, audio judge, human rating), scale (pass or fail, 1 to 5),
   rubric (at most 8 KiB), a pinned judge model reference for LLM types,
@@ -297,14 +402,20 @@ judges; real-personal-data datasets and restricted fields are absent.
 - **FR-005**: The system MUST store human ratings with rater reference, time,
   verdict or score, judge id and version, criterion, and a reference to the
   rated conversation (dataset case, or run item from #126).
-- **FR-006**: Saving a new caller, dataset or judge MUST create `v1`; saving
-  a change MUST create the next version (`v2`, `v3`, …). Earlier versions
-  MUST stay readable and unchanged, and the latest version MUST be the
-  default for new runs. Which save creates a version is
-  [NEEDS CLARIFICATION: versioning model (questions.md Q2): does every
-  successful save create the next version, or does an item keep a shared
-  working copy that becomes a version only on an explicit save, or a mix
-  per entity?].
+- **FR-006**: Every successful save of a caller, dataset or judge MUST
+  create that asset's next version: `v1` on create, then `v2`, `v3`, ….
+  Each asset MUST have its own independent version history. Cases MUST
+  belong to a dataset version and MUST NOT have version histories of their
+  own; one dataset save MAY bundle many case changes and MUST create exactly
+  one version. Versions MUST be shared: every user allowed to read an asset
+  reads the same versions. Earlier versions MUST stay readable and
+  unchanged, except for retention expiry (FR-017), and the latest version
+  MUST be the default for new runs. A user's unsaved changes (a private
+  draft) MUST stay separate from the shared versions, MUST NOT be visible
+  to other users and MUST NOT be pinnable by a run; where drafts are kept is
+  [NEEDS CLARIFICATION: drafts (questions.md round 2 Q3): does the
+  evaluation service keep one private draft per user and asset, or do
+  unsaved changes live only in the screens?].
 - **FR-007**: Any request that edits an existing version in place MUST be
   refused with a fixed code.
 - **FR-008**: A save based on an outdated copy MUST be refused as a conflict
@@ -314,54 +425,94 @@ judges; real-personal-data datasets and restricted fields are absent.
 
 - **FR-009**: The system MUST enforce these limits: 200 callers, 100
   datasets, 50 judges, 2,000 cases per dataset version, audio at most 10
-  minutes per case, rubric at most 8 KiB, caller instructions at most 4,096
-  bytes, at most 10 success criteria of at most 200 characters, list pages
-  of at most 100 items.
+  minutes per case, transcript or text turns at most 64 KiB per case,
+  rubric at most 8 KiB, caller instructions at most 4,096 bytes, at most 10
+  success criteria of at most 200 characters, list pages of at most 100
+  items.
 - **FR-010**: Validation failures MUST return the field path and a fixed
   code and MUST NOT echo the rejected value.
 - **FR-011**: Audio uploads MUST pass format and size checks before they are
   kept; accepted audio is the runtime's voice format (16-bit PCM, mono,
   24 kHz) or is converted to it on upload. Malformed, oversized or
   over-length audio and names with path tricks MUST be refused.
-- **FR-012**: Audio MUST be kept outside the case record, addressed by
-  dataset, version and case; the case record MUST keep only a reference and
-  the duration.
+- **FR-012**: Audio MUST be kept outside the case record, stored once under
+  the dataset and the version that first added the case. Later versions
+  that carry the case unchanged MUST reference that audio, not copy it. The
+  case record MUST keep only a reference and the duration.
 
 **Access**
 
 - **FR-013**: Every endpoint MUST check the caller's role on the server.
-  Editors (`Configuration.Manager`) create, version and delete; testers (the
-  configured test role) read callers, judges and datasets without real
-  personal data. The release approver role (#166) has no evaluation rights.
-- **FR-014**: Datasets classified as real personal data MUST be readable
-  (case lists and audio) only by [NEEDS CLARIFICATION: roles (questions.md
-  Q4): editors, or a separate dedicated data-access role for recorded
-  calls?]; others receive `403`.
+  Editors (`Configuration.Manager`) create, version and delete. Testers (the
+  configured test role) read, without changing anything, callers with their
+  full instructions, judges with their full rubrics, and datasets without
+  real personal data. Allegro administrators (a new role, separate from
+  `Configuration.Manager`) read all evaluation data, including
+  real-personal-data datasets; in this feature the role grants no create,
+  version or delete rights. The release approver role (#166) has no
+  evaluation rights.
+- **FR-014**: The case lists, transcripts, text turns and audio of
+  real-personal-data datasets MUST be readable only by Allegro
+  administrators and holders of a new dedicated personal-data reader role
+  (for example `Evaluation.PersonalData.Reader`), and only while the
+  environment setting (FR-016) allows real personal data. That setting
+  applies to administrators too. Everyone else, editors and testers
+  included, receives `403`. Every allowed and denied access MUST be audited
+  (FR-019). Deleting a version by id and version needs no read access.
 - **FR-015**: Audio playback MUST go through the service or through
   short-lived delegated access reviewed in the plan; no long-lived storage
   keys or shared tokens are handed out.
+- **FR-030**: The reviewed identity setup (`Initialize-Identity.ps1`) MUST
+  create the Allegro administrator and personal-data reader app roles and
+  MUST assign the administrator role to a designated administrator user
+  given as a parameter, with no default account. It MUST NOT assign the
+  personal-data reader role to anyone by default. The change MUST stay
+  idempotent with a preview mode and be listed with its owner in
+  `docs/runbooks/terraform-delivery.md`. No live role assignment is made
+  before the change is reviewed.
 
 **Personal data, retention and deletion**
 
 - **FR-016**: Each environment MUST have a setting that allows or refuses
   real personal data, refusing it by default. While it refuses, creating a
-  real-personal-data dataset, changing a classification to it, or uploading
-  to such a dataset MUST be refused.
-- **FR-017**: Dataset versions MUST be deleted when they reach their
-  retention limit: [NEEDS CLARIFICATION: retention (questions.md Q3):
-  limit per classification and how it is counted; proposed none and
-  synthetic kept until deleted, real personal data at most 90 days from
-  when the content was first stored]. Storage-level expiry rules MUST match
-  these limits.
+  real-personal-data dataset, changing a classification to it, uploading to
+  such a dataset, or reading the content of an existing one MUST be refused
+  for everyone, administrators included; deletion and retention still run.
+- **FR-017**: Content classified as none or synthetic MUST be kept until an
+  editor deletes it. Identifiable content of real-personal-data cases
+  (audio, transcripts and text turns) MUST be deleted at most 90 days after
+  Allegro first stored it: for content taken from an Allegro call, chat or
+  rating, when that source was first stored; for an upload, when it was
+  uploaded. Copying content into another case, dataset or version, and
+  saving a new version, MUST NOT reset this clock. A case MUST hold its own
+  copy of content taken from another source, so that it survives the
+  source's expiry or deletion, and it MUST survive the deletion of other
+  dataset versions while a kept version references it. When its
+  identifiable content expires, the case MUST stay as a de-identified case
+  while a kept version references it, keeping
+  [NEEDS CLARIFICATION: de-identified case (questions.md round 2 Q1): only
+  structured fields, also the name and expected result statement, or also
+  an attested de-identified summary?]. Every read of an affected version
+  MUST report each expired case and its expiry time, and every read of a
+  real-personal-data version MUST report its earliest coming expiry, so a
+  pinned version never changes silently. Whether new runs may pin a
+  version that holds expired cases is [NEEDS CLARIFICATION: pinning expired
+  cases (questions.md round 2 Q2): refused, allowed with the expired cases
+  reported as not run, or allowed only for exploratory and calibration
+  use?]. A storage-level expiry rule MUST back up the retention job, so
+  that no real-personal-data audio stays in storage more than 90 days after
+  it was written.
 - **FR-018**: An editor MUST be able to delete a dataset version. Deletion
-  (manual or by retention) MUST remove its audio and case contents and keep
-  a tombstone with the version number and counts; references from runs
-  MUST show it as deleted.
+  MUST remove the case content that no kept version references, keep
+  content that a kept version still references, and keep a tombstone with
+  the version number and counts; references from runs MUST show it as
+  deleted.
 
 **Audit, contract and operations**
 
 - **FR-019**: Every create, new version, delete, classification change,
-  rating and personal-data audio access MUST write exactly one
+  rating, retention expiry and real-personal-data access (case list,
+  transcript, text turns or audio, by any role) MUST write exactly one
   metadata-only audit record (actor reference, action, entity type, id,
   version, outcome, correlation id), for both success and denial.
 - **FR-020**: List endpoints MUST return the counts used by the navigation
@@ -370,11 +521,10 @@ judges; real-personal-data datasets and restricted fields are absent.
   (1.0.0) covering callers, datasets, versions, cases, audio, judges,
   ratings and counts; CI MUST check the service and the management client
   against it.
-- **FR-022**: Evaluation data MUST have one owner, [NEEDS CLARIFICATION:
-  placement (questions.md Q1): a new bounded evaluation service that
-  management calls, or a module of the management app with its own
-  stores?]; nothing else reads its store, and #126 follows the same
-  placement.
+- **FR-022**: Evaluation data MUST have one owner: a new bounded evaluation
+  service with its own API, record stores and audio storage, which
+  management calls through the contract (FR-021). Nothing else reads its
+  stores, and #126 follows the same placement.
 - **FR-023**: Infrastructure MUST be declared in Terraform. Audio storage
   MUST be private (private network access only), have shared-key access
   disabled, use managed identities only, stay in the environment's region,
@@ -386,13 +536,19 @@ judges; real-personal-data datasets and restricted fields are absent.
   contain no secrets or content (instructions, rubrics, transcripts, text
   turns, audio). The evaluation data owner MUST expose health signals and
   monitor errors, latency, dependency (record store and audio storage)
-  failures and saturation (item and storage limits). Each alert MUST have a
-  threshold, an owner and a runbook. Tests MUST show event correlation and
-  that content never reaches logs or audit records.
-- **FR-025**: Documentation MUST cover data ownership, the entity model and
-  data flows (Mermaid), classification and access, the personal-data
-  setting, roles, the contract, and a storage, retention and deletion
-  runbook.
+  failures, saturation (item and storage limits) and failed or late
+  retention runs. Each alert MUST have a threshold, an owner and a runbook.
+  Tests MUST show event correlation and that content never reaches logs or
+  audit records.
+- **FR-025**: Documentation MUST cover data ownership, classification and
+  access, the personal-data setting, roles (including the administrator and
+  personal-data reader roles and their provisioning), the contract, and a
+  storage, retention and deletion runbook, with three Mermaid diagrams: an
+  entity diagram (caller, dataset, dataset version, case, judge and rating,
+  with their version links), a flowchart of the service boundary and data
+  flows (management → evaluation API → record store and private audio
+  storage, with identity and audit), and a sequence for audio upload and
+  real-personal-data access.
 
 **Untrusted text, pinning and agent boundaries**
 
@@ -406,28 +562,44 @@ judges; real-personal-data datasets and restricted fields are absent.
   input.
 - **FR-027**: Every caller, dataset and judge version MUST be addressable by
   id and version so that #126 can pin it, and reading a pinned version MUST
-  return exactly the stored content. After deletion a pinned version MUST
-  still resolve, to a tombstone (id, version, deletion time and, for
-  datasets, counts).
+  return exactly the stored content, except identifiable content removed by
+  retention (FR-017), which reads as expired with its expiry time. After
+  deletion a pinned version MUST still resolve, to a tombstone (id,
+  version, deletion time and, for datasets, counts).
 - **FR-028**: This feature MUST NOT add an agent tool or any write that a
   model requests. Every create, version, delete and rating is made by an
   authenticated person through the contract and checked on the server.
   Content drafted from model output (#160) is untrusted, is validated like
   any other input and starts as `needs_review`.
+- **FR-029**: This feature MUST NOT contain or call a conversation runtime
+  or call a model to hold conversations. Test conversations in #126 MUST
+  use only the backend's existing public interfaces
+  (`POST /v1/conversations/text` and `WS /v1/conversations/voice`), never a
+  parallel runtime or a direct model call, and every run MUST pin the exact
+  caller, dataset and judge versions and the target agent revision. This
+  feature records these constraints for #126 and builds no execution.
 
 ### Key Entities
 
 - **Simulated caller**: a scripted test caller; has an id, a review state
-  and immutable versions. Each version holds the instructions, persona,
-  limits, success criteria and judge references.
+  and its own history of immutable, shared versions. Each version holds the
+  instructions, persona, limits, success criteria and judge references.
 - **Dataset**: a named collection of test cases with a source,
-  classification and intended use; has immutable versions. Each version
-  holds its case list or, once deleted, a tombstone.
-- **Case**: one test conversation input in a dataset version, with a
-  scenario tag, channel, audio reference or text turns and an expected
-  outcome.
+  classification and intended use; has its own history of immutable,
+  shared versions. Each version holds its case list or, once deleted, a
+  tombstone.
+- **Case**: one test conversation input that belongs to a dataset version,
+  with no version history of its own (versions that carry it unchanged
+  share it). It has a scenario tag, channel, an audio reference with
+  duration and complete transcript or text turns, and an expected outcome.
+  A real-personal-data case records when Allegro first stored its
+  identifiable content and is either active or expired (identifiable
+  content deleted, expiry time kept).
 - **Judge**: a scoring rule with type, scale, rubric, model reference, scope
-  and gate settings; has immutable versions.
+  and gate settings; has its own history of immutable, shared versions.
+- **Private draft**: one user's unsaved changes to a caller, dataset or
+  judge; never visible to other users and never pinnable. Where it is kept
+  is questions.md round 2 Q3.
 - **Human rating**: one person's verdict or score for a judge version
   criterion on one conversation (case or run item).
 - **Audit record**: metadata-only trace of an evaluation action and its
@@ -437,9 +609,10 @@ judges; real-personal-data datasets and restricted fields are absent.
 
 ### Measurable Outcomes
 
-- **SC-001**: 100 % of saved changes to callers, datasets and judges produce
-  a new version, and 0 earlier versions differ when read back after later
-  saves (verified by automated tests).
+- **SC-001**: 100 % of successful saves of callers, datasets and judges
+  produce exactly one new version, however many cases a dataset save
+  changes, and 0 earlier versions differ when read back after later saves,
+  other than reported retention expiry (verified by automated tests).
 - **SC-002**: 100 % of in-place edit attempts and outdated-copy saves are
   refused with no data change.
 - **SC-003**: 100 % of limit and validation failures return a field path and
@@ -450,10 +623,12 @@ judges; real-personal-data datasets and restricted fields are absent.
   audit or log records contain caller instructions, rubrics, transcripts or
   audio.
 - **SC-006**: After deletion, 0 audio files or case contents of the deleted
-  version remain, and its tombstone still reports the version number and
-  counts.
-- **SC-007**: Tester-only users receive 0 real-personal-data datasets and 0
-  restricted fields in any response.
+  version remain unless a kept version references them, and its tombstone
+  still reports the version number and counts.
+- **SC-007**: Tester-only users receive 0 real-personal-data datasets in any
+  response and 100 % of caller instructions and judge rubrics in full;
+  users without the administrator or personal-data reader role receive 0
+  real-personal-data case contents.
 - **SC-008**: The contract checks in CI pass for both the service and the
   management client.
 - **SC-009**: The infrastructure plan shows audio storage with no public
@@ -464,7 +639,15 @@ judges; real-personal-data datasets and restricted fields are absent.
   refused or stored verbatim without effect, and 0 of them reach logs or
   audit records.
 - **SC-011**: 100 % of pinned caller, dataset and judge versions resolve,
-  to their unchanged content or, after deletion, to a tombstone.
+  to their unchanged content (with expired cases reported) or, after
+  deletion, to a tombstone.
+- **SC-012**: In a test with a moved clock, 0 identifiable contents of
+  real-personal-data cases remain more than 90 days after Allegro first
+  stored them, including copies and contents carried into new versions,
+  and 100 % of reads of affected versions report the expired cases.
+- **SC-013**: 100 % of audio case saves without both the audio and a
+  complete transcript are refused with a fixed code, and 0 of them change
+  stored data.
 
 ## Constitution check *(constitution 3.0.0)*
 
@@ -474,20 +657,30 @@ this feature. The plan repeats this check with design evidence.
 - **II, Security-First Engineering**: threats to assess in the plan are
   recorded calls in datasets, instruction-like text stored for agents to
   read later, path tricks in names and uploads, and malformed audio.
-  Controls: server-side roles (FR-013, FR-014), the personal-data setting
-  that refuses real personal data by default (FR-016), private,
-  identity-only storage (FR-023) and validation (FR-010, FR-011, FR-026).
+  Controls: server-side roles (FR-013, FR-014), a dedicated personal-data
+  reader role and a separate administrator role provisioned through the
+  reviewed identity setup (FR-030), the personal-data setting that refuses
+  real personal data by default (FR-016), 90-day deletion of identifiable
+  content (FR-017), private, identity-only storage (FR-023) and validation
+  (FR-010, FR-011, FR-026).
   **Write-capable tools**: not applicable to this feature. It adds no agent
   tool and no model-requested write (FR-028); people make every change
   through the contract, and FR-019 audits it without content. The
   write-tool rules apply when #126 runs conversations against agents that
   have write-capable tools: a simulated caller is a model, and a model can
   never confirm a write for the caller, and testers use such tools only
-  against non-production destinations. #126 owns those checks.
-- **III, Documentation**: FR-025; the diagrams are questions.md Q5.
-- **IV, Bounded Services, and XVI, Simplicity**: the placement is
-  questions.md Q1. A separate service is justified only by independent
-  change, fault isolation or scaling; the plan records the rejected option.
+  against non-production destinations. #126 owns those checks, and because
+  runs use only the backend's public interfaces (FR-029), the runtime's own
+  write-tool rules apply to them unchanged.
+- **III, Documentation**: FR-025, with an entity diagram, a service
+  boundary and data-flow flowchart, and an audio upload and access
+  sequence.
+- **IV, Bounded Services, and XVI, Simplicity**: a new bounded evaluation
+  service (FR-022). It changes on its own, isolates storage and run
+  failures from configuration editing, and scales alone once #126 runs
+  many conversations; the plan records the rejected option (a management
+  module). Test conversations reuse the backend's public interfaces
+  (FR-029), so no second runtime exists.
 - **VI, Real-Time Call Handling**: not a call path. No call is handled, so
   the call-path capacity, latency and load-test targets do not apply; the
   limits in FR-009 bound the stored volume.
@@ -495,11 +688,11 @@ this feature. The plan repeats this check with design evidence.
   signals, monitored errors, latency, dependency failures and saturation,
   alerts with threshold, owner and runbook, and tests for correlation and
   content exclusion).
-- **VIII, Terraform**: storage and identities in Terraform (FR-023). If
-  questions.md Q4 adds a new app role, its `Initialize-Identity.ps1` change
-  meets the administrative-steps checklist (idempotent, preview mode,
-  reviewed) and stays listed with its owner in
-  `docs/runbooks/terraform-delivery.md`.
+- **VIII, Terraform**: storage and identities in Terraform (FR-023). The
+  two new app roles and the administrator assignment are a reviewed
+  `Initialize-Identity.ps1` change (FR-030) that meets the
+  administrative-steps checklist (idempotent, preview mode, reviewed) and
+  stays listed with its owner in `docs/runbooks/terraform-delivery.md`.
 - **IX, Test-First Verification**: every functional requirement maps to an
   acceptance scenario, an edge case or a success criterion above; contract
   tests cover the service and the management client (FR-021).
@@ -508,9 +701,9 @@ this feature. The plan repeats this check with design evidence.
   no frontend or user journey. The screens that use it (#130, #131, #140,
   #167) own their WCAG 2.2 AA checks. The foundation supports them with
   field paths and fixed codes for every refusal, so screens can identify
-  and describe errors (WCAG 3.3.1), and with text transcripts for audio
-  cases (WCAG 1.2.1); whether a transcript is required is queued for
-  round 2.
+  and describe errors (WCAG 3.3.1), and with a required, complete
+  transcript for every audio case (FR-003), so every played case has a
+  text alternative (WCAG 1.2.1).
 - **XVIII, Evaluated Agent Behavior**: this feature changes no model or
   agent behavior (prompts, instructions, tools or routing), so neither the
   evaluation nor the manual Test Lab check applies to this pull request.
@@ -524,9 +717,24 @@ this feature. The plan repeats this check with design evidence.
 
 ## Assumptions
 
-- Per-user drafts are #129; how saves map to versions is questions.md Q2.
-- The placement chosen in questions.md Q1 also applies to #126; the plan
-  records the rejected option and the reason.
+- Allegro has no team entity: "shared across authorized teams" means every
+  user whose role allows reading an asset reads the same versions.
+  Configuration drafts are #129; drafts of evaluation assets follow
+  questions.md round 2 Q3.
+- The evaluation service placement also applies to #126; the plan records
+  the rejected option (a management module) and the reason.
+- "First stored" means the first time Allegro stored the content (the
+  source call, chat or rating, or the upload). This is the stricter reading
+  of "never reset by copying".
+- A transcript's completeness is checked by structure (FR-003). The service
+  cannot check that the words match the audio; the editor who saves the
+  case is responsible for that.
+- 64 KiB per case for transcripts and text turns is an assumed default,
+  well above a 10-minute conversation.
+- In this feature the Allegro administrator role only reads; an
+  administrator who edits evaluation data also needs the editor role.
+  Editors who curate real-personal-data datasets also need the
+  administrator or personal-data reader role to read their cases.
 - Recorded customer calls stay blocked until the personal-data review is
   approved; the default environment setting refuses real personal data.
 - Callers, judges and datasets are test data, not agent behavior: changing

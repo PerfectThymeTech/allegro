@@ -1,9 +1,9 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-12 — spec created from issue #119; three NEEDS CLARIFICATION markers carried into clarify
 - 2026-12-12 — clarify round 1: 5 question(s) posted
 - 2026-12-14 — clarify round 1 re-checked against constitution 3.0.0 and harness v1.4.0 (no answers yet): added Q2 versioning model, merged roles into Q4, retention clock in Q3, II/VII/XV/XVII/XVIII applicability and FR-026..FR-028; R2a transcript and R2b tool actions queued for round 2
+- 2026-12-14 — clarify round 1: 7 answered (Q1-Q5, R2a, R2b), 0 deferred
