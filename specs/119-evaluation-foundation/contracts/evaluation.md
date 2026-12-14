@@ -75,6 +75,15 @@ matching retry, reject mismatched reuse. Successful reads and writes propagate
 
 ## Case inputs
 
+Case `name` and `expectedResult` have independent limits of 256 and
+4,096 UTF-8 bytes respectively, in addition to 65,536 bytes for `turns`
+or `transcript`. Count decoded text before normalization, not JSON escapes
+or characters. Document byte limits explicitly in the schemas; `maxLength`
+alone cannot enforce them. Validate supplied fields on every draft write
+and revalidate at publication, including direct saves. On overflow return
+`422 limit_exceeded` with the field path (e.g. `cases[2].expectedResult`)
+and correlation ID only. No echo, truncation, partial write or ETag change.
+
 New cases require exactly one `origin` variant. A fresh upload cannot carry
 an internal source reference, attestation or client-set first-storage time.
 

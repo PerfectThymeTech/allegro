@@ -24,7 +24,8 @@ expiry and audit must apply to each read.
 **Decision.** Extend the private Cosmos DB account's per-container role map
 (`code/infra/terraform/app_environment/data_store.tf`). Use small control documents,
 immutable staged manifests and a conditional commit, not an embedded dataset or
-a transaction per case. Even without audio, 2,000 × 64 KiB = 125 MiB. Cosmos
+a transaction per case. Even without audio or framing, 2,000 cases can hold
+[133.3 MiB of text](#sizing-by-model). Cosmos
 [limits](https://learn.microsoft.com/en-us/azure/cosmos-db/concepts-limits)
 include 2 MB per item/request, 100 operations per batch and 20 GB per logical
 partition. A [transactional batch](https://learn.microsoft.com/en-us/azure/cosmos-db/transactional-batch)
@@ -94,18 +95,23 @@ select this model.
 
 ### Evidence by decision point
 
-- **Before design approval (C1, FR-023):** public listings settle the pins,
-  SKU, advertised support and token ceilings. Still missing: a dated,
-  non-sensitive platform-owner reference confirming subscription eligibility
+- **Implementation approval:** the [maintainer confirmed Luna availability](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7711910395)
+  on 2026-12-14, not capacity, connectivity or provider handling. This
+  stored-text transformation is not realtime. The remaining FR-023 checks
+  gate deployment, not permission to implement.
+- **Before any deployment, including protected CI (FR-023):** require a
+  dated, non-sensitive platform-owner reference confirming subscription eligibility
   and applicable limits for Luna, usable [TPM and RPM](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/quota)
   for workload and protected CI, English detection and PII tier/headroom,
   private endpoint and managed identity support under tenant policy for
-  both services, and applicable processing, storage, monitoring, access and
-  deletion terms. Check feasibility against the sizing below. This is the
-  maintainer's approval condition, not a realtime integration. Require
-  equivalent evidence for Sol only if pursuing a switch.
-- **Before deployment:** reconfirm current allocations, exact deployment
-  mapping, private DNS, identity and network plan. After provisioning, prove
+  both services, processing and storage geography, and monitoring, access,
+  retention and deletion terms compatible with each input's remaining lifetime.
+  Recompute the sizing below using verified allocations for both environments.
+  Verify the exact deployment mapping, private DNS, identity and network plan.
+  **Block deployment** if evidence or sizing is missing or insufficient.
+  Neither is established here. Repeat separately for Sol before deploying
+  it for comparison; a switch also requires the quality review below.
+- **After provisioning, before activation:** prove
   connectivity, denied public access, actual limits, throttling and sustainable
   throughput with synthetic probes before enabling the workload. A listing
   or a Terraform plan is not a live test.
@@ -121,11 +127,16 @@ Estimate **demand**, not available capacity. One 2,000-case change needs
 2,000 transformations and up to 6,000 independent field checks before retries.
 For comparison, draining that batch in 24 hours would require 1.39 cases/minute
 on average. Budgeting two cases/minute gives 16 h 40 min at sustained rate,
-2 model RPM and up to 6 PII and 6 language-detection field documents/minute. This
+2 model RPM, up to 6 PII and 6 language-detection output documents/minute,
+plus source detection below. This
 is an illustrative load, not an expiry guarantee or a service target.
 
-For each pin independently measure input `I` on the largest serialized
-64 KiB turns plus name, result, framing and prompt. Let `O` include the
+The maximum source text is `256 + 4,096 + 65,536 = 69,888` UTF-8 bytes
+per case (name, expected result and full turns or transcript), or
+139,776,000 bytes for 2,000 cases. This excludes framing, JSON escaping,
+instructions and audio. For each pin independently measure input `I` using
+maximum-size fixtures, including multibyte text, turn framing, escaping and
+the prompt. Bytes are not tokens. Let `O` include the
 completion budget for all three fields, formatting and any reasoning tokens.
 Require `I ≤ 922,000`, `O ≤ 128,000` and `I + O ≤ 1,050,000`, subject to
 any lower deployment limits. Let `K` be the Azure rate
@@ -141,22 +152,30 @@ feature; reject oversized fields as unverified, never check a truncated
 prefix. Published rates (300 RPM S0/F0 or 1,000 RPM S/Multi-service per
 feature) are not available headroom. Reserve additional detection requests
 for source text split into bounded documents; any uncertain segment fails closed.
+For example, a full ASCII case with name and result checked separately and
+turn text packed into 5,120-element chunks needs `1 + 1 + 13 = 15` source
+requests. At two cases/minute that is 36 detection RPM including three
+outputs per case, before retries. Recalculate for actual segmentation.
 
 With usable model rates `T` TPM and `R` RPM, effective Language capacity
 `P` PII and `D` detection requests/minute, `d` source detection requests/case
-and measured serial processing
-time `s` seconds/case, sustained cases/minute cannot exceed
+and serial processing time `s` seconds/case, sustained cases/minute cannot exceed
 `min(R, T/K, P/3, D/(3+d), 60/s)` for three fields. Drain time is at least
 2,000 divided by that rate in minutes. A paired CI comparison of `N` cases
 costs `N` calls per pin, `N × (K_Luna + K_Sol)` estimated tokens, up to `6N`
 PII and `(6 + 2d)N` detection requests before retries. This is separate
-synthetic demand, not two models per saved case. Allow for burst windows,
-bounded retries and concurrent backlog. Never truncate, reroute or delay expiry.
+synthetic demand, not two models per saved case. Before deployment record
+the quota-bound rate and drain time using verified `R`, `T`, `P` and `D`,
+documenting conservative estimates for unmeasured token charge, segmentation
+and latency. Allow for burst windows, bounded retries and concurrent backlog.
+Recheck with live synthetic measurements before activation. Never truncate,
+reroute or delay expiry.
 
 ### Quality comparison
 
 Freeze reviewed synthetic English chats and call transcripts, including
-short and maximum-size inputs, ambiguous requests, negated outcomes,
+short inputs, simultaneous [maximum-size inputs](#sizing-by-model) for both
+conversation formats, ambiguous requests, negated outcomes,
 clean controls, planted identifiers in every FR-031 category and attempts to
 override instructions. Version expected field decisions and required and
 forbidden facts before testing. Include positive controls with identifiers

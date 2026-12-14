@@ -34,6 +34,12 @@ principals. Assert persisted state and audit outcomes, not just response codes.
    delete the first referencing version, compare audio bytes and check only
    one committed object exists. Delete the last reference; expect no original
    and a count-bearing tombstone. Repeat with a crash between staging and commit.
+   For both text turns and transcripts, exercise draft writes and publication
+   with a full 64 KiB conversation and multibyte names/results at 255/256
+   and 4,095/4,096 UTF-8 bytes. Verify exact round trips at all three maxima.
+   Independently add one ASCII byte to each maximum, also with other fields
+   below their limits. Expect `422 limit_exceeded`, the correct path, no
+   echo or truncation, and unchanged draft, ETag and version count.
 3. **US5:** real classification is denied by default. In isolated doubles only,
    enable it with synthetic identifiers. Exercise reader, administrator, editor,
    tester and combined roles. Reject recorded calls marked synthetic or none.
@@ -56,6 +62,12 @@ principals. Assert persisted state and audit outcomes, not just response codes.
    output sinks for sentinel content.
 
 ## Protected verification
+
+**Before any deployment**, including provisioning the protected CI environment,
+require the dated [FR-023 evidence](research.md#evidence-by-decision-point)
+and recomputed workload and CI sizing using verified capacity. Check that
+missing or insufficient evidence or sizing blocks deployment. Repeat for
+Sol before any comparison deployment. Luna availability alone is insufficient.
 
 Use only a reviewed non-production private environment, approved plan and
 synthetic fixtures. Confirm service-only data access, DNS, role preview and

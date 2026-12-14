@@ -2,11 +2,12 @@
 
 **Branch**: `copilot/feature-console-v2-evaluation-foundation` | **Date**: 2026-12-14 | **Spec**: [#119](spec.md)
 
-**Approval blocked (C1, FR-023).** Public support is documented; subscription
-capacity, private identity access and provider terms still need dated
-[platform-owner evidence](research.md#evidence-by-decision-point).
-Use the [per-model sizing](research.md#sizing-by-model) to assess feasibility.
-No deployment ID, usable quota or quality result is assumed.
+**Deployment blocked (FR-023).** The maintainer confirmed Luna availability
+only on 2026-12-14. Before any deployment, including the separate protected
+CI environment, require dated [platform-owner evidence](research.md#evidence-by-decision-point)
+and [sizing](research.md#sizing-by-model) recalculated from verified capacity.
+This is not a prerequisite for implementation approval. Neither availability
+nor implementation approval authorizes deployment.
 
 ## Summary
 
@@ -55,7 +56,10 @@ flowchart LR
 
 1. Authenticate, enforce the [contract](contracts/evaluation.md) and validate
    origin and classification before accepting content. Allocate draft case
-   IDs conditionally before upload. At publication require complete cases,
+   IDs conditionally before upload. On draft writes and publication enforce
+   independent UTF-8 budgets for case name (256 bytes), expected result
+   (4,096 bytes) and turns or transcript (64 KiB). Reject the entire write
+   on overflow without echo or truncation. At publication require complete cases,
    approved scenario codes and validated agent/community IDs, including
    drafts promoted to real. The [data model](data-model.md) defines the
    visibility boundary, reference lifetime and retry behavior.
@@ -91,14 +95,16 @@ Standard may process prompts and outputs outside Sweden and the EU. Neither
 this nor private access changes the [storage rules](research.md#global-inference-and-regional-storage).
 Only if Luna misses the [representative quality criteria](research.md#quality-comparison)
 may a reviewed paired evaluation justify switching to `gpt-6.2-sol` version
-`2026-11-17`. Require FR-023 evidence for that pin too. Configure one model,
+`2026-11-17`. Require separate FR-023 evidence and sizing for that pin
+before even a comparison deployment. Configure one model per workload,
 never an automatic fallback or a retry on Sol, including on outage or PII failure.
 
 ## Deployment and operations
 
 - **Prerequisite before T033 (separate PR, not provisioned here):** require
   an isolated protected VNet runner and synthetic model environment independent
-  of T046. Record the merged PR reference and verify that only the exact
+  of T046. Require that PR to check FR-023 before provisioning and record
+  the dated evidence reference and sizing. Verify the merged PR and that only the exact
   reviewed revision may run, with no production access. A new revision
   requires new review. Missing infrastructure or evidence blocks T033.
 

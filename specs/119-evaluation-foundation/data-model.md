@@ -34,7 +34,7 @@ or paths. Reject an invalid whole save, not just the offending case.
 | Caller version | Name, summary, `voice`, `text` or `voice_then_text` plan, instructions ≤4,096 UTF-8 bytes, persona (language, accent, background, mood, interruptions), positive minute/turn limits, ≤10 criteria of ≤200 characters, judge ID/version pairs. Synthetic; manual `ready`, trusted #160 origin forces `needs_review` until a subsequent editor save. |
 | Judge version | Name, type (`llm`, `code_check`, `audio_check`, `audio_judge`, `human_rating`), scale (`pass_fail`, `one_to_five`), rubric ≤8,192 bytes, pinned deployment/model version for model-based types, inputs (transcript, trace, case), dataset/caller scope, channels, gate flag, inclusive 80–100 percentage threshold and unsure-to-human flag. References only; never execute. |
 | Dataset version | Name, source (`synthetic_speech`, `recorded_calls`, `simulated_callers`, `chats`, `human_ratings`), classification (`none`, `synthetic`, `real`), use (`quality_gate`, `exploratory`, `judge_calibration`), ordered manifest of 0–2,000 distinct case IDs and immutable content references. No independently addressable case history. |
-| Case | ID, scenario tag, voice/text channel, expected agent or community ID, duration if audio, original storage time, optional deadline. Erasable object holds name, expected result and either text turns or complete transcript (≤64 KiB UTF-8 per case); audio is a separate object. At least one turn, each with `caller` or `agent` and nonblank text. No tool fields. |
+| Case | ID, scenario tag, voice/text channel, expected agent or community ID, duration if audio, original storage time, optional deadline. Erasable object holds name, expected result and either text turns or complete transcript (independent limits below); audio is a separate object. At least one turn, each with `caller` or `agent` and nonblank text. No tool fields. |
 | Checked fields | Separate from runnable input, keyed by immutable sample. Name, expected result and summary (≤500 characters), each with `pending`, `passed`, `failed`, `missing` or `unverified`; only `passed` has a value. No caller-supplied outcomes. |
 | Draft | Owner reference, asset kind and reserved ID, base version/ETag (absent for new), own ETag, partial changes and private staging references. One per existing asset/owner, ≤20 new assets per owner. Not a version. |
 | Rating | Immutable ID, server rater and time, judge ID/version and criterion, exactly `pass`/`fail` or integer 1–5 matching the scale, dataset ID/version/case ID or run/item IDs, optional superseded ID. Same rater, target and criterion for corrections; preserve both. |
@@ -62,6 +62,10 @@ Canonical field names for the constraints above (in descriptive order):
 
 ## Case admission
 
+- `Case.name` ≤256 UTF-8 bytes and `Case.expectedResult` ≤4,096 UTF-8
+  bytes. Neither draws from the 64 KiB UTF-8 allowance for `Case.turns`
+  or `Case.transcript`. Check each supplied value on draft writes and all
+  values at publication. Reject overflow atomically; never truncate.
 - `Case.id` is allocated in the owner's draft before staging audio. Bind
   allocation and its replay result to the draft, owner, ETag and idempotency
   key. A reserved ID is neither a shared case nor a new dataset version.

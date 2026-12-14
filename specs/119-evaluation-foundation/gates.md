@@ -4,7 +4,7 @@ issue: 119
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 3
@@ -65,3 +65,4 @@ on the human's behalf.
 - 2026-12-14 — analyze pass 3: 2 findings posted; C1 narrowed to dated owner feasibility under FR-023 (public pins and limits confirmed), U2 missing case name/result bounds for sizing; no approval or accepted risks
 - 2026-12-14 — reopened clarification and downstream gates for analysis pass 3 Q1 B and Q2 A (PR #183 comment 7711910395): deployment evidence timing and separate case limits; no approval or risk acceptance
 - 2026-12-14 — clarify recheck after pass 3 answers: FR-009 and FR-023 updated; fresh scan clear after 2 rounds, 16/16 checklist items still pass
+- 2026-12-14 — plan updated: 69,888 source bytes per maximum case; dated owner evidence and verified-capacity sizing required before any deployment including protected CI, not before implementation approval
