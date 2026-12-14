@@ -2,7 +2,7 @@
 feature: 121-voice-text-switch
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1

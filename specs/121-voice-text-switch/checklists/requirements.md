@@ -32,11 +32,16 @@
 ## Notes
 
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`.
-- Three `[NEEDS CLARIFICATION]` markers come from the issue's open questions
-  (FR-010 how the speaking model learns earlier legs, FR-018 per-leg or
-  per-session limits, FR-022 voice transcript retention). They go to the
-  clarify loop, together with the issue's other open questions (save
-  frequency, revision pinning) and the visual reading of the interim Test page.
+- Clarify round 1 (answered by @marvinbuss in PR comment 7717855826) resolved
+  the three original markers: FR-010 (a text model writes a bounded recap
+  for the speaking model), FR-018 (limits per voice leg) and FR-022 (30 days
+  after the last leg). It also confirmed the Test page reading and saving
+  after every exchange.
+- Five `[NEEDS CLARIFICATION]` markers remain for round 2: the recap's bounds
+  and the switch-time targets (FR-031, SC-003), what the recap may draw on
+  (FR-032), what happens when the recap fails (FR-033), the revision used
+  after a publication between legs (FR-019), and the Test page after a voice
+  leg ends on its own (FR-028).
 - Public contract values (error codes and reasons, end codes, event names)
   appear because they are the observable behaviour that clients and
   simulated callers rely on, as in feature 007; no technology choice is made.

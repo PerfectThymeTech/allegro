@@ -27,7 +27,8 @@ timeline shows "+0:41 Caller switched to text". This feature adds that
 capability to the conversation runtime and to the management console's relay:
 one conversation id across modalities, **legs** that switch from voice to text
 and back with the same active agent, the voice leg's history carried into the
-shared history, admission and permits per leg, defined failure behaviour,
+shared history, a short recap for the voice assistant when a conversation
+continues in voice, admission and permits per leg, defined failure behaviour,
 content-free switch events, capacity measurements, threat model and docs.
 
 It blocks #132 (Test Lab conversation), #156 (Simulated callers: try one
@@ -45,9 +46,21 @@ This specification explicitly supersedes two points of
   [is] out of scope"): a conversation may now switch between voice and text.
   Memory across separate conversations stays out of scope.
 - **Assumptions, Voice is volatile** ("voice history lives only for the
-  session"): the voice leg's shared history (transcripts and work entries) is
-  now saved into the conversation as described in FR-007 and FR-022. Voice
-  audio is still never recorded or stored by this feature.
+  session"): every voice leg's shared history (transcripts and work entries)
+  is now saved into the conversation after every completed exchange, at a
+  switch and at a server-side end (FR-007, FR-014), and kept for 30 days after
+  the conversation's last leg (FR-022). This includes a voice call that never
+  switches. Voice audio is still never recorded or stored by this feature.
+
+## Clarifications
+
+### Session 2026-12-14
+
+- Q: Should today's Test page show a switch as the issue describes, and should the docs draw the two switches as sequence diagrams like the issue's? → A: Yes (A). The existing **Mode** selector switches the conversation and keeps the log, the conversation and the agent. One status row "Switched to text · same conversation, same agent" (or the voice equivalent) appears before the first turn in the new mode. A failed switch shows an alert and keeps the current mode. **Stop** still clears the conversation. Both directions are documented with sequence diagrams. (@marvinbuss, PR comment 7717855826)
+- Q: How long should the voice transcripts that a switch saves into a conversation be kept? → A: With the conversation for 30 days after its last leg, deleted on expiry (A). This is transcript history, not raw voice audio storage. (@marvinbuss, PR comment 7717855826)
+- Q: When a conversation switches to voice, how should the speaking model (GPT-Live) learn what was said in the earlier legs, so that it doesn't ask again? → A: A text model writes a short, bounded recap of the earlier history when switching to voice (B). The recap is passed to GPT-Live as untrusted conversation content, never as instructions. The spec accounts for the extra call's latency, privacy and failure behaviour, and flags unresolved decisions instead of silently choosing a different option. (@marvinbuss, PR comment 7717855826)
+- Q: Should a voice leg's history be saved only when it switches (and at a server-side end), or also after every completed exchange? → A: After every completed exchange, at a switch and at a server-side end, off the audio path (A). (@marvinbuss, PR comment 7717855826)
+- Q: Should the voice idle timeout and the 10-minute call limit count per voice leg, or across all legs of the console session? → A: Per voice leg: each voice leg has its own idle timeout and 10-minute limit, text gets no new limit, and the 20-leg bound and the sign-in expiry stay (A). (@marvinbuss, PR comment 7717855826)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -91,7 +104,8 @@ agent's input contains every entry of the voice leg.
 
 A tester types first, then switches to voice. The voice assistant continues
 without greeting and without asking again for information already given in
-text, and the agent that was answering in text keeps working.
+text, because a short recap of the conversation so far reaches it, and the
+agent that was answering in text keeps working.
 
 **Why this priority**: The switch has to work in both directions for the
 design's single conversation; Test Lab and simulated callers need both.
@@ -99,22 +113,29 @@ design's single conversation; Test Lab and simulated callers need both.
 **Independent Test**: Through the public endpoints, run two text turns that
 hand over to an entry agent, then open a voice leg with the conversation id.
 Check that `ready` carries the id, that no greeting is spoken, that the
-delegation scope is that of the active agent's reachable communities, and
-that a delegated request is answered by the same agent with the text history.
+delegation scope is that of the active agent's reachable communities, that
+the speaking model received one bounded recap as untrusted conversation
+content and no new instructions, and that a delegated request is answered by
+the same agent with the text history.
 
 **Acceptance Scenarios**:
 
 1. **Given** a text conversation, **When** a voice leg starts with its
    conversation id, **Then** the runtime loads the stored history, keeps the
-   active agent and pending destination, sends no greeting, and gives the
+   active agent and pending destination, sends no greeting, gives the
    speaking model the delegation scope of the active agent's reachable
-   communities.
+   communities, and gives it a recap of the earlier legs as untrusted
+   conversation content (FR-010).
 2. **Given** the voice leg of scenario 1, **When** the caller refers to
    something said in text, **Then** the voice assistant doesn't ask again for
    it, as defined by FR-010, and the delegated work sees the whole history.
 3. **Given** a conversation, **When** it goes voice → text → voice, **Then**
-   every leg continues the same conversation, and the third leg's agent sees
-   the entries of both earlier legs in order.
+   every leg continues the same conversation, the third leg's agent sees the
+   entries of both earlier legs in order, and the third leg's recap covers
+   both earlier legs.
+4. **Given** a text conversation, **When** the recap for a new voice leg isn't
+   written within its time budget or fails, **Then** the runtime behaves as
+   decided in FR-033, and the stored history is unchanged.
 
 ---
 
@@ -143,8 +164,8 @@ console copy, the conversation state and the released slot in each case.
 2. **Given** a voice leg is lost (broken speaking-model connection, lost
    browser or runtime restart) before a switch, **When** the conversation
    continues in another leg, **Then** it continues from the last saved
-   history, and the console says "The last spoken part of the call couldn't be
-   kept."
+   history, which lacks at most the exchange in progress (FR-014), and the
+   console says "The last spoken part of the call couldn't be kept."
 3. **Given** a text conversation, **When** the switch to voice fails at
    admission (for example `capacity_unavailable`), **Then** the conversation
    stays in text, nothing is lost, and the console shows "Voice isn't
@@ -219,9 +240,10 @@ record fields. Check that no content appears.
 
 ### User Story 6 - Today's Test page keeps the conversation on a mode change (Priority: P2)
 
-Until Test Lab (#132) replaces it, a tester on today's Test page changes
-**Mode** during a conversation, and the conversation continues in the other
-mode instead of being cleared.
+Until Test Lab (#132) replaces it, a tester on today's Test page changes the
+existing **Mode** selector during a conversation, and the conversation
+continues in the other mode with the same log, conversation and agent instead
+of being cleared.
 
 **Why this priority**: It makes the capability usable and testable in the
 console before Test Lab exists, and it is the interim surface of this
@@ -230,17 +252,25 @@ feature.
 **Independent Test**: In the Test page browser suite, start a voice test,
 change **Mode** to text, type a message; then change **Mode** back to voice.
 Check that the log is kept, the status rows appear, and the conversation id is
-the same in every leg.
+the same in every leg. Make one switch fail and check the alert and the kept
+mode; then select **Stop** and check that the conversation is cleared.
 
 **Acceptance Scenarios**:
 
 1. **Given** a conversation on the Test page, **When** the tester changes
-   **Mode**, **Then** the log is kept and a status row "Switched to text ·
-   same conversation, same agent" (or "Switched to voice · same conversation,
-   same agent") appears before the first turn in the new mode.
+   **Mode**, **Then** the log, the conversation and the agent shown are kept,
+   and one status row "Switched to text · same conversation, same agent" (or
+   "Switched to voice · same conversation, same agent") appears before the
+   first turn in the new mode.
 2. **Given** a switch that is refused or fails, **When** the Test page shows
-   it, **Then** it uses the alert row as today, with the copy of User Story 3.
-3. **Given** the management relay, **When** a conversation switches, **Then**
+   it, **Then** it uses the alert row as today, with the copy of User Story 3,
+   and the conversation stays in its current mode, with **Mode** showing that
+   mode again.
+3. **Given** a conversation on the Test page, **When** the tester selects
+   **Stop**, **Then** the log and the conversation are cleared as today, and
+   the next **Start** begins a new conversation; the stored history stays
+   until it expires (FR-022).
+4. **Given** the management relay, **When** a conversation switches, **Then**
    it keeps the conversation id across legs, signs one permit per leg, never
    stores content, and the browser engine switches legs without clearing the
    conversation.
@@ -256,8 +286,8 @@ refusals at the slot limit and knows how long a switch takes.
 call-handling changes before release.
 
 **Independent Test**: Run 5 concurrent sessions at the slot limit, each
-switching voice → text → voice, on `int`. Record refusals, released slots and
-`switch_seconds` per direction.
+switching voice → text → voice, on `int`. Record refusals, released slots,
+`switch_seconds` per direction and the recap's duration.
 
 **Acceptance Scenarios**:
 
@@ -281,10 +311,10 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
 - The client asks to switch while the leg is not yet `ready`: refused with
   `invalid_request` and reason `not_ready`; nothing is saved.
 - A publication happens between two legs: the later leg uses the revision
-  pinned by the first leg (FR-019).
-- The active agent of the stored history is no longer allowed by the pinned
-  revision: as for text today, the conversation starts over at Welcome, which
-  hands over to Routing, with every entry kept.
+  decided in FR-019.
+- The active agent of the stored history is no longer allowed by the later
+  leg's revision: as for text today, the conversation starts over at Welcome,
+  which hands over to Routing, with every entry kept.
 - The history reaches the 256 KiB context limit, 192 KiB or 2,048 entries
   across legs: condensing and the limits apply across legs as today (FR-013).
 - The stored conversation was written before the new history version: as for
@@ -292,11 +322,22 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
 - Two switch requests race (for example a double click, or two browser
   tabs): one leg wins; the other is refused with `work_busy` and changes
   nothing.
-- A text turn is in flight when the tester changes **Mode** to voice: the voice
-  leg waits for the text turn to end or is refused with `work_busy`; it never
-  takes a second slot.
+- A text reply is streaming when the tester wants to change **Mode** to voice:
+  **Mode** is unavailable until the reply ends; a request that still races
+  is refused with `work_busy` and never takes a second slot.
+- The recap for a voice leg isn't ready within its time budget, or the text
+  model fails: the runtime behaves as decided in FR-033; the stored history
+  is unchanged and the switch event records the recap outcome.
+- A save after a completed exchange fails during a voice leg: the leg keeps
+  running, the next save writes everything since the last successful save,
+  and a content-free failure event is emitted (FR-014).
+- A voice leg without a conversation id starts a new conversation: it greets
+  as today and gets no recap.
+- A voice leg ends on its own (idle or time limit, with a goodbye) on today's
+  Test page: what the tester can do next is decided in FR-028.
 - An existing client never sends a conversation id to the voice endpoint: the
-  voice endpoint behaves as today, apart from additive fields.
+  voice endpoint behaves as today on the wire, apart from additive fields; its
+  history is now saved (FR-014).
 
 ## Requirements *(mandatory)*
 
@@ -340,13 +381,36 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
 - **FR-009**: A voice leg that names a conversation id MUST load the stored
   history, keep the active agent and pending destination, send no greeting,
   and give the speaking model the delegation scope of the active agent's
-  reachable communities.
-- **FR-010**: The speaking model MUST learn the earlier part of the
-  conversation [NEEDS CLARIFICATION: as earlier turns given to it as
-  untrusted conversation items, as a bounded recap, or not at all beyond the
-  delegation scope (the working agents know the history)?], so that the voice
-  assistant doesn't ask again for information given in an earlier leg. It
-  MUST still never receive agent instructions.
+  reachable communities. A voice leg without a conversation id MUST start a
+  new conversation and greet as today, without a recap.
+- **FR-010**: When a voice leg continues a conversation, a text model MUST
+  write a short recap of the earlier legs, and the runtime MUST give it to the
+  speaking model before the leg is `ready`, so that the voice assistant
+  doesn't ask again for information given in an earlier leg. The recap MUST
+  reach the speaking model as untrusted conversation content, labelled as a
+  recap of the earlier conversation, never as instructions. The speaking model
+  MUST still never receive agent instructions, prompts or platform rules, in
+  the recap or elsewhere.
+- **FR-031**: The recap MUST be bounded in size and time:
+  [NEEDS CLARIFICATION: at most how many characters, written within how many
+  seconds, and what switch-time targets apply to each direction (SC-003)?].
+  Its time MUST count toward the text → voice switch time and MUST fit within
+  the voice leg's 10-second admission budget. The recap MUST be written with a
+  fixed instruction shipped with the runtime and no tools, by the text model
+  service the working agents already use, so that caller content reaches no
+  new processor.
+- **FR-032**: The recap MUST be written from [NEEDS CLARIFICATION: only what
+  the caller and Allegro said or wrote to each other, or the whole shared
+  history including tool calls and results?]. The recap MUST NOT be stored
+  (it is not a history entry), logged, traced or put in an event or error
+  body; only its size, duration and outcome may be. Each voice leg that
+  continues a conversation MUST get a new recap.
+- **FR-033**: If the recap isn't written within its time budget or the text
+  model fails, [NEEDS CLARIFICATION: the voice leg MUST start without a recap
+  (delegation scope only; the working agents still have the whole history),
+  or the switch MUST be refused and the conversation stay in text?]. The
+  stored history MUST stay unchanged, and the switch event MUST record the
+  recap's outcome.
 
 **Shared history across legs**
 
@@ -359,10 +423,15 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
 - **FR-013**: The 256 KiB context limit, condensing (above 192 KiB or 2,048
   entries) and the 512 KiB document limit MUST apply across legs, as they do
   within one leg today.
-- **FR-014**: The runtime MUST save a voice leg's shared history at a switch,
-  at a server-side end, and after every completed exchange (proposed), so that
-  a lost leg loses at most the exchange in progress. A save MUST be bounded in
-  time and MUST NOT hold up the caller's audio.
+- **FR-014**: The runtime MUST save a voice leg's shared history after every
+  completed exchange (a caller turn and the response to it, delegated work
+  included, have ended), at a switch and at a server-side end, so that a lost
+  leg loses at most the exchange in progress. This applies to every voice leg,
+  including a voice call that never switches. A save MUST be bounded in time,
+  MUST run off the audio path and MUST NOT hold up the caller's audio. A
+  failed save after an exchange MUST NOT end the leg: the next save MUST write
+  everything since the last successful save, and a content-free failure event
+  MUST be emitted.
 
 **Failures**
 
@@ -372,36 +441,42 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
   show "Couldn't switch to text. Keep talking, or end the session."
 - **FR-016**: If a voice leg is lost (broken speaking-model connection, lost
   browser or runtime restart) before a switch, the conversation MUST continue
-  from the last saved history, and the console MUST show "The last spoken part
-  of the call couldn't be kept."
+  from the last saved history (FR-014), and the console MUST show "The last
+  spoken part of the call couldn't be kept."
 - **FR-017**: If a switch to voice fails at admission, the conversation MUST
   stay in text with nothing lost, and the console MUST show "Voice isn't
   available right now. Keep typing."
 - **FR-018**: A voice leg ended by its idle or time limit with a goodbye MUST
   keep the goodbye in the conversation's history, and a later leg MAY continue
-  the conversation. The idle timeout and the 10-minute limit MUST count
-  [NEEDS CLARIFICATION: per leg, or per console session across all its legs?].
-- **FR-019**: All legs of one console session MUST use the revision (or the
-  Test Lab test snapshot of #142) pinned by the first leg; a publication in
-  between MUST NOT change it.
+  the conversation. The idle timeout and the 10-minute limit MUST count per
+  voice leg, exactly as for a voice call today; text legs MUST get no new
+  limit. The 20-leg bound (FR-006) and the console sign-in expiry MUST still
+  cap a conversation.
+- **FR-019**: When a revision is published between two legs of a
+  conversation, the later leg MUST use [NEEDS CLARIFICATION: the revision
+  active when it starts, as text turns do today, or the revision (or the Test
+  Lab test snapshot of #142) pinned by the first leg, which needs a new way
+  for the runtime to load a revision that is no longer active?].
 
 **Retention and privacy**
 
 - **FR-020**: Voice audio MUST NOT be recorded or stored by this feature.
 - **FR-021**: The documentation MUST state the collection, access, retention,
-  deletion and residency of the voice transcripts that a switch saves, and the
-  threat model MUST cover them before release.
-- **FR-022**: Voice transcripts saved into a conversation MUST be kept
-  [NEEDS CLARIFICATION: with the conversation for 30 days after its last leg,
-  like text, or only for the console session and deleted at its end?].
-  Expiry or session end MUST be the only deletion path.
+  deletion and residency of the saved voice transcripts, and that the recap
+  sends caller content to the text model and to the speaking model; the
+  threat model MUST cover both before release.
+- **FR-022**: Voice transcripts saved into a conversation MUST be kept with
+  the conversation for 30 days after its last leg, like text; expiry MUST be
+  the only deletion path. They are transcript history (the shared history's
+  entries), never voice audio.
 
 **Observability**
 
 - **FR-023**: Every switch attempt MUST emit exactly one content-free
   `conversation.switch` event with from, to, outcome (`switched`, `refused` or
   `failed`), reason, `switch_seconds`, history size, agent role and
-  correlation id. Correlation ids MUST link the legs of one conversation.
+  correlation id; a switch to voice MUST also carry the recap's outcome, size
+  and duration. Correlation ids MUST link the legs of one conversation.
 - **FR-024**: Logs, metrics, traces and error bodies MUST NOT contain
   transcripts, user text, tool payloads or prompts.
 - **FR-025**: The switch events MUST carry the fields that conversation
@@ -416,33 +491,45 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
   starts, the conversation id in `ready` and `ended`, a switch reason for
   stopping, the end code `switched`), documented in the conversation endpoint
   documentation. A voice client that never sends a conversation id MUST behave
-  as today.
+  as today on the wire, apart from additive fields; its history is now saved
+  (FR-014).
 - **FR-027**: The management relay MUST keep the conversation id across legs,
   sign one permit per leg and never store content; the browser engine MUST
   switch legs without clearing the conversation.
-- **FR-028**: On today's Test page, changing **Mode** during a conversation
-  MUST continue the conversation in the other mode, keep the log and add the
-  status row "Switched to text · same conversation, same agent" or "Switched
-  to voice · same conversation, same agent". Refusals and failures MUST use the
-  alert row with the copy of FR-015 to FR-017.
+- **FR-028**: On today's Test page, changing the existing **Mode** selector
+  during a conversation MUST continue the conversation in the other mode,
+  keep the log, the conversation and the agent shown, and add one status row
+  "Switched to text · same conversation, same agent" or "Switched to voice ·
+  same conversation, same agent" before the first turn in the new mode.
+  **Mode** MUST be unavailable while a text reply streams or a switch runs.
+  Refusals and failures MUST use the alert row with the copy of FR-015 to
+  FR-017 and keep the current mode. **Stop** MUST still clear the
+  conversation, as today. After a voice leg ends on its own (idle or time
+  limit, with a goodbye), [NEEDS CLARIFICATION: the page MUST keep the log and
+  conversation so that changing **Mode** or typing continues it, or the test
+  MUST end as today and the next **Start** begin a new conversation?].
 
 **Verification and documentation**
 
 - **FR-029**: Automated tests MUST cover voice → text, text → voice,
-  voice → text → voice, refused and failed switches, and the ownership checks;
+  voice → text → voice, refused and failed switches, the recap's bounds,
+  labelling and failure, saves after each exchange, and the ownership checks;
   one acceptance run on `int` MUST pass.
-- **FR-030**: The documentation MUST be updated with Mermaid sequences for
-  voice → text and text → voice: conversation endpoints, text history
-  runbook, security (stored text conversation history and shared conversation
-  history), capacity, architecture, monitoring runbook and management
-  frontend (interim mode change). Any store or expiry change MUST be made in
-  Terraform.
+- **FR-030**: The documentation MUST be updated with two Mermaid sequence
+  diagrams, voice → text and text → voice, with the participants Browser,
+  Management relay, Runtime, History store and GPT-Live, and, for text →
+  voice, the text model that writes the recap. The conversation endpoints,
+  text history runbook, security (stored conversation history, shared
+  conversation history and the recap), capacity, architecture, monitoring
+  runbook and management frontend (interim mode change) documentation MUST be
+  updated. Any store or expiry change MUST be made in Terraform.
 
 ### Key Entities *(include if feature involves data)*
 
-- **Conversation**: one id, one owner (the manager identity), a pinned
-  revision, the shared history, the active agent and community, a pending
-  Routing destination and its list of legs. Its voice transcripts are kept as decided in FR-022.
+- **Conversation**: one id, one owner (the manager identity), the shared
+  history, the active agent and community, a pending Routing destination and
+  its list of legs, each with the revision it used (FR-019). Its voice
+  transcripts are kept with it for 30 days after its last leg (FR-022).
 - **Leg**: one voice session or one text turn of a conversation, with its
   modality, start, end and end code (`switched`, `stopped`, `inactivity`,
   `time_limit`, `ended_by_server` or an error). Takes one admission slot and
@@ -453,7 +540,13 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
   modality and in conversation order across legs.
 - **Switch event**: a content-free record of one switch attempt: from, to,
   outcome, reason, `switch_seconds`, history size, agent role, correlation id
-  and offset from the conversation start.
+  and offset from the conversation start, plus the recap's outcome, size and
+  duration for a switch to voice.
+- **Recap**: a short, bounded text that a text model writes from the earlier
+  legs for a voice leg that continues a conversation (FR-010, FR-031 to
+  FR-033). It is
+  untrusted conversation content for the speaking model, is written anew for
+  each such voice leg, and is never stored or logged.
 
 ## Success Criteria *(mandatory)*
 
@@ -465,9 +558,10 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
 - **SC-002**: With 5 concurrent sessions at the slot limit, each switching
   voice → text → voice, no extra admission refusal occurs and 100% of the
   slots are released.
-- **SC-003**: The 90th percentile of the voice → text switch time is at most
-  2 seconds; the 50th and 90th percentiles of both directions are recorded in
-  the capacity documentation.
+- **SC-003**: The switch times of both directions meet the targets decided in
+  FR-031 at the 90th percentile, the text → voice time including the recap;
+  the 50th and 90th percentiles of both directions and of the recap are
+  recorded in the capacity documentation.
 - **SC-004**: 100% of the switch attempts in the acceptance runs produce
   exactly one switch event, and none of the inspected logs, metrics, traces
   or error bodies contains conversation content.
@@ -479,21 +573,25 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
   up to the last save).
 - **SC-007**: One acceptance run on `int` covering voice → text, text → voice
   and voice → text → voice passes.
+- **SC-008**: In 100% of the automated text → voice acceptance runs, the
+  speaking model gets the recap only as untrusted conversation content, never
+  as instructions, and no recap text appears in the stored history, logs,
+  metrics, traces, events or error bodies.
 
 ## Assumptions
 
-- **Revision pinning (proposed).** The revision (or the test snapshot of #142)
-  pinned by the first leg is used by every later leg of the console session
-  (FR-019); this is still to be confirmed in clarify.
-- **Leg bound (proposed).** 20 legs per conversation (FR-006).
-- **Copy (proposed).** The status, error and loss copy in FR-015 to FR-017 and
-  FR-028 is the issue's proposed copy; "The last spoken part of the call
-  couldn't be kept." is new.
-- **Save after every exchange (proposed).** FR-014 saves after every
-  completed exchange to limit what a lost voice leg loses; still to be
-  confirmed in clarify.
-- **Switch target (proposed).** At most 2 seconds at the 90th percentile for
-  voice → text (SC-003). Text → voice is measured without a target.
+- **Leg bound.** 20 legs per conversation (FR-006), kept with the per-leg
+  limits in clarify round 1.
+- **Copy.** The status, error and loss copy in FR-015 to FR-017 and FR-028
+  is the copy confirmed with the Test page reading in clarify round 1.
+- **Speaking model input (dependency).** Today the speaking model starts with
+  an empty conversation input and gets only instructions and the delegation
+  scope. The plan MUST confirm that GPT-Live accepts the recap as
+  conversation content rather than instructions (FR-010). If it doesn't, the
+  decision goes back to a human in clarify; the plan MUST NOT fall back to
+  another option on its own.
+- **Recap cost.** Each voice leg that continues a conversation makes one more
+  text model call; the capacity documentation counts it.
 - **Owner key.** Conversations stay stored under the existing owner key and
   store; the history gains a modality per entry and a list of legs.
 - **One leg at a time.** A conversation has at most one open leg; switching is
@@ -510,5 +608,7 @@ switching voice → text → voice, on `int`. Record refusals, released slots an
 - Storing conversation records (#118); this feature only emits the fields
   they need.
 - Recording or storing voice audio (#122).
+- Configuring the recap instruction in management.
+- Deleting a conversation before it expires.
 - Telephony.
 - Memory across separate conversations.
