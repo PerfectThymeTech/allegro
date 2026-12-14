@@ -1,0 +1,119 @@
+# Tasks: Console v2 · Conversation records (runtime)
+
+**Inputs:** [spec](spec.md), [plan](plan.md), [research](research.md),
+[data model](data-model.md), [OpenAPI](contracts/conversation-records.openapi.json)
+and [quickstart](quickstart.md). Resolve analysis and obtain human approval
+before T001. All paths are relative to the repository root. In each phase
+write the tests first, observe failure for the intended reason, then run
+them against the implementation. `[P]` indicates disjoint work at that step.
+
+## Phase 1: Setup
+
+**Goal:** Reusable synthetic data and validation for both services, no live dependencies.
+
+- [ ] T001 [P] Add deterministic UTC/monotonic clocks, conditional shared store double with delayed expiry, conflicts, throttling and write accounting in `code/backend/tests/record_doubles.py`.
+- [ ] T002 [P] Add contract source parity, local reference resolution and closed metadata fixture checks in `code/backend/tests/contract/test_record_schema.py` against `specs/118-conversation-records/contracts/conversation-records.openapi.json` (FR-015, FR-034).
+- [ ] T003 Publish the accepted 1.0.0 contract in `code/contracts/conversation-records.openapi.json` and describe compatibility, consumer responsibilities and non-audit scope in `code/contracts/README.md`; run T002.
+
+## Phase 2: Foundation
+
+**Goal:** Isolated, bounded infrastructure and record types. Block story work until mock plans and repository tests pass.
+
+- [ ] T004 [P] Specify partition, TTL, index, runtime-only least privilege, regional private access and absence of human/management grants in `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl`, `code/infra/terraform/app_environment/tests/composition.tftest.hcl` and `code/tools/tests/test_cosmos_contract.py` (FR-013, FR-029, FR-032).
+- [ ] T005 [P] Test TTL defaults, overrides, invalid values, identity-only client allowlist and readiness independent of records in `code/tools/tests/test_application_settings_contract.py`, `code/backend/tests/unit/test_live_settings.py` and `code/backend/tests/unit/test_azure_clients.py` (FR-014, FR-032).
+- [ ] T006 [P] Test metadata validation, combined row and escaped-byte boundaries, counter accuracy, revision overflow, forbidden keys and sentinel values in `code/backend/tests/unit/test_record_model.py` (FR-002, FR-005–008, FR-011–012).
+- [ ] T007 [P] Test conditional creation, stale snapshots, ambiguous commit, retry deduplication, expiry, resume races and reserved model ids in `code/backend/tests/unit/test_record_repository.py` (FR-001, FR-004, FR-014, FR-026).
+- [ ] T008 Provision container, composite index and scoped runtime role in `code/infra/terraform/modules/data-store/main.tf`, `code/infra/terraform/modules/data-store/variables.tf` and `code/infra/terraform/app_environment/data_store.tf`; update `code/infra/terraform/modules/data-store/README.md` (R2).
+- [ ] T009 Wire retention and enablement in `code/infra/terraform/app_environment/variables.tf`, `code/infra/terraform/app_environment/container_apps.tf`, `code/infra/environments/int/int.tfvars.json`, `code/backend/src/caller_runtime/settings.py`, `code/backend/src/caller_runtime/live.py` and `code/backend/src/caller_runtime/composition.py`; validate the environment through `code/tools/scripts/check_environment.py` (data-model.md: `Internal.ttl`).
+- [ ] T010 Implement closed identity and position types in `code/backend/src/caller_runtime/domain/records.py` (data-model.md: `Position.id`, `Position.startedAt`, `Position.channels`, `Position.currentAgentId`, `Position.currentCommunityId`, `Revision.id`, `Revision.number`, `Record.schemaVersion`, `Record.revision`, `Record.revisionsUsed`, `Record.entryAgentId`, `Record.firstCommunityId`, `Record.origin`, `Record.runId`, `Record.itemId`).
+- [ ] T011 Add bounded rows and counters to `code/backend/src/caller_runtime/domain/records.py` (data-model.md: `Handover.fromAgentId`, `Handover.toAgentId`, `Handover.communityId`, `Handover.path`, `Handover.result`, `Handover.offsetMs`, `ToolCall.toolId`, `ToolCall.actionName`, `ToolCall.offsetMs`, `ToolCall.durationMs`, `ToolCall.outcome`, `FailedTurn.offsetMs`, `FailedTurn.code`, `Record.handovers`, `Record.toolCalls`, `Record.interruptOffsetsMs`, `Record.failedTurns`, `Record.reopenOffsetsMs`, `Record.switches`, `Record.handoverCount`, `Record.toolCallCount`, `Record.interruptCount`, `Record.failedTurnCount`, `Record.reopenCount`, `Record.switchCount`, `Record.truncated`).
+- [ ] T012 Define the query-capable port in `code/backend/src/caller_runtime/domain/ports.py`, isolate managed Cosmos access in `code/backend/src/caller_runtime/adapters/azure_clients.py` and implement conditional persistence, strict loading, bounded retry and TTL exclusion in `code/backend/src/caller_runtime/adapters/record_repository.py` (data-model.md: `Internal.kind`, `Internal.ttl`).
+
+## Phase 3: US1 — Record each conversation (P1, MVP)
+
+**Independent test:** Run both endpoints against the shared double and inspect one retained record per id, lifecycle, exact counts and outcomes without a read API.
+
+- [ ] T013 [P] [US1] Cover first-match overlaps, uncovered terminal cases as resolved in analysis, failed-turn recovery, reopens, length and clock boundaries in `code/backend/tests/unit/test_record_lifecycle.py` (FR-009, FR-010, SC-001).
+- [ ] T014 [P] [US1] Exercise open, first message, rejected/legacy id, short turns across replicas, failures, idle, repeated reopen, revision changes, goodbye immutability and expiry in `code/backend/tests/integration/test_text_records.py` (FR-001–004, FR-009, FR-014, SC-007).
+- [ ] T015 [P] [US1] Exercise ready vs failed admission, applied/refused handovers, tools including denial and deadline, interruptions, all end paths, cancellation and restart in `code/backend/tests/integration/test_voice_records.py` (FR-001, FR-005–011).
+- [ ] T016 [P] [US1] Test worker pacing, coalescing, stale generations, pressure order, drain, retry deadline and recovery in `code/backend/tests/unit/test_record_writer.py` (FR-004, FR-026).
+- [ ] T017 [US1] Implement first-match reducer, interval accounting and effective read/resume transitions in `code/backend/src/caller_runtime/domain/records.py` (data-model.md: `Record.status`, `Record.lastCheckpointAt`, `Record.lastReplyAt`, `Record.endedAt`, `Record.lengthSeconds`, `Record.endReason`, `Record.outcome`, `Internal.running`, `Internal.idleSeconds`, `Internal.dueAt`, `Internal.activeSince`, `Internal.sumPreviousActiveMs`).
+- [ ] T018 [US1] Implement non-throwing observer and bounded snapshot scheduling, conditional reconciliation, due sweep, shutdown and loss reporting in `code/backend/src/caller_runtime/services/record_writer.py` and `code/backend/src/caller_runtime/adapters/record_repository.py`; bind lifespan in `code/backend/src/caller_runtime/composition.py` (R3).
+- [ ] T019 [US1] Capture trusted admission metadata, origin and effective text id across both start paths; handle failed turns, disconnects, waiting, resume and late-turn counters in `code/backend/src/caller_runtime/services/text_conversation.py` and `code/backend/src/caller_runtime/api/text.py` (FR-001, FR-003, FR-009, FR-027).
+- [ ] T020 [US1] Bind voice ready and exactly-once termination across disconnect, server goodbye and cleanup in `code/backend/src/caller_runtime/api/voice.py` and `code/backend/src/caller_runtime/services/session_end.py` (FR-001, FR-009).
+- [ ] T021 [US1] Observe handover decisions, real interruptions, answers, work deadlines and one timed capability result per configured invocation in `code/backend/src/caller_runtime/services/conversation_policy.py`, `code/backend/src/caller_runtime/services/conversation.py` and `code/backend/src/caller_runtime/adapters/capability_client.py` without reading history payloads (R1).
+
+## Phase 4: US2 — Management list and detail (P1)
+
+**Independent test:** Seed tied starts, expired and mixed-origin records. Verify two pages, detail and each failure response on both sides without a conversation.
+
+- [ ] T022 [P] [US2] Add list/detail provider tests including HTTPS, role, auth before parsing, query limits, all filters, no-store, malformed cursor, expiry and unavailable store in `code/backend/tests/contract/test_record_reads.py`; update `code/backend/tests/contract/test_route_inventory.py` without enabling retired paths (FR-015–019, FR-023, FR-033).
+- [ ] T023 [P] [US2] Add management bearer-only client schema, error, deadline, oversized body and trusted destination tests in `code/management/tests/contract/test_record_client.py` (FR-013, FR-015–019).
+- [ ] T024 [P] [US2] Exercise multi-page ordering, changed filters, inclusive/exclusive edges, soft expiry and lifecycle-before-filtering in `code/backend/tests/integration/test_record_queries.py` (FR-017–019, SC-007).
+- [ ] T025 [US2] Implement parameterized projections, exact filter semantics, deterministic keyset token and point lookup in `code/backend/src/caller_runtime/adapters/record_repository.py` and `code/backend/src/caller_runtime/services/record_queries.py` (data-model.md: `Page.items`, `Page.continuationToken`).
+- [ ] T026 [US2] Register authenticated list/detail with shared request budget, bounded concurrency and fixed errors in `code/backend/src/caller_runtime/api/records.py` and `code/backend/src/caller_runtime/composition.py`; normalize dynamic routes in `code/backend/src/caller_runtime/main.py`, `code/backend/src/caller_runtime/metrics.py` and `code/backend/src/caller_runtime/observability.py` (data-model.md: `Error.error`).
+- [ ] T027 [US2] Implement strict server-side list/detail client in `code/management/management_app/adapters/record_client.py` following `code/management/management_app/adapters/runtime_status_client.py`; no browser surface or database access (FR-013, FR-016, FR-034).
+
+## Phase 5: US3 — Aggregates (P1)
+
+**Independent test:** Compare seeded UTC distributions to direct counts and unequal turn sets to exact nearest ranks.
+
+- [ ] T028 [P] [US3] Cover all bucket maxima and overflows, clipped and empty buckets, active vs ended, all filters, late pages, unavailability and role checks in `code/backend/tests/contract/test_record_aggregates.py` (FR-016, FR-018, FR-020, FR-023, FR-033).
+- [ ] T029 [P] [US3] Test percentile ranks for empty, singleton and uneven turn distributions in `code/backend/tests/unit/test_record_aggregates.py` (FR-021).
+- [ ] T030 [P] [US3] Add aggregate consumption, schema and error tests in `code/management/tests/contract/test_record_client.py` (FR-015, FR-020).
+- [ ] T031 [US3] Implement streaming bucket and range reduction plus pure percentile helper in `code/backend/src/caller_runtime/services/record_aggregates.py` (data-model.md: `Counts.total`, `Counts.byChannel`, `Counts.switches`, `Counts.byOutcome`, `Counts.byFirstCommunity`, `Counts.interrupts`, `Bucket.start`, `Bucket.counts`, `Aggregates.bucket`, `Aggregates.buckets`, `Aggregates.totals`).
+- [ ] T032 [US3] Register static aggregate route before detail in `code/backend/src/caller_runtime/api/records.py`, update `code/backend/tests/contract/test_route_inventory.py` and add client method in `code/management/management_app/adapters/record_client.py` (FR-015, FR-020).
+
+## Phase 6: US6 — Isolation, telemetry and operations (P1)
+
+**Independent test:** Repeat identical caller traffic with recording disabled, healthy, delayed, failed and recovered. Compare caller output, worker bounds and counted loss.
+
+- [ ] T033 [P] [US6] Test metadata-only events, trace continuity across async flushes, fixed dimensions, queue saturation and exactly counted failures, drops and post-goodbye turns in `code/backend/tests/unit/test_record_telemetry.py` (FR-027, FR-031).
+- [ ] T034 [P] [US6] Add sustained vs isolated drop query, owner, action and runbook assertions in `code/infra/terraform/modules/monitoring/tests/monitoring.tftest.hcl` and `code/infra/terraform/app_environment/tests/composition.tftest.hcl` (FR-028).
+- [ ] T035 [P] [US6] Run existing endpoint assertions unchanged across observer modes via `code/backend/tests/conftest.py`; add sentinel scans of integration/load documents, reads, errors, spans and logs in `code/backend/tests/integration/test_record_privacy.py` (FR-012, FR-031, FR-034, FR-035, SC-002).
+- [ ] T036 [P] [US6] Implement the quickstart load matrix with control runs, burst and sustained multi-replica rates, caller comparisons, queue/retry failures, recovery, list/aggregate p95 and write cost report in `code/backend/tests/load/test_record_capacity.py` (FR-026, SC-003–005, SC-008–010).
+- [ ] T037 [US6] Implement closed event/metric vocabularies, sanitized context propagation and counters in `code/backend/src/caller_runtime/observability.py`, `code/backend/src/caller_runtime/metrics.py`, `code/backend/src/caller_runtime/services/record_writer.py` and `code/backend/src/caller_runtime/api/records.py` (FR-027).
+- [ ] T038 [US6] Add owned sustained-drop query alert in `code/infra/terraform/modules/monitoring/main.tf` and response procedure in `docs/runbooks/monitoring.md`; confirm loss accounting and recovery against T033–T036 (FR-028, FR-030).
+
+## Phase 7: US4 — Live conversations (P2)
+
+**Independent test:** Advance the clock across restart and idle thresholds without a sweep. Assert live membership and agreement with detail and aggregates.
+
+- [ ] T039 [P] [US4] Test live provider schema, all pages, role, availability, expiry, stale running vs waiting text, reopens and current position in `code/backend/tests/contract/test_record_live.py` (FR-016, FR-022, FR-033, SC-009).
+- [ ] T040 [P] [US4] Test complete and malformed live responses in `code/management/tests/contract/test_record_client.py` (FR-015, FR-022).
+- [ ] T041 [US4] Implement effective live projection and static route in `code/backend/src/caller_runtime/services/record_queries.py` and `code/backend/src/caller_runtime/api/records.py`; update `code/backend/tests/contract/test_route_inventory.py` and `code/management/management_app/adapters/record_client.py` (data-model.md: `Live.elapsedSeconds`, inherited `Position` per T010).
+
+## Phase 8: US5 — Durable last call (P2)
+
+**Independent test:** Share a double across two instances and restart at both sides of the write window. Verify timestamp/outcome pairing, unchanged status schema and local fallback.
+
+- [ ] T042 [P] [US5] Test real call versus probe, failed voice start, successful session termination, cooldown, trailing flush and concurrent conditional updates in `code/backend/tests/unit/test_record_last_call.py` (FR-024).
+- [ ] T043 [P] [US5] Extend `code/backend/tests/contract/test_status_endpoint.py` and `code/management/tests/contract/test_status_api.py` for restart, stale writes, null, loss and timeout fallback with existing keys (FR-025, FR-033, SC-006).
+- [ ] T044 [US5] Implement durable pair comparison and coalescing in `code/backend/src/caller_runtime/adapters/record_repository.py`, `code/backend/src/caller_runtime/adapters/status_probe.py` and `code/backend/src/caller_runtime/services/record_writer.py` (data-model.md: `Model.id`, `Model.lastCallAt`, `Model.lastCallOutcome`, `Model.ttl`).
+- [ ] T045 [US5] Bind terminal observers in `code/backend/src/caller_runtime/adapters/gpt_live.py`, `code/backend/src/caller_runtime/adapters/foundry_text.py` and `code/backend/src/caller_runtime/composition.py`; merge local and durable values without blocking probes in `code/backend/src/caller_runtime/api/status.py` (R5).
+
+## Phase 9: US7 — Origin separation (P2)
+
+**Independent test:** Admit four synthetic trusted sources; current Test Lab always records console tests. Compare list and aggregate filters with no default exclusions.
+
+- [ ] T046 [P] [US7] Verify immutable origin, permitted opaque linkage, per-origin retention and refusal of caller overrides in `code/backend/tests/unit/test_record_origin.py` (FR-003, FR-012, FR-014).
+- [ ] T047 [P] [US7] Verify Test Lab admissions and all-origin vs explicit filters on both reads in `code/backend/tests/integration/test_record_origins.py` (FR-003, FR-018).
+- [ ] T048 [US7] Complete trusted source mapping in `code/backend/src/caller_runtime/services/admission.py` and `code/backend/src/caller_runtime/services/record_writer.py`; no new production or evaluation endpoints (data-model.md: `Record.origin`, `Record.runId`, `Record.itemId`).
+
+## Phase 10: Documentation and qualification
+
+- [ ] T049 [P] Publish write/read sequences and lifecycle with `accTitle` and `accDescr`, schema, examples, errors, status and compatibility in `docs/architecture.md` and `docs/conversation-endpoints.md` (FR-030).
+- [ ] T050 [P] Document metadata boundaries, exclusion, region, deletion, backup, non-audit scope, settings, deployment, recovery and rollback in `docs/security.md` and `docs/runbooks/conversation-records.md`; link from `docs/runbooks/monitoring.md` (FR-030, FR-032, FR-034).
+- [ ] T051 Run `specs/118-conversation-records/quickstart.md` with all seven stories enabled. Record measured load, latency, write costs, quotas, limits and outstanding production evidence in `docs/capacity.md`; verify CI test discovery, documentation and Terraform checks (FR-031, SC-001–010).
+
+## Dependencies and execution strategy
+
+Setup → foundation → US1 (smallest end-to-end writer) → US2 → US3 →
+US6 → US4 → US5 → US7 → qualification. US6 safety bounds are already
+required in US1; do not deploy the MVP without all stories and gates.
+US4 depends on US2's shared queries, US5 on the writer, US7 on admissions
+and both range reads. Serialize edits to shared composition, routers,
+repository and client. Run the separate tests in parallel within each phase:
+US1 T013–T016, US2 T022–T024, US3 T028–T030, US6 T033–T036, US4 T039–T040,
+US5 T042–T043, US7 T046–T047. Each phase ends with its independent check;
+keep every production release obligation distinct from CI double evidence.

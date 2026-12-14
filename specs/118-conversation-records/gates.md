@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 3
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -54,3 +54,4 @@ on the human's behalf.
 - 2026-12-14 — clarify passed after 3 round(s); fresh scan found no remaining questions
 - 2026-12-14 — stopped after clarify at the maintainer's request; plan waits for the maintainer
 - 2026-12-14 — plan created or updated
+- 2026-12-14 — tasks created or updated

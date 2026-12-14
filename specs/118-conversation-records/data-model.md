@@ -7,6 +7,30 @@ model strings, tool inputs/outputs, caller content or contact data. Never
 serialize the slot, history, exception or request. Correlation and trace ids
 belong to the structured events, not the public document.
 
+## Field index
+
+The following names resolve to the identically named component properties
+in the linked schema (including inherited `Position` fields). Apply both
+the schema constraints and the cross-field rules below. Internal fields
+never enter the public projection.
+
+| Entity | Fields |
+| --- | --- |
+| Position | `id`, `startedAt`, `channels`, `currentAgentId`, `currentCommunityId` |
+| Record | `schemaVersion`, `status`, `origin`, `runId`, `itemId`, `revision`, `revisionsUsed`, `entryAgentId`, `firstCommunityId`, `lastCheckpointAt`, `lastReplyAt`, `handovers`, `toolCalls`, `interruptOffsetsMs`, `switches`, `failedTurns`, `reopenOffsetsMs`, `handoverCount`, `toolCallCount`, `interruptCount`, `switchCount`, `failedTurnCount`, `reopenCount`, `truncated`, `endedAt`, `lengthSeconds`, `endReason`, `outcome` |
+| Revision | `id`, `number` |
+| Handover | `fromAgentId`, `toAgentId`, `communityId`, `path`, `result`, `offsetMs` |
+| ToolCall | `toolId`, `actionName`, `offsetMs`, `durationMs`, `outcome` |
+| FailedTurn | `offsetMs`, `code` |
+| Internal | `kind`, `ttl`, `idleSeconds`, `activeSince`, `sumPreviousActiveMs`, `running`, `dueAt` |
+| Model | `id`, `lastCallAt`, `lastCallOutcome`, `ttl` |
+| Page | `items`, `continuationToken` |
+| Counts | `total`, `byChannel`, `switches`, `byOutcome`, `byFirstCommunity`, `interrupts` |
+| Bucket | `start`, `counts` |
+| Aggregates | `bucket`, `buckets`, `totals` |
+| Live | `elapsedSeconds` |
+| Error | `error` (fixed `code`) |
+
 ## Keys and time
 
 | Document in `conversation-records` | Identity and lifetime |
@@ -53,9 +77,9 @@ never touch TTL. No linkage that renews history or evaluation data.
 
 ## Lifecycle and concurrency
 
-Internal state includes `running` versus `waiting`, `idleSeconds`, next
-due time, `activeSince`, accumulated closed-interval duration (sum of
-previous **active** spans), and outcome facts below. Keep one bounded
+Internal state includes `running` (false between turns), `idleSeconds`, next
+UTC `dueAt`, UTC `activeSince`, `sumPreviousActiveMs` (sum of previous
+**active** spans, initially zero), and outcome facts below. Keep one bounded
 per-turn contribution identified by a runtime-generated nonce and sequence
 for each pending turn, never by an actor or provider identifier.
 
