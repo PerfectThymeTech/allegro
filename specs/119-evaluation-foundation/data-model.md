@@ -22,7 +22,7 @@ erDiagram
 
 ## Shapes
 
-Use the wire names and enumerations in [the API](contracts/evaluation.md).
+The field names below define the shapes used by [the API](contracts/evaluation.md).
 Validate strict types, required fields and references on the server. Reject
 unknown fields, malformed UTF-8 and controls except LF/tab in free text;
 reject controls, separators and relative path segments in names. Count bytes
@@ -39,6 +39,26 @@ or paths. Reject an invalid whole save, not just the offending case.
 | Draft | Owner reference, asset kind and reserved ID, base version/ETag (absent for new), own ETag, partial changes and private staging references. One per existing asset/owner, ≤20 new assets per owner. Not a version. |
 | Rating | Immutable ID, server rater and time, judge ID/version and criterion, exactly `pass`/`fail` or integer 1–5 matching the scale, dataset ID/version/case ID or run/item IDs, optional superseded ID. Same rater, target and criterion for corrections; preserve both. |
 | Tombstone | ID, version, deletion time, original dataset counts if applicable. No content. Retain a separate access-policy marker for protected references including ratings. |
+
+Canonical field names for the constraints above (in descriptive order):
+
+- `Asset.id`, `Asset.version`, `Asset.latest`, `Asset.policy`, `Asset.etag`
+- `Caller.name`, `Caller.summary`, `Caller.channelPlan`, `Caller.instructions`,
+  `Caller.persona`, `Caller.minutes`, `Caller.turns`, `Caller.criteria`,
+  `Caller.judges`, `Caller.reviewState`
+- `Judge.name`, `Judge.type`, `Judge.scale`, `Judge.rubric`, `Judge.model`,
+  `Judge.inputs`, `Judge.scope`, `Judge.channels`, `Judge.gating`,
+  `Judge.gateThreshold`, `Judge.unsureToHuman`
+- `Dataset.name`, `Dataset.source`, `Dataset.classification`, `Dataset.use`, `Dataset.cases`
+- `Case.id`, `Case.scenarioTag`, `Case.channel`, `Case.expectedTarget`,
+  `Case.duration`, `Case.firstStoredAt`, `Case.expiresAt`, `Case.name`,
+  `Case.expectedResult`, `Case.turns`, `Case.transcript`, `Case.audioRef`
+- `Checked.name`, `Checked.expectedResult`, `Checked.summary`, `Checked.status`
+- `Draft.owner`, `Draft.kind`, `Draft.assetId`, `Draft.baseVersion`, `Draft.baseEtag`,
+  `Draft.etag`, `Draft.changes`, `Draft.staging`
+- `Rating.id`, `Rating.rater`, `Rating.time`, `Rating.judgeId`, `Rating.judgeVersion`,
+  `Rating.criterion`, `Rating.target`, `Rating.verdict`, `Rating.score`, `Rating.supersedes`
+- `Tombstone.id`, `Tombstone.version`, `Tombstone.deletedAt`, `Tombstone.counts`
 
 ## Visibility and recovery
 

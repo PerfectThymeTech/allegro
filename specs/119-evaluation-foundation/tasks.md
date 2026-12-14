@@ -1,0 +1,123 @@
+# Tasks: Evaluation foundation (#119)
+
+Inputs: [spec](spec.md), [plan](plan.md), [research](research.md),
+[data model](data-model.md), [HTTP contract](contracts/evaluation.md) and
+[validation guide](quickstart.md). Paths start at the repository root.
+Implementation requires recorded human approval. No new screens or execution.
+Write failing tests before behavior; include tests with any additional executable
+changes. `[P]` means independent within the indicated group after prerequisites.
+
+## Phase 1: Setup
+
+- [ ] T001 Scaffold the Python service with uv in `code/evaluation/pyproject.toml`, `code/evaluation/src/evaluation/__init__.py` and `code/evaluation/uv.lock`; match the backend Python, lint, type and pytest settings and review dependency pins (FR-022).
+- [ ] T002 [P] Define version 1.0.0 schemas, endpoints, assertions, ETags, refusal bodies, pagination and examples in `code/contracts/evaluation.openapi.json` per `contracts/evaluation.md`; add schema and example validation in `code/evaluation/tests/contract/test_schema.py` (FR-021).
+- [ ] T003 [P] Add isolated identity, fake clock, Cosmos, Blob, model and audit fixtures with failure injection in `code/evaluation/tests/conftest.py` and `code/evaluation/tests/doubles.py`.
+- [ ] T004 Test project discovery in `code/tools/tests/test_evaluation_project.py` and include evaluation in `code/tools/scripts/ci.py`, `code/tools/scripts/check_publication.py` and `code/tools/scripts/audit_dependencies.py` for prepare, check, test, lock and dependency scans (FR-022).
+
+## Phase 2: Shared foundation
+
+- [ ] T005 [P] Test identity verification, expired and replayed assertions, app-only denial, owner isolation, real-off default, combined roles and non-echoing validation in `code/evaluation/tests/unit/test_policy.py` (FR-010, FR-013–016, FR-026, FR-028).
+- [ ] T006 [P] Test concurrent saves, quotas, draft conflicts, stale reads, retry after unknown commit, staging failure, reclamation and audit replay in `code/evaluation/tests/integration/test_publication.py` (FR-006–009, FR-018–019, FR-027).
+- [ ] T007 [P] Test correlation, alert signals, dependency failures and exclusion of sentinel content across logs, traces, errors and audit in `code/evaluation/tests/integration/test_observability.py` (FR-019, FR-024, FR-026).
+- [ ] T008 Implement settings, signed request verification and default-deny policy in `code/evaluation/src/evaluation/settings.py` and `code/evaluation/src/evaluation/policy.py`; enforce `data-model.md` `Asset.policy` on every operation (T005).
+- [ ] T009 Add strict UTF-8, name, byte-limit and fixed-path error mapping, health probes and service composition in `code/evaluation/src/evaluation/api.py` and `code/evaluation/src/evaluation/validation.py` (T005, T007).
+- [ ] T010 Implement durable event intents, unique audit projection, safe structured telemetry and dependency metrics in `code/evaluation/src/evaluation/audit.py` and `code/evaluation/src/evaluation/observability.py` per `data-model.md` visibility and recovery (T006–T007).
+- [ ] T011 Implement conditional Cosmos publication, fenced cleanup, quotas, idempotency and immutable pin reads in `code/evaluation/src/evaluation/store.py` per `data-model.md` `Asset.id`, `Asset.version`, `Asset.latest`, `Asset.etag`, `Tombstone.id`, `Tombstone.version`, `Tombstone.deletedAt`, `Tombstone.counts` (T006, T010).
+- [ ] T012 Implement common create, version, latest, delete, immutable-edit refusal and draft routes in `code/evaluation/src/evaluation/assets.py` and `code/evaluation/src/evaluation/drafts.py` per `data-model.md` `Draft.owner`, `Draft.kind`, `Draft.assetId`, `Draft.baseVersion`, `Draft.baseEtag`, `Draft.etag`, `Draft.changes`, `Draft.staging`; test all kinds in `code/evaluation/tests/contract/test_assets.py` (T008–T011).
+
+Checkpoint: no domain route can bypass authorization, conditional publication or audit.
+
+## Phase 3: US1 — Versioned simulated callers (P1, MVP)
+
+**Test independently:** publish three versions using a fixture judge, read the original,
+resume a private draft and race two saves. Only one wins (SC-001–003, SC-011, SC-016).
+
+- [ ] T013 [P] [US1] Add limits, hostile text, origin and pinned-judge tests in `code/evaluation/tests/unit/test_callers.py` (FR-001, FR-009–010, FR-026, FR-028).
+- [ ] T014 [P] [US1] Test the caller lifecycle, stale and cross-owner drafts, sign-out, discard, delete and tombstones in `code/evaluation/tests/contract/test_callers.py` (FR-006–008, FR-027).
+- [ ] T015 [US1] Implement caller schemas in `code/evaluation/src/evaluation/callers.py` per `data-model.md` `Caller.name`, `Caller.summary`, `Caller.channelPlan`, `Caller.instructions`, `Caller.persona`, `Caller.minutes`, `Caller.turns`, `Caller.criteria`, `Caller.judges`, `Caller.reviewState`.
+- [ ] T016 [US1] Bind caller routes, review-state policy and exact judge references to shared storage in `code/evaluation/src/evaluation/api.py` and `code/evaluation/src/evaluation/callers.py`; verify no tool or conversation dispatch (FR-028–029).
+
+## Phase 4: US2 — Dataset versions and media (P1)
+
+**Test independently:** save a mixed dataset, carry forward audio, remove one
+version then the last reference. Verify bytes, counts and atomic rejection
+(SC-001–003, SC-006, SC-010–013, SC-016). Use synthetic fixtures only.
+
+- [ ] T017 [P] [US2] Test text/audio unions, missing and incomplete transcripts, resubmission, draft staging and hostile WAV, encoding, paths and lengths in `code/evaluation/tests/contract/test_datasets.py` (FR-002–003, FR-009–011, FR-026).
+- [ ] T018 [P] [US2] Test maximal manifests, one-version batch edits, unchanged audio sharing, stream failure, interrupted promotion and deletion races in `code/evaluation/tests/integration/test_media.py` (FR-006, FR-012, FR-015, FR-018, FR-027).
+- [ ] T019 [US2] Define `code/evaluation/src/evaluation/datasets.py` per `data-model.md` `Dataset.name`, `Dataset.source`, `Dataset.classification`, `Dataset.use`, `Dataset.cases`, `Case.id`, `Case.scenarioTag`, `Case.channel`, `Case.expectedTarget`, `Case.name`, `Case.expectedResult`, `Case.turns`, `Case.transcript`.
+- [ ] T020 [US2] Implement bounded WAV validation, draft staging, private Blob promotion and authorized PCM serving in `code/evaluation/src/evaluation/media.py` per `data-model.md` `Case.duration`, `Case.audioRef`, `Case.firstStoredAt` and `contracts/evaluation.md`.
+- [ ] T021 [US2] Wire dataset, draft case and audio routes, immutable manifests, copy provenance, reference-aware discard and deletion in `code/evaluation/src/evaluation/datasets.py` and `code/evaluation/src/evaluation/api.py`; keep real data disabled pending US5.
+
+## Phase 5: US3 — Versioned judges (P1)
+
+**Test independently:** save all types, change a rubric and retrieve both versions;
+reject out-of-range thresholds and wrong model references (SC-001–003, SC-010–011).
+
+- [ ] T022 [P] [US3] Test scales, gating boundaries, byte limits, inputs, hostile rubrics and pinned models in `code/evaluation/tests/unit/test_judges.py` (FR-004, FR-009–010, FR-026).
+- [ ] T023 [P] [US3] Exercise drafts, immutable judge routes, scope, caller pins and deleted references in `code/evaluation/tests/contract/test_judges.py` (FR-006–008, FR-027).
+- [ ] T024 [US3] Implement `code/evaluation/src/evaluation/judges.py` per `data-model.md` `Judge.name`, `Judge.type`, `Judge.scale`, `Judge.rubric`, `Judge.model`, `Judge.inputs`, `Judge.scope`, `Judge.channels`, `Judge.gating`, `Judge.gateThreshold`, `Judge.unsureToHuman`.
+- [ ] T025 [US3] Bind judge routes to version storage in `code/evaluation/src/evaluation/api.py` and verify caller-to-judge references in `code/evaluation/tests/integration/test_judge_pins.py`; no execution or judge provisioning.
+
+## Phase 6: US5 — Personal data, retention and audit (P1)
+
+**Test independently:** with a moved clock and synthetic identifiers, prove default
+denial, authorized and denied audit, removal across copies, partial field survival
+and blocked pins even when inference fails (SC-004–007, SC-009–012, SC-014–016).
+
+- [ ] T026 [P] [US5] Test real-data role combinations, disabled-environment deletion, classification raises and downgrade/copy denials across history, drafts and staging in `code/evaluation/tests/contract/test_personal_data.py` (FR-013–016, FR-032).
+- [ ] T027 [P] [US5] Test original source clocks, expiry during reads, outages, restart, late replies and exact audit counts in `code/evaluation/tests/integration/test_retention.py` (FR-017–019, FR-027).
+- [ ] T028 [P] [US5] Build versioned English synthetic conversations in `code/evaluation/tests/evaluation/v1.json` and test independent field checks, each identifier category, clean controls, injected instructions, malformed output and unsupported languages in `code/evaluation/tests/unit/test_deidentification.py` (FR-026, FR-028–029, FR-031, FR-033).
+- [ ] T029 [US5] Implement effective classification, source checks, copy restrictions and access auditing in `code/evaluation/src/evaluation/policy.py` and `code/evaluation/src/evaluation/datasets.py` per `data-model.md` `Dataset.classification`, `Case.firstStoredAt`, `Case.expiresAt` (T026).
+- [ ] T030 [US5] Add durable due-work discovery, verified deletion, expiry projections and pin/save refusals in `code/evaluation/src/evaluation/retention.py` and `code/evaluation/src/evaluation/drafts.py` per `data-model.md` `Case.expiresAt`; retain no draft originals (T027).
+- [ ] T031 [US5] Implement fixed prompt, bounded regional inference, independent Language and local checks in `code/evaluation/src/evaluation/deidentification.py` per `data-model.md` `Checked.name`, `Checked.expectedResult`, `Checked.summary`, `Checked.status` (T028).
+- [ ] T032 [US5] Connect restartable, fenced enrichment and independent retention scheduling to `code/evaluation/src/evaluation/api.py` and `code/evaluation/src/evaluation/maintenance.py`; verify nonblocking saves, per-field audit and backlog/late alerts in `code/evaluation/tests/integration/test_maintenance.py` (FR-019, FR-024, FR-031).
+- [ ] T033 [US5] Add the trusted private evaluation entry point and regression assertions in `code/evaluation/tests/evaluation/test_release.py`; require actual inference and recorded PR results per `quickstart.md` via the separate CI prerequisite (FR-033).
+
+## Phase 7: US4 — Human ratings (P2)
+
+**Test independently:** rate a case, correct it and read both; reject scale and
+permission mismatches with one event per attempt (SC-003, SC-005, SC-017).
+
+- [ ] T034 [P] [US4] Test scale and correction invariants in `code/evaluation/tests/unit/test_ratings.py` (FR-005).
+- [ ] T035 [P] [US4] Test editor/tester, reader-only and denied rating scenarios including trusted run-item doubles in `code/evaluation/tests/contract/test_ratings.py` (FR-013–014, FR-019).
+- [ ] T036 [US4] Implement `code/evaluation/src/evaluation/ratings.py` per `data-model.md` `Rating.id`, `Rating.rater`, `Rating.time`, `Rating.judgeId`, `Rating.judgeVersion`, `Rating.criterion`, `Rating.target`, `Rating.verdict`, `Rating.score`, `Rating.supersedes`.
+- [ ] T037 [US4] Persist and expose rating chains in `code/evaluation/src/evaluation/store.py` and `code/evaluation/src/evaluation/api.py`; test concurrent corrections and fail-closed unresolved targets in `code/evaluation/tests/integration/test_ratings.py`.
+
+## Phase 8: US6 — Tester visibility and management consumption (P2)
+
+**Test independently:** page as tester, verify visible counts and full permitted
+content, deny draft and asset mutations and exclude protected records (SC-007–008).
+
+- [ ] T038 [P] [US6] Test role-filtered pages, counts, cursor boundaries, protected references and full caller/judge reads in `code/evaluation/tests/contract/test_lists.py` (FR-013–014, FR-020).
+- [ ] T039 [P] [US6] Test every client operation, signed human context, errors, no-content handling and contract drift in `code/management/tests/contract/test_evaluation.py` against `code/contracts/evaluation.openapi.json` (FR-021–022, FR-024).
+- [ ] T040 [US6] Implement all list filters, counts and bounded cursors in `code/evaluation/src/evaluation/lists.py` and `code/evaluation/src/evaluation/api.py`; compare provider routes and schemas to the contract in `code/evaluation/tests/contract/test_provider.py` (FR-009, FR-020–021).
+- [ ] T041 [US6] Implement the server-only adapter in `code/management/management_app/adapters/evaluation.py`, configure signing and endpoint in `code/management/management_app/settings.py` and `code/management/management_app/composition.py`; exercise the two services in `code/e2e/tests/test_evaluation.py` without UI or runtime access.
+
+## Phase 9: Infrastructure, delivery and documentation
+
+- [ ] T042 [P] Test preview, idempotence, explicit designated user and absence of default reader grants in `code/infra/scripts/identity/tests/Evaluation.Tests.ps1`, then extend `code/infra/scripts/identity/Initialize-Identity.ps1` and record directory owner and rollback in `docs/runbooks/terraform-delivery.md` (FR-030).
+- [ ] T043 [P] Add negative network, identity, region, retention, policy and backup assertions in `code/infra/terraform/app_environment/tests/evaluation.tftest.hcl` and update `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl` (FR-016–017, FR-022–023).
+- [ ] T044 [P] Build `code/evaluation/Dockerfile` and extend `code/tools/scripts/test_images.py` and `code/tools/scripts/audit_dependencies.py` to smoke, isolate and scan the actual image and its dependencies (FR-022, FR-024).
+- [ ] T045 Implement scoped Cosmos containers in `code/infra/terraform/modules/data-store/main.tf` and `code/infra/terraform/app_environment/data_store.tf`; add regional private storage, tagging and lifecycle in `code/infra/terraform/modules/evaluation-storage/main.tf` (T043, SC-009).
+- [ ] T046 Compose private endpoints, DNS, managed identity, RBAC, regional inference and PII, signing references, internal app and monitored alerts in `code/infra/terraform/app_environment/evaluation.tf`, `container_apps.tf`, `monitoring.tf` and `variables.tf` in that directory; verify locked providers and default-deny environment inputs in `code/infra/environments/int/int.tfvars.json` and `code/tools/scripts/validate_environment.py` (FR-016, FR-023–024).
+- [ ] T047 Document ownership with all three diagrams in `docs/architecture.md`, access and data handling in `docs/security.md`, roles in `docs/configuration-guide.md`, settings in `docs/environments.md`, interface migration in `code/contracts/README.md` and service setup in `docs/development-setup.md` (FR-025).
+- [ ] T048 Document thresholds, owner, review evidence, deletion, recovery, deployment and rollback in `docs/runbooks/evaluation.md` and test procedures in `docs/testing.md`; execute `specs/119-evaluation-foundation/quickstart.md` including CI evidence, Terraform checks and protected synthetic verification before release (FR-023–025, FR-033).
+
+## Dependencies and execution order
+
+Setup → shared foundation → US1, US2 and US3 → US5 after US2 →
+US4 after US3 and US5 → US6 after all API operations → delivery verification.
+Use fixture references for isolated stories; serialize edits to shared routers.
+T042–T044 can start independently once the service shape is fixed. T046 needs
+T042–T045. Trusted CI and publishing support in shared workflows require a
+separate PR before T033 and release; do not modify harness files here.
+
+## Parallel examples and implementation strategy
+
+After T001 run T002/T003 together; after setup run T005–T007 together.
+Story test groups use separate files: US1 T013/T014, US2 T017/T018,
+US3 T022/T023, US5 T026–T028, US4 T034/T035 and US6 T038/T039.
+Start with the US1 synthetic caller slice as the internal MVP. Validate each
+subsequent phase against its independent test before integrating. No partial
+slice is permission to process real recordings or release without all gates.
