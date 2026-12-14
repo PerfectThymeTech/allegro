@@ -1,13 +1,13 @@
 ---
 feature: 124-ui-display-components
 issue: 124
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 3
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,4 @@ on the human's behalf.
 - 2026-12-14 — analyze pass 1: 1 finding(s) posted as questions (U1 HIGH: icon reference for FR-013 and T006)
 - 2026-12-14 — analyze pass 1 U1 (HIGH): @marvinbuss chose Q1 A in PR #188 comment 7712461953; refresh the plan and tasks with the exact FR-013 drawings and repeat analysis, not implementation approval
 - 2026-12-14 — U1 resolved: research and T006 cite the 52 matching FR-013 symbols; plan, T019 and quickstart require the gallery comparison. Task IDs and FR-016 fallback scope unchanged.
+- 2026-12-14 — analyze passed after 2 pass(es); waiting for approval (46/46 requirements and success criteria, 42/42 tasks mapped, 33/33 constrained fields cited, no unresolved findings or accepted risks)

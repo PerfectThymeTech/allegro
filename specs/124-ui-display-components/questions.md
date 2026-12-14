@@ -1,31 +1,26 @@
 ---
 feature: 124-ui-display-components
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Open questions: analyze pass 1
+# Implementation approval
 
-Clarification rounds 1–3 are recorded in [the spec](spec.md#clarifications).
-Analysis found one issue. No risks have been accepted. Answer on PR #188
-with `@copilot Q1: A` and the reference, or `@copilot Q1: B`. In a live
-session, answer in chat. `yes` or `recommended` selects A. This decision
-does not approve implementation.
+[The maintainer's SVG reference](https://github.com/PerfectThymeTech/allegro/pull/188#issuecomment-7712461953)
+resolved U1. Analysis pass 2 found no remaining issues. All 16 checklist
+items are complete and no risks were accepted.
 
-## Q1: Reference for the 52 design icons
+## Q1: Approval to implement #124
 
-**Question:** What should we use to verify the drawings for all 52 icons when the design file named in #176 is missing from the checkout? (U1, HIGH)
+**Question:** Do you approve the spec, plan, and tasks for implementation?
 
-Why it matters: FR-013 and T006 require the design's icons, but the names, sizes and screenshots in #124 do not show every shape, so the gallery cannot establish fidelity for the full set.
-
-**Recommended:** Option A: supply the original SVG symbols so T006 and the gallery check can use the same reference without changing FR-013.
+Why it matters: implementation starts automatically once you approve.
+Review the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md), then
+comment on PR #188 with `@copilot approve` using your chosen model, or
+describe the changes you want.
 
 | Option | Description |
 | --- | --- |
-| A | Attach the SVG definitions from `Allegro-Console-Design-v2.html` (lines 667–722) or give an accessible path to them. Record the reference in the research and T006, and compare the gallery with it. |
-| B | Permit original drawings for the 52 names. Update FR-013, T006 and the quickstart to check recognizability against available screenshots and the specified grid, strokes, sizes and fill rather than exact paths. Keep FR-016's fallback only for names outside the set. |
-| Short | Give another concrete resolution in 10 words or fewer. |
-
-**Answer**: A. [@marvinbuss supplied the 52 original SVG symbols](https://github.com/PerfectThymeTech/allegro/pull/188#issuecomment-7712461953)
-for FR-013, T006 and the gallery comparison. FR-016 applies only outside the set.
+| A | Approve: start implementation |
+| B | Request changes (describe them) |
