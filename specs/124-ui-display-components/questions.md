@@ -2,7 +2,7 @@
 feature: 124-ui-display-components
 gate: clarify
 round: 3
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 3
@@ -36,3 +36,5 @@ Why it matters: round 2 settled the handoff in one direction only (#123 moves to
 | B | This feature only: if #123 merges first, this feature uses #123's controls before it merges; if this feature merges first, the stand-ins stay until a later issue replaces them |
 | C | Neither: the gallery keeps its stand-ins; only **Retry** switches (FR-035) |
 | Short | Provide a different short answer (<=5 words) |
+
+**Answer** (@marvinbuss, PR comment 7711029482): A. Whichever of #188 and #189 merges second replaces all remaining gallery stand-ins with the real shared components, including #123's chips, **Copy** button and other buttons in facts values, card right slots and the three compositions; the same handoff as **Retry** and the reciprocal icons, cards and tiles rule. Neither pull request waits for the other. Recorded in the spec as FR-037 and SC-009.

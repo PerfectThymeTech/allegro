@@ -44,6 +44,7 @@ delivered by #117. Names such as `i-warn` are the design's icon symbols.
 - Q: Should a short date show the year when the instant isn't in the current year? → A: A. The year is added only when the instant falls outside the current year in the browser's time zone ("7 Dec 2025"). (@marvinbuss, PR comment 7710774002)
 - Q: Should the gallery show one theme at a time and follow the console's theme switch, or show both themes side by side? → A: One theme at a time (A), switched with the console's existing theme switch; the tests check every component in both themes. (@marvinbuss, PR comment 7710774002)
 - Q: While #123 (PR #189) and this feature are built in parallel, what do #123's controls and gallery use for this feature's icons, cards and tiles, and who switches them? → A: On #189 the maintainer chose temporary icons from the existing library and plain gallery containers in place of cards and tiles, with no second icon implementation and no waiting for the other pull request. Whichever of PR #188 and PR #189 merges second completes the switch of #123's controls and gallery to this feature's shared icons, cards and tiles, like the small-button handoff for **Retry** (FR-035). (@marvinbuss, PR comment 7710774002; #189 PR comment 7710774009)
+- Q: Who replaces the stand-ins that this feature's gallery uses for #123's chips, copy button and buttons (in facts values, card right slots and the three compositions) with #123's real controls, and when? → A: A. Whichever of PR #188 and PR #189 merges second replaces all remaining gallery stand-ins with the real shared components, including #123's chips, **Copy** button and other buttons in facts values, card right slots and the three compositions, the same handoff as **Retry** (FR-035) and the reciprocal icons, cards and tiles rule (FR-036). Neither pull request waits for the other. (@marvinbuss, PR comment 7711029482)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -448,7 +449,7 @@ times are local.
   switch from the server's UTC text to this formatter, each as a short date,
   a 24-hour time with seconds and the zone's short name ("11 Nov, 11:00:00
   CET"), as described in User Story 6, scenario 4; the server passes
-  the instants unformatted, and its layout doesn't change.
+  the instants unformatted, and the page's layout doesn't change.
 - **FR-029**: The time zone MUST be chosen in one place, so that #168 can
   switch it without changing any component.
 
@@ -489,6 +490,13 @@ times are local.
   no icon, FR-016), and #123's gallery compositions sit in this feature's
   cards and tiles, with no second icon implementation left behind. If #123
   merges second, #123 completes that switch.
+- **FR-037**: Until #123 merges, this feature's gallery uses the console's
+  existing buttons and plain text in place of #123's chips, copy button and
+  other buttons (in facts values, card right slots and the three
+  compositions of FR-032). If this feature merges after #123, it MUST
+  replace every remaining stand-in with #123's real components; if #123
+  merges second, #123 replaces them. Neither pull request waits for the
+  other.
 
 ### Key Entities
 
@@ -546,6 +554,10 @@ The brand glyph belongs to #127.
   #117 guard, and 0 data requests made by any component.
 - **SC-008**: The existing browser tests keep passing; only the Status page's
   time assertions change, to the local format.
+- **SC-009**: Once both #123 and this feature have merged, 0 stand-ins remain
+  in either gallery: this gallery shows #123's real chips, copy button and
+  buttons, and #123's controls and gallery use this feature's icons, cards
+  and tiles (FR-035 to FR-037).
 
 ## Assumptions
 
@@ -555,12 +567,11 @@ The brand glyph belongs to #127.
 - Page content (which page uses which component, and its copy) belongs to the
   page issues; this feature changes existing pages only where FR-027 and
   FR-028 say so (the shared data-area wrapper and the Status page's times).
-- Buttons, chips, badges, form controls and toasts come from #123. Until it
-  merges, the gallery uses the console's existing buttons and plain text in
-  their place (for example in facts values and card right slots); **Retry**
-  follows FR-035, and #123's own use of this feature's icons, cards and tiles
-  follows FR-036 [NEEDS CLARIFICATION: who replaces the gallery's other
-  stand-ins with #123's chips, copy button and buttons, and when?].
+- Buttons, chips, badges, form controls and toasts come from #123, which is
+  built in parallel. The handoffs between the two pull requests follow
+  FR-035 (**Retry**), FR-036 (#123's icons, cards and tiles) and FR-037 (this
+  gallery's stand-ins for #123's controls): whichever merges second
+  completes them.
 - Sparklines and other charts come from #128; the KPI card leaves a slot.
 - The design has no empty, loading or error states and its clickable rows
   can't be reached with the keyboard; this feature adds those states and

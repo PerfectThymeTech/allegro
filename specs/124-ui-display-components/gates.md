@@ -1,9 +1,9 @@
 ---
 feature: 124-ui-display-components
 issue: 124
-awaiting: human
-clarify: in-progress
-clarify_rounds: 2
+awaiting: agent
+clarify: passed
+clarify_rounds: 3
 plan: pending
 tasks: pending
 analyze: pending
@@ -49,3 +49,5 @@ on the human's behalf.
 - 2026-12-14 — clarify round 2: 3 question(s) posted
 - 2026-12-14 — clarify round 2: 3 answered, 0 deferred (answers from @marvinbuss in PR comment 7710774002); #189 coordination recorded as FR-036
 - 2026-12-14 — clarify round 3: 1 question(s) posted
+- 2026-12-14 — clarify round 3: 1 answered, 0 deferred (answer from @marvinbuss in PR comment 7711029482); recorded as FR-037 and SC-009
+- 2026-12-14 — clarify passed after 3 round(s); fresh scan found no remaining questions
