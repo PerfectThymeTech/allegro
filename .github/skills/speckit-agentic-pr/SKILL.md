@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: PerfectThymeTech/agentic-engineering
   source: extension:agentic
-  version: 1.3.1
+  version: 1.4.0
 ---
 
 # Agentic Pr Skill

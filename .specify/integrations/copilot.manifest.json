@@ -1,19 +1,19 @@
 {
   "integration": "copilot",
   "version": "1.4.7",
-  "installed_at": "2026-12-09T22:08:55.222198+00:00",
+  "installed_at": "2026-12-13T13:47:46.494605+00:00",
   "files": {
-    ".github/skills/speckit-analyze/SKILL.md": "bd2b92f3a33708e945466c2ef910414f6898465058472166961781eb97c5d85e",
-    ".github/skills/speckit-clarify/SKILL.md": "c5f6c3a49302ea131bb5057bcff5958b4b58a627190fe5570bd33c7e59ea1590",
+    ".github/skills/speckit-analyze/SKILL.md": "b65d7db8d7d960d88967261441de61bc844a88a355a95b5a7285b1014efe122c",
+    ".github/skills/speckit-clarify/SKILL.md": "7919d8406aba1980185157fa47bfbd9c6f7cf546cdd2951b23e49cebcabbcb8a",
     ".github/skills/speckit-constitution/SKILL.md": "5823375c7f8b7cd3525e9d03d211cd41945fd68a73d39d84c676e66ae9792fc1",
-    ".github/skills/speckit-implement/SKILL.md": "3c3e21e6dc3d18b3f58aaa833db5f703c68e4440e10c7d794b0f3794b0323eda",
-    ".github/skills/speckit-converge/SKILL.md": "e3ba5d1fc7a598f9b4ff1f4a860e86e50d55d1b29894aead55067056ea406e43",
-    ".github/skills/speckit-plan/SKILL.md": "f9068de5ab9bcfb1c9efe5f6c092a27efcf556c471f758de044f63f907eb8585",
+    ".github/skills/speckit-implement/SKILL.md": "c82cfdc45c9459c0a4ebdcb8f764fe09e53fbfbe3634359b43a9d0cf5348bb89",
+    ".github/skills/speckit-converge/SKILL.md": "7798ed4b95caa889a5cb8147e26855f09e174c0ee4c5142364752cbed5555c51",
+    ".github/skills/speckit-plan/SKILL.md": "c1374ed173f674f7f8dbf5b21ad29a97f43803a83fceabacc01d2a031922b632",
     ".github/skills/speckit-checklist/SKILL.md": "41b6ce25c5685a6e1a99d0a5909d1253d0811a131adb1bba28f11c333af24844",
-    ".github/skills/speckit-specify/SKILL.md": "5f3015ee5728f163b18396ed10152406e41301288a62995c3449259ea06a497f",
-    ".github/skills/speckit-tasks/SKILL.md": "fc60132d06683287c433c1984e2063069335c0cd1e2f8daa270b1854dca71b04",
+    ".github/skills/speckit-specify/SKILL.md": "bcee19c4869cb2ecefcb26b22627ff08db0e24dead9db92062307cef1fa9de34",
+    ".github/skills/speckit-tasks/SKILL.md": "f8b7b4af439bfd0f3ea41a9aeaf706a095c28ed18c5524391cdcb5b50326b654",
     ".specify/events.py": "c5a15ee5817d8d2a498c05dfe88f3168cb98999772aadd234e8719dc268cd15c",
-    ".github/hooks/speckit.json": "8eab9995120048edc8e0e0eb0c44967f0c454fef342be32eb0e88ec9eba15804"
+    ".github/hooks/speckit.json": "48b4a9fb65b0374fe285c3bccccbdf041cedd7c65500083d33f432488225d3a8"
   },
   "ownership_modes": {
     ".specify/events.py": "shared",

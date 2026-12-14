@@ -16,7 +16,7 @@ flowchart LR
     SR --> T
     T -- "apply" --> AP["Fix pushed,<br/>thread resolved"]
     T -- "reject" --> RJ["Evidence reply,<br/>thread resolved"]
-    T -- "escalate" --> ES["sdd:needs-input 🧑<br/>triage: apply / reject"]
+    T -- "escalate" --> ES["sdd:needs-input 🧑<br/>triage: apply / reject /<br/>instructions / explain"]
     ES --> T
     SR -. "dispatch" .-> T
     AP -. "spec findings" .-> SR

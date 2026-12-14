@@ -99,8 +99,11 @@ def test_lists_headings_and_tables_stay_visible_under_the_app_css_reset(page: Pa
 
     import reflex_base
 
+    from management_app import theme
+
     reset = Path(reflex_base.__file__).parent / ".templates/web/styles/__reflex_style_reset.css"
-    render(page, TREE, reset.read_text(encoding="utf-8"))
+    # The app loads its token stylesheet beside the reset; the rendered tree uses its tokens.
+    render(page, TREE, reset.read_text(encoding="utf-8") + theme.theme_css())
     row = page.locator("#test-messages > div[data-formatted='true']")
     style = "(element, name) => getComputedStyle(element)[name]"
     assert row.locator("ul").evaluate(style, "listStyleType") == "disc"

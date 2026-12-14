@@ -4,7 +4,9 @@ This guide describes the way of working that this repository supports. A
 technical user works with a customer or partner, and agents turn what was
 agreed into tracked, reviewed, working systems. The work runs as two
 connected loops that never stop: the **customer lifecycle** and the
-**development cycle**. Each loop feeds the other. The
+**development cycle**. Each loop feeds the other. Over time, the loops carry
+a project through four stages: **Explore**, **Design**, **Prove**, and
+**Scale**. The
 [development cycle](process.md) describes the technical process in detail.
 
 ## The vision
@@ -45,10 +47,44 @@ The development cycle:
 - **Many issues run at once.** Issues move through this loop in parallel or
   one after another, so the loop never really stops.
 
-## Two connected loops
+## Four project stages
 
+A project moves through four stages, in this order. The stages give the two
+loops direction: they say what the conversations with the customer and the
+issues in the development cycle should achieve right now. The loops don't
+stop between stages. They run in every stage, and they produce the evidence
+that a stage is done.
+
+| Stage | Goal | Customer lifecycle focus | Development cycle focus | Main outputs | Moves on when |
+| --- | --- | --- | --- | --- | --- |
+| **1. Explore**<br>scoping | Agree on the problem, the users, and what success means | Discovery conversations: goals, constraints, priorities | First issues: research spikes and questions, no product code | Scope statement, success criteria, prioritized backlog | Scope and success criteria are agreed and written down |
+| **2. Design**<br>architecture | Choose a solution shape that meets the constraints | Validate options and trade-offs with the customer | Architecture and proof-of-concept issues; decisions recorded | Architecture and decision records, proofs of concept | The architecture is accepted and the MVP scope is set |
+| **3. Prove**<br>MVP | Prove value with real users, end to end | Demos and feedback on working software | Feature issues through the full SDD cycle; many in parallel | A working MVP and validated learnings | The MVP meets its success criteria, and the production requirements are known |
+| **4. Scale**<br>production-grade system | Run reliably at scale | Operations feedback, new needs, and the roadmap | Hardening, security, operations, and new features | A production system and operational runbooks | Continuous: new needs start new issues, or a return to an earlier stage |
+
+How a project moves between stages:
+
+- **People decide, together.** The technical user and the customer decide,
+  in the customer lifecycle, when a project moves to the next stage. They
+  check the stage's "moves on when" criteria against evidence from the
+  development cycle: merged work and the gaps that are still open. Agents
+  never advance a stage.
+- **No stage is skipped.** Every project passes through the stages in order.
+- **Going back is allowed.** When gaps show that an earlier stage's criteria
+  no longer hold, for example production feedback that needs a redesign, the
+  technical user and the customer can decide together to return to any
+  earlier stage. The loops keep running, now pointed at that stage's goal.
+- **One GitHub milestone per stage.** Create a milestone for each stage
+  (Explore, Design, Prove, Scale), and file
+  issues into the current stage's milestone. The milestone shows which stage
+  a project is in and how far along it is, on GitHub web and GitHub Mobile.
+  This is a recommended practice; the repository doesn't automate it.
+
+## Two connected loops across four stages
 ```mermaid
 flowchart LR
+    accTitle: Four project stages and two connected loops
+    accDescr: Projects move through Explore, Design, Prove, and Scale in order, one GitHub milestone per stage. The technical user and the customer can jointly decide to return to an earlier stage. The customer lifecycle and development cycle run in every stage and exchange work and feedback.
     subgraph CL["Customer lifecycle (continuous)"]
         TU["Technical user<br/>talks to the customer,<br/>asks questions"]
         CU["Customer or partner<br/>answers, gives feedback"]
@@ -71,12 +107,25 @@ flowchart LR
         IS --> TG --> SP --> IM --> MO --> NG
         NG -->|"new or updated issues"| IS
     end
+    subgraph ST["Project stages (one GitHub milestone each). Both loops run in every stage.<br/>Dashed arrow: back to an earlier stage (joint decision)"]
+        direction LR
+        S1["1. Explore<br/>scoping"] --> S2["2. Design<br/>architecture"] --> S3["3. Prove<br/>MVP"] --> S4["4. Scale<br/>production-grade system"]
+        S4 -.-> S1
+    end
     MC ==>|"tasks, plus feedback as<br/>issue and PR comments"| IS
     NG -.->|"learnings"| MC
     TU <-.->|"progress, questions, feedback"| MO
+    classDef stage font-size:64px
+    class S1,S2,S3,S4 stage
 ```
 
-The loops connect in two directions:
+Projects move through Explore (scoping), Design (architecture), Prove (MVP),
+and Scale (production-grade system), without skipping a stage. Each stage has
+one GitHub milestone and gives direction to both the customer lifecycle and
+the development cycle, which run continuously in every stage. The technical
+user and the customer can decide together to return to any earlier stage
+when gaps show that its exit criteria no longer hold. The loops exchange
+work and feedback in two directions:
 
 - **Customer lifecycle to development cycle: GitHub issues.** Microsoft
   Copilot or Cowork creates one issue per actionable task, and adds feedback
@@ -90,20 +139,23 @@ The loops connect in two directions:
 
 ## Detailed view
 
-![Two connected loops with product icons. Left, the customer lifecycle: technical user, customer or partner, document it (Microsoft Teams), Microsoft Copilot or Cowork, and gaps and unclear details. Right, the development cycle: GitHub issues, triage and assign, spec to tasks (GitHub Copilot agents), implement and integrate (GitHub Actions), monitor and feedback (GitHub Mobile, VS Code, Copilot CLI), and new gaps and unclear details. Green arrows connect the loops.](diagrams/assets/lifecycle-detailed.svg)
+![Four project stages across the top, left to right: Explore (scoping), Design (architecture), Prove (MVP), and Scale (production-grade system), with a dashed arrow back to an earlier stage. Below them, two connected loops with product icons that run in every stage. Left, the customer lifecycle: technical user, customer or partner, document it (Microsoft Teams), Microsoft Copilot or Cowork, and gaps and unclear details. Right, the development cycle: GitHub issues, triage and assign, spec to tasks (GitHub Copilot agents), implement and integrate (GitHub Actions), monitor and feedback (GitHub Mobile, VS Code, Copilot CLI), and new gaps and unclear details. Green arrows connect the loops.](diagrams/assets/lifecycle-detailed.svg)
 
-Both rings run clockwise. Green arrows connect the loops: the solid arrow
+The band across the top shows the four stages, one GitHub milestone each.
+The dashed arrow under it leads back to an earlier stage, which the technical
+user and the customer decide on together; no stage is skipped. Both rings
+below run clockwise in every stage. Green arrows connect the loops: the solid arrow
 hands off work to GitHub issues, and the dashed arrows carry feedback. In
 the development cycle, new gaps can lead to new or updated issues. Gaps and
 learnings also flow back to Microsoft Copilot or Cowork, which shares feedback
 and insights with the technical user alongside questions for the next customer
 conversation. The bottom arrow shows the monitoring exchange: feedback from
 the technical user and customer drives adjustments. The cards in the middle
-of the development cycle stand for many issues at different stages.
+of the development cycle stand for many issues at different steps.
 
 **Customer lifecycle**
 
-| Stage | Who | Tool | Output |
+| Step | Who | Tool | Output |
 | --- | --- | --- | --- |
 | Talk to the customer and ask questions | Technical user | Meetings | Answers, requirements, constraints, feedback |
 | Answer and give feedback | Customer or partner | Meetings | Decisions and priorities |
@@ -113,7 +165,7 @@ of the development cycle stand for many issues at different stages.
 
 **Development cycle**
 
-| Stage | Who | Tool | Output |
+| Step | Who | Tool | Output |
 | --- | --- | --- | --- |
 | Track each actionable task | Microsoft Copilot or Cowork, technical user | GitHub Issues | One issue per task |
 | Triage, order, and assign to agents | Technical user, agents | GitHub Issues | Assigned issues |
@@ -151,8 +203,10 @@ lifecycle.
 - **Integration points.** Microsoft Copilot or Cowork feeds issues and
   comments in and picks learnings up. GitHub Copilot, the web, GitHub Mobile,
   VS Code, and the Copilot CLI work on the issues.
-- **A path to production.** The same two loops carry a project from
-  architecture design to a technical MVP and on to production-grade systems.
+- **A path to production.** The same two loops carry a project through the
+  [four stages](#four-project-stages): Explore, Design, Prove, and Scale,
+  from scoping and architecture to an MVP and on to a production-grade
+  system.
 
 See [the overview diagram](diagrams/overview.md) for the issue-to-merge flow
 and [setup](setup.md) for what is configured.

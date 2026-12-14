@@ -15,6 +15,7 @@ from reflex.vars.object import ObjectVar
 
 from management_app.pages.agents import ERRORS, field_control
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.theme import var
 
 EDIT_TOOL = cast(EventHandler, Editor.edit_tool)
 ENABLE_TOOL = cast(EventHandler, Editor.set_tool_enabled)
@@ -27,8 +28,8 @@ SET_ACTION = cast(EventHandler, Editor.set_action)
 INPUT = {
     "width": "100%",
     "padding": "9px 10px",
-    "border": "1px solid #b8c3bd",
-    "border_radius": "4px",
+    "border": f"1px solid {var('control-line')}",
+    "border_radius": var("r-legacy-4"),
 }
 
 
@@ -38,7 +39,9 @@ def tool_row(tool: ObjectVar[dict[str, Any]]) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.fieldset(
-            rx.el.legend(tool["name"].to(str), font_weight="600", font_size="16px"),
+            rx.el.legend(
+                tool["name"].to(str), font_weight=var("fw-600"), font_size=var("fs-legacy-16")
+            ),
             rx.flex(
                 rx.badge("public", color_scheme="green"),
                 rx.badge("read_only", color_scheme="gray"),
@@ -134,7 +137,7 @@ def tool_row(tool: ObjectVar[dict[str, Any]]) -> rx.Component:
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
                 gap="5px",
-                font_size="14px",
+                font_size=var("fs-14"),
                 overflow_wrap="anywhere",
             ),
             rx.el.details(
@@ -143,12 +146,12 @@ def tool_row(tool: ObjectVar[dict[str, Any]]) -> rx.Component:
                     tool["schemaJson"].to(str),
                     white_space="pre-wrap",
                     overflow_wrap="anywhere",
-                    font_size="13px",
+                    font_size=var("fs-13"),
                 ),
             ),
             aria_label="Tool " + tool["groupLabel"].to(str),
-            border="1px solid #dce1df",
-            border_radius="6px",
+            border=f"1px solid {var('line')}",
+            border_radius=var("r-6"),
             padding="18px",
             margin="0",
             display="flex",
@@ -165,7 +168,9 @@ def connection_row(connection: ObjectVar[dict[str, Any]]) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.fieldset(
-            rx.el.legend(connection["name"].to(str), font_weight="600", font_size="16px"),
+            rx.el.legend(
+                connection["name"].to(str), font_weight=var("fw-600"), font_size=var("fs-legacy-16")
+            ),
             rx.flex(
                 rx.text(
                     connection["approvedEndpointRef"].to(str), size="2", overflow_wrap="anywhere"
@@ -257,13 +262,13 @@ def connection_row(connection: ObjectVar[dict[str, Any]]) -> rx.Component:
                         action["actionName"].to(str),
                         " / public / read_only",
                         padding="8px 0",
-                        border_top="1px solid #dce1df",
+                        border_top=f"1px solid {var('line')}",
                     ),
                 ),
             ),
             aria_label="MCP connection " + connection["groupLabel"].to(str),
-            border="1px solid #dce1df",
-            border_radius="6px",
+            border=f"1px solid {var('line')}",
+            border_radius=var("r-6"),
             padding="18px",
             margin="0",
             display="flex",
@@ -329,7 +334,7 @@ def assignment_group(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
                 ),
                 role="group",
                 aria_label="Assignment " + tool["name"].to(str),
-                border_top="1px solid #dce1df",
+                border_top=f"1px solid {var('line')}",
                 padding="14px 0",
                 display="flex",
                 flex_direction="column",
@@ -341,11 +346,13 @@ def assignment_group(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.fieldset(
-            rx.el.legend(agent["name"].to(str), font_weight="600", font_size="16px"),
+            rx.el.legend(
+                agent["name"].to(str), font_weight=var("fw-600"), font_size=var("fs-legacy-16")
+            ),
             rx.foreach(agent["tools"].to(list[dict[str, Any]]), assignment),
             aria_label="Assignments for " + agent["name"].to(str),
-            border="1px solid #dce1df",
-            border_radius="6px",
+            border=f"1px solid {var('line')}",
+            border_radius=var("r-6"),
             padding="18px",
             margin="0",
             min_width="0",

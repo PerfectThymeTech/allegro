@@ -26,6 +26,7 @@ USES_RE = re.compile(r"""^\s*(?:-\s+)?(["']?)uses\1:\s*["']?([^"'\s#]+)["']?\s*(
 # YAML also allows the value right after the colon (`{"uses":"..."}`).
 USES_KEY_RE = re.compile(r"""(?:^|[\s{\[,])(?:uses\s*:(?=\s|$|[,\]}])|(["'])uses\1\s*:)""")
 HEX_ESCAPE_RE = re.compile(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})")
+VERBATIM_TAG_RE = re.compile(r"!<[^>\s]+>")
 SHA_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^@\s]+)?@[0-9a-f]{40}$")
 DOCKER_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 VERSION_COMMENT_RE = re.compile(r"^#\s*v?\d+(?:\.\d+)*\S*")
@@ -37,9 +38,9 @@ BLOCK_SCALAR_RE = re.compile(r"""(?:^\s*-\s+|:\s+)[|>][-+0-9]*\s*$""")
 
 def _code(line: str) -> str:
     """The line as the fallback key search sees it: the YAML comment removed (a `#` at the start or after
-    whitespace, outside quotes), and quoted scalars blanked unless they are `uses` keys. Double-quoted
-    keys may encode letters with numeric escapes. A quote inside plain text doesn't start a quoted scalar
-    and is blanked, so quoted text in a plain value never reads as a key."""
+    whitespace, outside quotes), verbatim tag contents removed, and quoted scalars blanked unless they
+    are `uses` keys. Double-quoted keys may encode letters with numeric escapes. A quote inside plain text
+    doesn't start a quoted scalar and is blanked, so quoted text in a plain value never reads as a key."""
     out, i, n = [], 0, len(line)
     plain, flow_depth = False, 0
     while i < n:
@@ -87,6 +88,20 @@ def _code(line: str) -> str:
             plain = False
         elif ch == ":" and (not plain or separated or (flow_depth and following in ",[]{}")):
             plain = False
+        elif not plain and ch in "&!":
+            # A node's anchor or tag (`- &checkout {...}`, `!!map {...}`) comes before its content and isn't
+            # plain text, so a flow mapping after it is still parsed (#112).
+            if ch == "!" and (tag := VERBATIM_TAG_RE.match(line, i)):
+                # Flow delimiters inside a verbatim tag belong to its URI.
+                out.append("!<>")
+                i = tag.end()
+                continue
+            j = i + 1
+            while j < n and not line[j].isspace() and line[j] not in ",[]{}":
+                j += 1
+            out.append(line[i:j])
+            i = j
+            continue
         elif not ch.isspace():
             # `-` and `?` are indicators only before a node and followed by separation.
             plain = plain or ch not in "-?" or not separated
