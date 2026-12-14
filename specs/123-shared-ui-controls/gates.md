@@ -1,8 +1,8 @@
 ---
 feature: 123-shared-ui-controls
 issue: 123
-awaiting: human
-clarify: in-progress
+awaiting: agent
+clarify: passed
 clarify_rounds: 2
 plan: pending
 tasks: pending
@@ -48,3 +48,4 @@ on the human's behalf.
 - 2026-12-14 — clarify round 1: 5 answered, 0 deferred (answers from @marvinbuss in PR comment 7709379412)
 - 2026-12-14 — clarify round 2: 2 question(s) posted
 - 2026-12-14 — clarify round 2: 2 answered, 0 deferred (answers from @marvinbuss in PR comment 7710774009)
+- 2026-12-14 — clarify passed after 2 round(s); fresh scan found no remaining questions
