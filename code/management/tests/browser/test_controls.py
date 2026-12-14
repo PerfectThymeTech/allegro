@@ -1,6 +1,7 @@
 """Shared controls in both themes on the owned browser-test host."""
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
@@ -363,3 +364,144 @@ def test_chips_badges_and_status(gallery: Page):
         if label == "Live":
             assert dot.evaluate("el => getComputedStyle(el, '::after').animationDuration") == "2s"
     expect(group.locator('button, a, [tabindex]:not([tabindex="-1"])')).to_have_count(0)
+
+
+@pytest.fixture
+def fields(gallery: Page) -> Locator:
+    group = gallery.get_by_role("group", name="Fields, inputs, select trigger and textareas")
+    expect(group).to_be_visible()
+    return group
+
+
+def test_field_associations_and_input(gallery: Page, fields: Locator):
+    alias = fields.get_by_role("textbox", name="Display name", exact=True)
+    label = fields.locator('label[for="alias"]')
+    expect_styles(label, color=token(gallery, "fg-2"), font_size="12.5px", font_weight="600")
+    label.click()
+    expect(alias).to_be_focused()
+    expect(alias).to_have_accessible_description("Optional Shown to editors")
+    row = label.locator("..")
+    expect(row.get_by_text("Default", exact=True)).to_be_visible()
+    note = row.locator("#alias-note")
+    expect_styles(note, font_size="11.5px", color=token(gallery, "fg-subtle"))
+    assert note.evaluate("""el => el.parentElement.getBoundingClientRect().right
+        - el.getBoundingClientRect().right < 1""")
+    hint = fields.locator("#alias-hint")
+    expect_styles(hint, font_size="12px", color=token(gallery, "fg-subtle"))
+    expect(hint.locator('svg[aria-hidden="true"]')).to_be_visible()
+    expect(alias.locator("..").locator('svg[aria-hidden="true"]')).to_be_visible()
+    expect_styles(
+        alias,
+        border_radius="8px",
+        font_size="13px",
+        padding_top="7px",
+        padding_right="10px",
+        background_color=token(gallery, "surface-2"),
+        border_color=token(gallery, "control-line"),
+    )
+    assert alias.evaluate("el => el.offsetHeight >= 34")
+    ids = fields.locator("[id]").evaluate_all("els => els.map(el => el.id)")
+    assert len(set(ids)) == len(ids)
+    for control in fields.get_by_role("textbox").all():
+        assert control.evaluate("""el => el.labels.length === 1 &&
+            (el.getAttribute("aria-describedby") || "").split(" ").filter(Boolean)
+              .every(id => id.startsWith(el.id + "-") && document.getElementById(id))""")
+
+
+def test_field_textarea_modes_and_growth(gallery: Page, fields: Locator):
+    for name, size, line_height, family in (
+        ("Prompt addition", "12.5px", "20px", "mono"),
+        ("Description", "13px", "19.5px", "font"),
+    ):
+        area = fields.get_by_role("textbox", name=name, exact=True)
+        expect_styles(
+            area,
+            font_size=size,
+            line_height=line_height,
+            border_radius="9px",
+            padding="10px 12px",
+            background_color=token(gallery, "code-bg"),
+            color=token(gallery, "fg-2"),
+            border_color=token(gallery, "control-line"),
+        )
+        assert area.evaluate(
+            """(el, family) => {
+            const probe = document.createElement("span");
+            probe.style.fontFamily = `var(--${family})`;
+            el.after(probe);
+            const same = getComputedStyle(el).fontFamily === getComputedStyle(probe).fontFamily;
+            probe.remove();
+            return same;
+        }""",
+            family,
+        )
+        area.fill("one")
+        small = area.evaluate("el => el.offsetHeight")
+        area.fill("one\ntwo\nthree\nfour")
+        assert small < area.evaluate("el => el.offsetHeight") < 160
+        area.fill("line\n" * 50)
+        expect(area).to_have_value("line\n" * 50)
+        expect_styles(area, height="160px", overflow_y="auto")
+        assert area.evaluate("el => el.scrollHeight > el.clientHeight")
+        area.fill("one")
+        assert area.evaluate("el => el.offsetHeight") == small
+    readonly = fields.get_by_role("textbox", name="Published prompt")
+    expect(readonly).to_be_enabled()
+    expect(readonly).not_to_be_editable()
+    readonly.press("a")
+    expect(readonly).to_have_value("First line\nSecond line")
+    for name in ("Disabled input", "Disabled textarea"):
+        disabled = fields.get_by_role("textbox", name=name)
+        expect(disabled).to_be_disabled()
+        expect(disabled).to_have_value("Unavailable")
+        expect_styles(
+            disabled,
+            color=token(gallery, "fg-subtle"),
+            background_color=token(gallery, "surface-3"),
+            cursor="not-allowed",
+        )
+
+
+def test_field_owner_error_survives_length_recovery(gallery: Page, fields: Locator):
+    area = fields.get_by_role("textbox", name="Prompt addition")
+    area.fill("Still editing")
+    fields.get_by_role("button", name="Simulate rejection").click()
+    message = "This prompt needs review."
+    error = fields.get_by_text(message, exact=True)
+    expect(error).to_be_visible()
+    expect(error).to_have_css("color", token(gallery, "danger-ink"))
+    expect(area).to_have_value("Still editing")
+    expect(area).to_have_attribute("aria-invalid", "true")
+    expect(area).to_have_css("border-color", token(gallery, "danger"))
+    assert error.get_attribute("id") in area.get_attribute("aria-describedby").split()
+    area.fill("a" * 4098)
+    expect(fields.locator("#prompt-overflow")).to_have_text("Too long by 2 bytes.")
+    area.fill("Now shorter")
+    expect(error).to_be_visible()
+    expect(area).to_have_attribute("aria-invalid", "true")
+    fields.get_by_role("button", name="Clear rejection").click()
+    expect(error).to_have_count(0)
+    expect(area).not_to_have_attribute("aria-invalid", "true")
+    expect(area).to_have_value("Now shorter")
+
+
+def test_field_text_stays_local_and_inert(controls_page: Page, controls_host):
+    page = controls_page
+    marker = "synthetic-field-marker-123"
+    sample = f'<strong id="{marker}">plain text</strong> & é中😀\n'
+    observed = []
+    page.on("console", lambda msg: observed.append(msg.text))
+    page.on("pageerror", lambda error: observed.append(str(error)))
+    page.on("request", lambda req: observed.append(req.url + (req.post_data or "")))
+    page.on("websocket", lambda ws: ws.on("framesent", lambda data: observed.append(str(data))))
+    page.goto("/gallery", wait_until="networkidle")
+    area = page.get_by_role("textbox", name="Prompt addition")
+    area.fill(sample)
+    expect(area).to_have_value(sample)
+    expect(page.get_by_test_id("owner-preview")).to_have_js_property("textContent", sample)
+    expect(page.locator(f"#{marker}")).to_have_count(0)
+    page.get_by_test_id("theme-toggle").click()
+    expect(area).to_have_value(sample)
+    observed.append(page.evaluate("JSON.stringify([localStorage, sessionStorage])"))
+    observed.append(Path(controls_host["log"]).read_text(encoding="utf-8", errors="replace"))
+    assert not any(marker in entry for entry in observed)
