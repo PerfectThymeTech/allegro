@@ -56,6 +56,62 @@ def _elements(node, tag):
         yield from _elements(child, tag)
 
 
+@pytest.mark.parametrize("state", ["warning", "done", "pending"])
+def test_check_state_is_text_even_when_the_symbol_is_hidden(state):
+    from management_app.components import check_row
+
+    for detail in (None, rx.Var.create("Last run")):
+        row = check_row(state, "Validation", detail=detail).render()
+        (symbol,) = _elements(row, "svg")
+        assert '"aria-hidden":"true"' in symbol["props"]
+        assert state.title() in str(row) and "Validation" in str(row)
+        assert ("Last run" in str(row)) == (detail is not None)
+
+
+def test_facts_preserve_order_and_accept_text_and_control_slots():
+    from management_app.components import facts
+
+    root = facts(
+        ("Retention", rx.Var.create("30 days")),
+        ("Access", rx.el.span("Private")),
+        ("Reference", rx.el.button("Copy")),
+    ).render()
+    (definition_list,) = _elements(root, "dl")
+    terms = list(_elements(definition_list, "dt"))
+    values = list(_elements(definition_list, "dd"))
+    assert len(terms) == len(values) == 3
+    for term, value, name, text in zip(
+        terms,
+        values,
+        ["Retention", "Access", "Reference"],
+        ["30 days", "Private", "Copy"],
+        strict=True,
+    ):
+        assert name in str(term) and text in str(value)
+    assert len(list(_elements(values[-1], "button"))) == 1
+
+
+def test_row_controls_are_siblings_not_nested_actions():
+    from management_app.components import list_row, new_row, row_group, selectable_row
+
+    owner = rx.client_state("a")
+    root = row_group(
+        "Profiles",
+        list_row("i-user", "Owner", "Active", right=rx.el.button("Edit")),
+        selectable_row("i-user", "Ada", "Agent", key="a", selected="a", on_select=owner.set),
+        new_row("New profile", on_click=owner.set("new")),
+    ).render()
+    (group,) = _elements(root, "ul")
+    items = list(_elements(group, "li"))
+    assert len(items) == 3
+    for item, name in zip(items, ["Edit", "Ada", "New profile"], strict=True):
+        (button,) = _elements(item, "button")
+        assert name in str(button)
+        assert not list(_elements(button, "a"))
+    assert "aria-pressed" not in str(items[0]) + str(items[2])
+    assert '"aria-pressed":true' in str(items[1])
+
+
 def test_read_only_table_pairs_scoped_headers_and_cells_in_order():
     root = data_table(
         "Summary",

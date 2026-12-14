@@ -73,3 +73,5 @@ on the human's behalf.
 - 2026-12-14 — implement session: T013–T017 (Phase 4: US2 — readable and selectable tables (P1))
 - 2026-12-14 — T013–T017: verified named tables and independent grids in both themes, including keyboard entry and exit, activation counts, owner reorder/removal through empty and reset, and 320 px wrapping and overflow. Chrome exposed column headers, grid cells and selected state. Management: 1996 non-browser and 99 gallery/theme Chrome tests passed; applicable pre-commit checks passed; CodeQL found no alerts.
 - 2026-12-14 — paused after T017: Phase 4: US2 — readable and selectable tables (P1) done
+- 2026-12-14 — resumed: T018, Phase 5 tiles, lists, facts and icons
+- 2026-12-14 — implement session: T018–T022 (Phase 5: US3 — tiles, lists, facts and icon catalogue (P1))
