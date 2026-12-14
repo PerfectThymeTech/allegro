@@ -79,3 +79,4 @@ on the human's behalf.
 - 2026-12-14 — paused after T016: Phase 3: Versioned simulated callers done; 89 evaluation tests, 2,753 quick tests and locked checks passed. Resume at T017. No deployment or live model access.
 - 2026-12-14 — resumed: T017 (automatic continuation 3, PR #183 comment 7715051077)
 - 2026-12-14 — implement session: T017–T021 (Phase 4: US2 — Dataset versions and media)
+- 2026-12-14 — paused after T021: Phase 4: Dataset versions and media done; 112 evaluation tests, 2,766 quick tests and locked checks passed. Resume at T022. Synthetic fixtures only; no deployment or live model access.
