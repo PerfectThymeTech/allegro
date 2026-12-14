@@ -69,3 +69,5 @@ on the human's behalf.
 - 2026-12-14 — implement session: T008–T012 (Phase 3: US1 — consistent page layout (P1, MVP))
 - 2026-12-14 — T008–T012: verified one switchable h1, card spans at 1181/1180/320 px, and all four KPI direction/judgement combinations in both themes. After making typography tokens explicit, 1991 non-browser management tests, 100 gallery/Status/theme Chrome tests and applicable pre-commit checks passed. CodeQL found no alerts.
 - 2026-12-14 — paused after T012: Phase 3: US1 — consistent page layout (P1, MVP) done
+- 2026-12-14 — resumed: T013, Phase 4 readable and selectable tables
+- 2026-12-14 — implement session: T013–T017 (Phase 4: US2 — readable and selectable tables (P1))

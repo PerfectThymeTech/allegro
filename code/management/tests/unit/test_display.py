@@ -53,6 +53,80 @@ def _elements(node, tag):
         yield from _elements(child, tag)
 
 
+def test_read_only_table_pairs_scoped_headers_and_cells_in_order():
+    from management_app.components import TableColumn, TableRow, data_table
+
+    root = data_table(
+        "Summary",
+        [TableColumn("Queue"), TableColumn("Calls", numeric=True)],
+        [TableRow("billing", [rx.el.strong("Billing"), rx.Var.create("42")])],
+        empty="No queues",
+    ).render()
+    (table,) = _elements(root, "table")
+    assert '"aria-label":"Summary"' in table["props"]
+    headers = list(_elements(table, "th"))
+    assert all('scope:"col"' in th["props"] for th in headers)
+    cells = list(_elements(table, "td"))
+    assert len(headers) == len(cells) == 2
+    assert "Queue" in str(headers[0]) and "Billing" in str(cells[0])
+    assert "Calls" in str(headers[1]) and "42" in str(cells[1])
+    assert "aria-selected" not in str(table) and "tabIndex" not in str(table)
+    assert "No queues" not in str(table)
+
+
+def test_table_rejects_missing_columns_and_mismatched_cells():
+    from management_app.components import TableColumn, TableRow, data_table
+
+    with pytest.raises(ValueError, match="column"):
+        data_table("Queues", [], [], empty="No queues")
+    for cells in ([], ["Billing", "42"]):
+        with pytest.raises(ValueError, match="cell"):
+            data_table("Queues", [TableColumn("Queue")], [TableRow("a", cells)], empty="None")
+
+
+@pytest.mark.parametrize("selectable", [False, True])
+def test_empty_table_has_one_spanning_message_and_no_selectable_row(selectable):
+    from management_app.components import TableColumn, data_table
+
+    root = data_table(
+        "Queues",
+        [TableColumn("Queue"), TableColumn("Calls")],
+        [],
+        empty="No queues yet",
+        on_select=rx.client_state("").set if selectable else None,
+    ).render()
+    (cell,) = _elements(root, "td")
+    assert "colSpan:2" in cell["props"] and "No queues yet" in str(cell)
+    (body,) = _elements(root, "tbody")
+    assert "aria-selected" not in str(body) and "tabIndex" not in str(body)
+    assert "onClick" not in str(body)
+
+
+def test_grid_reflects_stable_keys_across_reorder_and_removal():
+    from management_app.components import TableColumn, TableRow, data_table
+
+    first, second = TableRow("a", ["Billing"]), TableRow("b", ["Support"])
+    owner = rx.client_state("")
+
+    def grid(rows, selected=None):
+        return data_table(
+            "Queues",
+            [TableColumn("Queue")],
+            rows,
+            empty="No queues",
+            selected=selected,
+            on_select=owner.set,
+        ).render()
+
+    for rows, selected in (([first, second], None), ([second, first], "b"), ([first], "b")):
+        (body,) = _elements(grid(rows, selected), "tbody")
+        for row, rendered in zip(rows, _elements(body, "tr"), strict=True):
+            assert f'key:"{row.key}"' in rendered["props"]
+            assert f'"aria-selected":{json.dumps(row.key == selected)}' in rendered["props"]
+    with pytest.raises(ValueError, match="unique"):
+        grid([first, first])
+
+
 def test_page_header_keeps_inline_items_and_actions_outside_the_heading():
     header = page_header(
         rx.Var.create("Overview"),
