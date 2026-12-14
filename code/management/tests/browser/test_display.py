@@ -67,18 +67,21 @@ def _check_page_header(page):
     _expect_token(title, "font-family", "font-d")
     header = page.locator("header").filter(has=title)
     expect(header.locator("..")).to_have_css("padding", "18px 24px 20px")
-    expect(header).to_have_css("align-items", "flex-end")
     expect(header).to_have_css("margin-bottom", "14px")
     subtitle = header.get_by_text("Preview the shared Console components.")
     _expect_token(subtitle, "color", "fg-muted")
     expect(subtitle).to_have_css("margin-top", "4px")
     toggle = header.get_by_role("button", name="Compact header")
+    expect(header.get_by_text("Regular", exact=True)).to_be_visible()
     actions = toggle.locator("..")
     expect(actions).to_have_css("gap", "8px")
     right = "el => el.getBoundingClientRect().right"
+    bottom = "el => el.getBoundingClientRect().bottom"
     assert actions.evaluate(right) == pytest.approx(header.evaluate(right), abs=1)
+    assert actions.evaluate(bottom) == pytest.approx(subtitle.evaluate(bottom), abs=1)
     toggle.click()
     expect(title).to_have_css("font-size", "18px")
+    expect(header.get_by_text("Compact", exact=True)).to_be_visible()
     expect(page.locator("h1")).to_have_count(1)
     expect(toggle).to_have_attribute("aria-pressed", "true")
     toggle.click()
@@ -87,7 +90,9 @@ def _check_page_header(page):
 
 def _check_cards(section: Locator):
     grid = section.get_by_role("group", name="Card layouts").locator(":scope > div")
-    full, minimal, plain = grid.locator(":scope > *").all()
+    full, minimal, plain, no_delta = grid.locator(":scope > *").all()
+    expect(no_delta.get_by_text("Active agents", exact=True)).to_be_visible()
+    expect(no_delta.get_by_text("vs. yesterday")).to_have_count(0)
     _expect_token(full, "background-color", "surface")
     _expect_token(full, "border-top-color", "line")
     _expect_token(full, "box-shadow", "shadow")
@@ -151,7 +156,8 @@ def _check_kpis(group: Locator):
         expect(delta).to_have_css("font-weight", "700")
         expect(delta).to_have_css("font-size", "12px")
         _expect_token(delta, "color", ink)
-        snapshot = cards.filter(has=delta).aria_snapshot()
+        expect(group.get_by_text(spoken, exact=True)).to_have_css("clip-path", "inset(50%)")
+        snapshot = delta.locator("..").aria_snapshot()
         assert spoken in snapshot and text not in snapshot
 
 

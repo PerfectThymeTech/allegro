@@ -16,6 +16,7 @@ Percent = float | rx.Var[float] | rx.Var[int]
 _FORCED = "@media (forced-colors: active)"
 _CARD_STYLE: Final = {
     "background": var("surface"),
+    "color": var("fg"),
     "border": f"1px solid {var('line')}",
     "border_radius": var("r-14"),
     "box_shadow": var("shadow"),
@@ -219,9 +220,10 @@ def kpi_card(
         rx.el.div(
             rx.el.div(
                 icon(symbol, size=14),
-                label,
+                rx.el.span(label),
                 display="flex",
                 align_items="center",
+                flex_wrap="wrap",
                 gap=var("sp-6"),
                 font_size=var("fs-12-5"),
                 color=var("fg-muted"),

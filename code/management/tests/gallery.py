@@ -2,18 +2,9 @@
 
 import reflex as rx
 
-from management_app.components.theme_toggle import theme_toggle
-from tests.gallery_display import display_section
+from management_app.components import page_container
+from tests.gallery_display import display_header, display_section
 
 
 def gallery() -> rx.Component:
-    return rx.el.main(
-        rx.hstack(
-            rx.heading("Component gallery", as_="h1", size="6"),
-            theme_toggle(),
-            align="center",
-            justify="between",
-        ),
-        display_section(),
-        padding="24px",
-    )
+    return rx.el.main(page_container(display_header(), display_section()))
