@@ -478,6 +478,8 @@ class Store:
         if kind == "callers":
             origin = pointer.get("callerOrigin") if draft else op.actor.caller_origin
             locator["reviewState"] = review_state(origin)
+        elif kind == "judges":
+            locator["scope"] = content["scope"]
         writes[f"pin:{kind}:{asset}:{version}"] = (None, locator)
         result = await self._commit(
             op,

@@ -84,6 +84,11 @@ async def judge_fences(body: Document, find: Callable[[str], Awaitable[Document 
             # judge fences every referenced version, even when several are pinned.
             writes[key] = (head["_etag"], head)
         locator = await find(f"pin:judges:{asset}:{pin['version']}")
-        if not locator or not locator.get("publication") or locator.get("deletedAt"):
+        if (
+            not locator
+            or not locator.get("publication")
+            or locator.get("deletedAt")
+            or "callers" not in locator.get("scope", ())
+        ):
             raise missing
     return writes

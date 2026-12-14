@@ -26,6 +26,11 @@ decoded text before normalization, summed across turn texts for arrays.
 Run the [schema tests](../evaluation/tests/contract/test_schema.py) with
 `uv run --directory code/evaluation --locked python -m pytest tests/contract`.
 
+Judges of type `llm` or `audio_judge` require a deployment and a fixed model
+version at publication. Other types omit `model`. Saving a judge never invokes
+or provisions it. Caller drafts and saves check `callers` scope on the exact
+judge version. Changing or deleting a judge never repoints an existing caller.
+
 For audio, reserve a case in the owner's dataset draft before sending a
 canonical mono 24 kHz PCM16 WAV. Use each returned draft ETag for the next
 change. Stage cases individually for datasets larger than the 4,000,000-byte

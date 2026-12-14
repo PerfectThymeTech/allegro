@@ -481,7 +481,10 @@
           },
           "minutes": {"type": "integer", "minimum": 1}, "turns": {"type": "integer", "minimum": 1},
           "criteria": {"type": "array", "maxItems": 10, "items": {"$ref": "#/components/schemas/Text", "maxLength": 200}},
-          "judges": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/components/schemas/Receipt"}}
+          "judges": {
+            "description": "Each pin must identify a live judge version whose scope includes callers. Never resolve against latest.",
+            "type": "array", "uniqueItems": true, "items": {"$ref": "#/components/schemas/Receipt"}
+          }
         }
       },
       "Caller": {
