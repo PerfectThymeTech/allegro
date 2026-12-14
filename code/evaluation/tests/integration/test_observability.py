@@ -7,14 +7,13 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
-from evaluation.api import create_app
-from evaluation.observability import Telemetry
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from evaluation.api import create_app
 from tests.doubles import Cosmos
 
 SENTINEL = "synthetic-private-instructions"
@@ -23,6 +22,8 @@ SENTINEL = "synthetic-private-instructions"
 def test_redaction_correlation_and_dependency_failure(
     settings, clock, cosmos, audit, assertion, caplog
 ):
+    from evaluation.observability import Telemetry
+
     spans = InMemorySpanExporter()
     tracer = TracerProvider()
     tracer.add_span_processor(SimpleSpanProcessor(spans))
@@ -96,5 +97,18 @@ def test_readiness_fails_closed_without_disclosing_details(settings, cosmos, aud
             assert response.status_code == 503
             assert SENTINEL not in response.text
             assert (await client.get("/healthz")).status_code == 200
+
+    asyncio.run(run())
+
+
+def test_missing_readiness_dependency_is_not_success(settings, cosmos, audit, clock):
+    app = create_app(settings, cosmos, Cosmos(), audit, clock.now)
+
+    async def run():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="https://evaluation"
+        ) as client:
+            assert (await client.get("/readyz")).status_code == 503
+            assert (await client.get("/healthz")).json() == {"status": "ok"}
 
     asyncio.run(run())
