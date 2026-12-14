@@ -70,6 +70,13 @@ class Cosmos(Faults):
 @dataclass
 class Blob(Faults):
     objects: dict[str, bytes] = field(default_factory=dict)
+    tagged: set[str] = field(default_factory=set)
+
+    async def protect(self, key: str) -> None:
+        self.check("protect")
+        if key not in self.objects:
+            raise KeyError
+        self.tagged.add(key)
 
     async def create(self, key: str, data: bytes) -> None:
         self.check("create")
@@ -90,6 +97,7 @@ class Blob(Faults):
     async def delete(self, key: str) -> None:
         self.check("delete")
         self.objects.pop(key, None)
+        self.tagged.discard(key)
 
 
 @dataclass
