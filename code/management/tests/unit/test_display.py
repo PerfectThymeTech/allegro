@@ -8,7 +8,17 @@ from typing import get_args
 import pytest
 import reflex as rx
 
-from management_app.components import IconName, MeterSegment, fallback_icon, icon, icon_tile, meter
+from management_app.components import (
+    IconName,
+    MeterSegment,
+    card,
+    fallback_icon,
+    icon,
+    icon_tile,
+    meter,
+    page_container,
+    page_header,
+)
 from management_app.components.icons import ICONS
 
 DESIGN_NAMES = """
@@ -42,8 +52,6 @@ def _elements(node, tag):
 
 
 def test_page_header_keeps_inline_items_and_actions_outside_the_heading():
-    from management_app.components.display import page_container, page_header
-
     header = page_header(
         rx.Var.create("Overview"),
         inline=rx.el.span("Preview"),
@@ -60,8 +68,6 @@ def test_page_header_keeps_inline_items_and_actions_outside_the_heading():
 
 
 def test_card_slots_and_optional_header():
-    from management_app.components.display import card
-
     body = rx.el.p("Details")
     plain = card(body)
     assert len(plain.children) == 1

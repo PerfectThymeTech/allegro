@@ -4,14 +4,150 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
 from sys import float_info
-from typing import Literal, cast
+from typing import Final, Literal, cast
 
 import reflex as rx
 
 from management_app.theme import METER_MIN_OPACITY, var
 
+Text = str | rx.Var[str]
 Percent = float | rx.Var[float] | rx.Var[int]
 _FORCED = "@media (forced-colors: active)"
+_CARD_STYLE: Final = {
+    "background": var("surface"),
+    "border": f"1px solid {var('line')}",
+    "border_radius": var("r-14"),
+    "box_shadow": var("shadow"),
+    "min_width": "0",
+    "overflow_wrap": "anywhere",
+}
+
+
+def page_container(*children: rx.Component, flush: bool = False) -> rx.Component:
+    """Apply the page inset, or let full-bleed content use the entire area."""
+    return cast(
+        rx.Component,
+        rx.el.div(*children, padding="0" if flush else "18px 24px 20px", min_width="0"),
+    )
+
+
+def page_header(
+    title: Text,
+    *,
+    inline: rx.Component | None = None,
+    subtitle: Text | None = None,
+    actions: Sequence[rx.Component] = (),
+    compact: bool | rx.Var[bool] = False,
+) -> rx.Component:
+    """The page's only h1; inline items and actions do not change its accessible name."""
+    heading = rx.el.h1(
+        title,
+        margin="0",
+        font_family=var("font-d"),
+        font_size=rx.cond(compact, var("fs-18"), var("fs-24")),
+        font_weight=var("fw-650"),
+        line_height="1.2",
+    )
+    titles = rx.el.div(
+        heading,
+        inline,
+        display="flex",
+        align_items="center",
+        flex_wrap="wrap",
+        gap=var("sp-8"),
+    )
+    description = (
+        rx.el.p(subtitle, margin="4px 0 0", color=var("fg-muted")) if subtitle is not None else None
+    )
+    controls = (
+        rx.el.div(
+            *actions,
+            display="flex",
+            flex_wrap="wrap",
+            align_items="center",
+            justify_content="flex-end",
+            gap=var("sp-8"),
+            margin_left="auto",
+        )
+        if actions
+        else None
+    )
+    return cast(
+        rx.Component,
+        rx.el.header(
+            rx.el.div(titles, description, min_width="0", overflow_wrap="anywhere"),
+            controls,
+            display="flex",
+            flex_wrap="wrap",
+            align_items="flex-end",
+            gap=var("sp-8"),
+            margin_bottom=var("sp-14"),
+        ),
+    )
+
+
+def card(
+    *body: rx.Component,
+    title: Text | None = None,
+    tile: rx.Component | None = None,
+    subtext: Text | None = None,
+    right: rx.Component | None = None,
+    span: Literal[1, 2] = 1,
+) -> rx.Component:
+    """A card with an optional heading row and a separately padded body."""
+    parts = []
+    if any(slot is not None for slot in (tile, title, subtext, right)):
+        heading = (
+            rx.el.h2(title, margin="0", font_size=var("fs-14-5"), font_weight=var("fw-650"))
+            if title is not None
+            else None
+        )
+        detail = (
+            rx.el.div(subtext, font_size=var("fs-12"), color=var("fg-subtle"))
+            if subtext is not None
+            else None
+        )
+        parts.append(
+            rx.el.div(
+                tile,
+                rx.el.div(heading, detail, flex="1", min_width="0"),
+                right,
+                padding="14px 16px 0",
+                display="flex",
+                align_items="center",
+                gap=var("sp-10"),
+            )
+        )
+    parts.append(rx.el.div(*body, padding="14px 16px 16px"))
+    return cast(
+        rx.Component,
+        rx.el.div(
+            *parts,
+            style=_CARD_STYLE,
+            grid_column="span var(--card-span, 1)" if span == 2 else "auto",
+        ),
+    )
+
+
+def card_grid(*cards: rx.Component, columns: Literal[2, 3, 4] = 4) -> rx.Component:
+    """Cap wide cards at the number of available columns after the grid collapses."""
+    narrow = 2 if columns == 4 else 1
+    return cast(
+        rx.Component,
+        rx.el.div(
+            *cards,
+            display="grid",
+            gap=var("sp-14"),
+            grid_template_columns=f"repeat({columns}, minmax(0, 1fr))",
+            style={
+                "--card-span": "2",
+                "@media (max-width: 1180px)": {
+                    "grid_template_columns": f"repeat({narrow}, minmax(0, 1fr))",
+                    "--card-span": str(narrow),
+                },
+            },
+        ),
+    )
 
 
 @dataclass(frozen=True)
