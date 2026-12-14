@@ -3,14 +3,18 @@
 Inputs: [spec](spec.md), [plan](plan.md), [research](research.md),
 [data model](data-model.md), [HTTP contract](contracts/evaluation.md) and
 [validation guide](quickstart.md). Paths start at the repository root.
-Implementation requires recorded human approval. No new screens or execution.
+Implementation requires recorded human approval. C1 blocks approval until
+dated platform-owner evidence verifies the GPT-6.2 Sweden Central regional
+Standard target and independent English PII checks per [research](research.md).
+Recalculate demand with verified limits; never substitute a model or route.
+No new screens or execution.
 Write failing tests before behavior; include tests with any additional executable
 changes. `[P]` means independent within the indicated group after prerequisites.
 
 ## Phase 1: Setup
 
 - [ ] T001 Scaffold the Python service with uv in `code/evaluation/pyproject.toml`, `code/evaluation/src/evaluation/__init__.py` and `code/evaluation/uv.lock`; match the backend Python, lint, type and pytest settings and review dependency pins (FR-022).
-- [ ] T002 [P] Define version 1.0.0 schemas, endpoints, assertions, ETags, refusal bodies, pagination and examples in `code/contracts/evaluation.openapi.json` per `contracts/evaluation.md`; add schema and example validation in `code/evaluation/tests/contract/test_schema.py` (FR-021).
+- [ ] T002 [P] Define version 1.0.0 schemas, origin variants, endpoints including `POST /drafts/{draftId}/cases`, assertions, ETags, idempotency, refusal bodies, pagination and examples in `code/contracts/evaluation.openapi.json` per `contracts/evaluation.md`; add schema and example validation in `code/evaluation/tests/contract/test_schema.py` (FR-021).
 - [ ] T003 [P] Add isolated identity, fake clock, Cosmos, Blob, model and audit fixtures with failure injection in `code/evaluation/tests/conftest.py` and `code/evaluation/tests/doubles.py`.
 - [ ] T004 Test project discovery in `code/tools/tests/test_evaluation_project.py` and include evaluation in `code/tools/scripts/ci.py`, `code/tools/scripts/check_publication.py` and `code/tools/scripts/audit_dependencies.py` for prepare, check, test, lock and dependency scans (FR-022).
 
@@ -43,11 +47,11 @@ resume a private draft and race two saves. Only one wins (SC-001–003, SC-011, 
 version then the last reference. Verify bytes, counts and atomic rejection
 (SC-001–003, SC-006, SC-010–013, SC-016). Use synthetic fixtures only.
 
-- [ ] T017 [P] [US2] Test text/audio unions, missing and incomplete transcripts, resubmission, draft staging and hostile WAV, encoding, paths and lengths in `code/evaluation/tests/contract/test_datasets.py` (FR-002–003, FR-009–011, FR-026).
+- [ ] T017 [P] [US2] Test owner-only case allocation and replay, stale ETags, unknown scenario codes and target IDs including draft promotion, text/audio unions, incomplete publication and resubmission, draft staging and hostile WAV, encoding, paths and lengths in `code/evaluation/tests/contract/test_datasets.py` (FR-002–003, FR-006, FR-009–011, FR-026).
 - [ ] T018 [P] [US2] Test maximal manifests, one-version batch edits, unchanged audio sharing, stream failure, interrupted promotion and deletion races in `code/evaluation/tests/integration/test_media.py` (FR-006, FR-012, FR-015, FR-018, FR-027).
-- [ ] T019 [US2] Define `code/evaluation/src/evaluation/datasets.py` per `data-model.md` `Dataset.name`, `Dataset.source`, `Dataset.classification`, `Dataset.use`, `Dataset.cases`, `Case.id`, `Case.scenarioTag`, `Case.channel`, `Case.expectedTarget`, `Case.name`, `Case.expectedResult`, `Case.turns`, `Case.transcript`.
+- [ ] T019 [US2] Define all three origin variants and validate scenario codes and typed target IDs against reviewed reference sets at save, including draft promotion, in `code/evaluation/src/evaluation/datasets.py` per `data-model.md` `Dataset.name`, `Dataset.source`, `Dataset.classification`, `Dataset.use`, `Dataset.cases`, `Case.id`, `Case.origin`, `Case.scenarioTag`, `Case.channel`, `Case.expectedTarget`, `Case.name`, `Case.expectedResult`, `Case.turns`, `Case.transcript`.
 - [ ] T020 [US2] Implement bounded WAV validation, draft staging, private Blob promotion and authorized PCM serving in `code/evaluation/src/evaluation/media.py` per `data-model.md` `Case.duration`, `Case.audioRef`, `Case.firstStoredAt` and `contracts/evaluation.md`.
-- [ ] T021 [US2] Wire dataset, draft case and audio routes, immutable manifests, copy provenance, reference-aware discard and deletion in `code/evaluation/src/evaluation/datasets.py` and `code/evaluation/src/evaluation/api.py`; keep real data disabled pending US5.
+- [ ] T021 [US2] Wire dataset, draft case and audio routes, immutable manifests, copy provenance, reference-aware discard and deletion in `code/evaluation/src/evaluation/datasets.py` and `code/evaluation/src/evaluation/api.py`. Allocate `Case.id` per `data-model.md` via idempotent draft POST with `If-Match`, returning ID and updated ETag before staging; check completeness at publication. Keep real ingestion off pending removal and recovery evidence.
 
 ## Phase 5: US3 — Versioned judges (P1)
 
@@ -65,14 +69,14 @@ reject out-of-range thresholds and wrong model references (SC-001–003, SC-010�
 denial, authorized and denied audit, removal across copies, partial field survival
 and blocked pins even when inference fails (SC-004–007, SC-009–012, SC-014–016).
 
-- [ ] T026 [P] [US5] Test real-data role combinations, disabled-environment deletion, classification raises and downgrade/copy denials across history, drafts and staging in `code/evaluation/tests/contract/test_personal_data.py` (FR-013–016, FR-032).
-- [ ] T027 [P] [US5] Test original source clocks, expiry during reads, outages, restart, late replies and exact audit counts in `code/evaluation/tests/integration/test_retention.py` (FR-017–019, FR-027).
-- [ ] T028 [P] [US5] Build versioned English synthetic conversations in `code/evaluation/tests/evaluation/v1.json` and test independent field checks, each identifier category, clean controls, injected instructions, malformed output and unsupported languages in `code/evaluation/tests/unit/test_deidentification.py` (FR-026, FR-028–029, FR-031, FR-033).
-- [ ] T029 [US5] Implement effective classification, source checks, copy restrictions and access auditing in `code/evaluation/src/evaluation/policy.py` and `code/evaluation/src/evaluation/datasets.py` per `data-model.md` `Dataset.classification`, `Case.firstStoredAt`, `Case.expiresAt` (T026).
-- [ ] T030 [US5] Add durable due-work discovery, verified deletion, expiry projections and pin/save refusals in `code/evaluation/src/evaluation/retention.py` and `code/evaluation/src/evaluation/drafts.py` per `data-model.md` `Case.expiresAt`; retain no draft originals (T027).
-- [ ] T031 [US5] Implement fixed prompt, bounded regional inference, independent Language and local checks in `code/evaluation/src/evaluation/deidentification.py` per `data-model.md` `Checked.name`, `Checked.expectedResult`, `Checked.summary`, `Checked.status` (T028).
+- [ ] T026 [P] [US5] Test real-data roles, disabled-environment deletion, recorded calls misclassified as non-real, each origin and missing or mismatched attestation bindings, classification raises and downgrade/copy denials across history, drafts and staging in `code/evaluation/tests/contract/test_personal_data.py` (FR-013–017, FR-032).
+- [ ] T027 [P] [US5] Test source clocks, day-89 read cutoff, independent scheduled purge with the primary down, immediate failure escalation, verified day-90 absence, restart, late replies and exact audit counts in `code/evaluation/tests/integration/test_retention.py` (FR-017–019, FR-027).
+- [ ] T028 [P] [US5] Build versioned English synthetic conversations in `code/evaluation/tests/evaluation/v1.json` and test verified GPT-6.2 bounds, no fallback, independent field checks, each identifier category, clean controls, injected instructions, malformed output and unsupported languages in `code/evaluation/tests/unit/test_deidentification.py` (FR-026, FR-028–029, FR-031, FR-033).
+- [ ] T029 [US5] Enforce recorded calls as real, verify pinned copies or owner attestations binding content, original time and classification, reject unverifiable inputs and audit access in `code/evaluation/src/evaluation/policy.py` and `code/evaluation/src/evaluation/datasets.py` per `data-model.md` `Dataset.classification`, `Case.origin`, `Case.firstStoredAt`, `Case.expiresAt` (T026).
+- [ ] T030 [US5] Implement durable due-work discovery, idempotent verified deletion shared with the independent scheduled purge, immediate escalation, expiry projections and pin/save refusals in `code/evaluation/src/evaluation/retention.py` and `code/evaluation/src/evaluation/drafts.py` per `data-model.md` `Case.expiresAt`; retain no draft originals (T027).
+- [ ] T031 [US5] Implement fixed prompt, bounded GPT-6.2 inference only on verified regional Standard in Sweden Central, independent English Azure AI Language PII and local checks in `code/evaluation/src/evaluation/deidentification.py` per `data-model.md` `Checked.name`, `Checked.expectedResult`, `Checked.summary`, `Checked.status` (T028).
 - [ ] T032 [US5] Connect restartable, fenced enrichment and independent retention scheduling to `code/evaluation/src/evaluation/api.py` and `code/evaluation/src/evaluation/maintenance.py`; verify nonblocking saves, per-field audit and backlog/late alerts in `code/evaluation/tests/integration/test_maintenance.py` (FR-019, FR-024, FR-031).
-- [ ] T033 [US5] Add the trusted private evaluation entry point and regression assertions in `code/evaluation/tests/evaluation/test_release.py`; require actual inference and recorded PR results per `quickstart.md` via the separate CI prerequisite (FR-033).
+- [ ] T033 [US5] After the separate protected CI prerequisite below, add the evaluation entry point and regression assertions in `code/evaluation/tests/evaluation/test_release.py`; require actual GPT-6.2 inference, independent English PII checks and recorded PR results for the exact reviewed revision per `quickstart.md` (FR-033).
 
 ## Phase 7: US4 — Human ratings (P2)
 
@@ -90,17 +94,17 @@ permission mismatches with one event per attempt (SC-003, SC-005, SC-017).
 content, deny draft and asset mutations and exclude protected records (SC-007–008).
 
 - [ ] T038 [P] [US6] Test role-filtered pages, counts, cursor boundaries, protected references and full caller/judge reads in `code/evaluation/tests/contract/test_lists.py` (FR-013–014, FR-020).
-- [ ] T039 [P] [US6] Test every client operation, signed human context, errors, no-content handling and contract drift in `code/management/tests/contract/test_evaluation.py` against `code/contracts/evaluation.openapi.json` (FR-021–022, FR-024).
+- [ ] T039 [P] [US6] Test every client operation including idempotent case allocation and returned ID/ETag use before upload, signed human context, errors, no-content handling and contract drift in `code/management/tests/contract/test_evaluation.py` against `code/contracts/evaluation.openapi.json` (FR-021–022, FR-024).
 - [ ] T040 [US6] Implement all list filters, counts and bounded cursors in `code/evaluation/src/evaluation/lists.py` and `code/evaluation/src/evaluation/api.py`; compare provider routes and schemas to the contract in `code/evaluation/tests/contract/test_provider.py` (FR-009, FR-020–021).
 - [ ] T041 [US6] Implement the server-only adapter in `code/management/management_app/adapters/evaluation.py`, configure signing and endpoint in `code/management/management_app/settings.py` and `code/management/management_app/composition.py`; exercise the two services in `code/e2e/tests/test_evaluation.py` without UI or runtime access.
 
 ## Phase 9: Infrastructure, delivery and documentation
 
 - [ ] T042 [P] Test preview, idempotence, explicit designated user and absence of default reader grants in `code/infra/scripts/identity/tests/Evaluation.Tests.ps1`, then extend `code/infra/scripts/identity/Initialize-Identity.ps1` and record directory owner and rollback in `docs/runbooks/terraform-delivery.md` (FR-030).
-- [ ] T043 [P] Add negative network, identity, region, retention, policy and backup assertions in `code/infra/terraform/app_environment/tests/evaluation.tftest.hcl` and update `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl` (FR-016–017, FR-022–023).
+- [ ] T043 [P] Test rejection of model or region fallback, independent purge schedule and alerting, network, identity, retention, policy and backup restrictions in `code/infra/terraform/app_environment/tests/evaluation.tftest.hcl` and update `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl` (FR-016–017, FR-022–023).
 - [ ] T044 [P] Build `code/evaluation/Dockerfile` and extend `code/tools/scripts/test_images.py` and `code/tools/scripts/audit_dependencies.py` to smoke, isolate and scan the actual image and its dependencies (FR-022, FR-024).
 - [ ] T045 Implement scoped Cosmos containers in `code/infra/terraform/modules/data-store/main.tf` and `code/infra/terraform/app_environment/data_store.tf`; add regional private storage, tagging and lifecycle in `code/infra/terraform/modules/evaluation-storage/main.tf` (T043, SC-009).
-- [ ] T046 Compose private endpoints, DNS, managed identity, RBAC, regional inference and PII, signing references, internal app and monitored alerts in `code/infra/terraform/app_environment/evaluation.tf`, `container_apps.tf`, `monitoring.tf` and `variables.tf` in that directory; verify locked providers and default-deny environment inputs in `code/infra/environments/int/int.tfvars.json` and `code/tools/scripts/validate_environment.py` (FR-016, FR-023–024).
+- [ ] T046 Compose private endpoints, DNS, managed identity, RBAC, verified Sweden Central regional Standard GPT-6.2 and English PII, signing references, internal app, independent scheduled purge job and immediate failure alerts in `code/infra/terraform/app_environment/evaluation.tf`, `container_apps.tf`, `monitoring.tf` and `variables.tf` in that directory; verify locked providers and default-deny environment inputs in `code/infra/environments/int/int.tfvars.json` and `code/tools/scripts/validate_environment.py` (FR-016–017, FR-023–024).
 - [ ] T047 Document ownership with all three diagrams in `docs/architecture.md`, access and data handling in `docs/security.md`, roles in `docs/configuration-guide.md`, settings in `docs/environments.md`, interface migration in `code/contracts/README.md` and service setup in `docs/development-setup.md` (FR-025).
 - [ ] T048 Document thresholds, owner, review evidence, deletion, recovery, deployment and rollback in `docs/runbooks/evaluation.md` and test procedures in `docs/testing.md`; execute `specs/119-evaluation-foundation/quickstart.md` including CI evidence, Terraform checks and protected synthetic verification before release (FR-023–025, FR-033).
 
@@ -110,8 +114,10 @@ Setup → shared foundation → US1, US2 and US3 → US5 after US2 →
 US4 after US3 and US5 → US6 after all API operations → delivery verification.
 Use fixture references for isolated stories; serialize edits to shared routers.
 T042–T044 can start independently once the service shape is fixed. T046 needs
-T042–T045. Trusted CI and publishing support in shared workflows require a
-separate PR before T033 and release; do not modify harness files here.
+T042–T045. **Before T033** require a separate merged prerequisite PR providing
+an isolated protected VNet runner and synthetic model environment independent
+of T046. Record its link and verify only reviewed revisions can run. That PR
+owns shared workflow and publishing changes, not #119. No provisioning here.
 
 ## Parallel examples and implementation strategy
 
