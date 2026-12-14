@@ -2,10 +2,14 @@
 feature: 119-evaluation-foundation
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 3
+# Answered questions: analysis pass 3
+
+[Maintainer answers](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7711910395):
+Q1 B and Q2 A, recorded in [clarifications](spec.md#clarifications).
+The following questions are historical; no approval or risk acceptance.
 
 [Pass 2 answer](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7711178403)
 recorded in [clarifications](spec.md#clarifications). The public matrix and

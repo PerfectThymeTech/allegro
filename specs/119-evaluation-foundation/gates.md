@@ -1,12 +1,12 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -63,3 +63,5 @@ on the human's behalf.
 - 2026-12-14 — plan updated: verified public Global Standard pins and limits, separated owner evidence from deployment and production checks, sized Luna and conditional Sol and defined quality comparison
 - 2026-12-14 — tasks updated for pass 2: synthetic quality controls, protected comparison, provider handling and separate deployment checks; T001–T048 unchanged in scope and unchecked
 - 2026-12-14 — analyze pass 3: 2 findings posted; C1 narrowed to dated owner feasibility under FR-023 (public pins and limits confirmed), U2 missing case name/result bounds for sizing; no approval or accepted risks
+- 2026-12-14 — reopened clarification and downstream gates for analysis pass 3 Q1 B and Q2 A (PR #183 comment 7711910395): deployment evidence timing and separate case limits; no approval or risk acceptance
+- 2026-12-14 — clarify recheck after pass 3 answers: FR-009 and FR-023 updated; fresh scan clear after 2 rounds, 16/16 checklist items still pass

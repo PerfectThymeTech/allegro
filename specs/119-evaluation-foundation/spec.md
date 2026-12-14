@@ -129,7 +129,7 @@ behavior in its own right and has its own evaluation (FR-033).
   reader role. The rating right gives testers no edit rights on assets.
 - Q: What regional processing may the design target? → A: Analysis pass 1
   Q1 required regional GPT-6.2 (model and inference location superseded
-  by pass 2) and dated platform-owner evidence before approval (FR-023).
+  by pass 2) and owner evidence before approval (timing superseded by pass 3).
 - Q: When do real inputs expire? → A: Analysis Q2: visibly at day 89 from
   first storage. Start verified deletion then, with independent scheduled
   purge and immediate escalation. Day 90 is the hard removal deadline.
@@ -152,6 +152,15 @@ behavior in its own right and has its own evaluation (FR-033).
   insufficient Luna quality (FR-033). Keep independent English Azure AI
   Language PII and local checks. This selects neither the caller-facing
   runtime model nor the coding agent. Public listings are not owner evidence.
+- Q: When is platform-owner evidence required? → A: [Analysis pass 3 Q1 B](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7711910395):
+  before **any deployment**, including protected CI, not before implementation
+  approval. The maintainer confirmed Luna availability on 2026-12-14 only,
+  not capacity, connectivity or provider handling. FR-023 still blocks
+  deployment. No risk was accepted.
+- Q: How much text can a case include? → A: Analysis pass 3 Q2 A:
+  separate UTF-8 limits of 256 bytes for the name and 4,096 bytes for the
+  expected result, in addition to the full 64 KiB for turns or transcript.
+  Apply on draft writes and publication without truncating or echoing values.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -249,6 +258,10 @@ unaffected.
 9. **Given** an unknown scenario code or target ID, **When** an editor
    saves, including promoting a draft to real, **Then** publication fails
    with a field path and fixed code and no new version.
+10. **Given** an otherwise valid case at all three text limits (FR-009),
+    **When** the editor writes a draft or publishes, **Then** the full text
+    is accepted. Exceeding any one limit by a byte, even with spare room in
+    another field, rejects the whole write without changing stored data.
 
 ---
 
@@ -570,11 +583,15 @@ data datasets are absent, and every write except a rating is refused.
 
 - **FR-009**: The system MUST enforce these limits: 200 callers, 100
   datasets, 50 judges, 2,000 cases per dataset version, audio at most 10
-  minutes per case, transcript or text turns at most 64 KiB per case,
+  minutes per case, case name at most 256 UTF-8 bytes, case expected result
+  at most 4,096 UTF-8 bytes, transcript or text turns at most 64 KiB of
+  UTF-8 per case,
   rubric at most 8 KiB, caller instructions at most 4,096 bytes, at most 10
   success criteria of at most 200 characters, list pages of at most 100
   items, at most 20 drafts of new assets per user, and a de-identified
-  summary of at most 500 characters.
+  summary of at most 500 characters. The three case text limits are
+  independent. Check each supplied field on draft writes and recheck all
+  fields at publication. Reject excess per FR-010; never truncate.
 - **FR-010**: Validation failures MUST return the field path and a fixed
   code and MUST NOT echo the rejected value.
 - **FR-011**: Audio uploads MUST pass format and size checks before they are
@@ -724,11 +741,17 @@ data datasets are absent, and every write except a rating is refused.
   Azure resources there with private access and managed identities.
   Only model inference may run globally, without a Sweden or EU boundary;
   this does not change storage or permit other uses of the text.
-  Before approval the plan MUST record dated platform-owner evidence for
-  the selected model/version and Global Standard availability, usable
-  TPM/RPM, applicable token limits, independent Language capacity, private
-  identity access, processing and storage locations and provider retention
-  compatible with FR-017. Repeat for any proposed switch.
+  Before **any deployment**, including the protected CI environment,
+  the platform owner MUST document dated evidence of eligibility and
+  applicable limits for the selected Global Standard model and version,
+  usable TPM/RPM for workload and protected CI, English detection and PII
+  headroom, private endpoint and managed identity support for both services,
+  processing and storage geography, and monitoring, retention and deletion
+  terms compatible with each input's remaining lifetime (FR-017). Recompute
+  sizing from verified capacity before deployment. Missing evidence or sizing
+  MUST block deployment, not implementation approval. Require separate
+  evidence and sizing for Sol before any comparison deployment and the
+  reviewed comparison (FR-033) before switching.
 - **FR-024**: Every log event MUST follow the shared structured schema (UTC
   timestamp, severity, service, environment, event name, outcome,
   correlation id, and trace id where available), use fixed event names and
@@ -906,9 +929,9 @@ How the principles changed or emphasized by constitution 3.0.0 apply to
 this feature. The plan repeats this check with design evidence.
 
 - **I, Azure-First Platform**: the Azure transformation of stored text
-  uses global inference, not a realtime integration (FR-029). The
-  pre-approval evidence requirement here comes from FR-023, not the
-  constitution's realtime quota clause.
+  uses global inference, not a realtime integration (FR-029). FR-023 gates
+  deployment for this step. Principle I's pre-approval quota rule for
+  realtime integrations remains unchanged.
 - **II, Security-First Engineering**: threats to assess in the plan are
   recorded calls in datasets, instruction-like text stored for agents to
   read later, path tricks in names and uploads, malformed audio,
@@ -1021,8 +1044,6 @@ this feature. The plan repeats this check with design evidence.
 - A transcript's completeness is checked by structure (FR-003). The service
   cannot check that the words match the audio; the editor who saves the
   case is responsible for that.
-- 64 KiB per case for transcripts and text turns is an assumed default,
-  well above a 10-minute conversation.
 - In this feature the Allegro administrator role only reads; an
   administrator who edits evaluation data also needs the editor role.
   Editors who curate real-personal-data datasets also need the
