@@ -13,7 +13,7 @@ them against the implementation. `[P]` indicates disjoint work at that step.
 
 - [X] T001 [P] Add deterministic UTC/monotonic clocks, conditional shared store double with independently delayed commit, replica visibility and expiry, conflicts, throttling and timestamped write attempts in `code/backend/tests/record_doubles.py`.
 - [X] T002 [P] Add contract source parity, local reference resolution and closed metadata fixture checks in `code/backend/tests/contract/test_record_schema.py` against `specs/118-conversation-records/contracts/conversation-records.openapi.json` (FR-015, FR-034).
-- [ ] T003 Publish the accepted 1.0.0 contract in `code/contracts/conversation-records.openapi.json` and describe compatibility, consumer responsibilities and non-audit scope in `code/contracts/README.md`; run T002.
+- [X] T003 Publish the accepted 1.0.0 contract in `code/contracts/conversation-records.openapi.json` and describe compatibility, consumer responsibilities and non-audit scope in `code/contracts/README.md`; run T002.
 
 ## Phase 2: Foundation
 
