@@ -65,6 +65,10 @@ def create_app(
                         raise Refusal("authentication_required", status=401)
                     actor = await verifier.verify(headers[0][7:], request.method, target, raw)
                     subject = actor.subject
+                    if actor.caller_origin and (
+                        request.method != "POST" or target not in {"/v1/callers", "/v1/drafts"}
+                    ):
+                        raise Refusal("authentication_required", status=401)
                     request.state.actor = actor
                     request.state.body = raw
                     request.state.target = target

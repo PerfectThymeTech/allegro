@@ -16,6 +16,21 @@ JUDGE = API["components"]["schemas"]["Judge"]["examples"][0]
 CALLERS = "/v1/callers"
 
 
+def test_caller_quota_limits_new_assets_not_versions(send, cosmos):
+    async def run():
+        await cosmos.commit("tenant", {"quota:callers": (None, {"count": 199})})
+        first = await send("POST", CALLERS, 201, CALLER)
+        refused = await send("POST", CALLERS, 422, CALLER)
+        assert refused.json()["code"] == "limit_exceeded"
+        path = CALLERS + "/" + first.json()["id"]
+        second = await send("POST", path + "/versions", 201, CALLER, etag=first.headers["etag"])
+        assert second.json()["version"] == "v2"
+        await send("DELETE", path, 204)
+        await send("POST", CALLERS, 201, CALLER)
+
+    asyncio.run(run())
+
+
 def test_pin_three_versions_race_retry_and_delete(send, audit):
     async def run():
         judge = await send("POST", "/v1/judges", 201, JUDGE)
@@ -58,7 +73,7 @@ def test_pin_three_versions_race_retry_and_delete(send, audit):
             deleted = (await send("GET", f"{versions}/v{n}", 200)).json()
             schema(API, "Tombstone").validate(deleted)
             assert deleted["id"] == first.json()["id"] and deleted["version"] == f"v{n}"
-        assert prompt not in str(audit.events)
+        assert "Invoke a tool" not in str(audit.events)
 
     asyncio.run(run())
 
@@ -129,6 +144,15 @@ def test_direct_signed_origin_and_validation_cannot_be_bypassed(send):
         assert pin.json()["reviewState"] == "needs_review"
         await send("POST", CALLERS, 409, CALLER, key=key)
         await send("POST", CALLERS, 401, CALLER, caller_origin="unknown")
+        await send("POST", "/v1/judges", 401, JUDGE, caller_origin="session")
+        await send(
+            "POST",
+            "/v1/drafts",
+            422,
+            {"kind": "judges", "changes": JUDGE},
+            caller_origin="recording",
+        )
+        await send("POST", CALLERS, 422, {**CALLER, "tools": [{"name": "run_conversation"}]})
         oversized = {**CALLER, "instructions": "é" * 2048 + "private"}
         for path, data in [
             (CALLERS, oversized),
@@ -149,6 +173,7 @@ def test_recheck_judges_at_publication_and_fence_concurrent_deletion(send, cosmo
         for ref in (bad, {"id": "absent", "version": "v1"}):
             error = await send("POST", CALLERS, 422, {**CALLER, "judges": [ref]})
             assert error.json()["path"] == "judges[0]"
+            await send("POST", "/v1/drafts", 422, {"kind": "callers", "changes": {"judges": [ref]}})
         data = {"kind": "callers", "changes": {**CALLER, "judges": [judge.json()]}}
         draft = await send("POST", "/v1/drafts", 201, data)
         path, etag = draft.headers["location"], draft.headers["etag"]

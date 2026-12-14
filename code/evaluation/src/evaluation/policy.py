@@ -25,6 +25,7 @@ class ConditionalWriter(Protocol):
 class Actor:
     subject: str
     roles: frozenset[str]
+    caller_origin: str | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,9 @@ class Verifier:
         issued, expires = claims["iat"], claims["exp"]
         start = claims.get("nbf", issued)
         roles = claims.get("roles")
+        origin = claims.get("caller_origin")
+        if "caller_origin" in claims and origin not in ("session", "recording"):
+            raise denied
         if (
             any(type(value) is not int for value in (issued, expires, start))
             or not issued <= now < expires <= issued + 60
@@ -83,7 +87,7 @@ class Verifier:
             )
         except FileExistsError:
             raise denied from None
-        return Actor(claims["sub"], frozenset(roles))
+        return Actor(claims["sub"], frozenset(roles), origin)
 
 
 def authorize(

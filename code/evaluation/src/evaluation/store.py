@@ -16,6 +16,7 @@ from azure.cosmos.exceptions import (
 )
 
 from evaluation.audit import Action, Documents, Journal, Sink
+from evaluation.callers import judge_fences, review_state
 from evaluation.observability import Signal, Telemetry
 from evaluation.policy import Actor, Batch, Clock, Document, authorize
 from evaluation.settings import Settings
@@ -319,6 +320,8 @@ class Store:
         authorize(self.settings, op.actor, "write", real=real or was_real)
         if was_real and not real:
             raise Refusal("classification_downgrade", "classification")
+        if kind == "callers":
+            writes.update(await judge_fences(content, self._find))
         number = head.get("counter", 0) + 1
         version = f"v{number}"
         etag = revision()
@@ -332,14 +335,15 @@ class Store:
                 "policy": content.get("classification", "synthetic"),
             },
         )
-        writes[f"pin:{kind}:{asset}:{version}"] = (
-            None,
-            {
-                "publication": publication,
-                "updatedAt": self.now().isoformat(),
-                "count": len(content.get("cases", [])),
-            },
-        )
+        locator: Document = {
+            "publication": publication,
+            "updatedAt": self.now().isoformat(),
+            "count": len(content.get("cases", [])),
+        }
+        if kind == "callers":
+            origin = pointer.get("callerOrigin") if draft else op.actor.caller_origin
+            locator["reviewState"] = review_state(origin)
+        writes[f"pin:{kind}:{asset}:{version}"] = (None, locator)
         result = await self._commit(
             op,
             writes,
@@ -387,7 +391,7 @@ class Store:
             if kind == "datasets":
                 result.update(nextExpiryAt=None, expiredCases=[], pinnable=True, reasonCode=None)
             if kind == "callers":
-                result["reviewState"] = "ready"
+                result["reviewState"] = pin["reviewState"]
         await self._fence({head_key: head, key: pin})
         return result
 
@@ -447,6 +451,10 @@ class Store:
             "draftId": draft,
             "real": False,
         }
+        if op.actor.caller_origin:
+            if kind != "callers" or asset is not None:
+                raise Refusal("unverified_origin")
+            pointer["callerOrigin"] = op.actor.caller_origin
         writes = await self._base(pointer)
         if asset:
             head = writes[f"head:{kind}:{asset}"][1]
@@ -481,6 +489,8 @@ class Store:
             raise Refusal("classification_downgrade", "classification")
         pointer["real"] |= changes.get("classification") == "real"
         authorize(self.settings, op.actor, "draft", owner=pointer["owner"], real=pointer["real"])
+        if pointer["kind"] == "callers":
+            writes.update(await judge_fences(changes, self._find))
         old = pointer.get("publication")
         if old:
             writes["gc:" + old] = (None, {"publication": old, "asset": pointer["assetId"]})

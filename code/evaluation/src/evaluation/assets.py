@@ -99,6 +99,8 @@ def mutation(request: Request, action: Action) -> Mutation:
     digest = sha256()
     for field in (request.method, request.state.target, request.headers.get("if-match", "")):
         digest.update(field.encode() + b"\0")
+    if origin := request.state.actor.caller_origin:
+        digest.update(origin.encode() + b"\0")
     digest.update(request.state.body)
     return Mutation(request.state.actor, key, digest.hexdigest(), request.state.correlation)
 

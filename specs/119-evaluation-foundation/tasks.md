@@ -43,7 +43,7 @@ resume a private draft and race two saves. Only one wins (SC-001–003, SC-011, 
 - [X] T013 [P] [US1] Add limits, hostile text, origin and pinned-judge tests in `code/evaluation/tests/unit/test_callers.py` (FR-001, FR-009–010, FR-026, FR-028).
 - [X] T014 [P] [US1] Test the caller lifecycle, stale and cross-owner drafts, sign-out, discard, delete and tombstones in `code/evaluation/tests/contract/test_callers.py` (FR-006–008, FR-027).
 - [X] T015 [US1] Implement caller schemas in `code/evaluation/src/evaluation/callers.py` per `data-model.md` `Caller.name`, `Caller.summary`, `Caller.channelPlan`, `Caller.instructions`, `Caller.persona`, `Caller.minutes`, `Caller.turns`, `Caller.criteria`, `Caller.judges`, `Caller.reviewState`.
-- [ ] T016 [US1] Bind caller routes, review-state policy and exact judge references to shared storage in `code/evaluation/src/evaluation/api.py` and `code/evaluation/src/evaluation/callers.py`; verify no tool or conversation dispatch (FR-028–029).
+- [X] T016 [US1] Bind caller routes, review-state policy and exact judge references to shared storage in `code/evaluation/src/evaluation/api.py` and `code/evaluation/src/evaluation/callers.py`; verify no tool or conversation dispatch (FR-028–029).
 
 ## Phase 4: US2 — Dataset versions and media (P1)
 

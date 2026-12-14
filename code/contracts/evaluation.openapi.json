@@ -327,7 +327,7 @@
     "securitySchemes": {
       "HumanAssertion": {
         "type": "http", "scheme": "bearer", "bearerFormat": "JWT",
-        "description": "Short-lived management assertion after session and write CSRF checks. Verify distinct evaluation type, configured key and algorithm, issuer, tenant, audience, human subject, roles, expiry, single-use nonce across replicas and binding to method, target and body digest. Sign a new assertion even on retry."
+        "description": "Short-lived management assertion after session and write CSRF checks. Verify distinct evaluation type, configured key and algorithm, issuer, tenant, audience, human subject, roles, expiry, single-use nonce across replicas and binding to method, target and body digest. Sign a new assertion even on retry. Only for a new caller or new caller draft derived from a trusted source, management signs caller_origin (session or recording). Never take this claim from the browser. Preserve it on retries; omit it for manual input."
       }
     },
     "parameters": {

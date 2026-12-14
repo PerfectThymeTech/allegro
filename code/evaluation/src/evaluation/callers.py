@@ -1,10 +1,11 @@
 """Validate inert simulated caller inputs separately from server-owned review state."""
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Literal, TypedDict
 
 from pydantic import Field, TypeAdapter
 
-from evaluation.policy import Document
+from evaluation.policy import Batch, Document
 from evaluation.validation import Id, Refusal, Version, text, validate
 
 
@@ -66,3 +67,23 @@ def review_state(origin: str | None) -> Literal["ready", "needs_review"]:
     if origin in ("session", "recording"):
         return "needs_review"
     raise Refusal("unverified_origin")
+
+
+async def judge_fences(body: Document, find: Callable[[str], Awaitable[Document | None]]) -> Batch:
+    """Keep exact pins live through commit without reading or executing judge content."""
+    writes: Batch = {}
+    for index, pin in enumerate(body.get("judges", [])):
+        asset = pin["id"]
+        key = f"head:judges:{asset}"
+        missing = Refusal("unknown_target", f"judges[{index}]")
+        if key not in writes:
+            head = await find(key)
+            if not head or head.get("deletedAt"):
+                raise missing
+            # Judges are deleted as a whole. One conditional head per distinct
+            # judge fences every referenced version, even when several are pinned.
+            writes[key] = (head["_etag"], head)
+        locator = await find(f"pin:judges:{asset}:{pin['version']}")
+        if not locator or not locator.get("publication") or locator.get("deletedAt"):
+            raise missing
+    return writes
