@@ -188,3 +188,144 @@ def test_layout_gallery_and_inclusive_grid_breakpoint(browser: Browser, gallery_
             else:
                 assert wide.bounding_box()["width"] >= 2 * single.bounding_box()["width"]
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def _check_table_styles(page, grid: Locator):
+    headers = grid.get_by_role("columnheader")
+    expect(headers).to_have_text(["Queue", "Calls", "Routing group"])
+    for header in headers.all():
+        expect(header).to_have_attribute("scope", "col")
+        expect(header).to_have_css("white-space", "nowrap")
+        expect(header).to_have_css("padding", "10px 12px")
+        expect(header).to_have_css("font-size", "10.5px")
+        expect(header).to_have_css("font-weight", "700")
+        expect(header).to_have_css("text-transform", "uppercase")
+        _expect_token(header, "color", "fg-subtle")
+        _expect_token(header, "border-bottom-color", "line")
+    cells = grid.get_by_role("gridcell")
+    expect(cells).to_have_count(9)
+    expect(cells.first).to_have_css("padding", "9px 12px")
+    expect(cells.first).to_have_css("border-bottom-width", "1px")
+    _expect_token(cells.first, "border-bottom-color", "line-soft")
+    expect(cells.last).to_have_css("border-bottom-width", "0px")
+    for number in (headers.nth(1), cells.nth(1)):
+        expect(number).to_have_css("text-align", "end")
+        expect(number).to_have_css("font-variant-numeric", "tabular-nums")
+
+    empty = page.get_by_role("table", name="Archived queues")
+    message = empty.get_by_role("cell")
+    expect(message).to_have_text("No archived queues")
+    expect(message).to_have_attribute("colspan", "2")
+    expect(message).to_have_css("white-space", "nowrap")
+    notes = page.get_by_role("table", name="Queue notes")
+    expect(notes.get_by_role("columnheader")).to_have_count(2)
+    expect(notes.locator("[aria-selected], [tabindex]")).to_have_count(0)
+    page.set_viewport_size({"width": 320, "height": 700})
+    note = notes.get_by_role("cell").last
+    expect(note).to_have_css("white-space", "normal")
+    assert note.evaluate("el => el.offsetHeight > 2 * parseFloat(getComputedStyle(el).lineHeight)")
+    expect(cells.last).to_have_css("white-space", "nowrap")
+    assert grid.locator("..").evaluate("el => el.scrollWidth > el.clientWidth")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def _check_grid_navigation(page, grid: Locator, other: Locator):
+    first, middle, last = grid.locator("tbody tr").all()
+    expect(grid.get_by_role("row", selected=True)).to_have_count(1)
+    expect(middle).to_have_attribute("aria-selected", "true")
+    assert "[selected]" in middle.aria_snapshot()
+    _expect_token(middle, "background-color", "sel-bg")
+    bar = middle.locator("td").first
+    assert bar.evaluate("""el => {
+        const style = getComputedStyle(el, '::before');
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--voice)';
+        el.appendChild(probe);
+        const matches = style.width === '3px'
+            && style.backgroundColor === getComputedStyle(probe).color;
+        probe.remove();
+        return matches;
+    }""")
+    first.hover()
+    _expect_token(first, "background-color", "hover")
+    before = page.get_by_role("button", name="Remove selected queue")
+    before.focus()
+    for key, target in (
+        ("Tab", middle),
+        ("ArrowUp", first),
+        ("ArrowUp", first),
+        ("End", last),
+        ("ArrowDown", last),
+        ("Home", first),
+        ("ArrowDown", middle),
+        ("ArrowDown", last),
+    ):
+        page.keyboard.press(key)
+        expect(target).to_be_focused()
+        expect(target).to_have_attribute("tabindex", "0")
+        expect(grid.locator('[tabindex="0"]')).to_have_count(1)
+        expect(target).to_have_css("outline-style", "solid")
+        expect(target).to_be_in_viewport()
+        expect(middle).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Tab")
+    expect(other.locator("tbody tr").first).to_be_focused()
+    expect(other.get_by_role("row", selected=True)).to_have_count(0)
+    page.keyboard.press("Shift+Tab")
+    expect(middle).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(before).to_be_focused()
+    expect(page.get_by_text("Queue activations: 0", exact=True)).to_be_visible()
+
+
+def _check_grid_activation(page, grid: Locator, other: Locator):
+    billing = grid.get_by_role("row").filter(has_text="Billing")
+    returns = grid.get_by_role("row").filter(has_text="Returns")
+    page.keyboard.press("Tab")
+    for count, (move, key, target) in enumerate(
+        [("Home", "Enter", billing), ("End", "Space", returns)], start=1
+    ):
+        page.keyboard.press(move)
+        page.keyboard.press(key)
+        expect(target).to_be_focused()
+        expect(target).to_have_attribute("aria-selected", "true")
+        expect(grid.get_by_role("row", selected=True)).to_have_count(1)
+        expect(page.get_by_text(f"Queue activations: {count}", exact=True)).to_be_visible()
+    billing.get_by_role("gridcell").last.click()
+    expect(billing).to_be_focused()
+    expect(billing).to_have_attribute("aria-selected", "true")
+    expect(page.get_by_text("Queue activations: 3", exact=True)).to_be_visible()
+    page.keyboard.press("Tab")
+    page.keyboard.press("End")
+    page.keyboard.press("Space")
+    expect(other.locator("tbody tr").last).to_have_attribute("aria-selected", "true")
+    expect(billing).to_have_attribute("aria-selected", "true")
+
+    reverse = page.get_by_role("button", name="Reverse queues")
+    reverse.click()
+    expect(reverse).to_be_focused()
+    expect(grid.locator("tbody tr").last).to_contain_text("Billing")
+    expect(billing).to_have_attribute("tabindex", "0")
+    expect(billing).to_have_attribute("aria-selected", "true")
+    remove = page.get_by_role("button", name="Remove selected queue")
+    remove.click()
+    expect(remove).to_be_focused()
+    expect(billing).to_have_count(0)
+    expect(grid.get_by_role("row", selected=True)).to_have_count(0)
+    page.keyboard.press("Tab")
+    expect(returns).to_be_focused()
+    expect(page.get_by_text("Queue activations: 3", exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_tables_and_independent_single_select_grids(browser: Browser, gallery_host, theme):
+    with browser.new_context(ignore_https_errors=True, color_scheme=theme) as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        expect(page.locator("html")).to_contain_class(theme)
+        grid = page.get_by_role("grid", name="Queues", exact=True)
+        other = page.get_by_role("grid", name="Channels", exact=True)
+        expect(grid).to_be_visible()
+        _check_grid_navigation(page, grid, other)
+        _check_table_styles(page, grid)
+        _check_grid_activation(page, grid, other)
