@@ -190,17 +190,20 @@ timeout-minutes: 30
 #   network:
 #     allowed: [defaults, node, learn.microsoft.com]
 # docs/setup.md#let-review-triage-run-your-checks-and-read-sources
-# Allegro: the hosts that allegro's Linux project checks (`ci.py prepare`,
-# `check`, `frontend`, `test`) download from, so triage can verify its fixes.
+# Allegro: every check starts with `uv` (`uv run --project code/tools --locked
+# python code/tools/scripts/ci.py ...`), which installs from PyPI (python), the
+# frontend and Mermaid tools from npm (node), uv's managed Python 3.14 and 3.15
+# from GitHub release assets (github), the pinned Terraform and its providers
+# (terraform), and Chromium (playwright). The browser tests drive the management
+# app on localhost (local).
 network:
-  allowed:
-    - defaults
-    - python      # PyPI and files.pythonhosted.org: uv sync of the hashed locks
-    - node        # npm registry and Bun: the Reflex frontend build (ci.py frontend)
-    - playwright  # Chromium download (playwright install chromium)
-    - github      # GitHub release assets: uv's managed Pythons and Reflex's Bun binary
-    - terraform   # HashiCorp releases: Terraform for ci.py prepare and the pre-commit hook
-    - local       # loopback: the browser tests drive the management app on localhost
+  allowed: [defaults, python, node, github, terraform, playwright, local]
+# Allegro: the runner image has no uv; pin the version and action that CI uses.
+runtimes:
+  uv:
+    version: "0.13.10"
+    action-repo: astral-sh/setup-uv
+    action-version: v10.4.2
 imports:
   - .github/agents/review-triager.agent.md
 checkout:
@@ -235,16 +238,12 @@ tools:
   # ecosystem for their packages to `network` above, then run
   # `gh aw compile`. After a round, a 🔔 on the pull request names any
   # command or URL triage was denied.
-  # Allegro: every project check starts with `uv run ...` (ci.yml).
+  # Allegro: `uv` runs every project check (see `network` above).
   bash: ["git:*", "python3:*", "python:*", "uv:*"]
   # web-fetch:
 pre-agent-steps:
-  # Allegro: the same pinned uv and Node.js as ci.yml, installed before the
-  # agent starts. These steps run no pull request code.
-  - name: Set up uv (as in ci.yml)
-    uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-    with:
-      version: "0.13.10"
+  # Allegro: the Reflex frontend build and Mermaid rendering use the same
+  # pinned Node.js as CI (ci.yml), not the runner image's default.
   - name: Set up Node.js (as in ci.yml)
     uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
     with:

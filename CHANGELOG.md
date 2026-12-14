@@ -35,19 +35,16 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   checks start like a person's push. `SDD_INTAKE_ASSIGN` chooses how the
   intakes start Copilot. The *Every agent session* rules are in
   `.github/copilot-instructions.md`, and `docs/vision.md` is new.
-- Upgraded the harness to template release 1.4.0 from `v1.2.0`
-  (`tooling/TEMPLATE_VERSION` is `1.4.0`), taking 1.2.1 and 1.3.0 too.
-  The SDD agents' rules live in one marked block in
-  `.github/copilot-instructions.md` (`sdd-agents:start` to `sdd-agents:end`),
-  which upgrades replace as a unit; Allegro's own section stays after it, and
-  the agent profiles keep only their front matter and a pointer. A Copilot
-  `postToolUse` hook checks the session time budget after every tool call
-  (`agentic` extension 1.4.0, `.github/hooks/speckit.json`), review triage
-  routes short rounds to a cheaper model tier and reports commands or hosts
-  it was denied, and the agentic workflows compile with gh-aw v1.4.8. Review
-  triage now carries out decisions posted before its first reply and in
-  resolved threads, and `Harness checks` fails anchored or tagged flow-mapping
-  steps (the three findings from #114).
+- Upgraded the harness to template release 1.4.0 from 1.2.0
+  (`tooling/TEMPLATE_VERSION` is `1.4.0`), through 1.2.1 and 1.3.0. The
+  `sdd-developer` and `idea-assessor` rules live once, in the marked *SDD
+  agents' rules* block of `.github/copilot-instructions.md`, which replaces
+  the *Every agent session* section, and the two profiles only point there
+  (`tooling/tests/test_agent_rules.py` checks it). The `agentic` extension is
+  1.4.0, with a `postToolUse` hook that checks the session time budget after
+  every tool call. Review triage routes short Copilot rounds to a cheaper
+  model and names any command or URL it was denied. The agentic workflows
+  are compiled with gh-aw v1.4.8 (Copilot CLI 1.0.115).
 
 ### Changed (Allegro differences from the template)
 
@@ -67,12 +64,6 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
 - Allegro's development guide moved from `docs/setup.md` to
   `docs/development-setup.md`; `docs/setup.md` is the harness setup page.
 - Features 001 to 008 keep their numbers and have no gate ledger.
-- Review triage may run `uv` and reach the `python`, `node`, `playwright`,
-  `github`, `terraform`, and `local` network ecosystems, with uv and Node.js
-  installed by pinned pre-agent steps as in `ci.yml`, so it can run Allegro's
-  Linux project checks before it pushes a fix (template: `git` and `python`
-  only, `defaults` network). The maintainers approved it in #185;
-  `docs/setup.md` explains it.
 - `docs/vision.md` and three of its icons end with a newline, and the vision
   page names its icon folder without linking it, because Allegro's
   whitespace and documentation checks require final newlines and links to
@@ -81,6 +72,17 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   ignores the two kinds of lines that gh-aw generates in `*.lock.yml` and that
   only name secrets: the `GH_AW_SECRET_NAMES` list and the secret verification
   condition.
+- Review triage (`sdd-review-triage.md`) may run `uv`, which starts every
+  Allegro check, and installs uv 0.13.10 with the same pinned
+  `astral-sh/setup-uv` as CI, because the runner image has none. Its
+  firewall allows the `python`, `node`, `github`, `terraform`, and
+  `playwright` ecosystems (template: `defaults` only): the checks install
+  from PyPI and npm, uv downloads Python 3.14 and 3.15 from GitHub release
+  assets, and `ci.py prepare` and `frontend` download Terraform, its
+  providers, and Chromium. Without them triage can't verify a fix and
+  escalates it instead. It also allows `local` (the browser tests drive the
+  management app on localhost) and installs CI's pinned Node.js 24.22.3 in a
+  pre-agent step, completing the allowlist the maintainers approved.
 
 ### Fixed
 

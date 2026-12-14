@@ -535,6 +535,19 @@ shell command that isn't in `tools.bash`, and every URL, with
 `git`, `python3`, and `python`. With checks in another language, triage
 can't verify its fixes and escalates them instead (#131).
 
+> **Allegro:** every Allegro check starts with `uv`, so triage also allows
+> `"uv:*"`, installs uv with the version and pinned action that CI uses (the
+> runner image has none), installs CI's pinned Node.js 24.22.3 in a pre-agent
+> step, and allows the `python`, `node`, `github`, `terraform`, and
+> `playwright` ecosystems for the packages, the managed Python builds,
+> Terraform, and Chromium that the checks download, plus `local`, because the
+> browser tests drive the management app on localhost. The maintainers
+> approved this allowlist on 2026-12-14. A misled agent could install a package
+> outside the hashed locks; threat detection, the read-only token, the patch
+> size limit, and the protected files (`uv.lock`, `pyproject.toml`,
+> `package.json`) still limit what triage can push. Checks that need Docker or
+> Windows stay CI-only ([CHANGELOG](../CHANGELOG.md)).
+
 **Your project checks.** For each command your `Project checks` job runs
 (`.github/workflows/ci.yml`), add its name to `tools.bash` in
 `.github/workflows/sdd-review-triage.md`, for example `"npm:*"`,
@@ -570,31 +583,6 @@ After either change, run `gh aw compile` and commit both workflow files.
 The spec-conformance review needs neither: it reads the diff and the
 artifacts with read-only commands, checks citations rather than sources, and
 never runs checks.
-
-> **Allegro:** allegro's project checks aren't plain Python scripts. Every
-> `Project checks` job starts with `uv run --project code/tools --locked python
-> code/tools/scripts/ci.py <prepare|check|frontend|test>` (`ci.yml`), and those
-> commands download packages and toolchains. So that triage can verify fixes,
-> including the management browser tests, `sdd-review-triage.md` allows:
->
-> - `tools.bash`: `"uv:*"`, next to the template's `git`, `python3`, and
->   `python`. It grants no more than `"python3:*"` already does in the sandbox.
-> - `network.allowed`: `defaults`, `python` (PyPI, for `uv sync` of the hashed
->   locks), `node` (npm and Bun, for the Reflex frontend build), `playwright`
->   (the Chromium download), `github` (release assets: uv's managed Pythons and
->   Reflex's Bun binary), `terraform` (the Terraform binary for `ci.py prepare`
->   and the pre-commit hook), and `local` (the browser tests drive the
->   management app on localhost).
-> - Two `pre-agent-steps` that install the same pinned uv and Node.js as
->   `ci.yml` before the agent starts. They run no pull request code.
->
-> The maintainers approved this on 2026-12-14 (#185). The risk it adds is
-> supply chain: a misled agent could install a package outside the hashed
-> locks. Threat detection, the read-only token, the patch size limit, and the
-> protected files (`uv.lock`, `pyproject.toml`, `package.json`) still limit what
-> triage can push. Checks that need Docker (the image smoke and scans, the
-> Trivy scan in `verify_terraform.py check`) or Windows stay CI-only, so triage
-> escalates fixes that only those checks can verify.
 
 **When something is denied.** After each round, a step in the agent job
 scans its log for what the CLI denied, and the `denied` job posts one 🔔 on

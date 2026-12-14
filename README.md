@@ -31,10 +31,10 @@ Issue ─► specify ─► clarify loop 🧑 ─► plan/tasks ─► analyze l
    `/speckit-agentic-start <issue>` in VS Code, the Copilot CLI or the Copilot app.
 2. Answer questions when the issue or pull request gets `sdd:needs-input`
    (`@copilot Q1: A, Q2: yes`), and approve the plan with `@copilot approve`.
-3. Mark the pull request ready. Review triage handles the review comments; answer each escalated
+3. Mark the pull request ready. Review triage handles the review comments. Answer each escalated
    thread in the thread with `triage: apply`, `triage: reject <reason>`, or
-   `triage: <instructions>` (`triage: explain <question>` asks first but leaves the thread open).
-   Once the threads are resolved, merge.
+   `triage: <instructions>`. You can ask `triage: explain <question>` first, but an explanation
+   leaves the thread open; reply with a decision afterward. Once the threads are resolved, merge.
 
 New features use the issue number as the feature number (`specs/<NNN>-<slug>/`) and record their
 gates in `gates.md`. Features 001–008 predate the harness and keep their numbers. Uncertain ideas
@@ -42,7 +42,7 @@ can go through an [idea assessment](docs/assessment.md) first.
 
 | Document | Contents |
 | --- | --- |
-| [Vision](docs/vision.md) | The harness's vision: the customer lifecycle and the development cycle as two connected loops through four stages (Explore, Design, Prove, Scale) |
+| [Vision](docs/vision.md) | The harness's vision: the customer lifecycle and the development cycle as two connected loops that carry a project through four stages: Explore, Design, Prove, and Scale |
 | [Process](docs/process.md) | The development cycle: roles, stages, answer formats, labels, ledger, troubleshooting |
 | [Harness setup](docs/setup.md) | Repository settings, secrets, manual steps, upgrading Spec Kit and gh-aw, changing the harness |
 | [Versioning](docs/versioning.md) | The adopted harness version and how to upgrade it |
