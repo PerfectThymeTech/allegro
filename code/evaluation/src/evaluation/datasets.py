@@ -1,6 +1,9 @@
 """Strict dataset admission against a reviewed, environment-specific catalogue."""
 
+import json
 from dataclasses import dataclass
+from datetime import datetime
+from hashlib import sha256
 from typing import Literal, NotRequired, TypedDict
 
 from pydantic import TypeAdapter
@@ -75,10 +78,29 @@ def origin_of(value: object) -> Document:
         validate(ORIGIN, value)
     except Refusal:
         raise Refusal("unverified_origin", "origin") from None
-    if value["kind"] == "trusted_source_reference":
-        # No source-owner verifier is configured. Never fall back to fresh input.
-        raise Refusal("unverified_origin", "origin")
     return value
+
+
+def require_policy(entry: Document, policy: str) -> None:
+    levels = ("none", "synthetic", "real")
+    if levels.index(entry.get("sourcePolicy", "none")) > levels.index(policy):
+        raise Refusal("classification_downgrade", "classification")
+
+
+def verify_content(binding: Document, changes: Document | bytes, now: str) -> None:
+    if isinstance(changes, bytes):
+        digest = binding.get("audioSha256")
+        raw = changes
+    else:
+        digest = binding["sha256"]
+        raw = json.dumps(changes, sort_keys=True, separators=(",", ":")).encode()
+        if (changes.get("channel") == "voice") != ("audioSha256" in binding):
+            raise Refusal("unverified_origin", "origin")
+    if (
+        datetime.fromisoformat(now).timestamp() >= binding["exp"]
+        or sha256(raw).hexdigest() != digest
+    ):
+        raise Refusal("unverified_origin", "origin")
 
 
 def validate_dataset(body: Document, *, partial: bool, manifest: bool) -> None:

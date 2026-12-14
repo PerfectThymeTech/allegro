@@ -21,6 +21,7 @@ class Settings:
     tester_role: str
     keys: Mapping[str, RSAPublicKey] = field(repr=False)
     allow_real_personal_data: bool = False
+    source_owners: Mapping[str, tuple[str, RSAPublicKey]] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         if (
@@ -36,3 +37,12 @@ class Settings:
         ):
             raise ValueError("invalid_evaluation_settings")
         object.__setattr__(self, "keys", MappingProxyType(dict(self.keys)))
+        for issuer, key in self.source_owners.values():
+            if (
+                not issuer.strip()
+                or issuer == self.issuer
+                or key.key_size < 2048
+                or key in self.keys.values()
+            ):
+                raise ValueError("invalid_source_owner")
+        object.__setattr__(self, "source_owners", MappingProxyType(dict(self.source_owners)))

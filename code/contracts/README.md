@@ -31,6 +31,14 @@ version at publication. Other types omit `model`. Saving a judge never invokes
 or provisions it. Caller drafts and saves check `callers` scope on the exact
 judge version. Changing or deleting a judge never repoints an existing caller.
 
+For `trusted_source_reference`, each source type has a configured issuer and
+dedicated RSA key. Its RS256 `evaluation-source+jwt` binds `iss`, `aud`, `tid`,
+`iat`, `exp`, `sourceType`, `sourceId`, `classification`, offset-aware
+`firstStoredAt` and `sha256` (lowercase SHA-256 of the case without `origin`,
+serialized with Python `json.dumps(sort_keys=True, separators=(",", ":"))`).
+For staged voice include `audioSha256` over the headerless PCM. Submit both
+parts before expiry. Never submit source credentials or a fetch URL.
+
 For audio, reserve a case in the owner's dataset draft before sending a
 canonical mono 24 kHz PCM16 WAV. Use each returned draft ETag for the next
 change. Stage cases individually for datasets larger than the 4,000,000-byte

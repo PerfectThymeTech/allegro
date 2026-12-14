@@ -18,7 +18,7 @@ from azure.cosmos.exceptions import (
 
 from evaluation.audit import Action, Documents, Journal, Sink
 from evaluation.callers import judge_fences, review_state
-from evaluation.datasets import MAX_CASES, Catalogue, origin_of, validate_dataset
+from evaluation.datasets import MAX_CASES, Catalogue, origin_of, require_policy, validate_dataset
 from evaluation.manifests import (
     CHUNK_SIZE,
     Entries,
@@ -32,7 +32,7 @@ from evaluation.manifests import (
 )
 from evaluation.media import Blob, Media
 from evaluation.observability import Signal, Telemetry
-from evaluation.policy import Actor, Batch, Clock, Document, authorize
+from evaluation.policy import Actor, Batch, Clock, Document, attest, authorize
 from evaluation.settings import Settings
 from evaluation.validation import Refusal
 
@@ -369,21 +369,38 @@ class Store:
         async for item in self.control.scan(self.partition, "remove:"):
             await self._sweep(item)
 
-    async def _source(self, actor: Actor, origin: Document, writes: Batch) -> Document:
+    async def _source(self, op: Mutation, origin: Document, writes: Batch) -> Document:
+        if origin["kind"] == "trusted_source_reference":
+            return attest(self.settings, origin, self.now())
         asset, version = origin["datasetId"], origin["version"]
         key = "head:datasets:" + asset
         head = await self._get(key)
-        authorize(self.settings, actor, "read", real=head["policy"] == "real")
-        if head.get("deletedAt"):
-            raise Refusal("not_found", status=404)
-        if head["policy"] == "real":
-            raise Refusal("classification_downgrade", "classification")
-        pin = await self._get(f"pin:datasets:{asset}:{version}")
-        if pin.get("deletedAt"):
-            raise Refusal("not_found", status=404)
+        real = head["policy"] == "real"
+        denied = True
+        try:
+            authorize(self.settings, op.actor, "read", real=real)
+            pin = await self._get(f"pin:datasets:{asset}:{version}")
+            if head.get("deletedAt") or pin.get("deletedAt"):
+                raise Refusal("not_found", status=404)
+            entry = member(await self._entries(pin), origin["caseId"])
+            denied = False
+        finally:
+            if real:
+                await self.journal.record(
+                    "audit:" + uuid4().hex,
+                    self.journal.intent(
+                        op.actor.subject,
+                        op.correlation,
+                        Action.READ,
+                        "datasets",
+                        asset,
+                        version,
+                        denied=denied,
+                    ),
+                )
         writes.setdefault(key, (head["_etag"], head))
         return {
-            **member(await self._entries(pin), origin["caseId"]),
+            **entry,
             "sourcePolicy": head["policy"],
         }
 
@@ -434,9 +451,28 @@ class Store:
                 raise conflict()
         was_real = head.get("policy") == "real"
         real = content.get("classification") == "real"
-        authorize(self.settings, op.actor, "write", real=real or was_real)
-        if was_real and not real:
-            raise Refusal("classification_downgrade", "classification")
+        reclassified = (
+            not new and kind == "datasets" and head["policy"] != content["classification"]
+        )
+        try:
+            authorize(self.settings, op.actor, "write", real=real or was_real)
+            if reclassified:
+                require_policy({"sourcePolicy": head["policy"]}, content["classification"])
+        except Refusal:
+            if reclassified:
+                await self.journal.record(
+                    "audit:" + uuid4().hex,
+                    self.journal.intent(
+                        op.actor.subject,
+                        op.correlation,
+                        Action.CLASSIFY,
+                        kind,
+                        asset,
+                        head.get("latest") or "",
+                        denied=True,
+                    ),
+                )
+            raise
         if kind == "callers":
             writes.update(await judge_fences(content, self._find))
         number = head.get("counter", 0) + 1
@@ -445,15 +481,13 @@ class Store:
         manifest = None
         if kind == "datasets" and content.get("cases"):
             validate_dataset(content, partial=False, manifest=bool(draft))
-            if real:
-                raise Refusal("real_data_disabled", status=403)
             manifest = Manifest(asset, version)
             await publication_manifest(
                 manifest,
                 content["cases"],
                 await self._base_entries(asset, head.get("latest")),
                 await self._entries(pointer) if draft else {},
-                lambda origin: self._source(op.actor, origin, writes),
+                lambda origin: self._source(op, origin, writes),
                 self.media,
                 self.catalogue,
                 content["classification"],
@@ -490,9 +524,7 @@ class Store:
             asset,
             permission="draft" if draft else "write",
             real=real,
-            reclassified=not new
-            and kind == "datasets"
-            and head["policy"] != content["classification"],
+            reclassified=reclassified,
             consumed=draft["draftId"] if draft else None,
         )
         if draft:
@@ -626,8 +658,6 @@ class Store:
         authorize(self.settings, op.actor, "draft", owner=pointer["owner"], real=pointer["real"])
         if pointer["kind"] != "datasets":
             raise Refusal("not_found", status=404)
-        if pointer["real"]:
-            raise Refusal("real_data_disabled", status=403)
         if previous := await self.replay(op):
             return previous
         if pointer["etag"] != expected:
@@ -645,17 +675,20 @@ class Store:
             origin = origin_of(data["origin"])
             case_id = uuid4().hex
             ids.append(case_id)
-            if origin["kind"] == "pinned_case_copy":
-                source = await self._source(op.actor, origin, writes)
-                await validate_entry(
-                    source, self.media, self.catalogue, changes.get("classification", "none")
-                )
-                manifest.copy(case_id, source)
-            else:
+            if origin["kind"] == "fresh_upload":
                 manifest.entries[case_id] = {}
+            else:
+                source = await self._source(op, origin, writes)
+                policy = changes.get("classification", "none")
+                require_policy(source, policy)
+                if "binding" in source:
+                    manifest.entries[case_id] = source
+                else:
+                    await validate_entry(source, self.media, self.catalogue, policy)
+                    manifest.copy(case_id, source)
         else:
             entry = member(manifest.entries, case_id)
-            if "sourcePolicy" in entry:
+            if "sourcePolicy" in entry and "binding" not in entry:
                 raise Refusal("unverified_origin", "origin")
             if isinstance(data, bytes) and "turns" in await self.media.content(entry):
                 raise Refusal("invalid_text", "channel")
@@ -755,8 +788,6 @@ class Store:
                     ) from None
                 if item in staged:
                     manifest.entries[item] = entry
-            if ids and pointer["real"]:
-                raise Refusal("real_data_disabled", status=403)
         if old:
             self._queue_draft_gc(writes, pointer)
         pointer.update(

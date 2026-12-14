@@ -6,7 +6,14 @@ from dataclasses import dataclass, field
 from uuid import uuid4
 
 from evaluation.audit import Documents
-from evaluation.datasets import STRUCTURED_FIELDS, Catalogue, origin_of, validate_case
+from evaluation.datasets import (
+    STRUCTURED_FIELDS,
+    Catalogue,
+    origin_of,
+    require_policy,
+    validate_case,
+    verify_content,
+)
 from evaluation.media import BYTES_PER_SECOND, Media, case_bytes
 from evaluation.policy import Document
 from evaluation.validation import Refusal
@@ -52,6 +59,7 @@ class Manifest:
 
     def copy(self, case_id: str, entry: Document) -> None:
         self.entries[case_id] = entry.copy()
+        self.entries[case_id].pop("binding", None)
         for key in REFS:
             if key in entry:
                 self.put(case_id, key, entry[key])
@@ -66,6 +74,8 @@ class Manifest:
         partial: bool,
     ) -> None:
         entry = self.entries[case_id]
+        if "binding" in entry:
+            verify_content(entry["binding"], changes, now)
         if isinstance(changes, bytes):
             validate_case(fields(entry), catalogue, partial=True, audio=True)
             self.put(case_id, "audioRef", changes)
@@ -117,8 +127,7 @@ def member(entries: Entries, case_id: str) -> Document:
 async def validate_entry(
     entry: Document, media: Media, catalogue: Catalogue, policy: str, *, partial: bool = False
 ) -> None:
-    if entry.get("sourcePolicy") == "synthetic" and policy == "none":
-        raise Refusal("classification_downgrade", "classification")
+    require_policy(entry, policy)
     case = {**fields(entry), **await media.content(entry)}
     validate_case(case, catalogue, partial=partial, audio="audioRef" in entry)
 
@@ -157,8 +166,13 @@ async def publication_manifest(
                 manifest.copy(case_id, entry)
             else:
                 case = {key: value for key, value in item.items() if key != "origin"}
-                manifest.entries[case_id] = {}
+                entry = (
+                    await resolve(origin) if origin["kind"] == "trusted_source_reference" else {}
+                )
+                require_policy(entry, policy)
+                manifest.entries[case_id] = entry
                 manifest.edit(case_id, case, now, catalogue, partial=False)
+                entry.pop("binding", None)
         except Refusal as error:
             if error.status != 422:
                 raise

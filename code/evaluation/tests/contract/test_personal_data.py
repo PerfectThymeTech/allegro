@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from evaluation.api import create_app
 from evaluation.settings import ADMIN, EDITOR, READER
 from tests.http import sender
-from tests.samples import DATA, FRESH, REAL, TEXT, copy_of, publish_text, wav
+from tests.samples import DATA, FRESH, PCM, REAL, TEXT, VOICE, copy_of, publish_text, wav
 
 pytestmark = pytest.mark.quick
 
@@ -175,5 +175,40 @@ def test_source_owner_binds_reference_time_digest_and_classification(
         detail = await send("GET", path + "/cases/" + case_id, 200, roles=[READER])
         assert detail.json()["firstStoredAt"] == first
         assert origin["attestation"] not in str((records.records, cosmos.records, audit.events))
+        voice = signed(
+            {
+                **claims,
+                "sha256": sha256(
+                    json.dumps(VOICE, sort_keys=True, separators=(",", ":")).encode()
+                ).hexdigest(),
+                "audioSha256": sha256(PCM).hexdigest(),
+            }
+        )
+        owner = [EDITOR, READER]
+        draft = await send(
+            "POST", "/v1/drafts", 201, {"kind": "datasets", "changes": REAL}, roles=owner
+        )
+        path = draft.headers["location"]
+        reserved = await send(
+            "POST", path + "/cases", 201, {"origin": voice}, roles=owner, etag=draft.headers["etag"]
+        )
+        uri = reserved.headers["location"]
+        etag = reserved.headers["etag"]
+        await send("PUT", uri, 422, {**VOICE, "name": "different"}, roles=owner, etag=etag)
+        await send(
+            "PUT", uri + "/audio", 422, wav(PCM[:2]), media="audio/wav", roles=owner, etag=etag
+        )
+        edited = await send("PUT", uri, 204, VOICE, roles=owner, etag=etag)
+        staged = await send(
+            "PUT",
+            uri + "/audio",
+            204,
+            wav(),
+            media="audio/wav",
+            roles=owner,
+            etag=edited.headers["etag"],
+        )
+        await send("POST", path + "/save", 201, roles=owner, etag=staged.headers["etag"])
+        assert voice["attestation"] not in str((records.records, cosmos.records, audit.events))
 
     asyncio.run(run())

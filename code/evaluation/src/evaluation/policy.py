@@ -3,7 +3,7 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Any, Protocol
 
@@ -19,6 +19,55 @@ type Clock = Callable[[], datetime]
 
 class ConditionalWriter(Protocol):
     async def commit(self, partition: str, writes: Batch) -> None: ...
+
+
+def attest(settings: Settings, origin: Document, now: datetime) -> Document:
+    """Keep only the verified bindings needed to admit subsequent staged bytes."""
+    denied = Refusal("unverified_origin", "origin")
+    token = origin["attestation"]
+    if len(token) > 16384:
+        raise denied
+    try:
+        issuer, key = settings.source_owners[origin["sourceType"]]
+        if jwt.get_unverified_header(token).get("typ") != "evaluation-source+jwt":
+            raise denied
+        claims = jwt.decode(
+            token,
+            key,
+            algorithms=["RS256"],
+            audience=settings.audience,
+            issuer=issuer,
+            options={
+                "strict_aud": True,
+                "verify_exp": False,
+                "verify_iat": False,
+                "verify_nbf": False,
+            },
+        )
+        issued, expires = claims["iat"], claims["exp"]
+        start = claims.get("nbf", issued)
+        first = datetime.fromisoformat(claims["firstStoredAt"])
+        if (
+            any(type(value) is not int for value in (issued, expires, start))
+            or not issued <= now.timestamp() < expires
+            or start > now.timestamp()
+            or first.tzinfo is None
+            or first > now
+            or claims["tid"] != settings.tenant
+            or any(claims[k] != origin[k] for k in ("sourceType", "sourceId"))
+            or claims["classification"] not in ("real", "synthetic", "none")
+            or (origin["sourceType"] == "recorded_calls" and claims["classification"] != "real")
+            or not re.fullmatch("[0-9a-f]{64}", claims["sha256"])
+            or ("audioSha256" in claims and not re.fullmatch("[0-9a-f]{64}", claims["audioSha256"]))
+        ):
+            raise denied
+        return {
+            "sourcePolicy": claims["classification"],
+            "firstStoredAt": first.astimezone(UTC).isoformat(),
+            "binding": {k: claims[k] for k in ("sha256", "audioSha256", "exp") if k in claims},
+        }
+    except jwt.PyJWTError, KeyError, ValueError, TypeError, RecursionError, OverflowError:
+        raise denied from None
 
 
 @dataclass(frozen=True, slots=True)
