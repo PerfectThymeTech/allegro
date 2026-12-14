@@ -159,6 +159,14 @@ def test_asset_constraints_and_draft_kind(api):
         assert not asset.is_valid({**example, "reviewState": "ready"})
     judge = definitions["Judge"]["examples"][0]
     assert not asset.is_valid({**judge, "type": "llm"})
+    pin = {"deployment": "synthetic-judge", "version": "v1.2"}
+    assert schema(api, "JudgeChanges").is_valid({"model": pin})
+    assert not asset.is_valid({**judge, "model": pin})
+    for kind in ("llm", "audio_judge"):
+        model_judge = {**judge, "type": kind, "model": pin}
+        assert asset.is_valid(model_judge)
+        for alias in ("Latest", "default", "AUTO", "*", "../private"):
+            assert not asset.is_valid({**model_judge, "model": {**pin, "version": alias}})
     for threshold in (79, 80, 100, 101):
         assert asset.is_valid({**judge, "gateThreshold": threshold}) == (80 <= threshold <= 100)
     dataset = definitions["Dataset"]["examples"][0]

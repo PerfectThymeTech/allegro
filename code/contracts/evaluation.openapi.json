@@ -497,13 +497,22 @@
       },
       "JudgeChanges": {
         "type": "object", "additionalProperties": false,
+        "if": {"required": ["model"]},
+        "then": {"properties": {"type": {"enum": ["llm", "audio_judge"]}}},
         "properties": {
           "name": {"$ref": "#/components/schemas/Name"},
           "type": {"enum": ["llm", "code_check", "audio_check", "audio_judge", "human_rating"]},
           "scale": {"enum": ["pass_fail", "one_to_five"]}, "rubric": {"$ref": "#/components/schemas/Text", "x-maxUtf8Bytes": 8192},
           "model": {
             "type": "object", "additionalProperties": false, "required": ["deployment", "version"],
-            "properties": {"deployment": {"$ref": "#/components/schemas/Id"}, "version": {"$ref": "#/components/schemas/Text"}}
+            "description": "Pinned deployment and model version only. No inference or deployment lookup.",
+            "properties": {
+              "deployment": {"$ref": "#/components/schemas/Id", "maxLength": 128},
+              "version": {
+                "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                "not": {"pattern": "^([Ll][Aa][Tt][Ee][Ss][Tt]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt]|[Aa][Uu][Tt][Oo])$"}
+              }
+            }
           },
           "inputs": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"enum": ["transcript", "trace", "case"]}},
           "scope": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"enum": ["datasets", "callers"]}},

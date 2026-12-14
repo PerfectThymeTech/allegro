@@ -2,7 +2,7 @@
 
 import re
 from hashlib import sha256
-from typing import Annotated, Any, Literal, NotRequired, TypedDict
+from typing import Annotated, TypedDict
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
@@ -11,30 +11,12 @@ from pydantic import Field, TypeAdapter
 from evaluation.audit import Action
 from evaluation.callers import validate_caller
 from evaluation.datasets import validate_dataset
+from evaluation.judges import validate_judge
 from evaluation.policy import Document, authorize
 from evaluation.store import LIMITS, Mutation, Store, conflict
-from evaluation.validation import Id, Refusal, decode, identifier, text, validate
+from evaluation.validation import Id, Refusal, decode, identifier, validate
 
 type ETag = Annotated[str, Field(pattern=r'^"[^"\s]+"$')]
-
-
-class Model(TypedDict):
-    deployment: Id
-    version: str
-
-
-class Judge(TypedDict):
-    name: str
-    type: Literal["llm", "code_check", "audio_check", "audio_judge", "human_rating"]
-    scale: Literal["pass_fail", "one_to_five"]
-    rubric: str
-    model: NotRequired[Model]
-    inputs: list[Literal["transcript", "trace", "case"]]
-    scope: list[Literal["datasets", "callers"]]
-    channels: list[Literal["voice", "text"]]
-    gating: bool
-    gateThreshold: Annotated[float, Field(ge=80, le=100)]
-    unsureToHuman: bool
 
 
 class DraftReference(TypedDict):
@@ -42,9 +24,6 @@ class DraftReference(TypedDict):
     etag: ETag
 
 
-SHAPES: dict[str, TypeAdapter[Any]] = {
-    "judges": TypeAdapter(Judge),
-}
 REFERENCE = TypeAdapter(DraftReference)
 
 
@@ -53,25 +32,12 @@ def validate_asset(
 ) -> None:
     if kind == "datasets":
         validate_dataset(body, partial=partial, manifest=partial or draft)
-        return
-    if kind == "callers":
+    elif kind == "callers":
         validate_caller(body, partial=partial)
-        return
-    if kind not in SHAPES:
+    elif kind == "judges":
+        validate_judge(body, partial=partial)
+    else:
         raise Refusal("invalid_text", "kind")
-    validate(SHAPES[kind], body, partial=partial)
-    for field, value in body.items():
-        if isinstance(value, str):
-            limit = 8192 if field == "rubric" else None
-            text(value, field, name=field == "name", limit=limit)
-        elif isinstance(value, dict):
-            for key, child in value.items():
-                text(child, f"{field}.{key}")
-    for field in ("inputs", "scope", "channels"):
-        if field in body and (not body[field] or len(set(body[field])) != len(body[field])):
-            raise Refusal("invalid_text", field)
-    if not partial and body.get("type") in {"llm", "audio_judge"} and "model" not in body:
-        raise Refusal("invalid_text", "model")
 
 
 def body_of(request: Request) -> Document:
