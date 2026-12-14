@@ -36,7 +36,7 @@ product app has neither the gallery route nor a navigation entry.
 **Check:** Compare US1 scenarios 1–10 in both themes; activate actions by
 mouse and keyboard, verify names, feedback, stable size and inert states.
 
-- [ ] T007 [P] [US1] Test factory contracts for action versus link, missing names, invalid variants and required indicator text in `code/management/tests/unit/test_controls.py` (FR-001–FR-007).
+- [X] T007 [P] [US1] Test factory contracts for action versus link, missing names, invalid variants and required indicator text in `code/management/tests/unit/test_controls.py` (FR-001–FR-007).
 - [ ] T008 [P] [US1] Test every US1 variant and size, hover, focus, tooltip hover and Escape, link navigation, disabled and busy rejection, one “Working” update, retained focus and width, chip/badge text and decorative dots in `code/management/tests/browser/test_controls.py` (SC-001, SC-002).
 - [ ] T009 [US1] Implement buttons, icon buttons with Reflex tooltips and anchors in `code/management/management_app/components/controls.py` with the US1 styles in `code/management/management_app/components/control_styles.py`. Guard activation and preserve busy layout per data-model.md `Action.name`, `Action.variant`, `Action.size`, `Action.icon`, `Action.action`, `Action.link`, `Action.disabled`, `Action.busy` (FR-001, FR-002, FR-003, FR-004).
 - [ ] T010 [US1] Add all chips, count badges and paired status dots, including live ping, gating shield and draft styles, in `code/management/management_app/components/controls.py` and `code/management/management_app/components/control_styles.py` per data-model.md `Indicator.text`, `Indicator.family`, `Indicator.size`, `Indicator.icon`, `Indicator.dot`. Use FR-032 icons without duplicating them (FR-005, FR-006, FR-007).
