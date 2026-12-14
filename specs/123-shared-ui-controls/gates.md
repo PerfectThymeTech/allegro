@@ -63,3 +63,4 @@ on the human's behalf.
 - 2026-12-14 — paused after T006: Phase 2: Foundational prerequisites done
 - 2026-12-14 — resumed: T007 after Phase 2 prerequisites
 - 2026-12-14 — implement session: T007–T011 (Phase 3: User Story 1 — Actions and labels)
+- 2026-12-14 — paused after T011: Phase 3: User Story 1 — Actions and labels done
