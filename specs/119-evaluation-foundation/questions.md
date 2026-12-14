@@ -1,182 +1,109 @@
 ---
 feature: 119-evaluation-foundation
 gate: clarify
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open questions: clarify round 2
 
 The agent paused because these decisions need a human. Answer them from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
 
 - **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: A, Q3: A, Q4: A, Q5: yes`.
+  example: `@copilot Q1: A, Q2: A, Q3: A, Q4: B`.
 - **In a live agent session**, answer in chat when the agent asks.
 
 `yes` or `recommended` accepts the recommended option. You can also answer in
 your own words in five words or fewer for short-answer questions. Write
 `defer Qn: <reason>` to defer a low-impact clarify question.
 
-Re-checked on 2026-12-14 against constitution 3.0.0 and harness v1.4.0. No
-question has been answered yet. Changes since the first posting:
+Round 1 (placement, versioning, retention, roles, diagrams, transcripts and
+tool expectations) is answered and recorded in `spec.md` under
+*Clarifications*. These four questions remain after a fresh scan. Q1 and Q2
+are the trade-offs left by the retention answer: identifying data is never
+kept past 90 days and pinned versions never change silently, but what stays
+and what a run may do with it is still open. Q3 follows from "preserve
+private per-user drafts separately", and Q4 is a role that round 1 did not
+cover. None of them can be deferred: they affect personal data, the data
+model or roles.
 
-- **Q1** (placement) keeps its options; the reason now cites Principles IV
-  (Bounded Services) and XVI (Simplicity).
-- **Q2** (versioning model) is new. The first posting assumed that every save
-  creates a version, but the issue leaves it open.
-- **Q3** (retention) was Q2. The options now say when the 90-day clock
-  starts.
-- **Q4** (roles) merges the earlier Q3 (recorded-call access) and Q4 (what
-  testers read). The issue lists them as one open question.
-- **Q5** (diagrams) is unchanged.
-- Two lower-impact items from Principles XVII and XVIII are queued for
-  round 2 (end of this file). They are not asked yet.
+## Q1: What a de-identified case keeps
 
-## Q1: Placement of evaluation data
+**Question:** When the identifiable content of a real-personal-data case is deleted after 90 days, which fields should the remaining de-identified case keep? (FR-017)
 
-**Question:** Should the evaluation data live in a new bounded evaluation service that management calls, or in a module of the management app with its own stores? (FR-022)
+Why it matters: the case stays in every kept version that references it,
+so anything it keeps must be free of personal data, and past run results
+use it to say which case was run.
 
-Why it matters: it decides the deployable units, the contract boundary, the
-Terraform and identities, and #126 (runs) follows the same placement.
-Principle IV allows a separate service only for independent change, fault
-isolation or scaling. Principle XVI asks for the simplest design that meets
-the spec.
-
-**Recommended:** Option A: the separate service meets all three Principle IV
-reasons. It changes on its own (Test group releases), isolates faults
-(storage and run failures don't reach configuration editing), and scales
-alone once #126 runs hundreds of conversations. It also keeps recorded calls
-out of the management app. Option B is simpler today, but #126 would have to
-split it later (XVI).
+**Recommended:** Option A: it keeps only fields the editor cannot fill with
+caller details, so nothing identifying survives expiry without relying on
+editors. Past results still show the case id, scenario tag and expected
+agent, and coverage (#144) still counts it.
 
 | Option | Description |
 | --- | --- |
-| A | New bounded evaluation service (own container app, stores, audio storage, API); management calls it through `code/contracts/evaluation.openapi.json` |
-| B | Management module with its own containers and audio storage; simpler, but run load and personal data share the management app |
+| A | Only structured fields: case id, scenario tag, channel, audio duration, expected agent or community, and the expiry time. The name and the expected result statement are deleted with the audio, transcript and text turns |
+| B | As A, plus the case name and expected result statement. Editors must write them without personal data for real-personal-data cases, and the service cannot check that |
+| C | As B, plus a short de-identified summary that the editor writes and confirms when adding the case |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q2: Versioning model
+## Q2: Running a dataset version with expired cases
 
-**Question:** When does a save create a new immutable version of a caller, dataset or judge? (FR-006)
+**Question:** May a new run pin a dataset version in which some cases have already expired? (FR-017)
 
-Why it matters: it decides the contract (one save call, or a working copy
-plus a "save version" call), what a run pins, and how the screens (#130,
-#131, #140) show unsaved work. Per-user drafts are #129 either way.
+Why it matters: a quality gate (#169) built on a real-personal-data dataset
+loses cases within 90 days, and a run that quietly skipped them would
+change its pinned input.
 
-**Recommended:** Option A: it is the simplest model (XVI), matches the
-issue's criteria ("an editor saves a change … a new version is created") and
-the design's "Editing creates v2", and leaves nothing unversioned for a run
-to pick up. One dataset save can carry many case changes and staged audio,
-so large edits don't produce a version per case.
+**Recommended:** Option A: a run never covers fewer cases than its pinned
+version promises, so a gate can't pass on a shrunken set. Past runs keep
+reading the version, with the expired cases marked.
 
 | Option | Description |
 | --- | --- |
-| A | Every successful save creates the next version; a dataset save may carry many case changes and staged audio at once |
-| B | Each item has one shared working copy that anyone with edit rights changes; an explicit "save version" turns it into the next immutable version |
-| C | A for callers and judges; B for datasets, whose cases and audio are built up over several edits |
+| A | No. New runs refuse the version with a fixed code. It stays readable for past runs, and editors save a new version that drops or replaces the expired cases |
+| B | Yes. The expired cases are not run, and the run reports them as "not run (expired)" with counts |
+| C | Yes for exploratory and judge-calibration datasets, as in B. Quality-gate datasets refuse as in A |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q3: Retention per classification
+## Q3: Where private drafts are kept
 
-**Question:** How long should dataset versions be kept for each personal-data classification before they are deleted automatically, and when does the clock start? (FR-017)
+**Question:** Where should a user's unsaved changes to a caller, dataset or judge be kept until they save them as the next shared version? (FR-006)
 
-Why it matters: it sets the storage lifecycle rules, the deletion job and the
-runbook, and it is a compliance commitment for recorded calls. If the clock
-restarted with each new version, copying cases forward would keep real
-caller data indefinitely.
+Why it matters: it decides whether the evaluation service stores private
+drafts (with staged audio) that survive sign-out, like the configuration
+drafts of #129, or whether unsaved work lives only in the screens (#130,
+#131, #140) and is lost on sign-out.
 
-**Recommended:** Option A: synthetic and no-personal-data datasets are test
-assets that past runs must keep. 90 days bounds the exposure of real caller
-data while still covering a release cycle. Counting from first storage
-means a new version can't extend it.
+**Recommended:** Option A: it keeps your round 1 answer ("preserve private
+per-user drafts separately") and matches #129's one-draft-per-user model.
+Staged audio needs a private place before the save anyway.
 
 | Option | Description |
 | --- | --- |
-| A | None and synthetic: kept until an editor deletes them; real personal data: at most 90 days from when each case's content was first stored, not reset by new versions |
-| B | As A, but real personal data at most 30 days from first storage |
-| C | Every classification at most 365 days; real personal data at most 90 days from first storage |
+| A | The evaluation service keeps one private draft per user and asset, including staged audio. Only its owner sees it, it is never pinnable, saving turns it into the next shared version, and discarding deletes it. Real personal data in a draft follows the same access, 90-day retention and audit rules |
+| B | Unsaved changes live only in the screen and are lost on sign-out. The service keeps only staged audio uploads, which are deleted after 24 hours unless a save uses them |
+| C | A for datasets only, whose cases and audio build up over several sessions. Callers and judges are saved directly from the screen, as in B |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q4: Roles for recorded calls and tester reads
+## Q4: Who may save human ratings
 
-**Question:** Who may list the cases and play the audio of a dataset classified as real personal data, and may tester-only users read caller instructions and judge rubrics in full? (FR-013, FR-014, User Story 6)
+**Question:** Which roles may save a human rating of a conversation for a judge criterion? (FR-005, FR-013)
 
-Why it matters: it decides whether a new Entra app role is needed (a
-reviewed `Initialize-Identity.ps1` change under Principle VIII and an entry
-in the configuration guide), what the server strips for testers, and the
-response shapes in the contract.
+Why it matters: it sets the role check on the ratings endpoint and who can
+take part in judge calibration (#157). Round 1 gave testers read-only access
+to callers and judges but did not cover ratings.
 
-**Recommended:** Option A: a dedicated role limits recorded-call access to
-named people (least privilege, Principle II) rather than every configuration
-editor. Real recordings stay blocked by default anyway, so the role costs
-little now. Testers run callers and read verdicts, so they need to know what
-a caller does and what a judge checks. Neither contains real personal data:
-caller instructions are classified as synthetic.
+**Recommended:** Option B: testers listen to test conversations and read
+verdicts, so they are the natural raters. A rating holds only a verdict or
+score and references, so it adds no personal data. Rating a
+real-personal-data case still needs the administrator or personal-data
+reader role, because rating requires hearing it.
 
 | Option | Description |
 | --- | --- |
-| A | Real-personal-data datasets: only holders of a new dedicated role (for example `Evaluation.PersonalData.Reader`), every access audited; testers read callers and judges in full, read-only |
-| B | Real-personal-data datasets: editors (`Configuration.Manager`) only, every access audited; testers read callers and judges in full, read-only |
-| C | Dedicated role as in A; testers get summaries only (name, summary, persona, limits, judge type and scale; never instructions or rubrics) |
-| D | Editors only as in B; testers get summaries only as in C |
+| A | Editors (`Configuration.Manager`) only |
+| B | Editors and testers. Rating a real-personal-data case also needs the administrator or personal-data reader role |
+| C | A new dedicated rater role, assigned to no one by default (another reviewed `Initialize-Identity.ps1` change) |
 | Short | Provide a different short answer (<=5 words) |
-
-## Q5: Documentation diagrams
-
-**Question:** Should the documentation show the evaluation model with these Mermaid diagrams: an entity diagram (caller, dataset, dataset version, case, judge, rating with their version links), a flowchart of the service boundary and data flows (management → evaluation API → record store and private audio storage, with the identity and audit), and a sequence for audio upload and personal-data access? (FR-025)
-
-Why it matters: Principle III requires diagrams of the boundaries and data
-flows, and reviewers check the docs against this reading.
-
-**Recommended:** Option A: it shows the three things a reader needs at a
-glance (what is stored and versioned, who may reach which store, and how
-audio and personal data are checked and audited).
-
-| Option | Description |
-| --- | --- |
-| A | Entity diagram + boundary and data-flow flowchart + audio upload and access sequence (in `docs/architecture.md` and the new evaluation runbook) |
-| B | Entity diagram and boundary flowchart only; no sequence diagram |
-| C | One combined flowchart for entities and data flows |
-| Short | Provide a different short answer (<=5 words) |
-
-## Round 2 queue (not asked yet)
-
-These items come from the constitution 3.0.0 re-check. They are lower impact
-than Q1 to Q5, and a round asks at most five questions. They will be asked
-in round 2 unless your round 1 answers settle them. You may answer them now
-in the same comment (`R2a: A, R2b: A`). If you don't, they stay open.
-
-### R2a: Transcript for audio cases (Principle XVII)
-
-**Question:** Must an audio case carry a transcript? (FR-003)
-
-Why it matters: WCAG 2.2 success criterion 1.2.1 (Level A) asks for a text
-alternative to prerecorded audio. The Datasets screen (#130) plays case
-audio, so it needs that text to conform.
-
-**Recommended:** Option A: synthetic speech and imports don't always come
-with text. Keeping storage permissive and putting the rule at playback meets
-1.2.1 without refusing useful audio.
-
-| Option | Description |
-| --- | --- |
-| A | Optional in storage; the screens offer playback only for cases that have a transcript, and show the others as "transcript missing" |
-| B | Required: an audio case without a transcript is refused with a fixed code |
-| C | Optional; #130 decides how to present audio without a transcript |
-
-### R2b: Expected tool actions per case (Principle XVIII)
-
-**Question:** Should a case's expected outcome also list expected tool actions (for example "called only after confirmation")? (FR-003)
-
-Why it matters: Principle XVIII names tools as agent behavior to evaluate,
-and Principle II requires caller confirmation before each write.
-
-**Recommended:** Option A: contract 1.0.0 stays small (XVI), code-check
-judges (#139) can already read the trace, and structured fields can come
-later in an additive minor version.
-
-| Option | Description |
-| --- | --- |
-| A | No new fields in 1.0.0: the expected result statement plus trace-reading code-check judges (#139) cover tool behavior |
-| B | Add an optional structured list per case: tool, and called, not called, or called only after caller confirmation |

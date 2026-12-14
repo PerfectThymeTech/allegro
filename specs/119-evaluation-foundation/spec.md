@@ -52,7 +52,7 @@ transitional manual Test Lab rule (see Constitution check).
   own independent version history. Cases belong to a dataset version and
   have no version history of their own, and one save can bundle many case
   changes. Assets are shared by every authorized user, so people can run
-  the same fixed setup. Private per-user drafts (#129) stay separate from
+  the same fixed setup. Private per-user drafts stay separate from
   the shared versions. Runs (#126) pin exact asset versions and the target
   agent revision.
 - Q: How long should dataset versions be kept for each personal-data
@@ -295,8 +295,8 @@ data datasets are absent, and every write is refused.
    real personal data unless they also hold the personal-data reader role.
 2. **Given** a tester-only user, **When** they read a caller or judge,
    **Then** they receive the caller instructions and judge rubric in full,
-   and any create, version, delete or rating request from them is refused
-   with `403`.
+   and any create, version or delete request from them is refused with
+   `403`.
 3. **Given** any user, **When** they call any endpoint, **Then** the role
    check runs on the server.
 4. **Given** a list with more than 100 items, **When** any permitted user
@@ -449,8 +449,10 @@ data datasets are absent, and every write is refused.
   real personal data. Allegro administrators (a new role, separate from
   `Configuration.Manager`) read all evaluation data, including
   real-personal-data datasets; in this feature the role grants no create,
-  version or delete rights. The release approver role (#166) has no
-  evaluation rights.
+  version or delete rights. Who may save human ratings is
+  [NEEDS CLARIFICATION: raters (questions.md round 2 Q4): editors only,
+  editors and testers, or a new rater role?]. The release approver role
+  (#166) has no evaluation rights.
 - **FR-014**: The case lists, transcripts, text turns and audio of
   real-personal-data datasets MUST be readable only by Allegro
   administrators and holders of a new dedicated personal-data reader role
