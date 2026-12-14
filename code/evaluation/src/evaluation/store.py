@@ -168,13 +168,19 @@ class Store:
         *,
         permission: str,
         real: bool,
-        raised: bool = False,
+        reclassified: bool = False,
+        consumed: str | None = None,
     ) -> Document:
         intents = {}
-        for event in [action, Action.CLASSIFY] if raised else [action]:
+        events = [(action, entity)]
+        if reclassified:
+            events.append((Action.CLASSIFY, entity))
+        if consumed:
+            events.append((Action.DISCARD, consumed))
+        for event, subject in events:
             key = f"audit:{op.operation}:{event}"
             intents[key] = self.journal.intent(
-                op.actor.subject, op.correlation, event, kind, entity, result.get("version", "")
+                op.actor.subject, op.correlation, event, kind, subject, result.get("version", "")
             )
             writes[key] = (None, {"event": intents[key]})
         writes["op:" + op.operation] = (
@@ -337,13 +343,16 @@ class Store:
         result = await self._commit(
             op,
             writes,
-            {"id": asset, "version": version, "etag": etag},
+            {"id": asset, "version": version, "etag": etag, "kind": kind},
             Action.CREATE if new else Action.VERSION,
             kind,
             asset,
             permission="draft" if draft else "write",
             real=real,
-            raised=not new and real and not was_real,
+            reclassified=not new
+            and kind == "datasets"
+            and head["policy"] != content["classification"],
+            consumed=draft["draftId"] if draft else None,
         )
         if draft:
             await self._cleanup(pointer["publication"])
@@ -573,6 +582,7 @@ class Store:
                     "counter": head["counter"],
                     "marker": "remove:" + op.operation,
                 }
+                result.update(actor=op.actor.subject, correlation=op.correlation)
                 writes[result["marker"]] = (None, result)
             previous = await self._commit(
                 op,
@@ -612,7 +622,18 @@ class Store:
                 if item.get("baseId") == asset and item["kind"] == kind:
                     writes = {}
                     await self._consume(writes, item)
+                    event_key = f"audit:{marker['marker']}:{item['draftId']}"
+                    event = self.journal.intent(
+                        marker["actor"],
+                        marker["correlation"],
+                        Action.DISCARD,
+                        kind,
+                        item["draftId"],
+                        item.get("baseVersion", ""),
+                    )
+                    writes[event_key] = (None, {"event": event})
                     await self.control.commit(self.partition, writes)
+                    await self.journal.project(event_key, event)
             async for item in self.control.scan(self.partition, "gc:"):
                 if item["asset"] == asset:
                     await self._reclaim(item["id"], item["publication"])

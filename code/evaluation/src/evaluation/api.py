@@ -9,10 +9,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.middleware.base import RequestResponseEndpoint
 
-from evaluation.audit import Action, Documents, Journal, Sink
+from evaluation import assets, drafts
+from evaluation.audit import Action, Documents, Sink
 from evaluation.observability import Telemetry, correlation_id
 from evaluation.policy import Clock, Verifier
 from evaluation.settings import Settings
+from evaluation.store import Store
 from evaluation.validation import Refusal, read_body
 
 type Probes = Mapping[str, Callable[[], Awaitable[bool]]]
@@ -35,7 +37,8 @@ def create_app(
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
     verifier = Verifier(settings, control, now)
     monitor = telemetry or Telemetry(settings.environment)
-    journal = Journal(settings.tenant, control, audit, now, monitor)
+    store = Store(settings, control, records, audit, now, monitor)
+    journal = store.journal
     checks = dict(probes or {})
 
     @app.middleware("http")
@@ -126,4 +129,6 @@ def create_app(
             headers={"Cache-Control": "no-store"},
         )
 
+    app.include_router(drafts.routes(store))
+    app.include_router(assets.routes(store))
     return app
