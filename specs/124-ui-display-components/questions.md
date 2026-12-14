@@ -2,7 +2,7 @@
 feature: 124-ui-display-components
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1
@@ -33,6 +33,8 @@ Why it matters: it decides what the gallery shows and what the browser tests com
 | C | Pages: rebuild the three compositions as real product pages in this feature |
 | Short | Provide a different short answer (<=5 words) |
 
+**Answer** (@marvinbuss, PR comment 7709379394): A. Catalogue every component, variant and state, plus the dataset table, Service health card and conversation card/timeline compositions using sample data. No real page content.
+
 ## Q2: Keyboard and screen-reader pattern for selectable rows
 
 **Question:** How should selectable table rows and selectable list rows be reached and announced: as one-Tab-stop widgets moved with the arrow keys, or with every row as its own Tab stop as in the prototype? (FR-010, FR-018)
@@ -47,6 +49,8 @@ Why it matters: it fixes the keyboard behaviour and what a screen reader announc
 | B | Tables: single-select grid. List rows: a single-select listbox with arrow keys and one Tab stop (rows can't contain buttons) |
 | C | Prototype: every table row and list row is its own Tab stop; Enter or Space selects; no arrow keys |
 | Short | Provide a different short answer (<=5 words) |
+
+**Answer** (@marvinbuss, PR comment 7709379394): A. Selectable tables use a single-select grid with one Tab stop, Up/Down/Home/End to move and Enter/Space to select; announce selection. Selectable list rows are individually tabbable buttons reporting their pressed state.
 
 ## Q3: Which icons existing pages use
 
@@ -63,6 +67,8 @@ Why it matters: replacing icons everywhere changes every existing page and its t
 | C | New components only, and the library is removed for good once the last page has moved (tracked as a follow-up) |
 | Short | Provide a different short answer (<=5 words) |
 
+**Answer** (@marvinbuss, PR comment 7709379394): B. Use design icons in new components; migrate the shell and existing pages when rebuilt. Keep Lucide as a fallback where the design lacks an icon.
+
 ## Q4: Shared time formatter and the Status page
 
 **Question:** Is the shared time formatter (24-hour times, short dates, the browser's time zone and its name, chosen in one place for #168) in scope of this feature, and should today's Status page switch from its server-formatted UTC times to it? (FR-028)
@@ -78,6 +84,8 @@ Why it matters: it decides whether every time in the console reads the same once
 | C | Out of scope: #168 builds the formatter together with the time-zone preference |
 | Short | Provide a different short answer (<=5 words) |
 
+**Answer** (@marvinbuss, PR comment 7709379394): A. Build the shared formatter (24-hour time, short dates, browser time zone and zone name) and switch Status to it now.
+
 ## Q5: Existing pages and the new components
 
 **Question:** Apart from the shared data-area wrapper (loading after one second, error with **Retry**), should today's pages (the Dashboard link cards and the Status and Test definition lists) be rebuilt on the new card and facts-list components in this feature? (FR-027)
@@ -91,3 +99,5 @@ Why it matters: rebuilding them now proves the components on real pages but chan
 | A | No: only the shared wrapper changes; pages keep their content until their page issues |
 | B | Yes: the Dashboard cards and the Status and Test definition lists move to the new card and facts list now |
 | Short | Provide a different short answer (<=5 words) |
+
+**Answer** (@marvinbuss, PR comment 7709379394): A. Apart from the Status timestamp change, update only the shared data-area wrapper for loading after one second and errors with Retry. Leave existing page cards and facts lists for their own redesigns.

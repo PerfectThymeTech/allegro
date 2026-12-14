@@ -31,6 +31,16 @@ parallel and owns buttons, chips, badges, form controls and toasts.
 Names such as `--surface`, `--fg-subtle` or `--voice` are the design tokens
 delivered by #117. Names such as `i-warn` are the design's icon symbols.
 
+## Clarifications
+
+### Session 2026-12-14
+
+- Q: Should the three images in *Expected visuals or UX* be read as the look of the components only (with sample data), so that the gallery rebuilds each of them next to a catalogue of every component and state, while their real content stays with #130, #135 and #143? → A: Yes (A). The gallery catalogues every component, variant and state, plus three compositions with sample data: the dataset table, the Service health card, and the conversation card with its tiles and timeline. No real page content. (@marvinbuss, PR comment 7709379394)
+- Q: How should selectable table rows and selectable list rows be reached and announced? → A: A. A selectable table is a single-select grid with one Tab stop: Up, Down, Home and End move between rows, Enter or Space selects, and the selection is announced. Selectable list rows are buttons, each its own Tab stop, that report their pressed state. (@marvinbuss, PR comment 7709379394)
+- Q: Should the design's icons replace the current icon library on today's shell and pages in this feature, or only be used by the new components? → A: New components only (B). The shell and existing pages move to the design's icons when #127 and their page issues rebuild them. The current library (Lucide) stays as the fallback where the design has no icon. (@marvinbuss, PR comment 7709379394)
+- Q: Is the shared time formatter in scope of this feature, and should today's Status page switch from its server-formatted UTC times to it? → A: Yes (A). This feature builds the formatter (24-hour times, short dates, the browser's time zone and its name), and the Status page's times switch to it now. (@marvinbuss, PR comment 7709379394)
+- Q: Apart from the shared data-area wrapper, should today's pages be rebuilt on the new card and facts-list components in this feature? → A: No (A). Apart from the Status page's times, only the shared data-area wrapper changes (loading after one second, error with **Retry**); existing page cards and facts lists wait for their own redesigns. (@marvinbuss, PR comment 7709379394)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Every page reads the same way (Priority: P1)
@@ -92,8 +102,9 @@ table with no rows says so in the owner's words.
 **Why this priority**: Tables carry the datasets, conversations, judges and
 releases lists of later page issues (#130, #131, #133).
 
-**Independent Test**: In the gallery, tab to a table row, press Enter and
-Space, click another row, and check the selected style and the exposed
+**Independent Test**: In the gallery, tab into a selectable table, move with
+Up, Down, Home and End, press Enter and Space, click another row, and check
+that the table is one Tab stop, the selected style and the announced
 selection; check the header, numeric, wrap and empty variants.
 
 **Acceptance Scenarios**:
@@ -105,14 +116,18 @@ selection; check the header, numeric, wrap and empty variants.
    variant lets cells wrap.
 2. **Given** selectable rows, **When** the pointer hovers a row, **Then** it
    shows `--hover`.
-3. **Given** selectable rows, **When** the user clicks a row, or presses Enter
-   or Space on a focused row, **Then** that row becomes selected: it shows
-   `--sel-bg` and a 3 px `--voice` bar on its first cell, its selection is
-   exposed to assistive technology, and the owner is told which row was
-   chosen.
-4. **Given** a table with no rows, **When** it renders, **Then** a one-line
+3. **Given** a selectable table, **When** the user tabs into it, **Then** it is
+   a single-select grid with one Tab stop: focus lands on the selected row, or
+   on the first row if none is selected; Up and Down move focus to the
+   previous and next row, Home and End to the first and last; the next Tab
+   leaves the table. Moving focus doesn't change the selection.
+4. **Given** selectable rows, **When** the user clicks a row, or presses Enter
+   or Space on the focused row, **Then** that row becomes selected: it shows
+   `--sel-bg` and a 3 px `--voice` bar on its first cell, it is announced as
+   selected, and the owner is told which row was chosen.
+5. **Given** a table with no rows, **When** it renders, **Then** a one-line
    empty message in the owner's words shows inside the table.
-5. **Given** a screen reader, **When** it reads a table, **Then** each cell is
+6. **Given** a screen reader, **When** it reads a table, **Then** each cell is
    announced with its column header.
 
 ---
@@ -149,9 +164,10 @@ width.
    radius 10 and `--surface-2`; the divided variant has a `--line-soft` rule
    between rows and none after the last; the plain variant has 11 px gaps.
 3. **Given** a selectable list row, **When** it renders, **Then** it is a
-   button with 8 px padding and radius 10; hover shows `--hover`; selected
-   shows `--sel-bg` with a `--voice-line` border and is exposed as selected;
-   the "new" variant is dashed `--line-strong` with `--fg-2` text.
+   button, its own Tab stop, with 8 px padding and radius 10; hover shows
+   `--hover`; a click, Enter or Space selects it; selected shows `--sel-bg`
+   with a `--voice-line` border and the button reports its pressed state; the
+   "new" variant is dashed `--line-strong` with `--fg-2` text.
 4. **Given** a check row, **When** it renders, **Then** a 14 px icon starts the
    row: `i-warn` in `--warn-ink`, `i-check` in `--ok-ink`, or `i-clock` in
    `--fg-muted` for pending. A checklist row adds a bold name and a
@@ -250,7 +266,8 @@ rows and releases; one formatter lets #168 switch the zone in one place.
 
 **Independent Test**: In the gallery, render fixed instants in browsers set to
 different time zones, including instants on either side of local midnight,
-and check the time, the date and the zone name.
+and check the time, the date and the zone name; open the Status page in a
+browser set to a non-UTC zone and check that its times are local.
 
 **Acceptance Scenarios**:
 
@@ -261,6 +278,10 @@ and check the time, the date and the zone name.
    the browser zone's short name ("times in CET").
 3. **Given** an instant just before or after local midnight, **When** it
    renders, **Then** the date is the local calendar date, not the UTC date.
+4. **Given** the Status page, **When** it shows its check, last-success and
+   last-call times, **Then** the browser formats them with the shared
+   formatter in its time zone, instead of the server's UTC text; "Never" and
+   "No call yet" stay as they are.
 
 ---
 
@@ -277,13 +298,15 @@ and check the time, the date and the zone name.
 - **Target marker at 0 % or 100 %**: the marker stays inside the track's
   bounds.
 - **Selectable table with no selection**: no row shows the selected style; the
-  first Tab stops on the first row.
+  table's one Tab stop lands on the first row.
 - **Selected row removed by the owner**: no row stays selected.
+- **Up on the first row or Down on the last row**: focus stays where it is.
 - **Data arrives before one second**: "Loading" never shows.
 - **Retry fails again**: the error stays, and **Retry** stays available; a
   slow retry shows "Loading" again only after one second.
 - **Unknown icon name**: an automated check fails; nothing renders in its
-  place in the product.
+  place in the product. An icon the design lacks comes from the fallback
+  library by its own name (FR-016), never by a design name.
 - **Invalid or missing time**: the formatter shows an en dash ("–") instead of
   a wrong time.
 - **Time zone the browser cannot name**: the zone label falls back to the UTC
@@ -327,11 +350,9 @@ and check the time, the date and the zone name.
   variants as described in User Story 3, scenario 2. A group of rows MUST be
   exposed as a list.
 - **FR-010**: The console MUST provide selectable list rows and a "new" row
-  variant as described in User Story 3, scenario 3, operable by mouse and
-  keyboard, with the selection exposed to assistive technology
-  [NEEDS CLARIFICATION: should selectable rows (list rows and table rows) be
-  exposed as a single-select listbox or grid with arrow-key movement, or as a
-  set of buttons that each report a pressed state, as in the prototype?].
+  variant as described in User Story 3, scenario 3. Each row MUST be a
+  button with its own Tab stop, selected by click, Enter or Space, and a
+  selectable row MUST report its pressed state to assistive technology.
 - **FR-011**: The console MUST provide check rows and checklist rows as
   described in User Story 3, scenario 4. The state MUST also be given as text
   (for example "Warning", "Done", "Pending") to assistive technology.
@@ -349,21 +370,24 @@ and check the time, the date and the zone name.
   accessible name from that control.
 - **FR-015**: The console MUST provide icon tiles in the variants and sizes
   described in User Story 3, scenario 7.
-- **FR-016**: The console MUST decide which icon set the existing pages and
-  components use: [NEEDS CLARIFICATION: should the design's icons replace the
-  current general-purpose icon library everywhere (sidebar, theme button,
-  existing pages), or only in the new components, keeping the library for
-  icons the design lacks?].
+- **FR-016**: The new components MUST use the design's icons. Where the design
+  has no icon, a component MAY use the current general-purpose icon library
+  (Lucide) as a named fallback, drawn at the same sizes and stroke. The shell
+  and existing pages keep their current icons; they move to the design's
+  icons when #127 and their page issues rebuild them.
 
 **Tables and meters**
 
 - **FR-017**: The console MUST provide a data table with header, cell, numeric
   and wrap styles as described in User Story 2, scenario 1, using real table
   semantics so that each cell is announced with its column header.
-- **FR-018**: Selectable table rows MUST show `--hover` on hover, be selected by
-  click, Enter or Space on a focused row, show `--sel-bg` and a 3 px `--voice`
-  bar on the first cell when selected, expose the selection to assistive
-  technology, and report the chosen row to the owner.
+- **FR-018**: A selectable table MUST be a single-select grid with one Tab
+  stop, as described in User Story 2, scenarios 3 and 4: Up, Down, Home and
+  End move focus between rows without selecting; click, Enter or Space on a
+  row selects it. Rows MUST show `--hover` on hover and, when selected,
+  `--sel-bg` and a 3 px `--voice` bar on the first cell. The selected row MUST
+  be announced as selected, and the component MUST report the chosen row to
+  the owner.
 - **FR-019**: A table with no rows MUST show a one-line empty message, given by
   the owner, inside the table.
 - **FR-020**: The console MUST provide meters as described in User Story 4,
@@ -393,17 +417,19 @@ and check the time, the date and the zone name.
   with an icon and a sentence on the matching ghost fill with a line border.
 - **FR-027**: Today's shared data-area wrapper (loading after one second, error
   with **Retry**) MUST use these loading and error states, with its behaviour
-  for existing pages unchanged.
+  for existing pages unchanged. Apart from this wrapper and the Status page's
+  times (FR-028), existing pages, including their cards and definition lists,
+  MUST stay as they are; their own redesigns move them to the new components.
 
 **Time**
 
 - **FR-028**: The console MUST format absolute times and dates in the browser
   with one shared formatter: 24-hour times ("23:43", "23:41:02"), short dates
   ("7 Dec"), in the browser's time zone, and the zone's short name for cards
-  that state it ("times in CET"); invalid times show "–"
-  [NEEDS CLARIFICATION: is the shared time formatter in scope of this feature
-  (with #168 adding only the preference), and should today's Status page
-  switch from its server-formatted UTC times to it?].
+  that state it ("times in CET"); invalid times show "–". The Status page's
+  times MUST switch from the server's UTC text to this formatter, as
+  described in User Story 6, scenario 4; the server passes the instants
+  unformatted.
 - **FR-029**: The time zone MUST be chosen in one place, so that #168 can
   switch it without changing any component.
 
@@ -416,12 +442,17 @@ and check the time, the date and the zone name.
   (the #117 fix) and no colour-only meaning.
 - **FR-032**: The test fixture host (not the product) MUST show a gallery of
   every component, variant and state in this specification, in both themes,
-  with sample data only.
+  with sample data only. Next to this catalogue, it MUST rebuild the three
+  compositions of the issue's images with sample data: the dataset table
+  with "GPT-Live samples" selected, the "Service health" card with three
+  divided rows, and the conversation card with key-value tiles and a
+  timeline. Their real content stays with #130, #135 and #143.
 - **FR-033**: Automated browser tests on the gallery MUST cover the semantics
   (table, list, definition list, ordered list, headings, status and alert),
-  row selection by mouse and keyboard, the one-second loading delay,
+  row selection by mouse and keyboard (the table's one Tab stop and arrow
+  keys, the list rows' pressed state), the one-second loading delay,
   **Retry** reloading only its area, the time formatter (time zones and
-  midnight) and both themes.
+  midnight), the Status page's local times and both themes.
 - **FR-034**: The maintained documentation MUST describe the components (layout,
   data display and states) in the management frontend guide, replacing the
   "Data areas share one wrapper" bullet, and the gallery tests in the testing
@@ -469,8 +500,9 @@ The brand glyph belongs to #127.
   and 100% of graphic pairs (meter segments, target markers, icon-tile icons,
   selection bar) at least 3:1, in both themes.
 - **SC-003**: A keyboard user can select any row of a selectable table or list
-  without a mouse, and a screen reader announces the selection, in 100% of
-  gallery tests.
+  without a mouse, a selectable table adds exactly one Tab stop whatever its
+  row count, and a screen reader announces the selection, in 100% of gallery
+  tests.
 - **SC-004**: "Loading" appears 0 times for data that arrives within one second
   and every time for data that takes longer; **Retry** reloads exactly one
   area.
@@ -480,7 +512,8 @@ The brand glyph belongs to #127.
   for every tested zone, including instants on either side of local midnight.
 - **SC-007**: 0 literal colours in the new component files, as reported by the
   #117 guard, and 0 data requests made by any component.
-- **SC-008**: The existing browser tests keep passing.
+- **SC-008**: The existing browser tests keep passing; only the Status page's
+  time assertions change, to the local format.
 
 ## Assumptions
 
@@ -488,8 +521,8 @@ The brand glyph belongs to #127.
 - The gallery lives only in the test fixture host and is never routed in the
   product.
 - Page content (which page uses which component, and its copy) belongs to the
-  page issues; this feature changes existing pages only where FR-016, FR-027
-  and FR-028 say so.
+  page issues; this feature changes existing pages only where FR-027 and
+  FR-028 say so (the shared data-area wrapper and the Status page's times).
 - Buttons, chips, badges, form controls and toasts come from #123. Until it
   merges, the gallery uses the console's existing buttons and plain text in
   their place (for example in facts values and card right slots).
