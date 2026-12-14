@@ -10,6 +10,7 @@ from pydantic import Field, TypeAdapter
 
 from evaluation.audit import Action
 from evaluation.callers import validate_caller
+from evaluation.datasets import validate_dataset
 from evaluation.policy import Document, authorize
 from evaluation.store import LIMITS, Mutation, Store, conflict
 from evaluation.validation import Id, Refusal, decode, identifier, text, validate
@@ -36,16 +37,6 @@ class Judge(TypedDict):
     unsureToHuman: bool
 
 
-class Dataset(TypedDict):
-    name: str
-    source: Literal[
-        "synthetic_speech", "recorded_calls", "simulated_callers", "chats", "human_ratings"
-    ]
-    classification: Literal["none", "synthetic", "real"]
-    use: Literal["quality_gate", "exploratory", "judge_calibration"]
-    cases: list[object]
-
-
 class DraftReference(TypedDict):
     draftId: Id
     etag: ETag
@@ -53,12 +44,16 @@ class DraftReference(TypedDict):
 
 SHAPES: dict[str, TypeAdapter[Any]] = {
     "judges": TypeAdapter(Judge),
-    "datasets": TypeAdapter(Dataset),
 }
 REFERENCE = TypeAdapter(DraftReference)
 
 
-def validate_asset(kind: str, body: Document, *, partial: bool = False) -> None:
+def validate_asset(
+    kind: str, body: Document, *, partial: bool = False, draft: bool = False
+) -> None:
+    if kind == "datasets":
+        validate_dataset(body, partial=partial, manifest=partial or draft)
+        return
     if kind == "callers":
         validate_caller(body, partial=partial)
         return
@@ -77,8 +72,6 @@ def validate_asset(kind: str, body: Document, *, partial: bool = False) -> None:
             raise Refusal("invalid_text", field)
     if not partial and body.get("type") in {"llm", "audio_judge"} and "model" not in body:
         raise Refusal("invalid_text", "model")
-    if len(body.get("cases", [])) > 2000:
-        raise Refusal("limit_exceeded", "cases")
 
 
 def body_of(request: Request) -> Document:
@@ -138,7 +131,7 @@ async def save_draft(
     base = draft.get("baseEtag")
     if draft["etag"] != etag or (target and target != (kind, draft["assetId"], base)):
         raise conflict()
-    validate_asset(kind, draft["changes"])
+    validate_asset(kind, draft["changes"], draft=True)
     result = await store.publish(
         op,
         kind,

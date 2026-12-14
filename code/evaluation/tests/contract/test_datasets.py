@@ -8,12 +8,29 @@ from uuid import uuid4
 import pytest
 
 from evaluation.api import create_app
+from evaluation.datasets import validate_case
+from evaluation.validation import Refusal
 from tests.contract.test_schema import CONTRACT, schema
 from tests.http import sender
 from tests.samples import DATA, FRESH, PCM, TEXT, VOICE, new_draft, reserve, wav
 
 API = json.loads(CONTRACT.read_text())
 pytestmark = pytest.mark.quick
+
+
+@pytest.mark.parametrize("partial", [False, True])
+@pytest.mark.parametrize("field,limit", [("name", 256), ("expectedResult", 4096)])
+def test_voice_revalidation_at_publication(catalogue, partial, field, limit):
+    voice = {
+        **VOICE,
+        "transcript": [{"speaker": "caller", "text": "é" * 32768}],
+        field: "é" * (limit // 2),
+    }
+    validate_case(voice, catalogue, partial=partial, audio=True)
+    voice[field] += "x"
+    with pytest.raises(Refusal) as error:
+        validate_case(voice, catalogue, partial=partial, audio=True)
+    assert (error.value.code, error.value.path) == ("limit_exceeded", field)
 
 
 def test_private_reservation_replay_and_stale_mutations(dataset_api):
