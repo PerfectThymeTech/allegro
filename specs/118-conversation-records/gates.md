@@ -1,9 +1,9 @@
 ---
 feature: 118-conversation-records
 issue: 118
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-12 — spec created from issue #118; 3 NEEDS CLARIFICATION markers (retention, default origin filter, owner key) left for clarify
 - 2026-12-12 — clarify round 1: 5 question(s) posted
 - 2026-12-14 — clarify round 1 re-checked against constitution 3.0.0 and harness v1.4.0 (#185): spec adds constitution applicability (II write tools out of scope, XVII and XVIII not applicable), FR-032 to FR-035 and SC-008 to SC-010; Q4 extended with availability, recovery and cost targets; Q1-Q3 and Q5 options unchanged
+- 2026-12-14 — clarify round 1: 5 answered, 0 deferred (Q1-Q5 A; Q5 with alt text) by @marvinbuss

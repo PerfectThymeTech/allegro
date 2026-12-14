@@ -29,6 +29,16 @@ model's last call durable. There is no user interface in this feature; the
 Console v2 screens (#133, #135, #143, #147, #148, #149, #161, #173, #174)
 consume it later, and #125 adds per-turn timing to the record.
 
+## Clarifications
+
+### Session 2026-12-14
+
+- Q: How long should conversation records be kept before the store deletes them? → A: 90 days for `production`, 30 days for `console_test`, `simulated_caller` and `quality_run`, each configurable per environment.
+- Q: When management lists or aggregates records without an origin filter, which origins should the runtime return? → A: All origins; each consuming screen chooses and shows its own default filter.
+- Q: Should records of test conversations carry a hashed owner key so a future screen can show "my tests", or no identity at all? → A: No identity at all; no "my tests" filter.
+- Q: Do you accept the proposed outcome rules, bucket range limits, and the capacity, latency, availability, recovery and cost targets as written? → A: Accept all as written.
+- Q: Which Mermaid diagrams should the documentation use to show how records are written and read? → A: Two sequence diagrams (write path, read path) plus a state diagram of the record lifecycle, in `docs/architecture.md` and `docs/conversation-endpoints.md`, each with a Mermaid `accTitle` and `accDescr`.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Every conversation leaves a content-free record (Priority: P1)
@@ -356,8 +366,6 @@ records and aggregates filtered by origin.
   expires: 90 days for origin `production` and 30 days for the test origins
   (`console_test`, `simulated_caller`, `quality_run`), each configurable per
   environment. No read MUST return an expired record.
-  [NEEDS CLARIFICATION: Are 90 days for production and 30 days for test origins
-  the right retention periods?]
 
 **Read interface (management only)**
 
@@ -372,11 +380,9 @@ records and aggregates filtered by origin.
   filters (origin, channel, outcome, community, revision, agent id, tool id,
   record id), return at most 100 records per page, newest first, with a
   continuation token.
-- **FR-018**: The list and aggregates reads MUST apply no origin filter unless
-  the caller passes one; choosing which origins a screen shows by default is
-  left to the consuming screens.
-  [NEEDS CLARIFICATION: Should the read interface return every origin by
-  default, or exclude test origins unless asked?]
+- **FR-018**: The list and aggregates reads MUST return every origin unless
+  the caller passes an origin filter; each consuming screen chooses and shows
+  its own default filter.
 - **FR-019**: The single-record read MUST return the full record, or `404` with
   a fixed error code for an unknown or expired id.
 - **FR-020**: The aggregates read MUST accept a range and a bucket of `5m`
@@ -425,10 +431,24 @@ records and aggregates filtered by origin.
 - **FR-029**: The record store, its access for the runtime only, and its
   retention settings MUST be provisioned as infrastructure as code.
 - **FR-030**: Maintained documentation MUST describe the record model, the
-  write and read paths (with diagrams), the read contract, security
+  write and read paths, the read contract, security
   (including the records' collection, access, retention, deletion and
   residency rules, and that records are not an audit trail), capacity and
-  cost per conversation, monitoring and a record store runbook.
+  cost per conversation, monitoring and a record store runbook. It MUST show
+  three Mermaid diagrams, each with an `accTitle` and an `accDescr`:
+  - a write-path sequence diagram: conversation events go to an in-memory
+    recorder, then a bounded buffer, then asynchronous checkpoint and final
+    writes to the record store, with the drop path when the buffer is full or
+    the store fails;
+  - a read-path sequence diagram: management calls the runtime, the workload
+    check runs, then the list, single record, aggregates and live reads answer;
+  - a state diagram of the record lifecycle: `active` to `ended`, labelled
+    with the end reasons.
+
+  The diagrams go in `docs/architecture.md` and
+  `docs/conversation-endpoints.md`. At a glance, a reader sees where a record
+  is created, that writes never block a call, and how management reads
+  records.
 
 **Verification**
 
@@ -471,7 +491,7 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
 | VI. Scalable Real-Time Call Handling | Yes: recording runs in every conversation | Capacity and latency (SC-003, SC-004), availability (SC-008), recovery (SC-009) and cost per conversation (SC-010), demonstrated by CI load and failure tests with test doubles (FR-031). Demonstrating them on a deployed environment is required before the first production release, which is out of scope. |
 | VII. Structured Logging and Monitoring | Yes | Fixed events with correlation ids, metrics, alert with threshold, owner and runbook (FR-027, FR-028); correlation and sensitive-data exclusion tests in CI (FR-031). An alert-delivery test is required for production call paths before the first production release, which is out of scope. |
 | IX. Test-First Verification | Yes | Every FR has acceptance scenarios; the required tests run in CI (FR-031). |
-| XVII. Accessible Frontends | No: this feature has no frontend | WCAG 2.2 AA belongs to each consuming screen's journeys (#133, #135, #143, #147–#149, #161, #173, #174). |
+| XVII. Accessible Frontends | No: this feature has no frontend | WCAG 2.2 AA belongs to each consuming screen's journeys (#133, #135, #143, #147–#149, #161, #173, #174). The documentation diagrams still carry an `accTitle` and `accDescr` (FR-030). |
 | XVIII. Evaluated Agent Behavior | No: recording changes no prompt, instruction, tool or routing (FR-035) | No evaluation or manual Test Lab check is required. Records support evaluation through the origin and opaque run and item ids (#126, #139), but they are not evaluation results; the suite belongs to #119 and #126. |
 | Architecture: sensitive content rules | Records hold none of the listed content | Their collection, access, retention, deletion and residency are documented anyway (FR-030). |
 
@@ -515,9 +535,7 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   there is no production client yet, so `production`, `simulated_caller` and
   `quality_run` are accepted origins that the Test page never sets.
 - Records carry no identity at all, not even a hashed owner key; "my tests"
-  filtering is not offered.
-  [NEEDS CLARIFICATION: Should test records carry a hashed owner key for "my
-  tests", or no identity at all?]
+  filtering is not offered. Adding it later needs its own reviewed change.
 - "Resolved" is a content-free proxy (a community agent answered the last
   request and the conversation ended normally), not proof the caller's goal
   was met.

@@ -2,7 +2,7 @@
 feature: 118-conversation-records
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1
