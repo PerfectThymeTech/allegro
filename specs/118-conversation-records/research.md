@@ -1,0 +1,133 @@
+# Design decisions: conversation records (#118)
+
+Evidence is from the existing implementation, not deployed measurements.
+The [specification](spec.md) controls behavior. Where two requirements pull
+in different directions, the proposed interpretation needs human analysis.
+
+## R1. Observe at the decision, not at the transport
+
+**Decision.** Bind a small, synchronous, non-throwing observer to each
+admitted executor. Use `TextConversationService.run` and `_open` in
+`code/backend/src/caller_runtime/services/text_conversation.py` after
+`runtime.start`, not the request body. A history lookup can reject a foreign
+id or replace a legacy conversation with a fresh id. The executor closes
+after *each* turn; it is not the record lifetime. In `api/voice.py` start
+only at `ready`, use the slot session id, and finalize once across the
+normal end, disconnect, exception and cleanup paths.
+
+**Rationale.** `services/admission.py` chooses the snapshot, initial agent
+and effective idle seconds; `services/conversation_policy.py` knows the
+applied and refused destinations. `services/conversation.py` knows whether
+work was answered, a capability call was outstanding at deadline, and
+speech was actually interrupted. Time the configured action around the
+policy capability operation (including denials); classify errors from
+`adapters/capability_client.py` once, not once per transport attempt.
+
+**Rejected.** Replaying `HistoryEntry` would expose tool inputs and model
+outputs and miss failed turns; scraping the bounded `observability.py`
+events loses data and confuses attempts with decisions. Neither source is
+an audit log. No model, tool, policy, audio or caller protocol change.
+
+## R2. One runtime-owned store, not one per consumer
+
+**Decision.** Add `conversation-records` to the private, regional serverless
+Cosmos SQL account in `code/infra/terraform/modules/data-store/main.tf`.
+Use `/id`, item TTL, one document per record and two reserved model ids.
+Use `adapters/azure_clients.py` managed credentials and async Cosmos, with
+separate bounded record concurrency and retry policy. Extend the container
+allowlist, not management's credentials. Use a container-scoped custom SQL
+role for metadata, point reads, create, replace and query (include the
+Cosmos-required query feed permission); no delete or account-wide grant.
+
+**Rationale.** As with `adapters/text_history_repository.py`, a conditional
+create/replace fences races. The id alone addresses a resume on any replica,
+even months after the start. Cosmos session consistency is not a global
+read barrier: use conditional writes and verify convergence, never assume
+an immediately consistent read on a different replica.
+
+**Rejected.** `/ownerKey` violates privacy. Day partitions make id lookup
+and uniqueness depend on another index/write and risk hot partitions.
+Sharing the existing Built-in Data Contributor assignment would permit
+deletes. A new database, durable event stream or rollup store adds access,
+retention, correction-on-reopen and cost obligations before there is load
+evidence to justify it.
+
+## R3. Bounded snapshots with conditional reconciliation
+
+**Decision.** Submit creation, coalesced checkpoints and finalization to
+the runtime lifespan worker. While waiting between text turns use the
+idle seconds pinned by the last turn, not the revision current at sweep
+time. Query due documents every five seconds; independently derive effective
+state on every read and resume, so sweep delay cannot change results.
+Use `lastCheckpointAt` as restart end and the last turn end as idle end.
+Retain start plus the seven most recent other revisions on overflow.
+
+**Rationale.** Multiple turns can be shorter than ten seconds or execute
+on different replicas. Merge turn contributions, not entire stale copies.
+Defer a short turn's waiting checkpoint to the next permitted write rather
+than doing one write per turn. This implies a visibility window and possible
+loss of unsaved transitions on process death. Ending and reopening more
+than once also puts pressure on the single-final cost formula (SC-010).
+
+**Rejected.** Sticky routing cannot recover state after restart. A write
+for each event violates FR-004. Awaiting a record read or flush inside
+admission, cleanup or a frame loop makes observability a call dependency.
+
+## R4. Query retained records; aggregate before responding
+
+**Decision.** Index discriminator, times, status and filter fields, with
+composite descending `(startedAt,id)` for deterministic keyset paging.
+Use a versioned query-bound cursor and parameterized queries, not raw
+Cosmos continuation tokens. Stream only necessary columns across partitions
+to the runtime, reduce by UTC bucket and whole range, and measure RU, row
+count, time and saturation. Apply effective expiry and lifecycle before
+outcome filtering. Use nearest-rank order statistics over synthetic samples
+for #125's extension point.
+
+**Rationale.** A filter or bucket can change after reopen. Indexed projections
+avoid reading event bodies for unfiltered counts. Exact agent and tool
+membership after event truncation is not guaranteed by retained rows;
+the semantics of such a match require a decision. The region's throughput,
+physical partitions and query fan-out must be measured before production.
+
+**Rejected.** Browser-side aggregation, averaging percentiles, grouping
+only the first result page and `OFFSET` walks give incorrect or unstable
+results. No per-turn data exists in 1.0.0, so no fabricated timing values.
+
+## R5. Durable last call is not a reachability probe
+
+**Decision.** Keep the local pair in `adapters/status_probe.py`. Persist
+the first real call promptly, then the newest dirty pair when the next
+60-second slot opens, even without another call. Compare timestamps under
+ETag; status reads the newer local or persisted pair. Use the real text
+observer in `adapters/foundry_text.py`; `adapters/gpt_live.py` currently
+reports successful connection at `session.started`, not session termination.
+Observe the terminal real session result once, including failed starts,
+separately from handshakes and non-billable `check()` probes.
+
+**Rationale.** Existing `api/status.py` and the strict client in
+`code/management/management_app/adapters/runtime_status_client.py` already
+agree on the fields. A second call inside the minute may not yet be durable
+when the process dies. A strict immediate guarantee conflicts with the cap.
+
+**Rejected.** Per-call writes break FR-024. Replica-local state or deriving
+last use from expiring conversation records cannot answer after restart
+or distinguish individual model failures.
+
+## R6. Operational evidence
+
+**Decision.** Route fixed structured events to the existing console log
+path and a scheduled Azure Monitor query. Count drops in distinct five-minute
+windows, not failures later recovered. Use the existing owner, action group
+and monitoring runbook link. Exercise bounded failure and recovery in CI
+using doubles; qualify Azure separately before production.
+
+**Rationale.** `code/backend/src/caller_runtime/metrics.py` does not
+implicitly export counters. The `modules/monitoring` query alerts already
+parse `ContainerAppConsoleLogs_CL` every five minutes over fifteen minutes.
+`docs/capacity.md` identifies `int` as a five-slot test environment, not a
+100-call benchmark.
+
+**Rejected.** Alerting on the in-memory metric alone cannot notify operators;
+adding a synchronous exporter or logging whole snapshots risks latency and
+content exposure.

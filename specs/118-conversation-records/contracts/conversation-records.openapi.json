@@ -1,0 +1,246 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Allegro runtime conversation records",
+    "version": "1.0.0",
+    "description": "HTTPS, management workload only. Content-free operational records can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Timing and channel switching are future minor versions."
+  },
+  "security": [{"managementWorkload": []}],
+  "paths": {
+    "/v1/conversation-records": {
+      "get": {
+        "operationId": "listConversationRecords",
+        "description": "Started in [from,to), at most 31 days. Active and ended, descending by startedAt then id. Repeat the same query with continuationToken until null.",
+        "parameters": [
+          {"$ref": "#/components/parameters/From"}, {"$ref": "#/components/parameters/To"},
+          {"$ref": "#/components/parameters/Origin"}, {"$ref": "#/components/parameters/Channel"},
+          {"$ref": "#/components/parameters/Outcome"}, {"$ref": "#/components/parameters/Community"},
+          {"$ref": "#/components/parameters/Revision"}, {"$ref": "#/components/parameters/Agent"},
+          {"$ref": "#/components/parameters/Tool"}, {"$ref": "#/components/parameters/RecordId"},
+          {"name": "pageSize", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}},
+          {"name": "continuationToken", "in": "query", "schema": {"$ref": "#/components/schemas/Cursor"}}
+        ],
+        "responses": {
+          "200": {"description": "One page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Page"}}}},
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/conversation-records/aggregates": {
+      "get": {
+        "operationId": "aggregateConversationRecords",
+        "description": "Started in [from,to). Maximum spans: 5m 24 hours, hour 31 days, day 366 days. UTC-aligned buckets include empty intervals. Active included except in outcome counts.",
+        "parameters": [
+          {"$ref": "#/components/parameters/From"}, {"$ref": "#/components/parameters/To"},
+          {"$ref": "#/components/parameters/Origin"}, {"$ref": "#/components/parameters/Channel"},
+          {"$ref": "#/components/parameters/Outcome"}, {"$ref": "#/components/parameters/Community"},
+          {"$ref": "#/components/parameters/Revision"}, {"$ref": "#/components/parameters/Agent"},
+          {"$ref": "#/components/parameters/Tool"}, {"$ref": "#/components/parameters/RecordId"},
+          {"name": "bucket", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/BucketSize"}}
+        ],
+        "responses": {
+          "200": {"description": "Buckets and range", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Aggregates"}}}},
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/conversation-records/live": {
+      "get": {
+        "operationId": "liveConversationRecords",
+        "description": "All running sessions or turns with checkpoint age below 30 seconds and waiting text before the idle deadline.",
+        "responses": {
+          "200": {"description": "All live summaries", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Live"}}}}},
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/conversation-records/{id}": {
+      "get": {
+        "operationId": "getConversationRecord",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Id"}}],
+        "responses": {
+          "200": {"description": "Full retained record", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Record"}}}},
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "managementWorkload": {"type": "http", "scheme": "bearer", "description": "Same verified management workload and role as GET /v1/status. No user token, cookie or conversation permit."}
+    },
+    "parameters": {
+      "From": {"name": "from", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Time"}},
+      "To": {"name": "to", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Time"}},
+      "Origin": {"name": "origin", "in": "query", "schema": {"$ref": "#/components/schemas/Origin"}},
+      "Channel": {"name": "channel", "in": "query", "schema": {"$ref": "#/components/schemas/Channel"}},
+      "Outcome": {"name": "outcome", "in": "query", "schema": {"$ref": "#/components/schemas/Outcome"}},
+      "Community": {"name": "communityId", "in": "query", "schema": {"$ref": "#/components/schemas/Id"}},
+      "Revision": {"name": "revisionId", "in": "query", "schema": {"$ref": "#/components/schemas/Id"}},
+      "Agent": {"name": "agentId", "in": "query", "schema": {"$ref": "#/components/schemas/Id"}},
+      "Tool": {"name": "toolId", "in": "query", "schema": {"$ref": "#/components/schemas/Id"}},
+      "RecordId": {"name": "recordId", "in": "query", "schema": {"$ref": "#/components/schemas/Id"}}
+    },
+    "responses": {
+      "Invalid": {"description": "invalid_request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "invalid_request"}}}}}}},
+      "Unauthorized": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "unauthorized"}}}}}}},
+      "Forbidden": {"description": "forbidden", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "forbidden"}}}}}}},
+      "NotFound": {"description": "Unknown or expired", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "record_not_found"}}}}}}},
+      "Unavailable": {"description": "Unavailable or deadline exceeded, within five seconds", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "records_unavailable"}}}}}}}
+    },
+    "schemas": {
+      "Error": {"type": "object", "additionalProperties": false, "required": ["error"], "properties": {"error": {"type": "object", "required": ["code"], "additionalProperties": false, "properties": {"code": {"enum": ["invalid_request", "unauthorized", "forbidden", "record_not_found", "records_unavailable"]}}}}},
+      "Id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"},
+      "Time": {"type": "string", "format": "date-time", "pattern": "Z$"},
+      "Count": {"type": "integer", "minimum": 0},
+      "Cursor": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "maxLength": 1024},
+      "Origin": {"enum": ["console_test", "simulated_caller", "quality_run", "production"]},
+      "Channel": {"enum": ["text", "voice"]},
+      "Channels": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"$ref": "#/components/schemas/Channel"}},
+      "Outcome": {"enum": ["error", "tool_timeout", "advisor", "ended_at_routing", "caller_left", "resolved"]},
+      "Failure": {"enum": ["lost_client", "unauthorized", "forbidden", "settings_not_supported", "limit_exceeded", "capacity_unavailable", "invalid_request", "upstream_unavailable", "internal_error"]},
+      "Revision": {
+        "type": "object", "additionalProperties": false, "required": ["id", "number"],
+        "properties": {"id": {"$ref": "#/components/schemas/Id"}, "number": {"type": "integer", "minimum": 1}}
+      },
+      "Handover": {
+        "type": "object", "additionalProperties": false,
+        "required": ["fromAgentId", "toAgentId", "communityId", "path", "result", "offsetMs"],
+        "properties": {
+          "fromAgentId": {"$ref": "#/components/schemas/Id"},
+          "toAgentId": {"$ref": "#/components/schemas/Id"},
+          "communityId": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]},
+          "path": {"enum": ["peer", "direct", "routing", "lifecycle"]},
+          "result": {"enum": ["applied", "refused_graph", "refused_stale", "refused_budget", "refused_step_limit"]},
+          "offsetMs": {"$ref": "#/components/schemas/Count"}
+        }
+      },
+      "ToolCall": {
+        "type": "object", "additionalProperties": false,
+        "required": ["toolId", "actionName", "offsetMs", "durationMs", "outcome"],
+        "properties": {
+          "toolId": {"$ref": "#/components/schemas/Id"},
+          "actionName": {"type": "string", "minLength": 1, "maxLength": 128},
+          "offsetMs": {"$ref": "#/components/schemas/Count"},
+          "durationMs": {"$ref": "#/components/schemas/Count"},
+          "outcome": {"enum": ["ok", "error", "timeout", "denied"]}
+        }
+      },
+      "FailedTurn": {
+        "type": "object", "additionalProperties": false, "required": ["offsetMs", "code"],
+        "properties": {"offsetMs": {"$ref": "#/components/schemas/Count"}, "code": {"$ref": "#/components/schemas/Failure"}}
+      },
+      "Position": {
+        "type": "object", "required": ["id", "startedAt", "channels", "currentAgentId", "currentCommunityId"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Id"},
+          "startedAt": {"$ref": "#/components/schemas/Time"},
+          "channels": {"$ref": "#/components/schemas/Channels"},
+          "currentAgentId": {"$ref": "#/components/schemas/Id"},
+          "currentCommunityId": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}
+        }
+      },
+      "Live": {
+        "$ref": "#/components/schemas/Position", "unevaluatedProperties": false,
+        "required": ["elapsedSeconds"], "properties": {"elapsedSeconds": {"type": "number", "minimum": 0}}
+      },
+      "Record": {
+        "$ref": "#/components/schemas/Position", "unevaluatedProperties": false,
+        "description": "At most 256 detail rows across all arrays and 32768 bytes including storage metadata. Counters survive truncation. End fields absent while active. Operational metadata only, not an audit trail.",
+        "required": ["schemaVersion", "status", "origin", "revision", "revisionsUsed", "entryAgentId", "firstCommunityId", "lastCheckpointAt", "handovers", "toolCalls", "interruptOffsetsMs", "switches", "handoverCount", "toolCallCount", "interruptCount", "switchCount", "truncated"],
+        "properties": {
+          "schemaVersion": {"const": "1.0.0"},
+          "status": {"enum": ["active", "ended"]},
+          "origin": {"$ref": "#/components/schemas/Origin"},
+          "runId": {"$ref": "#/components/schemas/Id"},
+          "itemId": {"$ref": "#/components/schemas/Id"},
+          "revision": {"$ref": "#/components/schemas/Revision"},
+          "revisionsUsed": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"$ref": "#/components/schemas/Revision"}},
+          "entryAgentId": {"$ref": "#/components/schemas/Id"},
+          "firstCommunityId": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]},
+          "lastCheckpointAt": {"$ref": "#/components/schemas/Time"},
+          "lastReplyAt": {"anyOf": [{"$ref": "#/components/schemas/Time"}, {"type": "null"}]},
+          "handovers": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/Handover"}},
+          "toolCalls": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/ToolCall"}},
+          "interruptOffsetsMs": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/Count"}},
+          "switches": {"type": "array", "maxItems": 0},
+          "failedTurns": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/FailedTurn"}},
+          "reopenOffsetsMs": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/Count"}},
+          "handoverCount": {"$ref": "#/components/schemas/Count"},
+          "toolCallCount": {"$ref": "#/components/schemas/Count"},
+          "interruptCount": {"$ref": "#/components/schemas/Count"},
+          "switchCount": {"const": 0},
+          "failedTurnCount": {"$ref": "#/components/schemas/Count"},
+          "reopenCount": {"$ref": "#/components/schemas/Count"},
+          "truncated": {"type": "boolean"},
+          "endedAt": {"$ref": "#/components/schemas/Time"},
+          "lengthSeconds": {"type": "number", "minimum": 0},
+          "endReason": {"anyOf": [{"enum": ["stopped", "inactivity", "time_limit", "ended_by_server", "goodbye", "idle", "runtime_restart"]}, {"$ref": "#/components/schemas/Failure"}]},
+          "outcome": {"$ref": "#/components/schemas/Outcome"}
+        },
+        "allOf": [
+          {
+            "if": {"properties": {"status": {"const": "ended"}}},
+            "then": {"required": ["endedAt", "lengthSeconds", "endReason", "outcome"]},
+            "else": {"properties": {"endedAt": false, "lengthSeconds": false, "endReason": false, "outcome": false}}
+          },
+          {
+            "if": {"properties": {"origin": {"enum": ["production", "console_test"]}}},
+            "then": {"properties": {"runId": false, "itemId": false}}
+          },
+          {
+            "if": {"properties": {"channels": {"const": ["text"]}}},
+            "then": {"required": ["lastReplyAt", "failedTurns", "reopenOffsetsMs", "failedTurnCount", "reopenCount"], "properties": {"endReason": {"enum": ["idle", "goodbye", "runtime_restart"]}}},
+            "else": {"properties": {"lastReplyAt": false, "failedTurns": false, "reopenOffsetsMs": false, "failedTurnCount": false, "reopenCount": false, "endReason": {"not": {"enum": ["idle", "goodbye"]}}}}
+          }
+        ]
+      },
+      "Page": {
+        "type": "object", "additionalProperties": false, "required": ["items", "continuationToken"],
+        "properties": {
+          "items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/components/schemas/Record"}},
+          "continuationToken": {"anyOf": [{"$ref": "#/components/schemas/Cursor"}, {"type": "null"}]}
+        }
+      },
+      "BucketSize": {"enum": ["5m", "hour", "day"]},
+      "Counts": {
+        "type": "object", "additionalProperties": false,
+        "description": "Absent map keys count as zero. Only ended records contribute an outcome.",
+        "required": ["total", "byChannel", "switches", "byOutcome", "byFirstCommunity", "interrupts"],
+        "properties": {
+          "total": {"$ref": "#/components/schemas/Count"},
+          "byChannel": {"type": "object", "propertyNames": {"$ref": "#/components/schemas/Channel"}, "additionalProperties": {"$ref": "#/components/schemas/Count"}},
+          "switches": {"$ref": "#/components/schemas/Count"},
+          "byOutcome": {"type": "object", "propertyNames": {"$ref": "#/components/schemas/Outcome"}, "additionalProperties": {"$ref": "#/components/schemas/Count"}},
+          "byFirstCommunity": {"type": "object", "propertyNames": {"$ref": "#/components/schemas/Id"}, "additionalProperties": {"$ref": "#/components/schemas/Count"}},
+          "interrupts": {"$ref": "#/components/schemas/Count"}
+        }
+      },
+      "Bucket": {
+        "type": "object", "additionalProperties": false, "required": ["start", "counts"],
+        "properties": {"start": {"$ref": "#/components/schemas/Time"}, "counts": {"$ref": "#/components/schemas/Counts"}}
+      },
+      "Aggregates": {
+        "type": "object", "additionalProperties": false, "required": ["bucket", "buckets", "totals"],
+        "properties": {
+          "bucket": {"$ref": "#/components/schemas/BucketSize"},
+          "buckets": {"type": "array", "maxItems": 745, "items": {"$ref": "#/components/schemas/Bucket"}},
+          "totals": {"$ref": "#/components/schemas/Counts"}
+        }
+      }
+    }
+  }
+}
