@@ -14,6 +14,7 @@ from reflex.event import EventHandler
 from reflex.vars.object import ObjectVar
 
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.theme import var
 
 ERRORS = cast(ObjectVar[dict[str, str]], Editor.errors)
 EDIT_AGENT = cast(EventHandler, Editor.edit_agent)
@@ -35,7 +36,12 @@ def field_control(
             control,
             rx.cond(
                 ERRORS.contains(path),
-                rx.el.span(message, id=identifier + "-error", color="#a12622", font_size="13px"),
+                rx.el.span(
+                    message,
+                    id=identifier + "-error",
+                    color=var("danger-ink"),
+                    font_size=var("fs-13"),
+                ),
             ),
             display="flex",
             flex_direction="column",
@@ -65,8 +71,8 @@ def addition_control(
                     aria_describedby=identifier + "-bytes",
                     width="100%",
                     padding="10px",
-                    border="1px solid #b8c3bd",
-                    border_radius="4px",
+                    border=f"1px solid {var('control-line')}",
+                    border_radius=var("r-legacy-4"),
                     resize="vertical",
                 ),
                 identifier,
@@ -76,7 +82,7 @@ def addition_control(
                 agent[field + "Bytes"].to(str),
                 id=identifier + "-bytes",
                 size="1",
-                color="#4f5852",
+                color=var("fg-muted"),
                 text_align="right",
             ),
             width="100%",
@@ -92,7 +98,10 @@ def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
         rx.Component,
         rx.el.fieldset(
             rx.el.legend(
-                agent["name"].to(str), font_weight="600", font_size="16px", overflow_wrap="anywhere"
+                agent["name"].to(str),
+                font_weight=var("fw-600"),
+                font_size=var("fs-legacy-16"),
+                overflow_wrap="anywhere",
             ),
             rx.flex(
                 rx.badge(agent["role"].to(str), color_scheme="gray"),
@@ -152,8 +161,8 @@ def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
                         ),
                         width="100%",
                         padding="9px 10px",
-                        border="1px solid #b8c3bd",
-                        border_radius="4px",
+                        border=f"1px solid {var('control-line')}",
+                        border_radius=var("r-legacy-4"),
                     ),
                     name_id,
                     prefix + "name",
@@ -175,8 +184,8 @@ def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
                         disabled=agent["protected"].to(bool),
                         on_change=EDIT_AGENT(identifier, "communityId"),
                         padding="9px 10px",
-                        border="1px solid #b8c3bd",
-                        border_radius="4px",
+                        border=f"1px solid {var('control-line')}",
+                        border_radius=var("r-legacy-4"),
                         width="100%",
                     ),
                     display="flex",
@@ -201,8 +210,8 @@ def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
                     ),
                     width="100%",
                     padding="10px",
-                    border="1px solid #b8c3bd",
-                    border_radius="4px",
+                    border=f"1px solid {var('control-line')}",
+                    border_radius=var("r-legacy-4"),
                     resize="vertical",
                 ),
                 prompt_id,
@@ -219,7 +228,7 @@ def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
                     rx.text(
                         "Pre-defined agent: it cannot be deleted, moved, disabled or given tools.",
                         size="2",
-                        color="#4f5852",
+                        color=var("fg-muted"),
                     ),
                     rx.button(
                         "Restore default",
@@ -250,13 +259,13 @@ def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
             rx.text(
                 "Last changed: " + agent["lastChanged"].to(str),
                 size="2",
-                color="#4f5852",
+                color=var("fg-muted"),
                 data_testid="agent-last-changed",
             ),
             id=identifier,
             aria_label=agent["groupLabel"].to(str),
-            border="1px solid #dce1df",
-            border_radius="6px",
+            border=f"1px solid {var('line')}",
+            border_radius=var("r-6"),
             padding="18px",
             display="flex",
             flex_direction="column",

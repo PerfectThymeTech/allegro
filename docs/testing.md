@@ -39,6 +39,23 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_status_page.py` | Status values, runtime down, loading and Retry |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
+| `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw (each edge and its arrowhead), graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
+
+The theme also has unit tests that run in the quick tier. `tests/unit/test_theme.py` measures every
+pair in `theme.TEXT_PAIRS` (at least 4.5:1) and `theme.GRAPHIC_PAIRS` (at least 3:1) in both
+themes, blending translucent tokens over the surface they sit on first. It also checks that each
+pair the design failed now passes, and that white text reads on every `--btn` stop.
+`tests/unit/test_theme_css.py` checks the stylesheet that `theme_css()` writes, and holds the
+literal-colour guard. The guard rejects hex colours, colour functions and CSS colour names in style
+values under `management_app/pages/` and `management_app/components/`. It checks complete Python
+style expressions, including conditional branches and nested calls, as well as embedded CSS and
+JavaScript. That includes assignments such as `element.style.backgroundColor = "#123456"` and calls
+such as `element.style.setProperty("background-color", "#123456")`. It ignores ordinary text and
+URL fragments. Use `theme.var()` instead of literal colours.
+`tests/unit/test_typography_tokens.py` also guards application-owned font sizes, weights, and
+families in Python and embedded CSS/JS.
+It accepts registered typography tokens written as `theme.var("fs-14")`, an imported `var("fs-14")`,
+or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in both themes.
 
 ## Actual-image smoke scans
 
