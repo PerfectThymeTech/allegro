@@ -149,6 +149,7 @@ links to or repeats the same approach, and the Terraform delivery table matches 
 - Q: Where may the maintainer's short-lived GHCR credential be stored while the temporary Docker configuration is in use? → A: Per platform: on Linux and WSL the temporary configuration lives on memory-backed storage, so the credential stays in memory; on Windows and macOS the temporary configuration uses the operating system's credential helper. Credentials stay off ordinary plain-text disk. The runbook documents signing out and deleting the temporary directory, and warns explicitly that signing out through the shared helper can also remove the usual `ghcr.io` sign-in (FR-003).
 - Q: Should this fix also change the copy script so that a missing Buildx produces its own failure reason instead of `inspection_inconclusive`? → A: Yes. Before any lookup, the script verifies that Buildx is runnable; otherwise it stops with `buildx_unavailable`, exit status 2 and no writes. Registry inspection problems keep `inspection_inconclusive` (FR-005).
 - Q: Which script invocation should the runbook give for a workstation that uses the package mirror? → A: The existing hash-checked `ci.py prepare` path of `docs/development-setup.md`, then running the script in the prepared tools environment with `--no-sync`; `--locked` stays for CI and the public registry (FR-001, FR-002).
+- Q: How is SC-001 ("on a mirror workstation, the runbook's copy commands run as written") verified for this fix? → A: Before merge, the maintainer follows the updated runbook's read-only steps once on a mirror workstation: tools preparation, temporary sign-in, Buildx check, preview without `--apply`, sign-out and clean-up, then the credential-free pull of both int references. The maintainer confirms the result in a PR comment. This is a verification still to come, not a claim that it passed. `--apply` isn't rerun: the automated tests cover the write path. The remaining checks run in the agent's sandbox (SC-001).
 
 ## Requirements *(mandatory)*
 
@@ -195,8 +196,12 @@ links to or repeats the same approach, and the Terraform delivery table matches 
 
 ### Measurable Outcomes
 
-- **SC-001**: On a mirror workstation, 100% of the runbook's copy commands (preparation, Buildx check, preview,
-  apply, clean-up) run as written, with no improvised command.
+- **SC-001**: Before merge, the maintainer follows the updated runbook's read-only steps once on a mirror
+  workstation, as written and with no improvised command: tools preparation, temporary sign-in, Buildx check,
+  preview without `--apply`, sign-out and clean-up, then the credential-free pull of both int references from
+  `int.tfvars.json`. 100% of these steps succeed, and the maintainer confirms the result in a PR comment. Until that
+  comment exists, SC-001 is unverified and isn't reported as met. `--apply` isn't rerun for this check: its write
+  path is covered by the automated tests (SC-003, SC-004).
 - **SC-002**: 0 dependency versions are hard-coded in the runbook's script invocations.
 - **SC-003**: A run without Buildx reports `buildx_unavailable` with exit status 2 in 100% of the automated test
   cases, with 0 registry lookups and 0 copy attempts.
@@ -211,3 +216,7 @@ links to or repeats the same approach, and the Terraform delivery table matches 
 - The documented mirror path is the one in `docs/development-setup.md` (the ignored `code/.local/feeds.toml`
   file loaded by `ci.py prepare`); maintainers have Docker Desktop or Docker Engine with the Buildx plugin.
 - No workflow, image, package, tag or Terraform configuration changes.
+- The SC-001 verification needs only the maintainer's read access to the int references, not write rights to
+  either package, and changes no image or tag.
+- The fix changes the text and commands of the existing runbooks and the script, and adds or changes no diagram:
+  the image publishing runbook has none, and the Terraform delivery diagram shows the workflow run, not the copy.

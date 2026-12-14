@@ -2,7 +2,7 @@
 feature: 113-fix-int-copy-runbook
 gate: clarify
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 2
@@ -37,3 +37,9 @@ Why it matters: The agent's sandbox has no package mirror, no GHCR sign-in and n
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
+
+## Answers
+
+Answered by @marvinbuss in PR #190 comment 7717977436: `Q1: A`. Integrated in `spec.md` under
+`## Clarifications` → `### Session 2026-12-14` and in SC-001. The maintainer's run is a verification still to
+come before merge, not a claim that it passed. `--apply` isn't rerun.

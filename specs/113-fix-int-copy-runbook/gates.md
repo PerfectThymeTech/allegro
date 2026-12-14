@@ -1,9 +1,9 @@
 ---
 feature: 113-fix-int-copy-runbook
 issue: 113
-awaiting: human
-clarify: in-progress
-clarify_rounds: 1
+awaiting: agent
+clarify: passed
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -47,3 +47,6 @@ on the human's behalf.
 - 2026-12-14 — clarify round 1: 3 question(s) posted
 - 2026-12-14 — clarify round 1: 3 answered, 0 deferred (@marvinbuss, PR comment 7717757285: Q1 A, Q2 A, Q3 A)
 - 2026-12-14 — clarify round 2: 1 question(s) posted
+- 2026-12-14 — clarify round 2: 1 answered, 0 deferred (@marvinbuss, PR comment 7717977436: Q1 A)
+- 2026-12-14 — clarify passed after 2 round(s); fresh scan found no remaining questions
+- 2026-12-14 — paused after clarify: the maintainer asked to stop before planning (PR comment 7717977436)

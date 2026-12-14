@@ -40,3 +40,6 @@
   Re-validated against the updated spec: all items still pass.
 - Re-scan after round 1 added the credential-helper fallback edge case (Docker's default store for a configuration
   without a sign-in) and posted clarify round 2: how SC-001 is verified on a mirror workstation.
+- Clarify round 2 (answered 2026-12-14, Q1: A): SC-001 is the maintainer's pre-merge run of the read-only runbook
+  steps on a mirror workstation, confirmed in a PR comment, with no `--apply` rerun. Re-validated against the
+  updated spec: all items still pass. A fresh scan found no remaining questions, and clarify is closed.
