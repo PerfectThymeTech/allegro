@@ -83,3 +83,5 @@ on the human's behalf.
 - 2026-12-14 — resumed: T022 (automatic continuation 4, PR #183 comment 7715748334)
 - 2026-12-14 — implement session: T022–T025 (Phase 5: US3 — Versioned judges)
 - 2026-12-14 — paused after T025: Phase 5: Versioned judges done; 168 evaluation tests, 2,820 quick tests and locked checks passed. Resume at T026. Synthetic fixtures only; no deployment, judge execution or live model access.
+- 2026-12-14 — resumed: T026 (automatic continuation 5, PR #183 comment 7716027570)
+- 2026-12-14 — implement session: T026–T033 (Phase 6: US5 — Personal data, retention and audit)

@@ -1,6 +1,7 @@
 """Provide fresh, offline dependencies for each evaluation test."""
 
 import os
+from dataclasses import replace
 from hashlib import sha256
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -66,6 +67,29 @@ def dataset_api(settings, cosmos, records, audit, clock, assertion, blob, catalo
 
     app = create_app(settings, cosmos, records, audit, clock.now, blob=blob, catalogue=catalogue)
     return sender(app, assertion)
+
+
+@pytest.fixture
+def real_settings(settings):
+    return replace(settings, allow_real_personal_data=True)
+
+
+@pytest.fixture
+def protected(real_settings, cosmos, records, audit, clock, assertion, blob, catalogue):
+    from evaluation.api import create_app
+    from evaluation.settings import EDITOR, READER
+    from tests.http import sender
+
+    app = create_app(
+        real_settings, cosmos, records, audit, clock.now, blob=blob, catalogue=catalogue
+    )
+    send = sender(app, assertion)
+
+    async def request(*args, **kwargs):
+        kwargs.setdefault("roles", [EDITOR, READER])
+        return await send(*args, **kwargs)
+
+    return request
 
 
 @pytest.fixture

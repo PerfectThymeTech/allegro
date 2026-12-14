@@ -10,6 +10,7 @@ DATA = {
     "cases": [],
 }
 FRESH = {"origin": {"kind": "fresh_upload"}}
+REAL = {**DATA, "classification": "real", "source": "recorded_calls"}
 TEXT = {
     "name": "Synthetic enquiry",
     "scenarioTag": "hours",
@@ -46,6 +47,24 @@ def wav(pcm=PCM):
 
 async def new_draft(send):
     return await send("POST", "/v1/drafts", 201, {"kind": "datasets", "changes": DATA})
+
+
+async def publish_text(send, dataset=REAL):
+    saved = await send("POST", "/v1/datasets", 201, {**dataset, "cases": [{**TEXT, **FRESH}]})
+    path = saved.headers["location"]
+    case = (await send("GET", path, 200)).json()["content"]["cases"][0]
+    return saved, case
+
+
+def copy_of(saved, case):
+    return {
+        "origin": {
+            "kind": "pinned_case_copy",
+            "datasetId": saved.json()["id"],
+            "version": saved.json()["version"],
+            "caseId": case,
+        }
+    }
 
 
 async def reserve(send, draft):
