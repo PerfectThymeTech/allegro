@@ -1,13 +1,13 @@
 ---
 feature: 118-conversation-records
 issue: 118
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 3
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,4 @@ on the human's behalf.
 - 2026-12-14 — stopped after clarify at the maintainer's request; plan waits for the maintainer
 - 2026-12-14 — plan created or updated
 - 2026-12-14 — tasks created or updated
+- 2026-12-14 — analyze pass 1: 8 finding(s) posted as questions
