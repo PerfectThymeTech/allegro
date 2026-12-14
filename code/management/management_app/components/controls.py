@@ -1,4 +1,4 @@
-"""Console actions with owner-supplied names, event handlers and local destinations."""
+"""Named Console actions and non-interactive, text-bearing indicators."""
 
 from typing import Literal, cast, get_args
 
@@ -9,10 +9,16 @@ type Activation = EventHandler | EventSpec
 type Flag = bool | rx.Var[bool]
 ButtonVariant = Literal["default", "primary", "ghost", "danger"]
 ButtonSize = Literal["default", "sm", "wide"]
+ChipVariant = Literal[
+    "default", "voice", "text", "agent", "warn", "danger", "ok", "tool", "draft", "gating"
+]
+BadgeVariant = Literal["default", "live", "warn", "ok", "draft"]
+StatusVariant = Literal["default", "live"]
+CompactSize = Literal["default", "sm"]
 
 
-def _require_text(text: str) -> None:
-    if not text.strip():
+def _require_text(text: str | rx.Var[str]) -> None:
+    if isinstance(text, str) and not text.strip():
         raise ValueError("A non-blank name or label is required")
 
 
@@ -38,7 +44,7 @@ def icon_button(
     on_click: Activation | None = None,
     href: str | None = None,
     variant: ButtonVariant = "default",
-    size: Literal["default", "sm"] = "default",
+    size: CompactSize = "default",
     disabled: Flag = False,
     busy: Flag = False,
 ) -> rx.Component:
@@ -121,3 +127,59 @@ def _action(
         rx.el.span(rx.cond(busy, "Working", ""), aria_live="polite", class_name="allegro-sr-only"),
     )
     return cast(rx.Component, result)
+
+
+def _dot() -> rx.Component:
+    return cast(rx.Component, rx.el.span(class_name="allegro-dot", aria_hidden="true"))
+
+
+def chip(
+    text: str | rx.Var[str],
+    *,
+    variant: ChipVariant = "default",
+    size: CompactSize = "default",
+    icon: str | None = None,
+    dot: bool = False,
+) -> rx.Component:
+    """Pair a label with at most one decorative mark. Gating owns its shield."""
+    _require_text(text)
+    if variant not in get_args(ChipVariant) or size not in get_args(CompactSize):
+        raise ValueError("Unknown chip variant or size")
+    if variant == "gating":
+        if icon is not None:
+            raise ValueError("Gating already has a shield")
+        icon = "shield"
+    marks = []
+    if icon is not None:
+        _require_text(icon)
+        if dot:
+            raise ValueError("Choose either a chip icon or a dot")
+        marks.append(rx.icon(icon, size=12, aria_hidden="true"))
+    elif dot:
+        marks.append(_dot())
+    family = "ok" if variant == "gating" else variant
+    classes = f"allegro-chip allegro-chip-{size} allegro-family-{family}"
+    return cast(rx.Component, rx.el.span(*marks, text, class_name=classes))
+
+
+def count_badge(text: str | rx.Var[str], *, variant: BadgeVariant = "default") -> rx.Component:
+    """Show a count, with a decorative dot for live counts."""
+    _require_text(text)
+    if variant not in get_args(BadgeVariant):
+        raise ValueError("Unknown badge variant")
+    family = {"live": "ok", "draft": "text"}.get(variant, variant)
+    marks = [_dot()] if variant == "live" else []
+    return cast(
+        rx.Component, rx.el.span(*marks, text, class_name=f"allegro-badge allegro-family-{family}")
+    )
+
+
+def status_dot(text: str | rx.Var[str], *, variant: StatusVariant = "default") -> rx.Component:
+    """Keep the state text next to its decorative dot."""
+    _require_text(text)
+    if variant not in get_args(StatusVariant):
+        raise ValueError("Unknown status variant")
+    return cast(
+        rx.Component,
+        rx.el.span(_dot(), text, class_name=f"allegro-status allegro-status-{variant}"),
+    )

@@ -6,6 +6,15 @@ import reflex as rx
 
 from management_app.theme import var
 
+_FAMILY_CSS = "\n".join(
+    f""".allegro-family-{family} {{
+  background: {var(f"{family}-soft")};
+  color: {var(f"{family}-ink")};
+  border-color: {var(f"{family}-line")};
+}}"""
+    for family in ("voice", "text", "agent", "warn", "danger", "ok")
+)
+
 CONTROL_CSS = f"""
 .allegro-control {{
   box-sizing: border-box;
@@ -86,6 +95,67 @@ CONTROL_CSS = f"""
   background: {var("fg")};
   color: {var("bg")};
   font: {var("fw-600")} {var("fs-12")}/1.5 {var("font")};
+}}
+.allegro-chip, .allegro-badge, .allegro-status {{
+  display: inline-flex;
+  align-items: center;
+  gap: {var("sp-6")};
+  max-width: 100%;
+}}
+.allegro-chip, .allegro-badge {{
+  box-sizing: border-box;
+  background: {var("chip-bg")};
+  border-radius: {var("r-pill")};
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}}
+.allegro-chip {{
+  height: 22px;
+  padding: 0 {var("sp-8")};
+  font: {var("fw-600")} {var("fs-11-5")}/1 {var("font")};
+  color: {var("fg-2")};
+  border: 1px solid {var("line")};
+}}
+.allegro-chip svg {{ flex: none; color: currentColor; }}
+.allegro-chip-sm {{ height: 18px; font-size: {var("fs-10-5")}; }}
+.allegro-badge {{
+  height: 19px;
+  padding: 0 {var("sp-6")};
+  font: {var("fw-700")} {var("fs-11")}/1 {var("font")};
+  color: {var("fg-muted")};
+}}
+{_FAMILY_CSS}
+.allegro-family-tool {{
+  background: {var("tool-soft")};
+  color: {var("tool-ink")};
+  border: none;
+}}
+.allegro-family-draft {{
+  background: none;
+  color: {var("text-ink")};
+  border: 1px dashed {var("text-line")};
+}}
+.allegro-dot {{
+  position: relative;
+  flex: none;
+  width: {var("sp-8")};
+  height: {var("sp-8")};
+  border-radius: {var("r-pill")};
+  background: currentColor;
+}}
+.allegro-badge .allegro-dot {{ width: {var("sp-6")}; height: {var("sp-6")}; }}
+.allegro-status-live .allegro-dot {{ background: {var("ok")}; }}
+.allegro-status-live .allegro-dot::after {{
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  animation: allegro-ping 2s infinite;
+}}
+@keyframes allegro-ping {{
+  from {{ box-shadow: 0 0 0 0 {var("ping")}; }}
+  to {{ box-shadow: 0 0 0 7px {var("ping")}; opacity: 0; }}
 }}
 .allegro-control:disabled,
 .allegro-control[aria-disabled="true"] {{
