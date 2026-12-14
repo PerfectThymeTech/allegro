@@ -1,142 +1,73 @@
 ---
 feature: 118-conversation-records
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Answered questions: analyze pass 1
+# Open questions: analyze pass 2
 
-The [maintainer](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7710608277)
-chose A, A, B, A, A, A, A, A. See [decisions](spec.md#clarifications).
-No risk was accepted and implementation was not approved.
+The [eight pass 1 decisions](spec.md#clarifications) are recorded.
+Answer on [PR #182](https://github.com/PerfectThymeTech/allegro/pull/182)
+in one comment starting with `@copilot`, for example
+`@copilot Q1: A, Q2: B, Q3: A`, or answer in a live session.
+All three need a resolution. Answers are not implementation approval.
 
-## Q1: Ends that match no outcome
+## Q1: Text traffic inside the shared write budget
 
-**Question:** Which outcome should a conversation get if it ends without matching any of the six rules? (I1, HIGH)
+**Question:** Which channel mix and text turn cadence must fit the combined 20 writes per rolling second? (A4, HIGH)
 
-Why it matters: FR-009 requires exactly one outcome, but a server time limit
-before a community answers need not be an error, a caller departure or a
-Routing handover to Goodbye (FR-010, T013, T017).
+Why it matters: the throughput issue **reappeared after remediation** of
+pass 1 Q5 because Q3 adds two writes per waiting/running cycle. Consider
+50 voice and 50 text sessions, each lasting 50 s, replacing one of each
+per second. Evenly staggered, that means two creates, two finals and four
+voice checkpoints (at 10, 20, 30 and 40 s) per second. With short text
+turns, seven cycles per text session add 14 writes/s: **22/s** before
+retries. A bounded queue cannot absorb a sustained excess of two/s.
+This is a demand calculation, not a benchmark (FR-004, SC-003/008/010,
+[load matrix](quickstart.md), T036).
 
-**Recommended:** Option A: preserve all six rules and avoid counting an unanswered request as resolved or blaming the caller.
+**Recommended:** Option A: preserve immediate transitions and the shared cap with a reproducible workload that leaves headroom.
 
 | Option | Description |
 | --- | --- |
-| A | Append `unresolved` as a last resort in FR-010, the model, contract, counts and tests. Keep the actual end reason. |
-| B | Keep six outcomes; make `caller_left` the residual category after evaluating `resolved` and document that it can include server ends. |
+| A | Qualify the above mix balanced across both replicas, with four waiting/running cycles per text session and a final goodbye (16 writes/s nominal). Keep the rolling 20/s cap including retries, zero healthy drops and separate burst tests. Explicitly classify seven cycles as an additional overload test of bounded loss and caller isolation, not a passing steady run. Update SC-003/008, plan and T036. |
+| B | Require seven cycles in steady state with zero drops. Explicitly revise SC-003 and pacing to 24/s combined, retaining all transition writes and the separate burst tests. |
 | Short | Your own resolution (10 words or fewer). |
 
-## Q2: Last model call during a restart
+## Q2: Pending creation on another replica
 
-**Question:** What should status guarantee if a replica stops after a second model call inside the one-minute write limit? (I2, HIGH)
+**Question:** What should the worker do when it cannot prove a continuation's record is missing within its bounded retry window? (A5, HIGH)
 
-Why it matters: a call at second 20 can update local status but not the
-durable pair written at second 0. A crash at second 21 loses the newer
-value (FR-024–025, SC-006, research R5, T042–045).
+Why it matters: replica B can load text history while A's record create is
+still queued or not yet visible under session consistency. B cannot inspect
+A's queue. A miss is not proof of expiry, a lost create or pre-rollout
+history (FR-001/026/027, [R2–R3](research.md), T014/T018/T033). Both
+options keep chat independent, never backfill and use only the missing
+metric for confirmed absence.
 
-**Recommended:** Option A: keep the cost limit and explicitly test both before and after the pending write.
+**Recommended:** Option A: keep reconciliation bounded without reporting an uncertain loss as confirmed absence.
 
 | Option | Description |
 | --- | --- |
-| A | Specify newest known local or committed pair, trailing flush at the next eligible minute, and recovery of the latest committed pair after restart. Unflushed calls can be lost. Update SC-006 and cross-replica tests. |
-| B | Remove the minute cap in FR-024 and SC-010. Submit each completion for immediate asynchronous persistence; expose only committed pairs when healthy. Define restart guarantees at commit, not enqueue. |
+| A | In R3 and T014/T018, order behind known pending creates and recheck an initial miss off-path within the existing bounds. Apply the turn if found. Require positive evidence for absence (e.g. observed expiry); otherwise count an unresolved drop at deadline, never a missing record. Make unresolved cases fail healthy qualification, and test them separately under failure. |
+| B | Require definitive classification across replicas. Add a runtime-only shared creation receipt with bounded lifetime and explicit completion/failure, and revise the design, privacy, expiry, write budgets and race tests before approval. |
 | Short | Your own resolution (10 words or fewer). |
 
-## Q3: Short text turns and restart detection
+## Q3: Liveness under queue delay
 
-**Question:** How should another replica distinguish running from waiting text if the turn finishes before its next permitted checkpoint and the writer stops? (I3, HIGH)
+**Question:** How should the writer keep queue delay from making a healthy running session look restarted? (I5, HIGH)
 
-Why it matters: a stored `running` snapshot can yield a restart error at
-30 seconds even though the reply finished at second 2 and the idle timeout
-is 120 seconds. The reverse can hide an interrupted turn (FR-004, FR-009,
-FR-022, SC-009, research R3, T014–018).
+Why it matters: after evidence at second 0, a checkpoint due at 10 can
+wait 20 s in the queue and take 2 s to write. At 30 a read or sweep can
+already report `runtime_restart/error` before the update commits at 32.
+The [plan](plan.md#write-path) bounds individual writes but not this gap
+(FR-022/026, SC-009, T016/T039).
 
-**Recommended:** Option A: make the last committed state the explicit recovery boundary without adding per-turn writes.
-
-| Option | Description |
-| --- | --- |
-| A | Keep ten-second coalescing. Specify that cross-replica reads and crash recovery use the last committed state; document and test both stale-state cases. A persisted waiting turn still uses its idle deadline. |
-| B | Allow immediate asynchronous writes on running/waiting transitions in addition to periodic checkpoints. Account for these writes in FR-004 and SC-003/010 and test visibility after commit. |
-| Short | Your own resolution (10 words or fewer). |
-
-## Q4: Write budget across reopens
-
-**Question:** How should the write cost limit count multiple closes and reopens of one text id? (I4, HIGH)
-
-Why it matters: two short intervals can require two final writes and a
-resume even when their combined length is under ten seconds. SC-010
-budgets one final for the entire id (FR-004, FR-009, T036).
-
-**Recommended:** Option A: count each actual close and keep the original start and one stored record.
+**Recommended:** Option A: keep the 30-second restart rule and make liveness a scheduling deadline under the qualified healthy load.
 
 | Option | Description |
 | --- | --- |
-| A | Amend SC-010 to allow one create, one resume per reopen, one final per active interval and one checkpoint per ten seconds of active length. Include one pending waiting-state snapshot per interval if needed and any Q3 exceptions. Report retries separately. |
-| B | Keep one final write per id by deriving idle/restart ends only on reads and resume. Persist goodbye as terminal. Revise FR-004/014, the sweep and tests for virtual ends that do not refresh TTL. |
-| Short | Your own resolution (10 words or fewer). |
-
-## Q5: Write throughput
-
-**Question:** Which traffic profile and replica scope should the 20 writes per second limit cover? (A1, HIGH)
-
-Why it matters: 100 simultaneous starts generate 100 creates, and two
-workers each allowed 20 writes/s can collectively exceed 20. Concurrency
-alone does not bound turnover or guarantee no healthy drops (SC-003/008,
-plan write path, T036).
-
-**Recommended:** Option A: measure the whole service against a reproducible load and test bursts separately.
-
-| Option | Description |
-| --- | --- |
-| A | Test 100 concurrent sessions across two replicas, replacing two sessions/s, counting all record writes across replicas in rolling seconds, maximum 20/s. Also test 100 simultaneous starts and ends with zero healthy drops and drain within 20 s; report burst rate separately. Align pacing and quickstart with Q3/Q4. |
-| B | Keep a hard combined 20/s including bursts. Allocate pacing across the configured maximum replicas; specify bounded supported turnover, queue delay and overload behavior in SC-003/008 and test scale changes. |
-| Short | Your own resolution (10 words or fewer). |
-
-## Q6: Measuring added latency
-
-**Question:** What pass threshold should CI use for “no measurable increase” in turn and frame latency? (A2, HIGH)
-
-Why it matters: the quickstart compares repeated disabled baselines but
-gives T036 no rule for distinguishing a regression from noise (SC-003).
-
-**Recommended:** Option A: use paired, identical workloads and explicit tolerances for each path.
-
-| Option | Description |
-| --- | --- |
-| A | For five paired runs per mode at the agreed load, require median paired p95 increase ≤1 ms per turn and ≤0.1 ms per frame versus disabled. Record dispersion; fail if the fixture cannot resolve these bounds. |
-| B | Use a relative limit: median paired p95 increase ≤1% for each path over five runs. Report absolute deltas and baseline spread too. |
-| Short | Your own resolution (10 words or fewer). |
-
-## Q7: Filters after truncation
-
-**Question:** Should a filter still match an agent, community, tool or revision whose only evidence was dropped from the record? (A3, HIGH)
-
-Why it matters: the 256-row, 32 KiB and eight-revision bounds can hide a
-match from lists and aggregates even though total counts remain correct
-(FR-002, FR-008, FR-017, FR-020, research R4, T025).
-
-**Recommended:** Option A: keep the hard limits and make the extent of filtered results visible to consumers.
-
-| Option | Description |
-| --- | --- |
-| A | Match retained metadata only. Document visited-position and retained-revision semantics; add a possible-incompleteness indicator to filtered list and aggregate responses when truncation could hide matches. Test omissions and exact unfiltered totals. |
-| B | Require exact membership beyond truncation. Design a separate runtime-only membership index with matching expiry, update the write and storage budgets and test consistency on reopen and deletion. |
-| Short | Your own resolution (10 words or fewer). |
-
-## Q8: Continuation without a retained record
-
-**Question:** What should happen when a valid text continuation has history but no retained record? (U1, MEDIUM)
-
-Why it matters: a post-goodbye turn can refresh history but not the record.
-After expiry the runtime cannot distinguish that case from a dropped create
-or pre-rollout history without extra state (FR-001, FR-014, T014, T019).
-
-**Recommended:** Option A: avoid recreating expired data or silently reversing the goodbye decision.
-
-| Option | Description |
-| --- | --- |
-| A | For a confirmed missing record on continuation, keep the conversation working and count a missing-record metric only. Distinguish a pending create from absence; test expiry and rollout. Do not backfill from history. |
-| B | Start a fresh partial record at the continuation, marked truncated. Explicitly limit the goodbye rule to retained records and update FR-001, model and tests. |
-| C | Accept the unspecified case as a known risk with `accept Q8: <reason>`. |
+| A | Prioritize pending liveness updates by expiry. Under healthy load, require the next evidence to be visible before the prior deadline, allowing for dispatch, commit and propagation. Test read/sweep races under pressure in T016/T036/T039. Keep the general 20 s drain and rate cap; fail qualification on a missed deadline. |
+| B | Keep queue scheduling but explicitly extend the running restart threshold to 40 s in FR-009/022, SC-009 and all lifecycle tests, allowing margin beyond 32 s. Keep waiting text on its idle deadline. |
 | Short | Your own resolution (10 words or fewer). |

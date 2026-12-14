@@ -1,13 +1,13 @@
 ---
 feature: 118-conversation-records
 issue: 118
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 3
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: in-progress
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,4 @@ on the human's behalf.
 - 2026-12-14 — analyze pass 1: @marvinbuss answered Q1–Q8 (A, A, B, A, A, A, A, A) in PR #182 comment 7710608277; spec and unapproved design updated, no risks accepted or implementation authorized
 - 2026-12-14 — plan created or updated
 - 2026-12-14 — tasks created or updated
+- 2026-12-14 — analyze pass 2: 3 finding(s) posted as questions
