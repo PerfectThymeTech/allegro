@@ -170,3 +170,51 @@ def test_independent_field_decisions(clock):
     fields = transform(clock, provider)
     assert all("value" not in field for field in fields.values())
     assert not any("x" * 500 in str(call) for call in provider.calls)
+
+
+def test_recheck_remaining_lifetime_and_reject_uncertain_language(clock):
+    class Uncertain(Providers):
+        async def __call__(self, service, body):
+            result = await super().__call__(service, body)
+            result["results"]["documents"][0]["primaryLanguage"]["confidenceScore"] = 0.5
+            return result
+
+    class Slow(Providers):
+        async def __call__(self, service, body):
+            result = await super().__call__(service, body)
+            clock.advance(timedelta(hours=24))
+            return result
+
+    for provider in (Uncertain(), Slow()):
+        assert transform(clock, provider) == {key: {"status": "unverified"} for key in SAFE}
+        assert len(provider.calls) == 1
+
+
+def test_provider_configuration_requires_explicit_luna_pin_and_private_resource_names():
+    from evaluation.deidentification import AzureProviders
+
+    for model, version, sku, resource in [
+        ("gpt-6-luna", "latest", "GlobalStandard", "synthetic"),
+        ("gpt-6.2-sol", "2026-11-17", "GlobalStandard", "synthetic"),
+        ("gpt-6-luna", "2026-09-22", "Standard", "synthetic"),
+        ("gpt-6-luna", "2026-09-22", "GlobalStandard", "other.invalid/path"),
+    ]:
+        with pytest.raises(ValueError):
+            AzureProviders(resource, "language", None, model, version, sku)
+
+
+def test_independent_language_and_pii_failures_are_not_clean(clock):
+    class Partial(Providers):
+        async def __call__(self, service, body):
+            response = await super().__call__(service, body)
+            if body.get("kind") == "PiiEntityRecognition":
+                value = body["analysisInput"]["documents"][0]["text"]
+                if value == SAFE["name"]:
+                    raise TimeoutError
+                if value == SAFE["expectedResult"]:
+                    response["results"]["documents"][0]["warnings"] = [{"code": "partial"}]
+            return response
+
+    result = transform(clock, Partial())
+    assert result["summary"]["value"] == SAFE["summary"]
+    assert result["name"] == result["expectedResult"] == {"status": "unverified"}
