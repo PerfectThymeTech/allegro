@@ -6,6 +6,7 @@ import pytest
 from playwright.sync_api import Browser, Locator, Request, expect
 
 from tests.conftest import configuration_graph_document
+from tests.icon_reference import assert_design_drawings
 
 pytestmark = pytest.mark.browser
 
@@ -347,3 +348,195 @@ def test_tables_and_independent_single_select_grids(browser: Browser, gallery_ho
         _check_grid_navigation(page, grid, other)
         _check_table_styles(page, grid)
         _check_grid_activation(page, grid, other)
+
+
+def _check_icon_catalogue(page):
+    catalogue = page.get_by_role("list", name="Design symbols")
+    expect(catalogue.get_by_role("listitem")).to_have_count(52)
+    drawings = catalogue.evaluate("""list => Array.from(list.children, item => ({
+        name: item.innerText.trim(),
+        icons: Array.from(item.querySelectorAll('svg'), svg => ({
+            attrs: Object.fromEntries(Array.from(svg.attributes, a => [a.name, a.value])),
+            shapes: Array.from(svg.children, shape => [shape.localName,
+                Object.fromEntries(Array.from(shape.attributes, a => [a.name, a.value]))])
+        }))
+    }))""")
+    for size in (11, 14, 18, 22):
+        by_name = {}
+        for item in drawings:
+            assert len(item["icons"]) == 4
+            (svg,) = [s for s in item["icons"] if s["attrs"]["width"] == str(size)]
+            assert {
+                "height": str(size),
+                "viewBox": "0 0 24 24",
+                "aria-hidden": "true",
+                "stroke": "currentColor",
+                "stroke-linecap": "round",
+                "stroke-linejoin": "round",
+                "stroke-width": "2.2" if size == 11 else "1.75",
+                "fill": "none",
+            }.items() <= svg["attrs"].items()
+            by_name[item["name"]] = svg["shapes"]
+        assert_design_drawings(by_name)
+    filled = page.get_by_role("group", name="Filled symbols").locator("svg")
+    expect(filled).to_have_count(2)
+    for svg in filled.all():
+        expect(svg).to_have_attribute("fill", "currentColor")
+    tiles = page.get_by_role("list", name="Icon tiles")
+    for tone in ("ok", "warn", "voice", "danger", "agent", "text", "tool", "neutral"):
+        row = tiles.get_by_role("listitem").filter(has_text=tone)
+        for tile, (size, radius, inner) in zip(
+            row.locator("svg").all(), [(28, 8, 14), (30, 9, 14), (42, 12, 22)], strict=True
+        ):
+            expect(tile).to_have_attribute("aria-hidden", "true")
+            expect(tile).to_have_css("width", f"{inner}px")
+            box = tile.locator("..")
+            expect(box).to_have_css("width", f"{size}px")
+            expect(box).to_have_css("height", f"{size}px")
+            expect(box).to_have_css("border-radius", f"{radius}px")
+            _expect_token(box, "color", "fg-2" if tone == "neutral" else f"{tone}-ink")
+            _expect_token(
+                box, "background-color", "surface-3" if tone == "neutral" else f"{tone}-soft"
+            )
+
+
+def _check_tile_groups(page):
+    groups = {"Persona": 3, "Estimates": 3, "Key values": 4, "Metrics": 2}
+    tracks = "el => getComputedStyle(el).gridTemplateColumns.split(' ').length"
+    for name, columns in groups.items():
+        group = page.get_by_role("group", name=name, exact=True)
+        assert group.evaluate(tracks) == columns
+        expect(group).to_have_css("gap", "8px")
+        first = group.locator(":scope > *").first
+        _expect_token(first, "background-color", "surface-2")
+        _expect_token(first, "border-top-color", "line")
+        _expect_token(first.locator(":scope > *").first, "color", "fg-subtle")
+    persona = page.get_by_role("group", name="Persona")
+    name = persona.get_by_text("International customer support", exact=False)
+    expect(name.locator("..")).to_have_css("border-radius", "9px")
+    expect(name).to_have_css("font-size", "13px")
+    expect(name).to_have_css("font-weight", "600")
+    expect(name).to_have_css("text-overflow", "ellipsis")
+    estimate = page.get_by_role("group", name="Estimates").get_by_text("42 min")
+    expect(estimate.locator("..")).to_have_css("border-radius", "10px")
+    expect(estimate).to_have_css("white-space", "nowrap")
+    expect(estimate).to_have_css("font-variant-numeric", "tabular-nums")
+    expect(estimate).to_have_css("font-size", "15px")
+    metrics = page.get_by_role("group", name="Metrics", exact=True)
+    expect(metrics.get_by_text("0.9 s of 10 s")).to_be_visible()
+    expect(metrics.locator('[aria-hidden="true"]')).to_have_count(2)
+    page.set_viewport_size({"width": 320, "height": 800})
+    for group_name, columns in groups.items():
+        group = page.get_by_role("group", name=group_name, exact=True)
+        assert group.evaluate(tracks) < columns
+        assert group.evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert name.evaluate("el => el.scrollWidth > el.clientWidth")
+    assert "International customer support" in persona.aria_snapshot()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def _check_facts_and_checks(page):
+    facts = page.locator("dl").filter(has_text="Retention")
+    expect(facts.get_by_role("term")).to_have_text(["Retention", "Access", "Reference"])
+    term = facts.locator("dt").first
+    _expect_token(term, "color", "fg-subtle")
+    expect(term).to_have_css("width", "96px")
+    values = facts.get_by_role("definition")
+    expect(values).to_have_count(3)
+    expect(values.first).to_have_css("font-size", "12.5px")
+    expect(values.nth(1)).to_contain_text("Private")
+    copy = values.last.get_by_role("button", name="Copy reference")
+    expect(copy.locator("svg")).to_have_attribute("aria-hidden", "true")
+    for group in ("Checks", "Checklist"):
+        items = page.get_by_role("list", name=group, exact=True).get_by_role("listitem")
+        for index, (state, token, symbol) in enumerate(
+            [
+                ("Warning", "warn-ink", "i-warn"),
+                ("Done", "ok-ink", "i-check"),
+                ("Pending", "fg-muted", "i-clock"),
+            ]
+        ):
+            item = items.nth(index)
+            assert state in item.aria_snapshot()
+            svg = item.locator("svg")
+            expect(svg).to_have_css("width", "14px")
+            _expect_token(svg, "color", token)
+            original = page.get_by_role("list", name="Design symbols").get_by_text(
+                symbol, exact=True
+            )
+            assert svg.inner_html() == original.locator("..").locator("svg").first.inner_html()
+    checklist = page.get_by_role("list", name="Checklist")
+    expect(checklist.get_by_text("Validation", exact=True)).to_have_css("font-weight", "700")
+    _expect_token(checklist.get_by_text("Two open warnings"), "color", "fg-subtle")
+
+
+def _check_list_variants(page):
+    bordered = page.get_by_role("list", name="Bordered rows").get_by_role("listitem").first
+    expect(bordered).to_have_css("padding", "9px 10px")
+    expect(bordered).to_have_css("border-radius", "10px")
+    _expect_token(bordered, "background-color", "surface-2")
+    expect(bordered.locator("svg").first.locator("..")).to_have_css("width", "30px")
+    title = bordered.get_by_text("International support desk", exact=False)
+    detail = bordered.get_by_text("Available for incoming calls", exact=False)
+    for text in (title, detail):
+        expect(text).to_have_css("text-overflow", "ellipsis")
+        assert text.evaluate("el => el.scrollWidth > el.clientWidth")
+        assert text.text_content() in bordered.aria_snapshot()
+    expect(title).to_have_css("font-weight", "700")
+    expect(detail).to_have_css("font-size", "12px")
+    _expect_token(detail, "color", "fg-subtle")
+    divided = page.get_by_role("list", name="Divided rows").get_by_role("listitem")
+    expect(divided.first).to_have_css("border-bottom-width", "1px")
+    _expect_token(divided.first, "border-bottom-color", "line-soft")
+    expect(divided.last).to_have_css("border-bottom-width", "0px")
+    expect(page.get_by_role("list", name="Plain rows")).to_have_css("gap", "11px")
+
+
+def _check_pressed_rows(page):
+    profiles = page.get_by_role("list", name="Profiles")
+    first, second, new = profiles.get_by_role("button").all()
+    expect(first).to_have_css("padding", "8px")
+    expect(first).to_have_css("border-radius", "10px")
+    expect(first).to_have_attribute("aria-pressed", "true")
+    expect(second).to_have_attribute("aria-pressed", "false")
+    second.hover()
+    _expect_token(second, "background-color", "hover")
+    first.focus()
+    page.keyboard.press("Tab")
+    expect(second).to_be_focused()
+    expect(second).to_have_css("outline-style", "solid")
+    page.keyboard.press("Space")
+    expect(second).to_have_attribute("aria-pressed", "true")
+    expect(second.locator("svg")).to_have_count(2)
+    expect(first.locator("svg")).to_have_count(1)
+    _expect_token(second, "background-color", "sel-bg")
+    _expect_token(second, "border-top-color", "voice-line")
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Enter")
+    expect(first).to_have_attribute("aria-pressed", "true")
+    expect(second).to_have_attribute("aria-pressed", "false")
+    second.click()
+    expect(first).to_have_attribute("aria-pressed", "false")
+    page.keyboard.press("Tab")
+    expect(new).to_be_focused()
+    expect(new).to_have_css("border-top-style", "dashed")
+    _expect_token(new, "border-top-color", "line-strong")
+    _expect_token(new, "color", "fg-2")
+    page.keyboard.press("Enter")
+    expect(profiles.get_by_role("button", pressed=True)).to_contain_text("New profile 1")
+    new.click()
+    expect(profiles.get_by_role("button", pressed=True)).to_contain_text("New profile 2")
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_collections_and_original_design_symbols(browser: Browser, gallery_host, theme):
+    with browser.new_context(ignore_https_errors=True, color_scheme=theme) as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        expect(page.locator("html")).to_contain_class(theme)
+        _check_icon_catalogue(page)
+        _check_facts_and_checks(page)
+        _check_tile_groups(page)
+        _check_list_variants(page)
+        _check_pressed_rows(page)

@@ -1,6 +1,5 @@
 """Shared display primitives and the fixture-only component gallery."""
 
-import hashlib
 import json
 from math import inf, nan
 from typing import get_args
@@ -25,20 +24,7 @@ from management_app.components import (
     page_header,
 )
 from management_app.components.icons import ICONS
-
-DESIGN_NAMES = """
-i-overview i-studio i-test i-conv i-quality i-release i-channels i-status
-i-phone i-search i-bell i-help i-sun i-moon
-i-mic i-mic-off i-speaker i-chat i-send i-play i-stop
-i-plus i-minus i-lock i-warn i-check i-x i-chev-r i-chev-d i-copy i-more i-flag i-bolt
-i-handover i-clock i-shield i-branch i-filter i-sparkle i-eye i-history i-refresh
-i-headset i-user i-fit i-list i-globe i-layers i-dataset i-bot i-judge i-sim
-""".split()
-
-# PR #188, comment 7712461953: symbol ID -> ordered (element tag, XML attributes).
-DRAWINGS_SHA256 = (
-    "4a81d4e18934a3d75fdb53e6c4ab8badfc045192c64a15bdc5fe93a7d4f5cf7f"  # pragma: allowlist secret
-)
+from tests.icon_reference import DESIGN_NAMES, assert_design_drawings
 
 
 def test_gallery_is_fixture_only(editor_test_app):
@@ -254,9 +240,7 @@ def test_registry_matches_every_original_drawing():
             attrs = dict(prop.split(":", 1) for prop in child["props"])
             shapes.append((json.loads(child["name"]), {k: json.loads(v) for k, v in attrs.items()}))
         drawings[name] = shapes
-    assert hashlib.sha256(json.dumps(drawings, sort_keys=True).encode()).hexdigest() == (
-        DRAWINGS_SHA256
-    )
+    assert_design_drawings(drawings)
 
 
 @pytest.mark.parametrize("size,stroke", [(11, 2.2), (14, 1.75), (18, 1.75), (22, 1.75)])
