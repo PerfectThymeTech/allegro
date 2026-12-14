@@ -1,84 +1,66 @@
 ---
 feature: 123-shared-ui-controls
-gate: clarify
-round: 2
-status: answered
+gate: analyze
+round: 1
+status: open
 ---
 
-# Open questions: clarify round 2
+# Open questions: analyze pass 1
 
-The agent paused because these decisions need a human. Answer them from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
+The seven clarification answers remain in [the spec](spec.md#clarifications).
+All 32 requirements and eight success criteria map to the 37 tasks. These
+two findings affect what the tests must prove. Implementation has not been
+approved.
 
 - **On the pull request**, add one comment that starts with `@copilot`, for
   example: `@copilot Q1: A, Q2: A`.
 - **In a live agent session**, answer in chat when the agent asks.
 
-`yes` or `recommended` accepts the recommended option. You can also answer in
-your own words in five words or fewer for short-answer questions. Write
-`defer Qn: <reason>` to defer a low-impact clarify question.
+`yes` or `recommended` selects the recommendation. Only Q2 can be accepted
+as a known risk, with `accept Q2: <reason>`. Answers trigger another
+analysis pass, not approval.
 
-Round 1's five answers are in the spec's **Clarifications** section. The
-fresh scan after them found two decisions left. It also fixed two things that
-needed no decision: SC-002 now asks only enabled gallery controls to be
-operable (disabled and busy examples must refuse activation), and FR-010 says
-the switch keeps its 34×20 px look with a clickable area of at least 24×24 px,
-as FR-023 already requires. The look of the select trigger's open list isn't
-in the design; `/speckit-plan` derives it from the tokens. Q1 can't be
-deferred: it decides what this feature builds.
+## Q1: Rapid toast replacements
 
-## Q1: Parts owned by #124 until it merges
+**Question:** If two results arrive before the first toast appears, should
+the status region announce only the newest or both results? (I1, HIGH)
 
-**Question:** Until #124 (layout and data display) merges, what should this
-feature's controls and gallery use for the parts #124 owns: the design icons
-the controls need (`i-shield` in the gating chip, `i-chev-d` in the select
-trigger, `i-play`, `i-stop`, the spinner and 14 px button icons) and the cards
-and tiles around the three gallery compositions? (Assumptions; User Story 5,
-scenario 6)
+Why it matters: the [rapid-toast edge case](spec.md#edge-cases) says only
+the newest shows and is announced. FR-021 and SC-006 say once per toast,
+but [the model](data-model.md#confirmation-lifetime-fr-021-fr-022) and
+T027 say once per result. Two results can produce only one visible toast.
+An announcement already delivered cannot be withdrawn.
 
-Why it matters: the controls can't render their built-in icons, and the
-compositions can't match the screenshots, without #124's parts. #124 is a
-draft (PR #188), and its own spec already uses the "whichever merges second
-switches" rule for this feature's small button (its FR-035).
-
-**Recommended:** Option A: neither feature waits for the other or builds the
-other's parts. The controls take their icons from the owner, so the later
-switch to #124's icons is small, and the stand-ins are visible only in the
-gallery.
+**Recommended:** Option A: count one announcement per displayed toast.
+Skip a result replaced before display, but announce the replacement of an
+already visible toast once, even if the text repeats. This preserves the
+no-queue rule. Browser tests can count status updates; the manual check
+verifies speech.
 
 | Option | Description |
 | --- | --- |
-| A | Stand-ins: built-in icons come from the console's existing icon library, and the compositions sit in plain gallery containers in place of cards and tiles; whichever of #124 and this feature merges second switches them to #124's icons, cards and tiles |
-| B | Wait: implement this feature only after #124 merges, and use its icons, cards and tiles from the start |
-| C | Build here: this feature adds the few design icons it needs (shield, chevron, play, stop, spinner) and uses plain containers until #124 merges; #124 then takes those icons over |
-| Short | Provide a different short answer (<=5 words) |
+| A | Align the model, UI contract and T027 with the spec: test replacements before and after display separately. |
+| B | Change the rapid-toast edge case and SC-006 to require a status update per result, even if not displayed. Update the contract and T027 accordingly. |
+| Short | Your own resolution (10 words or fewer) |
 
-You can reply with the option letter (e.g., "A"), accept the recommendation by
-saying "yes" or "recommended", or provide your own short answer.
+## Q2: Disabled control coverage
 
-**Answer** (@marvinbuss, PR comment 7710774009): A. Use existing library icons temporarily and plain gallery containers in place of cards and tiles. Whichever PR (#188 or #189) merges second must complete the switch to #124's shared icons, cards and tiles. No duplicate icon implementation or dependency on waiting for the other PR before work can begin.
+**Question:** How should the tests verify that every disabled and busy
+example rejects activation in both themes? (C1, MEDIUM)
 
-## Q2: Slider keys from a value between steps
+Why it matters: [SC-002](spec.md#measurable-outcomes) covers every example.
+T008 checks buttons, T013 checks field states, T019 skips disabled options,
+T020 checks stepper limits and T031 checks disabled styling. Those checks
+could miss a muted switch or slider that still changes by pointer or key.
 
-**Question:** When a slider shows a value that isn't on a step (it came from
-stored data, for example 47 s on a 5 s step), where should the keys take it?
-(Edge Cases; FR-011)
-
-Why it matters: the browser tests assert the value after each key, and the
-issue only says "one step" and "ten steps" from a value on a step.
-
-**Recommended:** Option A: every key lands on a step in the direction pressed
-and never skips one, the "one step" and "ten steps" of the issue still hold
-counting from that first step, and Home and End are unchanged.
+**Recommended:** Option A: add one shared browser matrix to T031. For each
+family check the reported disabled state, attempt pointer and relevant
+keyboard input, and assert no change to value, selection, navigation or
+owner activation count. Check skipped Tab stops without forcing focus.
 
 | Option | Description |
 | --- | --- |
-| A | Arrow keys go to the next step in that direction (from 47: Right gives 50, Left 45); Page Up and Page Down go to the tenth step in that direction, or the limit (from 47: Page Up gives 95); Home and End go to the minimum and maximum |
-| B | Every key adds or subtracts whole steps from the current value and then rounds to the nearest step (from 47: Right gives 50, Left 40); Home and End go to the minimum and maximum |
-| C | The slider shows the value rounded to the nearest step as soon as it loads (47 shows as 45), so every key moves whole steps from there; nothing is saved until the user changes it |
-| Short | Provide a different short answer (<=5 words) |
-
-You can reply with the option letter (e.g., "A"), accept the recommendation by
-saying "yes" or "recommended", or provide your own short answer.
-
-**Answer** (@marvinbuss, PR comment 7710774009): A. Show the stored off-step value until interaction. Arrow keys move to the next step in the requested direction (47 on a 5-second step: Right 50, Left 45). Page Up/Down move to the tenth step in that direction, capped at the limit (47 to 95 on Page Up). Home/End go to min/max.
+| A | Add the cross-family checks to T031 in `tasks.md` using the complete gallery. |
+| B | Put equivalent checks in T008, T013, T019 and T020 so each story verifies its own examples first. |
+| C | Accept the coverage risk with a reason; SC-002 still applies. |
+| Short | Your own resolution (10 words or fewer) |

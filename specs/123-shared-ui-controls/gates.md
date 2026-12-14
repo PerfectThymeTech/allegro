@@ -1,13 +1,13 @@
 ---
 feature: 123-shared-ui-controls
 issue: 123
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,4 @@ on the human's behalf.
 - 2026-12-14 — clarify passed after 2 round(s); fresh scan found no remaining questions
 - 2026-12-14 — plan created or updated
 - 2026-12-14 — tasks created or updated
+- 2026-12-14 — analyze pass 1: 2 finding(s) posted as questions
