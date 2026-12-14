@@ -14,13 +14,17 @@ from management_app.components.display import (
     separator,
 )
 from management_app.components.icons import IconName, fallback_icon, icon, icon_tile
+from management_app.components.table import TableColumn, TableRow, data_table
 
 __all__ = [
     "IconName",
     "KpiDelta",
     "MeterSegment",
+    "TableColumn",
+    "TableRow",
     "card",
     "card_grid",
+    "data_table",
     "fallback_icon",
     "icon",
     "icon_tile",

@@ -12,7 +12,10 @@ from management_app.components import (
     IconName,
     KpiDelta,
     MeterSegment,
+    TableColumn,
+    TableRow,
     card,
+    data_table,
     fallback_icon,
     icon,
     icon_tile,
@@ -54,8 +57,6 @@ def _elements(node, tag):
 
 
 def test_read_only_table_pairs_scoped_headers_and_cells_in_order():
-    from management_app.components import TableColumn, TableRow, data_table
-
     root = data_table(
         "Summary",
         [TableColumn("Queue"), TableColumn("Calls", numeric=True)],
@@ -75,8 +76,6 @@ def test_read_only_table_pairs_scoped_headers_and_cells_in_order():
 
 
 def test_table_rejects_missing_columns_and_mismatched_cells():
-    from management_app.components import TableColumn, TableRow, data_table
-
     with pytest.raises(ValueError, match="column"):
         data_table("Queues", [], [], empty="No queues")
     for cells in ([], ["Billing", "42"]):
@@ -86,14 +85,13 @@ def test_table_rejects_missing_columns_and_mismatched_cells():
 
 @pytest.mark.parametrize("selectable", [False, True])
 def test_empty_table_has_one_spanning_message_and_no_selectable_row(selectable):
-    from management_app.components import TableColumn, data_table
-
+    options = {"on_select": rx.client_state("").set} if selectable else {}
     root = data_table(
         "Queues",
         [TableColumn("Queue"), TableColumn("Calls")],
         [],
         empty="No queues yet",
-        on_select=rx.client_state("").set if selectable else None,
+        **options,
     ).render()
     (cell,) = _elements(root, "td")
     assert "colSpan:2" in cell["props"] and "No queues yet" in str(cell)
@@ -103,8 +101,6 @@ def test_empty_table_has_one_spanning_message_and_no_selectable_row(selectable):
 
 
 def test_grid_reflects_stable_keys_across_reorder_and_removal():
-    from management_app.components import TableColumn, TableRow, data_table
-
     first, second = TableRow("a", ["Billing"]), TableRow("b", ["Support"])
     owner = rx.client_state("")
 
