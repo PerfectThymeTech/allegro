@@ -2,22 +2,14 @@
 feature: 118-conversation-records
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analyze pass 1
+# Answered questions: analyze pass 1
 
-The agent paused because these decisions need a human. Answer them from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
-
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: B, Q3: A, Q4: A, Q5: B, Q6: A, Q7: A, Q8: A`.
-- **In a live agent session**, answer in chat when the agent asks.
-
-`yes` or `recommended` accepts the recommended option. You can also answer in
-your own words in ten words or fewer. Only Q8 permits `accept Q8: <reason>`.
-Answers resolve findings, not implementation approval. The three earlier
-rounds remain in the [specification](spec.md#clarifications).
+The [maintainer](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7710608277)
+chose A, A, B, A, A, A, A, A. See [decisions](spec.md#clarifications).
+No risk was accepted and implementation was not approved.
 
 ## Q1: Ends that match no outcome
 

@@ -47,6 +47,17 @@ consume it later, and #125 adds per-turn timing to the record.
 - Q: Should the length of a text record that was reopened include the time it was closed between its end and the late turn? → A: No; the length is the sum of the active periods, excluding the time it was closed and the final idle wait.
 - Q: Should a record's retention (90 days for production, 30 days for test origins) run from its start time or from its last write, given that a text record can reopen? → A: From the last write (latest checkpoint or end); a reopen extends the 90-day production or 30-day test window. This does not extend the retention of identifiable evaluation data.
 
+**Analysis pass 1** ([maintainer decisions](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7710608277), not implementation approval):
+
+- Q: What if no outcome rule matches? → A: Append `unresolved` and keep the real end reason.
+- Q: Which last call survives restart? → A: The latest committed pair. Show the newest known local or committed pair, flush at the next eligible minute and allow loss of unflushed updates.
+- Q: How are short text turns made visible? → A: Submit immediate asynchronous running/waiting transitions in addition to periodic checkpoints. Test visibility after commit.
+- Q: How are reopens budgeted? → A: One create, one resume per reopen, one final per active interval, periodic checkpoints, necessary waiting snapshots and transitions. Report retries separately.
+- Q: Where does the 20/s limit apply? → A: All record writes across two replicas in rolling seconds at 100 concurrent sessions and two replacements/s. Test 100 simultaneous starts and ends separately, with zero healthy drops and drain within 20 s.
+- Q: How much latency may recording add? → A: Five matched runs per mode; median paired p95 increase ≤1 ms/turn and ≤0.1 ms/frame. Report dispersion and fail if not measurable.
+- Q: What do filters match after truncation? → A: Only retained metadata. Flag possible omissions on affected lists and aggregates; keep unfiltered totals exact.
+- Q: What if a continuation has no record? → A: Distinguish pending creation. On confirmed absence keep chatting, count only a missing-record metric and never backfill from history.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Every conversation leaves a content-free record (Priority: P1)
@@ -75,8 +86,8 @@ outcome, and a privacy scan finds no forbidden content.
    a record is created with the session id, channel `voice` and the same
    fields.
 3. **Given** an active conversation, **When** time passes, **Then** its record
-   is checkpointed at most once every 10 seconds and written once at the end,
-   never once per event.
+   gets at most one periodic checkpoint per 10 seconds and one final write
+   per active interval. Text state transitions do not wait for a checkpoint.
 4. **Given** a conversation ends (voice ended or failed, text goodbye, text
    idle close, runtime restart), **When** the end is final, **Then** the
    record has `status: ended`, an end time, its length in seconds, an end
@@ -114,9 +125,15 @@ outcome, and a privacy scan finds no forbidden content.
     **When** the turn ends, **Then** the record stays `active` and lists the
     failed turn's offset and public error code (or lost client); at the
     record's next end, the outcome is `error` only if its last turn failed.
-14. **Given** a text conversation ended by goodbye, **When** a later turn with
+14. **Given** a retained text record ended by goodbye, **When** a later turn with
     its conversation id arrives, **Then** the record stays ended and
     unchanged, and the late turn counts only in a content-free metric.
+15. **Given** a server time limit before any community answer and no earlier
+    rule matching, **When** finalized, **Then** the reason is `time_limit`
+    and the outcome is `unresolved`.
+16. **Given** a valid continuation with no retained record, **When** absence
+    is confirmed, **Then** the chat continues with only the missing-record
+    metric. A pending creation is not missing.
 
 ---
 
@@ -154,6 +171,9 @@ contract.
 5. **Given** the record store is unavailable or does not answer in time,
    **When** management calls any record read, **Then** it gets `503` with a
    fixed error code within 5 seconds and no partial data.
+6. **Given** a filter whose only match was discarded, **When** listing,
+   **Then** the record is absent and the response flags possible omissions
+   even on an empty page.
 
 ---
 
@@ -187,6 +207,9 @@ computation over the seeded records.
    aggregates, **Then** each record counts in the bucket of its start time, in
    the totals and by channel, and only ended records count by outcome, so
    outcome counts can add up to less than the total.
+5. **Given** truncation could hide a filter match, **When** aggregating,
+   **Then** only retained matches count and the response flags the gap.
+   Without filters the full counts remain exact.
 
 ---
 
@@ -216,10 +239,13 @@ expected fields.
 3. **Given** a text conversation waiting for its caller's next turn, **When**
    no checkpoint is written, **Then** it stays live until the revision's idle
    timeout passes after its last reply.
+4. **Given** a two-second turn, **When** its running and waiting writes
+   commit and become visible, **Then** reads use the running restart rule
+   and then the waiting idle deadline without waiting for a periodic write.
 
 ---
 
-### User Story 5 - A model's last call survives restarts (Priority: P2)
+### User Story 5 - A model's committed last call survives restarts (Priority: P2)
 
 An operator sees "Idle 3 days" for a model, and it stays true after a restart
 or on another replica.
@@ -227,18 +253,17 @@ or on another replica.
 **Why this priority**: Service health (#135) and Needs attention (#173) show
 it; today it resets on every restart.
 
-**Independent Test**: Record a real model call on one runtime instance,
-restart (or use a second instance), and read the status endpoint: it returns
-the same last call time and outcome.
+**Independent Test**: Restart before and after the trailing flush. Compare
+the status pair on two replicas with the latest committed call (SC-006).
 
 **Acceptance Scenarios**:
 
 1. **Given** a real call to the text model or the voice model ends, **When**
-   the runtime records it, **Then** the model's last call time and outcome are
-   stored durably, with at most one write per model per minute per replica.
+   the runtime records it, **Then** it updates local status and persists the
+   newest pair at the first eligible opportunity, even without another call.
 2. **Given** several replicas or a restart, **When** management calls the
-   status endpoint, **Then** it returns the latest last call across replicas
-   and restarts in its existing last-call fields, with its schema unchanged.
+   status endpoint, **Then** it returns the newest known local or committed
+   pair in its existing fields. A restart can lose an unflushed update.
 
 ---
 
@@ -314,7 +339,7 @@ records and aggregates filtered by origin.
   new end time, end reason and outcome at its next end; until then it counts
   in no outcome. Its length is the sum of its active periods, so the time it
   was closed is not counted.
-- A text turn arrives after a goodbye: the record stays ended and unchanged.
+- A text turn arrives after a goodbye while the record is retained: the record stays ended and unchanged.
   The late turn, and its handovers and tool calls, are not recorded; it
   counts only in a content-free late-turn metric, and the conversation does
   not appear in the live read.
@@ -326,12 +351,15 @@ records and aggregates filtered by origin.
 - A text record keeps being written while its conversation can continue:
   retention runs from its last write, so a reopen extends it. A record ended
   by goodbye is never written again and expires on schedule.
+- History outlives the record: confirmed absence on a valid continuation
+  counts only as missing, not as a post-goodbye turn. Never infer an end
+  reason or restore the record from history.
 - A text conversation can span revisions because each turn pins the current
   revision: the record keeps the start revision plus the list of revisions
   used (at most 8).
 - A replica stops or restarts while a voice session or a text turn is
-  running: the record stays with its last checkpoint; once it has not been
-  checkpointed for 30 seconds it is no longer live, and a later sweep or read
+  running: once its last committed liveness evidence (FR-022) is 30 seconds
+  old it is no longer live, and a later sweep or read
   treats it as ended with outcome `error` (runtime restart). This rule does
   not apply to a text conversation waiting for its next turn. A later text
   turn reopens a record ended this way.
@@ -364,7 +392,11 @@ records and aggregates filtered by origin.
   conversation, and when a voice session reaches `ready`. A text turn after
   an idle close or a runtime-restart end MUST reopen that record instead of
   creating a new one; a text turn after a goodbye MUST NOT create or change a
-  record (FR-009).
+  record (FR-009). These continuation rules apply to retained records.
+  The runtime MUST distinguish a pending create from confirmed absence.
+  On confirmed absence (including expiry or pre-rollout history), it MUST
+  continue the chat, emit only a missing-record metric for that turn and
+  never create a replacement or backfill from history.
 - **FR-002**: A record MUST hold: id (the conversation or session id), schema
   version, status (`active` or `ended`), start time, end time, length in
   seconds, channels, channel switches with offsets, start revision id and
@@ -378,9 +410,12 @@ records and aggregates filtered by origin.
 - **FR-003**: The origin MUST be one of `console_test`, `simulated_caller`,
   `quality_run` or `production`. Conversations admitted through the Test Lab
   (today's Test page) MUST be recorded as `console_test`.
-- **FR-004**: An active record MUST be checkpointed at most once every 10
-  seconds per conversation and written once when the conversation ends; it
-  MUST never be written once per event.
+- **FR-004**: The runtime MUST limit periodic checkpoints to one per ten
+  active seconds per conversation and write one final per active interval.
+  In addition it MUST immediately submit asynchronous writes on each text
+  transition between running and waiting, even within ten seconds. Reads
+  MUST reflect committed transitions as they become visible, never treating
+  enqueue as commit. No per-event writes for ordinary conversation events.
 - **FR-005**: A handover row MUST list from agent, to agent, path (`peer`,
   `direct`, `routing`, `lifecycle`), result (`applied` or the refusal reason)
   and offset from the start.
@@ -424,8 +459,9 @@ records and aggregates filtered by origin.
   handed over to Goodbye before any community agent answered); **caller_left**
   (the caller ended by stop, hang-up or inactivity while work ran or before any
   community agent answered); **resolved** (a community agent answered the last
-  request and the conversation ended normally). No outcome claims the caller's
-  goal was met.
+  request and the conversation ended normally); **unresolved** (none of
+  the preceding rules matches). Preserve the actual end reason independently.
+  No outcome claims the caller's goal was met.
 - **FR-011**: `channels` and `switches` MUST exist in the record; they hold one
   channel and no switches until #121 enables switching, after which every
   switch and its offset is recorded.
@@ -455,9 +491,9 @@ records and aggregates filtered by origin.
 - **FR-014**: Each record MUST be deleted automatically when its retention
   expires: 90 days for origin `production` and 30 days for the test origins
   (`console_test`, `simulated_caller`, `quality_run`), each configurable per
-  environment. Retention MUST run from the record's last write (its latest
-  checkpoint or end), so a reopen extends it. No read MUST return an expired
-  record. Extending a record's retention MUST NOT extend the retention of any
+  environment. Retention MUST run from the last successful record write,
+  including transitions and resumes, so a reopen extends it. No read MUST
+  return an expired record. Extending retention MUST NOT extend that of any
   other data, including identifiable evaluation data (#126, #139), which keeps
   its own rules.
 
@@ -474,7 +510,11 @@ records and aggregates filtered by origin.
   filters (origin, channel, outcome, community, revision, agent id, tool id,
   record id), return at most 100 records per page, newest first, with a
   continuation token. A record falls in a range by its start time, and the
-  list includes active records.
+  list includes active records. Both list and aggregate filters MUST match
+  retained metadata only: visited agents and communities (not refused
+  targets), recorded tools and retained revisions. Each response MUST flag
+  possible incompleteness if truncation could hide a match, even if no
+  matches are returned. Unfiltered reads MUST NOT signal this limitation.
 - **FR-018**: The list and aggregates reads MUST return every origin unless
   the caller passes an origin filter; each consuming screen chooses and shows
   its own default filter.
@@ -487,13 +527,15 @@ records and aggregates filtered by origin.
   community after Routing, and interrupts. Each record counts in the bucket of
   its start time. Active records count in the totals and by channel; only
   ended records count by outcome, so outcome counts can add up to less than
-  the total. A range or bucket outside the limits MUST answer `400` with a
-  fixed error code.
+  the total. Unfiltered totals MUST remain exact despite truncation; apply
+  FR-017's flag to filtered aggregates. A range or bucket outside the limits
+  MUST answer `400` with a fixed error code.
 - **FR-021**: Percentiles (p50, p95, p99) of per-turn values, once #125 adds
   them, MUST be computed by the runtime over all turns of each bucket and of
   the whole range; a range value MUST never be an average of bucket values.
 - **FR-022**: The live read MUST return every live record: an active voice
-  session or running text turn checkpointed in the last 30 seconds, or an
+  session or running text turn with liveness evidence (start, resume,
+  running transition or checkpoint) in the last 30 seconds, or an
   active text conversation waiting for its next turn whose idle timeout has
   not passed since its last reply. Each has id, channel(s), current agent,
   current community and start time.
@@ -507,11 +549,13 @@ records and aggregates filtered by origin.
 **Durable last call**
 
 - **FR-024**: When a real call to the text or voice model ends, the runtime
-  MUST store the model's last call time and outcome durably, with at most one
-  write per model per minute per replica.
-- **FR-025**: The status endpoint MUST return the latest last call across
-  replicas and restarts in its existing `lastCallAt` and `lastCallOutcome`
-  fields; its schema MUST NOT change.
+  MUST update the local time/outcome pair immediately and persist it when
+  eligible, at most once per model per minute per replica. During cooldown
+  it MUST retain the newest pending pair and flush it at the next eligible
+  instant even if no further call arrives.
+- **FR-025**: The status endpoint MUST return the newest known local or
+  committed pair in `lastCallAt` and `lastCallOutcome` without schema changes.
+  Restart restores the latest committed pair; an unflushed update may be lost.
 
 **Resilience, telemetry and operations**
 
@@ -525,7 +569,8 @@ records and aggregates filtered by origin.
   `conversation_record.write` and `conversation_record.read` that follow the
   shared structured log schema and carry the correlation and trace ids of the
   conversation or request where available, and metrics for written, dropped
-  and failed records and for text turns that arrive after a goodbye.
+  and failed records, late turns after goodbye and, separately, continuations
+  with a confirmed missing record (once per turn, no identifier).
 - **FR-028**: An alert on sustained record drops MUST exist with a documented
   threshold, an owner and a runbook entry.
 - **FR-029**: The record store, its access for the runtime only, and its
@@ -537,8 +582,8 @@ records and aggregates filtered by origin.
   cost per conversation, monitoring and a record store runbook. It MUST show
   three Mermaid diagrams, each with an `accTitle` and an `accDescr`:
   - a write-path sequence diagram: conversation events go to an in-memory
-    recorder, then a bounded buffer, then asynchronous checkpoint and final
-    writes to the record store, with the drop path when the buffer is full or
+    recorder, then a bounded buffer, then asynchronous transition, checkpoint
+    and final writes to the record store, with the drop path when the buffer is full or
     the store fails;
   - a read-path sequence diagram: management calls the runtime, the workload
     check runs, then the list, single record, aggregates and live reads answer;
@@ -560,7 +605,9 @@ records and aggregates filtered by origin.
   turns, the reopen after an idle close or a runtime restart, the unchanged
   record after a goodbye, the length of a reopened record, retention from the
   last write, and the start-time range and bucket rules and the live read for
-  voice and text (integration); the read contract on the runtime
+  voice and text, committed short-turn transitions, pending vs missing
+  records and model restart before/after flush (integration); the read
+  contract including filtered incompleteness on the runtime
   and on management's client (contract); a privacy scan of records and record
   events (sensitive-data exclusion); correlation ids on record events;
   unchanged conversation behaviour (FR-035); and load and failure behaviour
@@ -580,7 +627,7 @@ records and aggregates filtered by origin.
 - **Origin**: `console_test`, `simulated_caller`, `quality_run`,
   `production`.
 - **Outcome**: `error`, `tool_timeout`, `advisor`, `ended_at_routing`,
-  `caller_left`, `resolved`.
+  `caller_left`, `resolved`, `unresolved`.
 - **Aggregate bucket**: start time, size, counts by channel, switches, counts
   by outcome, counts by first community after Routing, interrupts, and
   (after #125) percentiles.
@@ -607,38 +654,47 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
 
 ### Measurable Outcomes
 
-- **SC-001**: 100% of admitted text and voice conversations in integration
-  tests produce exactly one record that ends with exactly one outcome.
+- **SC-001**: In healthy-store integration tests, 100% of newly admitted text
+  and voice conversations produce one record that ends with exactly one outcome.
 - **SC-002**: The privacy scan finds zero forbidden values in records from all
   integration and load tests.
-- **SC-003**: With 100 concurrent conversations, record writes stay at or
-  below 20 per second, and turn and frame latency show no measurable increase
-  compared with recording disabled.
+- **SC-003**: With 100 concurrent sessions across two replicas and two
+  replacements per second, all record writes combined, including transitions
+  and retries, MUST stay at or below 20 in every rolling second of steady
+  state. Measure bursts of 100 simultaneous starts and 100 simultaneous ends
+  separately; each MUST drain within 20 seconds with zero healthy-store drops.
+  For each recording mode compare five matched runs against disabled. The
+  median paired increase in p95 latency MUST be ≤1 ms/turn and ≤0.1 ms/frame.
+  Report dispersion and fail if either increase cannot be measured.
 - **SC-004**: A list page answers in under 1 second and a 7-day hourly
   aggregate in under 2 seconds, at the 95th percentile.
 - **SC-005**: With the record store failing or slowed beyond the write budget,
   100% of conversations complete as they do with a healthy store, and every
   dropped record is counted.
-- **SC-006**: After a restart, the status endpoint reports the same last call
-  time for each model as before the restart.
+- **SC-006**: After restart with a readable store and no new calls, status
+  recovers each model's latest committed time and outcome. Verify both loss
+  before the trailing flush and recovery after it commits.
 - **SC-007**: No read returns a record after its retention, counted from its
   last write, has expired.
-- **SC-008**: With a healthy record store, every ended conversation in the
-  integration and load tests has exactly one final record and the
-  dropped-records metric stays at zero. With the store unavailable, every
+- **SC-008**: With a healthy record store, each newly admitted conversation
+  in integration and load tests has one record finalized once per ended
+  active interval and zero drops. With the store unavailable, every
   record read answers `503` within 5 seconds and the status endpoint still
   answers.
 - **SC-009**: After the record store recovers from an outage, record writes
   resume within 30 seconds without a restart or manual step. A voice session
   or text turn left running by a runtime restart is no longer live, and reads
-  report it as ended with outcome `error`, once 30 seconds pass without a
-  checkpoint; a text conversation waiting for its next turn stays live until
+  report it as ended with outcome `error`, once 30 seconds pass without new
+  liveness evidence (FR-022); committed waiting text stays live until
   its idle timeout passes after its last reply.
-- **SC-010**: Recording adds no model call or token. Each conversation costs at
-  most one create, one checkpoint per 10 seconds of length and one final
-  write, each at most 32 KiB, and each model at most one last-call write per
-  minute per replica. The load test reports the store's write cost per
-  conversation in the capacity documentation.
+- **SC-010**: Recording adds no model call or token. Allow one create per
+  conversation, one resume per reopen, one final per active interval, at
+  most one periodic checkpoint per ten active seconds, one write per
+  running/waiting transition and one necessary extra waiting snapshot per
+  interval if not already covered. Each write is at most 32 KiB. Each
+  model has at most one last-call write per minute per replica. Report
+  per-conversation cost and retry attempts separately in the capacity
+  documentation; retries still count toward SC-003.
 
 ## Assumptions
 

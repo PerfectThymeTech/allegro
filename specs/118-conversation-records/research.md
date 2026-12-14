@@ -54,8 +54,9 @@ evidence to justify it.
 
 ## R3. Bounded snapshots with conditional reconciliation
 
-**Decision.** Submit creation, coalesced checkpoints and finalization to
-the runtime lifespan worker. While waiting between text turns use the
+**Decision.** Submit create, resume, each running/waiting transition and
+finalization immediately to the runtime lifespan worker. Coalesce only
+periodic checkpoints. While waiting between text turns use the
 idle seconds pinned by the last turn, not the revision current at sweep
 time. Query due documents every five seconds; independently derive effective
 state on every read and resume, so sweep delay cannot change results.
@@ -64,10 +65,16 @@ Retain start plus the seven most recent other revisions on overflow.
 
 **Rationale.** Multiple turns can be shorter than ten seconds or execute
 on different replicas. Merge turn contributions, not entire stale copies.
-Defer a short turn's waiting checkpoint to the next permitted write rather
-than doing one write per turn. This implies a visibility window and possible
-loss of unsaved transitions on process death. Ending and reopening more
-than once also puts pressure on the single-final cost formula (SC-010).
+Deferring a waiting transition can misclassify a completed short turn as
+a restart. Enqueue is not durability: a crash before commit can still lose
+the update. Budget transitions and repeated ends explicitly (SC-010) and
+include them in the shared rate test (SC-003). Two state changes per extra
+turn mean that session turnover alone cannot predict write demand.
+
+Check pending creation before interpreting an absent continuation. A
+single cross-replica miss is not proof of absence (R2). On confirmed
+absence emit only the missing-record metric: neither backfill from
+potentially sensitive history nor recreate an expired goodbye record.
 
 **Rejected.** Sticky routing cannot recover state after restart. A write
 for each event violates FR-004. Awaiting a record read or flush inside
@@ -85,9 +92,10 @@ outcome filtering. Use nearest-rank order statistics over synthetic samples
 for #125's extension point.
 
 **Rationale.** A filter or bucket can change after reopen. Indexed projections
-avoid reading event bodies for unfiltered counts. Exact agent and tool
-membership after event truncation is not guaranteed by retained rows;
-the semantics of such a match require a decision. The region's throughput,
+avoid reading event bodies for unfiltered counts. Match retained metadata
+only. Check for possible omissions before discarding nonmatches, since
+even an empty page can hide a match. A separate membership index would
+add unbudgeted writes and independent expiry obligations. The region's throughput,
 physical partitions and query fan-out must be measured before production.
 
 **Rejected.** Browser-side aggregation, averaging percentiles, grouping
@@ -107,8 +115,9 @@ separately from handshakes and non-billable `check()` probes.
 
 **Rationale.** Existing `api/status.py` and the strict client in
 `code/management/management_app/adapters/runtime_status_client.py` already
-agree on the fields. A second call inside the minute may not yet be durable
-when the process dies. A strict immediate guarantee conflicts with the cap.
+agree on the fields. A second call inside the minute can be lost on a crash;
+recovery guarantees the latest committed pair, not a newer local observation.
+A strict immediate guarantee conflicts with the cap.
 
 **Rejected.** Per-call writes break FR-024. Replica-local state or deriving
 last use from expiring conversation records cannot answer after restart

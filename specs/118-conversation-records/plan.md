@@ -2,7 +2,7 @@
 
 **Branch**: `copilot/feature-console-v2-conversation-records` | **Date**: 2026-12-14 | **Spec**: [#118](spec.md)
 
-**Input**: Issue #118 and three clarification rounds. Proposal, not approval.
+**Input**: Issue #118, three clarification rounds and analysis pass 1 decisions. Not implementation approval.
 
 ## Summary
 
@@ -19,8 +19,10 @@ See [decisions](research.md), [state and concurrency](data-model.md),
   Identity, HTTPX, OpenTelemetry, Container Apps and Azure Monitor. Reuse
   locked environments, pytest/jsonschema and pinned Terraform. No new
   service, model, package or exporter.
-- Qualify 100 concurrent conversations at ≤20 record writes/s, no measurable
-  added turn/frame latency, list p95 <1 s, seven-day hourly aggregate p95
+- Qualify 100 concurrent conversations across two replicas with two
+  replacements/s at ≤20 record writes per rolling second combined. Use
+  five matched runs per mode (median paired p95 increase ≤1 ms/turn and
+  ≤0.1 ms/frame), list p95 <1 s, seven-day hourly aggregate p95
   <2 s and zero healthy-store drops. No change to admission, load-based
   scaling, model quotas or the five-slot `int`. No new telephony, model
   calls or tokens.
@@ -43,7 +45,7 @@ sequenceDiagram
     C->>R: Admitted text or voice ready
     R-)Q: Create
     C->>R: Handover, tool, interrupt or turn result
-    R-)Q: Due checkpoint or final
+    R-)Q: Immediate text transition or resume, due checkpoint or final
     alt Buffer full
         Q-)M: Drop checkpoint before final and count
     else Accepted
@@ -62,18 +64,31 @@ admission, authority cleanup or model reachability depend on records.
 No awaited store operation, logging I/O, full serialization or spawned
 task per event on the call path. Disabled observer is a no-op. Bound each
 replica to 256 pending snapshots including delayed work and four in flight.
-Coalesce superseded checkpoints for the same contribution, never unrelated
-turns. Prioritize ends; evict checkpoints first, then creates for finals;
-count rejection when only finals remain. Supersession is not a drop.
+Coalesce only superseded periodic checkpoints for the same contribution.
+Enqueue each text running/waiting transition immediately, including failed
+turns, without waiting for the periodic timer. Preserve per-id order;
+prioritize finals across ids, evict periodic checkpoints first under
+pressure and count losses. Supersession is not a drop.
 
-Pace dispatch at 20 attempts/s for single-replica qualification and measure
-combined rates across replicas. Bound queue age at 20 s. From dispatch
+For the two-replica steady test pace each worker at ≤10 attempts per
+rolling second, including sweep writes and retries. Measure the combined
+rate independently. Count actual writes once by kind per SC-010, reporting
+retries separately as well. Test synchronized 100-start and 100-end bursts
+separately (drain each within 20 s with zero healthy drops). Measure input
+demand, backlog and commit delay: pacing alone cannot qualify a workload
+whose transition demand exceeds capacity. Bound queue age at 20 s. From dispatch
 allow two seconds total for reads, conditional writes and at most one
 retry including jitter and Retry-After; disable nested SDK retries.
 Drain finals first within shutdown budget, count discards and join workers
 before clients close. During outages allow a probe write every five seconds
 while due; resume within 30 s, never replay discarded work. Isolate record
 concurrency and connection pools from history and admission.
+
+Only new admissions may create. For continuations, resolve a known pending
+create before applying the turn. Do not infer absence from a failed read
+or a single miss on another replica. Confirmed absence leaves only the
+missing-record metric, never a replacement or history import. Cross-replica
+confirmation must be resolved before relying on this distinction (R2–R3).
 
 ### Read path
 
@@ -111,7 +126,11 @@ yield between batches of ≤100 and cancel on disconnect. Fail closed on
 saturation, invalid stored data or dependency failure. No partial 200.
 
 Use a single UTC evaluation instant, `kind=record`, indexed predicates and
-effective lifecycle before outcome filtering. Recheck expiry before release;
+effective lifecycle before outcome filtering. Use the [retained-match
+rule](data-model.md#read-projections) before paging: for a susceptible
+filter also check for possible omissions over the full range, not just the
+returned rows. Use a bounded existence query or stream candidates within
+the same deadline. Recheck expiry before release;
 recompute or fail closed if expiry invalidates totals. For list collect
 page size + 1 matches. Resume strictly below the last returned key. Encode
 version, UTC start, id and SHA-256 of canonical range/filters/page size in
@@ -128,7 +147,9 @@ token acquisition and trusted HTTPS base, bounds size/time, rejects
 redirects and validates bodies against the contract. No browser routes.
 Preserve `GET /v1/status` and its reachability cache; read durable pairs
 concurrently with probes under a separate one-second timeout, falling back
-per model.
+per model to local status. Select the newest known timestamp/outcome pair
+per model. Flush the latest pending pair at the first eligible minute even
+when traffic stops. Only committed updates survive restart (R5).
 
 ### Operations
 
@@ -146,7 +167,8 @@ timestamp, severity, service, environment, outcome, sanitized correlation
 and trace/span context captured at source, fixed reason and latency.
 No request objects in queued work. Count written, failed, dropped,
 saturation, latency, dependency errors and post-goodbye turns (by origin
-only). Emit `reason_code=dropped` once per loss, not per transient attempt.
+only). Count confirmed missing continuations separately, once per turn
+without ids, not as drops. Emit `reason_code=dropped` once per loss, not per transient attempt.
 In the existing 15-minute query evaluated every five minutes count distinct
 five-minute bins with runtime write drops; alert above one bin. Use the
 configured operations owner, action group and monitoring runbook link.
@@ -158,7 +180,7 @@ stateDiagram-v2
     accTitle: One conversation id across eligible text reopens
     accDescr: Idle or restart ends may reopen for text only. Goodbye is terminal. Writes reset record retention independently of other data.
     [*] --> active: text admission or voice ready
-    active --> active: checkpoint or failed text turn
+    active --> active: periodic checkpoint or running/waiting transition
     active --> ended: text goodbye or idle
     active --> ended: stopped, inactivity, time_limit or ended_by_server
     active --> ended: voice error or lost client

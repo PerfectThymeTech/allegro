@@ -24,10 +24,10 @@ never enter the public projection.
 | FailedTurn | `offsetMs`, `code` |
 | Internal | `kind`, `ttl`, `idleSeconds`, `activeSince`, `sumPreviousActiveMs`, `running`, `dueAt` |
 | Model | `id`, `lastCallAt`, `lastCallOutcome`, `ttl` |
-| Page | `items`, `continuationToken` |
+| Page | `items`, `continuationToken`, `potentiallyIncomplete` |
 | Counts | `total`, `byChannel`, `switches`, `byOutcome`, `byFirstCommunity`, `interrupts` |
 | Bucket | `start`, `counts` |
-| Aggregates | `bucket`, `buckets`, `totals` |
+| Aggregates | `bucket`, `buckets`, `totals`, `potentiallyIncomplete` |
 | Live | `elapsedSeconds` |
 | Error | `error` (fixed `code`) |
 
@@ -86,11 +86,20 @@ for each pending turn, never by an actor or provider identifier.
 | Input | Transition and effective time |
 | --- | --- |
 | New admission | `active`, first interval begins at `startedAt`. Create acts as initial liveness evidence. No end fields. |
-| Running voice or text | Checkpoint at ten-second intervals; at age ≥30 s without a checkpoint project `ended/runtime_restart/error` at last checkpoint. |
-| Text turn finishes, including failure | `active/waiting`; anchor `lastReplyAt` to last reply, final error or disconnect. No heartbeat while waiting. At `now >= lastReplyAt + idleSeconds`, project `ended/idle` at `lastReplyAt`, not detection time. |
+| Text waiting → running | Immediately submit the running state. Set `lastCheckpointAt` to turn start, independent of the periodic timer. |
+| Running voice or text | Refresh `lastCheckpointAt` on periodic checkpoints at ten-second intervals; at age ≥30 s project `ended/runtime_restart/error` at last liveness evidence. |
+| Nonterminal text turn finishes, including failure | Immediately submit `active/waiting`; anchor `lastReplyAt` to last reply, final error or disconnect. No heartbeat while waiting. At `now >= lastReplyAt + idleSeconds`, project `ended/idle` at `lastReplyAt`, not detection time. |
 | Successful text goodbye or final voice signal | End once with actual reason and time. Failed text never closes just because the controller is cleaned up. |
-| Text after idle or restart | Reuse id and original bucket. Clear end, length, reason and outcome, start another interval and append reopen offset. Keep previous active duration. |
+| Text after idle or restart | Submit resume with fresh running evidence. Reuse id and original bucket. Clear end, length, reason and outcome, start another interval and append reopen offset. Keep previous active duration. |
 | Text after goodbye | Leave record and TTL untouched, count in a late-turn metric only. Do not change existing conversation behavior. |
+| Continuation without a visible record | Pending creation is not absence. Order behind the create if pending; on confirmed absence count only the missing-record metric once for the turn. Never reconstruct from history. |
+
+Create and resume carry their own initial state; a terminal turn goes
+straight to final, not through a synthetic waiting transition. Count a
+necessary waiting snapshot only if not covered by an existing write.
+Reads use committed state visible to the reader (R2), not queued state.
+A crash before commit can leave the prior state; once visible, a committed
+transition supersedes the prior deadline without a periodic checkpoint.
 
 At end, `lengthSeconds = (sumPreviousActiveMs + endMs - activeSinceMs) / 1000`.
 Compute from interval boundaries, not rounded intermediate lengths. For
@@ -108,9 +117,9 @@ retry; never blindly append or re-create an expired continuation. If
 deduplication cannot be proved, fail and count loss rather than double
 count. Keep later turn state by admission time with nonce tie-break;
 older contributions may add missing counts, never revert current state.
-Fence completed generations and discard stale checkpoints. Check elapsed
-time against the stored checkpoint across replicas; defer rather than
-write within ten seconds. When a close is due before a delayed contribution
+Fence completed generations and discard stale checkpoints. Apply the
+ten-second spacing across replicas only to periodic checkpoints, never
+to lifecycle writes. When a close is due before a delayed contribution
 is persisted, reconcile by its event time, not dequeue time. One final
 per transition. Read projections do not write on every request.
 
@@ -121,10 +130,10 @@ disconnect, outstanding work at end, last work timed out in tool, subsequent
 answer, routing-to-goodbye before community answer, any community answer,
 and last request answered by community. Replace last-turn facts on retry.
 Evaluate FR-010 in order: error (including restart), unanswered tool
-timeout, advisor (disabled), ended at routing, caller left, resolved.
+timeout, advisor (disabled), ended at routing, caller left, resolved,
+then `unresolved` if none matched. Keep the actual `endReason`.
 Test overlapping rules. A deadline that is also a public failure matches
-error first. Do not infer satisfaction or silently label an unmatched end
-resolved. The uncovered terminal case is for analysis.
+error first. Do not infer satisfaction.
 
 For each model use a two-entry local latest-value map, dirty flag and
 monotonic next-write time per replica. Coalesce calls during cooldown;
@@ -132,17 +141,27 @@ flush the newest dirty pair at eligibility. Compare **pairs** by UTC
 timestamp, deterministic outcome tie-break, never move backwards on a
 race. On conflict retain dirty state for next eligible slot. No probes
 or status reads refresh this data. With no observed call return nulls.
-An abrupt restart before a pending flush is not equivalent to a restart
-after persistence (R5).
+Recover the latest committed pair after restart. A newer local observation
+may be lost before the trailing flush commits (R5).
 
 ## Read projections
 
 Filter by start in `[from,to)`, combining exact filters with AND. Revision
 matches retained revision ids; community and agent match visited positions
 (entry/current and applied destinations), tool matches recorded calls.
-Refusal alone is not a visit. Preserve community id with applied handovers.
-Truncation can limit membership evidence (R4). Effective active records
-have no outcome. Live has no range or origin default restriction.
+Refusal alone is not a visit. Preserve community id with applied handovers
+and use the latched first community as visit evidence. Effective active
+records have no outcome. Live has no range or origin default restriction.
+
+`Page.potentiallyIncomplete` and `Aggregates.potentiallyIncomplete` are
+required booleans over the whole requested range, independent of the
+cursor. Set true if an unexpired truncated record passes all non-lossy
+predicates (time, id, origin, channel and effective outcome) but lacks
+evidence for any requested revision, community, agent or tool. This is a
+conservative warning, not a match. Include only proven matches. Return
+false without those filters. Check excluded candidates even for an empty
+page or zero totals. Unfiltered counts use the full counters and latched
+facts, not row lengths. A failed query is still a 503, never a flagged 200.
 
 Use UTC epoch-aligned five-minute, hour and day boundaries. Count records,
 each channel present, switches, interrupts, first routed community if any
