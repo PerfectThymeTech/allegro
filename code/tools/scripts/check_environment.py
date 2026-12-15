@@ -168,6 +168,7 @@ class Context:
     tester_token: str | None = field(default=None, repr=False)
     connect: Callable[..., Any] = websocket_connect
     results: list[Check] = field(default_factory=list)
+    rollout_deadline: float | None = field(default=None, init=False)
 
 
 def api_version(resource_id: str) -> str:
@@ -309,8 +310,18 @@ def fetch_revision(context: Context, app_id: str, revision: str) -> dict[str, An
         return None
 
 
+def wait_for_rollout(context: Context) -> bool:
+    if context.rollout_deadline is None:
+        return False
+    remaining = context.rollout_deadline - context.clock()
+    if remaining <= 0:
+        return False
+    context.sleep(min(10, remaining))
+    return True
+
+
 def revisions_healthy(context: Context) -> Check:
-    deadline = context.clock() + context.wait_seconds
+    context.rollout_deadline = context.clock() + context.wait_seconds
     pending = dict(apps(context))
     detail = {}
     while pending:
@@ -319,9 +330,8 @@ def revisions_healthy(context: Context) -> Check:
             detail[name] = reason
             if healthy:
                 del pending[name]
-        if not pending or context.clock() >= deadline:
+        if not pending or not wait_for_rollout(context):
             break
-        context.sleep(10)
     if pending:
         reasons = "; ".join(f"{name}: {detail[name]}" for name in pending)
         return failed("revisions-healthy", "container-apps", reasons)
@@ -529,12 +539,17 @@ def observe_image(context: Context, key: str) -> ImageObservation:
 
 
 def images_running(context: Context) -> Check:
-    observations = [observe_image(context, key) for key in ("runtime", "management")]
-    problems = [item.detail for item in observations if item.status != "pass"]
+    observations = {key: observe_image(context, key) for key in ("runtime", "management")}
+    pending = [key for key, item in observations.items() if item.status == "stale"]
+    while pending and wait_for_rollout(context):
+        for key in pending:
+            observations[key] = observe_image(context, key)
+        pending = [key for key in pending if observations[key].status == "stale"]
+    problems = [item.detail for item in observations.values() if item.status != "pass"]
     if problems:
         return failed("images-running", "container-apps", "; ".join(problems))
     return passed(
-        "images-running", "container-apps", "; ".join(item.detail for item in observations)
+        "images-running", "container-apps", "; ".join(item.detail for item in observations.values())
     )
 
 
