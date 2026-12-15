@@ -914,18 +914,47 @@ def test_int_copy_anonymous_mode_isolates_both_pulls(int_copy_section: str, shel
     assert "docker login" not in commands and "docker logout" not in commands
     for app in ("runtime", "management"):
         assert f'docker pull -- "${app}"' in commands
-    before_login = recipe.split("docker login ghcr.io", 1)[0]
+    assert "docker buildx" not in commands
     if shell == "powershell":
         assert "Invoke-IntDocker -Anonymous" in commands
         assert "$config.auths = @{}" in recipe
         assert "$config.credHelpers = @{ 'ghcr.io' = '' }" in recipe
-        assert "if (!$Anonymous)" in before_login.split("docker buildx version", 1)[1]
+        signed = "if (!$Anonymous) {"
+        end = "}"
+        comparisons = ("-cne $context", "-cne $endpoint")
+        run = "& $Work"
         assert "if ($attempted) { docker logout" in recipe
     else:
         assert "int_docker --anonymous" in commands
         assert '"auths": {}' in recipe and '"credHelpers": {"ghcr.io": ""}' in recipe
-        assert "if [[ $mode == signed ]]" in before_login.split("docker buildx version", 1)[1]
+        signed = "if [[ $mode == signed ]]; then"
+        end = "fi"
+        comparisons = ('== "$context"', '== "$endpoint"')
+        run = '"$@"'
         assert "if [[ $attempted == yes ]]; then docker logout" in recipe
+    common, login = recipe.rsplit(signed, 1)
+    assert common.count("docker context show") == common.count("docker context inspect") == 2
+    assert all(comparison in common for comparison in comparisons)
+    login, work = re.split(rf"(?m)^\s*{end}\s*$", login, maxsplit=1)
+    assert "docker buildx" not in common + work
+    assert login.lstrip().startswith("docker buildx version\n")
+    assert "docker login ghcr.io" in login
+    assert work.lstrip().startswith(run)
+
+
+def test_int_copy_only_signed_linux_needs_tmpfs(int_copy_section: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, "bash")
+    linux = recipe.split("Linux)", 1)[1].split(";;", 1)[0].strip()
+    signed, anonymous = linux.split("else", 1)
+    assert signed.startswith("if [[ $mode == signed ]]; then")
+    assert (
+        signed.index("findmnt")
+        < signed.index("== tmpfs ]] || exit 1")
+        < signed.index("mktemp -d /dev/shm/")
+    )
+    assert "mktemp -d" in anonymous
+    for prerequisite in ("findmnt", "/dev/shm"):
+        assert recipe.count(prerequisite) == signed.count(prerequisite)
 
 
 def test_int_copy_delivery_row_matches_cli_guidance(int_copy_usage: str) -> None:

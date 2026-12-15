@@ -13,9 +13,9 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 1
+converge_passes: 2
 converge_gap_passes: 0
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-15
 ---
 
@@ -83,3 +83,5 @@ on the human's behalf.
 - 2026-12-15 — implementation complete
 - 2026-12-15 — Convergence verification: 661 tools tests passed (4 opt-in management image tests skipped), Ruff lint and format, strict module checks, copy-script mypy, four offline lock checks and both CLI help paths passed. Verified 190 documents and rendered 91 diagrams. No gaps or additional tasks.
 - 2026-12-15 — converged after 1 pass(es); tests green
+- 2026-12-15 — review round 1: 2 applied, 0 rejected, 0 escalated. Direct remediation of #190 threads 4934106422 and 4934230139: default profiles need no existing directory; Buildx and Linux tmpfs checks are signed-only. Both shell recipes checked statically, without rerunning SC-001.
+- 2026-12-15 — converged after 2 pass(es); 14 static runbook checks, 42 mocked CLI tests and focused Ruff checks passed. Static validation covered 190 documents; no Markdown commands executed.
