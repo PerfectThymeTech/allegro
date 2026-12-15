@@ -26,6 +26,7 @@ from management_app.api.configuration import unique_object
 from management_app.api.problems import problem_response
 from management_app.models.test_session import (
     Authenticate,
+    RecordingRequest,
     StartPermit,
     TicketRequest,
     TicketResponse,
@@ -176,6 +177,7 @@ def create_router(
                     if (
                         previous.claims.management_session_digest != session_digest
                         or previous.claims.mode != mode
+                        or (previous.claims.recording is not None) != control.record
                         or previous.consumed
                     ):
                         raise HTTPException(409, "test_request_conflict")
@@ -189,6 +191,11 @@ def create_router(
                 if len(issued) >= 100:
                     raise HTTPException(503, "test_ticket_capacity")
                 expiry = datetime.fromtimestamp(min(session.expires_at, principal.expires_at), UTC)
+                extension = (
+                    {"recording": RecordingRequest(v=1, requested=True, source="test_lab")}
+                    if control.record
+                    else {}
+                )
                 claims = StartPermit(
                     iss=signer.issuer,
                     aud=signer.audience,
@@ -204,6 +211,7 @@ def create_router(
                     requestId=control.request_id,
                     nonce=secrets.token_hex(32),
                     authExpiresAt=expiry,
+                    **extension,
                 )
                 raw = signer.sign(claims)
                 remaining(started, started_tick)

@@ -43,6 +43,13 @@ class TestMetadata(BaseModel):
 class TicketRequest(TestMetadata):
     mode: Mode
     request_id: Identifier = Field(alias="requestId")
+    record: bool = False
+
+    @model_validator(mode="after")
+    def speech_only(self) -> Self:
+        if self.mode != "speech" and "record" in self.model_fields_set:
+            raise ValueError("invalid_recording_choice")
+        return self
 
 
 class Authenticate(TestMetadata):

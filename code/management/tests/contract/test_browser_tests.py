@@ -742,6 +742,24 @@ def test_relay_only_accepts_exact_recording_decisions_for_opted_in_speech():
         ):
             with pytest.raises(PermissionError):
                 relay._ready(json.dumps(envelope | {"recording": invalid}), requested)
+        run = StartPermit.model_validate_json(
+            json.dumps(
+                permit_document()
+                | {
+                    "recording": {
+                        "v": 1,
+                        "requested": True,
+                        "source": "quality_run",
+                        "runId": "a" * 32,
+                    }
+                }
+            )
+        )
+        decision = {"active": True, "id": "r_" + "a" * 32 + "_" + "c" * 32}
+        assert relay._ready(json.dumps(envelope | {"recording": decision}), run).status == "ready"
+        decision["id"] = "r_" + "b" * 32 + "_" + "c" * 32
+        with pytest.raises(PermissionError):
+            relay._ready(json.dumps(envelope | {"recording": decision}), run)
     finally:
         asyncio.run(relay.close())
 
