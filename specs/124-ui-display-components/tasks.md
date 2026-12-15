@@ -62,7 +62,7 @@ Check off each task with its work, not in advance.
 
 - [X] T023 [P] [US5] Cover public wrapper arguments, safe copy, unchanged content, selectors and Retry binding in `tests/unit/test_display.py` (FR-024, FR-027, SC-005).
 - [X] T024 [P] [US5] Use controlled time and two independent areas in `tests/browser/test_display.py` to check 999/1000 ms, cancellation, fast completion, repeated Retry failure and recovery, roles, hostile error details absent, empty actions and notices (FR-023 through FR-027, FR-033, SC-004, SC-005).
-- [ ] T025 [US5] Build page/card loading, error, empty and inline notice views in `management_app/components/states.py` per `data-model.md` `Area.error`, `Notice.kind`. Use #123's small Retry when available, otherwise the existing button (FR-023, FR-024, FR-025, FR-026, FR-035).
+- [X] T025 [US5] Build page/card loading, error, empty and inline notice views in `management_app/components/states.py` per `data-model.md` `Area.error`, `Notice.kind`. Use #123's small Retry when available, otherwise the existing button (FR-023, FR-024, FR-025, FR-026, FR-035).
 - [ ] T026 [US5] Compose the views through `page_content` and its existing delay in `management_app/components/frame.py` per `data-model.md` `Area.loading`, `Area.error`. Keep the session gate separate and preserve owner content, handlers and selectors (FR-027, SC-008).
 - [ ] T027 [US5] Add controllable area examples, safe error mapping, retry counters and all state variants in `tests/gallery_display.py` (FR-032, SC-004, SC-005).
 
