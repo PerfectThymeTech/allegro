@@ -1,8 +1,10 @@
 """Shared display primitives and the fixture-only component gallery."""
 
+import asyncio
 import json
 from math import inf, nan
 from typing import get_args
+from unittest.mock import Mock
 
 import pytest
 import reflex as rx
@@ -29,7 +31,11 @@ from management_app.components import (
     row_group,
     selectable_row,
 )
+from management_app.components.frame import page_content
 from management_app.components.icons import ICONS
+from management_app.state.configuration_editor import ConfigurationEditorState
+from management_app.state.settings import SettingsState
+from management_app.state.status import StatusState
 from tests.icon_reference import DESIGN_NAMES, assert_design_drawings
 
 
@@ -46,6 +52,56 @@ def _elements(node, tag):
         yield node
     for child in node.get("children", []):
         yield from _elements(child, tag)
+
+
+@pytest.mark.parametrize(
+    ("owner", "message"),
+    [
+        (ConfigurationEditorState, "Configuration unavailable"),
+        (SettingsState, "Settings unavailable"),
+        (StatusState, "Status unavailable"),
+    ],
+)
+def test_page_content_preserves_owner_content_safe_copy_and_retry(monkeypatch, owner, message):
+    service = Mock(side_effect=RuntimeError("HTTP 503, trace-private, request-private"))
+    monkeypatch.setattr(owner, "_services", service)
+    state = owner(_reflex_internal_init=True)
+
+    async def load():
+        async for _ in state.load():
+            assert state.loading and not state.error
+
+    asyncio.run(load())
+    service.assert_called_once()
+    assert not state.loading and state.error == message
+    content = rx.el.input(default_value="Retained edit")
+    area = page_content(
+        loading=owner.loading,
+        error=rx.Var.create(state.error),
+        on_retry=owner.load,
+        content=content,
+    )
+    assert area.children[-1] is content
+    rendered = str(area)
+    assert message in rendered and "private" not in rendered and "503" not in rendered
+    assert '"data-testid":"page-loading"' in rendered and 'role:"status"' in rendered
+    assert '"data-testid":"page-error"' in rendered and 'role:"alert"' in rendered
+    assert rendered.count('"Retry"') == 1
+    assert rendered.count(f'"{owner.get_full_name()}.load"') == 1
+
+
+def test_card_loading_uses_the_same_delay_with_a_decorative_spinner():
+    area = page_content(
+        loading=StatusState.loading,
+        error=StatusState.error,
+        on_retry=StatusState.load,
+        content=rx.el.div(),
+        card_sized=True,
+    )
+    delayed = area.children[0]
+    assert "delay:1000" in delayed.render()["props"]
+    assert '"aria-hidden":"true"' in str(delayed)
+    assert '"Loading"' in str(delayed)
 
 
 @pytest.mark.parametrize("state", ["warning", "done", "pending"])

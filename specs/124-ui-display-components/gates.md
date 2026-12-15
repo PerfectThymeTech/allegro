@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Gate ledger: 124-ui-display-components
@@ -79,3 +79,5 @@ on the human's behalf.
 - 2026-12-14 — paused after T022: Phase 5: US3 — tiles, lists, facts and icon catalogue (P1) done
 - 2026-12-14 — Phase 5 verification follow-up: Foundation CI job 152071210985 failed to launch pre-commit on Windows with the expanded source list. Bounded the arguments per call and verified complete path coverage. Local ci.py check passed both batches and 641 tools tests (4 skipped).
 - 2026-12-14 — paused after T022: Phase 5: US3 — tiles, lists, facts and icon catalogue (P1) done
+- 2026-12-15 — resumed: T023, Phase 6 waiting, error and empty states
+- 2026-12-15 — implement session: T023–T027 (Phase 6: US5 — waiting, error and empty states (P1))
