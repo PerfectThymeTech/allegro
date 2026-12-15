@@ -325,6 +325,7 @@ def test_publication_scan_policy(registry, image, remote, output, failure, allow
     assert (status == 0) == allowed
     assert image in assert_redacted(registry, capsys)
     [scan] = [cmd for cmd in registry.commands if cmd[-1] == target and cmd[1] == "run"]
+    assert "--log-driver=none" in scan[2 : scan.index(TRIVY)]
     assert scan[scan.index(TRIVY) + 1] == "image"
     assert scan[scan.index("--image-src") + 1] == ("remote" if remote else "docker")
     assert scan[scan.index("--scanners") + 1] == "vuln,secret"

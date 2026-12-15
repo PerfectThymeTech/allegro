@@ -49,7 +49,8 @@ publication. Deleting a ref publishes nothing.
 Both paths use `scan_publication.py` with the same digest-pinned Trivy. **Every secret** blocks,
 including LOW and UNKNOWN. HIGH and CRITICAL vulnerabilities block; MEDIUM alone does not. A failed,
 incomplete or unreadable scan blocks publication. Only redacted results belong in logs and summaries.
-Do not print the JSON, matched content or registry credentials. Fix findings in a new commit.
+The scanner captures the report in memory with Docker container logging disabled. Do not print the
+JSON, matched content or registry credentials. Fix findings in a new commit.
 
 Each new tag must pass `--operation anonymous-pull` and report its digest in the job summary.
 For releases, the version and commit must both match the original scanned digest. All actions are

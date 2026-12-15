@@ -51,7 +51,7 @@ def scan(target: str, run=subprocess.run) -> str:
     if not TARGET.fullmatch(target) or os.environ.get("TRIVY") != SCANNER:
         return "invalid scan inputs"
     remote = "@" in target
-    command = ["docker", "run", "--rm"]
+    command = ["docker", "run", "--rm", "--log-driver=none"]
     if not remote:
         command.extend(["--volume", "/var/run/docker.sock:/var/run/docker.sock"])
     command.extend(
