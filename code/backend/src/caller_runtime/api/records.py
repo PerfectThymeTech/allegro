@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.api.connection import WorkloadIdentity
+from caller_runtime.observability import Telemetry
 from caller_runtime.services.record_aggregates import aggregates
 from caller_runtime.services.record_queries import InvalidQuery, Query, detail, identifier, page
 
@@ -16,6 +17,7 @@ PATH = "/v1/conversation-records"
 HEADERS = {"Cache-Control": "no-store"}
 READ_SECONDS = 5
 MAX_BYTES = 4 * 1024 * 1024
+READ_REASONS = {200: "read", 400: "invalid", 401: "denied", 403: "denied", 404: "not_found"}
 
 
 def _error(status: int, code: str) -> JSONResponse:
@@ -82,7 +84,8 @@ def create_router(
     @router.get(PATH)
     async def records(request: Request) -> JSONResponse:
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + READ_SECONDS
+        started = loop.time()
+        deadline = started + READ_SECONDS
         try:
             async with asyncio.timeout_at(deadline) as budget:
                 watcher = asyncio.create_task(_disconnect(request, budget))
@@ -93,10 +96,18 @@ def create_router(
                     await asyncio.gather(watcher, return_exceptions=True)
                 if loop.time() >= deadline:
                     raise TimeoutError
-                return response
         except InvalidQuery:
-            return _error(400, "invalid_request")
+            response = _error(400, "invalid_request")
         except Exception:
-            return _error(503, "records_unavailable")
+            response = _error(503, "records_unavailable")
+        telemetry = getattr(request.app.state, "telemetry", None)
+        if isinstance(telemetry, Telemetry):
+            telemetry.record_event(
+                "read",
+                READ_REASONS.get(response.status_code, "unavailable"),
+                loop.time() - started,
+                correlation_id=getattr(request.state, "correlation_id", None),
+            )
+        return response
 
     return router

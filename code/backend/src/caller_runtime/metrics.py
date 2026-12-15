@@ -9,7 +9,7 @@ into a `failed` flag instead of an exception.
 """
 
 import math
-from typing import Any
+from typing import Any, get_args
 
 from opentelemetry.sdk.metrics import AlwaysOffExemplarFilter, Counter, Histogram, MeterProvider
 from opentelemetry.sdk.metrics.export import (
@@ -22,6 +22,8 @@ from opentelemetry.sdk.metrics.export import (
     PeriodicExportingMetricReader,
 )
 from opentelemetry.sdk.resources import Resource
+
+from caller_runtime.domain.records import Origin
 
 METHODS = frozenset({"GET", "POST", "OTHER"})
 ROUTE_PATHS = {
@@ -36,10 +38,18 @@ ROUTE_PATHS = {
 }
 ROUTES = frozenset({*ROUTE_PATHS.values(), "unmatched"})
 DEPENDENCIES = frozenset(
-    {"readiness", "session_store", "history_store", "model", "configuration", "capability_gateway"}
+    {
+        "readiness",
+        "session_store",
+        "history_store",
+        "record_store",
+        "model",
+        "configuration",
+        "capability_gateway",
+    }
 )
 REASONS = frozenset({"unavailable", "deadline", "quota", "rejected"})
-RESOURCES = frozenset({"session_slots", "model_sessions", "admission_queue"})
+RESOURCES = frozenset({"session_slots", "model_sessions", "admission_queue", "record_queue"})
 ADMISSIONS = frozenset({"admitted", "duplicate", "unavailable"})
 
 
@@ -166,6 +176,8 @@ class RuntimeMetrics:
         self._admissions = meter.create_counter("caller.admissions", unit="{admission}")
         self._dependencies = meter.create_counter("caller.dependency.failures", unit="{failure}")
         self._saturation = meter.create_gauge("caller.saturation", unit="1")
+        self._records = meter.create_counter("caller.records", unit="{record}")
+        self._record_duration = meter.create_histogram("caller.record.duration", unit="s")
         self._closed = False
 
     @staticmethod
@@ -218,6 +230,21 @@ class RuntimeMetrics:
         if resource not in RESOURCES:
             raise ValueError("invalid_saturation_metric_label")
         self._saturation.set(finite(ratio, maximum=1), {"resource": resource})
+
+    def record(self, result: str, *, origin: str | None = None) -> None:
+        self._open()
+        labels = {"result": result}
+        if result == "late" and origin is not None and origin in get_args(Origin):
+            labels["origin"] = origin
+        elif origin is not None or result not in {"written", "failed", "dropped", "missing"}:
+            raise ValueError("invalid_record_metric_labels")
+        self._records.add(1, labels)
+
+    def record_duration(self, operation: str, seconds: float) -> None:
+        self._open()
+        if operation not in {"write", "read"}:
+            raise ValueError("invalid_record_operation")
+        self._record_duration.record(finite(seconds, maximum=3600), {"operation": operation})
 
     def close(self) -> None:
         if not self._closed:

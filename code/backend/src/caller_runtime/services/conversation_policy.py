@@ -12,6 +12,7 @@ test, which an agent change never replaces.
 import asyncio
 from time import monotonic_ns
 from typing import Any
+from uuid import uuid4
 
 from caller_runtime.adapters.capability_client import (
     CapabilityTimeout,
@@ -63,6 +64,7 @@ class ConversationPolicy:
         self._lock = asyncio.Lock()
         self._pending_destination: str | None = None
         self.observer: Observer | None = None
+        self.correlation_id = uuid4().hex
 
     def observe(
         self, writer: RecordWriter | None, identifier: str, *, new: bool
@@ -76,6 +78,7 @@ class ConversationPolicy:
                 revision_id=self.slot.revision_id,
                 number=self.snapshot.revision_number,
                 idle=self.slot.idle_seconds,
+                correlation_id=self.correlation_id,
             )
         return self.observer
 

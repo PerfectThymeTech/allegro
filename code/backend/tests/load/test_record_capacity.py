@@ -305,8 +305,6 @@ async def traffic(store, mode, seed, telemetry):
         voice = writer.begin(start(store), new=True) if mode else None
         for i in range(24):
             if mode == "recovering" and i == 8:
-                if voice:
-                    voice.end("stopped")
                 replica.failures.clear()
                 recovered = store.clock.monotonic()
             question = str(rng.randrange(1000))
@@ -326,10 +324,16 @@ async def traffic(store, mode, seed, telemetry):
                 frames.append(time.perf_counter_ns() - before)
                 events.append(result)
                 await advance(store, 0.05)
+        if voice:
+            voice.end("stopped")
         replica.failures.clear()
         replica.commit_delay = 0
         await advance(store, 28)
-        assert writer._empty.is_set()
+        assert writer._empty.is_set(), (
+            writer.counts,
+            len(writer._busy),
+            Counter(j.kind for j in writer._queue),
+        )
     if mode == "healthy":
         assert not writer.counts["dropped"] and writer.counts["written"] == 51
     elif mode:

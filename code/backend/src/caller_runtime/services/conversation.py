@@ -243,7 +243,7 @@ class ConversationExecutor:
         self._cleanup_observations = cleanup_observations
         self._telemetry = telemetry
         # One correlation id per session for its events (FR-018).
-        self._cleanup_correlation = uuid4().hex
+        self._cleanup_correlation = policy.correlation_id
         # Per running item: the first handling role, applied handovers, and the handoff whose
         # destination has not produced output yet (when, path), for `handover_seconds`.
         self._first_role: str | None = None

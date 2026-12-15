@@ -745,7 +745,9 @@ class ConversationRuntime:
                 self._running = True
                 refresh = asyncio.create_task(self._configuration.run(stop))
                 if self.options.records_enabled:
-                    self.records = RecordWriter(self._record_store, utc_now=self._utc_now)
+                    self.records = RecordWriter(
+                        self._record_store, utc_now=self._utc_now, telemetry=telemetry
+                    )
                     self.records.start()
         except Exception:
             if self._credential is not None:

@@ -75,6 +75,37 @@ async def test_terminal_failure_and_checkpoint_eviction_count_once_each(observed
     assert points(reader)["caller.saturation"][0].attributes == {"resource": "record_queue"}
 
 
+async def test_rejected_final_releases_empty_queue_once_without_logging_inline(
+    observed, monkeypatch
+):
+    store, _, writer, telemetry, reader = observed
+    monkeypatch.setattr("caller_runtime.services.record_writer.MAX_PENDING", 1)
+    async with writer:
+        turn = writer.begin(start(store), new=True, correlation_id="sk-private")
+        assert points(reader)["caller.saturation"][0].value == 1
+        turn.end("stopped")
+        assert not telemetry.events
+        await asyncio.wait_for(writer.flush(), 0.5)
+        assert points(reader)["caller.saturation"][0].value == 0
+    assert counts(reader) == {"dropped": 1}
+    assert len(telemetry.events) == 1 and "sk-private" not in str(telemetry.events)
+
+
+async def test_diagnostic_failures_never_abort_recording(observed, monkeypatch):
+    store, _, writer, telemetry, _ = observed
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("sentinel-private")
+
+    monkeypatch.setattr(telemetry, "headers", unavailable)
+    monkeypatch.setattr(telemetry, "event", unavailable)
+    monkeypatch.setattr(telemetry.metrics, "record", unavailable)
+    async with writer:
+        writer.begin(start(store), new=True).end("stopped")
+    assert writer.counts["written"] == 2 and not writer.counts["dropped"]
+    assert not telemetry.events
+
+
 async def test_late_and_missing_are_metric_only_and_uncertainty_is_one_drop(observed):
     store, _, writer, telemetry, reader = observed
     async with writer:

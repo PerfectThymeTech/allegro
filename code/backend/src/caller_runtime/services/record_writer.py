@@ -3,9 +3,11 @@
 import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from contextlib import suppress
+from contextvars import Context
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from time import monotonic_ns
+from time import monotonic, monotonic_ns
 from types import TracebackType
 from typing import Concatenate, Literal, Self
 from uuid import uuid4, uuid7
@@ -29,6 +31,7 @@ from caller_runtime.domain.records import (
     milliseconds,
 )
 from caller_runtime.domain.shared_history import Handover as Decision
+from caller_runtime.observability import Telemetry, sanitize_correlation_id
 
 Kind = Literal["create", "running", "periodic", "waiting", "final", "sweep"]
 PERIOD = timedelta(seconds=10)
@@ -46,6 +49,7 @@ class Snapshot:
     sequence: int = 0
     reason: EndReason | None = None
     failure: Failure | None = None
+    queued_at: float = field(default_factory=monotonic, compare=False)
 
 
 def _isolated[**P](
@@ -57,8 +61,8 @@ def _isolated[**P](
         try:
             operation(self, *args, **kwargs)
         except Exception:
-            self.writer.counts["failed"] += 1
-            self.writer.counts["dropped"] += 1
+            self.writer.observe("failed", self, deferred=True)
+            self.writer.observe("dropped", self, deferred=True)
             self.discard = True
             self.writer.active.discard(self)
 
@@ -68,8 +72,13 @@ def _isolated[**P](
 class Observer:
     """Only metadata enters here. Frozen cumulative snapshots make coalescing lossless."""
 
-    def __init__(self, writer: RecordWriter, record: Record) -> None:
+    def __init__(self, writer: RecordWriter, record: Record, correlation_id: str | None) -> None:
         self.writer = writer
+        self.correlation_id = sanitize_correlation_id(correlation_id)
+        self.traceparent = ""
+        if writer.telemetry:
+            with suppress(Exception):
+                self.traceparent = writer.telemetry.headers().get("traceparent", "")
         self.delta = record
         self.nonce = uuid7().hex
         self.started_ns = monotonic_ns()
@@ -284,13 +293,15 @@ class RecordWriter:
         repository: RecordRepository | Callable[[], Awaitable[RecordRepository]],
         *,
         utc_now: Callable[[], datetime],
+        telemetry: Telemetry | None = None,
     ) -> None:
         self._repository = repository
         self.utc_now = utc_now
+        self.telemetry = telemetry
         self.counts: Counter[str] = Counter()
         self.active: set[Observer] = set()
         self._queue: list[Snapshot] = []
-        self._busy: set[str] = set()
+        self._busy: dict[str, Snapshot] = {}
         self._ready = asyncio.Event()
         self._empty = asyncio.Event()
         self._empty.set()
@@ -299,6 +310,46 @@ class RecordWriter:
         self._probe_at: datetime | None = None
         self._probing = False
         self._workers: list[asyncio.Task[None]] = []
+
+    def observe(
+        self,
+        result: str,
+        turn: Observer | None,
+        *,
+        started: float | None = None,
+        deferred: bool = False,
+        origin: str | None = None,
+    ) -> None:
+        self.counts[result] += 1
+        telemetry = self.telemetry
+        if not telemetry:
+            return
+        if telemetry.metrics:
+            with suppress(Exception):
+                telemetry.metrics.record(result, origin=origin)
+        if result in ("missing", "late"):
+            return
+        elapsed = monotonic() - started if started is not None else 0.0
+        correlation = turn.correlation_id if turn else None
+        parent = turn.traceparent if turn else ""
+
+        def emit() -> None:
+            with suppress(Exception):
+                telemetry.record_event(
+                    "write", result, elapsed, correlation_id=correlation, traceparent=parent
+                )
+
+        if deferred:
+            # Eviction happens on the caller's path. Do not log or retain its context here.
+            with suppress(RuntimeError):
+                asyncio.get_running_loop().call_soon(emit, context=Context())
+        else:
+            emit()
+
+    def _saturation(self) -> None:
+        if self.telemetry and self.telemetry.metrics:
+            with suppress(Exception):
+                self.telemetry.metrics.saturation("record_queue", len(self._queue) / MAX_PENDING)
 
     async def _store(self) -> RecordRepository:
         if not isinstance(self._repository, RecordRepository):
@@ -324,19 +375,22 @@ class RecordWriter:
             async with asyncio.timeout(10):
                 await self.flush()
         except TimeoutError:
-            self.counts["dropped"] += len(self._queue) + len(self._busy)
+            for job in (*self._busy.values(), *self._queue):
+                if not job.observer or not job.observer.discard:
+                    self._discard(job, "dropped")
         finally:
             for worker in self._workers:
                 worker.cancel()
             await asyncio.gather(self._timer, *self._workers, return_exceptions=True)
             self._queue.clear()
+            self._saturation()
             self.active.clear()
 
     async def flush(self) -> None:
         await self._empty.wait()
 
-    def begin(self, record: Record, *, new: bool) -> Observer:
-        turn = Observer(self, record)
+    def begin(self, record: Record, *, new: bool, correlation_id: str | None = None) -> Observer:
+        turn = Observer(self, record, correlation_id)
         self.active.add(turn)
         turn.submit("create" if new else "running")
         return turn
@@ -351,6 +405,7 @@ class RecordWriter:
         revision_id: str,
         number: int,
         idle: int,
+        correlation_id: str | None = None,
     ) -> Observer | None:
         try:
             return self.begin(
@@ -363,9 +418,10 @@ class RecordWriter:
                     idle_seconds=idle,
                 ),
                 new=new,
+                correlation_id=correlation_id,
             )
         except Exception:
-            self.counts["dropped"] += 1
+            self.observe("dropped", None, deferred=True)
             return None
 
     def tick(self) -> None:
@@ -377,6 +433,7 @@ class RecordWriter:
                 turn.submit("periodic")
 
     async def sweep(self) -> None:
+        started = monotonic()
         try:
             async with asyncio.timeout(WRITE_BUDGET):
                 keys = await (await self._store()).due()
@@ -385,7 +442,7 @@ class RecordWriter:
                 if key not in self._busy and not any(j.key == key for j in self._queue):
                     self.enqueue(Snapshot(key, "sweep", now, now + timedelta(seconds=30)))
         except Exception:
-            self.counts["failed"] += 1
+            self.observe("failed", None, started=started)
 
     async def _timers(self) -> None:
         loop = asyncio.get_running_loop()
@@ -397,12 +454,17 @@ class RecordWriter:
                 due += 5
                 await self.sweep()
 
-    def _discard(self, job: Snapshot, reason: str) -> None:
-        self.counts[reason] += 1
+    def _discard(
+        self, job: Snapshot, reason: str, *, deferred: bool = False, origin: str | None = None
+    ) -> None:
+        self.observe(reason, job.observer, started=job.queued_at, deferred=deferred, origin=origin)
         if job.observer and job.kind != "periodic":
             job.observer.discard = True
             self.active.discard(job.observer)
             self._queue[:] = [j for j in self._queue if j.observer is not job.observer]
+            self._saturation()
+            if not self._queue and not self._busy:
+                self._empty.set()
 
     def enqueue(self, job: Snapshot) -> None:
         if job.kind == "periodic":
@@ -421,13 +483,20 @@ class RecordWriter:
         if len(self._queue) >= MAX_PENDING:
             victim = next((i for i, j in enumerate(self._queue) if j.kind == "periodic"), None)
             if victim is None or job.kind == "periodic":
-                self._discard(job, "dropped")
+                self._discard(job, "dropped", deferred=True)
                 return
-            self._queue.pop(victim)
-            self.counts["dropped"] += 1
+            self._discard(self._queue.pop(victim), "dropped", deferred=True)
         self._queue.append(job)
-        self._empty.clear()
-        self._ready.set()
+        self._saturation()
+        if not self._workers:
+            self._empty.clear()
+            self._ready.set()
+        elif self._empty.is_set():
+            # Batch an idle queue's first wake so caller cleanup runs before serialization.
+            self._empty.clear()
+            asyncio.get_running_loop().call_later(0.001, self._ready.set, context=Context())
+        elif self._busy:
+            self._ready.set()
 
     def _take(self) -> Snapshot | None:
         # Rank the head for each id by the most urgent work behind it.
@@ -460,7 +529,8 @@ class RecordWriter:
             if job is None:
                 self._ready.clear()
                 continue
-            self._busy.add(job.key)
+            self._busy[job.key] = job
+            self._saturation()
             probe = self._probe_at is not None
             try:
                 now = self.utc_now()
@@ -476,14 +546,14 @@ class RecordWriter:
                 if job.observer:
                     self._discard(job, "missing")
             except Exception as error:
-                self.counts["failed"] += 1
+                self.observe("failed", job.observer, started=job.queued_at)
                 self._discard(job, "dropped")
                 if isinstance(error, (RecordUnavailable, TimeoutError)):
                     self._probe_at = self.utc_now() + timedelta(seconds=5)
             finally:
                 if probe:
                     self._probing = False
-                self._busy.remove(job.key)
+                del self._busy[job.key]
                 self._ready.set()
                 if not self._queue and not self._busy:
                     self._empty.set()
@@ -525,12 +595,12 @@ class RecordWriter:
                         await asyncio.sleep(
                             max(0, deadline - asyncio.get_running_loop().time() - 0.01)
                         )
-                        self._discard(job, "unresolved")
-                        self.counts["dropped"] += 1
+                        self.counts["unresolved"] += 1
+                        self._discard(job, "dropped")
                         return
                 current = previous.record
             if turn and current.end_reason == "goodbye":
-                self._discard(job, "late")
+                self._discard(job, "late", origin=current.origin)
                 return
             result = current.effective(self.utc_now()) if turn is None else reconcile(current, job)
             if result == current:
@@ -548,7 +618,7 @@ class RecordWriter:
                     raise
                 continue
             self._probe_at = None
-            self.counts["written"] += 1
+            self.observe("written", turn, started=job.queued_at)
             self.counts[job.kind] += 1
             if turn and job.delta:
                 turn.previous = job.delta
