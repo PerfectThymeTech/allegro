@@ -103,6 +103,22 @@ class RecordingAudit:
             raise AuditUnavailable
         return saved
 
+    async def expiry(self, identifier: str, expires: datetime) -> Reservation:
+        digest = hashlib.sha256(
+            f"recording-expiry-v1\0{self.environment}\0{identifier}".encode()
+        ).hexdigest()
+        record = Audit(
+            id=f"recording-{digest}",
+            dayBucket=expires.astimezone(UTC).date().isoformat(),
+            timestamp=self.clock(),
+            actor="system",
+            action="delete",
+            recordingId=identifier,
+            correlationId=digest[:32],
+            ttl=AUDIT_TTL,
+        )
+        return await self._write(record)
+
     async def _write(self, record: Audit, etag: str | None = None) -> Reservation:
         body = record.model_dump(mode="json", by_alias=True, exclude_none=True)
         saved: Reservation | None
@@ -128,6 +144,13 @@ class RecordingAudit:
         ):
             raise AuditUnavailable
         if saved.record != record:
+            if (
+                etag is None
+                and record.actor == saved.record.actor == "system"
+                and record.action == saved.record.action == "delete"
+                and record.recording_id == saved.record.recording_id
+            ):
+                return saved
             if (
                 etag
                 and saved.etag != etag

@@ -174,7 +174,18 @@ def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monke
         with patch("management_app.adapters.recording_store.ContainerClient") as client:
             client.return_value.close = AsyncMock()
             managed = await compose(settings)
+            startup = managed.api.state.management_startup
+            assert startup.sweep is None
+            first_pass = asyncio.Event()
+
+            async def sweep():
+                first_pass.set()
+
+            startup.expiry.sweep = sweep
             async with lifecycle(managed.api, settings):
+                async with asyncio.timeout(2):
+                    await first_pass.wait()
+                assert not startup.sweep.done()
                 access = managed.api.state.recording_access
                 resources = managed.api.state.management_startup.resources
                 assert access.identity is managed.api.state.management_identity
@@ -238,6 +249,7 @@ def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monke
                     "not_found",
                     "delete",
                 ]
+            assert startup.sweep.cancelled()
             client.return_value.close.assert_awaited_once()
 
     asyncio.run(scenario())

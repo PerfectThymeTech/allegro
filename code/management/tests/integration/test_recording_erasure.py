@@ -321,3 +321,30 @@ def test_expiry_denies_reads_and_sweeps_even_with_delayed_lifecycle(erasure):
     assert system["outcome"] == "success"
     asyncio.run(sweep.sweep())
     service.metrics.recording_sweep_lag.assert_called_with(0)
+
+
+def test_sweep_resumes_after_interrupted_page_without_touching_foreign_data(erasure):
+    from management_app.observability import Telemetry
+    from management_app.services.recording_expiry import Expiry
+
+    blobs = erasure.blobs
+    for i in range(256):
+        blobs.add(member(i))
+    foreign = blobs.add(member(0), started=NOW - timedelta(days=31))
+    foreign.metadata["environment"] = "dev"
+    expired = blobs.add(LAB, started=NOW - timedelta(days=31))
+    telemetry = Telemetry("management", "local")
+    try:
+        sweep = Expiry(erasure.gate.service, telemetry)
+        blobs.fail_at = PREFIX + f"{255:032x}"
+        asyncio.run(sweep.sweep())
+        assert sweep.cursor == blobs.fail_at and not blobs.deleted
+        assert telemetry.events[-1]["outcome"] == "failure"
+        blobs.fail_at = None
+        asyncio.run(sweep.sweep())
+        assert sweep.cursor is None and blobs.deleted == [expired.name]
+        assert foreign.name in blobs.entries
+        assert telemetry.events[-1]["lag_seconds"] == "86400"
+        assert telemetry.events[-2]["event"] == "recording.deleted"
+    finally:
+        telemetry.close()

@@ -92,6 +92,7 @@ RECORDING_ACTIONS = {
     "recording.played": {"play", "peaks"},
     "recording.deleted": {"delete", "expired"},
     "recording.run_deleted": {"pending", "delete_run"},
+    "recording.sweep": {"complete"},
 }
 RECORDING_FAILURES = {
     "not_found",
@@ -166,6 +167,11 @@ VALUES = {
 
 
 def _recording_fields(name: str, outcome: str, fields: Mapping[str, str | int]) -> dict[str, str]:
+    if name == "recording.sweep":
+        lag = fields.get("lag_seconds")
+        if set(fields) != {"lag_seconds"} or type(lag) is not int or not 0 <= lag < 2**31:
+            raise ValueError("unsafe_recording_field")
+        return {"lag_seconds": str(lag)}
     run = name == "recording.run_deleted"
     target = "run" if run else "recording"
     key = f"{target}_id"

@@ -114,6 +114,13 @@ def _metadata(data: dict[str, str], size: int, etag: str) -> Location:
 
 
 @dataclass(frozen=True, slots=True)
+class Page:
+    items: list[Location]
+    cursor: str | None
+    invalid: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Media:
     location: Location
     state: str
@@ -236,38 +243,44 @@ class RecordingStore:
             raise ScopeMismatch
         return None
 
-    async def page(
-        self, run_id: str | None, cursor: str | None
-    ) -> tuple[list[Location], str | None]:
+    async def page(self, run_id: str | None, cursor: str | None) -> Page:
         if run_id is not None and not RUN.fullmatch(run_id):
             raise ScopeMismatch
         prefix = f"v1/run/{run_id}/" if run_id else "v1/"
         limit = 1 if run_id else 256
 
-        async def listing() -> tuple[list[Location], str | None]:
+        async def listing() -> Page:
             pages = self._container.list_blobs(
                 name_starts_with=prefix, results_per_page=limit, include=["metadata"]
             ).by_page(continuation_token=cursor)
             entries: list[Location] = []
+            invalid = False
+            count = 0
             async for entry in await anext(pages):
+                count += 1
+                if count > limit:
+                    raise StoreUnavailable
                 try:
                     item = _metadata(entry.metadata, entry.size, entry.etag)
+                    if (
+                        item.environment != self.environment
+                        or not entry.name.startswith(prefix)
+                        or entry.name != _path(item.id)
+                    ):
+                        raise ValueError
                 except ValueError, KeyError, TypeError, AttributeError:
-                    raise ScopeMismatch from None
-                if (
-                    len(entries) >= limit
-                    or item.environment != self.environment
-                    or not entry.name.startswith(prefix)
-                    or entry.name != _path(item.id)
-                ):
-                    raise ScopeMismatch
+                    if run_id:
+                        raise ScopeMismatch from None
+                    # A malformed object must not block expiry of unrelated recordings.
+                    invalid = True
+                    continue
                 entries.append(item)
             if not hasattr(pages, "continuation_token"):
                 raise StoreUnavailable
             token = pages.continuation_token or None
-            if token and (len(token) > 4096 or token == cursor or not entries):
+            if token and (len(token) > 4096 or token == cursor or not count):
                 raise StoreUnavailable
-            return entries, token
+            return Page(entries, token, invalid)
 
         try:
             return await _read(listing)

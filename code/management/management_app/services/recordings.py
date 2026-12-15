@@ -174,12 +174,13 @@ class Recordings:
                                 raise VersionConflict
                             await self._verify(item, run_id, owner)
                     else:
-                        page, cursor = await self.timed(
+                        page = await self.timed(
                             "store", self.store.page(run_id, progress.cursor)
                         )
-                        if not page:
+                        if not page.items:
                             return 204
-                        item = page[0]
+                        cursor = page.cursor
+                        item = page.items[0]
                         await self._verify(item, run_id, owner)
                         if progress.phase == "verify":
                             await self._checkpoint(
