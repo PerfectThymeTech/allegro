@@ -37,5 +37,9 @@
   the version tag is added and how runs are serialized is left to the plan.
 - Clarify round 1 (PR #196 comment 7733573768) resolved both `[NEEDS CLARIFICATION]` markers
   (FR-003: fail before any push; FR-011: rescan the published digest) and fixed run grouping by
-  commit (FR-004). Clarify round 2 asks whether a release is all-or-nothing across both images and
-  whether runs for a release tag moved to another commit are serialized.
+  commit (FR-004).
+- Clarify round 2 (PR #196 comment 7737158882) made a release all-or-nothing across both images up
+  to the first push (FR-012 pair preflight, FR-013 partial publication and its recovery) and added
+  serialization of release runs for the same version tag across commits (FR-004). The recovery
+  mechanism for a partial publication is left to the plan, bounded by FR-002 (a duplicate version
+  tag still fails before any push) and FR-013 (no existing tag is rewritten or deleted).

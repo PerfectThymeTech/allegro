@@ -1,9 +1,9 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: human
-clarify: in-progress
-clarify_rounds: 1
+awaiting: agent
+clarify: passed
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -48,3 +48,7 @@ on the human's behalf.
 - 2026-12-15 — clarify round 1 answers from @marvinbuss (PR #196 comment 7733573768) applied: Q1 A (missing commit image fails before any push; no build on the release path), Q2 A (rescan the published digest; FR-011), Q3 A (serialize publications by commit)
 - 2026-12-15 — clarify round 1: 3 answered, 0 deferred
 - 2026-12-15 — clarify round 2: 2 question(s) posted (all-or-nothing release across both images; serializing a release tag moved to another commit); spec gains a fail-closed edge case for a rescan that cannot complete
+- 2026-12-15 — clarify round 2 answers from @marvinbuss (PR #196 comment 7737158882) applied: Q1 A (pair preflight before either version tag; FR-012, partial publication and recovery; FR-013), Q2 A (serialize release runs for the same version tag across commits; FR-004)
+- 2026-12-15 — clarify round 2: 2 answered, 0 deferred
+- 2026-12-15 — clarify passed after 2 round(s); fresh scan found no remaining questions
+- 2026-12-15 — stopped before plan at the maintainer's request (PR #196 comment 7737158882): planning, implementation and publication wait for a maintainer instruction

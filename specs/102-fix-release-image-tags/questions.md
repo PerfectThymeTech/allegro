@@ -2,7 +2,7 @@
 feature: 102-fix-release-image-tags
 gate: clarify
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 2
@@ -37,6 +37,8 @@ Why it matters: With the round 1 rescan, a new vulnerability in only one image i
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
+**Answer:** A, by @marvinbuss in PR #196 comment 7737158882: preflight the runtime and management pair before pushing either release tag; both commit images must exist, both version tags must be free and both rescans must be clean, otherwise fail before any push and identify the blocking image; distinguish this from a registry failure between pushes and document recovery without overwriting existing tags.
+
 ## Q2: A release Git tag moved to another commit
 
 **Question:** If a release Git tag `vX.Y.Z` is deleted and pushed again on a different commit while the first run for that tag is still in progress, should the second run wait for the first one, so that the two can't both write `vX.Y.Z`? (FR-004)
@@ -52,3 +54,5 @@ Why it matters: Round 1 serializes runs by commit, so two runs for the same vers
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
+
+**Answer:** A, by @marvinbuss in PR #196 comment 7737158882: serialize release runs for the same version tag even on different commits, in addition to the per-commit rule; if an earlier run published the version, the later one fails before pushing; keep unrelated commits and versions parallel, without cancelling running publications.
