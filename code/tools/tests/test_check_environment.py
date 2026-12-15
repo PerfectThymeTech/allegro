@@ -12,6 +12,9 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 SUB = "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-app"
 RUNTIME_ID = f"{SUB}/providers/Microsoft.App/containerApps/ca-runtime"
 MANAGEMENT_ID = f"{SUB}/providers/Microsoft.App/containerApps/ca-management"
+RUNTIME_REVISIONS = f"{RUNTIME_ID}/revisions"
+MANAGEMENT_REVISIONS = f"{MANAGEMENT_ID}/revisions"
+APP_API = "2024-03-01"
 ENV_ID = f"{SUB}/providers/Microsoft.App/managedEnvironments/cae"
 COSMOS_ID = f"{SUB}/providers/Microsoft.DocumentDB/databaseAccounts/cosmos"
 VAULT_ID = f"{SUB}/providers/Microsoft.KeyVault/vaults/kv"
@@ -668,6 +671,121 @@ def test_images_running_keeps_template_mismatch_when_diagnostics_time_out(image_
     assert result.status == "fail" and "ca-runtime" in result.detail
     assert expected in result.detail and container["image"] in result.detail
     assert SENTINEL not in result.detail
+
+
+def test_images_running_checks_recipients_across_pages(image_case):
+    module, world, context = image_case
+    first = world[RUNTIME_REVISIONS]
+    older = first["value"].pop()
+    older["properties"]["trafficWeight"] = 1
+    older["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/runtime:v1.0.0"
+    first["value"][0]["properties"]["trafficWeight"] = 99
+    page = f"{RUNTIME_REVISIONS}?$skipToken=a%2Bb"
+    first["nextLink"] = f"{module.ARM}{page}&api-version={APP_API}"
+    world[page] = {"value": [older]}
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "runtime--0" in result.detail
+    assert (page, APP_API) in context.access.requests
+
+
+@pytest.mark.parametrize("weight", [None, True, "0", -1, 101, 0.5])
+def test_images_running_rejects_invalid_traffic_evidence(image_case, weight):
+    module, world, context = image_case
+    historical = world[RUNTIME_REVISIONS]["value"][1]["properties"]
+    if weight is None:
+        del historical["trafficWeight"]
+    else:
+        historical["trafficWeight"] = weight
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert "revisions_unreadable" in result.detail
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_images_running_completes_only_serving_rows_by_name(image_case, available):
+    module, world, context = image_case
+    world[RUNTIME_REVISIONS]["value"] = [
+        {"name": "runtime--0", "properties": {"trafficWeight": 0}},
+        {"name": "runtime--1", "properties": {"trafficWeight": 100}},
+    ]
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    if not available:
+        del world[path]
+
+    result = module.images_running(context)
+
+    assert (path, APP_API) in context.access.requests
+    assert (f"{RUNTIME_REVISIONS}/runtime--0", APP_API) not in context.access.requests
+    if available:
+        assert result.status == "pass"
+    else:
+        assert result.status == "fail" and "revisions_unreadable" in result.detail
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        None,
+        {},
+        {"value": "bad"},
+        {"value": [{"properties": {"trafficWeight": 100}}]},
+        {"value": [{"name": "../other", "properties": {"trafficWeight": 100}}]},
+    ],
+)
+def test_images_running_rejects_unreadable_revision_pages(image_case, page):
+    module, world, context = image_case
+    if page is None:
+        del world[RUNTIME_REVISIONS]
+    else:
+        world[RUNTIME_REVISIONS] = page
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert "revisions_unreadable" in result.detail
+    assert all(".." not in path for path, _ in context.access.requests)
+    assert (MANAGEMENT_REVISIONS, APP_API) in context.access.requests
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        f"http://management.azure.com{RUNTIME_REVISIONS}?page=2",
+        f"https://other.example.test{RUNTIME_REVISIONS}?page=2",
+        f"https://management.azure.com{MANAGEMENT_REVISIONS}?page=2",
+        f"https://management.azure.com{RUNTIME_REVISIONS}?page=2&api-version=other",
+        f"https://management.azure.com{RUNTIME_REVISIONS}?page=2#fragment",
+        "not a link",
+    ],
+)
+def test_images_running_does_not_follow_invalid_continuations(image_case, link):
+    module, world, context = image_case
+    world[RUNTIME_REVISIONS]["nextLink"] = link
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "revisions_unreadable" in result.detail
+    assert all(path in world and "?" not in path for path, _ in context.access.requests)
+    assert context.access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 1
+
+
+@pytest.mark.parametrize("cycle", [True, False], ids=["cycle", "missing-page"])
+def test_images_running_never_accepts_a_partial_list(image_case, cycle):
+    module, world, context = image_case
+    page = f"{RUNTIME_REVISIONS}?page=2"
+    link = module.ARM + page
+    world[RUNTIME_REVISIONS]["nextLink"] = link
+    if cycle:
+        world[page] = {"value": [], "nextLink": link}
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "revisions_unreadable" in result.detail
+    assert context.access.requests.count((page, APP_API)) == 1
 
 
 def test_private_endpoints_report_pending_connections(case):
