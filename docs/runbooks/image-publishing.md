@@ -110,9 +110,10 @@ The nonempty `credHelpers` map with an empty GHCR suffix prevents Docker from au
 `pass` or Secret Service. This relies on Docker CLI 28.0.4 behavior; confirm equivalent behavior on
 other versions. The unencrypted file warning is expected **only** on the private tmpfs.
 
-On a configuration warning, context or endpoint mismatch, or missing Buildx version, **stop** before
-entering credentials. Fix the configuration or trusted plugin paths, install Buildx if needed and
-repeat the check by rerunning the session. Never retry the registry operation to diagnose a missing plugin.
+In either mode, **stop** on a configuration warning or a context or endpoint mismatch. In signed
+mode, also stop before entering credentials if the Buildx check fails. Fix the configuration or trusted
+plugin paths, install Buildx if needed and repeat the check by rerunning the session. Never retry the
+registry operation to diagnose a missing plugin.
 Enter your GitHub username, then your own short-lived credential only at Docker's hidden password
 prompt, never in a command, file or log. Cancel with Ctrl+C on any unexpected prompt.
 
@@ -183,9 +184,9 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
             (docker context inspect --format '{{json .Endpoints.docker}}') -cne $endpoint) {
             throw 'Docker context changed'
         }
-        docker buildx version
-        if ($LASTEXITCODE) { throw 'Buildx unavailable' }
         if (!$Anonymous) {
+            docker buildx version
+            if ($LASTEXITCODE) { throw 'Buildx unavailable' }
             $user = Read-Host 'GitHub username'
             if (!$user) { throw 'Missing username' }
             $attempted = $true
@@ -213,10 +214,11 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
 
 #### Linux, WSL and macOS (Bash)
 
-Use Bash with Python 3. On Linux/WSL, stop if `/dev/shm` isn't tmpfs; don't substitute `/tmp`.
-Use a host with swap disabled or encrypted so memory pages cannot spill to plain-text disk.
-On macOS signed mode uses the system Keychain helper. Run the function directly, not in a conditional or `&&`
-list (which can disable Bash's error handling). The subshell restores the parent environment.
+Use Bash with Python 3. For signed mode on Linux/WSL, stop if `/dev/shm` isn't tmpfs; don't
+substitute `/tmp`. Use a host with swap disabled or encrypted so memory pages cannot spill to
+plain-text disk. On macOS signed mode uses the system Keychain helper. Run the function directly,
+not in a conditional or `&&` list (which can disable Bash's error handling). The subshell restores
+the parent environment.
 
 ```bash
 int_docker() (
@@ -233,8 +235,15 @@ int_docker() (
     system=$(uname -s)
     case $system in
         Linux)
-            [[ $(findmnt -n -o FSTYPE -T /dev/shm) == tmpfs ]] || exit 1
-            tmp=$(mktemp -d /dev/shm/int-docker.XXXXXXXX) ;;
+            if [[ $mode == signed ]]; then
+                if [[ $(findmnt -n -o FSTYPE -T /dev/shm) != tmpfs ]]; then
+                    printf '%s\n' 'Signed mode requires /dev/shm on tmpfs.' >&2
+                    exit 1
+                fi
+                tmp=$(mktemp -d /dev/shm/int-docker.XXXXXXXX)
+            else
+                tmp=$(mktemp -d "${TMPDIR:-/tmp}/int-docker.XXXXXXXX")
+            fi ;;
         Darwin)
             if [[ $mode == signed ]]; then docker-credential-osxkeychain list >/dev/null; fi
             tmp=$(mktemp -d "${TMPDIR:?}/int-docker.XXXXXXXX") ;;
@@ -278,8 +287,8 @@ PY
     actual=$(docker context show)
     address=$(docker context inspect --format '{{json .Endpoints.docker}}')
     [[ $actual == "$context" && $address == "$endpoint" ]] || exit 1
-    docker buildx version
     if [[ $mode == signed ]]; then
+        docker buildx version
         read -r -p 'GitHub username: ' user
         [[ -n $user ]] || exit 1
         attempted=yes
@@ -366,8 +375,9 @@ complete references selected by step 4 above or by [rollback](#roll-back), as `r
 
 Run one block below. Anonymous mode creates a fresh directory, keeps the selected context and plugin
 paths, clears inherited authentication and uses empty `auths`, `credHelpers: {"ghcr.io":""}` and
-no `credsStore`. An empty directory alone can silently select a shared helper. Never reuse a signed
-directory, log in or log out for these pulls. Stop on any configuration warning or credential prompt.
+no `credsStore`. An empty directory alone can silently select a shared helper. These pulls do not
+require Buildx or memory-backed storage. Never reuse a signed directory, log in or log out for these
+pulls. Stop on any configuration warning or credential prompt.
 
 PowerShell:
 

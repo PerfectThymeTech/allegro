@@ -887,8 +887,17 @@ def test_int_copy_and_rollback_share_anonymous_pulls(int_copy_section: str) -> N
 
 @pytest.mark.skipif(sys.platform != "linux", reason="exercise both shell recipes on Linux CI")
 @pytest.mark.parametrize("shell", ["powershell", "bash"])
-def test_int_copy_anonymous_pulls_with_fresh_default_profile(
-    int_copy_section: str, shell: str, tmp_path: Path
+@pytest.mark.parametrize(
+    ("profile_exists", "copy_tools_available"),
+    [(False, True), (True, False)],
+    ids=["fresh-default-profile", "without-copy-tools"],
+)
+def test_int_copy_anonymous_pulls(
+    int_copy_section: str,
+    shell: str,
+    profile_exists: bool,
+    copy_tools_available: bool,
+    tmp_path: Path,
 ) -> None:
     executable = shutil.which("pwsh" if shell == "powershell" else "bash")
     if executable is None:
@@ -905,7 +914,7 @@ function docker {
     switch -Wildcard ($args -join ' ') {
         'context show' { 'default' }
         'context inspect --format *' { 'test-endpoint' }
-        'buildx version' { }
+        'buildx version' { if ($env:COPY_TOOLS -eq 'missing') { throw 'Buildx unavailable' } }
         'pull *' { $args[-1] }
         default { throw "Unexpected Docker command: $args" }
     }
@@ -926,19 +935,25 @@ docker() {
     case "$*" in
         'context show') printf '%s\\n' default ;;
         'context inspect --format '*) printf '%s\\n' test-endpoint ;;
-        'buildx version') ;;
+        'buildx version') [[ $COPY_TOOLS == available ]] ;;
         'pull -- '*) printf '%s\\n' "$3" ;;
         *) return 1 ;;
     esac
 }
-findmnt() { printf '%s\\n' tmpfs; }
-mktemp() { command mktemp -d "$TMPDIR/${2##*/}"; }
+findmnt() { [[ $COPY_TOOLS == available ]] && printf '%s\\n' tmpfs; }
+mktemp() {
+    if [[ $2 == /dev/shm/* && $COPY_TOOLS == missing ]]; then return 1; fi
+    command mktemp -d "$TMPDIR/${2##*/}"
+}
 """
         script = tmp_path / "pulls.sh"
         command = [executable, "--noprofile", "--norc", str(script)]
 
     sessions = tmp_path / "sessions"
     sessions.mkdir()
+    profile = tmp_path / "docker profile"
+    if profile_exists:
+        profile.mkdir()
     script.write_text(stub + int_copy_recipe(int_copy_section, shell) + commands, encoding="utf-8")
     references = ["example.invalid/runtime:known-good", "example.invalid/management:known-good"]
     result = subprocess.run(
@@ -948,7 +963,8 @@ mktemp() { command mktemp -d "$TMPDIR/${2##*/}"; }
             "PATH": os.defpath,
             "HOME": str(tmp_path),
             "TMPDIR": str(sessions),
-            "DOCKER_CONFIG": "fresh profile",
+            "DOCKER_CONFIG": profile.name,
+            "COPY_TOOLS": "available" if copy_tools_available else "missing",
         },
         input="\n".join(references) + "\n",
         capture_output=True,
@@ -979,12 +995,13 @@ def test_int_copy_anonymous_mode_isolates_both_pulls(int_copy_section: str, shel
         assert "Invoke-IntDocker -Anonymous" in commands
         assert "$config.auths = @{}" in recipe
         assert "$config.credHelpers = @{ 'ghcr.io' = '' }" in recipe
-        assert "if (!$Anonymous)" in before_login.split("docker buildx version", 1)[1]
+        assert "docker buildx version" in before_login.rsplit("if (!$Anonymous) {", 1)[1]
         assert "if ($attempted) { docker logout" in recipe
     else:
         assert "int_docker --anonymous" in commands
         assert '"auths": {}' in recipe and '"credHelpers": {"ghcr.io": ""}' in recipe
-        assert "if [[ $mode == signed ]]" in before_login.split("docker buildx version", 1)[1]
+        signed = before_login.rsplit("if [[ $mode == signed ]]; then", 1)[1]
+        assert "docker buildx version" in signed
         assert "if [[ $attempted == yes ]]; then docker logout" in recipe
 
 
