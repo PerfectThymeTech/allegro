@@ -41,53 +41,67 @@ the Test page.
 
 ## Clarifications
 
+### Session 2026-12-15
+
+- Q: How should the Test page show the disclosure and the "Record this session" switch? → A: In Speech mode, one 12 px `--fg-subtle` line with an info icon directly above the Start and mute controls, with the "Record this session" switch on the same row, wrapping below the line on narrow screens. During a session the switch is disabled and the line states whether this session is recorded (A). (@marvinbuss, PR comment 7733573744)
+- Q: Should Test page voice sessions be recorded by default with notice and opt-out, or only on opt-in? → A: Off by default (B). The tester opts in explicitly for each session before the microphone opens; the choice doesn't carry over to the next session. Production stays out of scope. (@marvinbuss, PR comment 7733573744)
+- Q: Who may play a recording and read its peaks? → A: Test page recordings: the owner only. Simulated caller and quality run recordings: the environment's testers and editors. Deletion by the owner and by deleting the owning run still apply (A). (@marvinbuss, PR comment 7733573744)
+- Q: How long is a recording kept? → A: It expires 30 days after the recording starts, or earlier when the owner or the owning run deletes it (A). (@marvinbuss, PR comment 7733573744)
+- Q: Playback only, or downloads too? → A: Streaming playback only; no file downloads (A). (@marvinbuss, PR comment 7733573744)
+
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - A tester's voice session is recorded with notice and consent (Priority: P1)
+### User Story 1 - A tester opts in to record a voice session (Priority: P1)
 
 A tester opens the Test page in Speech mode. Before the microphone opens, a
-line tells them that the session is recorded for playback, who can play it and
-when it is deleted, and a "Record this session" switch lets them turn recording
-off for this session. They start the session, talk to the assistant, and stop.
-The caller audio they sent and the assistant audio the assistant sent are kept
-as two tracks aligned to the session's clock.
+line says what happens when they record: the session is kept for playback,
+only they can play it, and it is deleted after 30 days. A "Record this
+session" switch next to it is off. The tester turns it on, starts the session,
+talks to the assistant, and stops. The caller audio they sent and the
+assistant audio the assistant sent are kept as two tracks aligned to the
+session's clock. The next session starts with the switch off again.
 
 **Why this priority**: Every consumer (#155, #156, #158, #167) needs a stored
-recording, and a tester's voice is personal data that may be kept only with
-notice and a way to decline.
+recording, and a tester's voice is personal data that is kept only after the
+tester's explicit choice for that session.
 
 **Independent Test**: In an environment where test recording is allowed, start
-a Speech session with the switch on, speak and listen, stop, and check that a
-complete recording with two aligned tracks and its metadata exists. Repeat with
-the switch off and check that nothing is stored.
+a Speech session without touching the switch and check that nothing is stored.
+Turn the switch on, start a session, speak and listen, stop, and check that a
+complete recording with two aligned tracks and its metadata exists. Start the
+next session and check that the switch is off again.
 
 **Acceptance Scenarios**:
 
 1. **Given** the Test page in Speech mode before a session starts, **When** the
-   page renders, **Then** a line above the controls says "This voice session is
-   recorded for playback. Only you and testers of this environment can play it.
-   It is deleted after 30 days." (wording follows the clarify decisions on roles
-   and period) and a "Record this session" switch is shown in its default state
-   [NEEDS CLARIFICATION: Is recording on by default with notice and opt-out, or off by default (opt-in)?].
-2. **Given** the switch is on and test recording is allowed in the environment,
-   **When** the tester starts and later stops a voice session, **Then** a
-   recording exists with a caller track and an assistant track aligned to
-   session time, and its metadata is complete.
-3. **Given** the switch is off, **When** the tester runs a voice session,
-   **Then** nothing of its audio is stored.
-4. **Given** a session is running, **When** the tester looks at the switch,
-   **Then** it cannot be changed until the session ends, and the page still
-   says whether this session is being recorded.
-5. **Given** test recording is not allowed in the environment, **When** the
+   page renders, **Then** one 12 px `--fg-subtle` line with an info icon sits
+   directly above the Start and mute controls and says "Turn on Record this
+   session to keep this voice session for playback. Only you can play it. It is
+   deleted 30 days after recording.", and a "Record this session" switch on the
+   same row is off; on narrow screens the switch wraps below the line.
+2. **Given** the tester turned the switch on and test recording is allowed in
+   the environment, **When** the tester starts and later stops a voice session,
+   **Then** a recording exists with a caller track and an assistant track
+   aligned to session time, and its metadata is complete.
+3. **Given** the switch is off (the default), **When** the tester runs a voice
+   session, **Then** nothing of its audio is stored.
+4. **Given** a session is running, **When** the tester looks at the line and
+   the switch, **Then** the switch is disabled and the line says "This session
+   is recorded." or "This session is not recorded.".
+5. **Given** a recorded session ended, **When** the tester prepares the next
+   session (also after a reload or in another tab), **Then** the switch is off
+   again; the choice never carries over.
+6. **Given** test recording is not allowed in the environment, **When** the
    Test page renders in Speech mode, **Then** neither the recording line nor
    the switch is shown, and no session is recorded.
-6. **Given** "Mute input" is on for part of a session, **When** the recording
+7. **Given** "Mute input" is on for part of a session, **When** the recording
    is played, **Then** the caller track is silent for that time (nothing was
    sent); **given** "Mute output" is on, **Then** the assistant track still
    holds the assistant audio as it was sent.
-7. **Given** the disclosure line and switch, **When** they are checked for
+8. **Given** the disclosure line and switch, **When** they are checked for
    accessibility, **Then** they meet WCAG 2.2 AA in both themes: the line's
-   text contrast, the switch's name, role and state, and keyboard operation.
+   text contrast, the switch's name, role (`switch`) and state, and keyboard
+   operation.
 
 ---
 
@@ -160,10 +174,11 @@ any storage address or credential in responses.
 
 ### User Story 4 - Only the right people play or delete a recording (Priority: P1)
 
-The owner plays and deletes their own Test page recordings. Simulated caller
-and quality run recordings can be played by the roles the clarify decision
-names. Everyone else is told the recording doesn't exist. Every playback and
-deletion is audited.
+The owner plays, reads the peaks of and deletes their own Test page
+recordings; nobody else can. Simulated caller and quality run recordings can
+be played, and their peaks read, by the environment's testers and editors.
+Everyone else is told the recording doesn't exist. Every playback, peaks read
+and deletion is audited.
 
 **Why this priority**: A tester's voice is personal data; unauthorized
 playback and exfiltration are the main threats.
@@ -176,16 +191,20 @@ each source, and check the outcome and the audit record.
 
 1. **Given** a Test page recording, **When** its owner requests playback,
    peaks or deletion, **Then** the request succeeds.
-2. **Given** a Test page recording, **When** any other user requests it,
-   **Then** the request fails as not found
-   [NEEDS CLARIFICATION: Who may play recordings: owner only for Test page recordings and testers and editors for simulated caller and quality run recordings, or another rule?].
+2. **Given** a Test page recording, **When** any other user requests playback,
+   peaks or deletion, testers and editors of the environment included,
+   **Then** the request fails as not found.
 3. **Given** a simulated caller or quality run recording, **When** a user with
-   a permitted role requests playback or peaks, **Then** it succeeds; any
-   other user gets not found.
-4. **Given** any playback, peaks read or deletion, **When** it succeeds or
+   the tester or editor role in the environment requests playback or peaks,
+   **Then** it succeeds; any other user gets not found.
+4. **Given** a simulated caller or quality run recording, **When** its owner
+   (the user who started the run) deletes it, or the owning run is deleted,
+   **Then** it is deleted; a deletion request from anyone else fails as not
+   found.
+5. **Given** any playback, peaks read or deletion, **When** it succeeds or
    fails, **Then** an audit record holds the user, recording id, action, time
    and outcome, and no audio or text.
-5. **Given** a recording that doesn't exist or was deleted, **When** anyone
+6. **Given** a recording that doesn't exist or was deleted, **When** anyone
    requests it, **Then** the response is the same not-found answer as for a
    recording they may not see.
 
@@ -219,28 +238,27 @@ match the stored audio.
 
 ### User Story 6 - Recordings are deleted on time (Priority: P1)
 
-An operator relies on recordings being deleted automatically after the
-retention period, when their owning run or conversation is deleted, or when the
-owner deletes them, so that no tester's voice outlives its purpose.
+An operator relies on recordings being deleted automatically 30 days after
+they started, or earlier when their owning run is deleted or the owner deletes
+them, so that no tester's voice outlives its purpose.
 
 **Why this priority**: The constitution requires documented retention and
 deletion before any audio is kept.
 
-**Independent Test**: Check the environment's storage rule for the retention
-period, delete a recording through the interface and check it is gone, and
-delete an owning run and check its recordings are gone.
+**Independent Test**: Check the environment's storage rule for the 30-day
+retention from recording start, delete a recording through the interface and
+check it is gone, and delete an owning run and check its recordings are gone.
 
 **Acceptance Scenarios**:
 
-1. **Given** a recording older than the retention period
-   [NEEDS CLARIFICATION: Retention period: 30 days like test text, shorter, or tied to the owning run?],
-   **When** the storage lifecycle runs, **Then** the recording, its metadata
-   and its peaks are deleted.
+1. **Given** a recording that started more than 30 days ago, **When** the
+   storage lifecycle runs, **Then** the recording, its metadata and its peaks
+   are deleted.
 2. **Given** the owner deletes a recording, **When** the delete completes,
    **Then** its audio, metadata and peaks can no longer be read, and no
    version or long soft-deleted copy remains.
-3. **Given** an owning run or conversation is deleted, **When** the delete
-   completes, **Then** its recordings are deleted too.
+3. **Given** an owning run is deleted, **When** the delete completes, **Then**
+   its recordings are deleted too.
 4. **Given** a recording copied into a dataset (#158), **When** the original's
    retention ends, **Then** only the original is deleted; the copy follows the
    dataset's classification and retention.
@@ -330,11 +348,18 @@ recording's state.
 #### Disclosure and consent
 
 - **FR-009**: Before the microphone opens for a Test page voice session, and
-  only when the environment allows test recording, the page MUST show a
-  disclosure line stating that the session is recorded for playback, who can
-  play it and when it is deleted, plus a "Record this session" switch.
-- **FR-010**: The switch MUST decide whether the next session's permit asks
-  for recording; it MUST NOT change during a session.
+  only when the environment allows test recording, the page MUST show, in
+  Speech mode directly above the Start and mute controls, one 12 px
+  `--fg-subtle` line with an info icon stating that a recorded session is kept
+  for playback, that only the tester can play it and that it is deleted 30 days
+  after recording, with a "Record this session" switch (`role="switch"`) on the
+  same row; on narrow screens the switch MUST wrap below the line.
+- **FR-010**: The switch MUST be off before every session, and recording MUST
+  happen only when the tester turns it on for that session (explicit opt-in);
+  the choice MUST NOT carry over to the next session, a reload or another tab.
+  The switch decides whether the session's permit asks for recording; during a
+  session it MUST be disabled, and the line MUST read "This session is
+  recorded." or "This session is not recorded.".
 - **FR-011**: The disclosure line and the switch MUST meet WCAG 2.2 AA in both
   themes and use the design tokens (feature 117).
 
@@ -358,16 +383,21 @@ recording's state.
   shared access tokens or keys; the browser MUST reach audio only through the
   management application.
 - **FR-016**: The owner MUST be able to delete a recording explicitly; the
-  delete MUST remove its audio, metadata and peaks.
+  delete MUST remove its audio, metadata and peaks. The owner of a Test page
+  recording is the tester; the owner of a simulated caller or quality run
+  recording is the user who started the run.
 - **FR-017**: Playback MUST be streaming only; the system MUST NOT offer a
-  download of the recording as a file in this feature.
+  download of the recording as a file, as an action or an interface.
 
 #### Access and audit
 
-- **FR-018**: The owner MUST be able to play, read peaks of and delete their
-  Test page recordings; simulated caller and quality run recordings MUST be
-  playable by the roles the clarify decision names; every other request MUST
-  fail as not found, indistinguishable from a missing recording.
+- **FR-018**: A Test page recording MUST be playable, have its peaks read and
+  be deleted only by its owner; testers and editors of the environment get the
+  same not-found answer as everyone else. Simulated caller and quality run
+  recordings MUST be playable, and their peaks readable, by users with the
+  tester or editor role in the environment; only their owner or the deletion
+  of their run deletes them. Every other request MUST fail as not found,
+  indistinguishable from a missing recording.
 - **FR-019**: Every playback, peaks read and deletion, allowed or refused, MUST
   write an audit record with the user, recording id, action, time and outcome.
 - **FR-020**: The events `recording.started`, `recording.finished`,
@@ -377,9 +407,9 @@ recording's state.
 #### Retention, deletion and residency
 
 - **FR-021**: Recordings, their metadata and their peaks MUST be deleted
-  automatically after the retention period by a storage lifecycle rule.
-- **FR-022**: Deleting an owning run or conversation MUST delete its
-  recordings.
+  automatically 30 days after the recording started, by a storage lifecycle
+  rule.
+- **FR-022**: Deleting an owning run MUST delete its recordings.
 - **FR-023**: Recordings MUST be stored privately in the environment's region,
   encrypted at rest and in transit, reached through private networking with
   managed identities only (the runtime writes; the management application reads
@@ -406,7 +436,8 @@ recording's state.
 
 - **Recording**: The kept audio of one recorded voice leg: id, conversation id,
   leg, owner, source, run id when any, revision, start time, state and the two
-  tracks. Owned by one user or run; deleted with it or at the end of retention.
+  tracks. Owned by one user (the tester, or the user who started the run);
+  deleted by the owner, with its run, or 30 days after it started.
 - **Track**: One direction of a recording (caller or assistant): compressed
   mono audio at 24 kHz, its duration, size and offset on the session clock.
 - **Peaks**: Per-track waveform maxima at 50 per second, read by time range.
@@ -431,8 +462,9 @@ recording's state.
   p95 first-audio latency is within 10% and frame loss within 0.1 percentage
   points of unrecorded sessions, measured and recorded in the capacity
   documentation.
-- **SC-005**: 100% of recordings past the retention period are gone within 1
-  day of its end, and an owner's explicit delete leaves nothing readable.
+- **SC-005**: 100% of recordings that started more than 30 days ago are gone
+  within 1 day after that, and an owner's explicit delete leaves nothing
+  readable.
 - **SC-006**: Log, metric and audit samples from recorded sessions contain no
   audio bytes and no conversation text, shown by automated tests.
 - **SC-007**: Under injected storage failures, 100% of recorded calls complete
@@ -449,6 +481,9 @@ recording's state.
   their sources, the permit's source and run id, and the role rule; the runs
   themselves (#156, #167) start sessions with the recording request when they
   ship. The automated tests exercise these sources through the permit.
+- **Run recordings belong to the run's starter.** The owner key in a simulated
+  caller or quality run permit is the user who started the run, so that user
+  is the owner who may delete the run's recordings one by one.
 - **Session clock.** Turn timings (#125) and conversation records (#118) are
   not built yet; this feature defines the session clock as the time since the
   runtime's `ready`, and those features adopt it.

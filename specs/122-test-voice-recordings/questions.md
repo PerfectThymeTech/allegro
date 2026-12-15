@@ -2,7 +2,7 @@
 feature: 122-test-voice-recordings
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1
@@ -43,6 +43,8 @@ microphone, and tells the tester during the call which state applies.
 | C | A confirmation dialog after Start and before the microphone opens, with the notice and a "Record this session" checkbox |
 | Short | Provide a different short answer (<=5 words) |
 
+**Answer** (@marvinbuss, PR comment 7733573744): A. In Speech mode, the info line and the "Record this session" switch sit above Start and mute and wrap on narrow screens; the switch is disabled during the session and the line shows whether recording is active.
+
 ## Q2: Recording default on the Test page
 
 **Question:** Should Test page voice sessions be recorded by default, with the notice and a switch to turn recording off, or only when the tester turns recording on? (User Story 1, scenario 1)
@@ -60,6 +62,8 @@ callers and quality runs record without a human voice either way.
 | B | Off by default; the tester turns it on for each session (opt-in) |
 | C | The Test page never records; only simulated caller and quality runs are recorded |
 | Short | Provide a different short answer (<=5 words) |
+
+**Answer** (@marvinbuss, PR comment 7733573744): B. Off by default on the Test page; the tester opts in explicitly for each session before the microphone opens, with no carry-over to the next session. Production stays out of scope.
 
 ## Q3: Who may play recordings
 
@@ -83,6 +87,8 @@ that the team reviews together.
 Deletion stays with the owner in every option (User Story 6); deleting a run
 deletes its recordings.
 
+**Answer** (@marvinbuss, PR comment 7733573744): A. Test page playback and peaks are owner-only; simulated caller and quality run recordings and peaks are available to the environment's testers and editors. Owner deletion and owning-run deletion still apply.
+
 ## Q4: Retention period
 
 **Question:** How long should a recording be kept before it is deleted automatically? (FR-021, User Story 6)
@@ -102,6 +108,8 @@ owner or run deletion can still remove a recording earlier.
 | D | As long as the owning run exists, at most 90 days |
 | Short | Provide a different short answer (<=5 words) |
 
+**Answer** (@marvinbuss, PR comment 7733573744): A. Recordings expire 30 days after the recording starts, or earlier on owner or owning-run deletion.
+
 ## Q5: Downloads
 
 **Question:** Should users only stream recordings for playback, or also download them as audio files? (FR-017)
@@ -119,3 +127,5 @@ environment.
 | B | The owner may download their own recordings; others play only |
 | C | Anyone who may play a recording may also download it |
 | Short | Provide a different short answer (<=5 words) |
+
+**Answer** (@marvinbuss, PR comment 7733573744): A. Streaming playback only; no file downloads.
