@@ -13,6 +13,7 @@ from management_app.theme import var
 _GRID_CODE = """
 function CallerTableGrid({children, ...props}) {
   const host = useRef(null);
+  const announcement = useRef(null);
   const rows = () => Array.from(host.current.querySelectorAll(
     ':scope > table > tbody > tr[aria-selected]'
   ));
@@ -24,7 +25,16 @@ function CallerTableGrid({children, ...props}) {
   }
   useEffect(() => {
     // Reflex can update the rows independently of this wrapper.
-    const refresh = () => entry(document.activeElement);
+    const refresh = (changes = []) => {
+      const focused = document.activeElement;
+      entry(focused);
+      // Some readers announce aria-selected on Space but not Enter or click.
+      if (changes.some(change => change.attributeName === 'aria-selected'
+          && change.target === focused && focused.matches('tr'))) {
+        announcement.current.textContent = focused.getAttribute('aria-selected') === 'true'
+          ? `Row ${focused.sectionRowIndex + 1} selected` : '';
+      }
+    };
     const observer = new MutationObserver(refresh);
     observer.observe(host.current, {
       childList: true, subtree: true, attributeFilter: ['aria-selected']
@@ -56,9 +66,15 @@ function CallerTableGrid({children, ...props}) {
     ...props, ref: host, tabIndex: -1,
     onKeyDown: navigate,
     onFocus: event => entry(event.target),
-    onBlur: event => entry(event.relatedTarget),
+    onBlur: event => {
+      announcement.current.textContent = '';
+      entry(event.relatedTarget);
+    },
     onClickCapture: event => event.target.closest('tr[aria-selected]')?.focus()
-  }, children);
+  }, children, createElement('span', {
+    ref: announcement, 'aria-live': 'polite', 'aria-atomic': true,
+    style: {position: 'absolute', clipPath: 'inset(50%)', width: 1, height: 1, overflow: 'hidden'}
+  }));
 }
 """
 

@@ -482,6 +482,8 @@ def _check_grid_navigation(page, grid: Locator, other: Locator):
 
 
 def _check_grid_activation(page, grid: Locator, other: Locator):
+    announcement = grid.locator("..").locator('[aria-live="polite"]')
+    expect(announcement).to_have_text("")
     billing = grid.get_by_role("row").filter(has_text="Billing")
     returns = grid.get_by_role("row").filter(has_text="Returns")
     remove = page.get_by_role("button", name="Remove selected queue")
@@ -491,14 +493,18 @@ def _check_grid_activation(page, grid: Locator, other: Locator):
         [("Home", "Enter", billing), ("End", "Space", returns)], start=1
     ):
         page.keyboard.press(move)
+        expect(announcement).to_have_text("")
         page.keyboard.press(key)
         expect(target).to_be_focused()
         expect(target).to_have_attribute("aria-selected", "true")
+        expect(announcement).to_have_text("Row 1 selected" if key == "Enter" else "Row 3 selected")
         expect(grid.get_by_role("row", selected=True)).to_have_count(1)
         expect(page.get_by_text(f"Queue activations: {count}", exact=True)).to_be_visible()
     billing.get_by_role("gridcell").last.click()
     expect(billing).to_be_focused()
     expect(billing).to_have_attribute("aria-selected", "true")
+    expect(announcement).to_have_text("Row 1 selected")
+    expect(other.locator("..").locator('[aria-live="polite"]')).to_have_text("")
     expect(page.get_by_text("Queue activations: 3", exact=True)).to_be_visible()
     page.keyboard.press("Tab")
     page.keyboard.press("End")
@@ -509,6 +515,7 @@ def _check_grid_activation(page, grid: Locator, other: Locator):
     reverse = page.get_by_role("button", name="Reverse queues")
     reverse.click()
     expect(reverse).to_be_focused()
+    expect(announcement).to_have_text("")
     expect(grid.locator("tbody tr").last).to_contain_text("Billing")
     expect(billing).to_have_attribute("tabindex", "0")
     expect(billing).to_have_attribute("aria-selected", "true")
