@@ -1,17 +1,24 @@
 # Protected evaluation v1
 
-Contract between the platform owner, a **separately delivered** trusted
-workflow, the `app_environment` root, the synthetic worker and #183. All
+Proposed contract between the platform owner, trusted hosted workflow,
+`app_environment` root, isolated synthetic application and #183. All
 paths fail closed. No real caller data, provider payloads, service secrets,
 Azure access for PR checks or new runner labels. Field constraints and state
 transitions are in the [record definitions](../data-model.md).
 
 ## Dispatch and publication
 
+**Workflow gap for separate Principle XIII review only.** Add only the
+following manual path, never to push/tag or PR triggers. Trusted dispatch
+and review need read-only repository, PR and Actions metadata; build gets
+read-only source and scoped artifact upload; publication alone gets package
+write; only protected `run` gets Azure OIDC. No changes proposed to the
+hosted Terraform caller, normal image publishing or ordinary PR CI.
+
 1. Manual `workflow_dispatch` from protected `refs/heads/main`, repository ID
    `1430241032`, current authorized maintainer. Only `operation` (`prepare`
    or `run`), positive PR number and full target SHA are accepted. The trusted
-   workflow and controller come from main, never the target. Use fresh hosted
+   workflow and control helpers come from main, never the target. Use fresh hosted
    jobs, minimal per-job permissions, finite timeouts, full action SHAs and
    version comments. No `pull_request_target`, arbitrary refs or user commands.
 2. Resolve the same-repository PR, its exact head commit and latest effective
@@ -23,7 +30,9 @@ transitions are in the [record definitions](../data-model.md).
    unreviewed merge SHA. Recheck before build, publication and start, including
    after waiting for reviewers. Do not trust PR labels or comment text.
 3. `prepare`: verify checkout HEAD, no persisted credentials. Build the fixed
-   evaluation target from that SHA with a reviewed digest-pinned base and
+   target selected by the reviewed manifest (independent smoke or #183
+   synthetic application, never a dispatch-supplied path or command)
+   from that SHA with a reviewed digest-pinned base and
    bounded context. No Azure/OIDC, secrets, writable repository or packages
    permissions, privileged cache reuse or host mounts for candidate code. Pass a
    single bounded immutable OCI artifact to a clean publisher by exact workflow
@@ -73,7 +82,9 @@ leave current resources and deployment behavior unchanged. With it on:
 
 ## Run control
 
-**Proposed split start authority, subject to analysis.** Check the protected
+**Required semantics, not existing ARM endpoints.** Neither the
+[ARM mapping nor the deadline guard](../research.md#4-native-termination-assessment)
+is approved or proven. No execution until both are resolved. Check the protected
 `int-evaluation` environment, required independent reviewers, no bypass and
 main-only deployment policy before requesting short-lived OIDC. Reviewers must
 see the exact source SHA, verified digest, model version and linked evidence.
@@ -84,56 +95,93 @@ identity is never a run credential.
 
 | Principal | Allowed scope | Explicit exclusions |
 | --- | --- | --- |
-| Federated run controller | ARM invocation of one fixed start trigger, read one job and its executions, stop a named execution | No direct raw start, write, secret listing, template change, trigger editing, IAM, workspace, state or service access |
-| Azure start gate identity | Read/check one job and its executions, raw start on that job only | No caller-supplied target, body, template, callback, run retry or application access |
-| Worker managed identity | Inference on the dedicated model account and detection/PII on the regional Language account only | No deployment, registry write, app identity, vault, state, storage, Graph or GitHub token |
+| Federated `int-evaluation` identity | Only submit, read summary and cancel the exact request for one synthetic application via ARM | No resource writes, raw app/job start, exec, IAM, secrets, workspace, control state or provider access |
+| Candidate watchdog identity, subject to review | Read the one synthetic app, revisions and replicas; stop only that app as last resort. Read and conditionally update only its private admission record. Authenticate to its fixed internal supervisor. | No start/restart, template writes, role grants, store keys, Terraform state, application stores, model, Language or GitHub access |
+| Synthetic app managed identity | Inference and English detection/PII on the dedicated accounts only; authenticate the fixed control exchange | No control store, deployment, registry write, application identities, vault, Graph or GitHub token |
 
-Use custom role allowlists and job-level assignments, not wildcard action roles.
+Use custom role allowlists at the narrowest individual resource scopes, not wildcard roles.
 Check effective inherited access and deny qualification if broader rights are
 required. Do not expose the raw start token to GitHub.
 
-1. Serialize against `terraform-int-app_environment` and other runs. Reject
-   overlapping dispatches, including queued ones whose request time overlaps an
-   execution. Reject reruns, stale control refs, disabled, retiring, busy or
-   indeterminate state. Verify the complete saved job template (including no
-   extra containers, environment, volumes or identities), release and limits.
-   Snapshot all existing execution IDs. Fail on incomplete history.
-2. Invoke the single ARM trigger once. Gate rejects input, has no external
-   callback route, serializes admission and rechecks the pinned job, active
-   executions and expiry. Issue one **bodyless** ARM start on the fixed job,
-   no automatic retries. Hold admission through terminal observation. A
-   trigger acknowledgement or HTTP 202 is not a result. An uncertain start
-   closes admission pending reconciliation, never a second POST.
-3. Require exactly one new execution after dispatch with matching time window,
-   resource parent and full template under exclusive admission. Never take
-   “latest”. If uniqueness or causal binding cannot be demonstrated, fail and
-   quarantine further starts. For ARM asynchronous responses honor bounded
-   `Retry-After` only for read polling; validate authority, operation and scope
-   before following any location. Do not grant broader reads to resolve it.
-4. Observe that execution only with ARM `2026-07-01`. Bound every call by the
-   remaining 1,800-second deadline from start request. Only `Processing` and
-   `Running` continue polling. Require terminal `Succeeded`, start/end times,
-   matching template, exactly one expected replica/container with successful
-   status and explicit zero exit, and the result contract below. Reject unknown,
-   failed, stopped, degraded, missing, malformed, partial or mismatched evidence.
-5. Cancellation, timeout or observation loss permanently invalidates the run.
-   Stop the exact known active execution via ARM on cleanup; verify termination.
-   If the runner disappears, the Azure timeout still applies. Block further
-   runs and retirement on uncertainty; platform owner reconciles in Azure.
-   A cancelled GitHub run never counts as a release pass.
+### Request, admission and observation
+
+1. Serialize with `terraform-int-app_environment` as defense in depth.
+   Immediately before submission verify the current review, exact promoted
+   digest, entry point, fixture, identity, revision, model and limits against
+   the deployed template. Refuse drift, extra containers, commands, mounts,
+   environment changes, reruns, stale refs or retiring state. No promotion or
+   retirement while a request is outstanding, even if GitHub releases its lock.
+2. **Submit once via ARM.** Require an authenticated, tamper-evident grant
+   from the protected approval path covering the release, audience, original
+   request time (before queueing), immutable deadline, dispatch and unique
+   nonce. No caller-defined clock, provider, template or overrides. Require
+   independent validation of issuer, audience, approved tuple and freshness
+   in Azure; an Azure login alone is not this grant. Acknowledge only with
+   a unique opaque execution reference bound to that request. A 202 or lost
+   response cannot authorize a retry. Reconcile by request ID or quarantine.
+3. **Observe and cancel via ARM** by that reference only. Require a one-to-one
+   dispatch → grant → execution → terminal receipt mapping. Authenticate the
+   response and match the projected tuple and reference with the submitted
+   request. Only allowlisted summary fields leave Azure. Unknown, stale,
+   multiple or incomplete matches fail. Never infer a result from “latest”,
+   a generic resource status or a successful HTTP response. Bound read polling
+   by the original deadline. A missing terminal response is failure.
+
+### Candidate guard protocol — not adopted
+
+1. One independent, continuously available Azure watchdog in Sweden Central
+   owns one private, encrypted, locally redundant synthetic-only control blob,
+   never application or Terraform storage. Use [conditional writes](https://learn.microsoft.com/en-us/azure/storage/blobs/concurrency-manage)
+   on one version for slot, consumed nonce, deadline and increasing fence.
+   Persist consumption **before** dispatch. A rival write, uncertain commit,
+   queued overlap, expired or previously consumed grant fails without work.
+   Keep replay markers through the full grant validity plus clock uncertainty.
+   Missing or rolled-back state locks admission; do not recreate on restart.
+2. Boot only an idle supervisor. No sweep, pending work replay or provider
+   call. After verifying the exact active revision and arming expiry, the
+   watchdog offers one request to its fixed internal authenticated TLS route.
+   Require a single atomic claim for that fence and process before spawning
+   a single child. No other replica or restarted process may reclaim it.
+   Reject duplicate delivery, old fences and late starts. Never forward
+   caller input into the image, command, fixture or model selection.
+3. Use the original deadline and [shutdown reserve](../research.md#minimum-guard-for-review-only).
+   Map remaining time conservatively to a monotonic cutoff. Check fence,
+   cancellation and remaining budget before admission and each call. Count
+   actual model transmissions at the sole provider boundary, reserving the
+   next ordinal atomically **before** send. Refuse 501; never refund an
+   uncertain send. Disable automatic retries at transport, SDK, suite and
+   dispatch layers. Enforce separate Language, retention, token and rate limits.
+4. Cancellation or lost observation permanently invalidates the GitHub
+   outcome. Serialize cancellation with claim and completion. Persist a
+   cancellation marker even before claim so late delivery cannot run.
+   Revoke the grant and fence further calls; do not depend on a
+   runner cleanup step. Azure watches for loss of liveness and enforces the
+   original cutoff even without a cancellation message. Terminate the child
+   process group, reap and confirm no descendants or outstanding work.
+   If unresponsive, the independent watchdog must intervene early enough
+   to stop the isolated app and verify shutdown across all revisions.
+   Never stop a different run or a shared service.
+5. Require authenticated, timestamped proof of child termination bound to
+   the claim, or confirmed app stop with no live replicas or delayed admission
+   possible. Check against the original deadline. A stop request, expiring
+   lease, missing heartbeat or timeout verdict proves nothing. On uncertainty
+   quarantine the slot across restart, rotation and teardown until owner
+   reconciliation. Late evidence cannot convert failure to success. A
+   watchdog restart may reconcile or stop only, never restart evaluation.
 
 ## Result v1
 
-The reviewed, fixed worker entry point supervises the bounded evaluator. Require
-one explicit in-memory result with the exact release tuple, fixture hash, model
+The reviewed synthetic supervisor validates the bounded evaluator. Require
+one explicit in-memory result with the execution reference, fence, exact release tuple, fixture hash, model
 version, expected and observed counts, required checks and all-pass verdict.
 Verify the model/deployment mapping and actual response identity; fail if
 unverifiable. No implicit success on an empty stream, early normal exit,
 exception, duplicate, dropped case, truncation or unknown check. Only the
-supervisor can return zero, after validation. No shell wrapper that masks exit.
-Prove this mapping with negative image tests and actual ARM completion evidence
-before qualification. If Azure omits required fields, block; never infer success
-from HTTP status, logs or `Succeeded` alone.
+supervisor can attest completion after validation and process exit. Require
+independent verification of the matching claim, complete receipt, no prior
+failure/cancellation and timely termination before projecting a pass via ARM.
+An idle supervisor may remain; the evaluation process must be gone. Prove
+the mapping with negative image tests and ARM evidence at qualification.
 
 GitHub summary fields only: `status` (pass/fail), `commit_sha`, `image_digest`,
 `model_version`, `execution_ref` (opaque non-sensitive identifier) and

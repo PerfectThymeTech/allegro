@@ -15,7 +15,7 @@ is governed by the rules below.
 
 `app_environment.synthetic_evaluation` in `int.tfvars.json` is absent/off by
 default. Only `int` in `swedencentral` can opt in. A reviewed `enabled` record
-contains unique account and job names, Language tier, model capacity units,
+contains unique account and synthetic app names, Language tier, model capacity units,
 the release binding, sizing and evidence below. `retire` is an explicit
 delete-only request tied to the last deployment, not an alternate enable mode.
 Do not accept an arbitrary image repository, endpoint, runner or model selector.
@@ -72,7 +72,8 @@ counts integral, demand nonnegative and nonzero for each required operation.
   residual capacity using [#119's method](https://github.com/PerfectThymeTech/allegro/blob/177b4eed2327715da713d3336a0c94a0cae5cca9/specs/119-evaluation-foundation/research.md#sizing-by-model).
 - Bound spend by summing worst-case input and output token charges at reviewed
   prices, capped Language transactions, replica CPU/memory × 1,800 seconds,
-  trigger actions and bounded telemetry. List fixed endpoint, workspace and
+  control operations and bounded telemetry. List idle supervisor, any
+  proposed guard and private state, fixed endpoint, workspace and
   service costs separately. Reject an unanswered price, limit or affordability
   check. Live synthetic measurements can tighten, never waive, preflight.
 
@@ -95,8 +96,10 @@ reference form the audit chain. A changed binding requires new review.
 
 ## Execution and result
 
-`Execution.job`, `Execution.name`, `Execution.dispatch`, `Execution.release`,
-`Execution.status`, `Execution.deadline`; `Result.binding`, `Result.fixture_hash`,
+`Execution.app`, `Execution.name`, `Execution.dispatch`, `Execution.release`,
+`Execution.status`, `Execution.requested_at`, `Execution.deadline`,
+`Execution.nonce`, `Execution.fence`, `Execution.model_calls`,
+`Execution.terminated_at`; `Result.binding`, `Result.fixture_hash`,
 `Result.model_version`, `Result.counts`, `Result.checks`, `Result.complete`,
 `Result.verdict`.
 
@@ -104,20 +107,35 @@ reference form the audit chain. A changed binding requires new review.
 stateDiagram-v2
     [*] --> Requested
     Requested --> Refused: any gate fails or busy
-    Requested --> Starting: exact binding and run approval
-    Starting --> Observing: one fresh matching execution
-    Observing --> Passed: validated result and matching completion
-    Starting --> Failed: uncertain start or cancellation
-    Observing --> Failed: incomplete, mismatched, cancelled or overdue
+    Requested --> Failed: cancelled before admission
+    Requested --> Claimed: consume grant and reserve slot atomically
+    Claimed --> Running: one process claims current fence
+    Claimed --> Failed: revoked before launch and no work confirmed
+    Running --> Stopping: result, cancellation or cutoff
+    Stopping --> Passed: complete matching receipt and timely termination
+    Stopping --> Failed: stopped but invalid or cancelled
+    Claimed --> Quarantined: uncertain admission
+    Running --> Quarantined: lost control
+    Stopping --> Quarantined: unconfirmed termination
+    Quarantined --> Failed: owner confirms termination
     Refused --> [*]
     Passed --> [*]
     Failed --> [*]
 ```
 
-One execution per accepted dispatch, keyed by the job resource and fresh
-execution name, bound to the GitHub run/attempt and release. Use a monotonic
-deadline; no automatic retry or promotion of a failed run on late success.
-The regional result contains the binding, actual model version, expected and
+One opaque execution name per authenticated request, bound to app revision,
+GitHub run/attempt, exact release and single-use nonce. One slot across
+revisions; its increasing fence identifies the only valid claim. A stale
+fence or consumed nonce cannot authorize work. Preserve consumed markers
+until all corresponding grants are invalid. The original UTC request time
+precedes queueing; deadline equals that time plus 1,800 seconds, never reset.
+Project it onto a monotonic timer. A single atomic counter starts at zero
+and reserves up to 500 calls before transmission. No automatic retry.
+Termination time is absent until confirmed for the exact process and fence;
+missing or late proof never passes. A quarantined run is already a failure;
+only confirmed termination allows the slot to reopen. See the
+[guard candidate](contracts/evaluation.md#candidate-guard-protocol--not-adopted).
+The regional result contains the binding (including execution and fence), actual model version, expected and
 observed case/check counts, completion and verdict. No samples. Discard raw
 responses in memory; retain only content-free diagnostics under reviewed
 regional retention. GitHub receives only the [summary](contracts/evaluation.md#result-v1).

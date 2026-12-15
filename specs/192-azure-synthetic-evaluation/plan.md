@@ -2,7 +2,8 @@
 
 **Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Date**: 2026-12-15 | **Spec**: [#192](spec.md)
 
-Proposal for analysis. Not implementation approval, platform evidence or permission to deploy.
+App-first design for analysis. The [guard and ARM interface](research.md#4-native-termination-assessment)
+are unresolved. No implementation approval, platform evidence or permission to deploy.
 
 ## Summary
 
@@ -18,9 +19,10 @@ outputs. Smoke never clears T033.
   runners. Terraform 1.17.2, AzureRM 5.15.0, AzAPI 2.14.0 and TLS 4.4.2;
   preserve providers, lock, remote AzureRM state and reviewed `tfplans` blobs.
 - **Tools:** Python 3.14 in `code/tools`, pytest, mocked Terraform tests and
-  existing CI scans. Package only a small standard-library Python worker and
-  synthetic fixture on a pinned non-root base. No web app or database.
-- **Bounds:** one job execution across revisions, one completion, one replica,
+  existing CI scans. #192 packages independent smoke on a pinned non-root
+  base. #183 would package its own locked Python 3.15 transformation and
+  reviewed fixtures behind the same synthetic entry contract, not the API.
+- **Bounds:** one authorized execution across revisions, one attempt,
   1,800 seconds, zero automatic retries and at most 500 model calls. Fixed
   request and token budgets from [sizing](data-model.md#capacity-and-cost).
   No app quota borrowing. No records in application stores.
@@ -29,8 +31,8 @@ outputs. Smoke never clears T033.
 
 | Principles | Before research → design check |
 | --- | --- |
-| I, II, XV | Azure and managed identity for live work. Reviewed synthetic source, digest, private service calls, no app permissions. Raw start authority requires a decision below. |
-| III–VII, XVII | Document interfaces, ownership, diagrams, recovery and alerts. Bounded Python job, no UI, real-time call path or agent tools. Regional structured telemetry only. |
+| I, II, XV | Azure and managed identity for live work. Reviewed synthetic source, digest, private service calls, no app permissions. Additional guard authority requires review. |
+| III–VII, XVII | Document interfaces, ownership, diagrams, recovery and alerts. Bounded Python evaluation, no UI, real-time call path or agent tools. Regional structured telemetry only. |
 | VIII, IX | Existing root, pinned providers, protected saved-plan apply. Test first with doubles; separately authorized hosted and live qualification before claiming success. |
 | X, XI, XIII, XIV, XVI | One feature directory. Dedicated workflow delivery required; no changes to shared assets here or to #119 artifacts. Independent reviews, fresh post-analysis approval and human merge. |
 | XVIII | Smoke validates plumbing only. Preserve #119 FR-033/SC-014, privacy and release gates. |
@@ -39,7 +41,7 @@ No exception requested. Missing provider evidence blocks provisioning even
 after implementation approval.
 
 Rejected alternatives: a private runner conflicts with FR-001, a second
-runtime module adds unrelated deployments and grants, direct start permits
+runtime module adds unrelated deployments and grants, direct Jobs Start permits
 overrides, and workspace-wide result reads expose unrelated logs. See
 [research](research.md) for the supporting evidence.
 
@@ -70,38 +72,44 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    verified inference and Language data actions scoped to their accounts.
    Expose the [outputs](contracts/evaluation.md#plan-apply-and-outputs)
    in `outputs.tf`. Do not repurpose `model_access.tf` or existing app roles.
-3. **Compute.** `synthetic_job.tf`: manual `Microsoft.App/jobs` on the
-   existing VNet-integrated Consumption environment. Pin the digest, reviewed
-   command, non-secret release metadata, provider hostnames and expected
-   endpoint IPs. No ingress, secrets, init containers or application mounts.
-   Configure replica timeout 1,800, retry limit 0, parallelism and completion
-   count 1. These settings alone do not serialize independent starts.
-4. **Start authority (decision required).** `synthetic_control.tf` proposes
-   one Terraform-managed Logic Apps Consumption workflow with an ARM-only
-   manual trigger, fixed target and managed identity, plus the separate
-   federated identity. [Direct start grants template override](research.md#4-authorize-only-a-fixed-start).
-   Verify no alternate invocation, queue replay or broader scope; deny
-   activation absent proof. Resolve FR-014 versus FR-016 before building.
-5. **Protected control.** Main-only `code/tools/scripts/synthetic_control.py`
-   verifies review/provenance and handles bounded ARM control per the
-   [contract](contracts/evaluation.md). A **dedicated shared-assets PR**
-   must supply the manual GitHub caller under `.github/workflows/`, pinned
-   actions, permissions, concurrency and required CI checks. Deliver it
-   disabled until trusted helpers and approved binding exist. Do not extend
-   PR checks with Azure access. Verify the merged caller against the contract;
-   a local harness alone cannot satisfy FR-014.
-6. **Worker.** `code/tools/synthetic_evaluation/` owns Dockerfile, entry
-   point, supervisor and versioned English control. Validate TLS and private
+3. **Synthetic application.** `synthetic_app.tf` in that root would use
+   one isolated Container App on the existing VNet-integrated environment,
+   single active revision, no public ingress, application mounts, secrets or
+   init containers. Pin the digest, supervisor, release, provider hostnames
+   and private endpoint IPs. Deployment, restart and scale-out only bring
+   up an idle listener. No evaluation on boot. A replica limit is not a lock.
+4. **Admission and termination — blocked.** [Native assessment](research.md#4-native-termination-assessment)
+   found no hard original-request deadline or per-run ARM result. Review
+   the [minimum guard](contracts/evaluation.md#candidate-guard-protocol--not-adopted)
+   before selecting it. It adds an independent stop identity, private
+   conditional state and a fixed authenticated internal exchange. It still
+   lacks a proven shutdown bound and an ARM request/receipt mapping. Do not
+   implement `synthetic_control.tf`, grant rights or enable the path absent
+   a reviewed, enforceable solution. No dedicated job or controller assumed.
+5. **Protected control.** Main-only `code/tools/scripts/synthetic_publication.py`
+   verifies review and provenance; `synthetic_control.py` would submit,
+   observe and cancel through the [ARM contract](contracts/evaluation.md#run-control).
+   Preserve existing `int` Terraform delivery. Only trusted dispatch, isolated
+   unmerged build, separate publish/binding and `int-evaluation` ARM control
+   are missing. Any `.github/workflows/` wiring needs its own Principle XIII
+   review. No new runner, deployment workflow or PR privileges.
+6. **Payloads.** `code/tools/synthetic_evaluation/` owns the independent
+   smoke Dockerfile, supervisor and versioned English control. Validate TLS and private
    DNS targets, use managed identity, stateless inference with storage off,
    logging opt-out for Language and strict time, size and request caps. One
    known synthetic case exercises one inference, detection and PII call each.
    Require a nonempty constrained model response, English detection and the
    expected planted synthetic PII finding; malformed or unexpected results fail.
-   No echo, generated actions or payload logging.
+   No echo, generated actions or payload logging. For T033 use #183's
+   `Deidentifier`, `AzureProviders` and `tests/evaluation/v1.json` through
+   its reviewed synthetic target, not a copied prompt or smoke scorer.
+   [Propose to #183](research.md#smallest-proposed-ordering-change) only
+   T044's synthetic packaging/checks after T031. No application stores or
+   maintenance. Keep live T033 before T046 and before #183 merge.
 7. **Operations.** Correlate fixed structured events by execution in the
    regional workspace (UTC, severity, service, environment, event, outcome,
    correlation/trace when available). Use the existing action group for
-   job-filtered alerts on any failure, dependency denial, throttling, missing
+   execution-filtered alerts on any failure, dependency denial, throttling, missing
    completion after 30 minutes or duration over 25 minutes. Platform owner
    stops admission, reconciles executions and follows the new
    `docs/runbooks/synthetic-evaluation.md`. Check schema, retention, redaction

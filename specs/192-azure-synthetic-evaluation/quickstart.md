@@ -1,9 +1,9 @@
 # Validate protected synthetic evaluation
 
 Future verification procedure, not a deployment authorization or a test report.
-The job and start gate below illustrate the original option only. See the
-[application reuse proposal](research.md#reuse-assessment-for-analysis-pass-1)
-and [live checklist](#live-qualification-checklist). Q1–Q3 remain open.
+These are required logical flows, not claims of available ARM operations.
+The [guard assessment](research.md#4-native-termination-assessment) and ARM
+binding need review. The [live checklist](#live-qualification-checklist) is blocked.
 Start the eventual operator runbook with these two views, updated to match
 the selected execution boundary:
 
@@ -16,19 +16,21 @@ flowchart LR
     end
     subgraph ARM[Azure control plane]
         Deploy[Resource deployment]
-        Gate[Fixed start gate] -->|bodyless start| Control[Job control]
+        Control[Required run interface - mapping unproven]
     end
     subgraph Private[Private workload in Sweden Central]
-        Worker[Synthetic worker] -->|private endpoint| Model[Evaluation model]
+        Guard[Candidate watchdog - not adopted] <-->|conditional claim| StateRecord[Private control record]
+        Guard <-->|single fenced claim and receipt| Worker[Isolated synthetic app]
+        Worker -->|private endpoint| Model[Evaluation model]
         Worker -->|private endpoint| Language[English detection and PII]
         Worker --> Logs[Regional diagnostics]
     end
     TF --> Deploy
     TF <-->|authenticated Blob| State[State and saved plans]
-    Deploy -->|pin template| Control
-    Run -->|invoke| Gate
-    Run <-->|read and stop| Control
-    Control --> Worker
+    Deploy -->|pin image - idle boot| Worker
+    Run <-->|submit, observe and cancel| Control
+    Control -.->|required authenticated binding| Guard
+    Guard -.->|verified summary only| Control
     Publish -.->|pull by digest| Worker
     Model -->|inference only| Global[Global processing]
 ```
@@ -37,8 +39,9 @@ flowchart LR
 sequenceDiagram
     actor Owner as Reviewer
     participant GH as Protected workflow
-    participant ARM as Azure control plane
-    participant Job as Private job
+    participant ARM as Required ARM interface
+    participant Guard as Candidate Azure guard
+    participant App as Isolated synthetic app
     Owner->>GH: Approve exact source SHA
     GH->>GH: Build without Azure, publish separately, verify digest
     Owner->>GH: Review binding, evidence and sizing on main
@@ -46,17 +49,22 @@ sequenceDiagram
     Owner->>GH: Review plan and confirm evidence at apply
     GH->>ARM: Revalidate and apply exact saved plan
     Owner->>GH: Approve run for SHA and digest
-    GH->>ARM: Verify deployed binding and invoke fixed start
-    ARM->>Job: Start once without overrides
-    Job->>Job: Probe, evaluate and validate complete result
+    GH->>ARM: Submit once with original request time and binding
+    ARM->>Guard: Authenticate request, reserve slot and arm deadline
+    Guard->>App: Permit one claim, no overrides
+    App->>App: Run reviewed child and validate complete result
     loop Until terminal or deadline
         GH->>ARM: Observe bound execution
-        ARM-->>GH: Execution metadata
+        ARM-->>GH: Bound status only
     end
     alt Verified completion
-        GH-->>Owner: Content-free summary
+        App-->>Guard: Matching receipt and confirmed child exit
+        Guard-->>ARM: Verify timely termination and project outcome
+        ARM-->>GH: Correlated summary
+        GH-->>Owner: FR-021 fields only
     else Failure, timeout or cancellation
-        GH->>ARM: Stop known active execution
+        Guard->>App: Revoke, stop and verify independently of runner
+        Guard-->>ARM: Fail and quarantine if uncertain
         GH-->>Owner: No passing result
     end
 ```
@@ -81,6 +89,11 @@ missing owner confirmation, stale approval and unsafe deletion. Verify
 zero build/start calls on failed prerequisites. Inject cancellation, missing
 completion, a second start and request 501 with doubles, not paid traffic.
 Check sentinel sample strings are absent from every output on success and error.
+Simulate duplicate delivery to competing replicas, stale fences, rolling
+revision changes and a lost claim response. No suite on boot or restart.
+Advance the clock during queueing, image pull and shutdown. Reject a
+late claim, stop acknowledgement without exit, stale receipt or late pass.
+Offline timing tests cannot prove a platform termination bound.
 
 ## Live qualification checklist
 
@@ -100,7 +113,7 @@ handoff; repeat affected checks, never transfer approval.
 - [ ] **LQ3 — Hosted delivery.** Prove [hosted dependencies](research.md#2-hosted-delivery-is-not-arm-only), including OIDC, authenticated state/locking and saved-plan Blob access, artifact transfer, publishing and digest verification on standard runners. Review the exact isolated `int` plan, obtain platform-owner confirmation at protected apply and revalidate LQ2 before applying it. Verify ARM deployment, fixed model/version, no app changes and no public service access.
 - [ ] **LQ4 — Connectivity.** Confirm expected private DNS/IPs and authenticated model, detection and PII success from the isolated Azure workload, plus explicit external network-policy refusal for both services per step 3 below. Verify absence of app/production grants and real data.
 - [ ] **LQ5 — Smoke.** Demonstrate independent #192 smoke on an exact reviewed unmerged SHA and verified immutable image. Confirm complete matching result, regional retention and content-free reporting on success and failure; reject stale reviews, mismatches and overrides before execution.
-- [ ] **LQ6 — Failure bounds.** Record cancellation and confirmed termination, runner loss, delayed startup, replay and concurrent-start refusal. Verify the Azure-enforced request-to-finish deadline, zero retries and request cap with bounded probes and counter evidence, not a paid 501-call test. Missing or uncertain results never pass.
+- [ ] **LQ6 — Failure bounds.** Require the reviewed platform bound before trials. Record original request, claim, cutoff, confirmed termination and matching ARM reference for normal completion, cancellation, hung child, runner loss and delayed start. Verify no work on boot, replay or overlapping revision, termination within 1,800 seconds including shutdown, zero retries and the pre-send cap with bounded probes and counter evidence, not a paid 501-call test. Unknown termination blocks further runs.
 
 **#183 maintainer**:
 
@@ -108,7 +121,8 @@ handoff; repeat affected checks, never transfer approval.
 
 ## Protected qualification, separately authorized
 
-1. Require the verified trusted caller, an independently reviewed synthetic PR
+1. Require a reviewed ARM mapping and enforceable deadline, the verified
+   trusted caller, an independently reviewed synthetic PR
    head and permission to distribute its image. Follow [prepare](contracts/evaluation.md#dispatch-and-publication).
    Verify each [hosted dependency](research.md#2-hosted-delivery-is-not-arm-only)
    in its normal job. Do not send probes from GitHub.
@@ -122,7 +136,7 @@ handoff; repeat affected checks, never transfer approval.
    access, require explicit network-policy refusal at both public service
    front doors using content-free connectivity checks, not inference or text
    analysis. A DNS failure, timeout or missing credential alone proves nothing.
-   Require private DNS answers matching endpoint addresses inside the job.
+   Require private DNS answers matching endpoint addresses inside the app.
 4. Dispatch `run` on main for that exact unmerged SHA. Approve the displayed
    binding in `int-evaluation`. Expect one successful private inference,
    English detection and PII check, matching completion and only the
@@ -143,12 +157,15 @@ and any required companion merge references, reviewed evidence and sizing refere
 plan/apply reviews, protected workflow, SHA/digest proof and smoke summary.
 Until those exist, report **blocked**. Proposed wording for #183 to apply:
 
-- **Plan:** Use the protected hosted workflow to start and observe the private
-  Azure workload via ARM. Only the workload uses the evaluation services.
+- **Plan:** Use the protected hosted workflow to authorize and observe one
+  isolated synthetic app run via ARM. Exercise the actual transformation
+  and reviewed fixtures, not the normal API or stores.
 - **Dependencies:** T046 consumes `evaluation_services` for the model account,
   deployment and Language resource sized jointly with CI. Grant its own
   identity only; no CI access to application stores. T033 requires verified
   prerequisites and fresh review of #183's actual suite SHA and digest.
+  Propose only T044 synthetic packaging and checks after T031. Live T033
+  still precedes full T046 and #183 merge, subject to #183's own review.
 - **Implementation question:** Are the merged prerequisite, evidence and
   controls verified for this exact revision? If not, keep T033 blocked.
   Smoke is not T033. Keep FR-033, SC-014, privacy and release gates unchanged.
