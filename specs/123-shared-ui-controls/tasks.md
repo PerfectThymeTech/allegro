@@ -92,7 +92,7 @@ all required contrast pairs, target sizes, motion and forced-colour checks pass.
 
 ## Phase 8: Documentation and regression checks
 
-- [ ] T035 [P] Add “Components” to `docs/management-frontend.md` with owner inputs, variants, keyboard and focus table, transient state and feedback sequence in Mermaid, validation authority, no content logging, toast policy and FR-032 ownership (FR-031).
+- [X] T035 [P] Add “Components” to `docs/management-frontend.md` with owner inputs, variants, keyboard and focus table, transient state and feedback sequence in Mermaid, validation authority, no content logging, toast policy and FR-032 ownership (FR-031).
 - [ ] T036 [P] Document fixture-only gallery access, browser and unit suites, contrast and timing checks and manual assistive checks in `docs/testing.md` (FR-030, FR-031).
 - [ ] T037 Run `specs/123-shared-ui-controls/quickstart.md` including assistive checks and full check/test gates. Verify both guides against the actual examples, unchanged product pages and passing existing tests. Recheck FR-032 against current main before handoff. Record evidence or blockers on #189 without sensitive text (SC-008).
 

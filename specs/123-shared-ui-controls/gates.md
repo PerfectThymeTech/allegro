@@ -76,3 +76,5 @@ on the human's behalf.
 - 2026-12-15 — resumed: T030 after Phase 6 confirmations
 - 2026-12-15 — implement session: T030–T034 (Phase 7: User Story 5 — Both themes, accessibility and compositions)
 - 2026-12-15 — paused after T034: Phase 7: User Story 5 — Both themes, accessibility and compositions done
+- 2026-12-15 — resumed: T035 after Phase 7 accessibility and compositions
+- 2026-12-15 — implement session: T035–T037 (Phase 8: Documentation and regression checks)

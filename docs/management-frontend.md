@@ -151,14 +151,86 @@ flowchart TD
 
 In both themes:
 
-- Focus: every focusable element shows a 2 px `--focus` outline with a 2 px offset and a 6 px
-  radius, graph nodes and edges included. The 6 px corners apply only while focused; at rest
-  each control keeps its own radius.
+- Keyboard focus normally uses a 2 px `--focus` outline with a 2 px offset and a 6 px radius,
+  graph nodes and edges included. Select options draw the ring inside the popup to avoid
+  clipping. At rest each control keeps its own radius.
 - Forced colours (Windows high contrast): focus outlines use `Highlight`, controls and graph node
   borders use `CanvasText`, and the current page and selected items get a `Highlight` outline.
   Graph nodes keep their solid or dashed borders and their selected border width.
 - Reduced motion: with `prefers-reduced-motion: reduce`, no animation or transition runs, and a
   loading spinner shows as a still ring.
+
+## Components
+
+Import the Console v2 factories from `management_app.components`. Mount
+`shared_control_styles()` once on the page, including when a select or tooltip renders in a
+portal. The [fixture gallery](testing.md#management-browser-suites) demonstrates the controls;
+existing pages adopt them in their own redesigns.
+
+The page owner supplies names, unique field IDs, current values and handlers. Use `Choice`
+with a stable key and visible label for each option. Pass an enabled key as the value, update
+it in `on_change`, and give `tabs` one panel per key. Keep transient state local to the
+mounted control or its owner. Changing theme should not reset an edit.
+
+| Factory | Owner inputs and variants | Keyboard and focus |
+|---|---|---|
+| `button`, `icon_button` | Supply either `on_click` or a local `href` (a link). Use `default`, `primary`, `ghost` or `danger`, with optional `sm` or `wide` size. Icon-only buttons take a name and icon, not `wide`. | Enter activates either; Space activates a button. Hover or focus shows the icon's name; Escape dismisses the tooltip. Disabled and busy actions skip Tab and reject activation. An action becoming busy keeps focus and width, shows a spinner and announces “Working”. |
+| `segmented` | Name the group and supply choices, optionally with icons. | Tab to an enabled option. Enter or Space makes it the only pressed option. |
+| `tabs` | Name the list and supply choices and panels. | Only the selected tab is a Tab stop. Left/Right wrap and select, skipping disabled tabs. Home/End select the first/last enabled tab. Tab enters its panel. |
+| `switch` | Supply a boolean and optionally `show_state=True` for On/Off. | Space toggles the named switch without moving focus. |
+| `slider` | Supply integer bounds, step, value, `unit` and `spoken_unit`. Choose `voice` or `ok` fill. Use `described_by` for a hint ID. | Focus preserves an off-step value. Arrows move to the next step in that direction, Page Up/Down to the tenth, Home/End to the bounds. Clicking the track also works without dragging. |
+| `stepper` | Supply bounds, step, value and distinct `decrease` and `increase` names. | Enter or Space changes the value once. The new value is announced. At a limit, focus moves from the newly disabled button to the other button. |
+| `select_trigger` | Supply a name, choices and selected key. A choice can specify `chip_variant` for the trigger. | Enter opens the list. Arrows skip disabled options. Enter commits and Escape cancels; both return focus to the trigger. |
+| `field` with `text_input` or `textarea` | Pass an ID and label, optional chip, note, hint, byte limit and owner error. Inputs can have an icon. Textareas use `mono` or `prose` and grow to `max_height`, then scroll. | The label focuses its control. Hints, counts and errors describe it. Read-only text remains focusable; disabled text does not. |
+
+Use text-bearing indicators, not clickable substitutes. `chip` supports `default`, `voice`,
+`text`, `agent`, `tool`, `warn`, `danger`, `ok`, `draft` and `gating`, plus `sm` size.
+Choose an icon or a dot; gating supplies its own shield. `count_badge` supports `default`,
+`live`, `warn`, `ok` and `draft`. `status_dot` pairs a decorative default or live dot with
+state text. `key_hint` displays a key sequence without registering a shortcut. None adds a
+Tab stop.
+
+### Edit and confirmation feedback
+
+```mermaid
+sequenceDiagram
+    participant Editor
+    participant Field
+    participant Owner as Page owner
+    participant Server
+    participant Toast as Polite status region
+    Editor->>Field: Type or paste
+    Field->>Field: Count UTF-8 bytes and update inline feedback
+    Field->>Owner: Relay the complete edit if subscribed
+    opt Product submission, never the gallery
+        Owner->>Server: Submit through the existing action
+        alt Rejected
+            Server-->>Owner: Validation failure
+            Owner-->>Field: Supply inline error
+        else Accepted
+            Server-->>Owner: Result
+            Owner->>Owner: Show the lasting outcome
+            Owner->>Toast: Confirm with a fresh result ID and plain text
+        end
+    end
+```
+
+`field(..., byte_limit=...)` counts locally; use `byte_counter` for a standalone count.
+Warn at 90% rounded up (3,687 of 4,096 bytes). Exactly at the limit is valid. Keep excess
+text and announce the overflow once, rearming at or below the limit. Recovery clears only
+the length error. The owner clears a server error explicitly. The server remains authoritative:
+neither a counter nor a disabled control validates or authorizes a submission. Never log field
+contents or send them to telemetry.
+
+Mount one `toast_region(result_id, message)` with reactive values and an initially empty
+message. Confirm only results already visible elsewhere, never errors. Each displayed result
+updates the polite region once without moving focus. A fresh ID distinguishes repeated text.
+Only the newest result appears; there is no queue. Replacement cancels the old timer. Hover
+pauses dismissal and leaving restarts the full 3.4 seconds without repeating the announcement.
+
+**Shared assets (FR-032).** Until #124 lands, use the existing Lucide and Radix icons and plain
+gallery containers. Whichever of PRs #188 and #189 merges second switches to the shared icons,
+cards and tiles and updates the gallery assertions. Do not duplicate those components.
 
 ## Graph Conventions
 
@@ -239,7 +311,7 @@ within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the Settings page (`test_settings_page.py`) and the two
-themes (`test_theme.py`). They run
+the Status page (`test_status_page.py`), the Settings page (`test_settings_page.py`), the two
+themes (`test_theme.py`) and shared controls (`test_controls.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
 a runtime status double and delayed or failing responses. See [testing](testing.md).
