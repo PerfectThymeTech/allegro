@@ -46,6 +46,14 @@ RECORD = {
     "outcome": "unresolved",
 }
 PAGE = {"items": [RECORD], "continuationToken": None, "potentiallyIncomplete": True}
+LIVE = {
+    "id": "c1",
+    "startedAt": QUERY["from"],
+    "channels": ["voice"],
+    "currentAgentId": "desk",
+    "currentCommunityId": "billing",
+    "elapsedSeconds": 2.125,
+}
 AGGREGATE_QUERY = QUERY | {"bucket": "day", "agentId": "desk"}
 COUNTS = {
     "total": 2,
@@ -110,6 +118,91 @@ def test_bearer_only_reads_match_published_schema():
         assert request.method == "GET" and not request.content
         assert request.headers["authorization"].split() == ["Bearer", "workload-token"]
         assert "cookie" not in request.headers and "x-test-permit" not in request.headers
+
+
+@pytest.mark.parametrize("count", [0, 105])
+def test_live_returns_every_position_without_a_range_or_cursor(count):
+    seen = []
+    credential = Credential()
+    rows = [
+        LIVE
+        | {"id": f"c{i}"}
+        | ({"channels": ["text"], "currentCommunityId": None, "elapsedSeconds": 0} if i % 2 else {})
+        for i in range(count)
+    ]
+    reader = client(
+        lambda request: seen.append(request) or httpx.Response(200, json=rows),
+        credential=credential,
+    )
+    result = asyncio.run(reader.live())
+    assert result == rows
+    [request] = seen
+    assert request.method == "GET" and str(request.url) == ENDPOINT + PATH + "/live"
+    assert request.headers["authorization"].split() == ["Bearer", "workload-token"]
+    assert credential.scopes == [(f"api://{AUDIENCE}/.default",)]
+    contract = json.loads(
+        (
+            Path(__file__).resolve().parents[3] / "contracts/conversation-records.openapi.json"
+        ).read_bytes()
+    )
+    response = contract["paths"][PATH + "/live"]["get"]["responses"]["200"]
+    schema = response["content"]["application/json"]["schema"]
+    Draft202012Validator({**schema, "components": contract["components"]}).validate(result)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        None,
+        PAGE,
+        LIVE,
+        [LIVE, None],
+        [RECORD],
+        *[[{k: v for k, v in LIVE.items() if k != omitted}] for omitted in LIVE],
+        *[
+            [LIVE, LIVE | change]
+            for change in (
+                {"id": "../other"},
+                {"currentAgentId": ""},
+                {"currentCommunityId": "invalid.id"},
+                {"channels": []},
+                {"channels": ["text", "voice"]},
+                {"channels": ["phone"]},
+                {"startedAt": "not-a-timeZ"},
+                {"elapsedSeconds": True},
+                {"elapsedSeconds": -1},
+                {"elapsedSeconds": "2"},
+                {"transcript": "sentinel-private"},
+            )
+        ],
+    ],
+)
+def test_live_rejects_the_entire_invalid_response(body):
+    with pytest.raises(ValueError, match="invalid_record_response"):
+        asyncio.run(
+            client(
+                lambda _: httpx.Response(
+                    200, content=json.dumps(body), headers={"Content-Type": "application/json"}
+                )
+            ).live()
+        )
+
+
+@pytest.mark.parametrize(
+    "status,code",
+    [
+        (400, "invalid_request"),
+        (401, "unauthorized"),
+        (403, "forbidden"),
+        (404, "record_not_found"),
+        (503, "records_unavailable"),
+    ],
+)
+def test_live_errors_are_fixed_and_never_mean_a_missing_conversation(status, code):
+    reader = client(lambda _: httpx.Response(status, json={"error": {"code": code}}))
+    with pytest.raises(record_client.RecordReadError) as failure:
+        asyncio.run(reader.live())
+    assert failure.value.args == ("records_unavailable" if status == 404 else code,)
 
 
 def test_active_text_fields_are_required_and_nullable_reply_is_preserved():
