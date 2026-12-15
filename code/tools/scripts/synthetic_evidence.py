@@ -1,8 +1,12 @@
 """Offline validation of synthetic evaluation inputs. No approval or provider lookups."""
 
+import hashlib
+import json
 import math
 import re
-from datetime import date
+from collections.abc import Iterator
+from datetime import UTC, date, datetime
+from fractions import Fraction
 from typing import Any
 
 type Errors = set[tuple[str, str]]
@@ -11,7 +15,12 @@ type Record = dict[str, Any]
 REGION = "swedencentral"
 MODEL = "gpt-6-luna"
 VERSION = "2026-09-22"
-REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,38}")
+REFERENCE = re.compile(
+    r"(?!(?:catalog(?:ue)?(?:[-_].*)?|unknown|none|pending|tbd)$)[a-z0-9][a-z0-9_-]{0,38}",
+    re.I | re.ASCII,
+)
+SUBSCRIPTION = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+LANGUAGE_TIER = re.compile("S|S0")
 ACCOUNT = re.compile(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]")
 APP = re.compile(r"[a-z](?!.*--)[a-z0-9-]{0,30}[a-z0-9]")
 EMAIL = re.compile(r"[A-Za-z0-9._+-]{1,39}@[A-Za-z0-9-]{1,39}(?:\.[A-Za-z0-9-]{1,39})+")
@@ -42,6 +51,7 @@ def counts(*names: str) -> Record:
 
 EVIDENCE = {
     "model": {
+        "subscription_id": SUBSCRIPTION,
         "eligibility": REFERENCE,
         "deployment": MODEL,
         "version": VERSION,
@@ -52,6 +62,7 @@ EVIDENCE = {
     },
     "language": {
         "availability": REFERENCE,
+        "tier": LANGUAGE_TIER,
         "language": "en",
         **counts("detection_rpm", "pii_rpm", "detection_per_second", "pii_per_second"),
         **counts("documents", "document_chars", "request_bytes"),
@@ -86,7 +97,11 @@ WORKLOAD = {
 CURRENCY = re.compile(r"[A-Z]{3}")
 SIZING = {
     "workloads": {"ci": WORKLOAD, "application": WORKLOAD},
-    "reserve": counts("rpm", "tpm", "detection_rpm", "pii_rpm"),
+    "reserve": {
+        **counts("rpm", "tpm", "detection_rpm", "pii_rpm"),
+        **counts("requests_per_second", "tokens_per_second"),
+        **counts("detection_per_second", "pii_per_second"),
+    },
     "schedule": {
         **counts("model_calls", "approval_seconds", "queue_seconds", "startup_seconds"),
         **counts("evaluation_seconds", "verification_seconds", "cancellation_margin_seconds"),
@@ -140,7 +155,7 @@ ENABLED = {
     "mode": "enabled",
     "region": REGION,
     "names": NAMES,
-    "language_tier": re.compile("S|S0"),
+    "language_tier": LANGUAGE_TIER,
     "capacity": positive_int,
     "release": RELEASE,
     "sizing": SIZING,
@@ -176,6 +191,18 @@ def _check(value: Any, schema: Any, path: str, errors: Errors) -> None:
         errors.add((path, "invalid_format"))
 
 
+def _items(record: Record, errors: Errors) -> Iterator[tuple[str, Record]]:
+    items = record.get("evidence")
+    if not isinstance(items, list):
+        return
+    for item in items:
+        category = item.get("category") if isinstance(item, dict) else None
+        if isinstance(category, str) and category in EVIDENCE:
+            yield category, item
+        else:
+            errors.add(("evidence", "invalid_category"))
+
+
 def structure_errors(record: Any) -> Errors:
     """Validate the closed file format without consulting the clock or authorizing delivery."""
     errors: Errors = set()
@@ -194,12 +221,7 @@ def structure_errors(record: Any) -> Errors:
                 if isinstance(names.get(key), str) and list(names.values()).count(names[key]) > 1:
                     errors.add((f"names.{key}", "must_differ"))
         seen = set()
-        items = record.get("evidence")
-        for item in items if isinstance(items, list) else []:
-            category = item.get("category") if isinstance(item, dict) else None
-            if not isinstance(category, str) or category not in EVIDENCE:
-                errors.add(("evidence", "invalid_category"))
-                continue
+        for category, item in _items(record, errors):
             path = f"evidence.{category}"
             if category in seen:
                 errors.add((path, "duplicate"))
@@ -217,4 +239,181 @@ def structure_errors(record: Any) -> Errors:
             errors.add((f"evidence.{category}", "missing"))
     else:
         errors.add(("mode", "invalid_format"))
+    return errors
+
+
+def sizing_fingerprint(record: Record, subscription_id: str) -> str:
+    """Bind the calculation to all its inputs; delivery separately verifies review and bytes."""
+    sizing = record["sizing"].copy()
+    sizing.pop("fingerprint", None)
+    inputs = {"subscription_id": subscription_id, "record": {**record, "sizing": sizing}}
+    encoded = json.dumps(inputs, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def _freshness(path: str, item: Record, today: date, errors: Errors) -> None:
+    if not calendar_date(item.get("observed")):
+        return
+    observed = date.fromisoformat(item["observed"])
+    if not 0 <= (today - observed).days <= 30:
+        errors.add((f"{path}.observed", "not_current"))
+    if calendar_date(item.get("expiry")) and date.fromisoformat(item["expiry"]) < max(
+        today, observed
+    ):
+        errors.add((f"{path}.expiry", "expired"))
+
+
+def _capacity(record: Record, model: Record, language: Record, errors: Errors) -> None:
+    sizing = record["sizing"]
+    demand = sizing["reserve"].copy()
+    for name, workload in sizing["workloads"].items():
+        prefix = f"sizing.workloads.{name}"
+        maxima = workload["maxima"]
+        burst = maxima["burst_per_second"]
+        r, k = workload["r"], workload["k"]
+        if maxima["input_tokens"] + maxima["output_tokens"] > maxima["context_tokens"]:
+            errors.add((f"{prefix}.maxima.context_tokens", "insufficient"))
+        if k < maxima["input_tokens"] + maxima["output_tokens"]:
+            errors.add((f"{prefix}.k", "insufficient"))
+        for rate, operation in (("d", "detection"), ("p", "pii")):
+            if workload[rate] < r * maxima[f"{operation}_per_case"]:
+                errors.add((f"{prefix}.{rate}", "insufficient"))
+            demand[f"{operation}_rpm"] += workload[rate]
+            demand[f"{operation}_per_second"] += burst
+        if burst * 60 < max(r, workload["d"], workload["p"]):
+            errors.add((f"{prefix}.maxima.burst_per_second", "insufficient"))
+        demand["rpm"] += r
+        demand["tpm"] += r * k
+        demand["requests_per_second"] += burst
+        demand["tokens_per_second"] += burst * k
+        for field in ("input_tokens", "output_tokens", "context_tokens"):
+            if field in model and maxima[field] > model[field]:
+                errors.add((f"evidence.model.value_or_ref.{field}", "insufficient"))
+        for field in ("documents", "document_chars", "request_bytes"):
+            if field in language and maxima[field] > language[field]:
+                errors.add((f"evidence.language.value_or_ref.{field}", "insufficient"))
+
+    for field, required in demand.items():
+        category, limits = ("model", model) if field in model else ("language", language)
+        if field in limits and limits[field] < required:
+            errors.add((f"evidence.{category}.value_or_ref.{field}", "insufficient"))
+    for field in ("rpm", "tpm"):
+        units = model.get(f"{field}_per_unit")
+        if units and record["capacity"] * units < demand[field]:
+            errors.add((f"evidence.model.value_or_ref.{field}_per_unit", "insufficient"))
+
+
+def _schedule(sizing: Record, errors: Errors) -> None:
+    schedule = sizing["schedule"]
+    controls = sizing["cost_controls"]
+    ci = sizing["workloads"]["ci"]
+    if ci["concurrency"] != 1:
+        errors.add(("sizing.workloads.ci.concurrency", "invalid_limit"))
+    if schedule["model_calls"] > 500:
+        errors.add(("sizing.schedule.model_calls", "invalid_limit"))
+    duration = sum(
+        seconds
+        for key, seconds in schedule.items()
+        if key.endswith("_seconds") and key != "backlog_drain_seconds"
+    )
+    if duration >= 1800:
+        errors.add(("sizing.schedule", "deadline"))
+    if not schedule["evaluation_seconds"] <= controls["timeout_seconds"] <= 1800:
+        errors.add(("sizing.cost_controls.timeout_seconds", "invalid_limit"))
+
+    # Capacity checks reserve each workload's full peak alongside the other one.
+    # The application can drain at most its reserved rate, even with spare quota.
+    for name, count, budget in (
+        ("ci", "model_calls", "evaluation_seconds"),
+        ("application", "backlog_cases", "backlog_drain_seconds"),
+    ):
+        workload = sizing["workloads"][name]
+        maxima = workload["maxima"]
+        cases = schedule[count]
+        seconds = schedule[budget]
+        batches = (cases + workload["concurrency"] - 1) // workload["concurrency"]
+        if (
+            seconds > workload["time_budget"]
+            or batches * maxima["seconds_per_case"] > seconds
+            or cases * 60 > workload["r"] * seconds
+            or cases * maxima["detection_per_case"] * 60 > workload["d"] * seconds
+            or cases * maxima["pii_per_case"] * 60 > workload["p"] * seconds
+        ):
+            errors.add((f"sizing.schedule.{budget}", "infeasible"))
+
+
+def _cost(sizing: Record, errors: Errors) -> None:
+    prices = sizing["prices"]
+    controls = sizing["cost_controls"]
+    ci = sizing["workloads"]["ci"]
+    maxima = ci["maxima"]
+    schedule = sizing["schedule"]
+    if controls["currency"] != prices["currency"]:
+        errors.add(("sizing.cost_controls.currency", "mismatch"))
+    if controls["replicas"] != 1:
+        errors.add(("sizing.cost_controls.replicas", "invalid_limit"))
+
+    # Compare decimal rates exactly, charging every permitted call even if abandoned.
+    def amount(value: int | float) -> Fraction:
+        return Fraction(str(value))
+
+    compute = controls["replicas"] * (
+        amount(controls["cpu"]) * amount(prices["per_cpu_second"])
+        + amount(controls["memory_gib"]) * amount(prices["per_gib_second"])
+    )
+    transactions = (maxima["detection_per_case"] + maxima["pii_per_case"]) * maxima["documents"]
+    per_call = ci["k"] * amount(prices["per_thousand_tokens"]) / 1000 + transactions * amount(
+        prices["per_language_transaction"]
+    )
+    planned = (
+        schedule["model_calls"] * per_call
+        + schedule["evaluation_seconds"] * compute
+        + amount(prices["control_per_run"])
+        + amount(prices["telemetry_per_run"])
+    )
+    residual = 3600 * compute + amount(prices["standing_per_hour"])
+    if amount(controls["planned_run"]) < planned:
+        errors.add(("sizing.cost_controls.planned_run", "insufficient"))
+    if amount(controls["residual_per_hour"]) < residual:
+        errors.add(("sizing.cost_controls.residual_per_hour", "insufficient"))
+
+
+def evidence_errors(record: Record, subscription_id: str, *, today: date | None = None) -> Errors:
+    """Recalculate an enabled record on each invocation, never granting deployment authority."""
+    errors = structure_errors(record)
+    if not isinstance(record, dict) or record.get("mode") != "enabled":
+        return errors or {("mode", "not_enabled")}
+    today = today or datetime.now(UTC).date()
+    # Missing evidence must not mask other findings. Only calculate with validated numbers.
+    malformed = {field for field, _ in errors}
+    evidence: dict[str, Record] = {}
+    for category, item in _items(record, errors):
+        path = f"evidence.{category}"
+        _freshness(path, item, today, errors)
+        value = item.get("value_or_ref")
+        fields = EVIDENCE[category]
+        if isinstance(fields, dict) and isinstance(value, dict):
+            evidence[category] = {
+                key: value[key]
+                for key in fields
+                if key in value and f"{path}.value_or_ref.{key}" not in malformed
+            }
+    model, language = evidence.get("model", {}), evidence.get("language", {})
+    if "subscription_id" in model and model["subscription_id"] != subscription_id:
+        errors.add(("evidence.model.value_or_ref.subscription_id", "mismatch"))
+    if "tier" in language and language["tier"] != record.get("language_tier"):
+        errors.add(("evidence.language.value_or_ref.tier", "mismatch"))
+    if any(field == "sizing" or field.startswith("sizing.") for field in malformed):
+        return errors
+    sizing = record["sizing"]
+    if not malformed and sizing["fingerprint"] != sizing_fingerprint(record, subscription_id):
+        errors.add(("sizing.fingerprint", "mismatch"))
+    _freshness("sizing.prices", sizing["prices"], today, errors)
+    for name, workload in sizing["workloads"].items():
+        for source in workload["sources"]:
+            _freshness(f"sizing.workloads.{name}.sources", source, today, errors)
+    if "capacity" not in malformed:
+        _capacity(record, model, language, errors)
+    _schedule(sizing, errors)
+    _cost(sizing, errors)
     return errors

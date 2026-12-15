@@ -51,6 +51,66 @@ def test_earlier_expiry_is_rechecked_at_apply(evidence):
     assert ("evidence.language.expiry", "expired") in errors
 
 
+def test_rebinding_does_not_move_evidence_to_another_subscription_or_tier(evidence):
+    record = synthetic_environment()
+    other = "00000000-0000-4000-8000-000000000003"
+    record["language_tier"] = "S"
+    record["sizing"]["fingerprint"] = evidence.sizing_fingerprint(record, other)
+    assert evidence.evidence_errors(record, other, today=TODAY) >= {
+        ("evidence.model.value_or_ref.subscription_id", "mismatch"),
+        ("evidence.language.value_or_ref.tier", "mismatch"),
+    }
+
+
+def test_shorter_windows_and_owner_reserve_cannot_hide_behind_minute_rates(evidence):
+    record = synthetic_environment()
+    record["sizing"]["workloads"]["ci"]["maxima"]["burst_per_second"] = 2
+    assert check(evidence, record) >= {
+        (f"evidence.{category}.value_or_ref.{metric}_per_second", "insufficient")
+        for category, metric in (
+            ("model", "requests"),
+            ("model", "tokens"),
+            ("language", "pii"),
+            ("language", "detection"),
+        )
+    }
+
+
+def test_schedule_strictly_inside_deadline_and_no_refund_for_abandoned_calls(evidence):
+    record = synthetic_environment()
+    sizing = record["sizing"]
+    sizing["schedule"]["queue_seconds"] = 1259
+    assert not check(evidence, record)
+    sizing["schedule"]["model_calls"] = 3
+    assert ("sizing.cost_controls.planned_run", "insufficient") in check(evidence, record)
+
+
+def test_catalogue_is_not_subscription_evidence(evidence):
+    record = synthetic_environment()
+    record["evidence"][0]["value_or_ref"]["eligibility"] = "catalogue"
+    assert ("evidence.model.value_or_ref.eligibility", "invalid_format") in check(evidence, record)
+
+
+def test_missing_category_does_not_hide_other_stale_or_insufficient_inputs(evidence):
+    record = synthetic_environment()
+    record["evidence"].pop()
+    record["evidence"][0]["observed"] = "2026-09-01"
+    record["evidence"][1]["value_or_ref"]["pii_rpm"] = 1
+    assert check(evidence, record) >= {
+        ("evidence.sizing", "missing"),
+        ("evidence.model.observed", "not_current"),
+        ("evidence.language.value_or_ref.pii_rpm", "insufficient"),
+    }
+
+
+@pytest.mark.parametrize("mode", ["off", "retire"])
+def test_only_an_enabled_record_can_satisfy_provisioning_inputs(evidence, mode):
+    record = {"mode": mode}
+    if mode == "retire":
+        record["release"] = synthetic_environment()["release"]
+    assert evidence.evidence_errors(record, SUBSCRIPTION, today=TODAY) == {("mode", "not_enabled")}
+
+
 def test_missing_duplicate_and_catalogue_only_evidence_is_itemized(evidence):
     record = synthetic_environment()
     items = record["evidence"]

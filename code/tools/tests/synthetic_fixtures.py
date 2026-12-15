@@ -62,7 +62,16 @@ def combined_sizing() -> dict[str, Any]:
             "ci": workload("ci", r=2, k=1000, d=4, p=6),
             "application": workload("application", r=3, k=2000, d=3, p=3),
         },
-        "reserve": {"rpm": 1, "tpm": 1000, "detection_rpm": 1, "pii_rpm": 1},
+        "reserve": {
+            "rpm": 1,
+            "tpm": 1000,
+            "detection_rpm": 1,
+            "pii_rpm": 1,
+            "requests_per_second": 1,
+            "tokens_per_second": 1000,
+            "detection_per_second": 1,
+            "pii_per_second": 1,
+        },
         "schedule": {
             "model_calls": 2,
             "approval_seconds": 300,
@@ -106,6 +115,7 @@ def synthetic_environment() -> dict[str, Any]:
     """Structurally complete, but deliberately not fingerprinted for any subscription."""
     values = {
         "model": {
+            "subscription_id": "00000000-0000-4000-8000-000000000002",
             "eligibility": "fixture-subscription",
             "deployment": "gpt-6-luna",
             "version": "2026-09-22",
@@ -122,6 +132,7 @@ def synthetic_environment() -> dict[str, Any]:
         },
         "language": {
             "availability": "fixture-language",
+            "tier": "S0",
             "language": "en",
             "detection_rpm": 8,
             "pii_rpm": 10,
