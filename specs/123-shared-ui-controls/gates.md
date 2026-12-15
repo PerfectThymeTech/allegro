@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: converged
+implement: pending
+converge: pending
 converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 0
@@ -88,3 +88,4 @@ on the human's behalf.
 - 2026-12-15 — implementation complete
 - 2026-12-15 — T038 and T039 passed in both themes. Full local checks: 1,089 backend, 2,413 management and 642 tools tests passed (4 tools skips); 190 documents and 94 diagrams verified. Manual screen-reader speech remains unverified.
 - 2026-12-15 — converged after 2 passes; tests green
+- 2026-12-15 — review triage: reopened T027 and T037 because the approved two-theme screen-reader speech and focus checks remain unverified; DOM results do not establish speech
