@@ -1,7 +1,7 @@
 ---
 feature: 113-fix-int-copy-runbook
 gate: implement
-round: 2
+round: 3
 status: open
 ---
 
@@ -9,22 +9,33 @@ status: open
 
 ## Q1: Maintainer confirmation for T014
 
-**Question:** GHCR denied sign-in on Windows. Can you confirm a successful read-only SC-001
-recheck on a mirror workstation, including both anonymous pulls and digest matches? Do not run `--apply`.
+**Question:** For SC-001 step 3, did both pinned int images (runtime and management) pull anonymously
+on a clean Docker engine with no cached layers, and did each digest match its preview source digest?
 
-Once sign-in is available, repeat the full [workstation check](quickstart.md#sc-001-maintainer-only-required-before-merge)
-with read access. Use the [updated runbook](../../docs/runbooks/image-publishing.md#one-time-copy-of-the-int-tags).
-Stop on a discrepancy. Do not copy, deploy or roll back.
+When a separate clean engine is available, complete step 3 of the
+[workstation check](quickstart.md#sc-001-maintainer-only-required-before-merge) using the
+[anonymous pull procedure](../../docs/runbooks/image-publishing.md#anonymous-pulls). Clean up the
+temporary session afterward. Do not prune the shared cache, run `--apply`, deploy or roll back.
 
 Reply on [PR #190](https://github.com/PerfectThymeTech/allegro/pull/190) without credentials,
 settings or raw diagnostics. **Only if every step passed**, you can use:
 
-> @copilot Q1: SC-001 passed as written on a mirror workstation. Preparation, temporary sign-in,
-> context and Buildx checks passed. Preview only showed two skips. Logout, cleanup and restoration
-> succeeded. Both anonymous int pulls on a clean engine matched the preview digests.
+> @copilot Q1: SC-001 step 3 passed. Both pinned int images pulled anonymously on a clean engine
+> with no cached layers, both digests matched the preview, and cleanup succeeded.
 
 Otherwise reply `@copilot Q1: blocked` with the step and a sanitized description of what happened.
 T014 stays open until the maintainer confirms success.
+
+## Round 2 result: preview passed; step 3 blocked
+
+[The maintainer confirmed](https://github.com/PerfectThymeTech/allegro/pull/190#issuecomment-7742635528)
+that at `09da4c7` the prepared mirror environment was restored. Buildx succeeded, the context and
+endpoint stayed unchanged, and the signed-in preview reported `skip` for both pinned int destinations.
+Logout, cleanup and shell restoration succeeded.
+
+The available contexts shared an engine with cached images. The maintainer did not prune the cache
+or attempt anonymous pulls, so both clean-engine digest matches remain unverified. No copy, push,
+deployment or rollback occurred.
 
 ## Round 1 result: blocked at GHCR sign-in
 
