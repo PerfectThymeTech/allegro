@@ -80,6 +80,32 @@ async def test_later_community_answer_supersedes_timeout_even_after_truncation()
     assert final["outcome"] == "resolved"
 
 
+@pytest.mark.parametrize("completion", ["waiting", "goodbye", "lost_client"])
+async def test_reply_stops_checkpoints_but_not_completion_or_failure(completion):
+    store = RecordStore()
+    async with worker(store) as writer:
+        turn = writer.begin(start(store, "chat", "text"), new=True)
+        await writer.flush()
+        store.clock.advance(9.9)
+        turn.replied()
+        reply_at = store.clock.utc_now().isoformat(timespec="microseconds").replace("+00:00", "Z")
+        store.clock.advance(0.2)
+        writer.tick()
+        await writer.flush()
+        if completion == "goodbye":
+            turn.end("goodbye")
+        else:
+            turn.waiting("lost_client" if completion == "lost_client" else None)
+    assert len(store._versions["chat"]) == 2
+    row = store._container.records["chat"]
+    if completion == "lost_client":
+        assert row["failedTurns"] == [{"offsetMs": 10100, "code": "lost_client"}]
+    else:
+        assert row["lastReplyAt"] == reply_at
+    if completion == "goodbye":
+        assert row["endedAt"] == reply_at and row["lengthSeconds"] == 9.9
+
+
 async def test_earliest_evidence_precedes_new_admissions_even_under_pressure():
     store = RecordStore()
     async with worker(store) as writer:

@@ -98,6 +98,7 @@ class Observer:
     @_isolated
     def replied(self) -> None:
         self._reply_at = self.writer.utc_now()
+        self.writer.active.discard(self)
 
     @_isolated
     def submit(

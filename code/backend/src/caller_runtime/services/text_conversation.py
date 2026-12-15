@@ -218,10 +218,14 @@ class TextConversationService:
                     getattr(self._runtime, "records", None), identifier, new=True
                 )
             )
+
+            async def watch(event: dict[str, Any]) -> None:
+                if recording.observer and event["type"] == "text.completed":
+                    recording.observer.replied()
+                await emit(event)
+
             await emit({"type": "conversation", "conversationId": identifier})
-            await controller.open_text(emit, started=started)
-            if recording.observer:
-                recording.observer.replied()
+            await controller.open_text(watch, started=started)
             await self._save(controller, permit.actor_key, identifier, None)
             if recording.observer:
                 recording.observer.waiting()

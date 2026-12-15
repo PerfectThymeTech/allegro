@@ -101,6 +101,32 @@ def test_effective_ids_and_failures_do_not_change_chat(endpoint):
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_open_uses_greeting_completion_not_later_welcome_handover(endpoint, monkeypatch):
+    endpoint.controls["greeting"] = "Welcome! How can I help?"
+    leave = ConversationExecutor.leave_welcome
+    completed_at = endpoint.clock.utc_now()
+
+    async def delayed(*args, **kwargs):
+        endpoint.clock.advance(2)
+        return await leave(*args, **kwargs)
+
+    monkeypatch.setattr(ConversationExecutor, "leave_welcome", delayed)
+    key = identifier(open_conversation(endpoint, 1))
+    writer = endpoint.runtime.records
+    endpoint.client.portal.call(writer.flush)
+    row = endpoint.records._container.records[key]
+    assert row["currentAgentId"] == "routing"
+    assert row["lastReplyAt"] == completed_at.isoformat(timespec="microseconds").replace(
+        "+00:00", "Z"
+    )
+    endpoint.clock.advance(row["idleSeconds"] - 2)
+    endpoint.client.portal.call(writer.sweep)
+    endpoint.client.portal.call(writer.flush)
+    ended = endpoint.records._container.records[key]
+    assert ended["endedAt"] == row["lastReplyAt"] and ended["lengthSeconds"] == 0
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 @pytest.mark.parametrize("restore", ["valid", "invalidated", "failed"])
 def test_running_continuation_uses_restored_position(endpoint, monkeypatch, restore):
     endpoint.controls["wire_actions"] = [("handover_1", {})]
