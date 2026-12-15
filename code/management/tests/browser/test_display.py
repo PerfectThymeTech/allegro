@@ -541,3 +541,106 @@ def test_collections_and_original_design_symbols(browser: Browser, gallery_host,
         _check_tile_groups(page)
         _check_list_variants(page)
         _check_pressed_rows(page)
+
+
+def _area_action(area: Locator, name: str):
+    area.get_by_role("button", name=name, exact=True).press("Enter")
+
+
+def _check_area_delay(page, area: Locator, sibling: Locator):
+    status = area.get_by_role("status")
+    _area_action(area, "Load")
+    page.clock.run_for(999)
+    expect(status).to_have_count(0)
+    _area_action(area, "Complete")
+    expect(area.get_by_text("Datasets loaded.")).to_be_visible()
+    page.clock.run_for(1001)
+    expect(status).to_have_count(0)
+
+    _area_action(area, "Load")
+    page.clock.run_for(500)
+    _area_action(sibling, "Load")
+    page.clock.run_for(499)
+    expect(page.get_by_test_id("page-loading")).to_have_count(0)
+    page.clock.run_for(1)
+    expect(status).to_have_text("Loading")
+    expect(status.locator(".rt-Spinner")).to_be_visible()
+    compact = sibling.get_by_role("status")
+    page.clock.run_for(499)
+    expect(compact).to_have_count(0)
+    page.clock.run_for(1)
+    expect(compact).to_have_text("Loading")
+    assert compact.bounding_box()["height"] < status.bounding_box()["height"]
+    _area_action(sibling, "Complete")
+    expect(compact).to_have_count(0)
+    expect(status).to_be_visible()
+
+
+def _check_area_retry(page, area: Locator, sibling: Locator):
+    alert = area.get_by_role("alert")
+    status = area.get_by_role("status")
+    for attempt in (1, 2):
+        _area_action(area, "Fail")
+        expect(status).to_have_count(0)
+        expect(alert).to_contain_text("Datasets unavailable")
+        _expect_token(alert, "background-color", "danger-soft")
+        _expect_token(alert, "color", "danger-ink")
+        for detail in ("RuntimeError", "503", "trace-private", "request-private"):
+            assert detail not in area.inner_text() and detail not in area.aria_snapshot()
+        _area_action(alert, "Retry")
+        expect(alert).to_have_count(0)
+        expect(area.get_by_text(f"Retries: {attempt}", exact=True)).to_be_visible()
+        page.clock.run_for(999)
+        expect(status).to_have_count(0)
+        page.clock.run_for(1)
+        expect(status).to_have_text("Loading")
+        expect(sibling.get_by_text("Retries: 0")).to_be_visible()
+        expect(sibling.get_by_text("Runs loaded.")).to_be_visible()
+    _area_action(area, "Complete")
+    expect(area.get_by_text("Datasets loaded.")).to_be_visible()
+    expect(status).to_have_count(0)
+    expect(alert).to_have_count(0)
+
+
+def _check_empty_and_notices(page, area: Locator, sibling: Locator):
+    for owner, title in ((area, "No datasets yet"), (sibling, "No runs yet")):
+        _area_action(owner, "Empty")
+        empty = owner.get_by_role("group", name=title)
+        expect(empty.get_by_text(title, exact=True)).to_be_visible()
+        expect(empty.locator("p")).to_be_visible()
+        tile = empty.locator("svg").locator("..")
+        _expect_token(tile, "background-color", "surface-3")
+        _expect_token(tile, "color", "fg-2")
+    expect(sibling.get_by_role("group", name="No runs yet").get_by_role("button")).to_have_count(0)
+    _area_action(area, "Create dataset")
+    expect(area.get_by_text("Datasets loaded.")).to_be_visible()
+    expect(sibling.get_by_text("No runs yet")).to_be_visible()
+    for kind, family, sentence in (
+        ("Info", "voice", "These examples use sample data."),
+        ("Warning", "warn", "The runtime can't be reached. Settings are read-only."),
+        ("Danger", "danger", "Your changes could not be saved."),
+    ):
+        notice = page.get_by_role("note", name=kind)
+        expect(notice.locator("svg")).to_have_attribute("aria-hidden", "true")
+        expect(notice).to_have_text(sentence)
+        _expect_token(notice, "color", f"{family}-ink")
+        _expect_token(notice, "background-color", f"{family}-ghost")
+        _expect_token(notice, "border-top-color", f"{family}-line")
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_independent_data_areas_and_notices(browser: Browser, gallery_host, theme):
+    with browser.new_context(ignore_https_errors=True, color_scheme=theme) as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.clock.install(time="2026-11-11T10:00:00Z")
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        expect(page.locator("html")).to_contain_class(theme)
+        page.clock.pause_at("2026-11-11T10:01:00Z")
+        area = page.get_by_role("region", name="Datasets · page area")
+        sibling = page.get_by_role("region", name="Runs · card area")
+        expect(area).to_be_visible()
+        expect(sibling).to_be_visible()
+        _check_area_delay(page, area, sibling)
+        _check_area_retry(page, area, sibling)
+        _check_empty_and_notices(page, area, sibling)
