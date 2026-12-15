@@ -14,7 +14,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Protocol, TypeVar
+from typing import Any, Protocol, TypeVar, cast
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -25,11 +25,14 @@ from caller_runtime.adapters.text_history_repository import (
     StoredConversation,
     TextHistoryRepository,
 )
+from caller_runtime.api.connection import public_error, public_error_for
 from caller_runtime.domain.conversation import StartPermit, WorkBudget, utc
+from caller_runtime.domain.records import Failure
 from caller_runtime.domain.text_history import TextConversation, new_conversation_id
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import ConversationExecutor
+from caller_runtime.services.record_writer import Observer
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 T = TypeVar("T")
@@ -54,6 +57,28 @@ class TextRuntime(Protocol):
 class TurnResult:
     conversation_id: str
     completed: bool
+
+
+@dataclass(slots=True)
+class TurnRecording:
+    observer: Observer | None = None
+    disconnected: bool = False
+
+    def disconnect(self) -> None:
+        self.disconnected = True
+        if self.observer:
+            self.observer.waiting("lost_client")
+
+    def attach(self, observer: Observer | None) -> None:
+        self.observer = observer
+        if self.disconnected:
+            self.disconnect()
+
+    def failed(self, error: BaseException) -> None:
+        if isinstance(error, asyncio.CancelledError):
+            self.disconnect()
+        elif self.observer:
+            self.observer.waiting(cast(Failure, public_error_for(error).code))
 
 
 class TextConversationService:
@@ -104,7 +129,9 @@ class TextConversationService:
         text: str | None,
         conversation_id: str | None,
         emit: Emit,
+        recording: TurnRecording | None = None,
     ) -> TurnResult:
+        recording = recording or TurnRecording()
         owner = permit.actor_key
         stored: StoredConversation | None = None
         closed = False
@@ -112,7 +139,7 @@ class TextConversationService:
             # The open request starts a new conversation with the greeting and nothing else.
             if conversation_id is not None:
                 raise PermissionError("invalid_control")
-            return await self._open(permit, emit=emit)
+            return await self._open(permit, emit=emit, recording=recording)
         started = asyncio.get_running_loop().time()
         if conversation_id is not None:
             # Load before admission so an unknown or foreign id never takes a slot.
@@ -130,8 +157,15 @@ class TextConversationService:
         controller = await self._runtime.start(permit, emit=emit)
         failure: str | None = None
         try:
+            policy = controller.policy
+            observer = policy.observe(
+                getattr(self._runtime, "records", None), identifier, new=stored is None
+            )
+            recording.attach(observer)
             if stored is not None:
                 await self._resume(controller, stored.conversation)
+                if observer:
+                    observer.position(policy.active_agent_id, policy.active_community_id)
             if closed:
                 await emit({"type": "conversation", "conversationId": identifier})
                 await controller.open_text(emit, started=started)
@@ -143,6 +177,10 @@ class TextConversationService:
             async def watch(event: dict[str, Any]) -> None:
                 nonlocal completed
                 completed = completed or event.get("type") == "text.completed"
+                if observer and event["type"] == "text.completed":
+                    observer.replied()
+                if observer and event["type"] == "error":
+                    observer.waiting(cast(Failure, public_error(str(event.get("code"))).code))
                 await emit(event)
 
             while await controller.process_next(emit=watch):
@@ -150,8 +188,14 @@ class TextConversationService:
             if completed:
                 # A failed or cut-short turn writes nothing, so history never holds a half turn.
                 await self._save(controller, owner, identifier, stored, emit=emit)
+            if observer:
+                if completed and policy.at_goodbye:
+                    observer.end("goodbye")
+                else:
+                    observer.waiting(None if completed else "internal_error")
             return TurnResult(identifier, completed)
         except BaseException as error:
+            recording.failed(error)
             failure = turn_failure(error)
             raise
         finally:
@@ -159,17 +203,29 @@ class TextConversationService:
             # close fences first, so a failed turn's slot is released within 10 s (R7).
             await asyncio.shield(controller.close(failure=failure))
 
-    async def _open(self, permit: StartPermit, *, emit: Emit) -> TurnResult:
+    async def _open(
+        self, permit: StartPermit, *, emit: Emit, recording: TurnRecording
+    ) -> TurnResult:
         started = asyncio.get_running_loop().time()
         identifier = new_conversation_id()
         controller = await self._runtime.start(permit, emit=emit)
         failure: str | None = None
         try:
+            recording.attach(
+                controller.policy.observe(
+                    getattr(self._runtime, "records", None), identifier, new=True
+                )
+            )
             await emit({"type": "conversation", "conversationId": identifier})
             await controller.open_text(emit, started=started)
+            if recording.observer:
+                recording.observer.replied()
             await self._save(controller, permit.actor_key, identifier, None)
+            if recording.observer:
+                recording.observer.waiting()
             return TurnResult(identifier, True)
         except BaseException as error:
+            recording.failed(error)
             failure = turn_failure(error)
             raise
         finally:

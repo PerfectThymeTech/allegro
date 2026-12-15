@@ -75,13 +75,20 @@ class Observer:
         self.submitted_at = record.started_at
         self.previous = record
         self.acknowledged = 0
+        self._reply_at: datetime | None = None
         self.closed = self.discard = False
+
+    @_isolated
+    def replied(self) -> None:
+        self._reply_at = self.writer.utc_now()
 
     @_isolated
     def submit(
         self, kind: Kind, *, reason: EndReason | None = None, failure: Failure | None = None
     ) -> None:
         now = self.writer.utc_now()
+        if self._reply_at and not failure and kind in ("waiting", "final"):
+            now = self._reply_at
         self.sequence += 1
         self.writer.enqueue(
             Snapshot(
@@ -107,6 +114,12 @@ class Observer:
 
     def end(self, reason: EndReason) -> None:
         self.submit("final", reason=reason)
+
+    @_isolated
+    def position(self, agent: str, community: str | None) -> None:
+        self.delta = self.delta.model_copy(
+            update={"current_agent_id": agent, "current_community_id": community}
+        )
 
     @_isolated
     def facts(self, /, **values: bool) -> None:

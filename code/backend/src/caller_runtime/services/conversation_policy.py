@@ -25,6 +25,7 @@ from caller_runtime.services.handover_rules import (
     destinations,
     enabled,
 )
+from caller_runtime.services.record_writer import Observer, RecordWriter
 
 # Policy and admission codes a handover refusal reports to the model (FR-008).
 REFUSALS: dict[str, HandoverReason] = {
@@ -56,6 +57,26 @@ class ConversationPolicy:
         }
         self._lock = asyncio.Lock()
         self._pending_destination: str | None = None
+        self.observer: Observer | None = None
+
+    def observe(
+        self, writer: RecordWriter | None, identifier: str, *, new: bool
+    ) -> Observer | None:
+        if writer is not None:
+            self.observer = writer.admit(
+                identifier,
+                "text" if self.slot.mode == "text" else "voice",
+                new=new,
+                agent=self.active_agent_id,
+                revision_id=self.slot.revision_id,
+                number=self.snapshot.revision_number,
+                idle=self.slot.idle_seconds,
+            )
+        return self.observer
+
+    @property
+    def at_goodbye(self) -> bool:
+        return self.active_agent_id == self.visibility.lifecycle_target("goodbye")
 
     @property
     def active_agent_id(self) -> str:
