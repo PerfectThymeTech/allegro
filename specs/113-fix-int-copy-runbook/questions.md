@@ -2,7 +2,7 @@
 feature: 113-fix-int-copy-runbook
 gate: implement
 round: 3
-status: open
+status: answered
 ---
 
 # Workstation verification: issue #113
@@ -12,19 +12,16 @@ status: open
 **Question:** For SC-001 step 3, did both pinned int images (runtime and management) pull anonymously
 on a clean Docker engine with no cached layers, and did each digest match its preview source digest?
 
-When a separate clean engine is available, complete step 3 of the
-[workstation check](quickstart.md#sc-001-maintainer-only-required-before-merge) using the
-[anonymous pull procedure](../../docs/runbooks/image-publishing.md#anonymous-pulls). Clean up the
-temporary session afterward. Do not prune the shared cache, run `--apply`, deploy or roll back.
+**Answer:** Yes. On 2026-12-15, @marvinbuss [confirmed step 3](https://github.com/PerfectThymeTech/allegro/pull/190#issuecomment-7743459075)
+on a separate clean engine with no cached layers. Both anonymous pulls completed without warnings.
+The runtime repository digest and management pull digest exactly matched their respective signed
+preview source digests. The original Docker context was restored and the temporary anonymous
+configuration removed without warnings.
 
-Reply on [PR #190](https://github.com/PerfectThymeTech/allegro/pull/190) without credentials,
-settings or raw diagnostics. **Only if every step passed**, you can use:
-
-> @copilot Q1: SC-001 step 3 passed. Both pinned int images pulled anonymously on a clean engine
-> with no cached layers, both digests matched the preview, and cleanup succeeded.
-
-Otherwise reply `@copilot Q1: blocked` with the step and a sanitized description of what happened.
-T014 stays open until the maintainer confirms success.
+Together with mirror preparation, the two preview skips and signed-session cleanup recorded below,
+this completes [SC-001](quickstart.md#sc-001-maintainer-only-required-before-merge) and T014.
+Rollback uses the same [anonymous checks](../../docs/runbooks/image-publishing.md#anonymous-pulls)
+with its own selected references. No `--apply`, publication, deployment or rollback was performed.
 
 ## Round 2 result: preview passed; step 3 blocked
 
@@ -34,7 +31,7 @@ endpoint stayed unchanged, and the signed-in preview reported `skip` for both pi
 Logout, cleanup and shell restoration succeeded.
 
 The available contexts shared an engine with cached images. The maintainer did not prune the cache
-or attempt anonymous pulls, so both clean-engine digest matches remain unverified. No copy, push,
+or attempt anonymous pulls, so both clean-engine digest matches were unverified at that point. No copy, push,
 deployment or rollback occurred.
 
 ## Round 1 result: blocked at GHCR sign-in

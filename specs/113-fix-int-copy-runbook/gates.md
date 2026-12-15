@@ -1,7 +1,7 @@
 ---
 feature: 113-fix-int-copy-runbook
 issue: 113
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -78,3 +78,6 @@ on the human's behalf.
 - 2026-12-15 — T014: awaiting maintainer confirmation of SC-001 on PR #190. No workstation result through comment 7729097709; implementation question Q1 open.
 - 2026-12-15 — T014, round 1 Q1: [maintainer report](https://github.com/PerfectThymeTech/allegro/pull/190#issuecomment-7735960018) at 74567bb — GHCR denied Windows sign-in before preview. SC-001 remains unverified; awaiting a successful read-only recheck (round 2 Q1).
 - 2026-12-15 — T014, round 2 Q1: [maintainer report](https://github.com/PerfectThymeTech/allegro/pull/190#issuecomment-7742635528) at 09da4c7 — signed-in preview passed with two skips and cleanup succeeded. Shared engine had cached images; no anonymous pulls attempted. SC-001 step 3 remains open pending both clean-engine digest matches (round 3 Q1).
+- 2026-12-15 — implement session: T014 (Phase 7: Cross-cutting verification)
+- 2026-12-15 — T014, round 3 Q1: [@marvinbuss confirmed SC-001](https://github.com/PerfectThymeTech/allegro/pull/190#issuecomment-7743459075). Both anonymous pulls on a separate clean engine matched the signed preview source digests; context restored and temporary configuration removed. With mirror preparation and two preview skips, read-only verification passed without --apply.
+- 2026-12-15 — implementation complete

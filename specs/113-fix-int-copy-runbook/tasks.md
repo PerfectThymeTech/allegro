@@ -49,7 +49,7 @@ procedure, not the same image source. Check the links, rights and digest rules w
 ## Phase 7: Cross-cutting verification
 
 - [X] T013 Run the automated checks in `specs/113-fix-int-copy-runbook/quickstart.md`, the tools lint/type checks and documentation verification. Check both runbooks and help together, confirm locks are unchanged and record results in the PR (SC-002–SC-005).
-- [ ] T014 Obtain the maintainer's pre-merge PR confirmation for SC-001 per `specs/113-fix-int-copy-runbook/quickstart.md`: mirror preparation, temporary login, Buildx, preview only, logout and cleanup, both credential-free pulls and digest matches. Record the successful comment reference via `gates.py log` in `specs/113-fix-int-copy-runbook/gates.md`. Leave unchecked and request evidence if missing or unsuccessful; no `--apply` rerun.
+- [X] T014 Obtain the maintainer's pre-merge PR confirmation for SC-001 per `specs/113-fix-int-copy-runbook/quickstart.md`: mirror preparation, temporary login, Buildx, preview only, logout and cleanup, both credential-free pulls and digest matches. Record the successful comment reference via `gates.py log` in `specs/113-fix-int-copy-runbook/gates.md`. Leave unchecked and request evidence if missing or unsuccessful; no `--apply` rerun.
 
 ## Dependencies and delivery
 
