@@ -4,7 +4,7 @@ issue: 113
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Gate ledger: 113-fix-int-copy-runbook
@@ -50,3 +50,5 @@ on the human's behalf.
 - 2026-12-14 — clarify round 2: 1 answered, 0 deferred (@marvinbuss, PR comment 7717977436: Q1 A)
 - 2026-12-14 — clarify passed after 2 round(s); fresh scan found no remaining questions
 - 2026-12-14 — paused after clarify: the maintainer asked to stop before planning (PR comment 7717977436)
+- 2026-12-15 — resumed: plan after maintainer request (PR comment 7719204387)
+- 2026-12-15 — plan created or updated
