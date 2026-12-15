@@ -6,7 +6,7 @@ Start only after recorded approval. Use existing tools tests; never perform a li
 
 ## Phase 1: Setup — reproduce the reported bug
 
-- [ ] T001 Add failing `test_int_copy_*` regressions in `code/tools/tests/test_static_checks.py` scoped to the one-time copy section of `docs/runbooks/image-publishing.md`: require the mirror bootstrap before a no-sync preview and a temporary-session Buildx check before preview. Confirm the current locked-only commands and missing check fail independently.
+- [X] T001 Add failing `test_int_copy_*` regressions in `code/tools/tests/test_static_checks.py` scoped to the one-time copy section of `docs/runbooks/image-publishing.md`: require the mirror bootstrap before a no-sync preview and a temporary-session Buildx check before preview. Confirm the current locked-only commands and missing check fail independently.
 
 ## Phase 2: Foundation — protect the existing copy behavior
 

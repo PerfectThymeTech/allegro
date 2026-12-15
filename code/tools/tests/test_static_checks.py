@@ -14,6 +14,7 @@ import httpx
 import json5
 import pytest
 import yaml
+from markdown_it import MarkdownIt
 from packaging.requirements import Requirement
 from packaging.version import Version
 
@@ -721,6 +722,44 @@ def test_container_docs_document_sqlite_upgrade(document: str, fact: str) -> Non
     source = (SCRIPTS.parents[2] / "docs" / document).read_text(encoding="utf-8")
     paragraphs = (" ".join(paragraph.split()) for paragraph in source.split("\n\n"))
     assert any(re.search(fact, paragraph) for paragraph in paragraphs)
+
+
+@pytest.fixture
+def int_copy_commands() -> list[str]:
+    runbook = SCRIPTS.parents[2] / "docs/runbooks/image-publishing.md"
+    source = runbook.read_text(encoding="utf-8")
+    section = source.split("\n## One-time copy of the int tags\n", 1)[1].split("\n## ", 1)[0]
+    return [
+        line.strip()
+        for token in MarkdownIt().parse(section)
+        if token.type == "fence"
+        for line in token.content.splitlines()
+    ]
+
+
+def test_int_copy_prepares_mirror_before_no_sync_preview(int_copy_commands: list[str]) -> None:
+    version = (SCRIPTS.parent / ".python-version").read_text(encoding="utf-8").strip()
+    prepare = f"uv run --no-project --python {version} python code/tools/scripts/ci.py prepare"
+    preview = "uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py"
+    assert preview in int_copy_commands
+    assert prepare in int_copy_commands[: int_copy_commands.index(preview)]
+
+
+def test_int_copy_checks_buildx_in_temporary_config_before_preview(
+    int_copy_commands: list[str],
+) -> None:
+    previews = [
+        i
+        for i, line in enumerate(int_copy_commands)
+        if line.endswith(" python code/tools/scripts/copy_int_images.py")
+    ]
+    assert previews
+    setup = int_copy_commands[: previews[0]]
+    assert "docker buildx version" in setup
+    assert any(
+        re.match(r"(?i)(?:export |\$env:)?DOCKER_CONFIG\s*=", line)
+        for line in setup[: setup.index("docker buildx version")]
+    )
 
 
 @pytest.mark.parametrize(
