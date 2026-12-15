@@ -57,3 +57,5 @@ on the human's behalf.
 - 2026-12-15 — approved for implementation by @marvinbuss (PR #190 comment 7727584682, revision 8a3b00d)
 - 2026-12-15 — implement session: T001 (Phase 1: Setup — reproduce the reported bug)
 - 2026-12-15 — paused after T001: Phase 1 done
+- 2026-12-15 — resumed: T002 (PR #190 comment 7727776906)
+- 2026-12-15 — implement session: T002 (Phase 2: Foundation — protect the existing copy behavior)

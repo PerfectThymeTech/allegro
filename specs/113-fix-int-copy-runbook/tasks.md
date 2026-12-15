@@ -10,7 +10,7 @@ Start only after recorded approval. Use existing tools tests; never perform a li
 
 ## Phase 2: Foundation — protect the existing copy behavior
 
-- [ ] T002 Adapt the `Registry` double in `code/tools/tests/test_copy_int_images.py` to handle the exact version command separately from image operations. Preserve the four-inspection ordering assertion, make verification failure depend on the actual copy rather than probe-inclusive command count, and make the source failure stub fail only inspection. Run the existing suite and confirm it still exercises each original failure.
+- [X] T002 Adapt the `Registry` double in `code/tools/tests/test_copy_int_images.py` to handle the exact version command separately from image operations. Preserve the four-inspection ordering assertion, make verification failure depend on the actual copy rather than probe-inclusive command count, and make the source failure stub fail only inspection. Run the existing suite and confirm it still exercises each original failure.
 
 ## Phase 3: US1 — mirror and public commands (P1)
 
