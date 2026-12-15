@@ -863,6 +863,149 @@ def test_images_running_report_excludes_untrusted_values(image_case, monkeypatch
         assert "Unhealthy" in check["detail"]
 
 
+def serve_old_image(world, path=RUNTIME_REVISIONS):
+    latest, older = world[path]["value"]
+    latest["properties"]["trafficWeight"] = 0
+    older["properties"]["trafficWeight"] = 100
+    container = older["properties"]["template"]["containers"][0]
+    container["image"] = container["image"].split(":")[0] + ":v1.0.0"
+
+
+@pytest.mark.parametrize("move", [True, False])
+def test_images_running_spends_only_remaining_time(case, monkeypatch, move):
+    module, world, _graph, build = case
+    context = build(wait_seconds=13)
+    access = context.access
+    serve_old_image(world)
+    latest = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    latest["healthState"] = "Unhealthy"
+    sleep = context.sleep
+
+    def advance(seconds):
+        sleep(seconds)
+        latest["healthState"] = "Healthy"
+        if move and access.now == 13:
+            latest["trafficWeight"] = 100
+            world[RUNTIME_REVISIONS]["value"][1]["properties"]["trafficWeight"] = 0
+
+    monkeypatch.setattr(context, "sleep", advance)
+    assert module.revisions_healthy(context).status == "pass"
+    assert access.now == 10
+    access.requests.clear()
+    result = module.images_running(context)
+
+    assert access.sleeps == [10, 3] and access.now == 13
+    assert access.requests.count((RUNTIME_REVISIONS, APP_API)) == 2
+    assert access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 1
+    assert result.status == ("pass" if move else "fail")
+    assert ("runtime--0" in result.detail) == (not move)
+
+
+@pytest.mark.parametrize("health", ["failed", "expired", "not-run"])
+def test_images_running_never_starts_a_new_timer(case, health):
+    module, world, _graph, build = case
+    context = build(wait_seconds=7)
+    access = context.access
+    serve_old_image(world)
+    if health == "failed":
+        world[RUNTIME_REVISIONS]["value"][0]["properties"]["healthState"] = "Unhealthy"
+        assert module.revisions_healthy(context).status == "fail"
+        assert access.sleeps == [7]
+    elif health == "expired":
+        assert module.revisions_healthy(context).status == "pass"
+        access.now = 8
+    access.requests.clear()
+    access.sleeps.clear()
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "runtime--0" in result.detail
+    assert not access.sleeps
+    for path in (RUNTIME_ID, MANAGEMENT_ID, RUNTIME_REVISIONS, MANAGEMENT_REVISIONS):
+        assert access.requests.count((path, APP_API)) == 1
+
+
+def test_images_running_decides_on_a_read_crossing_the_deadline(case, monkeypatch):
+    module, world, _graph, build = case
+    context = build(wait_seconds=5)
+    assert module.revisions_healthy(context).status == "pass"
+    serve_old_image(world)
+    arm = context.access.arm
+
+    def slow_read(path, version):
+        if path == RUNTIME_REVISIONS:
+            context.access.now += 6
+        return arm(path, version)
+
+    monkeypatch.setattr(context.access, "arm", slow_read)
+    assert module.images_running(context).status == "fail"
+    assert context.clock() == 6 and not context.access.sleeps
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 1
+
+
+def test_images_running_polls_both_stale_apps_in_one_window(case):
+    module, world, _graph, build = case
+    context = build(wait_seconds=15)
+    assert module.revisions_healthy(context).status == "pass"
+    serve_old_image(world)
+    serve_old_image(world, MANAGEMENT_REVISIONS)
+    context.access.traffic[RUNTIME_REVISIONS] = iter([{}, {"runtime--1": 100, "runtime--0": 0}])
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "management--0" in result.detail
+    assert "runtime--0" not in result.detail
+    assert context.access.sleeps == [10, 5]
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 2
+    assert context.access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 3
+
+
+@pytest.mark.parametrize("problem", ["inactive", "unhealthy", "no-traffic", "mixed-split"])
+def test_images_running_does_not_retry_terminal_failures(case, problem):
+    module, world, _graph, build = case
+    context = build()
+    assert module.revisions_healthy(context).status == "pass"
+    latest, older = world[RUNTIME_REVISIONS]["value"]
+    if problem == "no-traffic":
+        latest["properties"]["trafficWeight"] = 0
+    elif problem == "unhealthy":
+        latest["properties"]["healthState"] = "Unhealthy"
+    else:
+        latest["properties"]["active"] = False
+        if problem == "mixed-split":
+            serve_old_image(world)
+            latest["properties"]["trafficWeight"] = 50
+            older["properties"]["trafficWeight"] = 50
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and not context.access.sleeps
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 1
+
+
+def test_images_running_rechecks_template_only_for_pending_apps(case, monkeypatch):
+    module, world, _graph, build = case
+    context = build()
+    assert module.revisions_healthy(context).status == "pass"
+    context.access.requests.clear()
+    serve_old_image(world)
+    world[MANAGEMENT_REVISIONS]["value"][0]["properties"]["active"] = False
+
+    def change_template(seconds):
+        context.access.sleep(seconds)
+        container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+        container["image"] = "ghcr.io/other/runtime:v1.0.0"
+
+    monkeypatch.setattr(context, "sleep", change_template)
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ghcr.io/other/runtime:v1.0.0" in result.detail
+    assert "ca-management" in result.detail and "inactive" in result.detail
+    assert context.access.sleeps == [10]
+    assert context.access.requests.count((RUNTIME_ID, APP_API)) == 2
+    assert context.access.requests.count((MANAGEMENT_ID, APP_API)) == 1
+
+
 def test_private_endpoints_report_pending_connections(case):
     module, world, _graph, build = case
     world[ENDPOINT_IDS[2]]["properties"]["privateLinkServiceConnections"][0]["properties"][
