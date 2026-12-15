@@ -72,3 +72,6 @@ on the human's behalf.
 - 2026-12-15 — resumed: T010 (PR #190 comment 7728876694)
 - 2026-12-15 — implement session: T010–T012 (Phase 6: US4 — anonymous checks and rollback (P2))
 - 2026-12-15 — paused after T012: Phase 6 done
+- 2026-12-15 — resumed: T013 (PR #190 comment 7729097709)
+- 2026-12-15 — implement session: T013–T014 (Phase 7: Cross-cutting verification)
+- 2026-12-15 — T013 (SC-002–SC-005): 215 tests passed, including 42 copy and 11 runbook checks. Both help paths matched; four Python locks unchanged. Ruff, strict modules, copy-script mypy and 190 documents (91 diagrams rendered) passed. Full scripts mypy: same 22 errors in 10 files as main (9a8c1f7).
