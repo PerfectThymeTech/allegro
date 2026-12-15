@@ -2,13 +2,14 @@
 feature: 104-fix-images-running-check
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 1
+# Analysis pass 1
 
-Reply on PR #195 with `@copilot Q1: A` or `@copilot Q1: B`, or answer in
-a live session. This resolves the finding, not approval to implement.
+[@marvinbuss chose B](https://github.com/PerfectThymeTech/allegro/pull/195#issuecomment-7742596572):
+require the compatibility check at T015 before merge, not before T010.
+This is neither evidence of compatibility nor approval to implement.
 Both clarification rounds are recorded in [the spec](spec.md#clarifications).
 
 ## Q1: Evidence for single-revision traffic (FR-003, FR-005, SC-002)

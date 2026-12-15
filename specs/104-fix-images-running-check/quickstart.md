@@ -30,6 +30,29 @@ uv run --project code/tools --no-sync python code/tools/scripts/ci.py check
    against both apps, a failed pull and a synthetic secret sentinel. Run the
    third command for the normal CI checks, including all tools tests.
 
+## T015: one-time compatibility check before merge
+
+**Required before merge, not before T010.** After separate implementation
+approval, T010 uses the documented `properties.trafficWeight` shape. Neither
+approval nor passing fake tests proves compatibility with `Single` mode.
+
+1. An authorized maintainer uses read-only access to an existing, stable
+   `Single` app with a known serving revision and historical revisions.
+   Inspect all pages of `GET {appId}/revisions?api-version=2024-03-01`
+   ([List Revisions](research.md#which-revisions-receive-traffic)). Do not
+   deploy, change traffic or infer the serving revision from its age.
+2. Compare the independently known roles with the [selection rule](data-model.md).
+   The serving revision must have a positive integer weight and each historical
+   revision an explicit zero. Record on the PR **only** field presence and
+   values grouped by serving versus historical. Do not save or paste raw
+   Azure responses, identifiers, settings or credentials.
+3. Leave T015 unchecked and block merge if evidence is missing, inconclusive
+   or inconsistent. If the shape differs, revise the design, fixtures and
+   implementation and retest before merge. Never treat missing weights as
+   zero or weaken checks for split traffic.
+
+This is a one-time compatibility check, not a routine post-deployment step.
+
 ## Operator acceptance
 
 Check both references in the pass detail against the reviewed file using

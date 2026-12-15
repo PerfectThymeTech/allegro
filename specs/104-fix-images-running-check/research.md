@@ -35,8 +35,10 @@ inactive recipient. The module defines no separate label routes.
 rules out configuring revision weights in `Single` mode. The list schema
 describes reported weight but its example is not a guarantee for `Single`.
 Do not assume a missing weight means zero or that the newest revision serves.
-Verify the response shape against a sanitized single-mode observation before
-relying on the check for cutover. No live Azure result is claimed here.
+After separate approval, implement T010 against the documented shape.
+The [one-time maintainer check](quickstart.md#t015-one-time-compatibility-check-before-merge)
+is mandatory at T015 before merge, not before T010. No live Azure result
+is claimed here.
 
 ## What bounds the rollout and diagnostics?
 
