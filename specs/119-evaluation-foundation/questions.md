@@ -1,34 +1,41 @@
 ---
 feature: 119-evaluation-foundation
-gate: analyze
-round: 5
-status: answered
+gate: implement
+round: 2
+status: open
 ---
 
-# Analysis pass 5: revised evaluation prerequisite
+# Implementation round 2: T033 blocked
+
+T049 passed the offline image, import, fixture and dependency checks at
+`e16341b`. These checks do not qualify the protected path or the live suite.
+
+## Q1: Protected evaluation handoff
+
+**Question:** Can you link the merged #193 and shared workflow PRs, protected deployment checks, private connectivity and synthetic smoke results so offline T033 suite preparation can begin?
+
+**Recommended:** Wait until all handoff requirements pass.
+
+On [#183](https://github.com/PerfectThymeTech/allegro/pull/183) reply
+`@copilot Q1: proceed with offline T033 preparation — <links>` using normal
+[protected review and workflow records](quickstart.md#protected-verification).
+No separate certification is needed.
+Do not post logs, sample data or credentials. Publication and live execution
+still require independent review of the exact candidate and separate authorization.
+
+## Analysis pass 5: revised evaluation prerequisite
 
 At `ccf86d9`, 33 requirements and 17 success criteria map to 49 tasks;
 all 70 constrained fields have implementing citations. No unresolved design
 findings or accepted risks. The requirements checklist remains 16/16.
 
-## Q1: Fresh implementation approval (answered)
+### Fresh implementation approval (answered)
 
 **Answer:** [@marvinbuss approved](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7753346448)
 the revision at `6a8260f` on 2026-12-15. Resume with offline T049 only;
 the protected handoff and separate authorization for T033 remain outstanding.
 
-**Question:** Do you approve the revised spec, plan and tasks for implementation, starting with offline synthetic packaging (T049) while live T033 remains blocked?
-
-Why it matters: approval resumes implementation automatically. It does not
-authorize publication, provisioning, deployment, activation, live evaluation,
-real data or merge.
-
-| Option | Reply on [#183](https://github.com/PerfectThymeTech/allegro/pull/183) |
-| --- | --- |
-| A — Approve the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) | `@copilot approve` |
-| B — Request changes | `@copilot changes: …` |
-
-## Handoff reviewed against [#193 at 447c02c](https://github.com/PerfectThymeTech/allegro/blob/447c02c/specs/192-azure-synthetic-evaluation/quickstart.md#handoff-to-183)
+### Handoff reviewed against [#193 at 447c02c](https://github.com/PerfectThymeTech/allegro/blob/447c02c/specs/192-azure-synthetic-evaluation/quickstart.md#handoff-to-183)
 
 - **Ordering:** T049 brings forward only T044's synthetic target and checks.
   #192 smoke needs no #183 service or T046 stores. The [live suite](quickstart.md#protected-verification)
