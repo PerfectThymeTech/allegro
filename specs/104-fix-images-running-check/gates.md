@@ -60,3 +60,5 @@ on the human's behalf.
 - 2026-12-15 — implement session: T001 (Phase 1: Setup — reproduce both false passes)
 - 2026-12-15 — T001 baseline (a0ae993): the unchanged checker returned pass for both the wrong repository and the older serving image. Both new tests failed as expected; all 49 existing checker tests passed.
 - 2026-12-15 — paused after T001: Phase 1 done
+- 2026-12-15 — resumed: T002
+- 2026-12-15 — implement session: T002–T003 (Phase 2: Foundation — establish the regression baseline)

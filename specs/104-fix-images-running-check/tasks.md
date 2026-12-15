@@ -11,7 +11,7 @@ Start only after human approval. Keep every regression enabled throughout.
 
 ## Phase 2: Foundation — establish the regression baseline
 
-- [ ] T002 Extend `case`, `good_world` and `Fake` in `code/tools/tests/test_check_environment.py` with independent template and revision images, consistent named and list reads, request recording, scripted traffic changes and an advancing fake clock/sleep. Preserve the existing good report and failed-pull tests. Cover the single-mode response shape from `research.md` with synthetic data; distinguish simulated from observed evidence.
+- [X] T002 Extend `case`, `good_world` and `Fake` in `code/tools/tests/test_check_environment.py` with independent template and revision images, consistent named and list reads, request recording, scripted traffic changes and an advancing fake clock/sleep. Preserve the existing good report and failed-pull tests. Cover the single-mode response shape from `research.md` with synthetic data; distinguish simulated from observed evidence.
 - [ ] T003 Before editing production code, parameterize `images_running` regressions in `code/tools/tests/test_check_environment.py` for wrong host, same digest in a different repository (template and serving revision separately), inactive and unhealthy recipients on the expected image, a stale minority split and no traffic. Record which assertions fail on the old checker in the PR (FR-002, FR-003, FR-007, SC-001).
 
 ## Phase 3: US1 — reject a wrong configured reference (P1)

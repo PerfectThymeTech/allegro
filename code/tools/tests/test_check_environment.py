@@ -102,6 +102,17 @@ class Fake:
     def __init__(self, world, graph):
         self.world, self.graph_world, self.posts = world, graph, []
         self.tokens, self.token_failure = [], False
+        self.requests = []
+        self.traffic = {}
+        self.now = 0
+        self.sleeps = []
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
 
     def token(self, resource):
         if self.token_failure:
@@ -110,8 +121,12 @@ class Fake:
         return "synthetic-tester-token"
 
     def arm(self, path, api_version):
+        self.requests.append((path, api_version))
         if path not in self.world:
             raise LookupError("missing")
+        if path in self.traffic:
+            for name, weight in next(self.traffic[path], {}).items():
+                self.world[f"{path}/{name}"]["properties"]["trafficWeight"] = weight
         return copy.deepcopy(self.world[path])
 
     def arm_post(self, path, api_version, body):
@@ -150,12 +165,6 @@ def good_world(module):
         MODEL_ID: {"properties": {"provisioningState": "Succeeded"}},
         RUNTIME_ID: app("runtime", image, module.RUNTIME_SETTINGS),
         MANAGEMENT_ID: app("management", image, module.MANAGEMENT_SETTINGS),
-        f"{RUNTIME_ID}/revisions/runtime--1": {
-            "properties": {"healthState": "Healthy", "runningState": "Running"}
-        },
-        f"{MANAGEMENT_ID}/revisions/management--1": {
-            "properties": {"healthState": "Healthy", "runningState": "Running"}
-        },
         NSG_ID: {"properties": {"securityRules": []}},
         ROUTE_ID: {"properties": {"routes": []}},
         SUB: {},
@@ -170,6 +179,25 @@ def good_world(module):
         f"{VAULT_ID}/secrets/permit-private-key": {"properties": {"attributes": {"enabled": True}}},
         STATE_ACCOUNT_ID: {"properties": {"allowSharedKeyAccess": False}},
     }
+    # Synthetic Single-mode weights, not observations from a deployed app.
+    for key, app_id in (("runtime", RUNTIME_ID), ("management", MANAGEMENT_ID)):
+        path = f"{app_id}/revisions"
+        revisions = []
+        for number, weight in ((1, 100), (0, 0)):
+            name = f"{key}--{number}"
+            revision = {
+                "name": name,
+                "properties": {
+                    "active": True,
+                    "healthState": "Healthy",
+                    "runningState": "Running",
+                    "trafficWeight": weight,
+                    "template": copy.deepcopy(world[app_id]["properties"]["template"]),
+                },
+            }
+            world[f"{path}/{name}"] = revision
+            revisions.append(revision)
+        world[path] = {"value": revisions, "nextLink": None}
     for endpoint in ENDPOINT_IDS:
         world[endpoint] = {
             "properties": {
@@ -213,15 +241,23 @@ def case(module):
     files = {
         "environment": {"subscription_id": "00000000-0000-4000-8000-000000000001"},
         "state": {"resource_group_name": "rg-state", "storage_account_name": "statestore"},
+        "app_environment": {
+            "container_apps": {
+                key: {"image": {"repository": f"ghcr.io/x/{key}", "tag": app["image"]}}
+                for key, app in manifest()["container_apps"].items()
+            }
+        },
     }
 
     def build(**keywords):
+        access = Fake(world, graph)
         keywords.setdefault("manifest", manifest())
+        keywords.setdefault("clock", access.clock)
+        keywords.setdefault("sleep", access.sleep)
         return module.Context(
             environment="int",
             files=files,
-            access=Fake(world, graph),
-            sleep=lambda seconds: None,
+            access=access,
             **keywords,
         )
 
@@ -311,10 +347,10 @@ def test_revisions_must_be_healthy_within_five_minutes(case):
         "healthState": "Unhealthy",
         "runningStateDetails": "start_reason_settings_missing",
     }
-    clock = iter(range(0, 10000, 100))
-    context = build(clock=lambda: next(clock))
+    context = build()
     result = module.revisions_healthy(context)
     assert result.status == "fail" and "start_reason_settings_missing" in result.detail
+    assert context.clock() == 300
     world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"] = {
         "healthState": "Healthy",
         "runningState": "Running",
@@ -343,29 +379,30 @@ def test_a_stopped_revision_names_its_running_state(case):
 @pytest.fixture
 def image_case(case):
     module, world, _graph, build = case
-    context = build(wait_seconds=0)
-    pins = {}
-    for key, app in context.manifest["container_apps"].items():
-        pins[key] = {"image": {"repository": f"ghcr.io/x/{key}", "tag": app["image"]}}
-        properties = world[app["id"]]["properties"]
-        path = f"{app['id']}/revisions"
-        latest = properties["latestRevisionName"]
-        revision = world[f"{path}/{latest}"]
-        revision["name"] = latest
-        revision["properties"].update(
-            active=True, trafficWeight=100, template=properties["template"]
-        )
-        world[path] = {"value": [revision]}
-    context.files["app_environment"] = {"container_apps": pins}
+    return module, world, build(wait_seconds=0)
 
+
+def test_simulated_traffic_moves_without_changing_revision_images(image_case):
+    module, world, context = image_case
+    access = context.access
     path = f"{RUNTIME_ID}/revisions"
-    latest = world[f"{path}/runtime--1"]
-    older = copy.deepcopy(latest)
-    older["name"] = "runtime--0"
-    world[f"{path}/runtime--0"] = older
-    world[path]["value"].append(older)
-    latest["properties"]["trafficWeight"] = 0
-    return module, world, context
+    version = "2024-03-01"
+    access.traffic[path] = iter(
+        [{"runtime--0": 100, "runtime--1": 0}, {"runtime--0": 0, "runtime--1": 100}]
+    )
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    original = container["image"]
+    container["image"] = "ghcr.io/x/runtime:new"
+    before = access.arm(path, version)["value"]
+    assert before[1] == module.fetch_revision(context, RUNTIME_ID, "runtime--0")
+    context.sleep(10)
+    after = access.arm(path, version)["value"]
+    assert after[0] == module.fetch_revision(context, RUNTIME_ID, "runtime--1")
+    assert [item["properties"]["trafficWeight"] for item in before] == [0, 100]
+    assert [item["properties"]["trafficWeight"] for item in after] == [100, 0]
+    assert after[0]["properties"]["template"]["containers"][0]["image"] == original
+    assert access.requests.count((path, version)) == 2
+    assert context.clock() == 10 and access.sleeps == [10]
 
 
 def test_images_running_rejects_the_right_tag_under_a_wrong_repository(image_case):
@@ -384,6 +421,8 @@ def test_images_running_rejects_the_right_tag_under_a_wrong_repository(image_cas
 def test_images_running_rejects_an_older_serving_image_despite_the_correct_template(image_case):
     module, world, context = image_case
     older = world[f"{RUNTIME_ID}/revisions/runtime--0"]
+    older["properties"]["trafficWeight"] = 100
+    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"]["trafficWeight"] = 0
     actual = "ghcr.io/x/runtime:sha-" + "b" * 40
     older["properties"]["template"]["containers"][0]["image"] = actual
     expected = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"]
