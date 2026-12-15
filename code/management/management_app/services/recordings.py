@@ -195,7 +195,11 @@ class Recordings:
                     else:
                         page = await self.timed("store", self.store.page(run_id, progress.cursor))
                         if not page.items:
-                            return 204
+                            if progress.phase == "delete":
+                                return 204
+                            # Expiry or individual deletion can empty just the unverified tail.
+                            await self._checkpoint(grant, Checkpoint(phase="delete"))
+                            continue
                         cursor = page.cursor
                         item = page.items[0]
                         await self._verify(item, run_id, owner)

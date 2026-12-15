@@ -42,7 +42,9 @@ storage paths to an incident. See [policy](../security.md#test-voice-recordings)
   first. The starter calls `DELETE /v1/recordings/runs/{runId}`. On `202` retry as that same
   actor with backoff. Verification must finish before removal. Each request processes at most
   256 members within 30 seconds. Track progress by run reference and the one owner audit;
-  no new run ID or client cursor. A restart resumes from the durable checkpoint. On `409`
+  no new run ID or client cursor. A restart resumes from the durable checkpoint. If expiry
+  or individual deletion removes the last unverified member, deletion still starts at the
+  beginning of the run. Only an empty listing from the beginning confirms erasure. On `409`
   check drain and version conflicts. On `503` follow reconciliation below. Require `204`,
   empty prefix and completed count before declaring success. Never reuse a run ID.
 - No conversation deletion is implied. Dataset copies, if added by #158, have independent

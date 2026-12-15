@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Gate ledger: 122-test-voice-recordings
@@ -94,3 +94,4 @@ on the human's behalf.
 - 2026-12-15 — blocked at T046: int pins 3d585e3 predate recording support; no recording-capable image publication confirmed. The approved account and bound management fingerprint require reviewed environment inputs including the runtime managed identity client ID, not its registration. Awaiting PR answers Q1–Q2. No int changes, deployment or human recording. T047 and convergence remain open.
 - 2026-12-15 — T041–T045 evidence: 4 synthetic two-app journeys, 17 capacity/fault tests, 3 Chrome tests (21 normal starts and a delayed control), 41 management startup/fingerprint tests, 79 Terraform tests and configuration scan passed. Repository check passed (655 tooling tests, 4 skipped); 193 documents validated and 93 diagrams rendered. Live int SC-003/004 remain pending after authorized deployment. Waiting for T046 inputs.
 - 2026-12-15 — T046 Q1 answered by @marvinbuss (PR comment 7752060585): approved int account callerintrecordings and reviewed management fingerprint at 3944c1e recorded in questions.md, not applied. Q2 remains pending: no compatible publication run asserted. After the shared frontend CI fix, the maintainer will review the exact source revision before separately authorizing publication. No provisioning, deployment or live recording authorized.
+- 2026-12-16 — FR-022/SC-005 review fix (T032/T034): reproduced premature 204 when the owner removed member 257 after verification paused. An empty verification tail now checkpoints deletion from the beginning. Verified 256 run deletions, one independent deletion and idempotent completion; 137 recording API, audit and erasure tests passed, as did Ruff and mypy. T046 Q2 remains open; no change to approval, publication or deployment.

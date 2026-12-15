@@ -282,6 +282,28 @@ def test_resume_both_phases_after_batch_timeout_restart_and_lost_ack(erasure):
     assert denied["reason"] == "not_found"
 
 
+def test_empty_verification_tail_does_not_complete_a_nonempty_run(erasure):
+    blobs = erasure.blobs
+    for i in range(257):
+        blobs.add(member(i))
+    remove(erasure, 202)
+    assert not blobs.deleted
+
+    # The owner removes the only unverified member between batches.
+    remove(erasure, 204, BASE + member(256))
+    restart(erasure)
+    remove(erasure, 202)
+    run, individual = erasure.container.documents.values()
+    assert individual["recordingId"] == member(256)
+    assert run["outcome"] == "pending" and run["deletedCount"] == len(blobs.deleted) - 1
+    remove(erasure, 204)
+    assert not blobs.entries
+    remove(erasure, 204)
+    completed, _ = erasure.container.documents.values()
+    assert completed["id"] == run["id"] and completed["outcome"] == "success"
+    assert completed["deletedCount"] == 256
+
+
 def test_batch_limit_and_conflicting_pending_version(erasure):
     for i in range(257):
         erasure.blobs.add(member(i))
