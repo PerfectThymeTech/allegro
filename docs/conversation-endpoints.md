@@ -347,8 +347,9 @@ Text submission is not part of the voice protocol. Any failure sends one `error`
 normal end sends `ended` (`cleanupStatus` is `complete` once the slot is released) and closes
 with code 1000. Its `code` says why: `stopped` (the tester stopped), or `inactivity`,
 `time_limit` or `ended_by_server` when the service ended the call after a goodbye (see
-[Server-side end](#server-side-end)). Voice sessions store nothing; audio, transcripts and
-provider bodies stay volatile and are disposed when the session closes.
+[Server-side end](#server-side-end)). Dispose of session audio, transcripts and provider
+bodies on close. Only [explicitly requested test audio](#test-recordings-v1) can survive
+as a separate recording. It does not persist voice history or resume a session.
 
 The client must send a frame at least every 10 seconds (capture audio, `audio.played`, `ping` or
 another control). After 10 seconds without one, the runtime ends the call as a lost browser
@@ -557,6 +558,56 @@ sequenceDiagram
 The runtime reports each server-side end as `test.session.end` with the reason, `goodbye`
 (`delivered`, `fallback` or `not_delivered`), `cancelled_wait` and `goodbye_seconds`, without
 content (see [monitoring](runbooks/monitoring.md)).
+
+## Test recordings v1
+
+The workload-only `GET /v1/status` reports `voice.testRecordingAvailable`. Management exposes
+only `{"available":true}` or `{"available":false}` to testers at
+`GET /v1/console/recording-availability`. Treat absent, stale or failed probes as unavailable.
+Availability is **not** consent. See [the per-session choice](configuration-guide.md#optional-test-recording).
+
+For speech only, `POST /v1/console/tickets` accepts an optional boolean `record`. Omission
+means false. Reusing a request ID with a different choice conflicts. Only true adds the
+signed `recording` claim `{"v":1,"requested":true,"source":"test_lab"}`. No caller-set
+owner, source or run fields. A trusted future issuer for `simulated_caller` or `quality_run`
+must include `runId` (32 lowercase hexadecimal digits) in that claim and bind the starter
+as actor. There is no public run issuer here. Apply normal workload, lifetime, signature,
+single-use, slot and revision checks first. This is not a `settings` option.
+
+With no claim, `ready` is unchanged. A requested recording adds
+`"recording":{"active":true,"id":"<id>"}` if reserved, or `"recording":{"active":false}`
+if refused. Recording failure never cancels the call. No exchanged frames means no object.
+The session clock starts at backend `ready`; one millisecond is 24 samples on both tracks.
+Handoffs and interruptions do not reset it. Consumers (#118, #125, #155) must preserve silence
+and use session offsets, not wall times. See [admission v1](../specs/122-test-voice-recordings/contracts/admission.md).
+
+### Management HTTPS operations
+
+Use the recording ID from `ready`, never a storage address. Each request rechecks browser
+session or authorized tester application identity, environment, expiry and ownership.
+Browser mutations need exact origin and CSRF. Test page recordings are for the owning tester
+only. Environment testers and editors can read synthetic runs; only the starter may erase
+them. Every attempt, including each range and denial, is audited. Replies are private,
+`no-store`, same-origin and `nosniff`. No redirects, SAS, keys or download action.
+
+| Request under `/v1/recordings` | Result |
+|---|---|
+| `GET /{id}/audio?track=both&startMs=0` | Inline `200 audio/wav`: 44-byte RIFF header then mono PCM16LE at 24 kHz. Defaults shown; `caller`, `assistant` or saturating sum `both`. `X-Recording-State` and `X-Recording-Incomplete` describe even a playable prefix. No playable samples: `204`. |
+| `GET /{id}/peaks?track=caller&fromMs=0&toMs=1000` | Require `caller` or `assistant` and integer `0 ≤ fromMs < toMs` spanning at most 600,000 ms. `200` JSON: `track`, total `durationMs` rounded up, `state`, `stepMs` (20), `firstBin` (floor of `fromMs/20`) and `peaks` (absolute maxima 0–32768). Include intersecting bins of the half-open interval, clipping at stored end; empty beyond it. |
+| `DELETE /{id}` | Stop and finalize first. Conditional deletion includes failed and incomplete recordings, peaks and metadata. Empty `204` on erasure; subsequent access returns `404`. |
+| `DELETE /runs/{runId}` | No body. #156 and #167 must block starts, expire permits and drain writers first. Never reuse the run ID. Verify all owners before deletion. Repeat the same request after empty `202` to advance one durable audited operation (up to 256 members and 30 seconds per request). Only verified erasure returns empty `204`. No conversation deletion. |
+
+Select the nonnegative integer `startMs` suffix **before** applying one `Range: bytes=`
+(closed, open-ended or suffix). Byte zero is always the new header. For example, with 48,000
+samples, `startMs=1000` and `bytes=44-45` return sample 24,000 with `206` and
+`Content-Range: bytes 44-45/48044`. Multiple, malformed or unsatisfiable ranges and starts
+at or beyond a nonempty end return `416` with `bytes */L` for selected length `L`.
+
+Missing, unauthorized, expired and still-open individual targets return the same `404`
+before parameter validation. Invalid, repeated or unknown parameters return `400`;
+conflicting versions or undrained runs `409`; overload `429`; storage or audit outage `503`.
+Do not infer that a timed-out mutation had no effect. See the
+[full management contract](../specs/122-test-voice-recordings/contracts/management.md).
 
 ## Status endpoint
 
