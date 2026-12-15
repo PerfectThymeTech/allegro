@@ -691,8 +691,9 @@ the existing codes, or `503 status_unavailable`. The full body is in the
   `lastCallAt` (UTC) are a pair, both null if no call is known. A voice connection alone does
   not count as success: the runtime observes the session's terminal result or a failed start.
 - With recording enabled, each replica writes the newest pair at most once per model per minute.
-  It flushes pending changes when the minute ends, even without more traffic. A restart recovers
-  the last committed pair, not an unflushed update. Status selects the newer local or committed
+  It flushes pending changes when the minute ends, even without more traffic. A read failure before
+  the write leaves the newest pair pending for retry after backoff. A restart recovers the last
+  committed pair, not an unflushed update. Status selects the newer local or committed
   pair. Each store read runs alongside the probes with a one-second timeout; a failed read
   falls back to that model's local pair without changing reachability.
 - Reachability means a token for the Foundry scope was obtained and a TLS connection to the host

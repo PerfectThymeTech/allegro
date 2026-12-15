@@ -5,6 +5,7 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
+from azure.cosmos.exceptions import CosmosHttpResponseError
 
 from caller_runtime.adapters.gpt_live import GptLiveAdapter
 from caller_runtime.adapters.record_repository import RecordRepository, RecordUnavailable
@@ -114,6 +115,35 @@ async def test_newer_completion_during_write_is_not_cleared_by_old_commit(virtua
             "failure",
             "success",
         ]
+
+
+async def test_prewrite_read_failure_retries_latest_pair_without_another_call(virtual):
+    probe, writer, replica = instance(virtual, "a")
+    read = replica.read_item
+    failed = []
+
+    async def fail_eligibility_once(*args, **kwargs):
+        if kwargs.get("item") == "model:text" and not failed:
+            failed.append(virtual.clock.monotonic())
+            raise CosmosHttpResponseError(status_code=503)
+        return await read(*args, **kwargs)
+
+    async with running(virtual, writer):
+        probe.record_call("text", True)
+        await advance(virtual, 1)
+        probe.record_call("text", False)
+
+        replica.read_item = fail_eligibility_once
+        await advance(virtual, 60)
+        (failed_at,) = failed
+        assert writer.counts["failed"] == 1 and not writer.counts["dropped"]
+        assert len(virtual.attempts) == 1
+
+        await advance(virtual, 5)
+        assert len(virtual.attempts) == 2
+        assert virtual.attempts[1].time >= failed_at + 5
+        assert failed_at >= virtual.attempts[0].time + 60
+        assert virtual._container.records["model:text"]["lastCallOutcome"] == "failure"
 
 
 async def test_shutdown_drains_eligible_model_after_store_recovers(virtual):

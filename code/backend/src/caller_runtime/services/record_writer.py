@@ -351,10 +351,13 @@ class RecordWriter:
 
     async def _write_call(self, model: Model, started: float) -> None:
         # A completion during I/O belongs to the next slot, even if this attempt fails.
-        call = self._pending_calls.pop(model)
+        call = self._pending_calls[model]
+        consumed = False
 
         async def attempt() -> None:
+            nonlocal consumed
             await self._pace()
+            consumed = True
             self._cooldown[model] = asyncio.get_running_loop().call_later(
                 60, self._queue_call, model, context=Context()
             )
@@ -363,10 +366,13 @@ class RecordWriter:
             if await (await self._store()).save_call(model, call, attempt):
                 self._probe_at = None
                 self.observe("written", None, started=started)
+            consumed = True  # An already-current pair also needs no further dispatch.
         except RecordConflict:
             # The competing pair may be older. Recompare at the next eligible slot.
-            self._pending_calls.setdefault(model, call)
+            consumed = False
         finally:
+            if consumed and self._pending_calls[model] == call:
+                del self._pending_calls[model]
             if model not in self._cooldown and model in self._pending_calls:
                 self._queue_call(model)
 
@@ -634,7 +640,8 @@ class RecordWriter:
             except Exception as error:
                 self.observe("failed", job.observer, started=job.queued_at)
                 if job.model is not None:
-                    self.observe("dropped", None, started=job.queued_at)
+                    if job.model in self._cooldown:
+                        self.observe("dropped", None, started=job.queued_at)
                 else:
                     self._discard(job, "dropped")
                 if isinstance(error, (RecordUnavailable, TimeoutError)):
