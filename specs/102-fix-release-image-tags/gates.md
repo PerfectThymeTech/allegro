@@ -1,12 +1,12 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 1
 accepted_risks: 0
 approval: pending
@@ -56,3 +56,4 @@ on the human's behalf.
 - 2026-12-15 — plan created or updated
 - 2026-12-15 — tasks created or updated
 - 2026-12-15 — analyze pass 1: 3 finding(s) posted as questions (I1 commit tag absence, I2 scan severity, I3 job permissions and guard assertions)
+- 2026-12-15 — analysis pass 1: @marvinbuss answered Q1 A, Q2 A, Q3 A (PR #196 comment 7742596503); refresh the unapproved design and tasks for strict absence, shared scan policy and per-role guards. No implementation approval.

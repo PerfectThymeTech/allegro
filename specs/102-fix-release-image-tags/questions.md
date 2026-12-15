@@ -2,16 +2,14 @@
 feature: 102-fix-release-image-tags
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 1
+# Answered questions: analysis pass 1
 
-Answer on PR #196 in one comment, for example `@copilot Q1: A, Q2: A, Q3: A`,
-or in a live session. `yes` accepts the recommendation for that question.
-These HIGH findings need a resolution, not risk acceptance. Answers do not
-approve implementation. Both clarification rounds remain in the
-[spec](spec.md#clarifications).
+[Maintainer answers](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7742596503):
+Q1 A, Q2 A, Q3 A. See [decisions](spec.md#clarifications). These answers
+resolve I1–I3 without approving implementation.
 
 ## Q1: Commit tag lookup
 
