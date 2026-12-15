@@ -5,7 +5,9 @@ Input: [spec](spec.md), [plan](plan.md), [research](research.md),
 [validation guide](quickstart.md). Paths are repository-relative. `[P]`
 marks independent work within a phase. Principle IX requires tests first:
 observe each new failure before implementing its behavior. All tasks are
-pending analysis and subsequent human implementation approval.
+pending analysis and subsequent human implementation approval. The
+[ARM mapping and hard deadline](research.md#4-native-termination-assessment)
+must be resolved first. No guard, job or controller has been adopted.
 
 ## Phase 1: Setup
 
@@ -35,15 +37,15 @@ Hosted apply and private connectivity require separate qualification below.
 
 - [ ] T008 [P] [US1] Extend `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl` with failing assertions for exact allocation, no fallback, private DNS, independent identities and quotas, no store grants, regional monitoring, output reuse and unchanged application resources (FR-002, FR-006–FR-010, FR-012, SC-007).
 - [ ] T009 [P] [US1] Add failing plan/apply tests in `code/tools/tests/test_terraform_delivery.py` for missing/stale proof at either step, changed release or plan, missing independent review or owner confirmation, unrelated drift, active work, dependent consumers and delete-only retirement (FR-001, FR-004, FR-005, FR-018, FR-023, SC-001, SC-002).
-- [ ] T010 [US1] Add failing manual-job, digest pin, immutable start, controller scope, federation and concurrency assertions to `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl` including negative permission checks against the human-resolved start design (FR-011, FR-012, FR-014, FR-016, FR-017, FR-019).
+- [ ] T010 [US1] Add failing isolated app, immutable digest, idle boot, no public ingress, protected federation and exclusive admission assertions in `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl`; test denied overrides and absence of unintended identity, storage or infrastructure rights against the reviewed boundary (FR-011, FR-012, FR-014, FR-016, FR-017, FR-019).
 
 ### Implementation
 
 - [ ] T011 [US1] Add optional type, static checks and blocking preconditions in `code/infra/terraform/app_environment/variables.tf` and `code/infra/terraform/app_environment/synthetic_evaluation.tf`; preserve the existing root and provider lock (FR-001, FR-004).
 - [ ] T012 [US1] Implement the pinned model account/deployment, English Language account, private endpoints, DNS, workload identity and restricted data roles in `code/infra/terraform/app_environment/synthetic_evaluation.tf`; expose only the agreed T046 service contract in `code/infra/terraform/app_environment/outputs.tf` (FR-002, FR-006–FR-010, FR-012).
-- [ ] T013 [US1] Define the digest-pinned manual job with fixed inputs, endpoint IPs, replica limits and no app mounts or secrets in `code/infra/terraform/app_environment/synthetic_job.tf` (FR-011, FR-012, FR-016, FR-019).
-- [ ] T014 [US1] Implement only the human-resolved start boundary and dedicated protected federation in `code/infra/terraform/app_environment/synthetic_control.tf`; prove exclusive, serialized, non-overridable admission or keep disabled (FR-014, FR-016, FR-017, FR-019).
-- [ ] T015 [US1] Add job-scoped failure, latency, dependency, saturation and missing completion alerts to `code/infra/terraform/app_environment/synthetic_job.tf` using regional monitoring and existing action group (FR-002, FR-009, FR-021).
+- [ ] T013 [US1] Define the isolated digest-pinned synthetic application in `code/infra/terraform/app_environment/synthetic_app.tf` with fixed supervisor, endpoint IPs, private connectivity, no app mounts, secrets, normal API or work on boot; never use replica count as a lock (FR-011, FR-012, FR-016, FR-019).
+- [ ] T014 [US1] Only after design resolution, define the reviewed ARM admission, observation, cancellation, state and deadline enforcement boundary with narrowly scoped federation in `code/infra/terraform/app_environment/synthetic_control.tf`. Refuse activation without enforceable termination and correlation; no implied guard authority (FR-014, FR-016, FR-017, FR-019, FR-020).
+- [ ] T015 [US1] Add execution-scoped failure, latency, dependency, saturation, quarantine and missing completion alerts to `code/infra/terraform/app_environment/synthetic_app.tf` using regional monitoring and existing action group (FR-002, FR-009, FR-021).
 - [ ] T016 [US1] Integrate evidence and publication proof checks before plan and saved-plan apply, owner confirmation, exact change allowlist and safe retirement in `code/tools/scripts/terraform_delivery.py`; preserve Blob locking, fingerprints, expiry, existing application checks and normal delete guards (FR-001, FR-003–FR-005, FR-018, FR-023).
 
 ## Phase 4: User Story 2 – Run one reviewed revision (P1)
@@ -55,17 +57,17 @@ matching smoke result passes. Use the real workflow only under qualification.
 ### Tests first
 
 - [ ] T017 [P] [US2] Add failing review, fork, pagination, changed head/fixture, artifact substitution, moved tag, digest verification, missing provenance and job privilege tests to `code/tools/tests/test_synthetic_publication.py` (FR-003, FR-014–FR-018, SC-003).
-- [ ] T018 [P] [US2] Add failing ARM tests for invalid dispatch, approval, overrides, simultaneous requests, delayed starts, correlation, lost observation, cancellation, timeout, mismatched templates, missing details and report allowlisting in `code/tools/tests/test_synthetic_control.py` (FR-011, FR-014, FR-016–FR-021, SC-003, SC-004).
-- [ ] T019 [P] [US2] Add failing private DNS, identity, network denial classification, model and Language response, request 500/501, no retry, time, partial result, sentinel redaction and event correlation tests in `code/tools/tests/test_synthetic_worker.py` (FR-006–FR-013, FR-019–FR-022, SC-004–SC-006).
+- [ ] T018 [P] [US2] Add failing ARM contract tests in `code/tools/tests/test_synthetic_control.py` for invalid dispatch, stale approval, overrides, replay, competing revisions, delayed queue/start, lost responses, runner loss, cancellation before claim and during work, hung shutdown, stale fences, ambiguous termination and receipt substitution. Reject status-only success and non-allowlisted reports (FR-011, FR-014, FR-016–FR-021, SC-003, SC-004).
+- [ ] T019 [P] [US2] Add failing idle boot/restart, duplicate delivery, private DNS, identity, network refusal, real provider response shape, pre-send 500/501, no retry, deadline reserve, process exit, partial result, sentinel redaction and event correlation tests with doubles in `code/tools/tests/test_synthetic_worker.py` (FR-006–FR-013, FR-019–FR-022, SC-004–SC-006).
 
 ### Implementation
 
 - [ ] T020 [P] [US2] Implement authenticated review checks and independent build-artifact, scan and registry proof verification in `code/tools/scripts/synthetic_publication.py`; share verification with `code/tools/scripts/terraform_delivery.py` and never run candidate code in privileged jobs (FR-003, FR-015, FR-018).
-- [ ] T021 [P] [US2] Implement the versioned synthetic case in `code/tools/synthetic_evaluation/fixture.json` and bounded private service clients in `code/tools/synthetic_evaluation/worker.py`; enforce endpoint, managed identity, storage, time, rate, cost and attempt policy before sending (FR-006–FR-013, FR-019, FR-022).
-- [ ] T022 [US2] Implement fail-closed result supervision and regional content-free telemetry in `code/tools/synthetic_evaluation/supervisor.py` per [data-model.md: Result.binding, Result.fixture_hash, Result.model_version, Result.counts, Result.checks, Result.complete, Result.verdict](data-model.md#execution-and-result); package the fixed entry point in `code/tools/synthetic_evaluation/Dockerfile` and prove nonzero exit on missing result in `code/tools/tests/test_synthetic_worker.py` (FR-009, FR-020–FR-022).
-- [ ] T023 [US2] Implement protected preflight, binding recheck and admission in `code/tools/scripts/synthetic_control.py` per [data-model.md: Execution.job, Execution.name, Execution.dispatch, Execution.release, Execution.status, Execution.deadline](data-model.md#execution-and-result); enforce the resolved authorization boundary before a single start (FR-011, FR-014–FR-019).
-- [ ] T024 [US2] Implement bounded ARM observation, cleanup, ambiguous-start reconciliation and strict summary rendering in `code/tools/scripts/synthetic_control.py`; test late success cannot reverse failure in `code/tools/tests/test_synthetic_control.py` (FR-019–FR-022).
-- [ ] T025 [US2] Verify the merged companion caller and deployment integration with offline workflow contract assertions in `code/tools/tests/test_static_checks.py` covering pinned actions, hosted jobs, separate build/publisher, environment protections, credentials, concurrency and scans; PR checks get no Azure access (FR-001, FR-003, FR-011, FR-014–FR-018, SC-001, SC-003).
+- [ ] T021 [P] [US2] Implement independent smoke in `code/tools/synthetic_evaluation/fixture.json` and bounded private clients in `code/tools/synthetic_evaluation/worker.py`; enforce identity, storage, endpoint, retention, fence, time, rate and cost policy and reserve [data-model.md: Execution.model_calls](data-model.md#execution-and-result) before send. Do not copy #183's transformation (FR-006–FR-013, FR-019, FR-022).
+- [ ] T022 [US2] Implement an idle synthetic supervisor, single claimed child, termination confirmation, validated result and content-free telemetry in `code/tools/synthetic_evaluation/supervisor.py` per [data-model.md: Result.binding, Result.fixture_hash, Result.model_version, Result.counts, Result.checks, Result.complete, Result.verdict](data-model.md#execution-and-result); package the fixed smoke entry point in `code/tools/synthetic_evaluation/Dockerfile` and exercise missing results in `code/tools/tests/test_synthetic_worker.py` (FR-009, FR-011, FR-019–FR-022).
+- [ ] T023 [US2] Implement trusted preflight, review recheck and single ARM submission in `code/tools/scripts/synthetic_control.py` and validate the approved one-use claim in `code/tools/synthetic_evaluation/supervisor.py` per [data-model.md: Execution.app, Execution.name, Execution.dispatch, Execution.release, Execution.status, Execution.requested_at, Execution.deadline, Execution.nonce, Execution.fence](data-model.md#execution-and-result). Require Azure-side atomic admission across revisions, not a runner lock (FR-011, FR-014–FR-019).
+- [ ] T024 [US2] Implement exact-reference ARM observation, cancellation, quarantine and summary rendering in `code/tools/scripts/synthetic_control.py` per [data-model.md: Execution.terminated_at](data-model.md#execution-and-result). Verify deadline enforcement independent of GitHub and permanent failure on uncertainty with `code/tools/tests/test_synthetic_control.py` (FR-019–FR-022).
+- [ ] T025 [US2] Verify separately reviewed workflow wiring with contract assertions in `code/tools/tests/test_static_checks.py` limited to trusted manual dispatch, exact unmerged SHA build without Azure, separate digest publication and protected ARM control. Assert hosted runners, pinned actions, least privilege, scans and no PR access; preserve normal Terraform and image paths (FR-001, FR-003, FR-011, FR-014–FR-018, SC-001, SC-003).
 
 ## Phase 5: User Story 3 – Hand off to #183 (P2)
 
@@ -74,7 +76,7 @@ recover safely and identify all prerequisites and remaining blockers for T033.
 
 - [ ] T026 [US3] Add failing documentation contract checks in `code/tools/tests/test_static_checks.py` for diagram order, operational controls and complete handoff without unsupported success claims (FR-023, FR-024, SC-008).
 - [ ] T027 [P] [US3] Write `docs/runbooks/synthetic-evaluation.md` starting with the two views in `quickstart.md`, then owner duties, approval, hosted dependencies, private and external checks, cost, monitoring, cancellation, rollback and dependency-safe retirement (FR-003, FR-013, FR-023).
-- [ ] T028 [P] [US3] Document the #183 handoff in `docs/testing.md` including replacement plan, dependency and question text, T046 outputs, joint sizing, isolation, proof checklist and explicit blocked status until verified; preserve FR-033/SC-014 and all release/privacy gates (FR-002, FR-008, FR-024).
+- [ ] T028 [P] [US3] Document the proposed #183 wording in `docs/testing.md`: only T044 synthetic packaging and checks early after T031; T033 runs #183's actual transformation and reviewed fixtures before T046 and merge. Include T046 outputs, joint sizing, isolation, evidence and continued FR-033/SC-014, release and privacy gates. No #183 edits (FR-002, FR-008, FR-024).
 
 ## Phase 6: Polish and cross-cutting validation
 
@@ -87,9 +89,12 @@ Setup → foundational validation → US1 → US2 → US3 → final checks. With
 each phase do tests before implementation. Parallel examples: T008 with
 T009 in US1; T017–T019 then T020 with T021 in US2; T027 with T028 after
 T026 in US3. Run control requires service outputs and the approved authority
-design. T016 must refuse publication without proof; T020 supplies the live
-adapter. T025 depends on an independently reviewed, merged shared-assets
-PR for `.github/workflows/` (Principle XIII), not edits here.
+design. T016 must refuse deployment without publication proof; T020 supplies
+the verification adapter. T014 and T023–T024 are blocked on analysis:
+before approval add test-first tasks for the selected Azure enforcement
+and ARM transport implementation once their feasibility and authority are
+settled. No host or guard can be inferred from a test double. T025 requires
+verified wiring under Principle XIII, not `.github/` edits here.
 
 ## Implementation strategy
 
@@ -97,7 +102,7 @@ Deliver a default-off US1 planning MVP first. Integrate the trusted caller
 and worker before any activation. Neither an offline test nor a checked
 documentation task establishes a live success criterion. **Separate, explicit
 authorization required** for hosted publication, provisioning and qualification:
-the platform owner follows [protected qualification](quickstart.md#protected-qualification-separately-authorized)
+the platform owner follows [LQ1–LQ6](quickstart.md#live-qualification-checklist)
 to verify SC-001–SC-007, then #183 records actual merged PRs, evidence and
 review references in its own process for SC-008. No live operations, changes
 to #119, or completion of T033 are authorized by this task list.
