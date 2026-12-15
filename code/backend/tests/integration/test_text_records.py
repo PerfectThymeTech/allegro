@@ -8,6 +8,7 @@ from time import monotonic_ns
 import pytest
 
 from caller_runtime.adapters.record_repository import RecordExpired, RecordRepository
+from caller_runtime.adapters.text_history_repository import HistoryOrder
 from caller_runtime.domain.conversation import TextOrder
 from caller_runtime.domain.records import Handover, Record, Revision
 from caller_runtime.services.conversation import ConversationExecutor
@@ -598,10 +599,51 @@ async def test_delayed_community_answer_preserves_latest_turn_and_changes_idle_o
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("proof", ["save", "recheck", "late_save"])
+async def test_transient_primary_failure_waits_for_proof_in_the_same_dispatch(proof):
+    store = RecordStore()
+    attempts = []
+    failed, retried = asyncio.Event(), asyncio.Event()
+
+    async def verify():
+        attempts.append(store.clock.utc_now())
+        if len(attempts) == 1:
+            failed.set()
+            raise PermissionError("history_order_unavailable")
+        retried.set()
+        if proof == "late_save":
+            raise PermissionError("history_order_unavailable")
+        return HistoryOrder(current=True, saved=None, goodbye=None)
+
+    async with worker(store) as writer:
+        writer.begin(start(store, "chat", "text"), new=True).waiting()
+        await writer.flush()
+        store.clock.advance(1)
+        turn = Observer(writer, start(store, "chat", "text"), None)
+        turn.verified = False
+        turn.verify_history = verify
+        turn.restored("welcome", None)
+        await asyncio.wait_for(failed.wait(), 1)
+        assert not turn.discard and len(store._versions["chat"]) == 2
+        if proof != "save":
+            await asyncio.wait_for(retried.wait(), 1.9)
+        if proof != "recheck":
+            turn.history_saved()
+        turn.end("goodbye")
+        await asyncio.wait_for(writer.flush(), 1)
+        assert len(attempts) == (1 if proof == "save" else 2)
+        assert not writer.counts["dropped"] and not writer.counts["unresolved"]
+        assert store._versions["chat"][-2].document["running"]
+        assert store._versions["chat"][-1].document["endReason"] == "goodbye"
+
+
+@pytest.mark.anyio
 async def test_unverifiable_history_never_submits_an_unsafe_replace():
     store = RecordStore()
+    attempts = []
 
     async def unavailable():
+        attempts.append(asyncio.get_running_loop().time())
         raise PermissionError("history_order_unavailable")
 
     async with worker(store) as writer:
@@ -614,6 +656,8 @@ async def test_unverifiable_history_never_submits_an_unsafe_replace():
         turn.restored("welcome", None)
         turn.waiting("lost_client")
         await writer.flush()
+        assert len(attempts) == 2
+        assert 1.9 <= asyncio.get_running_loop().time() - attempts[0] < 2.3
         assert len(store._versions["chat"]) == 2
         assert writer.counts["unresolved"] == writer.counts["dropped"] == 1
         assert not writer.counts["late"] and not writer.counts["missing"]

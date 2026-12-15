@@ -204,9 +204,8 @@ class TextConversationService:
             if completed:
                 # A failed or cut-short turn writes nothing, so history never holds a half turn.
                 await self._save(controller, owner, identifier, stored, emit=emit)
-                if observer:
-                    observer.verified = True
-                    observer.verify_history = None
+                if observer and stored:
+                    observer.history_saved()
             if observer:
                 if completed and policy.at_goodbye:
                     observer.end("goodbye")

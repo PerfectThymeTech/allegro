@@ -91,6 +91,7 @@ class Observer:
         self.ordered = False
         self.predecessors: tuple[str, ...] | None = ()
         self.verify_history: Callable[[], Awaitable[HistoryOrder]] | None = None
+        self._saved: asyncio.Event | None = None
         self.verified = True
         self.late = False
         self.started_ns = monotonic_ns()
@@ -212,16 +213,38 @@ class Observer:
             return self.nonce < current.turn_id
         return (self.delta.started_at, self.nonce) < (current.turn_at, current.turn_id)
 
-    async def verify_order(self) -> None:
+    def history_saved(self) -> None:
+        self.verified = True
+        self.verify_history = None
+        if self._saved:
+            self._saved.set()
+
+    async def verify_order(self, deadline: float, *, rechecked: bool) -> bool:
+        """Share one recheck with record visibility and wake immediately on conditional save."""
         if self.late or self.verified:
-            return
+            return rechecked
+        self._saved = asyncio.Event()
         verify, self.verify_history = self.verify_history, None
-        if verify is None:
-            return
-        proof = await verify()
-        # A conditional save can complete while the primary check is in flight.
-        self.late = proof.goodbye is not None and proof.goodbye < self.nonce
-        self.verified = self.verified or proof.current or proof.saved is not None
+        while verify and not self.verified:
+            try:
+                async with asyncio.timeout_at(deadline - (0.25 if rechecked else 0.5)):
+                    proof = await verify()
+            except Exception:
+                self.writer.observe("failed", self)
+            else:
+                self.late = proof.goodbye is not None and proof.goodbye < self.nonce
+                self.verified = self.verified or proof.current or proof.saved is not None
+            if self.verified or self.late or rechecked:
+                break
+            with suppress(TimeoutError):
+                async with asyncio.timeout_at(deadline - 0.5):
+                    await self._saved.wait()
+            if not self.verified:
+                rechecked = True
+        if not self.verified and not self.late:
+            # The enclosing dispatch timeout is the only remaining deadline.
+            await self._saved.wait()
+        return rechecked
 
 
 def _append(record: Record, delta: Record, before: Record) -> Record:
@@ -686,6 +709,15 @@ class RecordWriter:
                 if job.observer:
                     self._discard(job, "missing")
             except Exception as error:
+                if (
+                    isinstance(error, TimeoutError)
+                    and job.observer
+                    and job.observer._saved
+                    and not job.observer.verified
+                ):
+                    self.counts["unresolved"] += 1
+                    self._discard(job, "dropped")
+                    continue
                 self.observe("failed", job.observer, started=job.queued_at)
                 if job.model is not None:
                     if job.model in self._cooldown:
@@ -763,14 +795,7 @@ class RecordWriter:
                 current = previous.record
             if turn and job.delta:
                 if current.end_reason != "goodbye" and not turn.verified:
-                    try:
-                        await turn.verify_order()
-                    except Exception:
-                        if not turn.verified:
-                            self.observe("failed", turn, started=job.queued_at)
-                    if not turn.verified and not turn.late:
-                        unresolved()
-                        return
+                    rechecked = await turn.verify_order(deadline, rechecked=rechecked)
                 if turn.late or current.end_reason == "goodbye":
                     if turn.late or (turn.nonce != current.turn_id and not turn.precedes(current)):
                         self._discard(job, "late", origin=current.origin)
