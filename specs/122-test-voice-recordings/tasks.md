@@ -13,7 +13,7 @@ until the final configuration task. No task authorizes deployment.
 ## Phase 1: Setup
 
 - [X] T001 [P] Add synthetic permit and media conformance fixtures in `code/contracts/recording_vectors.py` covering legacy omission, all sources, known timed tones, gaps, signed sample extremes, partial windows, corrupt indices and byte slices. Document usage in `code/contracts/README.md`.
-- [ ] T002 [P] Verify mirror availability, advisories, Python compatibility and Linux packaging for the async Blob SDK; pin with uv in `code/backend/pyproject.toml` and `code/management/pyproject.toml` and regenerate their `uv.lock` files. Check both independent builds.
+- [X] T002 [P] Verify mirror availability, advisories, Python compatibility and Linux packaging for the async Blob SDK; pin with uv in `code/backend/pyproject.toml` and `code/management/pyproject.toml` and regenerate their `uv.lock` files. Check both independent builds.
 
 ## Phase 2: Foundation — required for every story
 
