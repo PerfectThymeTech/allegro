@@ -1,7 +1,7 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -47,3 +47,4 @@ on the human's behalf.
 - 2026-12-15 — clarify round 1: 3 question(s) posted
 - 2026-12-15 — clarify round 1 answers from @marvinbuss (PR #196 comment 7733573768) applied: Q1 A (missing commit image fails before any push; no build on the release path), Q2 A (rescan the published digest; FR-011), Q3 A (serialize publications by commit)
 - 2026-12-15 — clarify round 1: 3 answered, 0 deferred
+- 2026-12-15 — clarify round 2: 2 question(s) posted (all-or-nothing release across both images; serializing a release tag moved to another commit); spec gains a fail-closed edge case for a rescan that cannot complete

@@ -34,7 +34,8 @@
 - This is a bug fix to the image publishing workflow, so the workflow name, the tag forms
   (`sha-<commit>`, `v<major>.<minor>.<patch>`), digests and the job summary are the subject of the
   requirements rather than implementation choices; the spec names them because the issue does. How
-  the version tag is added and how runs are grouped is left to the plan.
-- Two `[NEEDS CLARIFICATION]` markers remain (FR-003 and User Story 2: the policy for a release of
-  an unpublished commit; Edge Cases: rescanning an already published image before adding a version
-  tag). They are the first questions of the clarify loop.
+  the version tag is added and how runs are serialized is left to the plan.
+- Clarify round 1 (PR #196 comment 7733573768) resolved both `[NEEDS CLARIFICATION]` markers
+  (FR-003: fail before any push; FR-011: rescan the published digest) and fixed run grouping by
+  commit (FR-004). Clarify round 2 asks whether a release is all-or-nothing across both images and
+  whether runs for a release tag moved to another commit are serialized.

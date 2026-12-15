@@ -92,6 +92,7 @@ A maintainer pushes a release tag while the `main` run for the same commit is st
 - A manual run started on a release Git tag is a release run; any other manual run follows the `main` rules (today's tag selection).
 - While a run for a commit is in progress and another run for that commit is waiting, a third run for that commit is queued. The run grouping can displace the waiting run without running it; a displaced run writes no tag, and the runbook says how to find and rerun it (a displaced release run in particular).
 - The image named by `sha-<commit>` was published some time ago, and new vulnerabilities may have been found since. The release rescans it by its digest; a finding blocks the version tag. The fix is a new commit published from `main` and a release of that commit.
+- The rescan cannot complete (for example the published image cannot be pulled or the scanner fails). The job fails before adding the version tag, as it does for a finding.
 
 ## Requirements *(mandatory)*
 
