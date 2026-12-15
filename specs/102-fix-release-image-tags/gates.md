@@ -71,3 +71,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T003: Phase 2: Foundation — test boundaries done
 - 2026-12-15 — resumed: T004 (PR #196 comment 7745393748)
 - 2026-12-15 — implement session: T004–T009 (Phase 3: User Story 1 — release the existing pair)
+- 2026-12-15 — T004–T009: 117 offline release checks passed. Tools: 788 passed, 4 skipped, 5 expected failures in workflow tag selection, grouping and job roles for T012. Pre-commit, action pins, document links and draft gates passed. No live publication.
+- 2026-12-15 — paused after T009: Phase 3: User Story 1 — release the existing pair done
