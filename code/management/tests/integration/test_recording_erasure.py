@@ -1,0 +1,303 @@
+"""Exercise erasure through the authenticated API with conditional Blob and Cosmos doubles."""
+
+import asyncio
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
+from azure.core import MatchConditions
+from azure.core.exceptions import ResourceModifiedError, ResourceNotFoundError
+
+from management_app.adapters.recording_audit import RecordingAudit
+from management_app.adapters.recording_store import RecordingStore
+from management_app.services.recordings import Recordings
+from tests.contract.test_recordings import LAB, NOW, OWNER, RUN, browser, missing, private
+from tests.contract.test_recordings import access as access
+from tests.contract.test_recordings import audio as audio
+from tests.unit.test_recording_store import METADATA, VECTOR
+from tests.unit.test_security import security as security
+from tests.unit.test_security import signing_key as signing_key
+
+BASE = "/v1/recordings/"
+RUN_URL = BASE + "runs/" + RUN
+PREFIX = f"v1/run/{RUN}/"
+
+
+class Blobs:
+    def __init__(self):
+        self.entries = {}
+        self.deleted = []
+        self.pages = []
+        self.fault = None
+        self.fail_at = None
+
+    def add(self, identifier, data=None, owner=OWNER, started=NOW):
+        payload = VECTOR["COMPLETE"] if data is None else data
+        fields = METADATA | {
+            "id": identifier,
+            "ownerKey": owner,
+            "startedAt": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        if identifier.startswith("r_"):
+            fields.update(source="quality_run", runId=identifier[2:34])
+            prefix = f"v1/run/{identifier[2:34]}/"
+        else:
+            prefix = "v1/test/"
+        name = prefix + identifier[-32:]
+        entry = SimpleNamespace(
+            name=name, size=len(payload), metadata=fields, etag='"v1"', data=payload
+        )
+        self.entries[name] = entry
+        return entry
+
+    def list_blobs(self, *, name_starts_with, results_per_page, include=None):
+        entries = self.entries
+
+        async def items(cursor=None):
+            for name in sorted(entries):
+                if name.startswith(name_starts_with) and (not cursor or name > cursor):
+                    yield entries[name]
+
+        class Listing:
+            def __aiter__(self):
+                return items()
+
+            def by_page(inner, continuation_token=None):
+                assert include == ["metadata"]
+                assert results_per_page == (1 if name_starts_with == PREFIX else 256)
+                self.pages.append(continuation_token)
+
+                class Pages:
+                    continuation_token = None
+
+                    async def __anext__(page):
+                        if self.fail_at is not None and self.fail_at == continuation_token:
+                            raise TimeoutError
+                        found = [item async for item in items(continuation_token)]
+                        if len(found) > results_per_page:
+                            page.continuation_token = found[results_per_page - 1].name
+
+                        async def rows():
+                            for item in found[:results_per_page]:
+                                yield item
+
+                        return rows()
+
+                return Pages()
+
+        return Listing()
+
+    def get_blob_client(self, name):
+        async def properties():
+            if name not in self.entries:
+                raise ResourceNotFoundError()
+            return self.entries[name]
+
+        async def download(*, offset, length, etag, match_condition):
+            item = await properties()
+            assert etag == item.etag and match_condition == MatchConditions.IfNotModified
+            return SimpleNamespace(
+                readall=AsyncMock(return_value=item.data[offset : offset + length])
+            )
+
+        async def delete(*, etag, match_condition):
+            assert etag and etag != "*" and match_condition == MatchConditions.IfNotModified
+            await asyncio.sleep(0)
+            item = await properties()
+            if self.fault == "changed":
+                item.etag = '"v2"'
+            if etag != item.etag:
+                raise ResourceModifiedError(status_code=412)
+            if self.fault == "timeout":
+                raise TimeoutError
+            self.deleted.append(name)
+            del self.entries[name]
+            if self.fault == "lost":
+                raise TimeoutError
+
+        return SimpleNamespace(
+            get_blob_properties=properties, download_blob=download, delete_blob=delete
+        )
+
+
+@pytest.fixture
+def erasure(audio):
+    blobs = Blobs()
+    with patch("management_app.adapters.recording_store.ContainerClient", return_value=blobs):
+        audio.gate.service.store = RecordingStore(
+            "https://fixture.blob.core.windows.net", Mock(), "int"
+        )
+    audio.blobs = blobs
+    return audio
+
+
+def member(n, run=RUN):
+    return f"r_{run}_{n:032x}"
+
+
+def remove(case, status, url=RUN_URL, headers=None):
+    result = case.client.delete(url, headers=headers or case.headers)
+    private(result)
+    assert result.status_code == status
+    if status in {202, 204}:
+        assert not result.content
+    if status == 404:
+        return missing(result)
+
+
+def restart(case):
+    prior = case.gate.service
+    prior.playback.close()
+    case.gate.service = Recordings(
+        prior.store, RecordingAudit(case.container, "int", case.clock), "int", case.clock
+    )
+
+
+@pytest.mark.parametrize("state", ["complete", "incomplete", "failed"])
+def test_owner_only_after_finalization(erasure, state):
+    url = BASE + LAB
+    absent = remove(erasure, 404, url)
+    for data in (b"", VECTOR["OPEN_PREFIX"]):
+        erasure.blobs.add(LAB, data)
+        assert remove(erasure, 404, url) == absent
+    finalized = VECTOR["COMPLETE"].replace(b"complete", state.encode())
+    if state != "complete":
+        import struct
+
+        length = len(finalized) - len(VECTOR["OPEN_PREFIX"]) - 8
+        finalized = finalized[:-8] + struct.pack("<I", length) + b"REC1"
+    erasure.blobs.add(LAB, finalized)
+    assert remove(erasure, 404, url, browser(erasure.identity, "other")) == absent
+    assert not erasure.blobs.deleted
+    remove(erasure, 204, url)
+    assert not erasure.blobs.entries
+    assert remove(erasure, 404, url) == absent
+    missing(erasure.client.get(url + "/audio", headers=erasure.headers | {"Range": "bytes=0-"}))
+    assert [d["reason"] for d in erasure.container.documents.values()] == [
+        "not_found",
+        "not_found",
+        "not_found",
+        "not_found",
+        "delete",
+        "not_found",
+        "not_found",
+    ]
+
+
+def test_audit_outage_and_individual_version_race_never_delete_replacement(erasure):
+    erasure.blobs.add(LAB)
+    erasure.container.offline = True
+    remove(erasure, 503, BASE + LAB)
+    erasure.container.offline = False
+    erasure.blobs.fault = "changed"
+    remove(erasure, 409, BASE + LAB)
+    assert not erasure.blobs.deleted
+
+
+def test_verify_all_members_before_deleting_and_keep_other_prefixes(erasure):
+    blobs = erasure.blobs
+    blobs.add(member(1))
+    last = blobs.add(member(2), owner="b" * 64)
+    other = blobs.add(member(1, RUN[:-1] + "b"))
+    remove(erasure, 404)
+    assert not blobs.deleted
+    blobs.add(member(2), VECTOR["OPEN_PREFIX"])
+    remove(erasure, 409)
+    assert not blobs.deleted
+    blobs.add(member(2))
+    remove(erasure, 204)
+    assert set(blobs.entries) == {other.name} and last.name in blobs.deleted
+
+
+def test_resume_both_phases_after_batch_timeout_restart_and_lost_ack(erasure):
+    blobs = erasure.blobs
+    for i in range(257):
+        blobs.add(member(i))
+    blobs.fail_at = PREFIX + f"{3:032x}"
+    remove(erasure, 202)
+    (audit,) = erasure.container.documents.values()
+    assert audit["checkpoint"] == {"phase": "verify", "cursor": blobs.fail_at}
+    assert not blobs.deleted
+    restart(erasure)
+    remove(erasure, 404, headers=browser(erasure.identity, "foreign"))
+    assert len(erasure.container.documents) == 2
+    saved, blobs.fail_at = blobs.fail_at, None
+    blobs.pages.clear()
+    blobs.fault = "timeout"
+    remove(erasure, 202)
+    assert blobs.pages[0] == saved and not blobs.deleted
+    operation = next(iter(erasure.container.documents.values()))
+    assert operation["checkpoint"]["phase"] == "delete"
+    assert operation["checkpoint"]["pending"] == {"id": member(0), "etag": '"v1"'}
+    blobs.fault = "lost"
+    restart(erasure)
+    remove(erasure, 202)
+    assert 0 < len(blobs.deleted) <= 256
+    blobs.fault = None
+    remove(erasure, 204)
+    remove(erasure, 204)
+    assert not blobs.entries and len(blobs.deleted) == 257
+    completed, denied = erasure.container.documents.values()
+    assert completed["id"] == audit["id"] and completed["deletedCount"] == 257
+    assert completed["checkpoint"] == {"phase": "done"} and completed["outcome"] == "success"
+    assert denied["reason"] == "not_found"
+
+
+def test_batch_limit_and_conflicting_pending_version(erasure):
+    for i in range(257):
+        erasure.blobs.add(member(i))
+    remove(erasure, 202)
+    assert not erasure.blobs.deleted and len(erasure.blobs.pages) == 256
+    erasure.blobs.fault = "changed"
+    remove(erasure, 409)
+    remove(erasure, 409)
+    assert not erasure.blobs.deleted
+
+
+def test_parallel_owner_retries_never_fork_or_count_twice(erasure):
+    import httpx
+
+    for i in range(5):
+        erasure.blobs.add(member(i))
+
+    async def race():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=erasure.client.app),
+            base_url=erasure.headers["Origin"],
+        ) as client:
+            results = await asyncio.gather(
+                *(client.delete(RUN_URL, headers=erasure.headers) for _ in range(3))
+            )
+            assert all(r.status_code in {202, 204} for r in results)
+
+    asyncio.run(race())
+    remove(erasure, 204)
+    (item,) = erasure.container.documents.values()
+    assert item["deletedCount"] == len(erasure.blobs.deleted) == 5
+
+
+def test_expiry_denies_reads_and_sweeps_even_with_delayed_lifecycle(erasure):
+    from management_app.services.recording_expiry import Expiry
+
+    service = erasure.gate.service
+    service.metrics = Mock()
+    sweep = Expiry(service, erasure.telemetry)
+    erasure.blobs.add(LAB)
+    erasure.clock.return_value += timedelta(days=30, microseconds=-1)
+    asyncio.run(sweep.sweep())
+    assert erasure.blobs.entries
+    erasure.clock.return_value += timedelta(microseconds=1)
+    missing(erasure.client.get(BASE + LAB + "/audio", headers=erasure.headers))
+    erasure.blobs.fault = "timeout"
+    asyncio.run(sweep.sweep())
+    assert erasure.blobs.entries
+    erasure.clock.return_value += timedelta(hours=1)
+    erasure.blobs.fault = None
+    asyncio.run(sweep.sweep())
+    assert not erasure.blobs.entries
+    _, system = erasure.container.documents.values()
+    assert system["actor"] == "system" and system["reason"] == "expired"
+    assert system["outcome"] == "success"
+    asyncio.run(sweep.sweep())
+    service.metrics.recording_sweep_lag.assert_called_with(0)
