@@ -94,7 +94,7 @@ run "record_drops_alert_only_across_multiple_bins" {
         "parse_json(Log_s)", "tostring(entry['service']) == 'caller-runtime'",
         "tostring(entry['event']) == 'conversation_record.write'",
         "tostring(entry['reason_code']) == 'dropped'",
-        "distinct bin(TimeGenerated, 5m) | summarize Count = count()"
+        "summarize by bin(TimeGenerated, 5m) | summarize Count = count()"
       ] : strcontains(azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].criteria[0].query, fragment)
     ])
     error_message = "Count distinct runtime drop bins, not attempts, isolated bursts or reads."
