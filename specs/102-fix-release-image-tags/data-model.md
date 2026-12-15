@@ -13,8 +13,15 @@ values in memory and writes non-sensitive evidence to the job summary.
 
 ## Transitions
 
+Both modes use the [same checks](contracts/publication.md#shared-publication-checks).
+Only a conclusive absence counts as free. For a release, `Candidate.lookup`
+distinguishes absent, present and inconclusive. `Candidate.scan` distinguishes
+clean, blocked, incomplete and not run. Store only safe categories in
+`Candidate.blockers`, never matched values or raw reports.
+
 1. Waiting → admitted under commit group → classified. A displaced waiter
-   exits without touching tags. Commit mode runs each build independently.
+   exits without touching tags. Each commit job independently requires
+   absence before building and a clean local scan before pushing.
 2. Release mode → admitted under version group → resolving → scanning →
    ready or blocked. Blocked is terminal, with zero writes. Store both
    expected digests before leaving ready.

@@ -4,8 +4,10 @@
 
 Keep `push` to `main`, `v*` tag pushes and `workflow_dispatch`. Ignore
 deletion events. Require repository ID `1430241032`. The workflow and
-`classify` job have only `contents: read`. Add `packages: write` only on
-`publish` and `release`, both gated on repository ID and classifier success.
+`classify` job each have exactly `contents: read`. `publish` and `release`
+each have exactly `contents: read` and `packages: write`. Guard both on
+repository ID, classifier success and matching mode. Permit only the two
+[organization image paths](../data-model.md). Never delete or prune.
 
 Read `GITHUB_REF` as data. Emit `mode=release` and `version` only for the
 anchored `refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)` match. Otherwise emit
@@ -21,6 +23,37 @@ either publisher. Never interpolate untrusted refs into a shell program.
   image: `tag-free` on `sha-<commit>`, build, pinned local scan, sign in,
   push only that tag, `anonymous-pull`, `digest` to summary.
 
+## Shared publication checks
+
+**Absence (FR-002, FR-005, FR-012).** Use the same verifier rule for both
+images and tag forms. Require a successful read of the exact package:
+on `main`, a valid `tags/list` response naming the repository; on release,
+the readable public commit manifest with a valid digest. Use the same
+access context for package evidence and destination lookup. A listing
+containing the target blocks publication; omission alone never proves absence.
+Only a destination manifest 404 with a single `MANIFEST_UNKNOWN` error and
+no contradictory evidence means free. A 200 means taken, even if equal.
+Reject 401/403, bare or ambiguous 404s, unknown repositories, malformed
+responses, redirects, timeouts and other inconclusive results.
+
+Stop the affected commit job before building or the whole release before
+writing. For a new unreadable package, the runbook must direct a maintainer
+to arrange separate package setup and restore read access, verify the exact
+package and permissions, then rerun the normal checks. No automatic initial
+push, broader workflow permissions or missing-package override.
+
+**Scan (FR-005, FR-011).** `scan_publication.py` runs the same digest-pinned
+Trivy `image` scan (`vuln,secret`, JSON, ten-minute timeout) against the
+local Docker build on `main` or the public remote digest on release. Do
+not apply a global severity cutoff or fail solely on the presence of any
+vulnerability. Require scanner success and a valid, complete report; reject
+malformed results, missing scan coverage or execution errors. Evaluate
+every result in memory: any secret blocks regardless of severity; only
+HIGH or CRITICAL vulnerabilities block. Return nonzero on a blocked or
+incomplete scan. Keep stdout and stderr private, including on timeout.
+Emit only validated image identifiers and fixed result categories to logs
+and summaries. Never persist raw reports or expose matches or credentials.
+
 ## Release coordinator (FR-001–003, FR-006, FR-011–012)
 
 Run `code/tools/scripts/publish_release.py` under the locked tools project.
@@ -31,18 +64,12 @@ Use the job's GHCR Docker login (password via stdin) for writes. Do not
 accept image paths, source digests or shell commands from dispatch inputs.
 
 1. For both images, use the verifier's repository validation and manifest
-   reads. Require a readable public commit manifest and valid digest. Only an
-   explicit 404 `MANIFEST_UNKNOWN` on the version in that readable package
-   means free. A 200 blocks even if equal. Denial, redirect, malformed or
-   ambiguous response, timeout or missing digest fails closed. Collect
-   blockers for both images. On missing source say which commit image is
+   reads. Require a readable public commit manifest and valid digest, then
+   apply the shared absence check to the version. Collect blockers for both
+   images. On confirmed missing source say which commit image is
    missing and to rerun after `main` publishes it.
-2. If lookups pass, scan both public `IMAGE@DIGEST` references with pinned
-   Trivy (`image`, remote source, `vuln,secret`, ten-minute timeout).
-   Block any secret or HIGH/CRITICAL vulnerability. Require a complete scan
-   of the published application image, not a tag lookup or cached build.
-   Fail on scanner error or incomplete coverage. Capture output privately;
-   report only the image and safe finding category or error code.
+2. If lookups pass, apply the shared scan to both public `IMAGE@DIGEST`
+   references, never a mutable tag or cached build. Collect redacted results.
 3. Only after both pass, record commit, version and both expected digests.
    For runtime then management, copy the single preflight digest to its
    version tag using [Buildx](../research.md), then call the verifier's

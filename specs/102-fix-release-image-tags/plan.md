@@ -2,11 +2,13 @@
 
 **Branch**: `copilot/fix-publish-images-release-tag` | **Date**: 2026-12-15 | **Spec**: [Release tags](spec.md)
 
-**Input**: Issue #102 and both clarification rounds in PR #196.
+**Input**: Issue #102, both clarification rounds and [analysis pass 1 decisions](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7742596503).
 
 ## Summary
 
-Keep the existing per-image build on `main`. For an exact release ref, promote
+Keep independent builds on `main`. Both paths must prove destination absence
+and apply the same redacted scan policy: every secret blocks publication,
+but only HIGH or CRITICAL vulnerabilities do. For an exact release ref, promote
 the published runtime and management manifests together, without building.
 Hold the commit group for every run and a second version group through
 preflight, writes and verification for releases. A failed preflight writes
@@ -48,11 +50,13 @@ See [research](research.md), [run state](data-model.md),
 
 | Implementation target | Responsibility |
 | --- | --- |
-| `.github/workflows/images.yml` | Commit group, read-only classifier, mutually exclusive `publish` matrix and version-locked `release` job, pinned setup and registry login. |
+| `.github/workflows/images.yml` | Commit group, `contents: read` only for workflow and classifier. Both repository-ID-guarded publishers (independent `publish` matrix and version-locked `release`) add only `packages: write`. Share the scanner pin and policy. |
+| `code/tools/scripts/verify_published_images.py` | Share one read-only absence check between `tag-free` on `main` and release preflight. Require a readable package and explicit missing manifest; never infer absence from denial or an arbitrary 404. |
+| `code/tools/scripts/scan_publication.py` | One scan policy for the local build and public release digest. Evaluate unfiltered Trivy JSON in memory; return only safe categories, never raw output. |
 | `code/tools/scripts/publish_release.py` | One testable Python entry point; use `verify_published_images.py` for reads and anonymous verification, Docker for scans and exact manifest copies. Keep the verifier read-only. |
-| `code/tools/tests/test_verify_published_images.py` | Exercise actual ref selection and inspect both group expressions, permissions, guards and retained build steps. Replace single-job assumptions with equally strict per-role assertions. |
-| `code/tools/tests/test_publish_release.py` | Exercise the coordinator against a fake registry and Docker commands; assert write history, ordering, summary and exit status. |
-| `docs/runbooks/image-publishing.md` | Document main and release behavior, displacement and partial recovery; preserve bootstrap, int copy, rollback and retention guidance. |
+| `code/tools/tests/test_verify_published_images.py` | Test commit lookup, actual ref selection, both groups, local scan policy, redaction and retained build steps. Replace only obsolete job-layout assumptions with exact per-role permissions and guards; retain path, repository ID, pin, no-delete and unrelated checks. |
+| `code/tools/tests/test_publish_release.py` | Exercise both destinations and synthetic scan results against a fake registry and Docker recorder; assert write history, ordering, redaction, summary and exit status. |
+| `docs/runbooks/image-publishing.md` | Replace automatic bootstrap of unreadable packages with separate maintainer setup. Document both gates, displacement and partial recovery; preserve int copy, rollback and retention guidance. |
 
 ## Boundaries and sequence
 
@@ -66,13 +70,21 @@ sequenceDiagram
     A->>A: Classify full ref without registry access
     alt Commit publication
         A->>M: Runtime and management independently
-        M->>G: Check commit tag before build
-        M->>S: Scan local build
-        M->>G: Push clean image and verify anonymously
+        M->>G: Prove package access and commit tag absence
+        alt Existing tag or inconclusive lookup
+            M-->>A: Stop this image before build
+        else Confirmed absent
+            M->>S: Scan local build under shared policy
+            S-->>M: Redacted result
+            opt Scan passed
+                M->>G: Push commit tag and verify anonymously
+            end
+        end
     else Release
         A->>R: Acquire version group
         R->>G: Read both sources and check both destinations
-        R->>S: Scan both eligible digests
+        R->>S: Scan both eligible digests under shared policy
+        S-->>R: Redacted results
         alt Blocked or inconclusive
             R-->>A: Report blockers without writing
         else Both ready
@@ -93,6 +105,12 @@ validated arguments without shell interpolation. Treat even a successful
 copy as unverified until the public digest checks pass.
 
 ## Trade-offs
+
+An unreadable package is not a safe bootstrap signal. Keep first-time setup
+outside ordinary publishing rather than grant wider permissions or bypass
+checks. A single severity filter hides lower-severity secrets; separate
+scan commands would double the scan budget. Evaluate both categories from
+one private report per image instead.
 
 A single global group would delay unrelated commits; a single composite key
 would miss collisions. Separate release matrix jobs could publish half a

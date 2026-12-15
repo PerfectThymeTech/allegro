@@ -20,22 +20,36 @@ for ref and SHA semantics. Use the event commit, never re-resolve a movable tag.
 collision. A global group delays unrelated releases. Locking two release matrix
 legs separately cannot protect a pair preflight through both writes.
 
-## What makes a tag free? (FR-002, FR-003, FR-012)
+## What makes a tag free? (FR-002, FR-003, FR-005, FR-012)
 
-**Decision.** Use the read primitives and allow-list in
-`code/tools/scripts/verify_published_images.py`. Require positive access to
-each source and an explicit missing manifest for each release destination.
-Keep the `main` bootstrap path separate.
+**Decision.** Tighten `tag_free` in `code/tools/scripts/verify_published_images.py`
+and reuse its decision on both paths. Require independent evidence of access
+to the exact package and an explicit `MANIFEST_UNKNOWN` for the destination.
+Unreadable new packages require separate maintainer setup (I1).
 
-**Rationale.** The existing `tag_free` accepts HTTP 401 or 404, including on
-first publication of a package. A release always needs an existing public
-package. Like `code/tools/scripts/copy_int_images.py`, distinguish
-`MANIFEST_UNKNOWN` from an access problem. A successful lookup of the commit
-manifest supplies the known reference in that same repository.
+**Rationale.** The existing check accepts HTTP 401 or any 404. Neither proves
+absence. As in `code/tools/scripts/copy_int_images.py`, validate the package
+before interpreting a missing manifest. A successful, correctly named tag
+listing proves access on `main`; the verified public source proves it on release.
 
 **Rejected.** Treating any lookup failure as absence can overwrite a tag.
 A tag listing can be incomplete. Skipping an equal version on a normal release
 would make a duplicate succeed contrary to FR-002.
+
+## Why not copy the current Trivy flags? (FR-005, FR-008, FR-011)
+
+**Decision.** Use a shared policy for local and remote scans. Capture all
+severities privately, reject every secret and HIGH/CRITICAL vulnerabilities,
+and fail on incomplete scans. Use synthetic reports to test both paths (I2).
+
+**Rationale.** The pinned [Trivy filter](https://github.com/aquasecurity/trivy/blob/v0.76.2/pkg/result/filter.go)
+passes the same severity list to `filterSecrets` and `filterVulnerabilities`.
+Applying thresholds after scanning preserves lower-severity secret findings
+without treating a lower-severity vulnerability alone as a blocker.
+
+**Rejected.** `--severity HIGH,CRITICAL` on the combined scan misses secrets;
+printing the full report can expose matched content. Separate scans cost two
+invocations per image and risk policy drift.
 
 ## How to scan and tag the same content? (FR-001, FR-006, FR-011)
 
