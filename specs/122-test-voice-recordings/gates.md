@@ -61,3 +61,5 @@ on the human's behalf.
 - 2026-12-15 — implement session: T003–T006 (Phase 2: Foundation)
 - 2026-12-15 — T003–T006: 2,961 local tests passed after merging main (963 runtime, 1,832 management, 165 tools, 1 e2e); offline locks and applicable pre-commit checks passed. No deployment or recording.
 - 2026-12-15 — paused after T006: Phase 2: Foundation done
+- 2026-12-15 — resumed: T007 (PR comment 7744936550)
+- 2026-12-15 — implement session: T007–T012 (Phase 3: US2 — test-only admission)

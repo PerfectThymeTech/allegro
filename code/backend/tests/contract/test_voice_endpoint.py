@@ -12,13 +12,14 @@ import time
 from contextlib import ExitStack
 from functools import partial
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from tests.contract.test_permit_vector import PERMITS
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -33,6 +34,7 @@ WORKLOAD = {"Authorization": "Bearer synthetic-management-workload"}
 
 @pytest.fixture
 def endpoint(
+    request,
     reviewed_runtime_options,
     signed_test_permit,
     admission_case,
@@ -84,6 +86,17 @@ def endpoint(
             | {"manager_issuer": assertion.issuer, "manager_audience": assertion.audience}
         )
     )
+    recording = {}
+    recorder = Mock()
+    if hasattr(request, "param"):
+        from caller_runtime.services.recording import RecordingPolicy
+
+        recording["recording"] = RecordingPolicy(
+            enabled=request.param[0],
+            environment=request.param[1],
+            origin=request.param[2],
+            recorder=recorder,
+        )
     runtime = ConversationRuntime(
         options=options,
         owner_id="runtime-fixture-owner",
@@ -96,6 +109,7 @@ def endpoint(
         configuration_transport=httpx.MockTransport(configuration),
         text_transport=adapter._transport,
         live_socket_factory=connect,
+        **recording,
     )
 
     async def initialize():
@@ -133,6 +147,8 @@ def endpoint(
             provider_sockets=provider_sockets,
             requests=requests,
             runtime=runtime,
+            recorder=recorder,
+            clock=clock,
             repository=repository,
             controls=controls,
             release=release,
@@ -169,6 +185,105 @@ def authority_slots(endpoint):
         ).authority.slots
 
     return asyncio.run(read())
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        (enabled, "int", origin)
+        for enabled in (True, False)
+        for origin in ("test", "production", "customer", "telephony", "unknown")
+    ]
+    + [(True, "prd", "test")],
+    indirect=True,
+)
+def test_only_an_enabled_test_path_reserves_after_admission(endpoint):
+    policy = endpoint.runtime.recording
+    for number, source in enumerate(("legacy", "test_lab", "simulated_caller", "quality_run"), 1):
+        endpoint.recorder.reset_mock()
+        message = endpoint.message(number, permit=PERMITS[source])
+        with endpoint.connect() as socket:
+            socket.send_json(message)
+            ready = socket.receive_json()
+            assert ready["type"] == "ready"
+            assert len(authority_slots(endpoint)) == 1
+            assert len(endpoint.provider_sockets) == number
+            if source == "legacy":
+                assert "recording" not in ready
+                endpoint.recorder.reserve.assert_not_called()
+            elif policy.enabled and policy.environment == "int" and policy.origin == "test":
+                endpoint.recorder.reserve.assert_called_once()
+                start = endpoint.recorder.reserve.call_args.args[0]
+                assert start.session_id == ready["sessionId"]
+                assert start.source == source and start.run_id == PERMITS[source]["recording"].get(
+                    "runId"
+                )
+                assert start.owner_key == authority_slots(endpoint)[0].actor_key
+                assert ready["recording"] == {"active": True, "id": start.id}
+                assert start.id.startswith(f"r_{start.run_id}_" if start.run_id else "t_")
+            else:
+                assert ready["recording"] == {"active": False}
+                endpoint.recorder.reserve.assert_not_called()
+                assert any(
+                    e["event"] == "recording.refused" for e in endpoint.runtime._telemetry.events
+                )
+            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+            next_event(socket, "ended")
+        assert not authority_slots(endpoint)
+        if endpoint.recorder.reserve.called:
+            endpoint.recorder.reserve.return_value.release.assert_called_once()
+
+
+@pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)
+def test_invalid_recording_extensions_never_invalidate_an_admitted_call(endpoint):
+    valid = PERMITS["test_lab"]["recording"]
+    for number, claim in enumerate(
+        (
+            None,
+            False,
+            {},
+            valid | {"v": True},
+            valid | {"v": 2},
+            valid | {"requested": "true"},
+            valid | {"requested": False},
+            valid | {"source": "production"},
+            valid | {"source": "quality_run"},
+            valid | {"runId": "a" * 32},
+            valid | {"source": "simulated_caller", "runId": "bad"},
+            valid | {"owner": "forged"},
+        ),
+        1,
+    ):
+        with endpoint.connect() as socket:
+            socket.send_json(endpoint.message(number, permit={"recording": claim}))
+            ready = socket.receive_json()
+            assert ready["type"] == "ready" and ready["recording"] == {"active": False}
+            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+            next_event(socket, "ended")
+    endpoint.recorder.reserve.assert_not_called()
+
+
+@pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)
+def test_unavailable_recorder_and_rejected_permits_never_allocate_extra_resources(endpoint):
+    claim = PERMITS["test_lab"]
+    endpoint.recorder.reserve.return_value = None
+    message = endpoint.message(1, permit=claim)
+    with endpoint.connect() as socket:
+        socket.send_json(message)
+        ready = socket.receive_json()
+        assert ready["recording"] == {"active": False}
+        socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+        next_event(socket, "ended")
+    expired = endpoint.message(2, permit=claim)
+    for invalid in (message, expired):
+        if invalid is expired:
+            endpoint.clock.advance(31)
+        with endpoint.connect() as socket:
+            socket.send_json(invalid)
+            errors, code = refusal(socket)
+            assert code == 4401 and errors[0]["reason"] in {"permit_replayed", "permit_invalid"}
+    endpoint.recorder.reserve.assert_called_once()
+    assert len(endpoint.provider_sockets) == 1 and not authority_slots(endpoint)
 
 
 @pytest.mark.parametrize(
