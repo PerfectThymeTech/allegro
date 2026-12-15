@@ -1,11 +1,82 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: analyze
-round: 3
-status: answered
+round: 4
+status: open
 ---
 
-# Analysis pass 3: revised requirements
+# Analysis pass 4: joint proof and separate cleanup
+
+Review [the proposal on `feb0938`](https://github.com/PerfectThymeTech/allegro/blob/feb0938/specs/192-azure-synthetic-evaluation/research.md#revised-pass-3-joint-proof-and-work-cutoff).
+These are **design decisions only**. All four must be resolved on one path.
+No risk acceptance, implementation approval or permission to run. Reply on
+[#193](https://github.com/PerfectThymeTech/allegro/pull/193) with
+`@copilot pass 4 Q1: …, Q2: …, Q3: …, Q4: …` and non-sensitive references
+where available. A hold stays open without evidence.
+
+## Q1: Trust boundary
+
+**Question:** Should we continue assessing an authenticated, externally reachable control app that alone starts and observes a private manual job through ARM? (U3, HIGH)
+
+Why it matters: [the controller](plan.md#source-code-repository-root) keeps
+raw Start off GitHub, but its own identity could submit overrides. Its code,
+release, public control ingress, tenant registration and private state become
+trusted infrastructure. No such authority has been granted.
+
+**Recommended:** Option A: Review this boundary before considering adoption. It preserves named cancellation without exposing the evaluator or either provider.
+
+| Option | Description |
+| --- | --- |
+| A | Continue design only: require independent controller promotion, verified least privilege, fixed bodyless Start, strict HTTPS caller checks and review of the added cost and exposure. |
+| B | Reject external controller ingress. Compare a hosted-compatible authenticated message exchange with private Azure control, retaining ARM lifecycle operations and all proof obligations. |
+
+## Q2: Exact application proof
+
+**Question:** What should establish that the named reviewed execution, not another process with the same identity, made the first claim? (U2, HIGH)
+
+Why it matters: this finding reappeared after remediation. [The workflow grant](contracts/evaluation.md#request-admission-and-observation)
+can bind approval to the run; a managed identity and execution name alone
+cannot bind the first process key. Signatures then prove continuity only.
+
+**Recommended:** Option A: Require a supported execution-bound identity or attestation before trusting that key.
+
+| Option | Description |
+| --- | --- |
+| A | Hold the claim protocol for platform evidence binding the instance key to the exact host execution and measured image, then test a competing claim and forged receipt. |
+| B | Assess a fresh isolated principal and immutable launch boundary per request, including proof of exclusive use, revocation and added deployment permissions. |
+
+## Q3: Strict work and verdict cutoff
+
+**Question:** How should we prove that evaluation stops and termination is requested by the original deadline even if the sender pauses, a call hangs or the runner disappears? (U1, HIGH)
+
+Why it matters: this finding reappeared after remediation. [Expiry](contracts/evaluation.md#work-cutoff-and-cleanup)
+can invalidate a verdict, but a pause between reservation and send, a delayed
+decision write or an unresolved ARM start can defeat timely enforcement.
+Aborting a local wait does not prove remote cancellation.
+
+**Recommended:** Option A: Require evidence for the last possible send, work cessation, decision and stop request, not process disappearance by minute 30.
+
+| Option | Description |
+| --- | --- |
+| A | Hold for documented bounds on this path covering clocks, stale sends, outstanding operations, hung scoring, expiry races and delayed launch. Derive an early stop margin; refuse insufficient budget. |
+| B | Compare a different Azure execution boundary with enforceable work isolation and deadline-aware dispatch, keeping the same joint proof, cancellation, zero retries and pre-send cap. |
+
+## Q4: Safe reuse and residual cost
+
+**Question:** What evidence may release the global slot after success, failure or cancellation when Azure exit details are incomplete? (U4, HIGH)
+
+Why it matters: named stop can return 202. [Execution GET](research.md#execution-boundaries)
+does not guarantee complete replica history or exclude delayed work.
+Unknown shutdown blocks every revision and may continue to incur charges.
+
+**Recommended:** Option A: Require affirmative, complete exit evidence and an owner-backed cost bound; otherwise keep the slot closed.
+
+| Option | Description |
+| --- | --- |
+| A | Require a platform-owner reference for complete named exit and no pending work, including reconciliation of ambiguous starts and residual spend. Keep quarantine if proof is missing. |
+| B | Assess a per-run disposable execution boundary with independently verified removal, no delayed starts and cost limits before reuse. Do not grant teardown authority to GitHub. |
+
+## Analysis pass 3: revised requirements
 
 [Maintainer answers on `ed55682`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7736916261):
 **Q1 A** excludes the Azure Automation relay as documented. **Q2 A** keeps

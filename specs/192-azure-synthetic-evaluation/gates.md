@@ -1,13 +1,13 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 3
+analyze: in-progress
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -68,3 +68,4 @@ on the human's behalf.
 - 2026-12-15 — Clarify passed after 2 rounds: both revised pass 3 answers recorded in spec; fresh scan found no remaining questions (16/16 checklist, no deferrals). Feasibility returns to analysis.
 - 2026-12-15 — Plan updated for joint workflow/application proof and independent cleanup. One control app plus manual Job assessed, not adopted. Trust, enforcement and termination evidence return for analysis; LQ1–7 open.
 - 2026-12-15 — Tasks updated: preserved T001–T030 and added T031–T032 for test-first controller coverage. All 32 pending; 64 constrained fields cited. Analysis and approval required.
+- 2026-12-15 — Analyze pass 4 on feb0938: 4 HIGH findings posted (U3 control authority, U2 execution-bound claim, U1 work cutoff and stop issuance, U4 positive cleanup and residual exposure). 24 FRs and 8 SCs mapped to 32 tasks; 64 fields cited, no conflicts. No accepted risks, host selection or approval. All live checks open; #183 T033 blocked.
