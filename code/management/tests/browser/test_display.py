@@ -595,6 +595,9 @@ def _check_timeline(events: Locator):
         ("+3:12", "Goodbye", "Resolved", "ok"),
     ]
     expect(events.locator("time")).to_have_attribute("datetime", "2026-11-11T22:41:02Z")
+    assert events.locator("li").evaluate_all(
+        'rows => rows.map(row => getComputedStyle(row, "::before").borderInlineStartWidth)'
+    ) == ["1px"] * (len(expected) - 1) + ["0px"]
     for row, (clock, title, detail, tone) in zip(
         events.get_by_role("listitem").all(), expected, strict=True
     ):
@@ -608,6 +611,7 @@ def _check_timeline(events: Locator):
         expect(dot).to_have_css("width", "11px")
         expect(dot).to_have_css("height", "11px")
         _expect_token(dot, "background-color", tone)
+        _expect_token(dot, "outline-color", "surface")
         expect(row.get_by_text(title, exact=True)).to_have_css("font-weight", "700")
         _expect_token(row.get_by_text(detail, exact=True), "color", "fg-subtle")
 

@@ -10,6 +10,8 @@ from management_app.components import (
     MeterSegment,
     TableColumn,
     TableRow,
+    audit_log,
+    audit_row,
     card,
     card_grid,
     check_row,
@@ -23,6 +25,7 @@ from management_app.components import (
     kpi_card,
     large_number,
     list_row,
+    meter,
     metric_value,
     new_row,
     page_container,
@@ -33,6 +36,8 @@ from management_app.components import (
     separator,
     tile_group,
     time_display,
+    timeline,
+    timeline_event,
 )
 from management_app.components.frame import page_content
 from management_app.components.icons import TileTone
@@ -516,6 +521,53 @@ def _data_states() -> rx.Component:
     )
 
 
+def _meters_and_events() -> rx.Component:
+    meters = rx.el.div(
+        meter("Agent 60% · target 75%", [MeterSegment(60)], target=75),
+        meter(
+            "Voice 35% · text 25% · tools 20%",
+            [MeterSegment(35, "voice"), MeterSegment(25, "text", 0.8), MeterSegment(20, "tool")],
+            height=7,
+        ),
+        meter(
+            "Muted 40% · warning 80% · target 100%",
+            [MeterSegment(40, "muted"), MeterSegment(80, "warn")],
+            height=8,
+            target=100,
+        ),
+        meter("0% · target 0%", [MeterSegment(0)], target=0),
+        meter(None, []),
+        role="group",
+        aria_label="Meters",
+        display="grid",
+        font_size=var("fs-13"),
+        gap=var("sp-14"),
+    )
+    events = timeline(
+        timeline_event("2026-11-11T22:41:02Z", "Session started", "Voice · R13", tone="voice"),
+        timeline_event(
+            "+0:04", "Message received", "Text · invoice question", relative=True, tone="text"
+        ),
+        timeline_event("+0:05", "Agent replied", "Billing agent", relative=True, tone="agent"),
+        timeline_event(
+            "+0:06", "Tool finished", "lookup_invoice · 380 ms · ok", relative=True, tone="tool"
+        ),
+        timeline_event("+0:07", "Waiting", "Caller paused", relative=True),
+        timeline_event("+3:12", "Goodbye", "Resolved", relative=True, tone="ok"),
+        name="Session timeline",
+    )
+    audit = audit_log(
+        audit_row("2026-11-11T22:43:00Z", "i-user", "You changed the voice idle timeout to 45 s."),
+        audit_row("2026-11-11T22:41:00Z", "i-quality", "The billing agent passed review."),
+    )
+    return card_grid(
+        card(meters, title="Meters"),
+        card(events, title="Session timeline"),
+        card(audit, title="Audit log"),
+        columns=3,
+    )
+
+
 def _browser_time() -> rx.Component:
     instant = rx.client_state("2026-12-31T23:00:07Z")
     return card(
@@ -559,6 +611,7 @@ def display_section() -> rx.Component:
         _tiles(),
         _lists(),
         _checks_and_facts(),
+        _meters_and_events(),
         _data_states(),
         _browser_time(),
         _icon_catalogue(),
