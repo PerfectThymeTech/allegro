@@ -907,3 +907,133 @@ def test_key_hints_and_long_choices(gallery: Page):
         expect(target).to_be_visible()
         assert target.evaluate("""el => el.scrollWidth <= el.clientWidth &&
             el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().right <= innerWidth""")
+
+
+CHECKED = "Checks run again. All services answered."
+SAVED = "Sample preferences saved."
+
+
+@pytest.fixture
+def confirmations(gallery: Page) -> Locator:
+    group = gallery.get_by_role("group", name="Key hints and toast")
+    region = group.get_by_role("status")
+    expect(region).to_have_count(1)
+    expect(region).to_be_empty()
+    expect(region).to_have_attribute("aria-live", "polite")
+    expect(region).to_have_attribute("aria-atomic", "true")
+    region.evaluate("""region => {
+        window.toastRegion = region;
+        window.toastUpdates = [];
+        new MutationObserver(records => {
+            for (const record of records) {
+                const nodes = record.type === "characterData" ? [record.target] : record.addedNodes;
+                for (const node of nodes) {
+                    if (node.textContent) window.toastUpdates.push(node.textContent);
+                }
+            }
+        }).observe(region, {subtree: true, childList: true, characterData: true});
+    }""")
+    gallery.clock.install(time="2026-01-01T12:00:00Z")
+    gallery.clock.pause_at("2026-01-01T12:00:05Z")
+    return group
+
+
+def expect_confirmations(group: Locator, trigger: Locator, *updates: str, expired=False):
+    region = group.get_by_role("status")
+    if expired or not updates:
+        expect(region).to_be_empty()
+    else:
+        expect(region).to_have_text(updates[-1])
+        expect(region.locator(".allegro-toast")).to_be_visible()
+    assert region.evaluate("el => el === window.toastRegion && el.tabIndex < 0")
+    assert region.evaluate("() => window.toastUpdates") == list(updates)
+    expect(trigger).to_be_focused()
+    if updates:
+        expect(group.get_by_test_id("latest-result")).to_have_text(updates[-1])
+        expect(group.get_by_test_id("latest-result")).to_be_visible()
+
+
+def test_toast_before_display_and_inline_failure(gallery: Page, confirmations: Locator):
+    pair = confirmations.get_by_role("button", name="Complete two actions")
+    pair.click()
+    expect_confirmations(confirmations, pair, SAVED)
+    gallery.clock.fast_forward(3399)
+    expect_confirmations(confirmations, pair, SAVED)
+    gallery.clock.fast_forward(1)
+    expect_confirmations(confirmations, pair, SAVED, expired=True)
+    failure = confirmations.get_by_role("button", name="Simulate failure")
+    failure.click()
+    error = confirmations.get_by_text("Could not save preferences. Try again.", exact=True)
+    expect(error).to_be_visible()
+    expect(error).to_have_css("color", token(gallery, "danger-ink"))
+    gallery.clock.fast_forward(7000)
+    expect_confirmations(confirmations, failure, SAVED, expired=True)
+    expect(error).to_be_visible()
+
+
+def test_toast_after_display_restarts_even_for_identical_text(
+    gallery: Page, confirmations: Locator
+):
+    checks = confirmations.get_by_role("button", name="Run checks again")
+    save = confirmations.get_by_role("button", name="Save preferences")
+    tab_to(gallery, checks, limit=80)
+    gallery.keyboard.press("Enter")
+    expect_confirmations(confirmations, checks, CHECKED)
+    gallery.clock.fast_forward(3000)
+    gallery.keyboard.press("Enter")
+    expect_confirmations(confirmations, checks, CHECKED, CHECKED)
+    gallery.clock.fast_forward(3000)
+    expect_confirmations(confirmations, checks, CHECKED, CHECKED)
+    gallery.keyboard.press("Tab")
+    expect(save).to_be_focused()
+    gallery.keyboard.press("Space")
+    expect_confirmations(confirmations, save, CHECKED, CHECKED, SAVED)
+    gallery.clock.fast_forward(3399)
+    expect_confirmations(confirmations, save, CHECKED, CHECKED, SAVED)
+    gallery.clock.fast_forward(1)
+    expect_confirmations(confirmations, save, CHECKED, CHECKED, SAVED, expired=True)
+
+
+def test_toast_hover_replacement_and_geometry(gallery: Page, confirmations: Locator):
+    checks = confirmations.get_by_role("button", name="Run checks again")
+    save = confirmations.get_by_role("button", name="Save preferences")
+    checks.click()
+    expect_confirmations(confirmations, checks, CHECKED)
+    toast = confirmations.get_by_role("status").locator(".allegro-toast")
+    expect_styles(
+        toast,
+        background_color=token(gallery, "fg"),
+        color=token(gallery, "bg"),
+        font_weight="600",
+        font_size="13px",
+        border_radius="10px",
+        max_width="620px",
+        animation_duration="0.25s",
+    )
+    frames = toast.evaluate("""async el => {
+        const [animation] = el.getAnimations();
+        const frames = animation.effect.getKeyframes();
+        await animation.finished;
+        return frames;
+    }""")
+    assert float(frames[0]["opacity"]) == 0 and float(frames[-1]["opacity"]) == 1
+    assert frames[0]["transform"] != frames[-1]["transform"]
+    box = toast.bounding_box()
+    viewport = gallery.viewport_size
+    assert box["width"] <= 620
+    assert box["x"] + box["width"] / 2 == pytest.approx(viewport["width"] / 2, abs=1)
+    assert viewport["height"] - box["y"] - box["height"] == pytest.approx(24, abs=1)
+    gallery.clock.fast_forward(3000)
+    toast.hover()
+    gallery.clock.fast_forward(5000)
+    expect_confirmations(confirmations, checks, CHECKED)
+    gallery.keyboard.press("Tab")
+    expect(save).to_be_focused()
+    gallery.keyboard.press("Enter")
+    gallery.clock.fast_forward(5000)
+    expect_confirmations(confirmations, save, CHECKED, SAVED)
+    gallery.mouse.move(0, 0)
+    gallery.clock.fast_forward(3399)
+    expect_confirmations(confirmations, save, CHECKED, SAVED)
+    gallery.clock.fast_forward(1)
+    expect_confirmations(confirmations, save, CHECKED, SAVED, expired=True)

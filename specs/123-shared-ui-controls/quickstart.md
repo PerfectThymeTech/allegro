@@ -37,15 +37,17 @@ Repeat in light and dark using the existing theme button:
 5. With a screen reader check control names, roles and states, field and
    stepper updates. Listen for speech separately from T027's live-region
    checks. Focus must stay on the trigger in both cases:
-   - **Before display:** trigger two distinct results in the same update.
-     Only the second toast should appear and be spoken, once. The first
-     must not be queued for later.
-   - **After display:** wait for the first visible toast to be spoken, then
-     replace it while visible. Hear the replacement once. Repeat with a new
+   - **Before display:** activate **Complete two actions**. Only “Sample
+     preferences saved.” should appear and be spoken, once. The earlier
+     checks confirmation must not be queued for later.
+   - **After display:** activate **Run checks again**, wait for the visible
+     toast to be spoken, then activate **Save preferences** while it is still
+     visible. Hear the replacement once. Repeat **Save preferences** with a new
      result carrying identical text: expect one announcement per display.
      Hover through replacement, wait past the old deadline, then leave:
      expect a full new 3.4 s without another announcement. The result stays
-     visible elsewhere and errors remain inline.
+     visible elsewhere. **Simulate failure** must show an inline error, not
+     a toast.
 6. Check a narrow viewport, forced colours and reduced motion. Expect
    readable labels, target sizes, visible focus and selection, no movement
    under reduced motion, and passing text (4.5:1) and graphic (3:1) checks.
