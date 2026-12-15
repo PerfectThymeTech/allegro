@@ -4,6 +4,151 @@ Design research, 2026-12-15. No tenant, registry, deployment or live service was
 tested. This is **not** platform-owner evidence. See [the contract](contracts/evaluation.md)
 for the checks that precede any resource creation.
 
+## Pass 4 alternative: observable controls
+
+[Maintainer proposal, 2026-12-15](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7750768140).
+Public documentation for Container Apps API `2026-07-01` only. **Recommendation:
+use these checks together, but do not treat them as equivalent to all four
+[current holds](plan.md#pass-4-evidence-checklist).** This comparison changes
+neither the requirements nor the [contract](contracts/evaluation.md#run-control).
+No second-user review, tenant evidence or live qualification is recorded.
+
+Keep the same path: standard hosted `main` workflow → authenticated HTTPS
+controller → ARM → private manual job. Only the synthetic entry point uses
+the private model and Language endpoints. Keep existing Terraform delivery,
+no PR authority, no boot evaluation, one slot across revisions, no automatic
+retries, and no application stores. Keep underlying evidence and logs in
+Sweden Central, sample content out of logs and only FR-021 fields on GitHub.
+
+### U3 — Who can launch
+
+Require a **second authorized user**, independent of the change author, to
+review the controller source, build provenance, pinned digest, effective
+permissions (including inherited access), external exposure and cost before
+separate promotion. A candidate review or an environment name is not that
+review. The platform owner must supply its reference and the effective
+role and ingress inventory. Verify the trusted workflow, tenant, caller,
+audience, approval, run/attempt and exact promoted SHA/digest at the fixed
+route. Deny additional inputs, other principals and cross-route credentials.
+
+Capture the outbound request in contract tests: exactly one bodyless
+[Start](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/jobs/start?view=rest-resource-manager-containerapps-2026-07-01)
+to the pinned job, only after atomic reservation. Verify scoped read and
+named stop, no job writes, secrets, stop-all or direct runner Start.
+**Residual:** Start permits replacement containers and init containers.
+RBAC does not enforce an empty body. A compromised controller could run
+other code with the job identity before any retrospective check. This is
+why independent promotion and exclusive launch authority remain blockers.
+No relaxation of FR-011/014–018 or SC-003 is needed.
+
+### U2 — What a receipt establishes
+
+1. Verify review, build provenance and registry manifest by immutable digest.
+   Compare the pinned deployment and the [exact execution GET](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/job-execution/job-execution?view=rest-resource-manager-containerapps-2026-07-01)
+   with that release before work. Bind the returned ARM ID once to the
+   dispatch, nonce and fence. Resolve a 202 only through its own operation;
+   never guess from the newest execution or resubmit. Missing or mismatched
+   template, digest, command, environment or container set means no claim.
+2. Under the alternative, verify the dedicated managed identity, issue a
+   fresh challenge for that ID, and atomically accept one proof of possession
+   for a process key. Bind the signed receipt to that challenge, fence,
+   execution, release, fixture, model and expected checks/counts. Reject
+   competing claims, replay, false signatures, partial results and stale
+   references. Require the workflow's matching confirmation before expiry.
+3. **Residual:** `properties.template.containers[].image` describes the
+   configured image. Neither it nor an exit code measures loaded bytes.
+   Identity authenticates a principal, not the individual replica. Signatures
+   prove continuity with the first claimant, not that it was the right one.
+   Another holder of the identity could win first and sign a plausible result.
+
+The maintainer must decide whether to rely on Azure executing the pinned
+template and on exclusive identity use **instead of** measured attestation.
+The platform owner must still substantiate identity isolation, immutable
+promotion and exact correlation, including a wrong-first-claim test. If a
+different process can impersonate the claimant within that trust boundary,
+block. Digest pinning and single use remain mandatory. The measured-key
+test is a plan/T031 condition, not an explicit FR. Revising it changes the
+claim contract and evidence for FR-016/018/020 and SC-003/005; allowing
+unreviewed execution or an unauthenticated result would violate them.
+
+### U1 — What stops at expiry
+
+Keep `D = original run dispatch UTC + 1,800 s` including approval, queue,
+pull and startup. Both controller and supervisor enforce the original
+deadline without a runner heartbeat. Reject unsafe clocks, expired starts
+and insufficient remaining budget. Use conservative monotonic timers,
+an early cutoff for new calls, bounded waits and a separate supervisor for
+hung scoring. Configure a finite [replica timeout](https://learn.microsoft.com/en-us/azure/container-apps/jobs#job-settings)
+as backup only: it is relative to the replica, not dispatch.
+
+At the sole provider boundary reserve each ordinal atomically, refuse 501
+before send and never refund uncertain sends. Recheck the fence, cancellation
+and time at the last send point, including after waits. Reject expired
+reservations. On cancellation or expiry revoke admission, abort outstanding
+I/O, stop scoring and request named termination. No new sends, accepted
+results or late passes at or after `D`. Without timely joint confirmation
+the run fails permanently, even if the runner vanished or the write arrives
+late. Test delayed launch, clock skew, paused sends, in-flight calls, hung
+scoring, lost runner and confirmation racing expiry.
+
+**Residual:** aborting a wait cannot recall accepted provider work or its
+bill. A pause after the final check, a stalled supervisor or an unresolved
+Start can delay a transmission, work cessation or named stop. A timeout
+verdict cannot prove otherwise. Ask service owners for cancellation and
+billing semantics and the platform owner for observed timing, clock policy,
+stop margin and negative tests. Observations are not worst-case guarantees.
+An application deadline can govern acceptance and new request admission;
+changing FR-019/SC-004 from actual cessation and timely stop issuance to
+local fencing and recorded stop attempts requires explicit revision. Keep
+FR-020's irreversible failure. Any post-expiry model request remains a
+failure, not an allowed grace period.
+
+### U4 — When to reuse the slot
+
+For cancellation or timeout use [Stop Execution](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/jobs/stop-execution?view=rest-resource-manager-containerapps-2026-07-01)
+only for the stored name. Neither 200 nor 202 releases the slot. For every
+outcome reconcile the exact GET: require consistent terminal state
+(`Succeeded`, `Failed` or `Stopped`), end time, expected replica/container
+exits and no outstanding launch or work. Terminal does not mean passed.
+Missing, contradictory, unknown or nonterminal evidence, including 404,
+keeps all revisions, promotion and teardown blocked. On ambiguous launch
+the platform owner must prove non-launch or reconcile the exact execution;
+never infer exit from silence, lease expiry or elapsed time.
+
+Set manual trigger, parallelism and completion count one, retry limit zero,
+finite timeout and reviewed CPU/memory limits. Reject replacement claims
+and disable dispatch, suite and provider retries. Monitor runtime, outstanding
+calls and [resource charges](https://learn.microsoft.com/en-us/azure/container-apps/billing)
+against owner-set thresholds; alert on uncertainty and keep monitoring
+during quarantine. Test late starts, delayed shutdown after success and
+failure, inconsistent exit data and alert escalation.
+
+**Residual:** terminal metadata is not an exhaustive process history or
+provider drain certificate. Fixed resources bound a rate, not total spend
+under uncertain cleanup. Require platform-owner evidence for reconciliation,
+prices, residual exposure and escalation. Deciding that corroborated terminal
+evidence suffices changes the plan and LQ6 proof standard; releasing without
+verified termination would contradict FR-019/SC-004 and is not proposed.
+Replacing the hard residual ceiling with monitored exposure would change
+[sizing](data-model.md#capacity-and-cost), T004/T006 and LQ2, not remove
+FR-004/005 or authorize unbounded cost. Retain the ceiling until decided.
+
+### Constitutional assessment
+
+The [constitution](../../.specify/memory/constitution.md) does not prescribe
+measured boot, a provider kill SLA or a particular Azure exit signal.
+No amendment is needed to **assess** these controls. Principle II still
+blocks adoption without authenticated, least-privilege isolation; a known
+alternate launcher or indistinguishable unauthorized claimant cannot be
+waived as a documentation gap. VII requires owned alerts, not a claim that
+monitoring enforces a cap. VIII retains reviewed Terraform delivery. IX–XI
+forbid substituting weaker tests for current requirements or accepting HIGH
+findings: revise affected artifacts through human gates first, then reassess.
+XIII–XV retain separate workflow review, independent reviewers and supply
+chain checks. Under XVIII, [LQ1–LQ7](quickstart.md#live-qualification-checklist)
+and smoke cannot replace #183's live privacy and quality suite. T033 remains
+blocked pending qualified prerequisites and must pass before T046 and merge.
+
 ## Revised pass 3: joint proof and work cutoff
 
 **Decision for analysis only.** [The maintainer](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847)
