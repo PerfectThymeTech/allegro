@@ -11,10 +11,10 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: in-progress
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-15
 ---
@@ -81,3 +81,4 @@ on the human's behalf.
 - 2026-12-15 — T037: production export, 981 focused unit checks, 64 Chromium cases, 190 documents and 94 diagrams passed. Full check: 642 tools passed, 4 skipped. Full test: 1,089 backend and 2,413 management passed. No page changes; #188 still open at main 9a8c1f7.
 - 2026-12-15 — T037 blocker: no graphical screen reader here. Verified live-region updates, not speech. Both themes still need the manual checks in docs/testing.md (Shared controls gallery).
 - 2026-12-15 — implementation complete
+- 2026-12-15 — converge pass 1: appended T038 for keyboard-readable narrow labels and T039 for the fully disabled stepper frame

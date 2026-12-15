@@ -116,3 +116,8 @@ stylesheet, gallery and tests. Each phase's `[P]` pair can run concurrently
 after its prerequisites: T003/T004, US1 T007/T008, US2 T012/T013, US3
 T018/T019, US4 T026/T027, US5 T030/T031, then T035/T036. Run remaining
 tasks in order. Do not change other features' specs or migrate product pages.
+
+## Phase 9: Convergence
+
+- [ ] T038 CRITICAL — In `code/management/tests/browser/test_controls.py`, first reproduce the narrow long-label gap in both themes: setting `scrollLeft` in script does not demonstrate keyboard access. In `management_app/components/controls.py` and `control_styles.py` under `code/management`, make the complete long button and chip labels readable at 320 px without requiring horizontal scrolling or a pointer. Preserve their specified heights, names and the chip's noninteractive, non-Tab-stop semantics. Verify with the keyboard and check for page overflow per Constitution XVII, FR-023 and the long-label edge case (partial).
+- [ ] T039 Extend the two-theme disabled matrix in `code/management/tests/browser/test_controls.py` to check the entire disabled stepper, including its value area and outer border. In `code/management/management_app/components/control_styles.py`, use `--surface-3`, `--fg-subtle` and `--line` on the fully disabled group. Verify that an enabled stepper at either limit retains its normal fill, `--control-line` and focus handoff per FR-004, FR-012 and FR-024 (partial).
