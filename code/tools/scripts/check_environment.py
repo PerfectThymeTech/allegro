@@ -2,8 +2,8 @@
 
 Reads the `environment_manifest` output (a JSON file) and the reviewed environment files, asks
 Azure Resource Manager and Microsoft Graph for read-only state through the Azure CLI sign-in of the
-caller, and reports one result per check. Output holds names, identifiers and fixed reason codes;
-never a secret, a secret reference value or an input value. Exit code 0 only when nothing failed.
+caller, and reports one result per check. Output holds names, identifiers, public image references
+and fixed reason codes; never secrets or setting values. Exit code 0 only when nothing failed.
 """
 
 import argparse
@@ -30,6 +30,9 @@ ALLOWED_SKIP = "public_access_disabled"
 GRAPH = "https://graph.microsoft.com/v1.0"
 ARM = "https://management.azure.com"
 IMAGE_REPOSITORY = r"[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+"
+IMAGE_REFERENCE = re.compile(
+    rf"{IMAGE_REPOSITORY}(?::[A-Za-z0-9_][A-Za-z0-9_.-]{{0,127}})?(?:@{DIGEST.pattern})?"
+)
 # On Windows the Azure CLI is `az.cmd`, which a bare `az` does not start.
 AZ = shutil.which("az") or "az"
 API_VERSIONS = {
@@ -246,25 +249,52 @@ def settings_complete(context: Context) -> Check:
     )
 
 
-def revision_state(context: Context, app: dict[str, Any]) -> tuple[bool, str]:
-    resource = fetch(context, app["id"]) or {}
-    properties = resource.get("properties", {})
+def object_at(data: object, *path: str) -> dict[str, Any]:
+    for key in path:
+        if not isinstance(data, dict):
+            return {}
+        data = data.get(key)
+    return data if isinstance(data, dict) else {}
+
+
+def app_properties(context: Context, app_id: str) -> dict[str, Any]:
+    try:
+        return object_at(fetch(context, app_id), "properties")
+    except OSError, ValueError, subprocess.TimeoutExpired:
+        return {}
+
+
+def revision_health(state: dict[str, Any]) -> tuple[bool, str]:
+    health, running = state.get("healthState"), state.get("runningState")
+    ready = ("Running", "RunningAtMaxScale", "Processing")
+    healthy = health == "Healthy" and (running is None or running in ready)
+    detail = state.get("runningStateDetails")
+    if detail in (
+        "ImagePullBackOff",
+        "ErrImagePull",
+        "CrashLoopBackOff",
+        "start_reason_settings_missing",
+    ):
+        return healthy, detail
+    reasons = []
+    if health in ("Healthy", "Unhealthy", "None", "Unknown"):
+        reasons.append(health)
+    if running in (*ready, "Stopped", "Failed", "Degraded", "Activating", "ActivationFailed"):
+        reasons.append(running)
+    return healthy, "/".join(reasons) or "unknown"
+
+
+def revision_state(
+    context: Context, app: dict[str, Any], properties: dict[str, Any] | None = None
+) -> tuple[bool, str]:
+    if properties is None:
+        properties = app_properties(context, app["id"])
     latest = properties.get("latestRevisionName")
-    if not latest:
+    if not isinstance(latest, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", latest):
         return False, "no revision"
     revision = fetch_revision(context, app["id"], latest)
-    state = (revision or {}).get("properties", {})
-    healthy = state.get("healthState") == "Healthy" and state.get("runningState") in {
-        "Running",
-        "RunningAtMaxScale",
-        "Processing",
-        None,
-    }
-    return healthy, str(
-        state.get("runningStateDetails")
-        or "/".join(str(state[key]) for key in ("healthState", "runningState") if key in state)
-        or "unknown"
-    )
+    healthy, reason = revision_health(object_at(revision, "properties"))
+    return healthy, f"{latest}: {reason}"
 
 
 def fetch_revision(context: Context, app_id: str, revision: str) -> dict[str, Any] | None:
@@ -272,7 +302,7 @@ def fetch_revision(context: Context, app_id: str, revision: str) -> dict[str, An
         return context.access.arm(
             f"{app_id}/revisions/{revision}", API_VERSIONS["microsoft.app/containerapps"]
         )
-    except LookupError:
+    except LookupError, OSError, ValueError, subprocess.TimeoutExpired:
         return None
 
 
@@ -295,14 +325,6 @@ def revisions_healthy(context: Context) -> Check:
     return passed("revisions-healthy", "container-apps", "latest revisions healthy")
 
 
-def object_at(data: object, *path: str) -> dict[str, Any]:
-    for key in path:
-        if not isinstance(data, dict):
-            return {}
-        data = data.get(key)
-    return data if isinstance(data, dict) else {}
-
-
 def expected_image(context: Context, key: str) -> str | None:
     pin = object_at(context.files, "app_environment", "container_apps", key, "image")
     repository = pin.get("repository")
@@ -314,6 +336,20 @@ def expected_image(context: Context, key: str) -> str | None:
     if tag is None and isinstance(digest, str) and DIGEST.fullmatch(digest):
         return f"{repository}@{digest}"
     return None
+
+
+def template_image(properties: dict[str, Any]) -> str | None:
+    containers = object_at(properties, "template").get("containers")
+    if not isinstance(containers, list) or len(containers) != 1:
+        return None
+    image = object_at(containers[0]).get("image")
+    return image if isinstance(image, str) and IMAGE_REFERENCE.fullmatch(image) else None
+
+
+def image_matches(expected: str, actual: str) -> bool:
+    registry, _, image = expected.partition("/")
+    actual_registry, _, actual_image = actual.partition("/")
+    return registry.lower() == actual_registry.lower() and image == actual_image
 
 
 def images_running(context: Context) -> Check:
@@ -335,13 +371,17 @@ def images_running(context: Context) -> Check:
         ):
             problems.append(f"{name}: expected {expected}, invalid_app_id")
             continue
-        resource = fetch(context, app_id) or {}
-        containers = resource.get("properties", {}).get("template", {}).get("containers", [])
-        image = containers[0].get("image", "") if containers else ""
-        if image != expected:
-            healthy, reason = revision_state(context, app)
-            suffix = "" if healthy else f" ({reason})"
-            problems.append(f"{name}: not running {expected}{suffix}")
+        properties = app_properties(context, app_id)
+        if not properties:
+            problems.append(f"{name}: expected {expected}, app_unreadable")
+            continue
+        image = template_image(properties)
+        if image is None or not image_matches(expected, image):
+            issue = f"configured {image}, template_mismatch" if image else "template_unreadable"
+            healthy, reason = revision_state(context, app, properties)
+            if not healthy:
+                issue += f"; {reason}"
+            problems.append(f"{name}: expected {expected}, {issue}")
     if problems:
         return failed("images-running", "container-apps", "; ".join(problems))
     return passed("images-running", "container-apps", "configured images are running")

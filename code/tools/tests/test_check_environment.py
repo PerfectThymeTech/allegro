@@ -524,6 +524,17 @@ def test_images_running_fails_closed_on_incomplete_app_data(image_case, missing)
         assert "ghcr.io/x/management:sha-" + "a" * 40 in result.detail
 
 
+def test_images_running_rejects_ambiguous_template_containers(image_case):
+    module, world, context = image_case
+    containers = world[RUNTIME_ID]["properties"]["template"]["containers"]
+    containers.append({"image": "ghcr.io/x/other:v1.0.0"})
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert "template_unreadable" in result.detail
+
+
 def test_images_running_does_not_echo_malformed_template_images(image_case):
     module, world, context = image_case
     container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
@@ -635,6 +646,27 @@ def test_images_running_omits_untrusted_pull_details_on_template_mismatch(image_
     )
     result = module.images_running(context)
     assert result.status == "fail" and "Unhealthy" in result.detail
+    assert SENTINEL not in result.detail
+
+
+def test_images_running_keeps_template_mismatch_when_diagnostics_time_out(image_case, monkeypatch):
+    module, world, context = image_case
+    arm = context.access.arm
+
+    def timeout_on_revision(path, api_version):
+        if path == f"{RUNTIME_ID}/revisions/runtime--1":
+            raise TimeoutError(SENTINEL)
+        return arm(path, api_version)
+
+    monkeypatch.setattr(context.access, "arm", timeout_on_revision)
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = container["image"]
+    container["image"] = "ghcr.io/x/other:v1.0.0"
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert expected in result.detail and container["image"] in result.detail
     assert SENTINEL not in result.detail
 
 
