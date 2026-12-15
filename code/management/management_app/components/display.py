@@ -97,9 +97,9 @@ def page_header(
 
 def card(
     *body: rx.Component,
-    title: Text | None = None,
+    title: Text | rx.Component | None = None,
     tile: rx.Component | None = None,
-    subtext: Text | None = None,
+    subtext: Text | rx.Component | None = None,
     right: rx.Component | None = None,
     span: Literal[1, 2] = 1,
 ) -> rx.Component:
@@ -442,7 +442,7 @@ _ROW_BUTTON: Final = {
 }
 
 
-def _row_text(title: Text, detail: Text) -> rx.Component:
+def _row_text(title: Text, detail: Text | rx.Component) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.span(
@@ -462,7 +462,7 @@ def _row_text(title: Text, detail: Text) -> rx.Component:
 def list_row(
     symbol: IconName,
     title: Text,
-    detail: Text,
+    detail: Text | rx.Component,
     *,
     tone: TileTone = "neutral",
     right: rx.Component | None = None,

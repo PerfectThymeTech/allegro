@@ -543,7 +543,20 @@ def _meters_and_events() -> rx.Component:
         font_size=var("fs-13"),
         gap=var("sp-14"),
     )
-    events = timeline(
+    audit = audit_log(
+        audit_row("2026-11-11T22:43:00Z", "i-user", "You changed the voice idle timeout to 45 s."),
+        audit_row("2026-11-11T22:41:00Z", "i-quality", "The billing agent passed review."),
+    )
+    return card_grid(
+        card(meters, title="Meters"),
+        card(_session_events("Session timeline"), title="Session timeline"),
+        card(audit, title="Audit log"),
+        columns=3,
+    )
+
+
+def _session_events(name: str) -> rx.Component:
+    return timeline(
         timeline_event("2026-11-11T22:41:02Z", "Session started", "Voice · R13", tone="voice"),
         timeline_event(
             "+0:04", "Message received", "Text · invoice question", relative=True, tone="text"
@@ -554,17 +567,133 @@ def _meters_and_events() -> rx.Component:
         ),
         timeline_event("+0:07", "Waiting", "Caller paused", relative=True),
         timeline_event("+3:12", "Goodbye", "Resolved", relative=True, tone="ok"),
-        name="Session timeline",
+        name=name,
     )
-    audit = audit_log(
-        audit_row("2026-11-11T22:43:00Z", "i-user", "You changed the voice idle timeout to 45 s."),
-        audit_row("2026-11-11T22:41:00Z", "i-quality", "The billing agent passed review."),
+
+
+def _datasets() -> rx.Component:
+    selected = rx.client_state("live")
+    samples = [
+        ("help", "Help desk", "Manual", 18, "v2", "Support", "2026-12-04T12:00:00Z"),
+        ("live", "GPT-Live samples", "Imported", 50, "v4", "Billing", "2026-12-02T12:00:00Z"),
+        ("draft", "<em>Draft</em>", "Manual", 8, "v1", "Unassigned", "2026-11-30T12:00:00Z"),
+    ]
+    return card(
+        data_table(
+            "Datasets",
+            [
+                TableColumn("Dataset"),
+                TableColumn("Source"),
+                TableColumn("Cases", numeric=True),
+                TableColumn("Version"),
+                TableColumn("Used by"),
+                TableColumn("Updated"),
+            ],
+            [
+                TableRow(
+                    key,
+                    [
+                        rx.el.strong(name),
+                        source,
+                        cases,
+                        rx.badge(version, variant="soft"),
+                        owner,
+                        rx.el.span(time_display(instant, mode="date"), color=var("fg-subtle")),
+                    ],
+                )
+                for key, name, source, cases, version, owner, instant in samples
+            ],
+            empty="No datasets yet",
+            selected=selected.value,
+            on_select=selected.set,
+        ),
+        title="Datasets",
     )
-    return card_grid(
-        card(meters, title="Meters"),
-        card(events, title="Session timeline"),
-        card(audit, title="Audit log"),
-        columns=3,
+
+
+def _service_health() -> rx.Component:
+    checked = rx.client_state("2026-12-10T22:43:00Z")
+
+    def status(label, timestamp, state):
+        return rx.flex(
+            rx.el.span(label, timestamp, color=var("fg-subtle"), font_size=var("fs-12")),
+            rx.badge(state, variant="soft"),
+            align="center",
+            gap=var("sp-8"),
+            style={"@media (max-width: 560px)": {"flex_direction": "column", "align_items": "end"}},
+        )
+
+    return rx.el.div(
+        card(
+            row_group(
+                "Services",
+                list_row(
+                    "i-check",
+                    "Conversation service",
+                    "Reachable",
+                    tone="ok",
+                    right=status("checked ", time_display(checked.value), "Healthy"),
+                ),
+                list_row(
+                    "i-check",
+                    "Text model",
+                    rx.el.span("gpt-6.2-sol · aif-caller-int", font_family=var("mono")),
+                    tone="ok",
+                    right=status("checked ", time_display(checked.value), "Healthy"),
+                ),
+                list_row(
+                    "i-warn",
+                    "Voice model",
+                    rx.el.span("gpt-live-1 · aif-caller-int", font_family=var("mono")),
+                    tone="warn",
+                    right=status(
+                        "last call ",
+                        time_display("2026-12-07T12:00:00Z", mode="date"),
+                        "Idle 3 days",
+                    ),
+                ),
+                variant="divided",
+            ),
+            title="Service health",
+            subtext=rx.el.span(
+                "Checked ",
+                time_display(checked.value),
+                " · times in ",
+                time_display(checked.value, mode="zone"),
+            ),
+            right=rx.button(
+                icon("i-refresh", size=14),
+                "Refresh",
+                variant="ghost",
+                on_click=checked.set("2026-12-10T22:44:00Z"),
+            ),
+        ),
+        role="group",
+        aria_label="Service health",
+    )
+
+
+def _conversation() -> rx.Component:
+    return rx.el.div(
+        card(
+            rx.el.div(
+                tile_group(
+                    "Conversation metrics",
+                    "key-value",
+                    ("p50", "1.2 s"),
+                    ("p95", "1.6 s"),
+                    ("Interrupts", "1"),
+                    ("Tools", "2"),
+                ),
+                _session_events("Conversation timeline"),
+                display="grid",
+                gap=var("sp-16"),
+            ),
+            title=rx.el.span(time_display("2026-11-11T22:41:02Z"), " · 3 min 12 s"),
+            right=rx.flex(rx.badge("Voice"), rx.badge("Text"), gap=var("sp-6")),
+        ),
+        role="group",
+        aria_label="Conversation example",
     )
 
 
@@ -615,6 +744,9 @@ def display_section() -> rx.Component:
         _data_states(),
         _browser_time(),
         _icon_catalogue(),
+        section_label("Sample compositions"),
+        _datasets(),
+        card_grid(_service_health(), _conversation(), columns=2),
         aria_labelledby="display-title",
         display="grid",
         grid_template_columns="minmax(0, 1fr)",
