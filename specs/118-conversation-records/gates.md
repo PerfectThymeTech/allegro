@@ -88,3 +88,5 @@ on the human's behalf.
 - 2026-12-15 — resumed: T042
 - 2026-12-15 — implement session: T042–T045 (Phase 8: US5 — Durable last call (P2))
 - 2026-12-15 — paused after T045: Phase 8: US5 — Durable last call (P2) done
+- 2026-12-15 — resumed: T046
+- 2026-12-15 — implement session: T046–T048 (Phase 9: US7 — Origin separation (P2))
