@@ -74,6 +74,7 @@ class ConversationPolicy:
                 identifier,
                 "text" if self.slot.mode == "text" else "voice",
                 new=new,
+                restoring=not new,
                 source=self.admission.record_source,
                 agent=self.active_agent_id,
                 revision_id=self.slot.revision_id,

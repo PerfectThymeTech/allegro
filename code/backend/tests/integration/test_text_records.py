@@ -6,6 +6,9 @@ import pytest
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.domain.records import Record, Revision
+from caller_runtime.services.conversation import ConversationExecutor
+from caller_runtime.services.conversation_policy import ConversationPolicy
+from caller_runtime.services.record_queries import live
 from caller_runtime.services.record_writer import RecordWriter
 from tests.contract.test_text_endpoint import (
     admission_case as admission_case,
@@ -94,6 +97,48 @@ def test_effective_ids_and_failures_do_not_change_chat(endpoint):
     assert failed["status"] == "active" and not failed["running"]
     assert failed["failedTurns"][-1]["code"] == "upstream_unavailable"
     assert "private-question" not in str(store._container.records)
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+@pytest.mark.parametrize("restore", ["valid", "invalidated", "failed"])
+def test_running_continuation_uses_restored_position(endpoint, monkeypatch, restore):
+    endpoint.controls["wire_actions"] = [("handover_1", {})]
+    key = identifier(endpoint.post(1))
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    endpoint.clock.advance(1)
+    if restore == "invalidated":
+        endpoint.history.records[key]["activeAgentId"] = "removed"
+    elif restore == "failed":
+
+        async def fail(*args):
+            raise PermissionError("handover_not_allowed")
+
+        monkeypatch.setattr(ConversationPolicy, "restore_position", fail)
+    positions = []
+    submit = ConversationExecutor.submit_text
+
+    async def paused(controller, *args):
+        await endpoint.runtime.records.flush()
+        repo = RecordRepository(
+            container=endpoint.records.replica("reader"), utc_now=endpoint.clock.utc_now
+        )
+        positions.extend(
+            row for row in (await live(repo, endpoint.clock.utc_now)).data if row["id"] == key
+        )
+        return await submit(controller, *args)
+
+    monkeypatch.setattr(ConversationExecutor, "submit_text", paused)
+    endpoint.post(2, conversationId=key)
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    first, _, running, waiting = [v.document for v in endpoint.records._versions[key]]
+    assert running["running"] and not waiting["running"]
+    assert running["entryAgentId"] == first["entryAgentId"] == "welcome"
+    if restore == "failed":
+        assert not positions and waiting["failedTurnCount"] == 1
+    else:
+        (position,) = positions
+        expected = ("b-entry", "beta") if restore == "valid" else ("welcome", None)
+        assert (position["currentAgentId"], position["currentCommunityId"]) == expected
 
 
 @pytest.mark.anyio

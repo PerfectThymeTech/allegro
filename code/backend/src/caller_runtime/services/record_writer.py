@@ -128,6 +128,12 @@ class Observer:
     def waiting(self, failure: Failure | None = None) -> None:
         self.submit("waiting", failure=failure)
 
+    @_isolated
+    def restored(self, agent: str, community: str | None) -> None:
+        self.position(agent, community)
+        self.writer.active.add(self)
+        self.submit("running")
+
     def end(self, reason: EndReason) -> None:
         self.submit("final", reason=reason)
 
@@ -465,23 +471,24 @@ class RecordWriter:
         number: int,
         idle: int,
         correlation_id: str | None = None,
+        restoring: bool = False,
     ) -> Observer | None:
         try:
-            return self.begin(
-                Record.start(
-                    id=key,
-                    at=self.utc_now(),
-                    channel=channel,
-                    origin=source.origin,
-                    run_id=source.run_id,
-                    item_id=source.item_id,
-                    entry_agent_id=agent,
-                    revision=Revision(id=revision_id, number=number),
-                    idle_seconds=idle,
-                ),
-                new=new,
-                correlation_id=correlation_id,
+            record = Record.start(
+                id=key,
+                at=self.utc_now(),
+                channel=channel,
+                origin=source.origin,
+                run_id=source.run_id,
+                item_id=source.item_id,
+                entry_agent_id=agent,
+                revision=Revision(id=revision_id, number=number),
+                idle_seconds=idle,
             )
+            if restoring:
+                # Keep admission time, but don't checkpoint the temporary Welcome slot.
+                return Observer(self, record, correlation_id)
+            return self.begin(record, new=new, correlation_id=correlation_id)
         except Exception:
             self.observe("dropped", None, deferred=True)
             return None

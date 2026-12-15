@@ -161,11 +161,13 @@ class TextConversationService:
             observer = policy.observe(
                 getattr(self._runtime, "records", None), identifier, new=stored is None
             )
-            recording.attach(observer)
-            if stored is not None:
-                await self._resume(controller, stored.conversation)
-                if observer:
-                    observer.position(policy.active_agent_id, policy.active_community_id)
+            try:
+                if stored is not None:
+                    await self._resume(controller, stored.conversation)
+            finally:
+                if stored is not None and observer:
+                    observer.restored(policy.active_agent_id, policy.active_community_id)
+                recording.attach(observer)
             if closed:
                 await emit({"type": "conversation", "conversationId": identifier})
                 await controller.open_text(emit, started=started)
