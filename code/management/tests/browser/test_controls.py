@@ -83,7 +83,10 @@ def test_gallery_switches_theme_without_reloading(gallery: Page, scheme):
     expect(section).to_have_css("color", token(gallery, "fg"))
     assert gallery.evaluate("window.__galleryLoaded === true")
     editor = section.get_by_role("textbox", name="Display name")
-    editor.fill("Unsaved change")
+    tab_to(gallery, editor, limit=80)
+    gallery.keyboard.press("Control+a")
+    gallery.keyboard.type("Unsaved change")
+    expect(editor).to_have_value("Unsaved change")
     toggle.click()
     expect(root).to_have_css("color-scheme", scheme)
     expect(editor).to_have_value("Unsaved change")
@@ -427,12 +430,23 @@ def test_field_associations_and_input(gallery: Page, fields: Locator):
     expect_ring(gallery)
     invalid = fields.get_by_role("textbox", name="Invalid input")
     expect(invalid).to_have_accessible_description("Choose another name.")
+    tab_to(gallery, invalid)
+    gallery.keyboard.press("End")
+    gallery.keyboard.type("!")
+    expect(invalid).to_have_value("Reserved!")
     expect(invalid).to_have_attribute("aria-invalid", "true")
     over = fields.get_by_role("textbox", name="Over limit")
     expect(over).to_have_attribute("aria-invalid", "true")
     expect(over).to_have_accessible_description("9 of 8 bytes Too long by 1 bytes.")
-    over.fill("é中")
+    tab_to(gallery, over)
+    gallery.keyboard.press("End")
+    gallery.keyboard.press("Backspace")
+    expect(over).to_have_value("é中")
     expect(over).to_have_accessible_description("5 of 8 bytes")
+    expect(over).not_to_have_attribute("aria-invalid", "true")
+    gallery.keyboard.type("abc")
+    expect(over).to_have_value("é中abc")
+    expect(over).to_have_accessible_description("8 of 8 bytes")
     expect(over).not_to_have_attribute("aria-invalid", "true")
     ids = fields.locator("[id]").evaluate_all("els => els.map(el => el.id)")
     assert len(set(ids)) == len(ids)
@@ -469,7 +483,10 @@ def test_field_textarea_modes_and_growth(gallery: Page, fields: Locator):
         }""",
             family,
         )
-        area.fill("one")
+        tab_to(gallery, area, limit=80)
+        gallery.keyboard.press("Control+a")
+        gallery.keyboard.type("one")
+        expect(area).to_have_value("one")
         small = area.evaluate("el => el.offsetHeight")
         area.fill("one\ntwo\nthree\nfour")
         assert small < area.evaluate("el => el.offsetHeight") < 160
@@ -496,10 +513,25 @@ def test_field_textarea_modes_and_growth(gallery: Page, fields: Locator):
         )
 
 
-def test_field_owner_error_survives_length_recovery(gallery: Page, fields: Locator):
+@pytest.fixture(params=["pointer", "keyboard"])
+def activate(gallery: Page, request):
+    def perform(target: Locator, key: str):
+        if request.param == "keyboard":
+            tab_to(gallery, target, limit=80)
+            gallery.keyboard.press(key)
+        else:
+            target.click()
+        expect(target).to_be_focused()
+
+    return perform
+
+
+def test_field_owner_error_survives_length_recovery(gallery: Page, fields: Locator, activate):
     area = fields.get_by_role("textbox", name="Prompt addition")
-    area.fill("Still editing")
-    fields.get_by_role("button", name="Simulate rejection").click()
+    tab_to(gallery, area, limit=80)
+    gallery.keyboard.press("Control+a")
+    gallery.keyboard.type("Still editing")
+    activate(fields.get_by_role("button", name="Simulate rejection"), "Enter")
     message = "This prompt needs review."
     error = fields.get_by_text(message, exact=True)
     expect(error).to_be_visible()
@@ -510,10 +542,14 @@ def test_field_owner_error_survives_length_recovery(gallery: Page, fields: Locat
     assert error.get_attribute("id") in area.get_attribute("aria-describedby").split()
     area.fill("a" * 4098)
     expect(fields.locator("#prompt-overflow")).to_have_text("Too long by 2 bytes.")
-    area.fill("Now shorter")
+    gallery.keyboard.press("Control+a")
+    gallery.keyboard.type("Now shorter")
+    expect(area).to_have_value("Now shorter")
+    expect(fields.locator("#prompt-overflow")).to_have_count(0)
+    expect(fields.locator("#prompt-counter")).to_have_text("11 of 4,096 bytes")
     expect(error).to_be_visible()
     expect(area).to_have_attribute("aria-invalid", "true")
-    fields.get_by_role("button", name="Clear rejection").click()
+    activate(fields.get_by_role("button", name="Clear rejection"), "Space")
     expect(error).to_have_count(0)
     expect(area).not_to_have_attribute("aria-invalid", "true")
     expect(area).to_have_value("Now shorter")
@@ -631,7 +667,8 @@ def test_byte_feedback_boundaries_and_latency(gallery: Page, fields: Locator):
 
 
 def test_delayed_owner_replies_and_explicit_resets(gallery: Page):
-    gallery.get_by_text("Delayed owner replies", exact=True).click()
+    tab_to(gallery, gallery.get_by_text("Delayed owner replies", exact=True), limit=80)
+    gallery.keyboard.press("Enter")
     prompt = gallery.get_by_role("textbox", name="Delayed prompt")
     counter = gallery.locator("#delayed-prompt-counter")
     slider = gallery.get_by_role("slider", name="Delayed timeout")
@@ -639,11 +676,18 @@ def test_delayed_owner_replies_and_explicit_resets(gallery: Page):
     live = count.locator('[aria-live="polite"]')
     less = count.get_by_role("button", name="Decrease delayed count")
 
+    def send(name):
+        tab_to(gallery, gallery.get_by_role("button", name=name, exact=True))
+        gallery.keyboard.press("Enter")
+
     def edit(key):
-        prompt.press("End")
-        prompt.press(key)
-        slider.press("ArrowRight")
-        less.press("Enter")
+        tab_to(gallery, prompt, limit=80)
+        gallery.keyboard.press("End")
+        gallery.keyboard.press(key)
+        tab_to(gallery, slider)
+        gallery.keyboard.press("ArrowRight")
+        tab_to(gallery, less)
+        gallery.keyboard.press("Enter")
 
     def check(text, seconds, number):
         expect(prompt).to_have_value(text)
@@ -662,10 +706,10 @@ def test_delayed_owner_replies_and_explicit_resets(gallery: Page):
 
     edit("a")
     check("a", 50, 4)
-    gallery.get_by_role("button", name="Hold first reply").click()
+    send("Hold first reply")
     edit("b")
     check("ab", 55, 3)
-    gallery.get_by_role("button", name="Deliver held reply").click()
+    send("Deliver held reply")
     reply = gallery.get_by_test_id("delayed-reply")
     expect(reply).to_have_text("a / 50 / 4")
     check("ab", 55, 3)
@@ -676,10 +720,10 @@ def test_delayed_owner_replies_and_explicit_resets(gallery: Page):
     expect(pending).to_have_attribute("data-edit", "3")
     expect(pending).to_have_attribute("data-reset", "0")
     expect(less).to_be_disabled()
-    gallery.get_by_role("button", name="Reset to held values").click()
+    send("Reset to held values")
     check("a", 50, 4)
     expect(less).to_be_enabled()
-    gallery.get_by_role("button", name="Deliver latest reply").click()
+    send("Deliver latest reply")
     expect(reply).to_have_text("abc / 60 / 2")
     check("a", 50, 4)
     edit("d")
@@ -687,6 +731,10 @@ def test_delayed_owner_replies_and_explicit_resets(gallery: Page):
     expect(pending).to_have_text("ad / 55 / 3")
     expect(pending).to_have_attribute("data-edit", "1")
     expect(pending).to_have_attribute("data-reset", "1")
+    tab_to(gallery, count.get_by_role("button", name="Increase delayed count"))
+    gallery.keyboard.press("Space")
+    expect(live).to_have_text("4")
+    expect(pending).to_have_text("ad / 55 / 4")
 
 
 def test_segmented_single_pressed(gallery: Page):
@@ -700,6 +748,8 @@ def test_segmented_single_pressed(gallery: Page):
     )
     day = group.get_by_role("button", name="Day")
     week = group.get_by_role("button", name="Week")
+    long_label = "All conversations since the previous release"
+    all_time = group.get_by_role("button", name=long_label)
     expect_styles(
         week,
         height="26px",
@@ -715,7 +765,10 @@ def test_segmented_single_pressed(gallery: Page):
         ("Tab", week, "day"),
         ("Enter", week, "week"),
         ("Enter", week, "week"),
-        ("Shift+Tab", day, "week"),
+        ("Tab", all_time, "week"),
+        ("Space", all_time, "all"),
+        ("Shift+Tab", week, "all"),
+        ("Shift+Tab", day, "all"),
         ("Space", day, "day"),
         ("click", week, "week"),
     ):
@@ -727,7 +780,7 @@ def test_segmented_single_pressed(gallery: Page):
         expect(target).to_be_focused()
         pressed = group.get_by_role("button", pressed=True)
         expect(pressed).to_have_count(1)
-        expect(pressed).to_have_accessible_name(value.title())
+        expect(pressed).to_have_accessible_name(long_label if value == "all" else value.title())
         expect_styles(
             pressed, color=token(gallery, "fg"), background_color=token(gallery, "surface")
         )
@@ -1042,16 +1095,16 @@ def expect_confirmations(group: Locator, trigger: Locator, *updates: str, expire
         expect(group.get_by_test_id("latest-result")).to_be_visible()
 
 
-def test_toast_before_display_and_inline_failure(gallery: Page, confirmations: Locator):
+def test_toast_before_display_and_inline_failure(gallery: Page, confirmations: Locator, activate):
     pair = confirmations.get_by_role("button", name="Complete two actions")
-    pair.click()
+    activate(pair, "Enter")
     expect_confirmations(confirmations, pair, SAVED)
     gallery.clock.fast_forward(3399)
     expect_confirmations(confirmations, pair, SAVED)
     gallery.clock.fast_forward(1)
     expect_confirmations(confirmations, pair, SAVED, expired=True)
     failure = confirmations.get_by_role("button", name="Simulate failure")
-    failure.click()
+    activate(failure, "Space")
     error = confirmations.get_by_text("Could not save preferences. Try again.", exact=True)
     expect(error).to_be_visible()
     expect(error).to_have_css("color", token(gallery, "danger-ink"))

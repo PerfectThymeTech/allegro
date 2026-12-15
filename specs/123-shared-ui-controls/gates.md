@@ -1,7 +1,7 @@
 ---
 feature: 123-shared-ui-controls
 issue: 123
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -96,3 +96,4 @@ on the human's behalf.
 - 2026-12-15 — review round 4: 0 applied, 0 rejected, 1 escalated
 - 2026-12-15 — Review follow-up: explicit edit order and reset signal selected for T040; keyboard outcomes for T041. T027 and T037 still require real speech and focus checks.
 - 2026-12-15 — T040: delayed first replies preserved current text, byte feedback and numeric edits in light and dark Chromium. Resetting to the acknowledged value worked; the pre-reset reply did not undo it.
+- 2026-12-15 — T041: 72 Chromium cases passed in light and dark, including keyboard outcomes and delayed replies; 987 unit cases, management mypy and focused Ruff passed. Waiting for T027/T037 speech and focus evidence before convergence.

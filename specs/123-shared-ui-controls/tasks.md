@@ -125,4 +125,4 @@ tasks in order. Do not change other features' specs or migrate product pages.
 ## Review fixes
 
 - [X] T040 Reproduce delayed owner replies in both themes in `code/management/tests/browser/test_controls.py`. Keep the latest text, byte feedback, slider and stepper edits in `management_app/components` under `code/management` using the explicit edit order and reset signal in `contracts/controls.md`. Exercise genuine resets to earlier values and stale replies after reset. Update fixture owners and documentation (FR-011, FR-012, FR-015–FR-018).
-- [ ] T041 In `code/management/tests/browser/test_controls.py`, operate the long time range, rejection, clearing, paired confirmation, failure and overflow recovery examples by keyboard and assert their outcomes in both themes (FR-030, SC-002). DOM checks do not complete T027 or T037.
+- [X] T041 In `code/management/tests/browser/test_controls.py`, operate the long time range, rejection, clearing, paired confirmation, failure and overflow recovery examples by keyboard and assert their outcomes in both themes (FR-030, SC-002). DOM checks do not complete T027 or T037.
