@@ -79,3 +79,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T013: Phase 4: User Story 3 — serialize conflicting publications done
 - 2026-12-15 — resumed: T014 (PR #196 comment 7747337134)
 - 2026-12-15 — implement session: T014–T016 (Phase 5: User Story 2 — unpublished commit)
+- 2026-12-15 — T014–T016: confirmed missing-source failures and recovery offline for runtime, management and both; denial and timeout remain distinct. Linux ci.py check passed (818 passed, 4 skipped); 190 documents and 91 diagrams verified. Classifier tests now select Git Bash on Windows after CI run 49625316668 selected WSL. No images published.
+- 2026-12-15 — paused after T016: Phase 5: User Story 2 — unpublished commit done
