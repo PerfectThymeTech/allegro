@@ -2,7 +2,7 @@
 feature: 102-fix-release-image-tags
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1
@@ -35,6 +35,8 @@ Why it matters: It decides whether a release can ever publish a build that `main
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
+**Answer:** A, by @marvinbuss in PR #196 comment 7733573768: if the commit image is missing after serialization, fail before any push with a clear summary; let `main` publish the commit first, then rerun the release; do not rebuild on the release path.
+
 ## Q2: Rescan before adding a version tag
 
 **Question:** Before a release adds `vX.Y.Z` to an image that `sha-<commit>` already names, should the run scan that published image again for secrets and HIGH or CRITICAL vulnerabilities and fail before adding the tag when it finds any? (FR-001, Edge Cases)
@@ -51,6 +53,8 @@ Why it matters: The commit image may have been published days or weeks before th
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
+**Answer:** A, by @marvinbuss in PR #196 comment 7733573768: rescan the exact published image by digest with the same pinned scanner and policy as `main`; block the release tag on secrets or HIGH/CRITICAL findings; the release and commit tags must identify the same digest.
+
 ## Q3: How overlapping runs are coordinated
 
 **Question:** How should **Publish Images** keep two runs from writing the same tag at the same time? (FR-004, User Story 3)
@@ -66,3 +70,5 @@ Why it matters: GitHub's container registry has no write that refuses to replace
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
+
+**Answer:** A, by @marvinbuss in PR #196 comment 7733573768: serialize `main`, release and manual publications by commit; different commits may publish in parallel; do not cancel a running publication; document how to rerun a waiting release displaced by another pending run.
