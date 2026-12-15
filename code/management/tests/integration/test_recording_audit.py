@@ -1,0 +1,182 @@
+"""One content-free call-audit item per attempt, even across ambiguous store writes."""
+
+import asyncio
+import json
+from datetime import timedelta
+from unittest.mock import Mock
+
+import pytest
+from azure.core import MatchConditions
+from azure.cosmos.exceptions import CosmosHttpResponseError
+from fastapi import Response
+
+from tests.contract.test_recordings import LAB, MEMBER, NOW, OWNER, RUN, browser, invoke, missing
+from tests.contract.test_recordings import access as access
+from tests.unit.test_security import security as security
+from tests.unit.test_security import signing_key as signing_key
+
+
+class Container:
+    def __init__(self):
+        self.documents = {}
+        self.offline = self.lose_reply = self.reject_replace = False
+        self.writes = 0
+
+    async def read_item(self, *, item, partition_key, initial_headers):
+        assert initial_headers == {"x-ms-consistency-level": "Strong"}
+        if self.offline:
+            raise TimeoutError("private-store-detail")
+        if (partition_key, item) not in self.documents:
+            raise CosmosHttpResponseError(status_code=404)
+        return self.documents[partition_key, item].copy()
+
+    async def create_item(self, *, body, retry_write):
+        assert retry_write == 0
+        if (body["dayBucket"], body["id"]) in self.documents:
+            raise CosmosHttpResponseError(status_code=409)
+        return self.write(body)
+
+    async def replace_item(self, *, item, body, etag, match_condition, retry_write):
+        assert retry_write == 0 and match_condition == MatchConditions.IfNotModified
+        assert item == body["id"]
+        if self.reject_replace:
+            raise TimeoutError("private-store-detail")
+        if self.documents[body["dayBucket"], item]["_etag"] != etag:
+            raise CosmosHttpResponseError(status_code=412)
+        return self.write(body)
+
+    def write(self, body):
+        if self.offline:
+            raise TimeoutError("private-store-detail")
+        self.writes += 1
+        saved = body | {"_etag": str(self.writes)}
+        self.documents[body["dayBucket"], body["id"]] = saved
+        if self.lose_reply:
+            raise TimeoutError("lost-acknowledgement")
+        return saved.copy()
+
+
+@pytest.fixture
+def audit():
+    from management_app.adapters.recording_audit import RecordingAudit
+
+    container, clock = Container(), Mock(return_value=NOW)
+    return RecordingAudit(container, "int", clock), container, clock
+
+
+def test_lost_create_and_completion_acknowledgements_reconcile_without_replay(audit):
+    repository, container, _ = audit
+    container.lose_reply = True
+
+    async def attempt():
+        reserved = await repository.reserve("play", LAB, OWNER)
+        assert reserved.record.outcome == "pending"
+        await repository.complete(reserved, "success", "play")
+        await repository.complete(reserved, "success", "play")
+
+    asyncio.run(attempt())
+    (item,) = container.documents.values()
+    assert container.writes == 2
+    assert item["dayBucket"] == NOW.date().isoformat() and item["timestamp"].endswith("Z")
+    assert item["actor"] == OWNER and item["recordingId"] == LAB and item["ttl"] == 86400
+    assert item["outcome"] == "success" and item["reason"] == item["action"] == "play"
+    assert item["correlationId"] and "runId" not in item
+
+
+def test_run_retries_across_midnight_keep_one_owner_count_and_absolute_ttl(audit):
+    from management_app.adapters.recording_audit import AuditUnavailable, RecordingAudit
+
+    repository, container, clock = audit
+
+    async def scenario():
+        initial = await repository.reserve("delete_run", RUN, OWNER, owner_run=True)
+        clock.return_value += timedelta(days=1)
+        await repository.complete(initial, "pending", "pending", deleted_count=3)
+        restarted = RecordingAudit(container, "int", clock)
+        current = await restarted.reserve("delete_run", RUN, OWNER, owner_run=True)
+        assert current.record.id == initial.record.id and current.record.deleted_count == 3
+        assert current.record.ttl == 30 * 86400
+        assert await RecordingAudit(container, "dev", clock).run(RUN) is None
+        with pytest.raises(AuditUnavailable):
+            await repository.complete(initial, "success", "delete_run", deleted_count=1)
+        await restarted.complete(current, "success", "delete_run", deleted_count=4)
+        assert (await repository.run(RUN)).record.deleted_count == 4
+
+    asyncio.run(scenario())
+    (item,) = container.documents.values()
+    assert item["actor"] == OWNER and item["ttl"] == 86400
+    assert item["runId"] == RUN and item["deletedCount"] == 4
+
+
+def test_every_attempt_including_each_seek_and_denial_is_audited(access, audit):
+    repository, container, _ = audit
+    access.gate.service.audit = repository
+    headers = browser(access.identity)
+    for start in (0, 44):
+        assert (
+            invoke(access, "play", LAB, headers | {"Range": f"bytes={start}-"}).status_code == 204
+        )
+    access.operation.return_value = Response(status_code=400)
+    assert invoke(access, "peaks", LAB, headers).status_code == 400
+    missing(invoke(access, "delete", LAB, browser(access.identity, "foreign")))
+    missing(invoke(access, "play", "private-invalid-content", {}))
+    items = list(container.documents.values())
+    assert len(items) == 5
+    assert [item["reason"] for item in items] == [
+        "play",
+        "play",
+        "invalid_request",
+        "not_found",
+        "not_found",
+    ]
+    assert items[-1]["actor"] == "anonymous" and "recordingId" not in items[-1]
+    evidence = json.dumps(items) + str(access.telemetry.event.call_args_list)
+    assert all(
+        value not in evidence for value in ("private-invalid-content", "foreign", headers["Cookie"])
+    )
+
+
+def test_run_owner_retries_share_one_audit_but_denials_never_touch_it(access, audit):
+    repository, container, _ = audit
+    access.gate.service.audit = repository
+    access.item.id, access.item.source, access.item.run_id = MEMBER, "quality_run", RUN
+    headers = browser(access.identity)
+    access.operation.return_value = Response(status_code=202)
+    assert invoke(access, "delete_run", RUN, headers).status_code == 202
+    (pending,) = container.documents.values()
+    access.store.first.return_value = None
+    for _ in range(2):
+        missing(invoke(access, "delete_run", RUN, browser(access.identity, "other")))
+    assert container.documents[pending["dayBucket"], pending["id"]] == pending
+    access.operation.return_value = Response(status_code=204)
+    for _ in range(2):
+        assert invoke(access, "delete_run", RUN, headers).status_code == 204
+    assert access.operation.await_count == 2
+    assert [v["outcome"] for v in container.documents.values()] == ["success", "failure", "failure"]
+
+
+@pytest.mark.parametrize("action", ["play", "peaks", "delete"])
+def test_unconfirmed_audit_fails_closed_and_never_replays_effects(access, audit, action):
+    repository, container, _ = audit
+    access.gate.service.audit = repository
+    headers = browser(access.identity)
+    container.offline = True
+    result = invoke(access, action, LAB, headers)
+    assert result.status_code == 503 and "private-store-detail" not in result.text
+    access.operation.assert_not_awaited()
+    assert access.telemetry.event.call_args.kwargs["reason"] == "audit_unavailable"
+    container.offline, container.reject_replace = False, True
+
+    async def effect(grant):
+        assert (
+            container.documents[grant.audit.record.day_bucket, grant.audit.record.id]["outcome"]
+            == "pending"
+        )
+        return Response(status_code=204)
+
+    access.operation.side_effect = effect
+    assert invoke(access, action, LAB, headers).status_code == 503
+    access.operation.assert_awaited_once()
+    (item,) = container.documents.values()
+    assert item["outcome"] == "pending"
+    assert "private-store-detail" not in str(access.telemetry.event.call_args_list)
