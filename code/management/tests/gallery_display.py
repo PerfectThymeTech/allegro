@@ -366,7 +366,7 @@ def _checks_and_facts() -> rx.Component:
         card(
             facts(
                 ("Retention", "30 days"),
-                ("Access", rx.badge("Private", variant="soft")),
+                ("Access", "Private"),
                 (
                     "Reference",
                     rx.flex(
@@ -596,7 +596,7 @@ def _datasets() -> rx.Component:
                         rx.el.strong(name),
                         source,
                         cases,
-                        rx.badge(version, variant="soft"),
+                        version,
                         owner,
                         rx.el.span(time_display(instant, mode="date"), color=var("fg-subtle")),
                     ],
@@ -617,7 +617,7 @@ def _service_health() -> rx.Component:
     def status(label, timestamp, state):
         return rx.flex(
             rx.el.span(label, timestamp, color=var("fg-subtle"), font_size=var("fs-12")),
-            rx.badge(state, variant="soft"),
+            rx.el.span(state),
             align="center",
             gap=var("sp-8"),
             style={"@media (max-width: 560px)": {"flex_direction": "column", "align_items": "end"}},
@@ -690,7 +690,7 @@ def _conversation() -> rx.Component:
                 gap=var("sp-16"),
             ),
             title=rx.el.span(time_display("2026-11-11T22:41:02Z"), " · 3 min 12 s"),
-            right=rx.flex(rx.badge("Voice"), rx.badge("Text"), gap=var("sp-6")),
+            right=rx.flex(rx.el.span("Voice"), rx.el.span("Text"), gap=var("sp-6")),
         ),
         role="group",
         aria_label="Conversation example",

@@ -71,8 +71,9 @@ uv run --directory code/management --locked python -m pytest -m browser tests/br
 `gallery_host` uses `editor_host_factory` with a local fixture identity and synthetic data.
 Only `tests/editor_app.py` registers `/gallery`; the product export must not include it.
 The suite checks the catalogue and the dataset, Service health and conversation examples
-against independent expectations. Switching themes, selecting a dataset and refreshing the
-sample must not fetch data. Compare all 52 symbols at four sizes with the
+against independent expectations. Until the #123 control handoff, verify that chip labels
+are plain text in the facts and all three examples. Switching themes, selecting a dataset and
+refreshing the sample must not fetch data. Compare all 52 symbols at four sizes with the
 [design reference](https://github.com/PerfectThymeTech/allegro/pull/188#issuecomment-7712461953).
 
 - Control the browser clock: a pending area is silent at 999 ms and shows **Loading** at

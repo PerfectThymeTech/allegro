@@ -158,7 +158,7 @@ def test_gallery_control_handoff(browser: Browser, gallery_host, theme):
         expect(page.locator("html")).to_contain_class(theme)
         expect(page.get_by_test_id("theme-toggle")).to_have_count(1)
         facts = page.locator("dl").filter(has_text="Retention")
-        expect(facts.locator("dd .rt-Badge")).to_have_text("Private")
+        expect(facts.locator("dd").get_by_text("Private", exact=True)).to_be_visible()
         copy = facts.get_by_role("button", name="Copy reference")
         expect(copy.locator("svg")).to_have_attribute("aria-hidden", "true")
         page.evaluate("navigator.clipboard.writeText('')")
@@ -168,12 +168,19 @@ def test_gallery_control_handoff(browser: Browser, gallery_host, theme):
         expect(page.locator("#metrics")).to_be_in_viewport()
 
         datasets = page.get_by_role("grid", name="Datasets", exact=True)
-        expect(datasets.locator(".rt-Badge")).to_have_text(["v2", "v4", "v1"])
+        for version in ("v2", "v4", "v1"):
+            expect(datasets.get_by_role("gridcell", name=version, exact=True)).to_be_visible()
         health = page.get_by_role("group", name="Service health")
-        expect(health.locator(".rt-Badge")).to_have_text(["Healthy", "Healthy", "Idle 3 days"])
+        rows = health.get_by_role("listitem")
+        expect(rows).to_have_count(3)
+        for row, state in zip(rows.all(), ("Healthy", "Healthy", "Idle 3 days"), strict=True):
+            expect(row.get_by_text(state, exact=True)).to_be_visible()
         expect(health.get_by_role("button", name="Refresh")).to_contain_class("rt-variant-ghost")
         call = page.get_by_role("group", name="Conversation example")
-        expect(call.locator(".rt-Badge")).to_have_text(["Voice", "Text"])
+        for channel in ("Voice", "Text"):
+            expect(call.get_by_text(channel, exact=True)).to_be_visible()
+        for example in (facts, datasets, health, call):
+            expect(example.locator(".rt-Badge")).to_have_count(0)
         area = page.get_by_role("region", name="Runs · card area")
         _area_action(area, "Fail")
         retry = area.get_by_role("button", name="Retry")
