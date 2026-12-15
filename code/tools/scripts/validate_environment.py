@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from synthetic_evidence import REGION, structure_errors
+
 ROOT = Path(__file__).resolve().parents[3]
 ENVIRONMENTS = ROOT / "code/infra/environments"
 ENVIRONMENT_NAMES = ("int", "dev", "tst", "prd")
@@ -37,6 +39,7 @@ SECRET_VALUE = re.compile(
     r"-----BEGIN|AccountKey=|SharedAccessSignature|eyJ[A-Za-z0-9_-]{10,}\.|[A-Za-z0-9+/=]{40,}"
 )
 REVIEWED_FINGERPRINT = "app_environment.application.reviewed_fingerprint"
+EVALUATION = "app_environment.synthetic_evaluation"
 SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 LOCATION = re.compile(r"[a-z0-9]{3,30}")
 FOUNDRY_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]")
@@ -143,6 +146,9 @@ def secret_like(value: str) -> bool:
 def scan_secrets(value: Any, path: str, report: Report, file: str) -> None:
     if isinstance(value, dict):
         for key, child in value.items():
+            if path == "app_environment" and key == "synthetic_evaluation":
+                # Closed schema below checks every field, including hashes and token counts.
+                continue
             child_path = f"{path}.{key}" if path else key
             if SECRET_KEY.search(key) and key not in SECRET_KEY_ALLOWED:
                 report.error(file, child_path, "secret_like_key")
@@ -331,6 +337,28 @@ def check_app_environment(data: dict[str, Any], report: Report, file: str) -> No
     if key_id is not None and not KEY_ID.fullmatch(key_id):
         report.error(file, "app_environment.signing_key.key_id", "invalid_format")
     get(data, "app_environment.monitoring.workspace_name", report, file)
+    app = data.get("app_environment")
+    if not isinstance(app, dict) or "synthetic_evaluation" not in app:
+        return
+    record = app["synthetic_evaluation"]
+    errors = structure_errors(record)
+    for field, code in sorted(errors):
+        report.error(file, f"{EVALUATION}.{field}" if field else EVALUATION, code)
+    if errors or record["mode"] == "off":
+        return
+    env = data["environment"]
+    if env.get("name") != "int" or env.get("location") != REGION:
+        report.error(file, EVALUATION, "unsupported_environment")
+    if record["mode"] == "enabled" and not report.errors:
+        existing = {
+            data["state"]["storage_account_name"],
+            app["model"]["account_name"],
+            app["container_apps"]["runtime"]["app_name"],
+            app["container_apps"]["management"]["app_name"],
+        }
+        for key, value in record["names"].items():
+            if value in existing:
+                report.error(file, f"{EVALUATION}.names.{key}", "must_differ")
 
 
 def check_variable_file(directory: Path, name: str, report: Report) -> dict[str, Any] | None:

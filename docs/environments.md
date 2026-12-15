@@ -38,6 +38,17 @@ root only the `environment` object and its own object, written to a temporary fi
 A second environment is a copy of the folder with different names and a different subscription; no
 module, script or workflow changes.
 
+### Synthetic evaluation inputs
+
+Leave `app_environment.synthetic_evaluation` absent (or set only `"mode": "off"`).
+The offline validator recognizes two other record shapes in `int` in Sweden Central:
+`enabled` requires dedicated names, a Language tier, model capacity, a pinned release,
+sizing and evidence; `retire` takes only the mode and the previous release. Neither
+record authorizes delivery. The validator rejects unknown fields, duplicate keys and
+categories, and reports only fixed field names and problem codes. Use opaque references
+of up to 39 letters, digits, hyphens or underscores starting with a letter or digit,
+not URLs, credentials or sample content. See the [record definitions](../specs/192-azure-synthetic-evaluation/data-model.md).
+
 ## Deployments
 
 Three Terraform roots deliver an environment. Each root keeps one file per service and one module call per

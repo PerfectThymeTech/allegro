@@ -490,6 +490,22 @@ def test_only_int_in_sweden_central_can_opt_in(base, field):
     assert (EVALUATION, "unsupported_environment") in problems(base)
 
 
+def test_evaluation_names_must_not_alias_existing_resources(base):
+    data = read(base)
+    app = data["app_environment"]
+    record = synthetic_environment()
+    record["names"].update(
+        language=app["model"]["account_name"],
+        controller=app["container_apps"]["runtime"]["app_name"],
+        storage=data["state"]["storage_account_name"],
+    )
+    mutate(base, EVALUATION, record)
+    assert problems(base) >= {
+        (f"{EVALUATION}.names.{field}", "must_differ")
+        for field in ("language", "controller", "storage")
+    }
+
+
 @pytest.mark.parametrize("ref", ["../file", "https://example.invalid/?sig=value", "x\nlog", ""])
 def test_synthetic_references_are_opaque(base, ref):
     record = synthetic_environment()
