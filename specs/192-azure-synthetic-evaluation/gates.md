@@ -7,7 +7,7 @@ clarify_rounds: 2
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 4
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -71,3 +71,4 @@ on the human's behalf.
 - 2026-12-15 — Analyze pass 4 on feb0938: 4 HIGH findings posted (U3 control authority, U2 execution-bound claim, U1 work cutoff and stop issuance, U4 positive cleanup and residual exposure). 24 FRs and 8 SCs mapped to 32 tasks; 64 fields cited, no conflicts. No accepted risks, host selection or approval. All live checks open; #183 T033 blocked.
 - 2026-12-15 — Reopened downstream gates for the [pass 4 answers on 02a9fe0](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7744535296): Q1–Q4 A, design assessment only. No new evidence, risk acceptance or approval.
 - 2026-12-15 — Pass 4 [evidence hold](plan.md#pass-4-evidence-checklist): plan and T031 updated. U3, U2, U1 and U4 remain HIGH and open on one path. Await new owner evidence or a materially different alternative, not another vote. No new pass or approval. LQ1–LQ7 open; #183 T033 blocked.
+- 2026-12-15 — Analyze pass 5 on 2968bc6: [observable controls proposal](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7750768140) assessed, not adopted. 4 HIGH findings open: U3 independent review outstanding; U2 first claimant, U1 application deadline, U4 shutdown evidence and cost need decisions and owner proof. Unchanged 24 FRs, 8 SCs, 32 tasks and 64 field mappings. No risk acceptance or approval. LQ1–LQ7 open; #183 T033 blocked.

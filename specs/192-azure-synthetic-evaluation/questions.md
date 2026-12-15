@@ -1,11 +1,78 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: analyze
-round: 4
+round: 5
 status: open
 ---
 
-# Analysis pass 4: evidence hold
+# Analysis pass 5: observable controls
+
+The [alternative](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7750768140)
+answers the pass-four request for a new approach. [Assessment on `2968bc6`](research.md#pass-4-alternative-observable-controls):
+public documentation supports individual checks, not equivalence to all
+four holds. All remain HIGH. No risk acceptance, implementation approval
+or live authority. #183 T033 stays blocked.
+
+Reply on [#193](https://github.com/PerfectThymeTech/allegro/pull/193) with
+`@copilot pass 5 Q2: …, Q3: …, Q4: …`. Supply Q1 separately when available.
+Choices direct revisions only; missing evidence keeps the affected hold open.
+
+## Q1: Independent review evidence
+
+**Question:** When available, which non-sensitive reference records the second authorized user's independent controller review and the platform owner's permission checks? (U3, HIGH)
+
+Why it matters: [Start permits overrides](research.md#u3--who-can-launch).
+Only the trusted controller enforces a fixed bodyless request. Review is
+outstanding; no repeat vote is needed.
+
+**Recommended:** Keep the hold until the review covers separate digest promotion, strict caller checks, effective launch rights, external exposure and cost.
+
+## Q2: Trust in the first claimant
+
+**Question:** Should the design rely on exclusive job identity and Azure running the pinned template instead of requiring a measured image and instance attestation? (U2, HIGH)
+
+Why it matters: [the signed receipt](research.md#u2--what-a-receipt-establishes)
+authenticates the first key's subsequent messages, not its original holder.
+
+**Recommended:** Option A: Assess the narrower trust model only if the platform owner can show exclusive identity use and rejection of unauthorized first claims.
+
+| Option | Design consequence |
+| --- | --- |
+| A | Revise the plan, claim contract, T031/T032 and LQ5 to require digest provenance, exact ARM correlation, one authenticated claim and verified receipt. Keep blocked if exclusivity or wrong-claim rejection cannot be shown. |
+| B | Retain the measured-instance hold. Template and receipt checks are additional controls only. |
+
+## Q3: Application deadline
+
+**Question:** Should expiry require local cancellation and a durable stop request by the deadline, with remote completion and ARM delivery tracked separately? (U1, HIGH)
+
+Why it matters: [replica timeout and local abort](research.md#u1--what-stops-at-expiry)
+cannot prove remote work ended or a named stop reached ARM on time,
+especially when launch is unresolved.
+
+**Recommended:** Option A: Specify testable local obligations without promising provider cancellation. Never allow a post-expiry model send or a late pass.
+
+| Option | Design consequence |
+| --- | --- |
+| A | Revise FR-019/SC-004, contract, T019/T024/T031 and LQ6 to require application cutoff and durable revocation by dispatch + 1,800 s without GitHub. Issue named stop immediately when identifiable; track unresolved delivery and provider work under quarantine. Require evidence for the final-send race and delayed starts. |
+| B | Keep current cessation and named stop issuance requirements. Hold for same-path timing evidence; local fencing alone cannot qualify. |
+
+## Q4: Shutdown evidence and cost
+
+**Question:** Should corroborated named terminal evidence replace exhaustive process proof, and should the hard residual cost ceiling remain? (U4, HIGH)
+
+Why it matters: [exit details and spending alerts](research.md#u4--when-to-reuse-the-slot)
+do not establish complete process history or a maximum bill. All options
+block every revision on uncertain launch, shutdown or pending work.
+
+**Recommended:** Option A: Define corroboration with the platform owner and retain the cost ceiling. Never release on stop acknowledgement alone.
+
+| Option | Design consequence |
+| --- | --- |
+| A | Revise cleanup proof in the contract and LQ6: exact terminal GET, consistent end time and expected exits, no pending or delayed work, owner reconciliation of uncertainty. Still require the owner-backed residual ceiling. |
+| B | As A, but propose a different cost policy for review in sizing, T004/T006 and LQ2: bounded resources, priced exposure, monitored thresholds and escalation, explicitly not a guaranteed total. No activation without an owner-approved cost policy. |
+| C | Retain both pass-four evidence standards. Use the new checks only as corroboration. |
+
+## Analysis pass 4: evidence hold
 
 The [maintainer answered](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7744535296)
 the [four design choices on `02a9fe0`](https://github.com/PerfectThymeTech/allegro/blob/02a9fe0/specs/192-azure-synthetic-evaluation/questions.md)
@@ -13,14 +80,7 @@ with **Q1 A, Q2 A, Q3 A, Q4 A**. No new evidence, risk acceptance or
 approval. The [owner checklist](plan.md#pass-4-evidence-checklist) tracks
 the four unresolved HIGH findings on one execution path.
 
-## Q1: New evidence only
-
-**Question:** Which new owner references support the pass 4 evidence checklist, or what materially different alternative warrants reassessment? (U3, U2, U1, U4 — HIGH)
-
-No further vote is needed. Only when new information is available, comment
-on [#193](https://github.com/PerfectThymeTech/allegro/pull/193) with
-`@copilot pass 4 evidence: <finding ID and non-sensitive reference>` or
-`@copilot alternative: <material change>`. Unsupported findings stay open.
+The alternative prompted pass 5, not a change to the current evidence bar.
 
 ## Analysis pass 3: revised requirements
 
