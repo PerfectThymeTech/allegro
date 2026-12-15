@@ -59,3 +59,4 @@ on the human's behalf.
 - 2026-12-15 — paused after T001: Phase 1 done
 - 2026-12-15 — resumed: T002 (PR #190 comment 7727776906)
 - 2026-12-15 — implement session: T002 (Phase 2: Foundation — protect the existing copy behavior)
+- 2026-12-15 — paused after T002: Phase 2 done
