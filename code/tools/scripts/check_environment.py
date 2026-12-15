@@ -217,6 +217,7 @@ def services_provisioned(context: Context) -> Check:
 
 def settings_complete(context: Context) -> Check:
     problems = []
+    binding = context.files.get("app_environment", {}).get("recordings")
     for name, app in apps(context).items():
         resource = fetch(context, app["id"])
         if resource is None:
@@ -224,6 +225,21 @@ def settings_complete(context: Context) -> Check:
             continue
         containers = resource["properties"]["template"]["containers"]
         env = {item["name"]: item for item in containers[0].get("env", [])}
+        recording_keys = {
+            "CALLER_RECORDING_ACCOUNT",
+            "CALLER_RECORDING_ENVIRONMENT",
+            "CALLER_TEST_RECORDING_ENABLED",
+        }
+        expected = {}
+        if binding is not None:
+            expected["CALLER_RECORDING_ACCOUNT"] = binding["account_name"]
+            expected["CALLER_RECORDING_ENVIRONMENT"] = context.environment
+            if name == "runtime":
+                expected["CALLER_TEST_RECORDING_ENABLED"] = str(
+                    binding.get("enabled", False)
+                ).lower()
+        if {key: env[key].get("value") for key in recording_keys & env.keys()} != expected:
+            problems.append(f"{name}: recording settings do not match")
         missing = sorted(set(APP_SETTINGS[name]) - set(env))
         if missing:
             problems.append(f"{name}: missing settings {', '.join(missing)}")
@@ -369,6 +385,88 @@ def no_custom_outbound(context: Context) -> Check:
     if problems:
         return failed("no-custom-outbound", "network", "; ".join(problems))
     return passed("no-custom-outbound", "network", "default rules only")
+
+
+def recording_storage(context: Context) -> Check:
+    problem = failed("recording-storage", "recordings", "recording storage does not match")
+    app = context.files.get("app_environment", {})
+    binding, deployed = app.get("recordings"), context.manifest.get("recordings")
+    if binding is None:
+        return (
+            problem
+            if deployed is not None
+            else passed("recording-storage", "recordings", "unbound")
+        )
+    environment = context.files["environment"]
+    name, enabled = binding["account_name"], binding.get("enabled", False)
+    if not re.fullmatch("[a-z0-9]{3,24}", name) or (enabled and context.environment != "int"):
+        return problem
+    group = (
+        f"/subscriptions/{environment['subscription_id']}"
+        f"/resourceGroups/{app['resource_group_name']}/providers"
+    )
+    account_id = f"{group}/Microsoft.Storage/storageAccounts/{name}"
+    endpoint_id = f"{group}/Microsoft.Network/privateEndpoints/pe-{name}"
+    if (
+        not deployed
+        or deployed["account_name"] != name
+        or deployed["enabled"] is not enabled
+        or deployed["id"].lower() != account_id.lower()
+        or deployed["endpoint_id"].lower() != endpoint_id.lower()
+        or deployed["endpoint_id"] not in context.manifest["private_endpoints"]
+    ):
+        return problem
+    endpoint = fetch(context, endpoint_id) or {}
+    connections = endpoint.get("properties", {}).get("privateLinkServiceConnections", [])
+    if len(connections) != 1:
+        return problem
+    link = connections[0]["properties"]
+    if link["privateLinkServiceId"].lower() != account_id.lower() or link["groupIds"] != ["blob"]:
+        return problem
+    account = fetch(context, account_id) or {}
+    properties = account.get("properties", {})
+    if (
+        account.get("kind") != "StorageV2"
+        or account.get("location") != environment["location"]
+        or account.get("sku", {}).get("name") != "Standard_LRS"
+        or properties.get("provisioningState", "Succeeded") != "Succeeded"
+        or properties.get("publicNetworkAccess") != "Disabled"
+        or properties.get("accessTier") != "Hot"
+        or properties.get("minimumTlsVersion") != "TLS1_2"
+        or properties.get("supportsHttpsTrafficOnly") is not True
+        or properties.get("allowSharedKeyAccess") is not False
+        or properties.get("allowBlobPublicAccess") is not False
+        or properties.get("allowCrossTenantReplication") is not False
+        or properties["encryption"]["services"]["blob"]["enabled"] is not True
+    ):
+        return problem
+    blobs = account_id + "/blobServices/default"
+    service = (fetch(context, blobs) or {}).get("properties", {})
+    container = fetch(context, blobs + "/containers/recordings") or {}
+    policy = fetch(context, account_id + "/managementPolicies/default") or {}
+    if (
+        service.get("isVersioningEnabled") is not False
+        or any(
+            service[key]["enabled"] is not False
+            for key in (
+                "deleteRetentionPolicy",
+                "containerDeleteRetentionPolicy",
+                "changeFeed",
+                "restorePolicy",
+            )
+        )
+        or container["properties"]["publicAccess"] != "None"
+    ):
+        return problem
+    rules = policy["properties"]["policy"]["rules"]
+    if len(rules) != 1 or rules[0]["enabled"] is not True or rules[0]["type"] != "Lifecycle":
+        return problem
+    definition = rules[0]["definition"]
+    if definition["filters"] != {"blobTypes": ["appendBlob"]} or definition["actions"] != {
+        "baseBlob": {"delete": {"daysAfterCreationGreaterThan": 30}}
+    }:
+        return problem
+    return passed("recording-storage", "recordings", "private regional storage and retention match")
 
 
 def private_endpoints_approved(context: Context) -> Check:
@@ -888,6 +986,7 @@ def alert_test(context: Context) -> Check:
 CHECKS: tuple[Callable[[Context], Check], ...] = (
     services_provisioned,
     settings_complete,
+    recording_storage,
     revisions_healthy,
     images_running,
     public_access_matches,

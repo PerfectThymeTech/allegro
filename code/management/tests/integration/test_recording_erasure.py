@@ -238,6 +238,9 @@ def test_resume_both_phases_after_batch_timeout_restart_and_lost_ack(erasure):
     remove(erasure, 202)
     (audit,) = erasure.container.documents.values()
     assert audit["checkpoint"] == {"phase": "verify", "cursor": blobs.fail_at}
+    assert erasure.telemetry.event.call_args.kwargs["fields"]["progress"] == 1
+    remove(erasure, 202)
+    assert erasure.telemetry.event.call_args.kwargs["fields"]["progress"] == 0
     assert not blobs.deleted
     restart(erasure)
     remove(erasure, 404, headers=browser(erasure.identity, "foreign"))

@@ -174,9 +174,7 @@ class Recordings:
                                 raise VersionConflict
                             await self._verify(item, run_id, owner)
                     else:
-                        page = await self.timed(
-                            "store", self.store.page(run_id, progress.cursor)
-                        )
+                        page = await self.timed("store", self.store.page(run_id, progress.cursor))
                         if not page.items:
                             return 204
                         cursor = page.cursor

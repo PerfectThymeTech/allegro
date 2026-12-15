@@ -156,6 +156,14 @@ run "private_recordings_survive_disabled_capture" {
 
   assert {
     condition = (
+      length(azurerm_monitor_scheduled_query_rules_alert_v2.recordings) == 5 &&
+      alltrue([for alert in azurerm_monitor_scheduled_query_rules_alert_v2.recordings : alert.evaluation_frequency == "PT5M" && one(alert.criteria).threshold == 0])
+    )
+    error_message = "Alert on failed captures, lag, missed sweeps, stalled runs and unresolved audits even when capture is disabled."
+  }
+
+  assert {
+    condition = (
       azapi_resource.recordings[0].location == var.environment.location &&
       azapi_resource.recordings[0].body.sku.name == "Standard_LRS" &&
       azapi_resource.recordings[0].body.kind == "StorageV2" &&

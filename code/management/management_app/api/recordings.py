@@ -78,7 +78,13 @@ class RecordingAccess:
         )
 
     def _event(
-        self, action: Action, target: str, reason: Reason, reservation: Reservation | None
+        self,
+        action: Action,
+        target: str,
+        reason: Reason,
+        reservation: Reservation | None,
+        *,
+        progressed: bool = False,
     ) -> None:
         run = action == "delete_run"
         name = (
@@ -91,6 +97,8 @@ class RecordingAccess:
             fields["run_id" if run else "recording_id"] = target
         if run and reservation:
             fields["deleted_count"] = reservation.record.deleted_count or 0
+            if reason == "pending":
+                fields["progress"] = int(progressed)
         with suppress(Exception):
             self.telemetry.event(
                 name,
@@ -127,6 +135,7 @@ class RecordingAccess:
     ) -> Response:
         actor = None
         reservation = None
+        progressed = False
         reason: Reason = "not_found"
         try:
             try:
@@ -142,6 +151,10 @@ class RecordingAccess:
                     try:
                         response, reason = await self._perform(action, grant, operation)
                     finally:
+                        progressed = (
+                            reservation.record.checkpoint != grant.audit.record.checkpoint
+                            or reservation.record.deleted_count != grant.audit.record.deleted_count
+                        )
                         reservation = grant.audit
                     if isinstance(response, _Audio):
                         # ASGI sends the body only after dispatch has returned.
@@ -181,7 +194,7 @@ class RecordingAccess:
         except AuditUnavailable:
             self._event(action, target, "audit_unavailable", reservation)
             return failure(503)
-        self._event(action, target, reason, reservation)
+        self._event(action, target, reason, reservation, progressed=progressed)
         response.headers.update(PRIVATE)
         return response
 

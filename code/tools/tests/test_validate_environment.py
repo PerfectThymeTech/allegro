@@ -53,6 +53,26 @@ def test_repository_int_environment_is_valid():
     assert report.errors == []
 
 
+def test_recordings_require_a_dedicated_account_and_explicit_int_only_enablement(base):
+    setting = "app_environment.recordings"
+    account = {"account_name": "callerintrecordings"}
+    mutate(base, setting, account)
+    assert not problems(base)
+    mutate(base, setting, account | {"enabled": True})
+    assert not problems(base)
+    mutate(base, "environment.name", "prd")
+    assert any(key == setting + ".enabled" for key, _ in problems(base))
+    for invalid in (
+        {},
+        {"account_name": read(base)["state"]["storage_account_name"]},
+        {"account_name": "https://unreviewed.example"},
+        account | {"enabled": "true"},
+        account | {"endpoint": "custom"},
+    ):
+        mutate(base, setting, invalid)
+        assert any(key.startswith(setting) for key, _ in problems(base))
+
+
 @pytest.mark.parametrize(
     "image",
     [
