@@ -116,6 +116,22 @@ async def test_newer_completion_during_write_is_not_cleared_by_old_commit(virtua
         ]
 
 
+async def test_timed_out_attempt_cannot_drop_a_newer_pending_call(virtual):
+    probe, writer, replica = instance(virtual, "a")
+    replica.commit_delay = 5
+    async with running(virtual, writer):
+        probe.record_call("text", True)
+        await advance(virtual, 1)
+        probe.record_call("text", False)
+        await advance(virtual, 2)
+        assert writer.counts["failed"] == writer.counts["dropped"] == 1
+        replica.commit_delay = 0
+        await advance(virtual, 58)
+        assert len(virtual.attempts) == 2
+        assert virtual.attempts[1].time - virtual.attempts[0].time >= 60
+        assert virtual._container.records["model:text"]["lastCallOutcome"] == "failure"
+
+
 @pytest.mark.parametrize(
     "change",
     [

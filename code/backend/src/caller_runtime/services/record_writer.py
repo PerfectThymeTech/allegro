@@ -14,6 +14,8 @@ from uuid import uuid4, uuid7
 
 from caller_runtime.adapters.record_repository import (
     WRITE_BUDGET,
+    LastCall,
+    Model,
     RecordConflict,
     RecordExpired,
     RecordRepository,
@@ -33,7 +35,7 @@ from caller_runtime.domain.records import (
 from caller_runtime.domain.shared_history import Handover as Decision
 from caller_runtime.observability import Telemetry, sanitize_correlation_id
 
-Kind = Literal["create", "running", "periodic", "waiting", "final", "sweep"]
+Kind = Literal["create", "running", "periodic", "waiting", "final", "sweep", "model"]
 PERIOD = timedelta(seconds=10)
 MAX_PENDING = 256
 
@@ -50,6 +52,7 @@ class Snapshot:
     reason: EndReason | None = None
     failure: Failure | None = None
     queued_at: float = field(default_factory=monotonic, compare=False)
+    model: Model | None = None
 
 
 def _isolated[**P](
@@ -310,6 +313,51 @@ class RecordWriter:
         self._probe_at: datetime | None = None
         self._probing = False
         self._workers: list[asyncio.Task[None]] = []
+        self._pending_calls: dict[Model, LastCall] = {}
+        self._cooldown: dict[Model, asyncio.TimerHandle] = {}
+
+    async def load_call(self, model: Model) -> LastCall | None:
+        return await (await self._store()).load_call(model)
+
+    def record_call(self, model: Model, call: LastCall) -> None:
+        if model in self._pending_calls:
+            self._pending_calls[model] = max(call, self._pending_calls[model])
+            return
+        self._pending_calls[model] = call
+        if model not in self._cooldown and f"model:{model}" not in self._busy:
+            self._queue_call(model)
+
+    def _queue_call(self, model: Model) -> None:
+        timer = self._cooldown.pop(model, None)
+        if timer and asyncio.get_running_loop().time() < timer.when():
+            # Event loops can wake a timer up to one clock tick early.
+            self._cooldown[model] = asyncio.get_running_loop().call_at(
+                timer.when(), self._queue_call, model, context=Context()
+            )
+            return
+        if model in self._pending_calls:
+            now = self.utc_now()
+            self.enqueue(Snapshot(f"model:{model}", "model", now, now + PERIOD, model=model))
+
+    async def _write_call(self, model: Model, started: float) -> None:
+        # A completion during I/O belongs to the next slot, even if this attempt fails.
+        call = self._pending_calls.pop(model)
+
+        async def attempt() -> None:
+            await self._pace()
+            self._cooldown[model] = asyncio.get_running_loop().call_later(
+                60, self._queue_call, model, context=Context()
+            )
+
+        try:
+            if await (await self._store()).save_call(model, call, attempt):
+                self.observe("written", None, started=started)
+        except RecordConflict:
+            # The competing pair may be older. Recompare at the next eligible slot.
+            self._pending_calls.setdefault(model, call)
+        finally:
+            if model not in self._cooldown and model in self._pending_calls:
+                self._queue_call(model)
 
     def observe(
         self,
@@ -383,6 +431,10 @@ class RecordWriter:
                 worker.cancel()
             await asyncio.gather(self._timer, *self._workers, return_exceptions=True)
             self._queue.clear()
+            for timer in self._cooldown.values():
+                timer.cancel()
+            self._cooldown.clear()
+            self._pending_calls.clear()
             self._saturation()
             self.active.clear()
 
@@ -457,6 +509,8 @@ class RecordWriter:
     def _discard(
         self, job: Snapshot, reason: str, *, deferred: bool = False, origin: str | None = None
     ) -> None:
+        if job.model is not None:
+            self._pending_calls.pop(job.model, None)
         self.observe(reason, job.observer, started=job.queued_at, deferred=deferred, origin=origin)
         if job.observer and job.kind != "periodic":
             job.observer.discard = True
@@ -541,13 +595,19 @@ class RecordWriter:
                     self._probing = True
                     self._probe_at = None
                 async with asyncio.timeout(WRITE_BUDGET) as budget:
-                    await self._dispatch(job, budget)
+                    if job.model is not None:
+                        await self._write_call(job.model, job.queued_at)
+                    else:
+                        await self._dispatch(job, budget)
             except RecordExpired:
                 if job.observer:
                     self._discard(job, "missing")
             except Exception as error:
                 self.observe("failed", job.observer, started=job.queued_at)
-                self._discard(job, "dropped")
+                if job.model is not None:
+                    self.observe("dropped", None, started=job.queued_at)
+                else:
+                    self._discard(job, "dropped")
                 if isinstance(error, (RecordUnavailable, TimeoutError)):
                     self._probe_at = self.utc_now() + timedelta(seconds=5)
             finally:

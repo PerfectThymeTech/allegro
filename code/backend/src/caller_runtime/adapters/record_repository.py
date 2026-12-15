@@ -8,16 +8,16 @@ import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from azure.core import MatchConditions
 from azure.core.exceptions import HttpResponseError, ServiceRequestError, ServiceResponseError
-from pydantic import TypeAdapter
+from pydantic import Field, TypeAdapter
 
 from caller_runtime.domain.configuration import ETAG
-from caller_runtime.domain.conversation import Identifier
+from caller_runtime.domain.conversation import Identifier, Metadata
 from caller_runtime.domain.ports import RecordContainerPort
-from caller_runtime.domain.records import MAX_DOCUMENT_BYTES, Record, RecordSummary
+from caller_runtime.domain.records import MAX_DOCUMENT_BYTES, Record, RecordSummary, RecordTime
 
 COSMOS_METADATA = frozenset({"_etag", "_rid", "_self", "_attachments", "_ts"})
 MUTATION_ID = re.compile(r"[a-f0-9]{32}")
@@ -38,6 +38,26 @@ class RecordConflict(Exception):
 
 class RecordExpired(Exception):
     """Positive evidence of expiry, unlike a session-consistent miss."""
+
+
+Model = Literal["text", "voice"]
+CallOutcome = Literal["success", "failure"]
+
+
+@dataclass(frozen=True, order=True, slots=True)
+class LastCall:
+    """Compare whole pairs, with success breaking ties at the same UTC instant."""
+
+    at: datetime
+    outcome: CallOutcome
+
+
+class _ModelDocument(Metadata):
+    id: Literal["model:text", "model:voice"]
+    kind: Literal["model"] = "model"
+    ttl: Literal[-1] = -1
+    at: RecordTime = Field(alias="lastCallAt")
+    outcome: CallOutcome = Field(alias="lastCallOutcome")
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +87,7 @@ def _encoded(body: Mapping[str, Any]) -> bytes:
     return data
 
 
-def _validated[T: RecordSummary](model: type[T], body: Mapping[str, Any]) -> T:
+def _validated[T: Metadata](model: type[T], body: Mapping[str, Any]) -> T:
     record = model.model_validate_json(_encoded(body), by_name=False)
     if body != record.model_dump(mode="json", by_alias=True):
         raise RecordUnavailable
@@ -109,6 +129,58 @@ class RecordRepository:
         self._production_ttl = _ttl(production_ttl_seconds)
         self._test_ttl = _ttl(test_ttl_seconds)
         self._before_attempt = before_attempt
+
+    async def _model(self, model: Model) -> tuple[LastCall, str] | None:
+        key = f"model:{model}"
+        try:
+            raw = await self._container.read_item(item=key, partition_key=key)
+            document = _validated(
+                _ModelDocument, {k: v for k, v in raw.items() if k not in COSMOS_METADATA}
+            )
+            etag = raw["_etag"]
+            if document.id != key or not isinstance(etag, str) or not ETAG.fullmatch(etag):
+                raise RecordUnavailable
+            return LastCall(document.at, document.outcome), etag
+        except HttpResponseError as error:
+            if error.status_code == 404:
+                return None
+            raise RecordUnavailable from None
+        except Exception:
+            raise RecordUnavailable from None
+
+    async def load_call(self, model: Model) -> LastCall | None:
+        stored = await self._model(model)
+        return stored[0] if stored else None
+
+    async def save_call(
+        self, model: Model, call: LastCall, before_attempt: Callable[[], Awaitable[None]]
+    ) -> bool:
+        """One conditional attempt. Even a conflict consumes this replica's minute."""
+        stored = await self._model(model)
+        if stored and stored[0] >= call:
+            return False
+        document = _ModelDocument(
+            id="model:text" if model == "text" else "model:voice",
+            lastCallAt=call.at,
+            lastCallOutcome=call.outcome,
+        )
+        body = document.model_dump(mode="json", by_alias=True)
+        await before_attempt()
+        try:
+            if stored is None:
+                await self._container.create_item(body=body)
+            else:
+                await self._container.replace_item(
+                    item=document.id,
+                    body=body,
+                    etag=stored[1],
+                    match_condition=MatchConditions.IfNotModified,
+                )
+        except HttpResponseError as error:
+            if error.status_code in (409, 412):
+                raise RecordConflict from None
+            raise RecordUnavailable from None
+        return True
 
     def _stored(self, item: str, document: Mapping[str, Any]) -> StoredRecord:
         etag = document["_etag"]
