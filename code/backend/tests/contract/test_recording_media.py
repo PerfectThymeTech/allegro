@@ -4,9 +4,61 @@ import json
 import runpy
 import struct
 import zlib
+from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 VECTORS = runpy.run_path(str(Path(__file__).parents[3] / "contracts/recording_vectors.py"))
+
+
+def test_metadata_is_immutable_ascii_and_scoped_to_the_signed_source():
+    from caller_runtime.domain.recording import Recording
+
+    values = dict(
+        id="t_" + "a" * 32,
+        owner_key="b" * 64,
+        source="test_lab",
+        session_id="test-1",
+        revision_id="rev-1",
+        revision_number=1,
+        started_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    recording = Recording(**values)
+    assert recording.path == "v1/test/" + "a" * 32
+    assert recording.metadata() == {
+        "version": "1",
+        "id": values["id"],
+        "ownerKey": values["owner_key"],
+        "environment": "int",
+        "conversationId": "test-1",
+        "leg": "1",
+        "source": "test_lab",
+        "revisionId": "rev-1",
+        "revisionNumber": "1",
+        "startedAt": "2026-01-01T00:00:00Z",
+    }
+    with pytest.raises(ValueError):
+        recording.source = "quality_run"
+    run = "1" * 32
+    identifier = f"r_{run}_" + "2" * 32
+    for source in ("simulated_caller", "quality_run"):
+        item = Recording(**(values | {"id": identifier, "run_id": run, "source": source}))
+        assert item.path == f"v1/run/{run}/" + "2" * 32
+        assert item.metadata()["runId"] == run
+    for changes in (
+        {"id": "../bad"},
+        {"source": "production"},
+        {"environment": "prd"},
+        {"source": "quality_run"},
+        {"run_id": run},
+        {"transcript": "forbidden"},
+        {"started_at": datetime(2026, 1, 1)},
+        {"revision_id": "bad\nid"},
+        {"id": identifier, "source": "quality_run", "run_id": "3" * 32},
+    ):
+        with pytest.raises(ValueError):
+            Recording(**(values | changes))
 
 
 def index(block):

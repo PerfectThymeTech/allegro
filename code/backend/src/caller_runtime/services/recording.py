@@ -5,17 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from caller_runtime.domain.conversation import StartPermit, TestSlot
-
-
-@dataclass(frozen=True, slots=True)
-class RecordingStart:
-    id: str
-    session_id: str
-    owner_key: str
-    source: str
-    run_id: str | None
-    revision_id: str
-    revision_number: int
+from caller_runtime.domain.recording import RecordingStart
 
 
 class Reservation(Protocol):
