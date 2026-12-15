@@ -1201,6 +1201,31 @@ def test_ci_file_scan_covers_root_docs_navigation_and_feature_artifacts(monkeypa
     assert any(command[-1] == "code/tools/scripts/check_product_name.py" for command in commands)
 
 
+def test_windows_pre_commit_preserves_large_file_list(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import ci
+
+    files = [f"docs/{i:03} shared controls {'🎵' * 40}.md" for i in range(400)]
+    (tmp_path / "docs").mkdir()
+    for name in files:
+        (tmp_path / name).touch()
+    commands = []
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    monkeypatch.setattr(ci, "run", lambda *args: commands.append(args))
+    monkeypatch.setattr(ci, "environment", lambda: {})
+    monkeypatch.setattr(
+        ci.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout="\n".join(files))
+    )
+    monkeypatch.setattr(sys, "platform", "win32")
+    ci.check()
+    checks = [command for command in commands if "pre-commit" in command]
+    assert [name for cmd in checks for name in cmd[cmd.index("--files") + 1 :]] == files
+    for command in checks:
+        assert len(subprocess.list2cmdline(command).encode("utf-16-le")) // 2 < 32767
+
+
 @pytest.fixture
 def product_name(monkeypatch):
     monkeypatch.syspath_prepend(str(SCRIPTS))

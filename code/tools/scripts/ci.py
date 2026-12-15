@@ -11,6 +11,7 @@ import argparse
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -333,7 +334,7 @@ def check() -> None:
     ]
     if not files:
         raise RuntimeError("No source files found; an empty check is not success.")
-    run(
+    pre_commit = (
         "uv",
         "run",
         "--locked",
@@ -344,8 +345,19 @@ def check() -> None:
         "--config",
         "code/.pre-commit-config.yaml",
         "--files",
-        *files,
     )
+    start = 0
+    if sys.platform == "win32":
+        # Leave room for uv and its Python launcher under CreateProcess's 32,767 UTF-16 units.
+        units = 0
+        for index, path in enumerate(files):
+            size = 1 + len(subprocess.list2cmdline([path]).encode("utf-16-le")) // 2
+            if units and units + size > 30_000:
+                run(*pre_commit, *files[start:index])
+                start = index
+                units = 0
+            units += size
+    run(*pre_commit, *files[start:])
     for script in (
         "validate_environment.py",
         "check_terraform_structure.py",
