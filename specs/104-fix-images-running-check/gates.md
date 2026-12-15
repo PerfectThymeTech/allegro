@@ -4,7 +4,7 @@ issue: 104
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -50,3 +50,5 @@ on the human's behalf.
 - 2026-12-15 — clarify round 2: 1 answered, 0 deferred
 - 2026-12-15 — clarify passed after 2 round(s); fresh scan found no remaining questions
 - 2026-12-15 — paused after clarify: the maintainer asked to stop before planning
+- 2026-12-15 — resumed: plan image verification and regression tests
+- 2026-12-15 — plan created or updated
