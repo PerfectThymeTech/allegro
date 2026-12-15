@@ -2,8 +2,8 @@
 
 **Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Date**: 2026-12-15 | **Spec**: [#192](spec.md)
 
-App-first design for analysis. The [guard and ARM interface](research.md#4-native-termination-assessment)
-are unresolved. No implementation approval, platform evidence or permission to deploy.
+App-first baseline for analysis, not a host selection. The [joint comparison](research.md#pass-2-joint-arm-and-cutoff-comparison)
+found no qualifying path. No implementation approval, platform evidence or permission to deploy.
 
 ## Summary
 
@@ -72,18 +72,20 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    verified inference and Language data actions scoped to their accounts.
    Expose the [outputs](contracts/evaluation.md#plan-apply-and-outputs)
    in `outputs.tf`. Do not repurpose `model_access.tf` or existing app roles.
-3. **Synthetic application.** `synthetic_app.tf` in that root would use
+3. **Synthetic application (blocked baseline).** `synthetic_app.tf` in that root would use
    one isolated Container App on the existing VNet-integrated environment,
    single active revision, no public ingress, application mounts, secrets or
    init containers. Pin the digest, supervisor, release, provider hostnames
    and private endpoint IPs. Deployment, restart and scale-out only bring
    up an idle listener. No evaluation on boot. A replica limit is not a lock.
 4. **Admission and termination — blocked.** [Native assessment](research.md#4-native-termination-assessment)
-   found no hard original-request deadline or per-run ARM result. Review
-   the [minimum guard](contracts/evaluation.md#candidate-guard-protocol--not-adopted)
-   before selecting it. It adds an independent stop identity, private
-   conditional state and a fixed authenticated internal exchange. It still
-   lacks a proven shutdown bound and an ARM request/receipt mapping. Do not
+   found no hard original-request deadline or per-run ARM result. Reject
+   the [watchdog](contracts/evaluation.md#candidate-guard-protocol--not-adopted)
+   as sole enforcement: neither scheduling nor stop propagation is bounded
+   by the cited guarantees. A Container Apps Job limits replica time; Batch
+   starts its clock at job creation and can retry on recovery. Neither proves
+   timely termination, and the proposed ARM relay cannot yet isolate one
+   approved request and its content-free receipt by permissions alone. Do not
    implement `synthetic_control.tf`, grant rights or enable the path absent
    a reviewed, enforceable solution. No dedicated job or controller assumed.
 5. **Protected control.** Main-only `code/tools/scripts/synthetic_publication.py`

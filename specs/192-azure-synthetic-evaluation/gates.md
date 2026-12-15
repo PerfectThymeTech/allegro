@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: in-progress
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -59,3 +59,5 @@ on the human's behalf.
 - 2026-12-15 — tasks created or updated: T001–T030 retained and unchecked. Reworded app, admission, observation, workflow and handoff tasks require fresh analysis and approval.
 - 2026-12-15 — analyze pass 2: 2 findings posted as questions (HIGH U2: one-use authorization and ARM result correlation; HIGH U1: no proven whole-run termination bound even with proposed guard). No risk accepted or implementation approval. T033 blocked.
 - 2026-12-15 — analyze pass 2 answers on 429c7d2 ([maintainer](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7733573817)): Q1 B, Q2 A. [Joint design comparison](research.md#pass-2-joint-arm-and-cutoff-comparison); watchdog rejected as sole enforcement. No selection, implementation approval or live authority.
+- 2026-12-15 — Reopened downstream gates to reflect pass 2 Q2 A in the plan: no sole watchdog enforcement; no host selection or task changes.
+- 2026-12-15 — Plan decision aligned and task dependencies rechecked: T001–T030 unchanged, all unchecked. Host-specific tasks still require a reviewed design before approval.
