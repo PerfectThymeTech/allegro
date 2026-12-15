@@ -1,13 +1,13 @@
 ---
 feature: 113-fix-int-copy-runbook
 issue: 113
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,4 @@ on the human's behalf.
 - 2026-12-15 — resumed: plan after maintainer request (PR comment 7719204387)
 - 2026-12-15 — plan created or updated
 - 2026-12-15 — tasks created or updated
+- 2026-12-15 — analyze passed after 1 pass(es); waiting for approval
