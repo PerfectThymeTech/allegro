@@ -452,6 +452,31 @@ textarea.allegro-editor {{
 .allegro-counter[data-state="warning"] {{ color: {var("warn-ink")}; }}
 .allegro-counter[data-state="overflow"], .allegro-error {{ color: {var("danger-ink")}; }}
 .allegro-editor[aria-invalid="true"] {{ border-color: {var("danger")}; }}
+.allegro-toast-region {{
+  position: fixed;
+  z-index: 100;
+  inset: auto {var("sp-12")} {var("sp-24")};
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}}
+.allegro-toast {{
+  box-sizing: border-box;
+  max-width: 620px;
+  min-width: 0;
+  padding: {var("sp-12")} {var("sp-16")};
+  border-radius: {var("r-10")};
+  background: {var("fg")};
+  color: {var("bg")};
+  font: {var("fw-600")} {var("fs-13")}/1.5 {var("font")};
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  animation: allegro-toast-in 0.25s ease-out both;
+}}
+@keyframes allegro-toast-in {{
+  from {{ opacity: 0; transform: translateY({var("sp-8")}); }}
+  to {{ opacity: 1; transform: translateY(0); }}
+}}
 .allegro-control:disabled,
 .allegro-control[aria-disabled="true"] {{
   background: {var("surface-3")};
