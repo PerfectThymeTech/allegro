@@ -185,9 +185,37 @@ async def test_text_stream_reports_one_terminal_provider_result(text_execution_c
     calls = []
     adapter._call_observer = calls.append
     controller = await setup()
+    settle = adapter._settle
+    observed_at_settlement = []
+
+    async def observe(intent):
+        observed_at_settlement.append(list(calls))
+        await settle(intent)
+
+    adapter._settle = observe
     if status != 200:
         controls["stream_status"] = status
     await controller.submit_text("text-1", "Synthetic question")
     await controller.process_next(emit=emit)
     assert calls == [status == 200]
+    assert observed_at_settlement == [calls]
+    await controller.close()
+
+
+@pytest.mark.parametrize("dispatch", [False, True])
+async def test_non_stream_call_is_observed_only_after_dispatch(text_execution_case, dispatch):
+    setup, _, _, _, controls, _, _, adapter = text_execution_case
+    controller = await setup()
+    calls = []
+    adapter._call_observer = calls.append
+    controls["greeting"] = "Synthetic greeting"
+    if not dispatch:
+        adapter.credential.get_token = AsyncMock(side_effect=OSError())
+    try:
+        await adapter.greeting(
+            controller.policy.slot, controller._budget(), instructions="Hello", prompt="Greet"
+        )
+    except PermissionError:
+        assert not dispatch
+    assert calls == ([True] if dispatch else [])
     await controller.close()

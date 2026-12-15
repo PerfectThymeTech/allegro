@@ -58,6 +58,7 @@ def test_refusal_then_ready_and_stop(endpoint):
         endpoint.client.portal.call(endpoint.runtime.records.flush)
         created = endpoint.records._container.records[key]
         assert created["channels"] == ["voice"] and created["status"] == "active"
+        assert "model:voice" not in endpoint.records._container.records
 
         async def exercise():
             executor = endpoint.runtime._sessions[key]
@@ -98,6 +99,8 @@ def test_refusal_then_ready_and_stop(endpoint):
         browser.command({"type": "stop"})
         assert browser.until_ended()[-1]["code"] == "stopped"
     endpoint.client.portal.call(endpoint.runtime.records.flush)
+    assert endpoint.records._container.records["model:voice"]["lastCallOutcome"] == "success"
+    assert len(endpoint.records._versions["model:voice"]) == 1
     assert len(endpoint.records._versions[key]) == 2
     final = endpoint.records._container.records[key]
     assert final["endReason"] == "stopped" and final["outcome"] == "tool_timeout"

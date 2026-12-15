@@ -749,6 +749,7 @@ class ConversationRuntime:
                         self._record_store, utc_now=self._utc_now, telemetry=telemetry
                     )
                     self.records.start()
+                    self.status.writer = self.records
         except Exception:
             if self._credential is not None:
                 close = getattr(self._credential, "close", None)
@@ -794,6 +795,7 @@ class ConversationRuntime:
             finally:
                 self._sessions.clear()
                 if self.records is not None:
+                    self.status.writer = None
                     await self.records.close()
             if self._credential is not None:
                 close = getattr(self._credential, "close", None)

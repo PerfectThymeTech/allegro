@@ -67,9 +67,14 @@ def test_routed_answer_and_goodbye_have_distinct_outcomes(endpoint):
 def test_effective_ids_and_failures_do_not_change_chat(endpoint):
     store = endpoint.records
     first = identifier(open_conversation(endpoint, 1))
+    # The fixture refuses the greeting, so the caller receives the runtime's fallback.
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    assert store._container.records["model:text"]["lastCallOutcome"] == "failure"
+    endpoint.clock.advance(1)
     second = identifier(endpoint.post(2))
     endpoint.client.portal.call(endpoint.runtime.records.flush)
-    assert set(store._container.records) == {first, second}
+    assert set(store._container.records) == {first, second, "model:text"}
+    assert endpoint.runtime.status.last_call("text")[0] == "success"
     assert not store._container.records[first]["running"]
     assert endpoint.post(3, actor="foreign", conversationId=second).status_code != 200
     legacy = endpoint.history.records[first]
@@ -82,7 +87,8 @@ def test_effective_ids_and_failures_do_not_change_chat(endpoint):
     response = endpoint.post(5, conversationId=second)
     assert parse_sse(response.text)[-1][0] == "error"
     endpoint.client.portal.call(endpoint.runtime.records.flush)
-    assert set(store._container.records) == {first, second, fresh}
+    assert set(store._container.records) == {first, second, fresh, "model:text"}
+    assert len(store._versions["model:text"]) == 1
     assert len(store._versions[first]) == 2
     failed = store._container.records[second]
     assert failed["status"] == "active" and not failed["running"]

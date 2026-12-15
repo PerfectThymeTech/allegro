@@ -568,7 +568,14 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 
 - `text` and `voice` name the model host (never a URL, key or token), the text deployment, the
   voice region and the voice model (`gpt-live-1`), with `reachable`, `checkedAt` and the outcome
-  and time of the last real model call.
+  and time of the last real model call. `lastCallOutcome` (`success` or `failure`) and
+  `lastCallAt` (UTC) are a pair, both null if no call is known. A voice connection alone does
+  not count as success: the runtime observes the session's terminal result or a failed start.
+- With recording enabled, each replica writes the newest pair at most once per model per minute.
+  It flushes pending changes when the minute ends, even without more traffic. A restart recovers
+  the last committed pair, not an unflushed update. Status selects the newer local or committed
+  pair. Each store read runs alongside the probes with a one-second timeout; a failed read
+  falls back to that model's local pair without changing reachability.
 - Reachability means a token for the Foundry scope was obtained and a TLS connection to the host
   succeeded within 2 seconds; no model request is sent. Results are reused for 60 seconds and at
   most one check per model runs at a time. Each check emits `status.probe`.

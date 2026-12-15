@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from caller_runtime.adapters.record_repository import LastCall, Model
 from caller_runtime.adapters.status_probe import StatusProbe
 from caller_runtime.api.connection import WorkloadIdentity, public_error, public_error_for
 from caller_runtime.domain.configuration import IDLE_SECONDS, MAX_OUTPUT_TOKENS
@@ -22,6 +23,7 @@ PATH = "/v1/status"
 HEADERS = {"Cache-Control": "no-store"}
 LIVE_MODEL = "gpt-live-1"
 AUTH_SECONDS = 5
+CALL_READ_SECONDS = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,12 +36,25 @@ class StatusBindings:
     voice: str
 
 
+async def _committed(probe: StatusProbe, model: Model) -> LastCall | None:
+    if probe.writer is None:
+        return None
+    try:
+        async with asyncio.timeout(CALL_READ_SECONDS):
+            return await probe.writer.load_call(model)
+    except Exception:
+        return None
+
+
 async def status_body(probe: StatusProbe, bindings: StatusBindings) -> dict[str, Any]:
-    (text_ok, text_at), (voice_ok, voice_at) = await asyncio.gather(
-        probe.check("text"), probe.check("voice")
+    (text_ok, text_at), (voice_ok, voice_at), text, voice = await asyncio.gather(
+        probe.check("text"),
+        probe.check("voice"),
+        _committed(probe, "text"),
+        _committed(probe, "voice"),
     )
-    text_outcome, text_call = probe.last_call("text")
-    voice_outcome, voice_call = probe.last_call("voice")
+    text_outcome, text_call = probe.last_call("text", text)
+    voice_outcome, voice_call = probe.last_call("voice", voice)
     return {
         "text": {
             "endpointHost": bindings.text_host,
