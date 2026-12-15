@@ -1,0 +1,220 @@
+# Feature Specification: Environment check passes when the image repository or serving revision is wrong
+
+**Feature Branch**: `copilot/fix-environment-check-issue`
+
+**Created**: 2026-12-15
+
+**Issue**: #104
+
+**Status**: Draft
+
+**Restores**: FR-028 and FR-037 of `specs/004-int-environment-setup` (the environment check confirms that each hosted application runs the configured image version, and fails naming the application and version when it does not).
+
+**Input**: User description: "Issue #104: [Bug]: Environment check passes when the image repository or serving revision is wrong"
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - A wrong image repository fails the check (Priority: P1)
+
+A maintainer deploys an environment and the deployment pipeline runs the
+environment check. Today the `images-running` step compares only the tag or
+digest at the end of each application's image, so an application that runs
+the expected tag from a different repository (for example the old
+`ghcr.io/marvinbuss/caller-ai/<image>` instead of
+`ghcr.io/perfectthymetech/allegro/<image>`) passes. After the fix, the step
+compares the full image reference (registry, repository, and tag or digest)
+with the reference that the environment file configures for that application,
+and fails, naming the application, the expected reference, and the actual
+reference.
+
+**Why this priority**: A wrong repository means the environment can run an
+image that was never published, scanned, or approved for it, while the
+deployment reports success (FR-029 of `specs/004-int-environment-setup`).
+
+**Independent Test**: Give one application the expected tag under another
+repository; the step fails and names that application with both references.
+Give it the configured reference; the step passes.
+
+**Acceptance Scenarios**:
+
+1. **Given** an application whose image uses the configured tag under a
+   different repository, **When** the environment check runs, **Then**
+   `images-running` fails and its detail names the application, the expected
+   full reference, and the actual full reference.
+2. **Given** an application whose image uses the configured tag under a
+   different registry host, **When** the environment check runs, **Then**
+   `images-running` fails in the same way.
+3. **Given** both applications run exactly the configured references,
+   **When** the environment check runs, **Then** `images-running` passes.
+4. **Given** an environment file that pins an application by digest instead
+   of a tag, **When** that application runs the configured repository with
+   that digest, **Then** `images-running` passes; **When** it runs the same
+   digest from another repository, **Then** `images-running` fails.
+
+---
+
+### User Story 2 - A stale serving revision fails the check (Priority: P1)
+
+A maintainer changes an application's image and deploys. The application's
+configuration now names the new image, but the new revision never becomes
+active (for example, the image can't be pulled), so an older revision with
+the previous image keeps serving traffic. Today `images-running` reads only
+the application's configuration and passes. After the fix, the step checks
+the image of every revision that serves traffic, and fails when any of them
+doesn't run the configured reference.
+
+**Why this priority**: The check exists to prove that the environment runs
+what the environment file says (FR-037 of
+`specs/004-int-environment-setup`); a configuration that is never served
+proves nothing.
+
+**Independent Test**: Configure an application with the expected image while
+an older revision with another image serves its traffic; the step fails and
+names the application, the expected reference, and the reference that is
+served. When the serving revision runs the expected reference, the step
+passes.
+
+**Acceptance Scenarios**:
+
+1. **Given** an application whose configuration names the expected reference
+   but whose serving revision runs an older reference, **When** the
+   environment check runs, **Then** `images-running` fails and names the
+   application, the expected reference, and the served reference.
+2. **Given** an application whose newest revision can't start (for example,
+   the image pull fails) while an older revision still serves, **When** the
+   environment check runs, **Then** `images-running` fails and the detail
+   also names the newest revision's reported reason, as it does today.
+3. **Given** an application with no revision that serves traffic, **When**
+   the environment check runs, **Then** `images-running` fails and names the
+   application.
+4. **Given** an application whose serving revision runs the expected
+   reference and is healthy, **When** the environment check runs, **Then**
+   `images-running` passes for that application.
+
+---
+
+### User Story 3 - The runbook relies on the automatic check (Priority: P2)
+
+The image-publishing runbook currently tells operators that `images-running`
+checks only the tag or digest suffix, and asks them to open each application's
+revisions after a deployment and confirm by hand that the serving revision
+runs the full reference from the environment file (added by PR #99 for issue
+#98). Once the check enforces this, the runbook and the other documentation
+describe the stronger check, and the manual post-deployment revision check is
+replaced by the automatic one.
+
+**Why this priority**: The documentation must match the behavior in the same
+change (constitution Principle III); the manual step is redundant once the
+check is automatic, but it is not a correctness problem.
+
+**Independent Test**: Read the runbook's *Verify the deployment* section and
+the environment check documentation; they describe the full-reference and
+serving-revision comparison and no longer ask for a manual revision check.
+
+**Acceptance Scenarios**:
+
+1. **Given** the fix is merged, **When** an operator follows the runbook's
+   *Verify the deployment* section, **Then** it requires `images-running` to
+   pass and doesn't ask the operator to open the revisions by hand to confirm
+   the image reference.
+2. **Given** the fix is merged, **When** a reader looks up what
+   `images-running` checks, **Then** the documentation states that it
+   compares the full reference of every serving revision with the
+   environment file.
+
+---
+
+### Edge Cases
+
+- The environment file pins a digest (`<repository>@sha256:<64 hex>`)
+  instead of a tag: the expected reference is the repository plus the digest.
+- The actual reference names the configured repository and tag but adds a
+  digest (`<repository>:<tag>@sha256:...`), or the expected repository is a
+  prefix of the actual one (`.../runtime` vs `.../runtime-old`): neither is
+  the configured reference, so the step fails.
+- Registry host names are case-insensitive, but a repository path is
+  compared exactly; the environment file already requires lowercase
+  repository paths.
+- More than one revision serves traffic (a traffic split during a rollout):
+  every serving revision must run the configured reference.
+- An application or its revisions can't be read: the step fails for that
+  application with a fixed reason; it never passes on missing data.
+- The step's detail contains only application names, image references, and
+  fixed reason codes; no secret or setting value appears in the output.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: For each hosted application, `images-running` MUST derive the
+  expected full image reference from the environment file the check reads:
+  the application's configured repository joined with its configured tag
+  (`<repository>:<tag>`) or digest (`<repository>@<digest>`).
+- **FR-002**: `images-running` MUST fail for an application whose configured
+  image (the application's template) is not exactly the expected full
+  reference. A matching tag or digest under another registry or repository
+  MUST NOT pass.
+- **FR-003**: `images-running` MUST identify every revision of each
+  application that currently serves traffic, and MUST fail for the
+  application when there is none, or when any serving revision does not run
+  exactly the expected full reference.
+- **FR-004**: A failure detail MUST name the application, the expected full
+  reference, and the actual full reference that was found (the configured
+  one or the served one). When the application's newest revision is not
+  healthy, the detail MUST also name that revision's reported reason, as the
+  current check does for a failed image pull.
+- **FR-005**: When the application or its revisions can't be read,
+  `images-running` MUST fail for that application with a fixed reason rather
+  than pass or skip.
+- **FR-006**: When every application's configured image and every serving
+  revision run the expected full reference, `images-running` MUST pass, and
+  its detail SHOULD name each application's served reference so the
+  deployment record can quote it.
+- **FR-007**: Regression tests MUST cover, with fake Azure responses: the
+  expected tag under a wrong repository fails; the expected configuration
+  while an older revision serves fails; the correct reference on the serving
+  revision passes; a digest pin passes when correct and fails under another
+  repository. Each regression test MUST fail against the current check.
+- **FR-008**: The image-publishing runbook (`docs/runbooks/image-publishing.md`)
+  and the other documentation that describes `images-running` MUST describe
+  the full-reference and serving-revision comparison, and the runbook's manual
+  post-deployment revision check MUST be replaced by the requirement that
+  `images-running` passes.
+
+### Key Entities
+
+- **Expected image reference**: For one application, the configured
+  repository plus the configured tag or digest from the environment file.
+- **Configured image**: The image that the application's current
+  configuration (template) names.
+- **Serving revision**: A revision of the application that currently
+  receives traffic, with the image it runs and its health.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: In 100% of the regression cases of FR-007, the check result
+  matches the expected outcome; each "fails" case fails against the current
+  check and passes or fails as specified after the fix.
+- **SC-002**: A deployment of an environment whose applications run the
+  configured references continues to pass the environment check, with no
+  new manual step.
+- **SC-003**: The post-deployment verification in the image-publishing
+  runbook needs zero manual revision inspections.
+
+## Assumptions
+
+- The environment file that the check already reads (`<env>.tfvars.json`) is
+  the source of the expected repository, tag, and digest; it is validated
+  before deployment, so exactly one of tag and digest is set per application.
+- The check keeps its read-only access through the caller's Azure CLI
+  sign-in and its existing result format (`id`, `service`, `status`,
+  `detail`). Image references are public identifiers, not secrets.
+- `revisions-healthy` keeps its current behavior; this change doesn't make
+  `images-running` wait for a rollout. It runs after `revisions-healthy` has
+  already waited for the newest revision.
+- The deployment pipeline (`.github/workflows/terraform-deploy.yml`) keeps
+  calling the check unchanged; no workflow change is needed.
+- Out of scope: verifying the image digest that a tag resolves to, verifying
+  image signatures, and changing how images are published or copied.
