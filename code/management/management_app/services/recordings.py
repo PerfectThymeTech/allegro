@@ -10,6 +10,7 @@ from management_app.adapters.recording_audit import RecordingAudit, Reservation
 from management_app.adapters.recording_store import Location, Media, RecordingStore
 from management_app.metrics import ManagementMetrics
 from management_app.models.recording import RECORDING, RUN, Action
+from management_app.services.recording_playback import Playback
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +36,10 @@ class Recordings:
     ) -> None:
         self.store, self.audit, self.environment, self.clock = store, audit, environment, clock
         self.metrics: ManagementMetrics | None = None
+        self.playback = Playback()
+
+    async def read_window(self, media: Media, number: int) -> bytes:
+        return await self.timed("store", self.store.read_window(media, number))
 
     async def timed[T](self, dependency: str, operation: Awaitable[T]) -> T:
         start = time.monotonic()

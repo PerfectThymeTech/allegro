@@ -199,6 +199,7 @@ def build_resources(
     async def close() -> None:
         try:
             if recordings is not None:
+                recordings.playback.close()
                 async with asyncio.timeout(2):
                     await recordings.store.close()
         finally:

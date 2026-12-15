@@ -114,7 +114,7 @@ class Media:
     windows: tuple[tuple[int, int], ...]
 
 
-def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
     result = dict(pairs)
     if len(result) != len(pairs):
         raise CorruptRecording
@@ -128,7 +128,7 @@ def _index(location: Location, tail: bytes, now: datetime) -> Media:
         length, magic = struct.unpack("<I4s", tail[-8:])
         if magic != b"REC1" or not 0 < length <= len(tail) - 8:
             raise CorruptRecording
-        data = json.loads(tail[-8 - length : -8].decode(), object_pairs_hook=_unique)
+        data = json.loads(tail[-8 - length : -8].decode(), object_pairs_hook=unique_fields)
         if not isinstance(data, dict) or set(data) != {
             "state",
             "samples",
