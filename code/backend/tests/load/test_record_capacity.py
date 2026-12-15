@@ -64,15 +64,19 @@ async def running(store, writer):
         await closing
 
 
-def peak(store):
-    times = [a.time for a in store.attempts]
+def peak(store, operation=None):
+    times = [a.time for a in store.attempts if operation is None or a.operation == operation]
     left = maximum = 0
     for right, tick in enumerate(times):
         while times[left] + 1 <= tick:
             left += 1
         maximum = max(maximum, right - left + 1)
-    assert maximum <= 20
+    assert 0 < maximum <= 20
     return maximum
+
+
+def write_sizes(versions):
+    return [len(json.dumps(v.document, separators=(",", ":")).encode()) for v in versions]
 
 
 def visibility(store, versions):
@@ -142,8 +146,12 @@ async def test_staggered_two_replica_pressure(virtual, cycles):
     assert totals["written"] == sessions * 16
     assert len(store._versions) == sessions * 2
     delays = []
+    costs = {"voice": [], "text": []}
     for key, versions in store._versions.items():
         assert len(versions) == (6 if key.startswith("v") else 10)
+        sizes = write_sizes(versions)
+        assert max(sizes) <= 32 * 1024
+        costs[versions[0].document["channels"][0]].append(sum(sizes))
         assert [v.document["status"] for v in versions].count("ended") == 1
         assert versions[-1].document["status"] == "ended"
         visibility(store, versions)
@@ -152,6 +160,14 @@ async def test_staggered_two_replica_pressure(virtual, cycles):
             age = (store.clock.utc_now() - stamp).total_seconds()
             delays.append(row.visible_at + age - store.clock.monotonic())
     print("max visibility delay (s)", max(delays))
+    for channel, totals_bytes in costs.items():
+        assert len(totals_bytes) == sessions
+        print(
+            channel,
+            "committed bytes per conversation, min/max",
+            min(totals_bytes),
+            max(totals_bytes),
+        )
 
 
 @pytest.mark.anyio
@@ -166,10 +182,15 @@ async def test_synchronized_bursts(virtual):
             turn.end("stopped")
         await advance(store, 7)
         assert all(w._empty.is_set() and not w.counts["dropped"] for w in writers)
-        for index, origin in enumerate((0, 7)):
+        for index, (operation, origin) in enumerate((("create", 0), ("replace", 7))):
             commits = [rows[index].visible_at - origin for rows in store._versions.values()]
             assert max(commits) <= 20
-            print("burst, drain seconds, combined peak", index, max(commits), peak(store))
+            print(
+                "burst, drain seconds, combined peak",
+                operation,
+                max(commits),
+                peak(store, operation),
+            )
         assert len(store.attempts) == 200
 
 
@@ -242,7 +263,7 @@ async def test_cost_of_short_intervals_and_retry(virtual):
             await writer.sweep()
             await advance(virtual, 1)
     versions = virtual._versions["text"]
-    sizes = [len(json.dumps(v.document, separators=(",", ":")).encode()) for v in versions]
+    sizes = write_sizes(versions)
     assert len(sizes) == 9 and max(sizes) <= 32 * 1024
     assert writer.counts == Counter(create=1, running=2, waiting=3, sweep=3, written=9, retry=1)
     assert len(virtual.attempts) == 10

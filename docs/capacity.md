@@ -89,6 +89,105 @@ slot within 30 s, so a broken session no longer blocks capacity until a manual r
 
 The local results come from `code/backend/tests/load/test_slot_release_capacity.py`.
 
+## Conversation records (feature 118)
+
+**Local qualification, 2026-12-15.** This tests the recorder, not admission capacity.
+It does not raise the five-slot `int` limit, add telephony, change model quotas or
+authorize production traffic. Follow the [quickstart](../specs/118-conversation-records/quickstart.md);
+run [the load suite](../code/backend/tests/load/test_record_capacity.py) with pytest `-s`
+to see the measurements. The full CI application test step discovers it under `tests/load`
+without the quick-tier filter. Use the locked environments and synthetic data only.
+
+### Write demand and cost
+
+The actual writer used a shared conditional Cosmos double and virtual UTC/asyncio time
+(10 ms steps). Each replica permits 256 pending snapshots, four in flight and at most
+10 write attempts per rolling second. Each dispatch has two seconds including one possible
+retry. Queue age is bounded at 20 seconds; earlier liveness deadlines take priority.
+Shutdown drains for at most ten seconds. Combined peaks below merge both replicas'
+timestamped attempts in every rolling `[t,t+1s)`, **including retries**.
+
+| Workload | Nominal writes/s | Commits | Retries | Peak attempts/s | Max sampled backlog | Drops |
+|---|---:|---:|---:|---:|---:|---:|
+| Four cycles, 120 pairs | 16 | 1,920 | 2 | 17 | 0 | 0 |
+| Seven cycles, 300 pairs (overload only) | 22 | 5,913 | 2 | 20 | 371 | 260 |
+
+At steady state each replica carried 25 voice and 25 text sessions. Sessions lasted 50 s;
+one voice and one text session were replaced per second, alternating replicas. Each replica
+encountered one injected throttle. Backlog counts queued and in-flight work across both
+replicas at one-second samples during steady traffic, not instantaneous occupancy.
+Overload loss varies with scheduling and checkpoint coalescing. **Seven cycles do not
+qualify** at the 20/s cap; the queue drained after traffic stopped.
+
+| Per conversation, excluding retries | Successful writes | Cumulative committed bytes |
+|---|---:|---:|
+| Voice: create, checkpoints at +10/20/30/40 s, final | 6 | 7,042–7,064 |
+| Text: create, wait at +2/14/26/38 s, run at +12/24/36/48 s, goodbye | 10 | 12,485–12,521 |
+| Separate short text fixture: create, two reopens, three waits, three idle closures | 9 | 11,238 |
+
+Bytes sum compact UTF-8 JSON versions including the double's timestamp and ETag, not
+wire bytes or retained storage. The short fixture incurred one additional retry (10 attempts).
+Budget one create per admission, one resume per reopen, one final per active interval,
+at most one checkpoint per ten active seconds, one write per running/waiting transition and
+one necessary extra waiting snapshot per interval if not already covered. No per-event
+writes. Each document is bounded at 32 KiB. Model last calls are separate, at most one
+write per model per replica per minute. Recording adds no model dispatch or tokens.
+
+- **Visibility:** with 200 ms simulated propagation, maximum age from `lastCheckpointAt`
+  to visibility was 10.31 s (including finals). No running evidence expired prematurely.
+  Competing reads and sweeps also checked dispatch, commit and propagation delays separately:
+  visibility must precede the previous 30 s deadline. The late-visibility control detected
+  a restart despite timely commit. Waiting text uses its idle deadline instead.
+- **Bursts:** 100 simultaneous creates peaked at 20/s and drained through commit in 5.4 s;
+  100 simultaneous ends separately peaked at 20/s and drained in 5.4 s. Both were below
+  the 20 s drain limit with no loss. Healthy sessions ended once per interval.
+
+### Caller and read latency
+
+These times use the real Linux monotonic performance counter (1 ns reported resolution),
+not the virtual store clock. Each row gives five paired p95 differences in milliseconds
+(enabled minus disabled, seeds 0–4), median and spread (maximum minus minimum). Each run
+sampled 24 text turns and 240 audio input frames with scheduling yields. Small differences
+include scheduler noise. Missing samples or inadequate clock resolution fail the test.
+
+| Mode / path | Paired differences (ms) | Median (ms) | Spread (ms) |
+|---|---|---:|---:|
+| Healthy / turn | 0.105365, 0.128979, 0.138213, 0.130041, 0.117373 | 0.128979 | 0.032848 |
+| Healthy / frame | 0.002424, 0.002623, 0.002464, 0.002464, 0.002523 | 0.002464 | 0.000199 |
+| Delayed 3 s / turn | 0.342374, 0.335433, 0.351727, 0.356405, 0.358879 | 0.351727 | 0.023446 |
+| Delayed 3 s / frame | 0.001261, 0.001683, 0.001242, 0.001643, 0.001152 | 0.001261 | 0.000531 |
+| Failed / turn | 0.109251, 0.106376, 0.110172, 0.116611, 0.104063 | 0.109251 | 0.012548 |
+| Failed / frame | 0.001332, 0.001622, 0.001212, 0.001261, 0.001181 | 0.001261 | 0.000441 |
+| Recovering / turn | 0.239192, 0.283236, 0.274453, 0.258050, 0.264890 | 0.264890 | 0.044044 |
+| Recovering / frame | 0.003024, 0.002964, 0.003345, 0.002874, 0.003144 | 0.003024 | 0.000471 |
+| Full queue / turn | 0.130533, 0.145694, 0.136231, 0.119446, 0.128630 | 0.130533 | 0.026248 |
+| Full queue / frame | 0.012318, 0.012658, 0.012749, 0.012849, 0.012368 | 0.012658 | 0.000531 |
+
+All medians met the 1 ms/turn and 0.1 ms/frame limits. Caller events, answers and simulated
+model submissions matched disabled runs. Writes resumed within 30 s of recovery. With the
+store unavailable all four record reads returned a fixed 503 within five seconds, without
+partial data; status still answered. Restart recovered committed model observations, not
+necessarily newer local ones.
+
+For 16,800 ended records (100/hour for seven days), 100 authenticated requests per shape
+against a pre-sorted synthetic index measured **10.4 ms** p95 for a 100-row first page
+(standard deviation 0.7 ms; target <1 s) and **620.5 ms** p95 for all 168 hourly buckets
+(standard deviation 6.5 ms; target <2 s). This measures runtime processing, not Cosmos
+index traversal or network time. Each replica admits four concurrent record reads and
+limits responses to 4 MiB. See [range limits and errors](conversation-endpoints.md#conversation-record-reads).
+
+### Before production
+
+Review the Terraform plan, privacy and effective grants. Repeat under deployed load,
+including simultaneous management reads, model updates, replica scaling, failover and
+throttling. Confirm regional serverless RU/s and storage quotas, partition fan-out, model
+and socket headroom, log ingestion limits, propagation deadlines and end-to-end latency.
+Measure per-conversation request units for reads, writes, retries and sweeps; add allocated
+query, indexing, retained storage (90/30 days by default), backup and monitoring costs
+at approved regional rates. These doubles supply **no RU or currency estimate**. Exercise
+failure recovery, [alert delivery](runbooks/monitoring.md#conversation-record-drops) and
+[rollback](runbooks/conversation-records.md#roll-back-or-restore) before release.
+
 ## Current State
 
 Actual model cost per turn and per Live voice second, Cosmos RU demand, deployed instance and

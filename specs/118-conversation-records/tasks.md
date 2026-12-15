@@ -104,7 +104,7 @@ them against the implementation. `[P]` indicates disjoint work at that step.
 
 - [X] T049 [P] Publish write/read sequences and lifecycle with `accTitle` and `accDescr`, schema, examples, errors, status and compatibility in `docs/architecture.md` and `docs/conversation-endpoints.md` (FR-030).
 - [X] T050 [P] Document metadata boundaries, exclusion, region, deletion, backup, non-audit scope, settings, deployment, recovery and rollback in `docs/security.md` and `docs/runbooks/conversation-records.md`; link from `docs/runbooks/monitoring.md` (FR-030, FR-032, FR-034).
-- [ ] T051 Run `specs/118-conversation-records/quickstart.md` with all seven stories enabled. Record measured load, latency, write costs, quotas, limits and outstanding production evidence in `docs/capacity.md`; verify CI test discovery, documentation and Terraform checks (FR-031, SC-001–010).
+- [X] T051 Run `specs/118-conversation-records/quickstart.md` with all seven stories enabled. Record measured load, latency, write costs, quotas, limits and outstanding production evidence in `docs/capacity.md`; verify CI test discovery, documentation and Terraform checks (FR-031, SC-001–010).
 
 ## Dependencies and execution strategy
 
