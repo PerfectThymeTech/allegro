@@ -8,13 +8,16 @@ import struct
 import time
 from collections import Counter
 from contextlib import AsyncExitStack, asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
+from functools import partial
 from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
+from fastapi import WebSocket
 
 from caller_runtime.adapters.record_repository import RecordRepository
+from caller_runtime.api import voice as voice_api
 from caller_runtime.api.records import PATH, create_router
 from caller_runtime.api.voice import AudioFlow
 from caller_runtime.metrics import RuntimeMetrics
@@ -114,10 +117,212 @@ async def paired_turn(store, writer, index, age, release):
     assert enabled == ([("conversation", None), ("text.completed", question)], [question])
 
 
+class SyntheticLive:
+    """One synthetic Live segment. Delegate each capture and speak each model reply."""
+
+    def __init__(self):
+        self.current = self
+        self.intent = SimpleNamespace(generation=1)
+        self.events = asyncio.Queue()
+        self.audio, self.replies = [], []
+
+    async def next_event(self):
+        return 1, await self.events.get()
+
+    async def send_audio(self, pcm):
+        self.audio.append(pcm)
+        self.events.put_nowait(
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": f"request-{len(self.audio)}", "target": "client"},
+            }
+        )
+
+    async def append_context(self, delegation, text):
+        self.replies.append((delegation, text))
+        self.events.put_nowait(
+            {
+                "type": "session.output_transcript.delta",
+                "delta": text,
+                "start_ms": 0,
+                "end_ms": 20,
+            }
+        )
+        pcm = struct.pack("<h", 1000 + len(self.replies)) * 480
+        self.events.put_nowait({"type": "session.output_audio.delta", "pcm": pcm})
+
+
+class VoiceSession:
+    """Test-only permit, admission and executor ports for the actual WebSocket handler."""
+
+    working = context_limit = ended = False
+
+    def __init__(self, store, key, records):
+        self.store, self.records = store, records
+        self.policy = self.admission = self
+        self.snapshot = SimpleNamespace(revision_number=1)
+        expiry = store.clock.utc_now() + timedelta(minutes=2)
+        self.slot = SimpleNamespace(
+            mode="speech",
+            session_id=key,
+            generation=1,
+            owner_epoch=1,
+            revision_id="revision",
+            active_agent_id="welcome",
+            auth_expires_at=expiry,
+            expires_at=expiry,
+            idle_expires_at=expiry,
+        )
+        self.speech_segments = SyntheticLive()
+        self.calls, self.observations = [], []
+
+    async def verify(self, raw):
+        return SimpleNamespace(
+            request_id=raw,
+            actor_key=raw,
+            mode="speech",
+            admission_deadline_utc=self.store.clock.utc_now() + timedelta(seconds=10),
+        )
+
+    async def start(self, permit, *, emit):
+        assert permit.request_id == self.slot.session_id
+        return self
+
+    async def check_output(self, key, epoch, *, generation):
+        assert (key, epoch, generation) == (self.slot.session_id, 1, 1)
+
+    async def watch(self, key, epoch, *, stopped, observed):
+        await stopped.wait()
+
+    async def renew_idle(self, key, epoch, *, generation):
+        return self.slot
+
+    def observe(self, records, key, *, new):
+        self.observations.append((records, key, new))
+        if records:
+            return records.begin(start(self.store, key), new=new)
+
+    async def greeting_text(self, mode, budget):
+        self.calls.append("greeting")
+        return "Welcome."
+
+    def record_greeting(self, text):
+        assert text == "Welcome."
+
+    async def leave_welcome(self, emit):
+        pass
+
+    async def accept_transcript(self, event, **kwargs):
+        pass
+
+    def interrupt_speech(self):
+        pass
+
+    async def submit_delegation(self, segment, event, **kwargs):
+        self.request = event["delegation"]["id"]
+
+    async def process_next(self, *, emit):
+        self.calls.append(self.request)
+        await self.speech_segments.append_context(self.request, f"Answer {self.request}.")
+        return False
+
+    def fence(self):
+        self.ended = True
+
+    async def close(self, **kwargs):
+        return True
+
+
+class VoiceClient:
+    def __init__(self, group, store, key, writer):
+        self.key = key
+        self.session = VoiceSession(store, key, writer)
+        self.inbox = asyncio.Queue()
+        self.output = []
+        self.inbox.put_nowait({"type": "websocket.connect"})
+        self.control(type="authenticate", requestId=key, permit=key)
+        router = voice_api.create_router(
+            service=self.session,
+            workload_identity=Workload(),
+            permits=self.session,
+            telemetry=SimpleNamespace(event=lambda *args, **kwargs: None),
+            utc_now=store.clock.utc_now,
+        )
+        socket = WebSocket(
+            {
+                "type": "websocket",
+                "scheme": "wss",
+                "query_string": b"",
+                "subprotocols": [voice_api.SUBPROTOCOL],
+                "headers": [(b"authorization", AUTH["Authorization"].encode())],
+            },
+            self.inbox.get,
+            self.receive,
+        )
+        self.handler = group.create_task(router.routes[0].endpoint(socket))
+
+    def control(self, **event):
+        self.inbox.put_nowait({"type": "websocket.receive", "text": json.dumps(event)})
+
+    async def receive(self, message):
+        if "bytes" in message:
+            frame = message["bytes"]
+            _, generation, sequence = struct.unpack(">BII", frame[:9])
+            self.control(
+                type="audio.played",
+                sessionId=self.key,
+                sequence=sequence,
+                generation=generation,
+                audioSequence=sequence,
+            )
+            self.output.append(frame)
+        elif "text" in message:
+            event = json.loads(message["text"])
+            if event["type"] == "ended":
+                assert event.pop("correlationId")
+            self.output.append(event)
+        else:
+            self.output.append(message)
+
+    def capture(self, sequence):
+        frame = struct.pack(">BII", 1, 1, sequence) + struct.pack("<h", sequence) * 480
+        self.inbox.put_nowait({"type": "websocket.receive", "bytes": frame})
+
+    def stop(self):
+        self.control(type="stop", sessionId=self.key, sequence=52)
+
+    def completed(self):
+        assert self.handler.done()
+        self.handler.result()
+        provider = self.session.speech_segments
+        assert self.session.observations == [(self.session.records, self.key, True)]
+        assert self.output[0]["type"] == "websocket.accept" and self.output[1]["type"] == "ready"
+        assert self.output[-1] == {"type": "websocket.close", "code": 1000, "reason": "stopped"}
+        ended = self.output[-2]
+        assert (ended["type"], ended["code"], ended["cleanupStatus"]) == (
+            "ended",
+            "stopped",
+            "complete",
+        )
+        requests = [f"request-{n}" for n in range(1, 51)]
+        assert self.session.calls == ["greeting", *requests]
+        assert provider.audio == [struct.pack("<h", n) * 480 for n in range(1, 51)]
+        assert provider.replies == [(None, "Welcome.")] + [(r, f"Answer {r}.") for r in requests]
+        controls = [e for e in self.output if isinstance(e, dict)]
+        assert [e["fragment"] for e in controls if e["type"] == "transcript.delta"] == [
+            text for _, text in provider.replies
+        ]
+        assert [e for e in self.output if isinstance(e, bytes)] == [
+            struct.pack(">BII", 1, 1, n) + struct.pack("<h", 1000 + n) * 480 for n in range(1, 52)
+        ]
+        return self.output, self.session.calls, provider.audio, provider.replies
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize("cycles", [4, 7], ids=["steady", "overload"])
-async def test_staggered_two_replica_pressure(virtual, cycles):
+async def test_staggered_two_replica_pressure(virtual, cycles, monkeypatch):
     store = virtual
+    monkeypatch.setattr(voice_api, "AudioFlow", partial(AudioFlow, monotonic=store.clock.monotonic))
     replicas = [pair(store, name) for name in ("a", "b")]
     writers = [w for _, _, w in replicas]
     sessions = 120 if cycles == 4 else 300
@@ -125,9 +330,8 @@ async def test_staggered_two_replica_pressure(virtual, cycles):
     waits = range(2, cycles * period, period)
     resumes = range(period, cycles * period + 1, period)
     voice, text, backlog = {}, {}, []
-    audio = {}
     finishing = []
-    answers = frames = 0
+    answers = frames = completed = 0
 
     def begin(index, age):
         writer = writers[1 - index % 2]
@@ -147,28 +351,35 @@ async def test_staggered_two_replica_pressure(virtual, cycles):
             release.set()
             finishing.append(task)
 
-    async with AsyncExitStack() as stack:
+    async with AsyncExitStack() as stack, asyncio.TaskGroup() as handlers:
         for replica, _, writer in replicas:
             replica.propagation_delay = 0.2
             replica.failures.append(429)
             await stack.enter_async_context(running(store, writer))
         for second in range(sessions + 50):
+            stopping = None
             if second >= 50:
-                voice.pop(second - 50).end("stopped")
+                leaving = voice.pop(second - 50)
+                if cycles == 7:
+                    stopping = leaving
+                    for client in stopping:
+                        client.stop()
+                else:
+                    leaving.end("stopped")
                 finish(text.pop(second - 50), goodbye=True)
-                if cycles == 7:
-                    del audio[second - 50]
             if second < sessions:
-                voice[second] = writers[second % 2].begin(start(store, f"v{second}"), new=True)
-                text[second] = begin(second, 0)
+                writer = writers[second % 2]
+                key = f"v{second}"
                 if cycles == 7:
-                    audio[second] = [
-                        AudioFlow(generation=1, monotonic=store.clock.monotonic) for _ in range(2)
-                    ]
-            for index, (disabled, enabled) in audio.items():
-                frame = struct.pack(">BII", 1, 1, second - index + 1) + bytes(960)
-                assert enabled.input(frame) == disabled.input(frame) is not None
-                frames += 1
+                    voice[second] = [VoiceClient(handlers, store, key, w) for w in (None, writer)]
+                else:
+                    voice[second] = writer.begin(start(store, key), new=True)
+                text[second] = begin(second, 0)
+            if cycles == 7:
+                for index, clients in voice.items():
+                    for client in clients:
+                        client.capture(second - index + 1)
+                    frames += 1
             for age in waits:
                 if (i := second - age) in text:
                     finish(text[i])
@@ -179,6 +390,10 @@ async def test_staggered_two_replica_pressure(virtual, cycles):
                 writer.tick()
                 assert len(writer._queue) <= MAX_PENDING and len(writer._busy) <= 4
             await advance(store, 1)
+            if stopping:
+                disabled, enabled = stopping
+                assert enabled.completed() == disabled.completed()
+                completed += 1
             for task in finishing:
                 assert task.done()
                 await task
@@ -209,8 +424,11 @@ async def test_staggered_two_replica_pressure(virtual, cycles):
         assert len(store.attempts) == totals["written"] + 2 + conflicts
         assert 2 <= totals["retry"] <= 2 + conflicts
         assert totals["dropped"] > 0 and max(backlog) > 100
-        assert answers == sessions * (cycles + 1) and frames == sessions * 50
-        print("paired answers, submissions, frames, conflicts", answers, answers, frames, conflicts)
+        assert answers == sessions * (cycles + 1)
+        assert completed == sessions and frames == sessions * 50
+        assert any(key.startswith("v") for key in store._versions)
+        print("paired text answers, voice sessions, frames", answers, completed, frames)
+        print("competing writes", conflicts)
         return
     assert totals["retry"] == 2
     assert len(store.attempts) == totals["written"] + totals["retry"]
@@ -440,7 +658,7 @@ def text_service(store, records, calls, *, session=None, release=None, goodbye=T
         async def close(self, **kwargs):
             pass
 
-    async def admit(permit, emit):
+    async def admit(permit, emit, *, text_id=None):
         controller = Controller()
         controller.policy = controller
         controller.at_goodbye = goodbye
