@@ -237,6 +237,8 @@ message. Confirm only results already visible elsewhere, never errors. Each disp
 updates the polite region once without moving focus. A fresh ID distinguishes repeated text.
 Only the newest result appears; there is no queue. Replacement cancels the old timer. Hover
 pauses dismissal and leaving restarts the full 3.4 seconds without repeating the announcement.
+If the fixed toast would cover keyboard focus, the control's scroll container moves just
+enough to reveal the control and focus outline. Focus stays on the control.
 
 **Shared assets (FR-032).** Until #124 lands, use the existing Lucide and Radix icons and plain
 gallery containers. Whichever of PRs #188 and #189 merges second switches to the shared icons,

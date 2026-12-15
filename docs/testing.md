@@ -85,7 +85,9 @@ must restore the first values even if the owner just echoed them. Delivering a p
 reply must not undo the reset.
 The counter must update within 100 ms of input. For a 4,096-byte field, expect a warning at
 3,687, valid text at 4,096 and an error without truncation at 4,097. Toast tests use a
-controlled clock for replacement, hover and expiry.
+controlled clock for replacement, hover and expiry. At 320 px, Tab to a button positioned
+behind a hovered toast. The button and its focus ring must clear the toast in both the page
+and a nested scrolling panel, without moving the toast or repeating the status update.
 
 Browser assertions verify live-region changes, not speech. Repeat with a screen reader in both
 themes and record browser, assistive technology and results, not field contents:

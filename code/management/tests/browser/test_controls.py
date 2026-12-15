@@ -1136,6 +1136,66 @@ def test_toast_after_display_restarts_even_for_identical_text(
     expect_confirmations(confirmations, save, CHECKED, CHECKED, SAVED, expired=True)
 
 
+@pytest.mark.parametrize("nested", [False, True], ids=["page", "scroll-panel"])
+def test_toast_does_not_obscure_keyboard_focus(gallery: Page, confirmations: Locator, nested):
+    gallery.set_viewport_size({"width": 320, "height": 640})
+    if nested:
+        gallery.get_by_role("main").evaluate("""main => {
+            Object.assign(main.style, {
+                height: "100vh", overflowY: "auto", boxSizing: "border-box"
+            });
+        }""")
+    checks = confirmations.get_by_role("button", name="Run checks again")
+    save = confirmations.get_by_role("button", name="Save preferences")
+    tab_to(gallery, checks, limit=80)
+    gallery.keyboard.press("Enter")
+    expect_confirmations(confirmations, checks, CHECKED)
+    toast = confirmations.locator(".allegro-toast")
+    toast.evaluate("el => Promise.all(el.getAnimations().map(animation => animation.finished))")
+    toast.hover()
+    footprint = toast.bounding_box()
+    # Place the next Tab stop inside the viewport but entirely behind the hovered toast.
+    save.evaluate(
+        """(button, toast) => {
+        const center = toast.y + toast.height / 2;
+        const bottom = center + button.getBoundingClientRect().height / 2;
+        button.style.scrollMarginBottom = `${innerHeight - bottom}px`;
+        button.scrollIntoView({block: "end", behavior: "instant"});
+        button.style.removeProperty("scroll-margin-bottom");
+    }""",
+        footprint,
+    )
+    expect(save).to_be_in_viewport(ratio=1)
+    covered = save.bounding_box()
+    assert footprint["y"] <= covered["y"]
+    assert covered["y"] + covered["height"] <= footprint["y"] + footprint["height"]
+    assert save.evaluate("""button => {
+        const rect = button.getBoundingClientRect();
+        return !!document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+            .closest(".allegro-toast");
+    }""")
+
+    gallery.keyboard.press("Tab")
+    expect(save).to_be_focused()
+    expect_ring(gallery)
+    gallery.clock.fast_forward(5000)
+    expect_confirmations(confirmations, save, CHECKED)
+    assert toast.bounding_box() == footprint
+    visible = save.bounding_box()
+    # The shared 2 px outline is offset by another 2 px.
+    assert visible["y"] >= 4
+    assert visible["y"] + visible["height"] + 4 <= footprint["y"]
+    assert save.evaluate("""button => {
+        const rect = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 1));
+    }""")
+    if nested:
+        assert gallery.get_by_role("main").evaluate("main => main.scrollTop > 0")
+    gallery.mouse.move(0, 0)
+    gallery.clock.fast_forward(3400)
+    expect_confirmations(confirmations, save, CHECKED, expired=True)
+
+
 def test_toast_hover_replacement_and_geometry(gallery: Page, confirmations: Locator):
     checks = confirmations.get_by_role("button", name="Run checks again")
     save = confirmations.get_by_role("button", name="Save preferences")

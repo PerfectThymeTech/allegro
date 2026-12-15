@@ -8,14 +8,63 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 from .controls import _require_text
 
 _TOAST_CODE = """
+function allegroProtectFocus(toast) {
+    const padding = new Map();
+    function reveal() {
+        const target = document.activeElement;
+        if (!target?.matches(":focus-visible")) return;
+        const box = target.getBoundingClientRect();
+        const style = getComputedStyle(target);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const {left, right} = toast.getBoundingClientRect();
+        // The fixed region already has the final position during the slide-in.
+        const {top, bottom} = toast.parentElement.getBoundingClientRect();
+        if (box.right + ring <= left || box.left - ring >= right ||
+            box.bottom + ring <= top || box.top - ring >= bottom) return;
+
+        let port = target.parentElement;
+        while (port && port !== document.scrollingElement) {
+            if (port.scrollHeight > port.clientHeight &&
+                ["auto", "scroll"].includes(getComputedStyle(port).overflowY)) break;
+            port = port.parentElement;
+        }
+        if (!port) return;
+        const distance = Math.ceil(box.bottom + ring - top);
+        const missing = distance - (port.scrollHeight - port.clientHeight - port.scrollTop);
+        // At the last Tab stop there may not be enough content left to scroll.
+        if (missing > 0) {
+            if (!padding.has(port)) padding.set(port, port.style.paddingBottom);
+            port.style.paddingBottom = parseFloat(getComputedStyle(port).paddingBottom)
+                + missing + "px";
+        }
+        port.scrollBy({top: distance, behavior: "instant"});
+    }
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(toast);
+    document.addEventListener("focusin", reveal);
+    window.addEventListener("resize", reveal);
+    return () => {
+        observer.disconnect();
+        document.removeEventListener("focusin", reveal);
+        window.removeEventListener("resize", reveal);
+        for (const [port, original] of padding) port.style.paddingBottom = original;
+    };
+}
+
 function AllegroConfirmation({resultId, message}) {
     const [current, setCurrent] = useState(null);
     const [hovered, setHovered] = useState(false);
+    const toast = useRef(null);
 
     useEffect(() => {
         setCurrent(message ? {resultId, message} : null);
         if (!message) setHovered(false);
     }, [resultId, message]);
+
+    useLayoutEffect(() => {
+        if (current) return allegroProtectFocus(toast.current);
+    }, [current]);
 
     useLayoutEffect(() => {
         if (!current || hovered) return;
@@ -28,7 +77,7 @@ function AllegroConfirmation({resultId, message}) {
     if (!current) return null;
     // Keep the hover target mounted across replacements, even when the text repeats.
     return createElement("div", {
-        className: "allegro-toast",
+        ref: toast, className: "allegro-toast",
         onPointerEnter: () => setHovered(true),
         onPointerLeave: () => setHovered(false)
     }, createElement("span", {key: current.resultId}, current.message));
@@ -45,7 +94,7 @@ class _Confirmation(rx.Component):
         return {
             "react": [
                 ImportVar(tag=name)
-                for name in ("createElement", "useState", "useEffect", "useLayoutEffect")
+                for name in ("createElement", "useState", "useRef", "useEffect", "useLayoutEffect")
             ]
         }
 

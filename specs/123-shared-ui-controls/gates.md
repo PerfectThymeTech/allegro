@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: converged
+implement: in-progress
+converge: pending
 converge_passes: 3
 converge_gap_passes: 1
 review_rounds: 10
@@ -108,3 +108,5 @@ on the human's behalf.
 - 2026-12-15 — Converged on pass 3: all 41 tasks, 32 functional requirements, 8 success criteria and 38 acceptance scenarios checked; no remaining implementation gaps. Both application suites passed on Windows and Ubuntu at ef71458; 989 focused unit checks passed again. No application or tooling changes since that run.
 - 2026-12-15 — review round 9: 1 applied, 0 rejected, 0 escalated; acknowledged the maintainer’s two-theme Narrator evidence (5464749) and completion of T027/T037 (5464749, a3c0d24) already recorded at the PR head; CI gates remain separate
 - 2026-12-15 — review round 10: 0 applied, 0 rejected, 2 escalated
+- 2026-12-15 — Review round 10 follow-up: T042 and T043 restore visible keyboard focus and reset activation coverage under FR-023 and FR-030. Earlier Narrator evidence remains specific to 07a98f6.
+- 2026-12-15 — T042: Chromium in light and dark verified Tab focus, full outline clearance and hit testing at 320 px in both the page and nested panel while a hovered toast retained placement, lifetime and a single status update. No new speech check was performed.

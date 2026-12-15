@@ -86,6 +86,10 @@ Skip results superseded before display. A new identity replacing a visible
 toast gets one announcement even when its text repeats. No separate live
 copy, focusable content, queue or error mode. Use US4's geometry and motion and
 the model's hover/replacement rules. Other controls' messages are independent.
+When a toast appears, changes size or overlaps new keyboard focus, scroll
+the owning container just enough to expose the control and its outline.
+Keep focus on the control. Scrolling must not restart expiry, dismiss the
+toast or cause a second announcement.
 
 ## Fixture boundary (US5)
 
