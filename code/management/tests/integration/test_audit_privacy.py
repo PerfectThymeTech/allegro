@@ -1,10 +1,130 @@
 """Rejected sensitive configuration cannot partially persist into revisions or audit metadata."""
 
 import asyncio
+import hashlib
 import json
 from datetime import UTC, datetime
 
 import pytest
+
+
+def test_recording_action_events_exclude_raw_targets_content_and_errors(caplog):
+    from management_app.observability import Telemetry
+
+    telemetry = Telemetry("management", "live")
+    run = "b" * 32
+    recording = f"r_{run}_{'a' * 32}"
+    try:
+        with telemetry.span("http.request"):
+            for name, reason in (("played", "play"), ("played", "peaks"), ("deleted", "delete")):
+                telemetry.event(
+                    f"recording.{name}",
+                    "success",
+                    reason=reason,
+                    correlation_id="fixture-2",
+                    fields={"recording_id": recording},
+                )
+            telemetry.event(
+                "recording.run_deleted",
+                "success",
+                reason="pending",
+                correlation_id="fixture-2",
+                fields={"run_id": run, "deleted_count": 256},
+            )
+            telemetry.event(
+                "recording.played",
+                "failure",
+                reason="not_found",
+                correlation_id="fixture-2",
+            )
+        events = telemetry.events
+        assert len(events) == 5
+        assert {event["correlation_id"] for event in events} == {"fixture-2"}
+        assert {event["trace_id"] for event in events} == {
+            format(telemetry.spans[0].context.trace_id, "032x")
+        }
+        assert events[0]["recording_ref"] == hashlib.sha256(recording.encode()).hexdigest()
+        assert events[3]["run_ref"] == hashlib.sha256(run.encode()).hexdigest()
+        assert events[3]["deleted_count"] == "256"
+        for fields in (
+            {"run_id": "https://synthetic-private.invalid"},
+            {"recording_id": recording},
+            {"deleted_count": -1},
+            {"deleted_count": True},
+            {"deleted_count": 2**63},
+            {"audio": b"synthetic-private-pcm"},
+            {"error": RuntimeError(PRIVATE_VALUE)},
+        ):
+            with pytest.raises(ValueError):
+                telemetry.event("recording.run_deleted", "success", reason="pending", fields=fields)
+        with pytest.raises(ValueError):
+            telemetry.event("recording.played", "failure", reason=PRIVATE_VALUE)
+        with pytest.raises(ValueError):
+            telemetry.event("recording.started", "success", reason="accepted")
+        with pytest.raises(ValueError):
+            telemetry.event("request", "success", fields={"recording_id": recording})
+        assert telemetry.events == events
+        exported = caplog.text + json.dumps(events) + telemetry.spans[0].to_json()
+        assert all(
+            value not in exported for value in (run, recording, PRIVATE_VALUE, "synthetic-private")
+        )
+    finally:
+        telemetry.close()
+
+
+def test_recording_http_telemetry_has_fixed_routes_and_no_per_object_labels(caplog):
+    import httpx
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+
+    from management_app.health import create_health_api, lifecycle
+    from management_app.metrics import ManagementMetrics
+    from management_app.settings import Settings
+    from tests.unit.test_metrics import points
+
+    async def scenario():
+        reader = InMemoryMetricReader()
+        metrics = ManagementMetrics(mode="local", reader=reader)
+        settings = Settings()
+        api = create_health_api(settings, metrics=metrics)
+        routes = {
+            "/v1/recordings/{id}/audio": "recording_audio",
+            "/v1/recordings/{id}/peaks": "recording_peaks",
+            "/v1/recordings/{id}": "recording_delete",
+            "/v1/recordings/runs/{id}": "recording_run_delete",
+        }
+        async with lifecycle(api, settings):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=api), base_url="http://test"
+            ) as client:
+                for template, route in routes.items():
+                    for n in range(3):
+                        path = template.format(id=f"synthetic-private-{n}")
+                        assert metrics.route_for(path) == route
+                        await client.request("DELETE" if "delete" in route else "GET", path)
+                        with pytest.raises(ValueError):
+                            metrics.request(route=path, method="GET", status=404, seconds=0)
+            metrics.recording_latency("first_byte", 0.1)
+            metrics.recording_latency("store", 0.5)
+            metrics.recording_latency("audit", 0.2)
+            metrics.recording_sweep_lag(3600)
+            metrics.dependency_failure("audit_store", "unavailable")
+            metrics.dependency_failure("recording_store", "deadline")
+            metrics.saturation("recording_streams", 1)
+            with pytest.raises(ValueError):
+                metrics.recording_latency("synthetic-private-id", 0)
+            with pytest.raises(ValueError):
+                metrics.recording_sweep_lag(-1)
+            values = points(reader)
+            assert {p.attributes["route"]: p.value for p in values["caller.requests"]} == {
+                route: 3 for route in routes.values()
+            }
+            assert len(values["caller.recording.duration"]) == 3
+            assert values["caller.recording.sweep.lag"][0].value == 3600
+            spans = api.state.telemetry.spans
+            assert {span.attributes["http.route"] for span in spans} == set(routes.values())
+            assert "synthetic-private" not in repr(values) + caplog.text
+
+    asyncio.run(scenario())
 
 
 def test_rejected_literal_credential_preserves_revision_and_safe_audit(
