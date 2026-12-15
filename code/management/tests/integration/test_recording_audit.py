@@ -8,8 +8,9 @@ from unittest.mock import Mock
 import pytest
 from azure.core import MatchConditions
 from azure.cosmos.exceptions import CosmosHttpResponseError
-from fastapi import Response
+from fastapi import Request, Response
 
+from management_app.observability import Telemetry
 from tests.contract.test_recordings import LAB, MEMBER, NOW, OWNER, RUN, browser, invoke, missing
 from tests.contract.test_recordings import access as access
 from tests.unit.test_security import security as security
@@ -155,15 +156,59 @@ def test_run_owner_retries_share_one_audit_but_denials_never_touch_it(access, au
     assert [v["outcome"] for v in container.documents.values()] == ["success", "failure", "failure"]
 
 
+def test_storage_and_operation_exceptions_are_sanitized_and_audited(access, audit, caplog):
+    repository, container, _ = audit
+    access.gate.service.audit = repository
+    metrics = access.gate.service.metrics = Mock()
+    telemetry = access.gate.telemetry = Telemetry("management", "local")
+    try:
+        headers = browser(access.identity)
+        access.store.open.side_effect = RuntimeError("private-storage-message")
+        first = invoke(access, "play", LAB, headers)
+        access.operation.assert_not_awaited()
+        metrics.dependency_failure.assert_called_once_with("recording_store", "unavailable")
+        assert {call.args[0] for call in metrics.recording_latency.call_args_list} == {
+            "store",
+            "audit",
+        }
+        access.store.open.side_effect = None
+        access.operation.side_effect = RuntimeError("private-operation-message")
+        second = invoke(access, "play", LAB, headers)
+        assert first.status_code == second.status_code == 503
+        assert first.json() == second.json() == {"code": "storage_unavailable"}
+        assert len(telemetry.events) == len(container.documents) == 2
+        for event, item in zip(telemetry.events, container.documents.values(), strict=True):
+            assert item["outcome"] == "failure" and event["reason_code"] == "storage_unavailable"
+            assert event["correlation_id"] == item["correlationId"]
+        assert LAB not in caplog.text
+        assert "private-" not in caplog.text + str(container.documents)
+    finally:
+        telemetry.close()
+
+
+def test_interrupted_operation_preserves_cancellation_and_audit(access, audit):
+    repository, container, _ = audit
+    access.gate.service.audit = repository
+    access.operation.side_effect = asyncio.CancelledError()
+    headers = [(k.lower().encode(), v.encode()) for k, v in browser(access.identity).items()]
+    request = Request({"type": "http", "scheme": "https", "method": "GET", "headers": headers})
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(access.gate.dispatch(request, "play", LAB, access.operation))
+    (item,) = container.documents.values()
+    assert item["reason"] == "interrupted" and item["outcome"] == "failure"
+
+
 @pytest.mark.parametrize("action", ["play", "peaks", "delete"])
 def test_unconfirmed_audit_fails_closed_and_never_replays_effects(access, audit, action):
     repository, container, _ = audit
     access.gate.service.audit = repository
+    metrics = access.gate.service.metrics = Mock()
     headers = browser(access.identity)
     container.offline = True
     result = invoke(access, action, LAB, headers)
     assert result.status_code == 503 and "private-store-detail" not in result.text
     access.operation.assert_not_awaited()
+    metrics.dependency_failure.assert_called_once_with("audit_store", "unavailable")
     assert access.telemetry.event.call_args.kwargs["reason"] == "audit_unavailable"
     container.offline, container.reject_replace = False, True
 

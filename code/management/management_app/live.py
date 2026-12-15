@@ -29,6 +29,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from management_app.adapters.azure_clients import AzureClients
 from management_app.adapters.entra_oidc import BoundedEntraHttp, EntraSigningKeys, MsalCodeFlow
+from management_app.adapters.recording_audit import RecordingAudit
+from management_app.adapters.recording_store import RecordingStore
 from management_app.composition import (
     CompositionGrant,
     ManagedApplication,
@@ -40,6 +42,7 @@ from management_app.composition import (
 )
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.security import EntraPolicy
+from management_app.services.recordings import Recordings
 from management_app.settings import LiveSettings, Settings, StartupError
 
 REVIEW_EXCLUDED = frozenset(
@@ -182,10 +185,25 @@ def build_resources(
 ) -> ManagementResourcesFactory:
     key, verification = signing_material(live)
     policy = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
+    recordings = None
+    if live.recording_endpoint and live.recording_environment:
+        environment = live.recording_environment
+
+        def clock() -> datetime:
+            return datetime.now(UTC)
+
+        audit = RecordingAudit(clients.container("call-audit"), environment, clock)
+        store = RecordingStore(live.recording_endpoint, clients.credential, environment)
+        recordings = Recordings(store, audit, environment, clock)
 
     async def close() -> None:
-        await clients.close()
-        await http.aclose()
+        try:
+            if recordings is not None:
+                async with asyncio.timeout(2):
+                    await recordings.store.close()
+        finally:
+            await clients.close()
+            await http.aclose()
 
     async def resources(
         request: ManagementRequest, *, fingerprint: str, deadline: float
@@ -204,6 +222,7 @@ def build_resources(
             fingerprint=fingerprint,
             configuration_container=clients.container("configuration"),
             audit_container=clients.container("configuration-audit"),
+            recordings=recordings,
             signing_keys=EntraSigningKeys(policy=request.policy, client=http),
             oidc=MsalCodeFlow(policy=request.policy, application_factory=application),
             reviewed=ApprovedCapabilities(),

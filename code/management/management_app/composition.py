@@ -43,6 +43,7 @@ from management_app.adapters.test_session_client import TestSessionClient, Workl
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
+from management_app.api.recordings import RecordingAccess
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.health import create_health_api
@@ -67,6 +68,7 @@ from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.ports import ReadinessPort
+from management_app.services.recordings import Recordings
 from management_app.settings import Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.test_console import ConsoleServices
@@ -183,6 +185,7 @@ class ManagementResources:
     network: httpx2.AsyncBaseTransport | None = None
     tests: ManagementTestResources | None = field(default=None, repr=False)
     test_alert_sink: Callable[[dict[str, str]], None] | None = field(default=None, repr=False)
+    recordings: Recordings | None = field(default=None, repr=False)
 
 
 class ManagementResourcesFactory(Protocol):
@@ -507,6 +510,11 @@ async def compose_management(
                 )
             api.state.management_identity = identity
             api.state.management_repository = repository
+            if resolved.recordings is not None and request.tests is not None:
+                resolved.recordings.metrics = metrics
+                api.state.recording_access = RecordingAccess(
+                    identity, request.tests.test_role, resolved.recordings, telemetry
+                )
             application = create_app(settings, editor=editor)
             asgi = editor_asgi(
                 application,

@@ -6,6 +6,7 @@ import json
 import time
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import httpx
@@ -152,6 +153,41 @@ def compose(settings: Settings, credential: type = Credential) -> Any:
     )
 
 
+def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monkeypatch):
+    from tests.integration.test_recording_audit import Container
+
+    settings = settings_for(
+        monkeypatch,
+        {"CALLER_RECORDING_ACCOUNT": "synthetic123", "CALLER_RECORDING_ENVIRONMENT": "int"},
+    )
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "call-audit": Container(),
+    }
+
+    async def scenario():
+        with patch("management_app.adapters.recording_store.ContainerClient") as client:
+            client.return_value.close = AsyncMock()
+            managed = await compose(settings)
+            async with lifecycle(managed.api, settings):
+                access = managed.api.state.recording_access
+                resources = managed.api.state.management_startup.resources
+                assert access.identity is managed.api.state.management_identity
+                assert access.service.audit.container is Cosmos.shared["call-audit"]
+                assert access.service.environment == access.service.store.environment == "int"
+                client.assert_called_once_with(
+                    "https://synthetic123.blob.core.windows.net",
+                    "recordings",
+                    credential=resources.readiness.credential,
+                    retry_total=0,
+                )
+                client.return_value.get_blob_client.assert_not_called()
+            client.return_value.close.assert_awaited_once()
+
+    asyncio.run(scenario())
+
+
 def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_enforced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -160,6 +196,7 @@ def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_
     async def scenario() -> None:
         managed = await compose(settings)
         async with lifecycle(managed.api, settings):
+            assert not hasattr(managed.api.state, "recording_access")
             transport = httpx.ASGITransport(app=managed.api)
             origin = "https://management.example.azurecontainerapps.io"
             async with httpx.AsyncClient(transport=transport, base_url=origin) as client:
