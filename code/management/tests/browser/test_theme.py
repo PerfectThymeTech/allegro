@@ -1152,6 +1152,17 @@ def test_recording_disclosure_wraps_with_visible_focus_and_contrast(browser, the
             return [rgb(getComputedStyle(el).color), rgb(getComputedStyle(base).backgroundColor)];
         }""")
         assert contrast(*colors) >= 4.5
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        assert note.evaluate("""el => {
+            const box = el.getBoundingClientRect();
+            const choice = document.getElementById('test-record').getBoundingClientRect();
+            return box.right <= choice.left && box.bottom > choice.top && box.top < choice.bottom;
+        }""")
+        thumb = switch.locator("span > span")
+        before = thumb.evaluate("el => el.getBoundingClientRect().left")
+        switch.press("Space")
+        expect(switch).to_have_attribute("aria-checked", "true")
+        assert thumb.evaluate("el => el.getBoundingClientRect().left") > before
     finally:
         context.close()
 

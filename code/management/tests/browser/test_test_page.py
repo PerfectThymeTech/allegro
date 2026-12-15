@@ -91,6 +91,44 @@ def recording_switch(page: Page):
     return page.get_by_role("switch", name="Record this session", exact=True)
 
 
+def test_recording_ready_is_strict_and_never_forwards_the_id_to_reflex(page: Page):
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+
+    page.set_content('<span id="test-record-note"></span>')
+    page.add_script_tag(content=BUDGET_CODE + ENGINE_CODE)
+    results = page.evaluate("""() => {
+        const id = "t_" + "1".repeat(32);
+        const ready = {type: "ready", sequence: 1, generation: 1, sessionId: "test",
+            mode: "speech", revisionId: "rev", revisionNumber: 1, agentId: "agent",
+            expiresAt: new Date(Date.now()+60000), idleExpiresAt: new Date(Date.now()+30000),
+            bounds: {controlBytes:8192, textBytes:4096, replyBytes:65536,
+                captureBytes:12000, playbackBytes:24000, inputFrameBytes:1920},
+            audioFormat: {codec:"pcm16le", sampleRate:24000, channels:1}};
+        const check = (record, recording) => {
+            let snapshot;
+            const engine = new CallerTestEngine({control: raw => snapshot = JSON.parse(raw)});
+            Object.assign(engine, {terminal:false, mode:"speech", available:true, record,
+                snapshot:{status:"starting"}, deadline:performance.now()+10000, watch:()=>{}});
+            try { engine.message(JSON.stringify({...ready, recording}), 0); }
+            catch (error) { return error.message; }
+            return [engine.element("record-note").textContent, snapshot.status,
+                "recording" in snapshot || JSON.stringify(snapshot).includes(id)];
+        };
+        return [check(true,{active:true,id}), check(false,undefined), check(true,undefined),
+            check(false,{active:true,id}), check(true,{active:false,id}),
+            check(true,{active:true,id:"bad"}), check(true,{active:1})];
+    }""")
+    assert results == [
+        ["This session is recorded.", "ready", False],
+        ["This session is not recorded.", "ready", False],
+        "invalid_recording_decision",
+        "invalid_ready",
+        "invalid_recording_decision",
+        "invalid_recording_decision",
+        "invalid_recording_decision",
+    ]
+
+
 def test_recording_choice_precedes_permission_and_is_never_remembered(browser, configuration_host):
     context, page = open_manager(browser, configuration_host, "manager-one", global_settings=False)
     available = True
@@ -130,6 +168,10 @@ def test_recording_choice_precedes_permission_and_is_never_remembered(browser, c
         available = True
         mode.select_option("text")
         mode.select_option("speech")
+        expect(choice).to_have_attribute("aria-checked", "false")
+        choice.click()
+        page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
+        page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
         expect(choice).to_have_attribute("aria-checked", "false")
         choice.click()
         page.reload(wait_until="networkidle")
