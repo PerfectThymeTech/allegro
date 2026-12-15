@@ -504,6 +504,7 @@ textarea.allegro-editor {{
   from {{ opacity: 0; transform: translateY({var("sp-8")}); }}
   to {{ opacity: 1; transform: translateY(0); }}
 }}
+.allegro-stepper:has(.allegro-step:disabled):not(:has(.allegro-step:enabled)),
 .allegro-control:disabled,
 .allegro-control[aria-disabled="true"] {{
   background: {var("surface-3")};
@@ -513,8 +514,7 @@ textarea.allegro-editor {{
   opacity: 1;
   cursor: not-allowed;
 }}
-.allegro-switch-label:has(:disabled), .allegro-slider-row:has(:disabled),
-.allegro-stepper:has(.allegro-step:disabled):not(:has(.allegro-step:enabled)) {{
+.allegro-switch-label:has(:disabled), .allegro-slider-row:has(:disabled) {{
   color: {var("fg-subtle")};
   cursor: not-allowed;
 }}

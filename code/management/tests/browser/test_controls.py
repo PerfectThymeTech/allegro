@@ -1262,6 +1262,16 @@ def test_gallery_unavailable_matrix(
         check_unavailable(
             gallery, gallery.get_by_role(role, name=name, exact=True, disabled=True), role
         )
+    inactive = settings.get_by_role("group", name="Disabled stepper", exact=True)
+    expect_styles(
+        inactive,
+        background_color=token(gallery, "surface-3"),
+        border=f"1px solid {token(gallery, 'line')}",
+        cursor="not-allowed",
+    )
+    value = inactive.locator('[aria-live="polite"]')
+    expect(value).to_have_text("4")
+    expect(value).to_have_css("color", token(gallery, "fg-subtle"))
     trigger = fields.get_by_role("combobox", name="Target", exact=True)
     trigger.click()
     option = gallery.get_by_role("option", name="Archived")
@@ -1272,11 +1282,19 @@ def test_gallery_unavailable_matrix(
     expect(gallery.get_by_role("option", name="Live R13")).to_be_focused()
     gallery.keyboard.press("Escape")
     expect(trigger).to_have_text("Draft R14")
+    active = settings.get_by_role("group", name="Conversations per caller", exact=True)
     less = settings.get_by_role("button", name="Fewer conversations")
     more = settings.get_by_role("button", name="More conversations")
     for limit, other, steps, key in ((more, less, 1, "Shift+Tab"), (less, more, 3, "Tab")):
         for _ in range(steps):
             limit.click()
+        expect(other).to_be_focused()
+        expect_styles(
+            active,
+            background_color=token(gallery, "surface-2"),
+            border=f"1px solid {token(gallery, 'control-line')}",
+            color=token(gallery, "fg"),
+        )
         check_unavailable(gallery, limit, "button")
         gallery.keyboard.press(key)
         expect(other).to_be_focused()
