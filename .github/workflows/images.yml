@@ -10,13 +10,45 @@ permissions:
   contents: read
 
 concurrency:
-  group: images-${{ github.ref }}
+  group: images-commit-${{ github.sha }}
   cancel-in-progress: false
 
+env:
+  TRIVY: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
 jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.route.outputs.mode }}
+      version: ${{ steps.route.outputs.version }}
+    steps:
+      - name: Select the publication path
+        id: route
+        shell: bash
+        env:
+          DELETED: ${{ github.event.deleted }}
+        run: |
+          if [[ "$DELETED" == true ]]; then
+            exit 0
+          elif [[ "$GITHUB_REF" =~ ^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=commit" >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
     name: Publish ${{ matrix.image }}
-    if: github.repository_id == '1430241032'
+    needs: classify
+    if: >-
+      github.repository_id == '1430241032' &&
+      needs.classify.result == 'success' &&
+      needs.classify.outputs.mode == 'commit' &&
+      needs.classify.outputs.version == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -32,11 +64,11 @@ jobs:
             context: code/management
     env:
       IMAGE: ghcr.io/perfectthymetech/allegro/${{ matrix.image }}
-      TRIVY: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -45,22 +77,11 @@ jobs:
           enable-cache: false
       - name: Prepare locked tooling environment
         run: uv sync --locked --project code/tools
-      - name: Work out the immutable tags
-        id: tags
+      - name: Require an unused commit tag
         shell: bash
-        run: |
-          set -euo pipefail
-          tags="sha-${GITHUB_SHA}"
-          if [[ "${GITHUB_REF}" =~ ^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            tags="${tags} ${BASH_REMATCH[1]}"
-          fi
-          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
-      - name: Fail when a tag already exists (tags are never overwritten)
-        shell: bash
-        run: |
-          for tag in ${{ steps.tags.outputs.tags }}; do
-            uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation tag-free --image "$IMAGE" --tag "$tag"
-          done
+        run: >-
+          uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py
+          --operation tag-free --image "$IMAGE" --tag "sha-${GITHUB_SHA}"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build the image
@@ -68,33 +89,61 @@ jobs:
         run: docker build --tag "$IMAGE:sha-${GITHUB_SHA}" "${{ matrix.context }}"
       - name: Scan the image for secrets and HIGH or CRITICAL vulnerabilities
         shell: bash
-        run: |
-          docker run --rm \
-            --volume /var/run/docker.sock:/var/run/docker.sock \
-            "$TRIVY" image --quiet --image-src docker \
-            --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 --timeout 10m \
-            "$IMAGE:sha-${GITHUB_SHA}"
+        run: uv run --project code/tools --locked python code/tools/scripts/scan_publication.py "$IMAGE:sha-${GITHUB_SHA}"
       - name: Sign in to the registry
         shell: bash
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-      - name: Publish the immutable tags
+      - name: Publish the immutable commit tag
         shell: bash
-        run: |
-          for tag in ${{ steps.tags.outputs.tags }}; do
-            docker tag "$IMAGE:sha-${GITHUB_SHA}" "$IMAGE:${tag}"
-            docker push "$IMAGE:${tag}"
-          done
+        run: docker push "$IMAGE:sha-${GITHUB_SHA}"
       - name: Prove the image can be pulled without credentials
         shell: bash
-        run: |
-          for tag in ${{ steps.tags.outputs.tags }}; do
-            uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation anonymous-pull --image "$IMAGE" --tag "$tag"
-          done
-      - name: Report the digests
+        run: >-
+          uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py
+          --operation anonymous-pull --image "$IMAGE" --tag "sha-${GITHUB_SHA}"
+      - name: Report the digest
         shell: bash
-        run: |
-          for tag in ${{ steps.tags.outputs.tags }}; do
-            uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation digest --image "$IMAGE" --tag "$tag"
-          done
+        run: >-
+          uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py
+          --operation digest --image "$IMAGE" --tag "sha-${GITHUB_SHA}"
+
+  release:
+    name: Release ${{ needs.classify.outputs.version }}
+    needs: classify
+    if: >-
+      github.repository_id == '1430241032' &&
+      needs.classify.result == 'success' &&
+      needs.classify.outputs.mode == 'release' &&
+      needs.classify.outputs.version != ''
+    concurrency:
+      group: images-version-${{ needs.classify.outputs.version }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE_VERSION: ${{ needs.classify.outputs.version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: false
+      - name: Prepare locked tooling environment
+        run: uv sync --locked --project code/tools
+      - name: Sign in to the registry
+        shell: bash
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Preflight, promote and verify both images
+        run: uv run --project code/tools --locked python code/tools/scripts/publish_release.py
