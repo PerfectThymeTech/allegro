@@ -1,5 +1,6 @@
 """Contracts for the published-image checks, using a fake registry."""
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -7,11 +8,13 @@ import httpx
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+WORKFLOW = SCRIPTS.parents[2] / ".github/workflows/images.yml"
 IMAGE = "ghcr.io/perfectthymetech/allegro/runtime"
 OLD_PATH = "ghcr.io/marvinbuss/caller-ai"
 SHA = "a" * 40
 TAG = "sha-" + SHA
 DIGEST = "sha256:" + "b" * 64
+MISSING = {"errors": [{"code": "MANIFEST_UNKNOWN"}]}
 
 
 @pytest.fixture
@@ -22,25 +25,83 @@ def module(monkeypatch):
     return verify_published_images
 
 
-def registry(manifest_status=200, seen=None, public=True):
+def registry(manifest_status=200, seen=None, *, listing=None, manifest_body=None):
     def respond(request):
         if seen is not None:
             seen.append(request)
         if request.url.path == "/token":
             return httpx.Response(200, json={"token": "synthetic-token"})
+        if request.url.path.endswith("/tags/list"):
+            if listing is not None:
+                return listing
+            name = request.url.path.removeprefix("/v2/").removesuffix("/tags/list")
+            return httpx.Response(200, json={"name": name, "tags": ["v1.0.0"]})
         if "/manifests/" in request.url.path:
             authorized = request.headers.get("Authorization") == "Bearer synthetic-token"
-            status = manifest_status if authorized and (public or True) else 401
-            return httpx.Response(status, headers={"Docker-Content-Digest": DIGEST})
+            if not authorized:
+                return httpx.Response(401)
+            if manifest_status == "timeout":
+                raise httpx.ReadTimeout("manifest lookup timed out", request=request)
+            if manifest_status == 200:
+                return httpx.Response(200, headers={"Docker-Content-Digest": DIGEST})
+            return httpx.Response(manifest_status, json=manifest_body)
         return httpx.Response(404)
 
     return httpx.Client(transport=httpx.MockTransport(respond))
 
 
-def test_tag_free_fails_when_the_tag_exists_and_passes_when_it_does_not(module):
-    with pytest.raises(ValueError, match="published_image_tag_exists"):
-        module.tag_free(registry(200), IMAGE, TAG)
-    assert module.tag_free(registry(404), IMAGE, TAG)["result"] == "tag_free"
+@pytest.mark.parametrize("image", ["runtime", "management"])
+def test_tag_free_requires_package_access_and_explicit_manifest_absence(module, image):
+    name = f"perfectthymetech/allegro/{image}"
+    repository = f"ghcr.io/{name}"
+    with registry(200) as client, pytest.raises(ValueError, match="published_image_tag_exists"):
+        module.tag_free(client, repository, TAG)
+
+    seen = []
+    with registry(404, seen, manifest_body=MISSING) as client:
+        assert module.tag_free(client, repository, TAG)["result"] == "tag_free"
+    assert {request.url.path for request in seen} == {
+        "/token",
+        f"/v2/{name}/tags/list",
+        f"/v2/{name}/manifests/{TAG}",
+    }
+    assert len({r.headers.get("authorization") for r in seen if r.url.path != "/token"}) == 1
+
+
+@pytest.mark.parametrize("image", ["runtime", "management"])
+@pytest.mark.parametrize(
+    "status,body",
+    [
+        (401, None),
+        (403, None),
+        (404, None),
+        (404, {"errors": [{"code": "NAME_UNKNOWN"}]}),
+        (404, {"errors": [{"code": "MANIFEST_UNKNOWN"}, {"code": "DENIED"}]}),
+        (302, None),
+        ("timeout", None),
+    ],
+)
+def test_commit_check_stops_on_inconclusive_manifest(module, image, status, body):
+    repository = f"ghcr.io/perfectthymetech/allegro/{image}"
+    args = ["--operation", "tag-free", "--image", repository, "--tag", TAG]
+    with registry(status, manifest_body=body) as client:
+        assert module.main(args, client=client) == 2
+
+
+@pytest.mark.parametrize("image", ["runtime", "management"])
+@pytest.mark.parametrize("case", ["denied", "unreadable", "wrong-name", "invalid-tags", "listed"])
+def test_missing_manifest_cannot_override_package_evidence(module, image, case):
+    name = f"perfectthymetech/allegro/{image}"
+    listing = {
+        "denied": httpx.Response(403),
+        "unreadable": httpx.Response(404),
+        "wrong-name": httpx.Response(200, json={"name": "other", "tags": []}),
+        "invalid-tags": httpx.Response(200, json={"name": name, "tags": "v1.0.0"}),
+        "listed": httpx.Response(200, json={"name": name, "tags": ["v1.0.0", TAG]}),
+    }[case]
+    args = ["--operation", "tag-free", "--image", f"ghcr.io/{name}", "--tag", TAG]
+    with registry(404, listing=listing, manifest_body=MISSING) as client:
+        assert module.main(args, client=client) == 2
 
 
 def test_tag_free_fails_on_an_unexpected_registry_answer(module):
@@ -89,8 +150,7 @@ def test_main_reports_failures_without_a_traceback(module, capsys):
 def images_workflow():
     import yaml
 
-    path = SCRIPTS.parents[2] / ".github/workflows/images.yml"
-    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    return yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
 
 @pytest.mark.parametrize("image", ["runtime", "management"])
@@ -130,38 +190,109 @@ def test_main_and_release_share_a_concurrency_group_for_the_same_commit(images_w
 
 
 def test_the_images_workflow_never_deletes_or_prunes_package_versions():
-    import yaml
-
-    path = SCRIPTS.parents[2] / ".github/workflows/images.yml"
-    source = path.read_text(encoding="utf-8")
-    workflow = yaml.load(source, Loader=yaml.BaseLoader)
+    source = WORKFLOW.read_text(encoding="utf-8")
     for forbidden in ("delete-package-versions", "-X DELETE", "--method DELETE", "prune"):
         assert forbidden not in source
-    assert workflow["permissions"] == {"contents": "read"}
-    for job in workflow["jobs"].values():
-        assert job["permissions"] == {"contents": "read", "packages": "write"}
     assert "tag-free" in source and "anonymous-pull" in source and "--operation digest" in source
 
 
+def test_only_publishers_have_package_write_permission(images_workflow):
+    read = {"contents": "read"}
+    write = {"contents": "read", "packages": "write"}
+    assert images_workflow["permissions"] == read
+    jobs = images_workflow["jobs"]
+    assert {name: job["permissions"] for name, job in jobs.items()} == {
+        "classify": read,
+        "publish": write,
+        "release": write,
+    }
+
+
+def test_publication_jobs_are_bounded_and_pinned(images_workflow):
+    limits = {"classify": 5, "publish": 30, "release": 45}
+    for role, job in images_workflow["jobs"].items():
+        assert job["timeout-minutes"] == str(limits[role])
+        for step in job["steps"]:
+            if "uses" in step:
+                assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", step["uses"])
+                if step["uses"].startswith("actions/checkout@"):
+                    assert step["with"]["persist-credentials"] == "false"
+    publish = images_workflow["jobs"]["publish"]
+    scanner = publish["env"].get("TRIVY", images_workflow.get("env", {}).get("TRIVY"))
+    assert re.fullmatch(r"aquasec/trivy:[^@]+@sha256:[0-9a-f]{64}", scanner)
+
+
+def test_commit_jobs_stop_before_build_on_failed_tag_check(images_workflow):
+    job = images_workflow["jobs"]["publish"]
+    assert job.get("continue-on-error", "false") == "false"
+    assert job["strategy"]["fail-fast"] == "false"
+    matrix = job["strategy"]["matrix"]["include"]
+    assert sorted((entry["image"], entry["context"]) for entry in matrix) == [
+        ("management", "code/management"),
+        ("runtime", "code/backend"),
+    ]
+    steps = job["steps"]
+
+    def required_step(*markers):
+        matches = [
+            i
+            for i, step in enumerate(steps)
+            if any(marker in step.get("run", "") for marker in markers)
+        ]
+        assert len(matches) == 1, markers
+        [index] = matches
+        assert steps[index].get("continue-on-error", "false") == "false"
+        assert steps[index].get("if", "success()") == "success()"
+        return index
+
+    check = required_step("--operation tag-free")
+    build = required_step("docker build")
+    scan = required_step("--scanners vuln,secret", "scan_publication.py")
+    login = required_step("docker login")
+    push = required_step("docker push")
+    pull = required_step("--operation anonymous-pull")
+    digest = required_step("--operation digest")
+    assert check < build < scan < login < push < pull < digest
+    for index in (check, pull, digest):
+        command = steps[index]["run"]
+        assert "verify_published_images.py" in command
+        assert '--image "$IMAGE"' in command and "--tag" in command
+    assert "||" not in steps[check]["run"]
+    assert "$IMAGE:sha-${GITHUB_SHA}" in steps[build]["run"]
+    assert "${{ matrix.context }}" in steps[build]["run"]
+    assert "--password-stdin" in steps[login]["run"]
+    assert 'docker push "$IMAGE:' in steps[push]["run"]
+
+
 @pytest.mark.parametrize("image", ["runtime", "management"])
-def test_the_organization_path_is_accepted_and_the_old_path_is_rejected(module, image):
+@pytest.mark.parametrize("tag", [TAG, "v1.2.3"])
+def test_the_organization_path_is_accepted_and_the_old_path_is_rejected(module, image, tag):
     # Feature 098: the images moved to the organization-owned path; the old path is invalid.
     new = f"ghcr.io/perfectthymetech/allegro/{image}"
-    assert module.digest(registry(200), new, TAG)["digest"] == DIGEST
+    assert module.digest(registry(200), new, tag)["digest"] == DIGEST
     with pytest.raises(ValueError, match="published_image_reference_invalid"):
-        module.digest(registry(200), f"{OLD_PATH}/{image}", TAG)
+        module.digest(registry(200), f"{OLD_PATH}/{image}", tag)
 
 
-def test_the_images_publish_only_from_this_repository_under_the_organization_path():
+def test_the_images_publish_only_from_this_repository_under_the_organization_path(images_workflow):
     # Feature 008 (R5): the guard is the repository ID, so a rename keeps publishing.
     # Feature 098: the package path is owned by the PerfectThymeTech organization.
-    import yaml
-
-    path = SCRIPTS.parents[2] / ".github/workflows/images.yml"
-    source = path.read_text(encoding="utf-8")
-    workflow = yaml.load(source, Loader=yaml.BaseLoader)
-    [job] = [job for job in workflow["jobs"].values() if "if" in job]
-    assert job["if"] == "github.repository_id == '1430241032'"
+    source = WORKFLOW.read_text(encoding="utf-8")
+    jobs = images_workflow["jobs"]
     assert "github.repository ==" not in source
-    assert job["env"]["IMAGE"] == "ghcr.io/perfectthymetech/allegro/${{ matrix.image }}"
+    assert jobs["publish"]["env"]["IMAGE"] == "ghcr.io/perfectthymetech/allegro/${{ matrix.image }}"
     assert OLD_PATH not in source
+    for role, mode in (("publish", "commit"), ("release", "release")):
+        job = jobs[role]
+        assert job.get("needs") in ("classify", ["classify"])
+        assert "||" not in job["if"]
+        guards = {part.strip() for part in job["if"].split("&&")}
+        assert "github.repository_id == '1430241032'" in guards
+        assert f"needs.classify.outputs.mode == '{mode}'" in guards
+    assert "strategy" not in jobs["release"]
+    [coordinator] = [
+        step["run"]
+        for step in jobs["release"]["steps"]
+        if "publish_release.py" in step.get("run", "")
+    ]
+    assert "--image" not in coordinator
