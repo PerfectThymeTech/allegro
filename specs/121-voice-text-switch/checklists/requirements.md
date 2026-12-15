@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain
+- [ ] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -49,6 +49,11 @@
   "new agent" status rows for a switch that starts over at Welcome (FR-028),
   and keeping the conversation on the Test page after a lost voice leg
   (FR-028, FR-016).
+- Three `[NEEDS CLARIFICATION]` markers remain for round 4, from the fresh
+  scan after round 3: what the 20-leg bound counts, given that each text
+  turn is a leg (FR-006), whether a leg in the other mode after a voice leg
+  that ended without a switch is a switch (FR-023, FR-025), and which voice
+  endings today's Test page treats as lost (FR-028, FR-016).
 - Public contract values (error codes and reasons, end codes, event names)
   appear because they are the observable behaviour that clients and
   simulated callers rely on, as in feature 007; no technology choice is made.

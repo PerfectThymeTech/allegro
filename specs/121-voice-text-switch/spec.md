@@ -424,7 +424,9 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
   reason `work_busy`, and MUST NOT change the open leg.
 - **FR-006**: A conversation MUST allow at most 20 legs. A further leg MUST be
   refused with `limit_exceeded` and the conversation MUST stay in its current
-  modality.
+  modality. [NEEDS CLARIFICATION: whether the bound counts every text turn
+  (text-only conversations included), each stretch between switches, or
+  only voice legs (round 4, Q1)]
 
 **Voice to text**
 
@@ -563,6 +565,10 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
   `failed`), reason, `switch_seconds`, history size, agent role and
   correlation id; a switch to voice MUST also carry the recap's outcome, size
   and duration. Correlation ids MUST link the legs of one conversation.
+  [NEEDS CLARIFICATION: whether a leg in the other mode after a voice leg
+  that ended without a switch (stopped, automatic goodbye or lost) is a
+  switch, and where a voice leg after a voice leg records its recap and
+  revision (round 4, Q2)]
 - **FR-024**: Logs, metrics, traces and error bodies MUST NOT contain
   transcripts, user text, tool payloads or prompts.
 - **FR-025**: The switch events MUST carry the fields that conversation
@@ -618,7 +624,9 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
   MUST continue the conversation from the last saved history, with the
   status row of a switch to text, and **Start** MUST begin a new
   conversation. A lost voice leg MUST NOT be shown as an automatic goodbye,
-  nor an automatic goodbye as a lost leg.
+  nor an automatic goodbye as a lost leg. [NEEDS CLARIFICATION: which voice
+  leg endings after `ready` the page treats as lost, and which end the test
+  with their own alert as today (round 4, Q3)]
 
 **Verification and documentation**
 
