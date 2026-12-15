@@ -171,6 +171,30 @@ def test_release_promotes_only_scanned_digests_for_each_version(registry, monkey
                 assert ("read", image, tag) in registry.history[first_copy + 1 :]
 
 
+@pytest.mark.parametrize("partial", [False, True], ids=["complete", "runtime-only"])
+def test_moved_version_rechecks_both_packages_without_writing(registry, monkeypatch, partial):
+    if partial:
+        registry.failures[f"{ROOT}/runtime:{VERSION}"] = "after-write"
+    assert (registry.release() == 0) == (not partial)
+    registry.failures.clear()
+    published = ["runtime"] if partial else list(DIGESTS)
+    assert [target for _, target, _ in registry.copies] == [
+        f"{ROOT}/{image}:{VERSION}" for image in published
+    ]
+
+    moved = "d" * 40
+    monkeypatch.setenv("GITHUB_SHA", moved)
+    for image, hex_digit in zip(DIGESTS, "ef", strict=True):
+        registry.manifests[image, f"sha-{moved}"] = "sha256:" + hex_digit * 64
+    before = registry.manifests.copy()
+    start = len(registry.history)
+    assert registry.release() != 0
+    assert registry.manifests == before
+    assert sorted(registry.history[start:]) == sorted(
+        ("read", image, tag) for image in DIGESTS for tag in (f"sha-{moved}", VERSION)
+    )
+
+
 @pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize("same_digest", [True, False])
 def test_duplicate_blocks_the_pair_even_if_equal(registry, image, same_digest, capsys):
