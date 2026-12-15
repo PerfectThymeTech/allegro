@@ -1,13 +1,13 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,5 @@ on the human's behalf.
 - 2026-12-15 — analysis pass 1: @marvinbuss answered Q1 A, Q2 A, Q3 A (PR #196 comment 7742596503); refresh the unapproved design and tasks for strict absence, shared scan policy and per-role guards. No implementation approval.
 - 2026-12-15 — plan created or updated: shared tag absence and redacted scan checks, separate package setup and exact role permissions (I1–I3)
 - 2026-12-15 — tasks created or updated: aligned T003–T004, T006–T007, T009–T010 and T012 with I1–I3; all 17 task IDs retained
+- 2026-12-15 — analyze pass 2: I1–I3 resolved by @marvinbuss’s answers; 13/13 requirements and 4/4 success criteria covered, 19/19 model fields mapped, no unresolved findings, no accepted risks, 0 unchecked checklist items
+- 2026-12-15 — analyze passed after 2 pass(es); waiting for approval

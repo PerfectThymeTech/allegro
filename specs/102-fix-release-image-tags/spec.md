@@ -102,8 +102,8 @@ A maintainer pushes a release tag while the `main` run for the same commit is st
 - A Git tag that does not match `v<major>.<minor>.<patch>` (for example `v1.2` or `v1.2.3-rc1`) publishes no version tag; this is today's behaviour and does not change.
 - A manual run started on a release Git tag is a release run; any other manual run follows the `main` rules (today's tag selection).
 - While a run is in progress and another run that shares its commit or version tag is waiting, a third such run is queued. The run grouping can displace the waiting run without running it; a displaced run writes no tag, and the runbook says how to find and rerun it (a displaced release run in particular).
-- The image named by `sha-<commit>` was published some time ago, and new vulnerabilities may have been found since. The release rescans it by its digest; a finding blocks the version tag. The fix is a new commit published from `main` and a release of that commit.
-- The rescan cannot complete for one or both images (for example the published image cannot be pulled or the scanner fails). The release fails before adding the version tag to either image, as it does for a finding.
+- The image named by `sha-<commit>` was published some time ago, and new vulnerabilities may have been found since. The release rescans it by its digest; a blocking finding under FR-011 prevents publishing the version tag. The fix is a new commit published from `main` and a release of that commit.
+- The rescan cannot complete for one or both images (for example the published image cannot be pulled or the scanner fails). The release fails before adding the version tag to either image.
 
 ## Requirements *(mandatory)*
 
@@ -136,7 +136,7 @@ A maintainer pushes a release tag while the `main` run for the same commit is st
 ### Measurable Outcomes
 
 - **SC-001**: A release of a commit that `main` already published succeeds for 2 of 2 images, and for each image the version tag and `sha-<commit>` report the same digest, which is the digest the release scanned.
-- **SC-002**: In 100% of regression test cases, for both images, no existing tag is written a second time, a duplicate version tag fails before any push, and a scan finding, a missing commit image or an existing version tag for either image leaves the version tag unwritten for both images.
+- **SC-002**: In 100% of regression test cases, for both images, no existing tag is written a second time, a duplicate version tag fails before any push, and a blocking scan result under FR-011, a missing commit image or an existing version tag for either image leaves the version tag unwritten for both images.
 - **SC-003**: Two runs for the same commit, or two release runs for the same version tag, started within the same minute never run their tag check, scan and push steps at the same time, and each tag of each image is written at most once; runs that share neither the commit nor the version tag are never delayed by each other.
 - **SC-004**: For both images, automated tests prove that both paths require conclusive absence, reject denied and ambiguous lookups, block synthetic secrets at every severity and HIGH/CRITICAL vulnerabilities, allow a lower-severity vulnerability alone, and redact reports. Preserve the independent `main` flow. Adapt existing assertions only for these policies, release tag selection, grouping and job layout: check exact FR-010 permissions per role instead of assuming one guarded job or write access everywhere. Retain repository ID and path guards, no deletion and all unrelated tests and project checks.
 
