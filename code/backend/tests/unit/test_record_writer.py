@@ -4,10 +4,10 @@ import asyncio
 from time import monotonic
 
 import pytest
-from caller_runtime.services.record_writer import RecordWriter
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.domain.records import Record
+from caller_runtime.services.record_writer import RecordWriter
 from tests.record_doubles import RecordStore
 from tests.unit.test_record_model import START
 
@@ -80,6 +80,40 @@ async def test_earliest_evidence_precedes_new_admissions_even_under_pressure():
         store.clock.advance(19)
         await writer.sweep()
         assert store._container.records["v"]["status"] == "active"
+
+
+async def test_capacity_prefers_final_and_observer_never_breaks_the_call(monkeypatch):
+    store = RecordStore()
+    monkeypatch.setattr("caller_runtime.services.record_writer.MAX_PENDING", 2)
+    async with worker(store) as writer:
+        voice = writer.begin(start(store), new=True)
+        await writer.flush()
+        store.clock.advance(10)
+        writer.tick()
+        writer.begin(start(store, "busy"), new=True)
+        voice.end("stopped")
+        await writer.flush()
+        assert writer.counts["dropped"] == 1 and not writer.counts["periodic"]
+        assert store._container.records["v"]["endReason"] == "stopped"
+        invalid = writer.begin(start(store, "invalid"), new=True)
+        invalid.handover(None)
+        assert writer.counts["failed"] == 1
+
+
+async def test_conditional_retry_does_not_restart_dispatch_timeout(monkeypatch):
+    store = RecordStore()
+    replica = store.replica("a")
+    replica.failures.append(429)
+    replica.commit_delay = 10
+    now = store.clock.utc_now
+    monkeypatch.setattr("caller_runtime.services.record_writer.WRITE_BUDGET", 0.25)
+    async with RecordWriter(
+        RecordRepository(container=replica, utc_now=now), utc_now=now
+    ) as writer:
+        writer.begin(start(store), new=True)
+        await asyncio.wait_for(writer.flush(), 0.6)
+        assert len(store.attempts) == 2 and not store._container.records
+        assert writer.counts["dropped"] == writer.counts["failed"] == 1
 
 
 async def test_pace_retries_and_recover_without_replaying_discarded_work():

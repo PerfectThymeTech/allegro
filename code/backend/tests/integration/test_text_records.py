@@ -3,10 +3,10 @@
 import asyncio
 
 import pytest
-from caller_runtime.services.record_writer import RecordWriter
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.domain.records import Record, Revision
+from caller_runtime.services.record_writer import RecordWriter
 from tests.contract.test_text_endpoint import (
     admission_case as admission_case,
 )
@@ -138,6 +138,8 @@ async def test_no_backfill_and_only_positive_absence_counts_as_missing(case):
     store = RecordStore(deletion_delay=20)
     now = store.clock.utc_now
     replica = store.replica("b")
+    if case == "pending":
+        replica.propagation_delay = 1
     repo = RecordRepository(
         container=replica, utc_now=now, test_ttl_seconds=1 if case == "expired" else 30
     )
@@ -154,7 +156,6 @@ async def test_no_backfill_and_only_positive_absence_counts_as_missing(case):
         store.clock.advance(1)
     if case == "pending":
         replica = store.replica("a")
-        store._versions["c"][0].visible_at = 1
         read = replica.read_item
 
         async def delayed(**kwargs):

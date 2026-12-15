@@ -4,10 +4,10 @@ import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
-from caller_runtime.services.record_writer import RecordWriter
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.domain.records import Record
+from caller_runtime.services.record_writer import RecordWriter
 from tests.contract.test_voice_endpoint import (
     admission_case as admission_case,
 )

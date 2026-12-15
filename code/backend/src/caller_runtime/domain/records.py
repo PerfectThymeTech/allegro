@@ -167,6 +167,13 @@ class Record(Position):
     active_since: RecordTime = Field(alias="activeSince")
     sum_previous_active_ms: Count = Field(default=0, alias="sumPreviousActiveMs")
     facts: Facts = Facts()
+    turn_at: RecordTime = Field(alias="turnAt")
+    turn_id: str = Field(default="", alias="turnId", pattern="^(?:[0-9a-f]{32})?$")
+    sequence: Count = 0
+    recent: tuple[Annotated[str, Field(pattern="^[0-9a-f]{32}$")], ...] = Field(
+        default=(), max_length=16
+    )
+    periodic_at: RecordTime | None = Field(default=None, alias="periodicAt")
     ended_at: RecordTime | None = Field(
         default=None, alias="endedAt", exclude_if=lambda v: v is None
     )
@@ -406,6 +413,7 @@ class Record(Position):
         return cls(
             id=id,
             startedAt=at,
+            turnAt=at,
             lastCheckpointAt=at,
             activeSince=at,
             dueAt=at + timedelta(seconds=30),

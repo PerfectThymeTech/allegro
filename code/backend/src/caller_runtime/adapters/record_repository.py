@@ -134,6 +134,28 @@ class RecordRepository:
         except Exception:
             raise RecordUnavailable from None
 
+    async def due(self) -> list[str]:
+        """Project only candidate ids; a conditional point update rechecks each deadline."""
+        now = (
+            self._utc_now()
+            .astimezone(UTC)
+            .isoformat(timespec="microseconds")
+            .replace("+00:00", "Z")
+        )
+        try:
+            async with asyncio.timeout(WRITE_BUDGET):
+                rows = self._container.query_items(
+                    "SELECT TOP 100 c.id FROM c WHERE c.kind = 'record' AND c.status = 'active' "
+                    "AND c.dueAt <= @now AND c._ts + c.ttl > @epoch ORDER BY c.dueAt",
+                    parameters=[
+                        {"name": "@now", "value": now},
+                        {"name": "@epoch", "value": self._utc_now().timestamp()},
+                    ],
+                )
+                return [RECORD_ID.validate_python(row["id"], strict=True) async for row in rows]
+        except Exception:
+            raise RecordUnavailable from None
+
     async def save(
         self,
         record: Record,
@@ -141,6 +163,7 @@ class RecordRepository:
         mutation_id: str,
         previous: StoredRecord | None = None,
         deadline: float | None = None,
+        before_attempt: Callable[[], Awaitable[None]] | None = None,
     ) -> StoredRecord:
         """Create on admission only. An update must carry the exact snapshot it extends."""
         try:
@@ -173,19 +196,26 @@ class RecordRepository:
                 ttl = self._production_ttl if record.origin == "production" else self._test_ttl
                 body.update(kind="record", ttl=ttl, mutationId=mutation_id)
                 _encoded(body)
-                return await self._write(record, body, previous, limit)
+                return await self._write(
+                    record, body, previous, limit, before_attempt or self._before_attempt
+                )
         except RecordConflict, RecordExpired, RecordUnavailable:
             raise
         except Exception:
             raise RecordUnavailable from None
 
     async def _write(
-        self, record: Record, body: dict[str, Any], previous: StoredRecord | None, limit: float
+        self,
+        record: Record,
+        body: dict[str, Any],
+        previous: StoredRecord | None,
+        limit: float,
+        before_attempt: Callable[[], Awaitable[None]] | None,
     ) -> StoredRecord:
         loop = asyncio.get_running_loop()
         for attempt in range(2):
-            if self._before_attempt is not None:
-                await self._before_attempt()
+            if before_attempt is not None:
+                await before_attempt()
             if loop.time() >= limit:
                 raise RecordUnavailable
             if previous is not None and self._utc_now() >= previous.expires_at:

@@ -1,0 +1,527 @@
+"""Bounded, per-conversation ordered persistence outside admission and media processing."""
+
+import asyncio
+from collections import Counter
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from types import TracebackType
+from typing import Concatenate, Literal, Self
+from uuid import uuid4, uuid7
+
+from caller_runtime.adapters.record_repository import (
+    WRITE_BUDGET,
+    RecordConflict,
+    RecordExpired,
+    RecordRepository,
+    RecordUnavailable,
+)
+from caller_runtime.domain.records import (
+    EndReason,
+    FailedTurn,
+    Failure,
+    Handover,
+    Record,
+    Revision,
+    ToolCall,
+    milliseconds,
+)
+from caller_runtime.domain.shared_history import Handover as Decision
+
+Kind = Literal["create", "running", "periodic", "waiting", "final", "sweep"]
+PERIOD = timedelta(seconds=10)
+MAX_PENDING = 256
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    key: str
+    kind: Kind
+    at: datetime
+    expires: datetime
+    observer: Observer | None = None
+    delta: Record | None = None
+    sequence: int = 0
+    reason: EndReason | None = None
+    failure: Failure | None = None
+
+
+def _isolated[**P](
+    operation: Callable[Concatenate[Observer, P], None],
+) -> Callable[Concatenate[Observer, P], None]:
+    def observe(self: Observer, /, *args: P.args, **kwargs: P.kwargs) -> None:
+        if self.closed or self.discard:
+            return
+        try:
+            operation(self, *args, **kwargs)
+        except Exception:
+            self.writer.counts["failed"] += 1
+            self.writer.counts["dropped"] += 1
+            self.discard = True
+            self.writer.active.discard(self)
+
+    return observe
+
+
+class Observer:
+    """Only metadata enters here. Frozen cumulative snapshots make coalescing lossless."""
+
+    def __init__(self, writer: RecordWriter, record: Record) -> None:
+        self.writer = writer
+        self.delta = record
+        self.nonce = uuid7().hex
+        self.sequence = 0
+        self.evidence = record.started_at
+        self.submitted_at = record.started_at
+        self.previous = record
+        self.acknowledged = 0
+        self.closed = self.discard = False
+
+    @_isolated
+    def submit(
+        self, kind: Kind, *, reason: EndReason | None = None, failure: Failure | None = None
+    ) -> None:
+        now = self.writer.utc_now()
+        self.sequence += 1
+        self.writer.enqueue(
+            Snapshot(
+                self.delta.id,
+                kind,
+                now,
+                self.evidence + timedelta(seconds=30),
+                self,
+                self.delta,
+                self.sequence,
+                reason,
+                failure,
+            )
+        )
+        if kind == "periodic":
+            self.submitted_at = now
+        if kind in ("waiting", "final"):
+            self.closed = True
+            self.writer.active.discard(self)
+
+    def waiting(self, failure: Failure | None = None) -> None:
+        self.submit("waiting", failure=failure)
+
+    def end(self, reason: EndReason) -> None:
+        self.submit("final", reason=reason)
+
+    @_isolated
+    def facts(self, /, **values: bool) -> None:
+        self.delta = self.delta.model_copy(
+            update={"facts": self.delta.facts.model_copy(update=values)}
+        )
+
+    def offset(self) -> int:
+        return milliseconds(self.delta.started_at, self.writer.utc_now())
+
+    @_isolated
+    def interrupt(self) -> None:
+        self.delta = self.delta.add_interrupt(self.offset())
+
+    @_isolated
+    def handover(self, row: Decision) -> None:
+        self.delta = self.delta.add_handover(
+            Handover(
+                fromAgentId=row.source_agent_id,
+                toAgentId=row.destination_agent_id,
+                communityId=row.target_community_id,
+                result=row.reason,
+                path=row.path,
+                offsetMs=self.offset(),
+            )
+        )
+        if (
+            row.reason == "applied"
+            and row.source_role == "routing"
+            and row.destination_role == "goodbye"
+        ):
+            self.facts(routed_goodbye=True)
+
+    @_isolated
+    def tool(self, row: ToolCall) -> None:
+        self.delta = self.delta.add_tool(row)
+        self.facts(tool_timeout=row.outcome == "timeout")
+
+
+def _append(record: Record, delta: Record, before: Record) -> Record:
+    """Apply only the increment since this turn's last acknowledged snapshot."""
+    shift = milliseconds(record.started_at, delta.started_at)
+    counts = {
+        "handover_count": record.handover_count + delta.handover_count - before.handover_count,
+        "tool_call_count": record.tool_call_count + delta.tool_call_count - before.tool_call_count,
+        "interrupt_count": record.interrupt_count + delta.interrupt_count - before.interrupt_count,
+    }
+    rows: list[Handover | ToolCall | int] = [
+        *delta.handovers[len(before.handovers) :],
+        *delta.tool_calls[len(before.tool_calls) :],
+        *delta.interrupt_offsets_ms[len(before.interrupt_offsets_ms) :],
+    ]
+    for row in sorted(rows, key=lambda r: r if isinstance(r, int) else r.offset_ms):
+        if isinstance(row, int):
+            record = record.add_interrupt(shift + row)
+        elif isinstance(row, Handover):
+            record = record.add_handover(
+                row.model_copy(update={"offset_ms": shift + row.offset_ms})
+            )
+        else:
+            record = record.add_tool(row.model_copy(update={"offset_ms": shift + row.offset_ms}))
+    return record.model_copy(update={**counts, "truncated": record.truncated or delta.truncated})
+
+
+def reconcile(current: Record, job: Snapshot) -> Record:
+    """Reconcile by admission and event time, never by dequeue time."""
+    turn, delta = job.observer, job.delta
+    assert turn is not None and delta is not None
+    same = current.turn_id == turn.nonce
+    older = (delta.started_at, turn.nonce) < (current.turn_at, current.turn_id)
+    if turn.nonce in current.recent or (same and current.sequence >= job.sequence):
+        return current
+    if same and current.sequence != turn.acknowledged:
+        # A response was lost and a later read cannot establish the committed delta.
+        raise RecordUnavailable
+    if current.end_reason == "goodbye":
+        return current
+    if same and current.end_reason == "runtime_restart":
+        if job.at >= current.due_at:
+            return current
+        # A delayed transition admitted before the sweep supersedes its projection.
+        current = current.model_copy(
+            update={
+                "status": "active",
+                "running": True,
+                "ended_at": None,
+                "length_seconds": None,
+                "end_reason": None,
+                "outcome": None,
+            }
+        )
+    if job.kind == "periodic" and (
+        not same or (current.periodic_at and job.at < current.periodic_at + PERIOD)
+    ):
+        return current
+    if not same and not older and job.kind != "create":
+        current = current.resume(delta.started_at, delta.revision, delta.idle_seconds)
+    updated = _append(current, delta, turn.previous)
+    if older:
+        # A delayed completion contributes counts, not position or last-turn facts.
+        if job.failure:
+            updated = updated.add_failure(
+                FailedTurn(offsetMs=milliseconds(current.started_at, job.at), code=job.failure)
+            )
+        updated = updated.model_copy(
+            update={
+                "current_agent_id": current.current_agent_id,
+                "current_community_id": current.current_community_id,
+            }
+        )
+    else:
+        facts = delta.facts.model_copy(
+            update={
+                "community_answer": current.facts.community_answer or delta.facts.community_answer,
+            }
+        )
+        updated = updated.model_copy(
+            update={
+                "turn_at": delta.started_at,
+                "turn_id": turn.nonce,
+                "sequence": job.sequence,
+                "facts": facts,
+                "current_agent_id": delta.current_agent_id,
+                "current_community_id": delta.current_community_id,
+                "first_community_id": updated.first_community_id or delta.first_community_id,
+            }
+        )
+        if job.kind == "waiting":
+            updated = updated.wait(job.at, facts, failure=job.failure)
+        elif job.reason is not None:
+            updated = updated.finish(job.at, job.reason, facts)
+        elif job.kind == "periodic":
+            updated = updated.checkpoint(job.at).model_copy(update={"periodic_at": job.at})
+    if job.kind in ("waiting", "final"):
+        updated = updated.model_copy(update={"recent": (*current.recent[-15:], turn.nonce)})
+    return updated
+
+
+class RecordWriter:
+    """Per replica: four workers, a bounded queue and a single attempt pacer."""
+
+    def __init__(
+        self,
+        repository: RecordRepository | Callable[[], Awaitable[RecordRepository]],
+        *,
+        utc_now: Callable[[], datetime],
+    ) -> None:
+        self._repository = repository
+        self.utc_now = utc_now
+        self.counts: Counter[str] = Counter()
+        self.active: set[Observer] = set()
+        self._queue: list[Snapshot] = []
+        self._busy: set[str] = set()
+        self._ready = asyncio.Event()
+        self._empty = asyncio.Event()
+        self._empty.set()
+        self._pace_lock = asyncio.Lock()
+        self._next_attempt = 0.0
+        self._probe_at: datetime | None = None
+        self._probing = False
+        self._workers: list[asyncio.Task[None]] = []
+
+    async def _store(self) -> RecordRepository:
+        if not isinstance(self._repository, RecordRepository):
+            self._repository = await self._repository()
+        return self._repository
+
+    async def __aenter__(self) -> Self:
+        self.start()
+        return self
+
+    def start(self) -> None:
+        self._workers = [asyncio.create_task(self._worker()) for _ in range(4)]
+        self._timer = asyncio.create_task(self._timers())
+
+    async def __aexit__(
+        self, exc: type[BaseException] | None, value: BaseException | None, tb: TracebackType | None
+    ) -> None:
+        await self.close()
+
+    async def close(self) -> None:
+        self._timer.cancel()
+        try:
+            async with asyncio.timeout(10):
+                await self.flush()
+        except TimeoutError:
+            self.counts["dropped"] += len(self._queue) + len(self._busy)
+        finally:
+            for worker in self._workers:
+                worker.cancel()
+            await asyncio.gather(self._timer, *self._workers, return_exceptions=True)
+            self._queue.clear()
+            self.active.clear()
+
+    async def flush(self) -> None:
+        await self._empty.wait()
+
+    def begin(self, record: Record, *, new: bool) -> Observer:
+        turn = Observer(self, record)
+        self.active.add(turn)
+        turn.submit("create" if new else "running")
+        return turn
+
+    def admit(
+        self,
+        key: str,
+        channel: Literal["voice", "text"],
+        *,
+        new: bool,
+        agent: str,
+        revision_id: str,
+        number: int,
+        idle: int,
+    ) -> Observer | None:
+        try:
+            return self.begin(
+                Record.start(
+                    id=key,
+                    at=self.utc_now(),
+                    channel=channel,
+                    entry_agent_id=agent,
+                    revision=Revision(id=revision_id, number=number),
+                    idle_seconds=idle,
+                ),
+                new=new,
+            )
+        except Exception:
+            self.counts["dropped"] += 1
+            return None
+
+    def tick(self) -> None:
+        now = self.utc_now()
+        if self._probe_at and now >= self._probe_at:
+            self._ready.set()
+        for turn in tuple(self.active):
+            if now >= turn.submitted_at + PERIOD:
+                turn.submit("periodic")
+
+    async def sweep(self) -> None:
+        try:
+            async with asyncio.timeout(WRITE_BUDGET):
+                keys = await (await self._store()).due()
+            now = self.utc_now()
+            for key in keys:
+                if key not in self._busy and not any(j.key == key for j in self._queue):
+                    self.enqueue(Snapshot(key, "sweep", now, now + timedelta(seconds=30)))
+        except Exception:
+            self.counts["failed"] += 1
+
+    async def _timers(self) -> None:
+        loop = asyncio.get_running_loop()
+        due = loop.time() + 5
+        while True:
+            await asyncio.sleep(0.25)
+            self.tick()
+            if loop.time() >= due:
+                due += 5
+                await self.sweep()
+
+    def _discard(self, job: Snapshot, reason: str) -> None:
+        self.counts[reason] += 1
+        if job.observer and job.kind != "periodic":
+            job.observer.discard = True
+            self.active.discard(job.observer)
+            self._queue[:] = [j for j in self._queue if j.observer is not job.observer]
+
+    def enqueue(self, job: Snapshot) -> None:
+        if job.kind == "periodic":
+            for index, old in enumerate(self._queue):
+                if old.observer is job.observer and old.kind == "periodic":
+                    self._queue[index] = Snapshot(
+                        job.key,
+                        job.kind,
+                        job.at,
+                        old.expires,
+                        job.observer,
+                        job.delta,
+                        job.sequence,
+                    )
+                    return
+        if len(self._queue) >= MAX_PENDING:
+            victim = next((i for i, j in enumerate(self._queue) if j.kind == "periodic"), None)
+            if victim is None or job.kind == "periodic":
+                self._discard(job, "dropped")
+                return
+            self._queue.pop(victim)
+            self.counts["dropped"] += 1
+        self._queue.append(job)
+        self._empty.clear()
+        self._ready.set()
+
+    def _take(self) -> Snapshot | None:
+        # Rank the head for each id by the most urgent work behind it.
+        heads: dict[str, int] = {}
+        best: tuple[datetime, bool, int] | None = None
+        for i, job in enumerate(self._queue):
+            if job.key in self._busy:
+                continue
+            index = heads.setdefault(job.key, i)
+            rank = (job.expires, job.kind not in ("final", "sweep"), index)
+            if best is None or rank < best:
+                best = rank
+        return None if best is None else self._queue.pop(best[2])
+
+    async def _pace(self) -> None:
+        async with self._pace_lock:
+            loop = asyncio.get_running_loop()
+            delay = self._next_attempt - loop.time()
+            if delay > 0:
+                await asyncio.sleep(delay)
+            self._next_attempt = loop.time() + 0.101
+
+    async def _worker(self) -> None:
+        while True:
+            await self._ready.wait()
+            if self._probing or (self._probe_at and self.utc_now() < self._probe_at):
+                self._ready.clear()
+                continue
+            job = self._take()
+            if job is None:
+                self._ready.clear()
+                continue
+            self._busy.add(job.key)
+            probe = self._probe_at is not None
+            try:
+                now = self.utc_now()
+                if now - job.at >= timedelta(seconds=20):
+                    self._discard(job, "dropped")
+                    continue
+                if probe:
+                    self._probing = True
+                    self._probe_at = None
+                async with asyncio.timeout(WRITE_BUDGET) as budget:
+                    await self._dispatch(job, budget)
+            except RecordExpired:
+                if job.observer:
+                    self._discard(job, "missing")
+            except Exception as error:
+                self.counts["failed"] += 1
+                self._discard(job, "dropped")
+                if isinstance(error, (RecordUnavailable, TimeoutError)):
+                    self._probe_at = self.utc_now() + timedelta(seconds=5)
+            finally:
+                if probe:
+                    self._probing = False
+                self._busy.remove(job.key)
+                self._ready.set()
+                if not self._queue and not self._busy:
+                    self._empty.set()
+
+    async def _dispatch(self, job: Snapshot, budget: asyncio.Timeout) -> None:
+        store = await self._store()
+        deadline = budget.when()
+        assert deadline is not None
+        mutation = uuid4().hex
+        attempts = 0
+        rechecked = False
+        turn = job.observer
+
+        async def pace() -> None:
+            nonlocal attempts
+            if attempts >= (1 if rechecked else 2):
+                raise RecordConflict
+            await self._pace()
+            if attempts:
+                self.counts["retry"] += 1
+            attempts += 1
+
+        for _ in range(2):
+            previous = None
+            if job.kind == "create":
+                assert job.delta is not None
+                current = job.delta
+            else:
+                previous = await store.load(job.key, deadline=deadline)
+                if previous is None:
+                    if turn is None:
+                        return
+                    # Another replica's session may lag the create. A second miss
+                    # still isn't evidence of expiry and never authorizes a create.
+                    await asyncio.sleep(max(0, deadline - asyncio.get_running_loop().time() - 0.5))
+                    rechecked = True
+                    previous = await store.load(job.key, deadline=deadline)
+                    if previous is None:
+                        await asyncio.sleep(
+                            max(0, deadline - asyncio.get_running_loop().time() - 0.01)
+                        )
+                        self._discard(job, "unresolved")
+                        self.counts["dropped"] += 1
+                        return
+                current = previous.record
+            if turn and current.end_reason == "goodbye":
+                self._discard(job, "late")
+                return
+            result = current.effective(self.utc_now()) if turn is None else reconcile(current, job)
+            if result == current:
+                return
+            try:
+                await store.save(
+                    result,
+                    previous=previous,
+                    mutation_id=mutation,
+                    deadline=deadline,
+                    before_attempt=pace,
+                )
+            except RecordConflict:
+                if attempts >= 2 or job.kind == "create":
+                    raise
+                continue
+            self._probe_at = None
+            self.counts["written"] += 1
+            self.counts[job.kind] += 1
+            if turn and job.delta:
+                turn.previous = job.delta
+                turn.acknowledged = job.sequence
+                turn.evidence = job.at
+            return
+        raise RecordConflict
