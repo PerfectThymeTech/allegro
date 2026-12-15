@@ -1,18 +1,24 @@
 ---
 feature: 104-fix-images-running-check
 gate: implement
-round: 1
+round: 2
 status: open
 ---
 
 # T015: Single-mode traffic evidence
 
-## Q1: Revision traffic weights
+[Round 1 response](https://github.com/PerfectThymeTech/allegro/pull/195#issuecomment-7750973110):
+In both stable `Single` observations, the serving revision had
+`properties.trafficWeight` present as integer `100`. Neither complete
+`2024-03-01` list returned historical revisions. Their field presence and
+values are **unverified**, not zero. T015 and merge remain blocked.
 
-**Question:** After an authorized read-only check of all `2024-03-01` revision
-list pages on an existing stable `Single` app, was `properties.trafficWeight`
-present and what values did you observe for the known serving revision and
-for each historical revision? Report only presence and values by role.
+## Q1: Historical revision traffic weights
+
+**Question:** For an existing stable `Single` app **with historical revisions**,
+what `properties.trafficWeight` presence and values does an authorized maintainer
+observe for the known serving revision and each historical revision across all
+`2024-03-01` revision list pages? Report only presence and values by role.
 
 Follow the [one-time check](quickstart.md#t015-one-time-compatibility-check-before-merge).
 Identify the roles independently of age and weight. Do not deploy or change
