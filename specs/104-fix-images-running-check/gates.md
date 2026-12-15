@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 2
 accepted_risks: 0
@@ -85,3 +85,4 @@ on the human's behalf.
 - 2026-12-15 — Implementation Q1 round 2 answered by @marvinbuss (PR #195 comment 7751181793). Supersedes the historical evidence block: accept the two serving observations only; historical weights remain unverified. Revising the spec and T015 reopens clarification and all later gates, including fresh approval.
 - 2026-12-15 — Clarify re-scan after the explicit Q1 decision: no new questions after the two prior rounds; 16/16 requirements checklist items still pass. The deployment maintainer owns the pending one-time follow-up, separate from routine verification.
 - 2026-12-15 — Plan updated: retain all runtime and deployment checks. T015 pairs accepted serving evidence with automated historical cases and a pending runbook follow-up. No contract or data-model change.
+- 2026-12-15 — Tasks updated: revised T015 pre-merge criteria per comment 7751181793. T001–T014 unchanged. Repeat analysis and obtain fresh approval before completing T015 or starting convergence.
