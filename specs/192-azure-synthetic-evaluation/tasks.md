@@ -13,7 +13,7 @@ subject to human implementation approval and cover only the
 Goal: reproducible, unprivileged test inputs. Checkpoint: no tenant or network required.
 
 - [X] T001 Establish the disabled baseline and isolated mock bootstrap, provider and identity fixtures in `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl` using `composition.tftest.hcl` as the reference (FR-001, SC-007).
-- [ ] T002 [P] Add synthetic-only test factories for a fixed clock, reviewed release, combined sizing, redaction sentinels and recorded-shape GitHub/ARM responses in `code/tools/tests/synthetic_fixtures.py`; prohibit external I/O and real evidence (FR-004, FR-018, FR-021).
+- [X] T002 [P] Add synthetic-only test factories for a fixed clock, reviewed release, combined sizing, redaction sentinels and recorded-shape GitHub/ARM responses in `code/tools/tests/synthetic_fixtures.py`; prohibit external I/O and real evidence (FR-004, FR-018, FR-021).
 
 ## Phase 2: Foundational contracts
 

@@ -1,0 +1,182 @@
+"""In-memory examples only. Never load environment settings, evidence or live API responses."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+
+def fixed_clock(seconds: int = 0) -> datetime:
+    """UTC relative to the original dispatch, not the start of a replica."""
+    return datetime(2026, 10, 15, 12, tzinfo=UTC) + timedelta(seconds=seconds)
+
+
+def reviewed_release() -> dict[str, Any]:
+    return {
+        "repository_id": 1430241032,
+        "source_sha": "a" * 40,
+        "digest": "sha256:" + "b" * 64,
+        "pr": 101,
+        "review_id": 102,
+        "workflow": ".github/workflows/synthetic-evaluation.yml",
+        "control_sha": "c" * 40,
+        "run_id": 103,
+        "attempt": 1,
+        "artifact_id": 104,
+        "checksum": "sha256:" + "d" * 64,
+        "fixture_hash": "e" * 64,
+        "expected_counts": {"cases": 2, "checks": 6},
+        "image": "ghcr.io/perfectthymetech/allegro/synthetic-evaluation",
+        "scan": "passed",
+        "model_version": "2026-09-22",
+    }
+
+
+def combined_sizing() -> dict[str, Any]:
+    """Invented rates: before reserve, 5 RPM, 8,000 TPM, 7 detection and 9 PII RPM."""
+    observed = fixed_clock(-86400).date().isoformat()
+
+    def workload(name: str, r: int, k: int, d: int, p: int) -> dict[str, Any]:
+        return {
+            "r": r,
+            "k": k,
+            "d": d,
+            "p": p,
+            "maxima": {
+                "input_tokens": k // 2,
+                "output_tokens": k // 2,
+                "context_tokens": k,
+                "documents": 1,
+                "document_chars": 200,
+                "burst_per_second": 1,
+            },
+            "concurrency": 1,
+            "time_budget": 120,
+            "sources": [{"observed": observed, "ref": f"fixture-{name}"}],
+        }
+
+    return {
+        "workloads": {
+            "ci": workload("ci", r=2, k=1000, d=4, p=6),
+            "application": workload("application", r=3, k=2000, d=3, p=3),
+        },
+        "reserve": {"rpm": 1, "tpm": 1000, "detection_rpm": 1, "pii_rpm": 1},
+        "schedule": {
+            "model_calls": 2,
+            "approval_seconds": 300,
+            "queue_seconds": 60,
+            "startup_seconds": 60,
+            "evaluation_seconds": 120,
+            "verification_seconds": 30,
+            "cancellation_margin_seconds": 30,
+            "backlog_drain_seconds": 60,
+        },
+        "prices": {
+            "observed": observed,
+            "currency": "USD",
+            "per_thousand_tokens": 0.01,
+            "per_language_transaction": 0.01,
+            "per_cpu_second": 0.001,
+            "per_gib_second": 0.001,
+            "control_per_run": 0.01,
+            "telemetry_per_run": 0.01,
+            "standing_per_hour": 0.5,
+        },
+        "cost_controls": {
+            "cpu": 0.5,
+            "memory_gib": 1,
+            "replicas": 1,
+            "timeout_seconds": 1800,
+            "planned_run": 0.32,
+            "residual_per_hour": 5.9,
+            "alert_threshold": 10,
+            "period_hours": 24,
+            "currency": "USD",
+            "recipient": "owner@example.invalid",
+            "escalation": "escalation@example.invalid",
+        },
+        "fingerprint": "f" * 64,
+    }
+
+
+def redaction_sentinels() -> dict[str, str]:
+    return {
+        field: f"SYNTHETIC_MUST_NOT_REPORT_{field.upper()}"
+        for field in ("sample", "prompt", "output", "language", "exception", "azure_log")
+    }
+
+
+def github_responses() -> dict[str, Any]:
+    """REST response bodies for an approved PR, its build and a distinct run dispatch."""
+    release = reviewed_release()
+    author = {"id": 11, "login": "fixture-author", "type": "User"}
+    reviewer = {"id": 12, "login": "fixture-reviewer", "type": "User"}
+    repo = {"id": release["repository_id"], "full_name": "PerfectThymeTech/allegro"}
+    return {
+        "pull": {
+            "number": release["pr"],
+            "user": author,
+            "head": {"sha": release["source_sha"], "repo": repo},
+            "base": {"ref": "main", "repo": repo.copy()},
+        },
+        "commit": {"sha": release["source_sha"], "author": author.copy()},
+        "reviews": [
+            {
+                "id": release["review_id"],
+                "user": reviewer,
+                "state": "APPROVED",
+                "commit_id": release["source_sha"],
+                "submitted_at": fixed_clock(-3600).isoformat(),
+            }
+        ],
+        "permission": {"permission": "write", "user": reviewer.copy()},
+        "artifact": {
+            "id": release["artifact_id"],
+            "digest": release["checksum"],
+            "expired": False,
+            "workflow_run": {"id": release["run_id"], "head_sha": release["control_sha"]},
+        },
+        "dispatch": {
+            "id": 105,
+            "run_attempt": 1,
+            "event": "workflow_dispatch",
+            "head_branch": "main",
+            "head_sha": release["control_sha"],
+            "path": release["workflow"],
+            "repository": repo.copy(),
+            "created_at": fixed_clock().isoformat(),
+        },
+    }
+
+
+def arm_responses() -> dict[str, Any]:
+    """Container Apps 2026-07-01 Start and named execution GET bodies, not a verdict."""
+    release = reviewed_release()
+    name = "fixture-job-abcdefg"
+    execution = {
+        "name": name,
+        "id": (
+            "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps"
+            f"/providers/Microsoft.App/jobs/fixture-job/executions/{name}"
+        ),
+    }
+    container = {
+        "name": "evaluator",
+        "image": f"{release['image']}@{release['digest']}",
+        "resources": {"cpu": 0.5, "memory": "1Gi"},
+    }
+    replica = {
+        "name": f"{name}-0",
+        "containers": [{"name": container["name"], "status": "Succeeded", "code": 0}],
+    }
+    return {
+        "start": execution,
+        "execution": {
+            **execution,
+            "properties": {
+                "startTime": fixed_clock(420).isoformat(),
+                "endTime": fixed_clock(540).isoformat(),
+                "status": "Succeeded",
+                "template": {"containers": [container], "initContainers": []},
+                "detailedStatus": {"replicas": [replica]},
+            },
+        },
+    }
