@@ -146,6 +146,11 @@ run "settings_match_the_application_contract" {
   command = plan
 
   assert {
+    condition     = contains(module.monitoring.alert_names, "alert-record-drops")
+    error_message = "The environment must include the sustained conversation record drop alert."
+  }
+
+  assert {
     condition = (
       module.runtime_app.settings["CALLER_RECORD_PRODUCTION_TTL_SECONDS"] == "7776000" &&
       module.runtime_app.settings["CALLER_RECORD_TEST_TTL_SECONDS"] == "2592000" &&

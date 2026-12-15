@@ -57,8 +57,8 @@ run "log_query_alerts_cover_dependency_failures_latency_and_handovers" {
   command = plan
 
   assert {
-    condition     = toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.this)) == toset(["dependency-failures", "latency", "handover-failures", "slow-slot-release"])
-    error_message = "Dependency failure, latency, handover failure and slow slot release alerts are required (Principle VII, FR-019, SC-001)."
+    condition     = toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.this)) == toset(["dependency-failures", "latency", "handover-failures", "slow-slot-release", "record-drops"])
+    error_message = "Dependency failure, latency, handover failure, slow slot release and sustained record drop alerts are required."
   }
 
   assert {
@@ -77,8 +77,48 @@ run "log_query_alerts_cover_dependency_failures_latency_and_handovers" {
   }
 }
 
+run "record_drops_alert_only_across_multiple_bins" {
+  command = plan
+
+  override_resource {
+    target          = azurerm_monitor_action_group.this
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-apps/providers/Microsoft.Insights/actionGroups/ag-test"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      for fragment in [
+        "parse_json(Log_s)", "tostring(entry['service']) == 'caller-runtime'",
+        "tostring(entry['event']) == 'conversation_record.write'",
+        "tostring(entry['reason_code']) == 'dropped'",
+        "distinct bin(TimeGenerated, 5m) | summarize Count = count()"
+      ] : strcontains(azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].criteria[0].query, fragment)
+    ])
+    error_message = "Count distinct runtime drop bins, not attempts, isolated bursts or reads."
+  }
+
+  assert {
+    condition = (
+      azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].criteria[0].operator == "GreaterThan" &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].criteria[0].threshold == 1 &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].window_duration == "PT15M" &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].evaluation_frequency == "PT5M" &&
+      contains(one(azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].action).action_groups, azurerm_monitor_action_group.this.id)
+    )
+    error_message = "Notify the configured action group for two or more affected bins in fifteen minutes."
+  }
+}
+
 run "every_alert_carries_the_owner_and_runbook" {
   command = plan
+
+  assert {
+    condition     = alltrue([for a in azurerm_monitor_scheduled_query_rules_alert_v2.this : strcontains(a.description, var.alerts.owner) && strcontains(a.description, var.alerts.runbook_url)])
+    error_message = "Each log alert must name its owner and runbook."
+  }
 
   assert {
     condition     = alltrue([for a in azurerm_monitor_metric_alert.this : strcontains(a.description, "platform-team") && strcontains(a.description, "https://example.invalid/docs/runbooks/monitoring.md")])
