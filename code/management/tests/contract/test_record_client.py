@@ -191,6 +191,12 @@ def test_aggregate_errors_are_fixed(status, code):
     assert failure.value.args == (code,)
 
 
+def test_missing_aggregate_route_is_not_a_missing_conversation():
+    response = httpx.Response(404, json={"error": {"code": "record_not_found"}})
+    with pytest.raises(record_client.RecordReadError, match="records_unavailable"):
+        asyncio.run(client(lambda _: response).aggregates(AGGREGATE_QUERY))
+
+
 @pytest.mark.parametrize(
     "endpoint",
     [

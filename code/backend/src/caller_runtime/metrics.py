@@ -31,6 +31,7 @@ ROUTE_PATHS = {
     "/v1/conversations/voice": "voice",
     "/v1/status": "status",
     "/v1/conversation-records": "record_list",
+    "/v1/conversation-records/aggregates": "record_aggregates",
     "/v1/conversation-records/{id}": "record_detail",
 }
 ROUTES = frozenset({*ROUTE_PATHS.values(), "unmatched"})

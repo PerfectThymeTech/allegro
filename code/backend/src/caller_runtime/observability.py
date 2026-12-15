@@ -216,6 +216,7 @@ VALUES = {
             "/v1/conversations/voice",
             "/v1/status",
             "/v1/conversation-records",
+            "/v1/conversation-records/aggregates",
             "/v1/conversation-records/{id}",
             "/v2/runtime/configuration",
             "unmatched",

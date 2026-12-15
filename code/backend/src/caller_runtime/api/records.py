@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.api.connection import WorkloadIdentity
+from caller_runtime.services.record_aggregates import aggregates
 from caller_runtime.services.record_queries import InvalidQuery, Query, detail, identifier, page
 
 PATH = "/v1/conversation-records"
@@ -55,7 +56,9 @@ def create_router(
                 raise InvalidQuery
             identifier(key)
         else:
-            query = Query.parse(params)
+            query = Query.parse(
+                params, aggregate=request.scope["route"].name == "record_aggregates"
+            )
         if repository is None or capacity.locked():
             return _error(503, "records_unavailable")
         async with capacity:
@@ -64,6 +67,8 @@ def create_router(
                 result = await detail(store, key, utc_now)
                 if result is None:
                     return _error(404, "record_not_found")
+            elif query.bucket is not None:
+                result = await aggregates(store, query, utc_now)
             else:
                 result = await page(store, query, utc_now)
             response = JSONResponse(result.data, headers=HEADERS)
@@ -72,8 +77,9 @@ def create_router(
             result.check_expiry(utc_now())
             return response
 
-    @router.get(PATH)
     @router.get(PATH + "/{id}")
+    @router.get(PATH + "/aggregates", name="record_aggregates")
+    @router.get(PATH)
     async def records(request: Request) -> JSONResponse:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + READ_SECONDS

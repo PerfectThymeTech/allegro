@@ -29,7 +29,7 @@ ERRORS = {
     503: "records_unavailable",
 }
 ID = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
-LIST_PARAMS = {
+RANGE_PARAMS = {
     "from",
     "to",
     "origin",
@@ -40,9 +40,9 @@ LIST_PARAMS = {
     "agentId",
     "toolId",
     "recordId",
-    "pageSize",
-    "continuationToken",
 }
+LIST_PARAMS = RANGE_PARAMS | {"pageSize", "continuationToken"}
+AGGREGATE_PARAMS = RANGE_PARAMS | {"bucket"}
 Identifier = Annotated[str, Field(pattern=ID)]
 Count = Annotated[int, Field(ge=0)]
 Failure = Literal[
@@ -196,19 +196,45 @@ class _Page(_Body):
     potentially_incomplete: bool
 
 
+class _Counts(_Body):
+    total: Count
+    by_channel: dict[Literal["text", "voice"], Count]
+    switches: Count
+    by_outcome: dict[Outcome, Count]
+    by_first_community: dict[Identifier, Count]
+    interrupts: Count
+
+
+class _Bucket(_Body):
+    start: Time
+    counts: _Counts
+
+
+class _Aggregates(_Body):
+    bucket: Literal["5m", "hour", "day"]
+    buckets: list[_Bucket] = Field(max_length=745)
+    totals: _Counts
+    potentially_incomplete: bool
+
+
 class RecordReadError(Exception):
     """Only fixed runtime error codes cross this boundary."""
 
 
-def _checked(status: int, raw: bytearray, key: str | None) -> dict[str, Any]:
+def _checked(status: int, raw: bytearray, key: str | None, bucket: str | None) -> dict[str, Any]:
     try:
         body = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
         if status != 200:
             code = ERRORS.get(status)
+            if status == 404 and key == "aggregates":
+                raise RecordReadError("records_unavailable")
             if code and body == {"error": {"code": code}}:
                 raise RecordReadError(code)
             raise RecordReadError("records_unavailable")
-        if key is None:
+        if key == "aggregates":
+            if _Aggregates.model_validate(body).bucket != bucket:
+                raise ValueError
+        elif key is None:
             _Page.model_validate(body)
         elif _Record.model_validate(body).id != key:
             raise ValueError
@@ -244,6 +270,11 @@ class RecordClient:
         if not {"from", "to"} <= params.keys() <= LIST_PARAMS:
             raise ValueError("invalid_record_query")
         return await self._read(None, dict(params))
+
+    async def aggregates(self, params: dict[str, str]) -> dict[str, Any]:
+        if not {"from", "to", "bucket"} <= params.keys() <= AGGREGATE_PARAMS:
+            raise ValueError("invalid_record_query")
+        return await self._read("aggregates", dict(params))
 
     async def detail(self, key: str) -> dict[str, Any]:
         if not re.fullmatch(ID, key) or key in {"live", "aggregates"}:
@@ -291,7 +322,7 @@ class RecordClient:
                             raw.extend(chunk)
         except Exception:
             raise RecordReadError("records_unavailable") from None
-        result = _checked(response.status_code, raw, key)
+        result = _checked(response.status_code, raw, key, params.get("bucket"))
         if loop.time() >= deadline:
             raise RecordReadError("records_unavailable")
         return result
