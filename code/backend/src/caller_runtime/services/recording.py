@@ -18,6 +18,9 @@ from caller_runtime.metrics import RuntimeMetrics
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.recording_media import LIMIT, RATE, WINDOW, Direction, Encoder
 
+MAX_WORKERS = 5
+DRAIN_SECONDS = 15
+
 
 class Reservation(Protocol):
     def start(self) -> None: ...
@@ -116,39 +119,73 @@ class RecordingPool:
     ) -> None:
         self.endpoint, self.utc_now, self.clock = endpoint, utc_now, clock
         self._workers: set[_Capture] = set()
+        self._detached: set[_Capture] = set()
+        self._closing: asyncio.Task[None] | None = None
         self._store: RecordingStore | None = None
-        self.executor = ThreadPoolExecutor(max_workers=5, thread_name_prefix="recording")
+        self.executor = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="recording")
 
     def open(self, store: RecordingStore, telemetry: Telemetry) -> None:
+        if self._closing is not None or self._store is not None:
+            raise RuntimeError("recording_pool_already_used")
         self._store, self.telemetry = store, telemetry
 
     def reserve(
         self, start: RecordingStart, *, metrics: RuntimeMetrics | None
     ) -> Reservation | None:
-        if self._store is None or len(self._workers) >= 5:
+        if self._store is None or len(self._workers | self._detached) >= MAX_WORKERS:
             return None
         capture = _Capture(self, self._store, start, metrics)
         self._workers.add(capture)
-        if metrics:
-            with suppress(Exception):
-                metrics.recording_workers(len(self._workers))
+        self._report_workers(metrics)
         return capture
 
     def discard(self, capture: _Capture) -> None:
         self._workers.discard(capture)
-        if capture.metrics:
-            with suppress(Exception):
-                capture.metrics.recording_workers(len(self._workers))
+        self._report_workers(capture.metrics)
 
-    async def close(self) -> None:
+    def _report_workers(self, metrics: RuntimeMetrics | None) -> None:
+        if metrics:
+            with suppress(Exception):
+                metrics.recording_workers(len(self._workers | self._detached))
+
+    async def encode(self, capture: _Capture, blocks: Iterator[bytes]) -> bytes | None:
+        # Each reservation submits at most one job at a time. Cancelling the awaiter
+        # cannot stop a running thread; keep its place until the actual work returns.
+        job = asyncio.get_running_loop().run_in_executor(self.executor, next, blocks, None)
+        try:
+            return await asyncio.shield(job)
+        except asyncio.CancelledError:
+            self._detached.add(capture)
+            job.add_done_callback(lambda done: self._returned(capture, done))
+            raise
+
+    def _returned(self, capture: _Capture, job: asyncio.Future[bytes | None]) -> None:
+        self._detached.discard(capture)
+        self._report_workers(capture.metrics)
+        if not job.cancelled():
+            job.exception()
+
+    def drain(self) -> None:
+        if self._closing is not None:
+            return
         store, self._store = self._store, None
         workers = tuple(self._workers)
         for worker in workers:
             worker.release("drain")
+        self._closing = asyncio.create_task(self._close(workers, store))
+
+    async def close(self) -> None:
+        self.drain()
+        assert self._closing is not None
+        await asyncio.shield(self._closing)
+
+    async def _close(self, workers: tuple[_Capture, ...], store: RecordingStore | None) -> None:
         await asyncio.gather(*(w.task for w in workers if w.task), return_exceptions=True)
         self.executor.shutdown(wait=False, cancel_futures=True)
         if store:
-            await store.close()
+            with suppress(Exception):
+                async with asyncio.timeout(2):
+                    await store.close()
 
 
 class _Capture:
@@ -162,7 +199,8 @@ class _Capture:
         self.pool, self.store, self.identity, self.metrics = pool, store, identity, metrics
         self.task: asyncio.Task[None] | None = None
         self._frames: deque[tuple[int, Direction, bytes]] = deque()
-        self._queued = self._size = self._count = 0
+        self._queued = self._size = self._count = self._samples = 0
+        self._seal: bytes | None = None
         self._wake = asyncio.Event()
         self._stop: int | None = None
         self._reason: str | None = None
@@ -174,6 +212,7 @@ class _Capture:
         self._zero = self.pool.clock()
         item = Recording(**self.identity.model_dump(), started_at=self.pool.utc_now())
         self.task = asyncio.create_task(self._run(item))
+        self.task.add_done_callback(self._ended)
         self._limit = asyncio.get_running_loop().call_later(600, self.release, "duration_limit")
         with suppress(Exception):
             self.pool.telemetry.event(
@@ -207,7 +246,15 @@ class _Capture:
             return
         self._stop, self._reason = self._elapsed(), reason
         self._wake.set()
-        self._reaper = asyncio.get_running_loop().call_later(15, self.task.cancel)
+        loop = asyncio.get_running_loop()
+        self._deadline = loop.time() + DRAIN_SECONDS
+        # Reserve one last bounded append for a known prefix, never an uncertain write.
+        self._reaper = loop.call_at(self._deadline - min(2, DRAIN_SECONDS / 2), self._expire)
+
+    def _expire(self) -> None:
+        self._reason = self._reason or "drain"
+        if self.task:
+            self.task.cancel()
 
     async def _timed[T](self, operation: Awaitable[T]) -> T:
         start = time.monotonic()
@@ -218,25 +265,30 @@ class _Capture:
                 with suppress(Exception):
                     self.metrics.recording_store_duration(time.monotonic() - start)
 
-    async def _write(self, writer: Writer, blocks: Iterator[bytes]) -> None:
-        loop = asyncio.get_running_loop()
-        while block := await loop.run_in_executor(self.pool.executor, next, blocks, None):
+    async def _write(self, writer: Writer, encoder: Encoder, blocks: Iterator[bytes]) -> None:
+        while block := await self.pool.encode(self, blocks):
+            self._seal = None
             await self._timed(writer.append(block))
             self._size += len(block)
+            if encoder.samples == self._samples:
+                return  # index-only terminal append
+            self._samples = encoder.samples
+            self._seal = encoder.terminal(False)
 
     async def _run(self, item: Recording) -> None:
-        encoder = Encoder()
         writer = None
         try:
             await self._wake.wait()
             if not self._frames:
                 return
+            encoder = Encoder()
             writer = await self._timed(self.store.create(item))
+            self._seal = encoder.terminal(False)
             while not encoder.reason:
                 if self._frames:
                     at, direction, pcm = self._frames.popleft()
                     self._queued -= len(pcm)
-                    await self._write(writer, encoder.push(at, direction, pcm))
+                    await self._write(writer, encoder, encoder.push(at, direction, pcm))
                     self._count += 1
                 elif self._stop is not None:
                     break
@@ -248,43 +300,58 @@ class _Capture:
                         break
                     remaining = encoder.samples + WINDOW - now
                     if remaining <= 0:
-                        await self._write(writer, encoder.advance(now))
+                        await self._write(writer, encoder, encoder.advance(now))
                     else:
                         with suppress(TimeoutError):
                             async with asyncio.timeout(remaining / RATE):
                                 await self._wake.wait()
             self.release(encoder.reason)
             assert self._stop is not None
-            await self._write(writer, encoder.finish(self._stop, self._reason is None))
+            await self._write(writer, encoder, encoder.finish(self._stop, self._reason is None))
             self._reason = encoder.reason or self._reason
+            return
         except StoreError as error:
-            self._reason = str(error)
+            reason = str(error)
+            self._reason = (
+                reason if reason in {"storage_timeout", "collision"} else "storage_unavailable"
+            )
         except asyncio.CancelledError:
-            self._reason = "drain"
+            self._reason = self._reason or "cancelled"
         except Exception:
             self._reason = "codec"
-            if writer:
-                with suppress(Exception):
-                    await self._timed(writer.append(encoder.terminal(False)))
-        finally:
-            self._limit.cancel()
-            if self._reaper:
-                self._reaper.cancel()
-            self._stop = encoder.samples
-            self._frames.clear()
-            self.pool.discard(self)
-            action = "failed" if self._reason else "finished"
+        self.release(self._reason)
+        if writer is not None and self._seal is not None:
             with suppress(Exception):
-                self.pool.telemetry.event(
-                    f"recording.{action}",
-                    "failure" if self._reason else "success",
-                    reason=self._reason or ("complete" if self._count else "empty"),
-                    fields={
-                        "recording_id": item.id,
-                        "duration_ms": encoder.samples // 24,
-                        "size_bytes": self._size,
-                        "frame_count": self._count,
-                    },
-                )
-                if self.metrics:
-                    self.metrics.recording(action)
+                async with asyncio.timeout_at(self._deadline):
+                    await self._timed(writer.append(self._seal))
+                    self._size += len(self._seal)
+
+    def _ended(self, task: asyncio.Task[None]) -> None:
+        # A task cancelled before its first tick never enters the coroutine's finally.
+        if task.cancelled():
+            self._reason = "cancelled"
+        elif task.exception() is not None:
+            self._reason = "codec"
+        self._limit.cancel()
+        if self._reaper:
+            self._reaper.cancel()
+        self._stop = self._samples
+        self._frames.clear()
+        self._queued = 0
+        self._seal = None
+        self.pool.discard(self)
+        action = "failed" if self._reason else "finished"
+        with suppress(Exception):
+            self.pool.telemetry.event(
+                f"recording.{action}",
+                "failure" if self._reason else "success",
+                reason=self._reason or ("complete" if self._count else "empty"),
+                fields={
+                    "recording_id": self.identity.id,
+                    "duration_ms": self._samples // 24,
+                    "size_bytes": self._size,
+                    "frame_count": self._count,
+                },
+            )
+            if self.metrics:
+                self.metrics.recording(action)

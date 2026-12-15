@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import struct
+import threading
 import zlib
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock
@@ -211,6 +212,39 @@ async def test_codec_failure_seals_only_the_last_confirmed_window(capture, monke
     assert_ended(pool, worker, telemetry, "codec")
     data, seal = append.await_args_list
     assert index(seal.args[0]) == index(data.args[0]) | {"state": "incomplete"}
+
+
+@pytest.mark.anyio
+async def test_cancel_during_encoding_never_seals_unwritten_media(capture, monkeypatch):
+    pool, worker, clock, store, telemetry = capture
+    prepared, resume = threading.Event(), threading.Event()
+    flush = recording_media.Encoder._flush
+
+    def stall_second_window(encoder, samples):
+        for block in flush(encoder, samples):
+            if encoder.samples > recording_media.WINDOW:
+                prepared.set()
+                assert resume.wait(5)
+            yield block
+
+    monkeypatch.setattr(recording_media.Encoder, "_flush", stall_second_window)
+    worker.offer("caller", PCM)
+    clock.return_value = 5 * 10**9
+    worker.offer("assistant", PCM)
+    worker.release()
+    try:
+        assert await asyncio.to_thread(prepared.wait, 3)
+        worker.task.cancel()
+        async with asyncio.timeout(1):
+            await pool.close()
+        assert_ended(pool, worker, telemetry, "cancelled")
+        data, seal = store.create.return_value.append.await_args_list
+        assert index(seal.args[0]) == index(data.args[0]) | {"state": "incomplete"}
+        fields = telemetry.event.call_args.kwargs["fields"]
+        assert fields["duration_ms"] == 5000
+        assert fields["size_bytes"] == len(data.args[0]) + len(seal.args[0])
+    finally:
+        resume.set()
 
 
 @pytest.mark.anyio

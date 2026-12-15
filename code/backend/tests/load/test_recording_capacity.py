@@ -25,12 +25,14 @@ from tests.contract.test_voice_endpoint import signed_test_permit as signed_test
 from tests.contract.test_voice_endpoint import text_execution_case as text_execution_case
 from tests.integration.test_recording_failures import ITEM, PCM, capture_pool, recording_events
 from tests.integration.test_voice_session_end import forwarded
-from tests.load.test_greeting_capacity import SLOTS, provider_event
+from tests.load.test_greeting_capacity import LATENCIES, SLOTS, provider_event
 
 FRAMES = 8
 
 
 def batch(endpoint, first, *, requested, active, measure=False):
+    if measure:
+        endpoint.controls["greeting_delays"] = list(LATENCIES)
     latencies = []
     sent = received = 0
     with ExitStack() as stack:
@@ -56,14 +58,11 @@ def batch(endpoint, first, *, requested, active, measure=False):
         for socket, ready, _, _ in calls:
             for n in range(1, FRAMES + 1):
                 socket.send_bytes(struct.pack(">BII", 1, ready["generation"], n) + PCM)
-        for actor, (socket, ready, started, provider_index) in enumerate(calls):
+        for socket, ready, started, provider_index in calls:
             provider = endpoint.provider_sockets[provider_index]
             wait_for(lambda provider=provider: general_commentary(provider))
             wait_for(lambda provider=provider: forwarded(provider) == FRAMES)
             sent += forwarded(provider)
-            # Fixed ready-relative provider schedule, independent of slot setup and storage.
-            if measure:
-                time.sleep(max(0, started + 1.5 + actor * 0.1 - time.monotonic()))
             provider_event(
                 endpoint,
                 provider_index,
@@ -113,24 +112,37 @@ def test_five_slots_keep_audio_and_recover_while_recorders_are_finalizing(endpoi
     store.create.side_effect = create
     portal = endpoint.client.portal
     try:
+        portal.call(resume.set)
         baseline, loss = batch(endpoint, 1, requested=False, active=False, measure=True)
         assert loss == (0, 0) and not writers
         recorded, recorded_loss = batch(endpoint, 6, requested=True, active=True, measure=True)
         assert abs(recorded / baseline - 1) <= 0.10
         assert all(abs(a - b) <= 0.001 for a, b in zip(loss, recorded_loss, strict=True))
-        assert len(writers) == len(pool._workers) == SLOTS
+        wait_for(lambda: not pool._workers)
+        assert len(writers) == SLOTS
+        portal.call(resume.clear)
+        assert batch(endpoint, 11, requested=True, active=True)[1] == loss
+        assert len(pool._workers) == SLOTS
         for worker in pool._workers:
             assert len(worker._frames) == 2 * FRAMES <= 512
             assert worker._queued == 2 * FRAMES * len(PCM) <= 256 * 1024
-        for first in (11, 16):
+        for first in (16, 21):
             assert batch(endpoint, first, requested=True, active=False)[1] == loss
-            assert len(writers) == len(pool._workers) == SLOTS
+            assert len(writers) == 2 * SLOTS and len(pool._workers) == SLOTS
         assert sum(e["reason_code"] == "capacity" for e in recording_events(endpoint)) == 10
         portal.call(resume.set)
         wait_for(lambda: not pool._workers)
-        assert batch(endpoint, 21, requested=True, active=True)[1] == loss
+        store.create.side_effect = recording.StoreError("storage_unavailable")
+        assert batch(endpoint, 26, requested=True, active=True)[1] == loss
         wait_for(lambda: not pool._workers)
-        assert len(writers) == 2 * SLOTS
+        assert (
+            sum(e["reason_code"] == "storage_unavailable" for e in recording_events(endpoint))
+            == SLOTS
+        )
+        store.create.side_effect = create
+        assert batch(endpoint, 31, requested=True, active=True)[1] == loss
+        wait_for(lambda: not pool._workers)
+        assert len(writers) == 3 * SLOTS
         for writer in writers:
             assert index(writer.append.await_args.args[0])["state"] == "complete"
     finally:

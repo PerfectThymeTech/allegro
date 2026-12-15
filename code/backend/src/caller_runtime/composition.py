@@ -750,6 +750,8 @@ class ConversationRuntime:
             self._running = False
             self._stop.set()
             stop.set()
+            if isinstance(recorder, RecordingPool):
+                recorder.drain()
             if refresh is not None:
                 refresh.cancel()
                 await asyncio.gather(refresh, return_exceptions=True)
