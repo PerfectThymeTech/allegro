@@ -44,7 +44,7 @@ contracts without invoking the real publishers.
 **Goal and independent test:** Remove either or both source manifests,
 assert the actionable summary and zero writes, restore them and rerun.
 
-- [ ] T014 [US2] In `code/tools/tests/test_publish_release.py`, test each missing-source combination and successful rerun after main publishes. Require all missing image names, the recovery instruction and no build or push; distinguish denial and network errors from absence (FR-003, FR-008, FR-012).
+- [X] T014 [US2] In `code/tools/tests/test_publish_release.py`, test each missing-source combination and successful rerun after main publishes. Require all missing image names, the recovery instruction and no build or push; distinguish denial and network errors from absence (FR-003, FR-008, FR-012).
 - [ ] T015 [P] [US2] In `code/tools/scripts/publish_release.py`, specialize the preflight failure summary for confirmed missing sources per [data-model.md](data-model.md) `Candidate.blockers`. Tell the operator to let main publish the commit and rerun, with no build fallback (FR-003, FR-012).
 - [ ] T016 [P] [US2] In `docs/runbooks/image-publishing.md`, describe release-first ordering and rerun after the missing main publication, including recovery of a single failed matrix leg without rewriting the other (FR-003, FR-009).
 

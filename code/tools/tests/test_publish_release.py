@@ -64,7 +64,10 @@ class ReleaseRegistry:
         if (image, VERSION) in self.manifests and (image, tag) in self.after_copy:
             return self.after_copy[image, tag]
         if (image, tag) in self.responses:
-            return self.responses[image, tag]
+            response = self.responses[image, tag]
+            if isinstance(response, httpx.RequestError):
+                raise response
+            return response
         digest = self.manifests.get((image, tag))
         if digest is None:
             return httpx.Response(404, json={"errors": [{"code": "MANIFEST_UNKNOWN"}]})
@@ -171,6 +174,28 @@ def test_release_promotes_only_scanned_digests_for_each_version(registry, monkey
                 assert ("read", image, tag) in registry.history[first_copy + 1 :]
 
 
+@pytest.mark.parametrize("missing", [("runtime",), ("management",), ("runtime", "management")])
+def test_missing_commit_images_block_release_until_main_publishes(registry, missing, capsys):
+    for image in missing:
+        del registry.manifests[image, TAG]
+    before = registry.manifests.copy()
+    assert registry.release() != 0
+    assert not registry.commands and registry.manifests == before
+    summary = assert_redacted(registry, capsys)
+    assert "preflight" in summary and "no writes" in summary
+    for image in DIGESTS:
+        assert (f"{image}: missing commit image" in summary) == (image in missing)
+    assert TAG in summary and "main" in summary and "publish" in summary and "rerun" in summary
+
+    for image in missing:
+        registry.manifests[image, TAG] = DIGESTS[image]
+    assert registry.release() == 0
+    assert len(registry.copies) == 2
+    for image, digest in DIGESTS.items():
+        assert ("scan", f"{ROOT}/{image}@{digest}") in registry.history
+        assert registry.manifests[image, TAG] == registry.manifests[image, VERSION] == digest
+
+
 @pytest.mark.parametrize("partial", [False, True], ids=["complete", "runtime-only"])
 def test_moved_version_rechecks_both_packages_without_writing(registry, monkeypatch, partial):
     if partial:
@@ -210,7 +235,10 @@ def test_duplicate_blocks_the_pair_even_if_equal(registry, image, same_digest, c
 @pytest.mark.parametrize(
     "tag,response",
     [
+        (TAG, httpx.Response(401)),
         (TAG, httpx.Response(403)),
+        (TAG, httpx.Response(404, text=PRIVATE)),
+        (TAG, httpx.ReadTimeout(PRIVATE)),
         (TAG, httpx.Response(200, headers={"Docker-Content-Digest": PRIVATE})),
         (VERSION, httpx.Response(401)),
         (VERSION, httpx.Response(403)),
@@ -228,6 +256,9 @@ def test_inconclusive_lookup_blocks_both_images(registry, image, tag, response, 
     assert not registry.commands
     summary = assert_redacted(registry, capsys)
     assert image in summary and "preflight" in summary
+    if tag == TAG:
+        assert f"{image}: commit image unavailable" in summary
+        assert "missing commit image" not in summary and "main" not in summary
 
 
 @pytest.mark.parametrize(
