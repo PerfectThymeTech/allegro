@@ -293,6 +293,29 @@ window were refused. Its owner is the runtime on-call.
 5. Record the cause and the action in the incident; close the alert only after the failure share
    is back below 20 %.
 
+## Recording alerts
+
+Operations owns the five severity-2 `alert-recording-*` rules when storage is bound.
+They evaluate every five minutes through the environment action group. Follow the
+[recordings runbook](recordings.md) for containment, evidence and recovery.
+
+| Suffix | Trigger | First check |
+|---|---|---|
+| `capture` | Any `recording.failed` in 5 minutes | Bound, queue pressure, codec or private store failure |
+| `overdue` | `recording.sweep` reports `lag_seconds` over 7,200 in 5 minutes | Oldest overdue start, lifecycle, delete grants and audit |
+| `heartbeat` | No successful sweep in 2 hours | Management replicas, binding, scan failures and log ingestion |
+| `audit` | Latest reason for a correlation is `audit_unavailable` and first failure at least 5 minutes ago (15-minute window) | Cosmos availability and pending outcomes |
+| `pending` | Unfinished run erasure with no progress for at least 5 minutes (1-hour window) | Owner retries, drain, version conflicts and checkpoint writes |
+
+Compare `recording.started`, `recording.refused`, `recording.finished` and `recording.failed`
+by outcome and fixed reason. Check `caller.recording.workers`, recording queue saturation and
+`caller.recording.store.duration`. `recording.played` covers audio ranges and peaks (reason
+`peaks` on success); `recording.deleted` covers individual and system expiry actions;
+`recording.run_deleted` reports counts and pending progress. Compare stream saturation,
+`caller.recording.duration` by operation and `caller.recording.sweep.lag`. First byte is not
+proof of rendered audio. Correlate by opaque references, never by exporting raw paths, text,
+waveforms or credentials. A quiet alert window does not prove erasure or audit completion.
+
 ## Environment alerts
 
 Each environment deploys its monitoring with the `monitoring` module (see [Platform](platform.md)): a Log Analytics

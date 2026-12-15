@@ -144,6 +144,21 @@ when any check fails. The first deployment is expected to fail once at `signin-r
 the management callback address exists only after the apps exist; the identity script's redirect phase
 registers it and a rerun passes.
 
+## Test recording binding
+
+`app_environment.recordings` is optional. Omit it for unbound environments. Binding
+`account_name` provisions dedicated private regional storage, endpoint, grants, deletion
+policy, diagnostics and alerts even when `enabled` is false (the default). Only `int` may
+enable new test recordings. Never use the state account. Disabling capture is not permission
+to destroy the store. The binding changes management's [reviewed fingerprint](runbooks/application-live-mode.md#compute-the-management-fingerprint):
+use the runtime managed identity client ID from the protected plan, **not** the app registration
+or principal ID. Check both reviewed image versions before applying new settings.
+
+Compare the deployment manifest, both apps' settings and `recording-storage` with the
+reviewed inputs after deployment. Stop rollout on drift, unexpected replacement, incorrect
+residency, public access, retained copies or failed DNS, permissions or alerts. Follow
+[recording operations](runbooks/recordings.md) for rollout order, deletion and rollback.
+
 ## Conversation tuning
 
 Three runtime settings tune the shared conversation history (feature 007). Each comes from

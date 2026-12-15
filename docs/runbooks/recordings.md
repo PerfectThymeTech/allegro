@@ -1,0 +1,84 @@
+# Test voice recording operations
+
+Operations owns recording alerts, expiry and recovery. The environment owner approves rollout
+and access; Security handles suspected exposure. Use only authorized test actors and synthetic
+audio for checks. Never attach audio, peaks, credentials, raw requests, provider errors or
+storage paths to an incident. See [policy](../security.md#test-voice-recordings),
+[API](../conversation-endpoints.md#test-recordings-v1) and [alerts](monitoring.md#recording-alerts).
+
+## Before enabling capture
+
+1. Review the `int` [environment binding](../environments.md#test-recording-binding), the
+   [image pins](image-publishing.md) and the protected [Terraform plan](terraform-delivery.md).
+   Do not apply from a feature branch. Confirm the account name is available, the subscription
+   and region match, and the plan neither replaces existing storage nor moves data. Confirm
+   private endpoint addresses, DNS zone, custom-role quota and role assignment permissions.
+   Budget for [five slots, storage, audit and logs](../capacity.md); check alert receivers
+   and workspace ingestion headroom.
+2. Roll out readers before writers. Both revisions must understand the permit and `ready`
+   extension before issuing recording tickets. Start with capture disabled, reviewed settings,
+   management v1 readers, expiry and audit working. Do not roll out a new media version while
+   only v1 readers exist.
+3. From the approved environment verify private Blob resolution and TLS, deny public and key
+   access and inspect effective grants including inheritance. On synthetic objects confirm
+   runtime create/append but not read/list/delete, management read/list/delete but not write,
+   and neither identity can mint delegation keys. Wait for role propagation. Require the
+   deployed settings, `recording-storage`, image and revision checks, a successful sweep and
+   action-group delivery. A mock plan proves none of these.
+4. Only after approval, enable `int` availability. Check opt-out, a single explicit opt-in,
+   owner playback and peaks, foreign denial, deletion and the audit trail. Qualify SC-003 and
+   SC-004 after deployment. Stop on drift, unauthorized access, missing audit, call regression
+   or expiry failure.
+
+## Deletion requests
+
+- Verify the environment and requester through the authenticated application. Do not accept
+  a supplied owner key or act as the user. The Test page owner or run starter stops capture,
+  waits for finalization and calls `DELETE /v1/recordings/{id}`. Failed and incomplete objects
+  are eligible too. `404` alone does not prove erasure: it also protects active or foreign
+  recordings. Confirm `204`, successful audit, subsequent not-found and absence in the
+  authorized metadata inventory. Never download media to check removal.
+- For #156 and #167, prevent new starts, let outstanding permits expire and drain all writers
+  first. The starter calls `DELETE /v1/recordings/runs/{runId}`. On `202` retry as that same
+  actor with backoff. Verification must finish before removal. Each request processes at most
+  256 members within 30 seconds. Track progress by run reference and the one owner audit;
+  no new run ID or client cursor. A restart resumes from the durable checkpoint. On `409`
+  check drain and version conflicts. On `503` follow reconciliation below. Require `204`,
+  empty prefix and completed count before declaring success. Never reuse a run ID.
+- No conversation deletion is implied. Dataset copies, if added by #158, have independent
+  deletion obligations. Route those requests separately.
+
+## Expiry and reconciliation
+
+Access ends at UTC start plus 30 days. Azure lifecycle deletes append blobs by **creation**
+age, asynchronously. Management independently lists metadata at startup and hourly even with
+capture off (256 per page, 50-minute pass, resume at the last completed page). It conditionally
+removes expired objects using a system audit. Compare the oldest start and remaining count
+with sweep results and Azure `StorageDelete` diagnostics; distinguish service lifecycle actions
+from owner and system requests. Investigate malformed objects even when the rest of a sweep
+succeeds. Escalate overdue objects immediately to Operations and any risk of surviving day 31
+to Security. Verify zero remaining by day 31. Never reset timestamps to clear an alert.
+
+On audit outage, check Cosmos availability, throttling, identity and latency. Use restricted
+`call-audit` access to reconcile by correlation ID, actor key, target, UTC time and outcome
+before the one-day TTL. A reserved attempt does not prove playback completed. Compare stream
+interruption events, deletion diagnostics and object existence; keep unconfirmed outcomes
+pending and escalate rather than fabricating success. Never replay a mutation just to repair
+audit. For run deletion only, the same authorized request reconciles the pending ID and ETag
+against storage and advances the count once. Never clear a checkpoint by hand. Pending run
+state expires at most 31 days after the first request, not 31 days after the last retry.
+
+## Failure and rollback
+
+For capture failure check worker saturation, encoder errors, DNS, identity grants, latency
+and throttling. A storage timeout can mean an append committed: never replay it. A prefix
+may remain playable. After 600 seconds plus 15 seconds for finalization, a stale open object
+is treated as incomplete or failed. Preserve evidence and investigate; do not merge tracks,
+overwrite the object or restart capture mid-call.
+
+On a privacy incident restrict affected access and notify Security immediately. For rollback,
+stop issuing recording requests, set `enabled` false **without removing the binding**, drain
+sessions and finalizers, then verify new requests cannot record. Keep compatible readers,
+private networking, lifecycle, sweep, audit and alerts until all media has expired or been
+erased. Repair drift with a reviewed plan, never public fallback, restored deleted data or
+an older incompatible image. Repeat the preflight and obtain approval before re-enabling.
