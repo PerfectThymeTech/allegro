@@ -62,3 +62,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T001: Phase 1 done
 - 2026-12-15 — resumed: T002
 - 2026-12-15 — implement session: T002–T003 (Phase 2: Foundation — establish the regression baseline)
+- 2026-12-15 — T003 baseline (9acc405): all nine image regressions expected fail but got pass, including wrong host, both digest repository mismatches, inactive and unhealthy recipients, a 1% stale split and no traffic. The other 50 checker tests passed. Traffic weights are simulated, not T015 evidence.
+- 2026-12-15 — paused after T003: Phase 2 done
