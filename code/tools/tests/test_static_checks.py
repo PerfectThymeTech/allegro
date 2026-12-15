@@ -1171,6 +1171,21 @@ def test_root_document_links_assets_and_fragments_are_verified(tmp_path, monkeyp
             verify_docs.validate_documents([document], tmp_path)
 
 
+def test_windows_pre_commit_batches_preserve_every_file(monkeypatch):
+    import subprocess
+
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import ci
+
+    commands = []
+    monkeypatch.setattr(ci, "run", lambda *args: commands.append(args))
+    files = [f"code/management/tests/contract/test example {i}.py" for i in range(1200)]
+    ci.check_files(files)
+    assert [f for cmd in commands for f in cmd[cmd.index("--files") + 1 :]] == files
+    for command in commands:
+        assert len(subprocess.list2cmdline(command).encode("utf-16-le")) < 32767 * 2
+
+
 def test_ci_file_scan_covers_root_docs_navigation_and_feature_artifacts(monkeypatch, tmp_path):
     from types import SimpleNamespace
 

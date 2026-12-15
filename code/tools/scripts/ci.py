@@ -302,6 +302,33 @@ def collect_editor_diagnostic() -> None:
     print("compiler_only_diagnostic_retained")
 
 
+def check_files(files: list[str]) -> None:
+    """Leave room for uv's executable path under Windows' 32,767 UTF-16 unit limit."""
+    command = (
+        "uv",
+        "run",
+        "--locked",
+        "--project",
+        "code/tools",
+        "pre-commit",
+        "run",
+        "--config",
+        "code/.pre-commit-config.yaml",
+        "--files",
+    )
+    batch: list[str] = []
+    units = 0
+    for path in files:
+        size = len(subprocess.list2cmdline([path]).encode("utf-16-le")) // 2 + 1
+        if batch and units + size > 30_000:
+            run(*command, *batch)
+            batch, units = [], 0
+        batch.append(path)
+        units += size
+    if batch:
+        run(*command, *batch)
+
+
 def check() -> None:
     for project in ("backend", "management", "tools", "e2e"):
         run("uv", "lock", "--check", "--offline", "--project", f"code/{project}")
@@ -333,19 +360,7 @@ def check() -> None:
     ]
     if not files:
         raise RuntimeError("No source files found; an empty check is not success.")
-    run(
-        "uv",
-        "run",
-        "--locked",
-        "--project",
-        "code/tools",
-        "pre-commit",
-        "run",
-        "--config",
-        "code/.pre-commit-config.yaml",
-        "--files",
-        *files,
-    )
+    check_files(files)
     for script in (
         "validate_environment.py",
         "check_terraform_structure.py",
