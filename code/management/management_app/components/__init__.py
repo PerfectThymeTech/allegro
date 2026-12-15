@@ -3,6 +3,8 @@
 from management_app.components.display import (
     KpiDelta,
     MeterSegment,
+    audit_log,
+    audit_row,
     card,
     card_grid,
     check_row,
@@ -20,6 +22,8 @@ from management_app.components.display import (
     selectable_row,
     separator,
     tile_group,
+    timeline,
+    timeline_event,
 )
 from management_app.components.icons import IconName, fallback_icon, icon, icon_tile
 from management_app.components.states import empty_state, error_state, inline_notice, loading_state
@@ -32,6 +36,8 @@ __all__ = [
     "MeterSegment",
     "TableColumn",
     "TableRow",
+    "audit_log",
+    "audit_row",
     "card",
     "card_grid",
     "check_row",
@@ -58,4 +64,6 @@ __all__ = [
     "separator",
     "tile_group",
     "time_display",
+    "timeline",
+    "timeline_event",
 ]

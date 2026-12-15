@@ -9,12 +9,14 @@ from typing import Any, Final, Literal, cast
 import reflex as rx
 
 from management_app.components.icons import IconName, TileTone, icon, icon_tile
+from management_app.components.time_display import time_display
 from management_app.theme import METER_MIN_OPACITY, var
 
 Text = str | rx.Var[str]
 Percent = float | rx.Var[float] | rx.Var[int]
 TileKind = Literal["persona", "estimate", "key-value", "metric"]
 CheckState = Literal["warning", "done", "pending"]
+EventTone = Literal["voice", "text", "agent", "tool", "ok", "neutral"]
 _FORCED = "@media (forced-colors: active)"
 _TRUNCATE: Final = {"white_space": "nowrap", "overflow": "hidden", "text_overflow": "ellipsis"}
 _CARD_STYLE: Final = {
@@ -518,6 +520,111 @@ def new_row(title: Text, *, on_click: Any) -> rx.Component:
         },
     )
     return cast(rx.Component, rx.el.li(button))
+
+
+_EVENT_LIST: Final = {
+    "list_style": "none",
+    "padding": "0",
+    "margin": "0",
+    "font_size": var("fs-13"),
+    "overflow_wrap": "anywhere",
+}
+_EVENT_TIME: Final = {
+    "font_size": var("fs-12"),
+    "font_variant_numeric": "tabular-nums",
+    "text_align": "end",
+    "color": var("fg-subtle"),
+}
+
+
+def timeline(*events: rx.Component, name: Text = "Timeline") -> rx.Component:
+    """Connect successive events in the owner's order, even when details wrap."""
+    return cast(
+        rx.Component,
+        rx.el.ol(
+            *events,
+            role="list",
+            aria_label=name,
+            style={
+                **_EVENT_LIST,
+                "& > li:not(:last-child)": {
+                    "padding_bottom": var("sp-12"),
+                    "&::before": {
+                        "content": '""',
+                        "position": "absolute",
+                        "inset_inline_start": f"calc(56px + {var('sp-10')} + 5px)",
+                        "top": "9px",
+                        "height": "100%",
+                        "width": "1px",
+                        "background": var("line-strong"),
+                    },
+                },
+            },
+        ),
+    )
+
+
+def timeline_event(
+    time: Text, title: Text, detail: Text, *, tone: EventTone = "neutral", relative: bool = False
+) -> rx.Component:
+    """Show an absolute instant to the second or an owner-supplied elapsed label."""
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.span(time if relative else time_display(time, mode="second"), style=_EVENT_TIME),
+            rx.el.span(
+                aria_hidden="true",
+                position="relative",
+                width="11px",
+                height="11px",
+                margin_top="4px",
+                border_radius=var("r-pill"),
+                background=var("fg-muted" if tone == "neutral" else tone),
+                outline=f"2px solid {var('surface')}",
+                style={_FORCED: {"outline": "1px solid CanvasText"}},
+            ),
+            rx.el.div(
+                rx.el.strong(title, font_weight=var("fw-700")),
+                rx.el.div(detail, font_size=var("fs-12"), color=var("fg-subtle")),
+            ),
+            position="relative",
+            display="grid",
+            grid_template_columns="56px 11px minmax(0, 1fr)",
+            align_items="start",
+            gap=var("sp-10"),
+        ),
+    )
+
+
+def audit_log(*rows: rx.Component) -> rx.Component:
+    """Group audit entries under a named list and a soft rule."""
+    return cast(
+        rx.Component,
+        rx.el.ul(
+            *rows,
+            role="list",
+            aria_label="Audit log",
+            style={**_EVENT_LIST, "border_top": f"1px solid {var('line-soft')}"},
+        ),
+    )
+
+
+def audit_row(instant: Text, symbol: IconName, sentence: Text) -> rx.Component:
+    """Keep the local time and full sentence readable without the icon."""
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.span(time_display(instant), style=_EVENT_TIME),
+            icon(symbol, size=14),
+            rx.el.span(sentence),
+            display="grid",
+            grid_template_columns="44px 14px minmax(0, 1fr)",
+            gap=var("sp-8"),
+            padding_top=var("sp-10"),
+            align_items="start",
+            style={"& > svg": {"color": var("fg-subtle"), "margin_top": "2px"}},
+        ),
+    )
 
 
 @dataclass(frozen=True)

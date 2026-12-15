@@ -363,10 +363,14 @@ def test_timeline_keeps_owner_order_and_formats_only_absolute_times():
         (start, "2026-11-11T22:41:02Z", "Session started", "Voice · R13"),
         (tool, "+0:04", "Tool finished", "lookup_invoice · 380 ms · ok"),
     ):
-        text = str(row)
-        assert text.index(clock) < text.index(title) < text.index(detail)
-        (dot,) = [s for s in _elements(row, "span") if '"aria-hidden":"true"' in s["props"]]
+        stamp, dot, event = row["children"]
+        assert clock in str(stamp)
+        assert '"aria-hidden":"true"' in dot["props"]
         assert not dot["children"]
+        assert [part["children"] for part in event["children"]] == [
+            [{"contents": json.dumps(title)}],
+            [{"contents": json.dumps(detail)}],
+        ]
     assert "CallerTime" in str(start) and 'mode:"second"' in str(start)
     assert "CallerTime" not in str(tool)
 
