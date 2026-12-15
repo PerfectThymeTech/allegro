@@ -368,7 +368,7 @@ every agent of a conversation sees its whole history (see
 [Shared Conversation History](#shared-conversation-history)), and none is independent customer
 isolation.
 Management owns configuration/current permission/audit data; runtime owns the admission authority,
-the text history and its audit metadata and never reads management's private container. Actual Azure permissions
+text history, conversation records and model last calls and never reads management's private container. Actual Azure permissions
 are additive and require effective negative-access review, not merely allowed-role definitions.
 
 Models cannot authorize tools, choose endpoints/credentials, grant operator identity or mutate
@@ -401,11 +401,48 @@ Docker socket, delegated plan/publisher authority, immutable artifact binding, u
 and persistent independent-removal guards. Read [release gates](acceptance/release-gates.md),
 [conversation endpoints](conversation-endpoints.md) and [capacity](capacity.md).
 
+## Conversation records and model last calls
+
+The runtime collects [operational metadata](architecture.md#conversation-records) from admitted
+text conversations and ready voice sessions. **This is not an audit trail.** Writes can drop,
+detail can truncate and items expire. A tool outcome cannot prove an action occurred or was
+authorized. Future write-capable tools require a separate audit of attempted, refused and
+executed writes (#170).
+
+- **Collection:** only the [closed record schema](conversation-endpoints.md#record-fields-and-compatibility),
+  lifecycle and concurrency metadata are stored. Agent, community, revision and tool ids refer
+  to configuration. The runtime sets the origin; no caller may supply provenance. Opaque
+  evaluation run/item ids can link to other systems. Treat these, conversation ids and event
+  times as sensitive even without content. There is no owner key, hash or "my tests" filter.
+- **Exclusion:** never store audio, transcripts, prompts, model output, tool arguments or
+  results, caller or owner identifiers, phone numbers, IP addresses, tenant or actor ids,
+  permits, tokens or credentials. Do not put them or record ids in metric labels, traces,
+  alerts or logs. Use route templates, fixed reason codes and sanitized correlation context.
+- **Access:** only the runtime managed identity has standing data access. Its container-scoped
+  role allows account metadata, query/change-feed reads and item read/create/replace, not
+  delete. Verify effective grants, including inherited ones. Management can read across
+  origins only through the [workload-authenticated API](conversation-endpoints.md#conversation-record-reads).
+  Neither a browser nor an operator gets Cosmos access. A compromised runtime could read
+  retained metadata; a compromised management workload could query it.
+- **Residency and protection:** `conversation-records` shares the environment's private,
+  single-region serverless Cosmos account (`environment.location`). Use the SQL private
+  endpoint, private DNS, TLS and platform-managed encryption at rest. Public network access
+  and key authentication are disabled. Approve the region and backup location before use.
+- **Deletion:** each conversation item expires from its latest successful write, including
+  a reopen. Defaults are 90 days for production and 30 days for **all** test origins.
+  The runtime excludes expired items even before Cosmos physically deletes them. Record
+  writes never extend text history or identifiable evaluation data retention. The two
+  model items have **no expiry**: only the latest call time and success/failure per model,
+  with no conversation link. Review their removal on decommissioning.
+- **Backups:** continuous backups can retain deleted data until the configured backup tier
+  ages it out. TTL does not erase backups. Follow the [record runbook](runbooks/conversation-records.md)
+  for restore checks, exceptional deletion and rollback.
+
 ## Stored Text Conversation History
 
 Feature 003 deliberately narrows the earlier guarantee that no conversation content is persisted:
 text conversations (and only text) are stored so follow-up turns work on any backend instance.
-Voice conversations remain volatile, and nothing else in this document relaxes. This section is
+Voice history remains volatile. This section is
 the threat assessment for that exception; the operational procedure is in the
 [text history runbook](runbooks/text-history.md).
 

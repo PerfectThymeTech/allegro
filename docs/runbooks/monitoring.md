@@ -299,6 +299,8 @@ window were refused. Its owner is the runtime on-call.
 five-minute UTC bins** in the last 15 minutes contain a runtime write drop. It evaluates
 every five minutes. A burst in one bin does not trigger it. The configured `alerts.owner`
 owns the incident and coordinates with the runtime on-call.
+See the [conversation records runbook](conversation-records.md) for deployment settings,
+read and status diagnostics, restore checks and rollback.
 
 1. Check caller availability and `/v1/status` first. Recording is best effort: keep calls
    running. During a store outage, record reads can return `503 records_unavailable`.
