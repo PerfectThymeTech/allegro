@@ -13,6 +13,10 @@ ROOT = "ghcr.io/perfectthymetech/allegro"
 SHA = "a" * 40
 TAG = f"sha-{SHA}"
 VERSION = "v1.2.3"
+TRIVY = (
+    "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
+)
+PRIVATE = "synthetic-private-diagnostic"
 DIGESTS = {"runtime": "sha256:" + "b" * 64, "management": "sha256:" + "c" * 64}
 TOKEN = "synthetic-token"
 CLEAN = json.dumps(
@@ -64,6 +68,7 @@ class ReleaseRegistry:
         return httpx.Response(200, headers={"Docker-Content-Digest": digest})
 
     def run(self, args, **kwargs):
+        assert kwargs["capture_output"] and 0 < kwargs["timeout"] <= 660
         command = list(args)
         self.commands.append(command)
         if command[:2] == ["docker", "run"]:
@@ -92,10 +97,19 @@ class ReleaseRegistry:
         failure = self.failures.get(target)
         if failure == "timeout":
             raise subprocess.TimeoutExpired(command, kwargs["timeout"])
-        result = subprocess.CompletedProcess(command, int(bool(failure)), stdout, "")
+        result = subprocess.CompletedProcess(command, int(bool(failure)), stdout, PRIVATE)
         if kwargs.get("check"):
             result.check_returncode()
         return result
+
+    def release(self):
+        import publish_release
+
+        return publish_release.main(client=self.client, run=self.run)
+
+    @property
+    def copies(self):
+        return [event for event in self.history if event[0] == "copy"]
 
 
 @pytest.fixture
@@ -104,6 +118,8 @@ def registry(monkeypatch, tmp_path):
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(fake.summary))
     monkeypatch.setenv("GITHUB_SHA", SHA)
     monkeypatch.setenv("GITHUB_REF", f"refs/tags/{VERSION}")
+    monkeypatch.setenv("RELEASE_VERSION", VERSION)
+    monkeypatch.setenv("TRIVY", TRIVY)
     with fake.client:
         yield fake
 
@@ -118,3 +134,141 @@ def test_commit_digest_is_reported_to_the_job_summary(registry, image):
     assert registry.history == [("read", image, TAG)]
     summary = registry.summary.read_text(encoding="utf-8")
     assert f"{repository}:{TAG}" in summary and DIGESTS[image] in summary
+
+
+def assert_redacted(registry, capsys):
+    captured = capsys.readouterr()
+    summary = registry.summary.read_text(encoding="utf-8")
+    assert PRIVATE not in captured.out + captured.err + summary
+    return summary
+
+
+def test_release_promotes_only_scanned_digests_for_each_version(registry, monkeypatch, capsys):
+    for version in (VERSION, "v1.2.4"):
+        monkeypatch.setenv("GITHUB_REF", f"refs/tags/{version}")
+        monkeypatch.setenv("RELEASE_VERSION", version)
+        registry.history.clear()
+        assert registry.release() == 0
+        summary = assert_redacted(registry, capsys)
+        assert SHA in summary and version in summary
+        assert registry.copies == [
+            ("copy", f"{ROOT}/{image}:{version}", f"{ROOT}/{image}@{digest}")
+            for image, digest in DIGESTS.items()
+        ]
+        first_copy = registry.history.index(registry.copies[0])
+        for image, digest in DIGESTS.items():
+            assert digest in summary
+            assert registry.manifests[image, TAG] == registry.manifests[image, version] == digest
+            scan = registry.history.index(("scan", f"{ROOT}/{image}@{digest}"))
+            assert scan < first_copy
+            for tag in (TAG, version):
+                assert ("read", image, tag) in registry.history[:scan]
+                assert ("read", image, tag) in registry.history[first_copy + 1 :]
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("same_digest", [True, False])
+def test_duplicate_blocks_the_pair_even_if_equal(registry, image, same_digest, capsys):
+    registry.manifests[image, VERSION] = DIGESTS[image] if same_digest else "sha256:" + "d" * 64
+    before = registry.manifests.copy()
+    assert registry.release() != 0
+    assert not registry.commands and before == registry.manifests
+    summary = assert_redacted(registry, capsys)
+    assert image in summary and "exists" in summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize(
+    "tag,response",
+    [
+        (TAG, httpx.Response(403)),
+        (TAG, httpx.Response(200, headers={"Docker-Content-Digest": PRIVATE})),
+        (VERSION, httpx.Response(401)),
+        (VERSION, httpx.Response(403)),
+        (VERSION, httpx.Response(404, text=PRIVATE)),
+        (VERSION, httpx.Response(404, json={"errors": [{"code": "NAME_UNKNOWN"}]})),
+        (VERSION, httpx.Response(404, json={"errors": [None]})),
+        (VERSION, httpx.Response(404, json={"errors": [{"code": "MANIFEST_UNKNOWN"}, {}]})),
+        (VERSION, httpx.Response(302)),
+        (VERSION, httpx.Response(500)),
+    ],
+)
+def test_inconclusive_lookup_blocks_both_images(registry, image, tag, response, capsys):
+    registry.responses[image, tag] = response
+    assert registry.release() != 0
+    assert not registry.commands
+    summary = assert_redacted(registry, capsys)
+    assert image in summary and "preflight" in summary
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("GITHUB_SHA", "A" * 40),
+        ("GITHUB_SHA", SHA + "\n"),
+        ("GITHUB_REF", f"refs/heads/{VERSION}"),
+        ("GITHUB_REF", f"refs/tags/{VERSION}-{PRIVATE}"),
+        ("RELEASE_VERSION", "v1.2.4"),
+        ("RELEASE_VERSION", ""),
+        ("TRIVY", "untrusted:latest"),
+    ],
+)
+def test_invalid_inputs_stop_before_lookups(registry, monkeypatch, key, value, capsys):
+    monkeypatch.setenv(key, value)
+    assert registry.release() != 0
+    assert not registry.history
+    assert "invalid" in assert_redacted(registry, capsys)
+
+
+def report(**findings):
+    data = json.loads(CLEAN)
+    data["Results"].append({"Target": PRIVATE, **findings})
+    return json.dumps(data)
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("remote", [True, False], ids=["release", "local"])
+@pytest.mark.parametrize(
+    "output,failure,allowed",
+    [
+        (CLEAN, None, True),
+        (report(Vulnerabilities=[{"Severity": "MEDIUM"}]), None, True),
+        (report(Vulnerabilities=[{"Severity": "HIGH"}]), None, False),
+        (report(Vulnerabilities=[{"Severity": "CRITICAL"}]), None, False),
+        (report(Vulnerabilities=[{"Severity": "MEDIUM"}], Secrets=[{}]), None, False),
+        (report(Vulnerabilities=[{}]), None, False),
+        (report(Secrets={}), None, False),
+        (PRIVATE, None, False),
+        ('{"SchemaVersion":2,"Results":[]}', None, False),
+        ('{"SchemaVersion":2,"Results":[{"Target":"app","Class":"lang-pkgs"}]}', None, False),
+        (CLEAN, "error", False),
+        (CLEAN, "timeout", False),
+        *[
+            (report(Secrets=[{"Severity": severity, "Match": PRIVATE}]), None, False)
+            for severity in ("UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL")
+        ],
+    ],
+)
+def test_publication_scan_policy(registry, image, remote, output, failure, allowed, capsys):
+    target = f"{ROOT}/{image}" + (f"@{DIGESTS[image]}" if remote else f":{TAG}")
+    registry.reports[target] = output
+    registry.failures[target] = failure
+    if remote:
+        status = registry.release()
+        assert len(registry.copies) == (2 if allowed else 0)
+        assert sum(event[0] == "scan" for event in registry.history) == 2
+    else:
+        import scan_publication
+
+        status = scan_publication.main([target], run=registry.run)
+        assert registry.history == [("scan", target)]
+    assert (status == 0) == allowed
+    assert image in assert_redacted(registry, capsys)
+    [scan] = [cmd for cmd in registry.commands if cmd[-1] == target and cmd[1] == "run"]
+    assert scan[scan.index(TRIVY) + 1] == "image"
+    assert scan[scan.index("--image-src") + 1] == ("remote" if remote else "docker")
+    assert scan[scan.index("--scanners") + 1] == "vuln,secret"
+    assert scan[scan.index("--format") + 1] == "json"
+    assert scan[scan.index("--timeout") + 1] == "10m"
+    assert "--severity" not in scan and "--exit-code" not in scan
+    assert ("docker.sock" in " ".join(scan)) == (not remote)
