@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -103,3 +103,5 @@ on the human's behalf.
 - 2026-12-15 — T027: maintainer confirmed in light and dark on 07a98f6 (Chromium 159.0.8154.6, Windows Narrator 10.0.26100.9711) one announcement per displayed toast, no superseded or expiry speech, retained focus and inline-only failure. Recorded the manual results in questions.md.
 - 2026-12-15 — FR-029 follow-up to T040: moved the delayed-reply example before the three final compositions. All 12 two-theme order, keyboard, composition and asset checks passed; no change to the controls tested with Narrator.
 - 2026-12-15 — review round 8: 1 applied, 0 rejected, 0 escalated; acknowledged the canonical Windows pre-commit fix (#200, f61cb3d) already integrated by ef71458; no code/tools/ diff against main
+- 2026-12-15 — T037: maintainer confirmed both themes on 07a98f6 (Chromium 159.0.8154.6, Windows Narrator 10.0.26100.9711); full results in questions.md. The guides match the fixture, product pages are unchanged and #188 is still open (FR-032: second PR integrates shared assets). [Foundation CI on ef71458](https://github.com/PerfectThymeTech/allegro/actions/runs/49610376108): check, frontend and test passed on Windows and Ubuntu, including 1,089 backend and 2,429 management tests on each. Ubuntu verified 190 documents and 94 diagrams; Windows was cancelled during later diagram rendering.
+- 2026-12-15 — Implementation complete after review follow-ups and manual verification.
