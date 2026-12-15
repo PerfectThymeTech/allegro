@@ -2,7 +2,7 @@
 feature: 104-fix-images-running-check
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1
