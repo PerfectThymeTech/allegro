@@ -176,6 +176,8 @@ async def test_synchronized_bursts(virtual):
 @pytest.mark.anyio
 @pytest.mark.parametrize("pressure,commit,lag", [(90, 0, 2), (6, 0.3, 18), (30, 0, 20)])
 async def test_visibility_under_pressure_and_competing_sweeps(virtual, pressure, commit, lag):
+    from caller_runtime.services.record_queries import live
+
     store = virtual
     replica, local, writer = pair(store, "a")
     _, other, sweeper = pair(store, "b")
@@ -195,11 +197,16 @@ async def test_visibility_under_pressure_and_competing_sweeps(virtual, pressure,
                 visibility(store, versions[:2])
         else:
             visibility(store, versions[:2])
-            await advance(store, 0.01)
-            a, b, _, _ = await asyncio.gather(
-                local.load("v"), other.load("v"), writer.sweep(), sweeper.sweep()
-            )
-            assert all(r.record.effective(store.clock.utc_now()).status == "active" for r in (a, b))
+        await advance(store, 0.01)
+        a, b, _, _ = await asyncio.gather(
+            live(local, store.clock.utc_now),
+            live(other, store.clock.utc_now),
+            writer.sweep(),
+            sweeper.sweep(),
+        )
+        assert "v" in {r["id"] for r in a.data}
+        assert ("v" in {r["id"] for r in b.data}) == (lag < 20)
+        if lag < 20:
             assert not writer.counts["dropped"] and not sweeper.counts["sweep"]
         turn.end("stopped")
         await advance(store, 6)
@@ -254,6 +261,7 @@ def test_store_unavailable_does_not_disable_status():
             ("", query),
             ("/c1", {}),
             ("/aggregates", query | {"bucket": "hour"}),
+            ("/live", {}),
         ):
             before = time.perf_counter()
             response = client.get(PATH + suffix, params=params, headers=AUTH)

@@ -79,7 +79,7 @@ them against the implementation. `[P]` indicates disjoint work at that step.
 
 **Independent test:** Advance the clock across restart and idle thresholds without a sweep. Assert live membership and agreement with detail and aggregates.
 
-- [ ] T039 [P] [US4] Test live provider schema, all pages, role, availability, expiry, short-turn running/waiting visibility after each commit, restart vs idle, reopens and current position in `code/backend/tests/contract/test_record_live.py`. Race both replicas' reads and sweeps under pressure; check visibility before prior expiry vs delayed propagation at the boundary (FR-016, FR-022, FR-033, SC-009).
+- [X] T039 [P] [US4] Test live provider schema, all pages, role, availability, expiry, short-turn running/waiting visibility after each commit, restart vs idle, reopens and current position in `code/backend/tests/contract/test_record_live.py`. Race both replicas' reads and sweeps under pressure; check visibility before prior expiry vs delayed propagation at the boundary (FR-016, FR-022, FR-033, SC-009).
 - [ ] T040 [P] [US4] Test complete and malformed live responses in `code/management/tests/contract/test_record_client.py` (FR-015, FR-022).
 - [ ] T041 [US4] Implement effective live projection and static route in `code/backend/src/caller_runtime/services/record_queries.py` and `code/backend/src/caller_runtime/api/records.py`; update `code/backend/tests/contract/test_route_inventory.py` and `code/management/management_app/adapters/record_client.py` (data-model.md: `Live.elapsedSeconds`, inherited `Position` per T010).
 
