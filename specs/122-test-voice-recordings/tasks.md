@@ -20,7 +20,7 @@ until the final configuration task. No task authorizes deployment.
 - [X] T003 [P] Test default-off, invalid environment/account, missing binding, local startup and management fingerprint drift in `code/tools/tests/test_application_settings_contract.py` and both apps' `tests/contract/test_entrypoint.py` (FR-002, FR-023).
 - [X] T004 [P] Test fixed recording event schemas, correlation, redaction of sentinel PCM/text, raw IDs, URLs and exception data, and metric cardinality in `code/backend/tests/unit/test_recording_events.py` and `code/management/tests/integration/test_audit_privacy.py` (FR-020, SC-006).
 - [X] T005 Implement [data-model.md](data-model.md) `Availability.enabled` and recording store bindings in `code/backend/src/caller_runtime/settings.py` and `code/management/management_app/settings.py`; include management settings in `code/management/management_app/live.py` reviewed fingerprint without changing unbound startup.
-- [ ] T006 Add bounded FR-020 events and recording metrics to `code/backend/src/caller_runtime/observability.py`, `code/management/management_app/observability.py` and adjacent `metrics.py` files; use fixed route names, never path values.
+- [X] T006 Add bounded FR-020 events and recording metrics to `code/backend/src/caller_runtime/observability.py`, `code/management/management_app/observability.py` and adjacent `metrics.py` files; use fixed route names, never path values.
 
 **Checkpoint:** legacy startup and telemetry still pass with no storage.
 

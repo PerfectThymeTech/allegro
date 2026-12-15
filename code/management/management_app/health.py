@@ -16,7 +16,7 @@ from fastapi import FastAPI, Request
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import JSONResponse, Response
 
-from management_app.metrics import METHODS, ManagementMetrics
+from management_app.metrics import METHODS, RECORDING_ROUTES, ManagementMetrics
 from management_app.observability import Telemetry, sanitize_correlation_id
 from management_app.services.ports import LocalDependencies, ReadinessPort
 from management_app.settings import Settings
@@ -93,7 +93,10 @@ def create_health_api(
         started = time.perf_counter()
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
         path = request.url.path
+        category = ManagementMetrics.route_for(path)
         route = path if path in {"/healthz", "/readyz"} else "unmatched"
+        if category in RECORDING_ROUTES:
+            route = category
         telemetry: Telemetry = api.state.telemetry
         with telemetry.span("http.request", {"http.route": route}, headers=request.headers):
             try:
@@ -110,7 +113,7 @@ def create_health_api(
         metrics_port: ManagementMetrics | None = api.state.metrics
         if metrics_port is not None:
             metrics_port.request(
-                route=metrics_port.route_for(path),
+                route=category,
                 method=request.method if request.method in METHODS else "OTHER",
                 status=response.status_code,
                 seconds=min(3600, time.perf_counter() - started),

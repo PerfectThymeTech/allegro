@@ -56,7 +56,12 @@ def test_recording_action_events_exclude_raw_targets_content_and_errors(caplog):
             {"error": RuntimeError(PRIVATE_VALUE)},
         ):
             with pytest.raises(ValueError):
-                telemetry.event("recording.run_deleted", "success", reason="pending", fields=fields)
+                telemetry.event(
+                    "recording.run_deleted",
+                    "success",
+                    reason="pending",
+                    fields={"run_id": run} | fields,
+                )
         with pytest.raises(ValueError):
             telemetry.event("recording.played", "failure", reason=PRIVATE_VALUE)
         with pytest.raises(ValueError):

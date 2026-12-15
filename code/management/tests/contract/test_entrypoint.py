@@ -12,6 +12,11 @@ from management_app.management_app import create_app_from_environment
 from management_app.settings import Settings, StartupError
 from tests.unit.test_live_settings import complete, load
 
+# Reviewed fingerprint of the original, unbound synthetic configuration.
+UNBOUND_FINGERPRINT = (
+    "93cc5fbeb3642c585463dcb8634d6c944832c9ec28ba5b7ada230f2cb9d24177"  # pragma: allowlist secret
+)
+
 
 class Managed:
     """A stand-in composition that answers lifespan and HTTP like the real one."""
@@ -109,10 +114,7 @@ def test_only_a_bound_recording_store_changes_the_reviewed_manifest(monkeypatch)
         monkeypatch.delenv(name, raising=False)
     values = complete()
     assert load(monkeypatch, values).live().recording_endpoint is None
-    # The reviewed fingerprint of the original, unbound synthetic configuration.
-    assert (
-        fingerprint_of(values) == "93cc5fbeb3642c585463dcb8634d6c944832c9ec28ba5b7ada230f2cb9d24177"
-    )
+    assert fingerprint_of(values) == UNBOUND_FINGERPRINT
     values.update(CALLER_RECORDING_ACCOUNT="synthetic123", CALLER_RECORDING_ENVIRONMENT="int")
     values["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(values)
     settings = load(monkeypatch, values)

@@ -48,23 +48,27 @@ def test_capture_events_share_trace_and_never_export_media_or_raw_locators(caplo
         assert events[2]["duration_ms"] == "600000" and events[2]["size_bytes"] == "1024"
         assert events[3]["reason_code"] == "storage_timeout"
         assert events[0]["recording_ref"] == hashlib.sha256(RECORDING.encode()).hexdigest()
+        target = {"recording_id": RECORDING}
         for invalid in (
-            {"reason": "synthetic-private-text"},
-            {"mode": "speech"},
-            {"fields": {"pcm": b"synthetic-private-audio"}},
-            {"fields": {"recording_id": "https://synthetic-private.invalid"}},
-            {"fields": {"exception": RuntimeError("synthetic-private-detail")}},
-            {"fields": {"duration_ms": 600001}},
-            {"fields": {"size_bytes": -1}},
-            {"fields": {"size_bytes": True}},
-            {"fields": {"size_bytes": 96 * 1024**2 + 1}},
+            {"pcm": b"synthetic-private-audio"},
+            {"recording_id": "https://synthetic-private.invalid"},
+            {"exception": RuntimeError("synthetic-private-detail")},
+            {"duration_ms": 600001},
+            {"size_bytes": -1},
+            {"size_bytes": True},
+            {"size_bytes": 96 * 1024**2 + 1},
         ):
             with pytest.raises(ValueError):
                 telemetry.event(
-                    "recording.finished", "success", **({"reason": "complete"} | invalid)
+                    "recording.finished", "success", reason="complete", fields=target | invalid
                 )
+        for reason in ("synthetic-private-text", "storage_timeout"):
+            with pytest.raises(ValueError):
+                telemetry.event("recording.started", "success", reason=reason, fields=target)
         with pytest.raises(ValueError):
-            telemetry.event("recording.started", "success", reason="storage_timeout")
+            telemetry.event("recording.refused", "failure", reason="disabled", mode="speech")
+        with pytest.raises(ValueError):
+            telemetry.event("recording.started", "success", reason="accepted")
         with pytest.raises(ValueError):
             telemetry.event("recording.played", "success", reason="play")
         assert telemetry.events == events

@@ -8,6 +8,7 @@ optional alert sink receives a fixed-shape alert on repeated dependency failures
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import math
@@ -26,6 +27,8 @@ from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from opentelemetry.trace.status import Status, StatusCode
+
+from management_app.metrics import RECORDING_ROUTES
 
 TEST_OPERATIONS = frozenset(
     {
@@ -85,9 +88,27 @@ OPERATIONS = (
     )
     | TEST_OPERATIONS
 )
+RECORDING_ACTIONS = {
+    "recording.played": {"play", "peaks"},
+    "recording.deleted": {"delete", "expired"},
+    "recording.run_deleted": {"pending", "delete_run"},
+}
+RECORDING_FAILURES = {
+    "not_found",
+    "invalid_request",
+    "invalid_range",
+    "overload",
+    "storage_unavailable",
+    "audit_unavailable",
+    "interrupted",
+    "conflict",
+    "timeout",
+    "corrupt",
+}
 EVENTS = (
     frozenset({"startup", "shutdown", "request", "probe", "failure", "configuration"})
     | TEST_OPERATIONS
+    | frozenset(RECORDING_ACTIONS)
 )
 PAGES = frozenset({"login", "dashboard", "communities", "test", "status", "settings"})
 RULES = frozenset(
@@ -124,8 +145,9 @@ UI_EVENTS: dict[str, dict[str, frozenset[str]]] = {
     },
 }
 VALUES = {
-    "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "WEBSOCKET"}),
-    "http.route": frozenset(
+    "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "DELETE", "WEBSOCKET"}),
+    "http.route": RECORDING_ROUTES
+    | frozenset(
         {
             "/healthz",
             "/readyz",
@@ -141,6 +163,30 @@ VALUES = {
     "test.phase": TEST_PHASES,
     "test.reason": TEST_REASONS,
 }
+
+
+def _recording_fields(name: str, outcome: str, fields: Mapping[str, str | int]) -> dict[str, str]:
+    run = name == "recording.run_deleted"
+    target = "run" if run else "recording"
+    key = f"{target}_id"
+    safe = {}
+    # A denied request may have no valid locator. Never echo a supplied path.
+    if key in fields or outcome == "success":
+        identifier = fields.get(key)
+        pattern = r"[0-9a-f]{32}" if run else r"(?:t|r_[0-9a-f]{32})_[0-9a-f]{32}"
+        if not isinstance(identifier, str) or not re.fullmatch(pattern, identifier):
+            raise ValueError("unsafe_recording_field")
+        safe[f"{target}_ref"] = hashlib.sha256(identifier.encode()).hexdigest()
+    limits = {"deleted_count": 2**31 - 1} if run else {}
+    if name == "recording.played":
+        limits = {"duration_ms": 600_000, "size_bytes": 96 * 1024**2}
+    for field, item in fields.items():
+        if field == key:
+            continue
+        if type(item) is not int or not 0 <= item <= limits.get(field, -1):
+            raise ValueError("unsafe_recording_field")
+        safe[field] = str(item)
+    return safe
 
 
 def sanitize_correlation_id(value: str | None) -> str:
@@ -280,12 +326,21 @@ class Telemetry:
         reason: str | None = None,
         measurement: str | None = None,
         value: int | float | None = None,
+        fields: Mapping[str, str | int] | None = None,
     ) -> None:
         if name not in EVENTS:
             raise ValueError("unsafe_event_name")
         if outcome not in {"success", "failure"}:
             raise ValueError("unsafe_event_outcome")
-        if name in TEST_OPERATIONS:
+        recording_fields = {}
+        if name in RECORDING_ACTIONS:
+            reasons = RECORDING_ACTIONS[name] if outcome == "success" else RECORDING_FAILURES
+            if mode is not None or reason not in reasons:
+                raise ValueError("unsafe_recording_metadata")
+            recording_fields = _recording_fields(name, outcome, fields or {})
+        elif fields is not None:
+            raise ValueError("unsafe_recording_field")
+        elif name in TEST_OPERATIONS:
             if (
                 mode is None
                 or reason is None
@@ -324,6 +379,7 @@ class Telemetry:
             event["mode"] = mode
         if reason is not None:
             event["reason_code"] = reason
+        event.update(recording_fields)
         if measurement is not None:
             event["measurement"], event["value"] = measurement, str(value)
         with self._event_lock:
