@@ -1,6 +1,6 @@
 """Content-free conversation metadata, independent of transcript and admission storage."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, PlainSerializer, PrivateAttr, model_validator
@@ -43,19 +43,72 @@ class ToolCall(Metadata):
     outcome: Literal["ok", "error", "timeout", "denied"]
 
 
+Failure = Literal[
+    "lost_client",
+    "unauthorized",
+    "forbidden",
+    "settings_not_supported",
+    "limit_exceeded",
+    "capacity_unavailable",
+    "invalid_request",
+    "upstream_unavailable",
+    "internal_error",
+]
+EndReason = (
+    Failure
+    | Literal[
+        "stopped",
+        "inactivity",
+        "time_limit",
+        "ended_by_server",
+        "goodbye",
+        "idle",
+        "runtime_restart",
+    ]
+)
+Outcome = Literal[
+    "error", "tool_timeout", "ended_at_routing", "caller_left", "resolved", "unresolved"
+]
+
+
 class FailedTurn(Metadata):
     offset_ms: Count = Field(alias="offsetMs")
-    code: Literal[
-        "lost_client",
-        "unauthorized",
-        "forbidden",
-        "settings_not_supported",
-        "limit_exceeded",
-        "capacity_unavailable",
-        "invalid_request",
-        "upstream_unavailable",
-        "internal_error",
-    ]
+    code: Failure
+
+
+class Facts(Metadata):
+    failed: bool = False
+    tool_timeout: bool = False
+    routed_goodbye: bool = False
+    community_answer: bool = False
+    last_answer: bool = False
+    working: bool = False
+
+    def outcome(self, reason: EndReason) -> Outcome:
+        if self.failed or reason not in (
+            "stopped",
+            "inactivity",
+            "time_limit",
+            "ended_by_server",
+            "goodbye",
+            "idle",
+        ):
+            return "error"
+        if self.tool_timeout:
+            return "tool_timeout"
+        if self.routed_goodbye and not self.community_answer:
+            return "ended_at_routing"
+        if reason in ("stopped", "inactivity", "idle") and (
+            self.working or not self.community_answer
+        ):
+            return "caller_left"
+        if self.last_answer:
+            return "resolved"
+        return "unresolved"
+
+
+def milliseconds(start: datetime, end: datetime) -> int:
+    return max(0, (end - start) // timedelta(milliseconds=1))
 
 
 def _row_bytes(row: Metadata | int) -> int:
@@ -105,7 +158,139 @@ class Record(Position):
     failed_turn_count: Count = Field(default=0, alias="failedTurnCount")
     reopen_count: Count = Field(default=0, alias="reopenCount")
     truncated: bool = False
+    status: Literal["active", "ended"] = "active"
+    last_checkpoint_at: RecordTime = Field(alias="lastCheckpointAt")
+    last_reply_at: RecordTime | None = Field(default=None, alias="lastReplyAt")
+    running: bool = True
+    idle_seconds: int = Field(alias="idleSeconds", ge=30, le=120)
+    due_at: RecordTime = Field(alias="dueAt")
+    active_since: RecordTime = Field(alias="activeSince")
+    sum_previous_active_ms: Count = Field(default=0, alias="sumPreviousActiveMs")
+    facts: Facts = Facts()
+    ended_at: RecordTime | None = Field(
+        default=None, alias="endedAt", exclude_if=lambda v: v is None
+    )
+    length_seconds: float | None = Field(
+        default=None, alias="lengthSeconds", ge=0, exclude_if=lambda v: v is None
+    )
+    end_reason: EndReason | None = Field(
+        default=None, alias="endReason", exclude_if=lambda v: v is None
+    )
+    outcome: Outcome | None = Field(default=None, exclude_if=lambda v: v is None)
     _detail_bytes: int = PrivateAttr(default=0)
+
+    @model_validator(mode="after")
+    def validate_lifecycle(self) -> Self:
+        if not self.started_at <= self.active_since <= self.last_checkpoint_at:
+            raise ValueError("invalid_record_interval")
+        if self.status == "ended":
+            if (
+                self.running
+                or self.ended_at is None
+                or self.ended_at < self.last_checkpoint_at
+                or self.end_reason is None
+                or self.outcome != self.facts.outcome(self.end_reason)
+                or self.length_seconds != self.elapsed_ms(self.ended_at) / 1000
+            ):
+                raise ValueError("invalid_record_end")
+        else:
+            if any(
+                v is not None
+                for v in (self.ended_at, self.length_seconds, self.end_reason, self.outcome)
+            ):
+                raise ValueError("unexpected_record_end")
+            if self.running:
+                due = self.last_checkpoint_at + timedelta(seconds=30)
+            elif (
+                self.channels == ("text",)
+                and self.last_reply_at is not None
+                and self.last_reply_at >= self.last_checkpoint_at
+            ):
+                due = self.last_reply_at + timedelta(seconds=self.idle_seconds)
+            else:
+                raise ValueError("invalid_waiting_record")
+            if self.due_at != due:
+                raise ValueError("invalid_record_deadline")
+        return self
+
+    def elapsed_ms(self, at: datetime) -> int:
+        return self.sum_previous_active_ms + milliseconds(self.active_since, self.ended_at or at)
+
+    def checkpoint(self, at: datetime) -> Self:
+        if not self.running or at < self.last_checkpoint_at:
+            return self
+        return self.model_copy(
+            update={"last_checkpoint_at": at, "due_at": at + timedelta(seconds=30)}
+        )
+
+    def wait(self, at: datetime, facts: Facts, *, failure: Failure | None = None) -> Self:
+        if not self.running or self.channels != ("text",):
+            return self
+        at = max(at, self.last_checkpoint_at)
+        record = self
+        if failure is not None:
+            record = self.add_failure(
+                FailedTurn(offsetMs=milliseconds(self.started_at, at), code=failure)
+            )
+        return record.model_copy(
+            update={
+                "running": False,
+                "last_reply_at": at,
+                "due_at": at + timedelta(seconds=self.idle_seconds),
+                "facts": facts.model_copy(update={"failed": failure is not None}),
+            }
+        )
+
+    def finish(self, at: datetime, reason: EndReason, facts: Facts) -> Self:
+        if self.status == "ended":
+            return self
+        at = max(at, self.last_checkpoint_at)
+        return self.model_copy(
+            update={
+                "running": False,
+                "status": "ended",
+                "ended_at": at,
+                "end_reason": reason,
+                "length_seconds": self.elapsed_ms(at) / 1000,
+                "facts": facts,
+                "outcome": facts.outcome(reason),
+                "last_reply_at": at if reason == "goodbye" else self.last_reply_at,
+            }
+        )
+
+    def effective(self, now: datetime) -> Self:
+        if self.status == "ended" or now < self.due_at:
+            return self
+        if self.running:
+            return self.finish(self.last_checkpoint_at, "runtime_restart", self.facts)
+        assert self.last_reply_at is not None
+        return self.finish(self.last_reply_at, "idle", self.facts)
+
+    def resume(self, at: datetime, revision: Revision, idle_seconds: int) -> Self:
+        if self.channels != ("text",) or self.end_reason == "goodbye":
+            return self
+        record = self.effective(at).use_revision(revision)
+        at = max(at, record.last_checkpoint_at)
+        if record.ended_at is not None and at >= record.due_at:
+            record = record.add_reopen(milliseconds(record.started_at, at)).model_copy(
+                update={
+                    "active_since": at,
+                    "sum_previous_active_ms": record.elapsed_ms(record.ended_at),
+                }
+            )
+        # A sweep may have committed before a turn admitted inside the previous interval.
+        return record.model_copy(
+            update={
+                "status": "active",
+                "running": True,
+                "idle_seconds": idle_seconds,
+                "ended_at": None,
+                "end_reason": None,
+                "length_seconds": None,
+                "outcome": None,
+                "facts": Facts(community_answer=record.facts.community_answer),
+            }
+        ).checkpoint(at)
 
     @model_validator(mode="after")
     def validate_details(self) -> Self:
@@ -216,10 +401,15 @@ class Record(Position):
         origin: Origin = "console_test",
         run_id: str | None = None,
         item_id: str | None = None,
+        idle_seconds: int = 120,
     ) -> Self:
         return cls(
             id=id,
             startedAt=at,
+            lastCheckpointAt=at,
+            activeSince=at,
+            dueAt=at + timedelta(seconds=30),
+            idleSeconds=idle_seconds,
             channels=(channel,),
             currentAgentId=entry_agent_id,
             currentCommunityId=None,
