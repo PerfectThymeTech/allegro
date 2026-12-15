@@ -1,12 +1,13 @@
 """Authenticated chat and asynchronous, session-consistent record transitions."""
 
 import asyncio
+from copy import deepcopy
 from datetime import timedelta
 from time import monotonic_ns
 
 import pytest
 
-from caller_runtime.adapters.record_repository import RecordRepository
+from caller_runtime.adapters.record_repository import RecordExpired, RecordRepository
 from caller_runtime.domain.records import Handover, Record, Revision
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy
@@ -67,6 +68,69 @@ def test_routed_answer_and_goodbye_have_distinct_outcomes(endpoint):
     endpoint.client.portal.call(endpoint.runtime.records.flush)
     assert len(endpoint.records._versions[goodbye]) == 2
     assert endpoint.runtime.records.counts["late"] == 1
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+@pytest.mark.parametrize("stale", [False, True])
+def test_goodbye_in_history_fences_another_replica_before_final(endpoint, monkeypatch, stale):
+    key = identifier(open_conversation(endpoint, 1))
+    first = endpoint.runtime.records
+    portal = endpoint.client.portal
+    portal.call(first.flush)
+    old = deepcopy(endpoint.history.records[key])
+    pending = []
+    enqueue = first.enqueue
+
+    def hold(job):
+        if job.reason == "goodbye":
+            pending.append(job)
+        else:
+            enqueue(job)
+
+    monkeypatch.setattr(first, "enqueue", hold)
+    endpoint.clock.advance(1)
+    endpoint.controls["wire_actions"] = [("handover_2", {})]
+    assert identifier(endpoint.post(2, conversationId=key)) == key
+    portal.call(first.flush)
+    (final,) = pending
+    assert final.observer.predecessors == (old["savedOrder"],)
+    store = endpoint.records
+    versions = store._versions[key]
+    before = deepcopy(versions)
+    marker = endpoint.history.records[key]["goodbyeOrder"]
+    assert marker == final.observer.nonce
+    assert endpoint.history.records[key]["ttl"] == 2_592_000
+    if stale:
+
+        async def old_read(**kwargs):
+            return old
+
+        monkeypatch.setattr(endpoint.history, "read_item", old_read)
+    second = RecordWriter(
+        RecordRepository(container=store.replica("second"), utc_now=endpoint.clock.utc_now),
+        utc_now=endpoint.clock.utc_now,
+    )
+    portal.call(second.start)
+    monkeypatch.setattr(endpoint.runtime, "records", second)
+    try:
+        endpoint.clock.advance(1)
+        response = endpoint.post(3, conversationId=key)
+        assert identifier(response) == key
+        events = parse_sse(response.text)
+        assert any(name == "text.completed" for name, _ in events)
+        assert (events[-1][0] == "error") is stale  # Existing conditional-save conflict.
+        portal.call(second.flush)
+        assert second.counts["late"] == 1 and not second.counts["dropped"]
+        assert versions == before and endpoint.history.records[key]["goodbyeOrder"] == marker
+    finally:
+        portal.call(second.close)
+    portal.call(enqueue, final)
+    portal.call(first.flush)
+    assert len(versions) == len(before) + 1
+    assert versions[-1].document["endReason"] == "goodbye"
+    assert versions[-1].document["endedAt"] == final.at.isoformat(timespec="microseconds").replace(
+        "+00:00", "Z"
+    )
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
@@ -333,31 +397,111 @@ async def test_delayed_older_turn_contributes_without_reverting_latest_state(ter
         visit(second, "sales")
         store.clock.advance(1)
         if terminal:
+            await later.flush()
+            second.predecessors = (first.nonce,)
             second.end("goodbye")
+            await asyncio.sleep(0)
         else:
             second.waiting()
-        await later.flush()
+            await later.flush()
         newest = (await repo.load("chat")).record
-        assert newest.first_community_id == "sales" and newest.truncated and not newest.handovers
+        if terminal:
+            assert newest.running and newest.status == "active"
+        else:
+            assert (
+                newest.first_community_id == "sales" and newest.truncated and not newest.handovers
+            )
 
         first.restored("billing", "billing")
         first.waiting()
         await early.flush()
+        await later.flush()
         merged = (await repo.load("chat")).record
-        assert merged.first_community_id == "billing" and not merged.handovers
+        assert merged.first_community_id == "billing" and merged.truncated and not merged.handovers
         assert merged.first_community_offset_ms == (
             first_visit_at - merged.started_at
         ) // timedelta(milliseconds=1)
-        assert merged.current_community_id == newest.current_community_id == "sales"
+        assert merged.current_community_id == "sales"
         assert [revision.id for revision in merged.revisions_used] == ["r1", "r2", "r3"]
         assert merged.tool_call_count == 257 and merged.handover_count == 2
-        assert (merged.status, merged.ended_at, merged.length_seconds, merged.outcome) == (
-            newest.status,
-            newest.ended_at,
-            newest.length_seconds,
-            newest.outcome,
-        )
-        assert not early.counts["late"]
+        if terminal:
+            assert merged.end_reason == "goodbye" and merged.ended_at == now()
+            assert merged.length_seconds == 13 and merged.outcome == "unresolved"
+            versions = store._versions["chat"]
+            assert [v.document["endReason"] for v in versions if "endReason" in v.document] == [
+                "goodbye"
+            ]
+            assert versions[-1].document["toolCallCount"] == 257
+            committed = await repo.load("chat")
+            count = len(versions)
+            store.clock.advance(1)
+            early.begin(admission(4), new=False).waiting()
+            await early.flush()
+            assert len(versions) == count and await repo.load("chat") == committed
+            assert early.counts["late"] == 1
+            store.deletion_delay = 10
+            store.clock.advance((committed.expires_at - now()).total_seconds())
+            with pytest.raises(RecordExpired):
+                await repo.load("chat")
+        else:
+            assert (merged.status, merged.ended_at, merged.length_seconds, merged.outcome) == (
+                newest.status,
+                newest.ended_at,
+                newest.length_seconds,
+                newest.outcome,
+            )
+            assert not early.counts["late"]
+
+
+@pytest.mark.anyio
+async def test_unverifiable_history_never_submits_an_unsafe_replace():
+    store = RecordStore()
+
+    async def unavailable():
+        raise PermissionError("history_order_unavailable")
+
+    async with worker(store) as writer:
+        writer.begin(start(store, "chat", "text"), new=True).waiting()
+        await writer.flush()
+        store.clock.advance(1)
+        turn = Observer(writer, start(store, "chat", "text"), None)
+        turn.verified = False
+        turn.verify_history = unavailable
+        turn.restored("welcome", None)
+        turn.waiting("lost_client")
+        await writer.flush()
+        assert len(store._versions["chat"]) == 2
+        assert writer.counts["unresolved"] == writer.counts["dropped"] == 1
+        assert not writer.counts["late"] and not writer.counts["missing"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("arrives", [False, True])
+async def test_goodbye_needs_completion_not_running_of_unsaved_predecessor(arrives):
+    store = RecordStore()
+    async with worker(store, "a") as a, worker(store, "b") as b:
+        a.begin(start(store, "chat", "text"), new=True).waiting()
+        await a.flush()
+        store.clock.advance(1)
+        failed = a.begin(start(store, "chat", "text"), new=False)
+        await a.flush()
+        store.clock.advance(1)
+        final = b.begin(start(store, "chat", "text"), new=False)
+        final.predecessors = (failed.nonce,)
+        await b.flush()
+        final.end("goodbye")
+        if arrives:
+            failed.waiting("lost_client")
+            await a.flush()
+        await b.flush()
+        versions = store._versions["chat"]
+        assert b.counts["dropped"] == b.counts["unresolved"] == int(not arrives)
+        if arrives:
+            assert versions[-1].document["endReason"] == "goodbye"
+            assert versions[-1].document["failedTurnCount"] == 1
+            assert versions[-1].document["outcome"] != "error"
+        else:
+            assert all(v.document["status"] == "active" for v in versions)
 
 
 @pytest.mark.anyio

@@ -22,6 +22,8 @@ from caller_runtime.adapters.record_repository import (
     RecordUnavailable,
     StaleRecordRead,
 )
+from caller_runtime.adapters.text_history_repository import HistoryOrder
+from caller_runtime.domain.conversation import TextOrder
 from caller_runtime.domain.records import (
     EndReason,
     FailedTurn,
@@ -86,6 +88,10 @@ class Observer:
                 self.traceparent = writer.telemetry.headers().get("traceparent", "")
         self.delta = record
         self.nonce = uuid7().hex
+        self.predecessors: tuple[str, ...] | None = ()
+        self.verify_history: Callable[[], Awaitable[HistoryOrder]] | None = None
+        self.verified = True
+        self.late = False
         self.started_ns = monotonic_ns()
         self.sequence = 0
         self.evidence = record.started_at
@@ -199,6 +205,17 @@ class Observer:
             community_answer=community or self.delta.facts.community_answer,
         )
 
+    async def verify_order(self) -> None:
+        if self.late or self.verified:
+            return
+        verify, self.verify_history = self.verify_history, None
+        if verify is None:
+            return
+        proof = await verify()
+        # A conditional save can complete while the primary check is in flight.
+        self.late = proof.goodbye is not None and proof.goodbye < self.nonce
+        self.verified = self.verified or proof.current or proof.saved is not None
+
 
 def _append(record: Record, delta: Record, before: Record) -> Record:
     """Apply only the increment since this turn's last acknowledged snapshot."""
@@ -240,7 +257,7 @@ def reconcile(current: Record, job: Snapshot) -> Record:
     if same and current.sequence != turn.acknowledged:
         # A response was lost and a later read cannot establish the committed delta.
         raise RecordUnavailable
-    if current.end_reason == "goodbye" and not older:
+    if current.end_reason == "goodbye":
         return current
     if same and current.end_reason == "runtime_restart":
         if job.at >= current.due_at:
@@ -468,10 +485,22 @@ class RecordWriter:
     async def flush(self) -> None:
         await self._empty.wait()
 
-    def begin(self, record: Record, *, new: bool, correlation_id: str | None = None) -> Observer:
+    def begin(
+        self,
+        record: Record,
+        *,
+        new: bool,
+        correlation_id: str | None = None,
+        restoring: bool = False,
+        order: TextOrder | None = None,
+    ) -> Observer:
         turn = Observer(self, record, correlation_id)
-        self.active.add(turn)
-        turn.submit("create" if new else "running")
+        if order:
+            turn.nonce = order.nonce
+            turn.predecessors = order.predecessors
+        if not restoring:
+            self.active.add(turn)
+            turn.submit("create" if new else "running")
         return turn
 
     def admit(
@@ -487,6 +516,7 @@ class RecordWriter:
         idle: int,
         correlation_id: str | None = None,
         restoring: bool = False,
+        order: TextOrder | None = None,
     ) -> Observer | None:
         try:
             record = Record.start(
@@ -500,10 +530,9 @@ class RecordWriter:
                 revision=Revision(id=revision_id, number=number),
                 idle_seconds=idle,
             )
-            if restoring:
-                # Keep admission time, but don't checkpoint the temporary Welcome slot.
-                return Observer(self, record, correlation_id)
-            return self.begin(record, new=new, correlation_id=correlation_id)
+            return self.begin(
+                record, new=new, correlation_id=correlation_id, restoring=restoring, order=order
+            )
         except Exception:
             self.observe("dropped", None, deferred=True)
             return None
@@ -651,6 +680,8 @@ class RecordWriter:
                     if job.model in self._cooldown:
                         self.observe("dropped", None, started=job.queued_at)
                 else:
+                    if job.observer and not job.observer.verified:
+                        self.counts["unresolved"] += 1
                     self._discard(job, "dropped")
                 if isinstance(error, (RecordUnavailable, TimeoutError)):
                     self._probe_at = self.utc_now() + timedelta(seconds=5)
@@ -676,6 +707,10 @@ class RecordWriter:
         rechecked = False
         rejected_etag = None
         turn = job.observer
+
+        def unresolved() -> None:
+            self.counts["unresolved"] += 1
+            self._discard(job, "dropped")
 
         async def wait_for_visibility() -> None:
             # Reserve the last half-second for the re-read and paced write.
@@ -712,18 +747,38 @@ class RecordWriter:
                         # clock cannot classify this known double miss as a store timeout.
                         budget.reschedule(None)
                         await asyncio.sleep(max(0, deadline - asyncio.get_running_loop().time()))
-                        self.counts["unresolved"] += 1
-                        self._discard(job, "dropped")
+                        unresolved()
                         return
                 current = previous.record
-            if (
-                turn
-                and job.delta
-                and current.end_reason == "goodbye"
-                and (job.delta.started_at, turn.nonce) > (current.turn_at, current.turn_id)
-            ):
-                self._discard(job, "late", origin=current.origin)
-                return
+            if turn and job.delta:
+                if current.end_reason != "goodbye" and not turn.verified:
+                    try:
+                        await turn.verify_order()
+                    except Exception:
+                        if not turn.verified:
+                            self.observe("failed", turn, started=job.queued_at)
+                    if not turn.verified and not turn.late:
+                        unresolved()
+                        return
+                if turn.late or current.end_reason == "goodbye":
+                    if turn.late or (job.delta.started_at, turn.nonce) > (
+                        current.turn_at,
+                        current.turn_id,
+                    ):
+                        self._discard(job, "late", origin=current.origin)
+                    elif turn.nonce not in current.recent:
+                        unresolved()
+                    return
+                if job.reason == "goodbye" and (
+                    turn.predecessors is None or not set(turn.predecessors).issubset(current.recent)
+                ):
+                    # A running snapshot isn't completion. Re-read only once, under this dispatch.
+                    if rechecked or attempts or turn.predecessors is None:
+                        unresolved()
+                        return
+                    await wait_for_visibility()
+                    rechecked = True
+                    continue
             result = current.effective(self.utc_now()) if turn is None else reconcile(current, job)
             if result == current:
                 return

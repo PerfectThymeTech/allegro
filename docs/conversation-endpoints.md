@@ -188,7 +188,10 @@ its id is the first event; with it the turn continues from the stored conversati
   `invalid_request` and reason `conversation_not_found`.
 - The stored document holds the conversation's shared history (`historyVersion: 2`, see
   [Shared history](#shared-history)): its entries, the active agent and community, and a pending
-  Routing destination. A completed turn writes it with an etag-conditioned update; a failed turn
+  Routing destination. With recording enabled the same save also carries content-free ordering
+  and the first successful goodbye. Neither is sent to the caller or model. Later turns still
+  chat normally; they cannot mutate the goodbye record even before its final write is visible.
+  A completed turn writes history with an etag-conditioned update; a failed turn
   leaves it unchanged. A concurrent update fails with `capacity_unavailable` and reason
   `work_busy`.
 - A conversation stored before history version 2 is not read again: the request starts a new

@@ -33,7 +33,7 @@ from caller_runtime.adapters.gpt_live import GptLiveAdapter, LiveSocket, sdk_soc
 from caller_runtime.adapters.identity import TestPermitVerifier
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.adapters.status_probe import StatusProbe
-from caller_runtime.adapters.text_history_repository import TextHistoryRepository
+from caller_runtime.adapters.text_history_repository import HistoryScripts, TextHistoryRepository
 from caller_runtime.api.connection import WorkloadIdentity
 from caller_runtime.api.records import create_router as create_records_router
 from caller_runtime.api.status import StatusBindings
@@ -219,6 +219,7 @@ class ConversationRuntime:
         configuration_transport: httpx.AsyncBaseTransport | None = None,
         capability_transport: httpx.AsyncBaseTransport | None = None,
         text_transport: httpx2.AsyncBaseTransport | None = None,
+        history_scripts: Callable[[], HistoryScripts] | None = None,
         live_socket_factory: Callable[..., Awaitable[LiveSocket]] = sdk_socket,
     ) -> None:
         if (
@@ -260,6 +261,7 @@ class ConversationRuntime:
         self._configuration_transport = configuration_transport
         self._capability_transport, self._text_transport = capability_transport, text_transport
         self._live_socket_factory = live_socket_factory
+        self._history_scripts = history_scripts
         self._credential: CredentialPort | None = None
         self._configuration: ConfigurationClient | None = None
         self.admission: TestAdmissionService | None = None
@@ -355,6 +357,7 @@ class ConversationRuntime:
         return TextConversationService(
             runtime=self,
             history=history,
+            history_scripts=self._history_scripts,
             telemetry=telemetry,
             utc_now=self._utc_now,
         )
@@ -520,7 +523,11 @@ class ConversationRuntime:
         task.add_done_callback(self._cleanup_tasks.discard)
 
     async def start(
-        self, permit: StartPermit, *, emit: Callable[[dict[str, object]], Awaitable[None]]
+        self,
+        permit: StartPermit,
+        *,
+        emit: Callable[[dict[str, object]], Awaitable[None]],
+        text_id: str | None = None,
     ) -> ConversationExecutor:
         admission, credential, observations, telemetry = (
             self.admission,
@@ -556,7 +563,7 @@ class ConversationRuntime:
                     require_current=True
                 ):
                     raise AdmissionError("configuration_unavailable")
-                slot = await admission.reserve(permit)
+                slot = await admission.reserve(permit, text_id=text_id if self.records else None)
                 current = await admission.repository.read(
                     deadline=asyncio.get_running_loop().time() + remaining
                 )

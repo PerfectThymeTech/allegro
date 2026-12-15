@@ -33,6 +33,7 @@ class FakeCredential:
 class FakeContainer:
     def __init__(self, name: str) -> None:
         self.name = name
+        self.scripts = SimpleNamespace(container=name)
 
     async def create_item(self, body: dict[str, Any], **keywords: Any) -> dict[str, Any]:
         return body
@@ -116,6 +117,9 @@ def test_records_use_a_separate_identity_only_client_outside_readiness(clients: 
     assert clients._cosmos.requested == []
     assert asyncio.run(clients.ready())
     assert len(isolated.requested) == 1
+    assert clients.history_scripts().container == "text-conversations"
+    assert isolated.requested[-1] == ("caller", "text-conversations")
+    assert clients._cosmos.requested == []
     asyncio.run(clients.close())
     asyncio.run(clients.close())
     assert isolated.closed == clients._cosmos.closed == clients._credential.closed == 1

@@ -14,7 +14,10 @@ These records are operational metadata, not an audit or a source for replay.
    Wait for indexing, private DNS and role propagation. Verify the `Conversation Records Runtime`
    assignment is scoped to this container and only the runtime identity. Check for inherited
    grants. Do not add a shared key, management grant or public endpoint.
-2. Deploy the runtime with recording off. Verify readiness and caller behavior. Use the existing
+2. Deploy the [history projection](text-history.md#who-can-read-it) first, then the runtime
+   with recording off. Drain older strict readers before enabling writes. Keep compatible
+   readers on rollback: old builds reject extended history and authority documents. Never
+   delete history or reset admission to downgrade. Verify readiness and caller behavior. Use the existing
    `CALLER_COSMOS_ENDPOINT` and `CALLER_COSMOS_DATABASE`. Set the following inputs under
    `app_environment.application` through the reviewed environment deployment:
 

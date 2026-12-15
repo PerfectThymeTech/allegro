@@ -68,6 +68,32 @@ def authority(slots=(), **changes) -> TestAuthority:
     return TestAuthority.load(json.dumps(authority_document(slots, **changes)))
 
 
+def test_released_text_predecessors_are_per_conversation_bounded_and_expire():
+    current = authority()
+    now = current.utc_high_water
+    for i in range(101):
+        order = current.next_order("chat", now)
+        if i == 16:
+            assert len(order.predecessors) == 16
+        if i > 16:
+            assert order.predecessors is None
+        slot = slot_document(mode="text", textOrder=order.model_dump(mode="json"))
+        prior = current.model_copy(
+            update={"slots": [TestSlot.model_validate_json(json.dumps(slot))]}
+        )
+        current = current.with_releases(prior)
+        if i < 100:
+            assert current.next_order("other", now).predecessors == ()
+    assert len(current.released_turns) == 100
+    assert current.next_order("chat", now).nonce > order.nonce
+    assert current.next_order("other", now).predecessors is None
+    later = authority(utcHighWater=at(722)).with_releases(current)
+    assert (
+        not later.released_turns
+        and later.next_order("chat", later.utc_high_water).predecessors == ()
+    )
+
+
 def closing(reason, started, close_by):
     return {"reason": reason, "startedAt": at(started), "closeBy": at(close_by)}
 

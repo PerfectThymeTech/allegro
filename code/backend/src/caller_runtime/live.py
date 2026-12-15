@@ -122,6 +122,7 @@ def build_live_runtime(
         options=options,
         owner_id=settings.instance_id,
         container_factory=clients.container,
+        history_scripts=clients.history_scripts,
         credential_factory=clients.credential,
         workload_identity=identity,
         verification_keys={

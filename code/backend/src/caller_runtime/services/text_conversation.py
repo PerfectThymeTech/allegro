@@ -14,6 +14,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Protocol, TypeVar, cast
 from uuid import uuid4
 
@@ -22,8 +23,10 @@ from pydantic import ValidationError
 from caller_runtime.adapters.text_history_repository import (
     MAX_DOCUMENT_BYTES,
     ClosedConversation,
+    HistoryScripts,
     StoredConversation,
     TextHistoryRepository,
+    check_order,
 )
 from caller_runtime.api.connection import public_error, public_error_for
 from caller_runtime.domain.conversation import StartPermit, WorkBudget, utc
@@ -50,7 +53,9 @@ def turn_failure(error: BaseException) -> str:
 
 
 class TextRuntime(Protocol):
-    async def start(self, permit: StartPermit, *, emit: Emit) -> ConversationExecutor: ...
+    async def start(
+        self, permit: StartPermit, *, emit: Emit, text_id: str | None = None
+    ) -> ConversationExecutor: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +92,7 @@ class TextConversationService:
         *,
         runtime: TextRuntime,
         history: Callable[[], TextHistoryRepository],
+        history_scripts: Callable[[], HistoryScripts] | None = None,
         telemetry: Telemetry | Callable[[], Telemetry],
         utc_now: Callable[[], datetime],
         monotonic: Callable[[], float] = time.monotonic,
@@ -94,6 +100,7 @@ class TextConversationService:
         if any(port is None for port in (runtime, history, telemetry, utc_now)):
             raise ValueError("explicit_text_conversation_ports_required")
         self._runtime, self._history = runtime, history
+        self._history_scripts = history_scripts
         self._telemetry, self._utc_now, self._monotonic = telemetry, utc_now, monotonic
 
     async def _store(self, operation: Awaitable[T]) -> T:
@@ -154,13 +161,20 @@ class TextConversationService:
             else:
                 stored = loaded
         identifier = conversation_id or new_conversation_id()
-        controller = await self._runtime.start(permit, emit=emit)
+        controller = await self._runtime.start(permit, emit=emit, text_id=identifier)
         failure: str | None = None
         try:
             policy = controller.policy
             observer = policy.observe(
                 getattr(self._runtime, "records", None), identifier, new=stored is None
             )
+            if stored and observer:
+                observer.late = stored.conversation.goodbye_order is not None
+                observer.verified = False
+                if self._history_scripts:
+                    observer.verify_history = partial(
+                        check_order, self._history_scripts, owner, identifier, stored.etag
+                    )
             try:
                 if stored is not None:
                     await self._resume(controller, stored.conversation)
@@ -190,6 +204,9 @@ class TextConversationService:
             if completed:
                 # A failed or cut-short turn writes nothing, so history never holds a half turn.
                 await self._save(controller, owner, identifier, stored, emit=emit)
+                if observer:
+                    observer.verified = True
+                    observer.verify_history = None
             if observer:
                 if completed and policy.at_goodbye:
                     observer.end("goodbye")
@@ -210,7 +227,7 @@ class TextConversationService:
     ) -> TurnResult:
         started = asyncio.get_running_loop().time()
         identifier = new_conversation_id()
-        controller = await self._runtime.start(permit, emit=emit)
+        controller = await self._runtime.start(permit, emit=emit, text_id=identifier)
         failure: str | None = None
         try:
             recording.attach(
@@ -289,7 +306,10 @@ class TextConversationService:
     def _size(conversation: TextConversation) -> int:
         return len(
             json.dumps(
-                conversation.model_dump(mode="json", by_alias=True), ensure_ascii=False
+                conversation.model_dump(
+                    mode="json", by_alias=True, exclude={"saved_order", "goodbye_order"}
+                ),
+                ensure_ascii=False,
             ).encode("utf-8")
         )
 
@@ -302,11 +322,20 @@ class TextConversationService:
     ) -> TextConversation:
         now = utc(self._utc_now())
         policy = controller.policy
+        order = policy.slot.text_order
+        goodbye = stored.conversation.goodbye_order if stored else None
+        saved = stored.conversation.saved_order if stored else None
+        if order is not None:
+            saved = order.nonce
+            if policy.at_goodbye and goodbye is None:
+                goodbye = order.nonce
         try:
             return TextConversation(
                 id=identifier,
                 ownerKey=owner,
                 historyVersion=2,
+                savedOrder=saved,
+                goodbyeOrder=goodbye,
                 entries=list(controller.history.entries),
                 activeAgentId=policy.active_agent_id,
                 activeCommunityId=policy.active_community_id,

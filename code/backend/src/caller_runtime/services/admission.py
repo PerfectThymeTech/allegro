@@ -269,7 +269,7 @@ class TestAdmissionService:
         ):
             raise AdmissionError("permit_expired")
 
-    async def reserve(self, permit: StartPermit) -> TestSlot:
+    async def reserve(self, permit: StartPermit, *, text_id: str | None = None) -> TestSlot:
         boundary = min(
             permit.admission_deadline_utc,
             permit.auth_expires_at,
@@ -316,6 +316,7 @@ class TestAdmissionService:
                     idle = int(revision.conversation_settings().get("idleTimeoutSeconds", 120))
                     slot = TestSlot(
                         sessionId=desired_id,
+                        textOrder=authority.next_order(text_id, now) if text_id else None,
                         actorKey=permit.actor_key,
                         requestId=permit.request_id,
                         mode=permit.mode,

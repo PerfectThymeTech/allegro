@@ -14,6 +14,7 @@ from azure.cosmos.aio import CosmosClient
 from azure.cosmos.documents import ConnectionPolicy
 from azure.identity.aio import ManagedIdentityCredential
 
+from caller_runtime.adapters.text_history_repository import HistoryScripts
 from caller_runtime.domain.ports import ContainerPort, CredentialPort, RecordContainerPort
 from caller_runtime.settings import LiveSettings
 
@@ -53,6 +54,18 @@ class AzureClients:
         return container
 
     def record_container(self) -> RecordContainerPort:
+        container: RecordContainerPort = self._record_database().get_container_client(
+            RECORD_CONTAINER
+        )
+        return container
+
+    def history_scripts(self) -> HistoryScripts:
+        scripts: HistoryScripts = (
+            self._record_database().get_container_client("text-conversations").scripts
+        )
+        return scripts
+
+    def _record_database(self) -> Any:
         if self._closed:
             raise RuntimeError("clients_closed")
         if self._records is None:
@@ -66,9 +79,7 @@ class AzureClients:
                 retry_total=0,
                 retry_write=False,
             )
-        database = self._records.get_database_client(self._settings.cosmos_database)
-        container: RecordContainerPort = database.get_container_client(RECORD_CONTAINER)
-        return container
+        return self._records.get_database_client(self._settings.cosmos_database)
 
     async def ready(self) -> bool:
         """Report whether the identity can produce a store token; no detail leaves here."""

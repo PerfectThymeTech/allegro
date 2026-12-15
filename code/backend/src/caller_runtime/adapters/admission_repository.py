@@ -125,6 +125,7 @@ def verify_transition(
     verify_owners(current, candidate, writer)
     incoming = {slot.session_id: slot for slot in candidate.slots}
     immutable = (
+        "text_order",
         "actor_key",
         "request_id",
         "mode",
@@ -273,6 +274,7 @@ class TestAdmissionRepository:
     ) -> AuthoritySnapshot:
         try:
             self._budget(deadline)
+            candidate = candidate.with_releases(current.authority)
             checked = TestAuthority.model_validate_json(candidate.model_dump_json(by_alias=True))
             verify_transition(current.authority, checked, released=released, writer=writer)
             async with asyncio.timeout_at(deadline):

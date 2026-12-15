@@ -20,6 +20,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+TurnOrder = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 Mode = Literal["text", "speech"]
 ResourceKind = Literal["model", "capability", "live"]
 SlotPhase = Literal["starting", "active", "closing", "ending", "cleanup_pending"]
@@ -247,9 +248,24 @@ def initial_resources() -> dict[ResourceKind, ResourceProgress]:
     }
 
 
+class TextOrder(Metadata):
+    key: Identifier
+    nonce: TurnOrder
+    predecessors: tuple[TurnOrder, ...] | None = Field(max_length=16)
+
+
+class ReleasedTurn(Metadata):
+    key: Identifier
+    nonce: TurnOrder
+    until: AwareTime
+
+
 class TestSlot(Metadata):
     __test__ = False
     session_id: Identifier = Field(alias="sessionId")
+    text_order: TextOrder | None = Field(
+        default=None, alias="textOrder", exclude_if=lambda v: v is None
+    )
     actor_key: Digest = Field(alias="actorKey")
     request_id: Identifier = Field(alias="requestId")
     mode: Mode
@@ -459,6 +475,45 @@ class TestAuthority(Metadata):
     owners: dict[Identifier, AwareTime] = Field(default_factory=dict, max_length=MAX_OWNERS)
     slots: list[TestSlot] = Field(max_length=5)
     consumed_nonces: dict[Digest, AwareTime] = Field(alias="consumedNonces", max_length=100)
+    released_turns: tuple[ReleasedTurn, ...] = Field(
+        default=(), alias="releasedTurns", max_length=100, exclude_if=lambda v: not v
+    )
+    order_gap_until: AwareTime | None = Field(
+        default=None, alias="orderGapUntil", exclude_if=lambda v: v is None
+    )
+
+    def next_order(self, key: str, now: datetime) -> TextOrder:
+        pending = tuple(t.nonce for t in self.released_turns if t.key == key and t.until > now)
+        # Use the authority high water, not a replica clock or random tie-break, for equal starts.
+        micros = (max(now, self.utc_high_water) - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(
+            microseconds=1
+        )
+        number = max(micros, max((int(n, 16) for n in pending), default=0) + 1)
+        gap = len(pending) > 16 or (self.order_gap_until and self.order_gap_until > now)
+        return TextOrder(key=key, nonce=f"{number:032x}", predecessors=None if gap else pending)
+
+    def with_releases(self, previous: Self) -> Self:
+        """Record admissions, not recording successes, on the existing conditional removal."""
+        now = self.utc_high_water
+        present = {slot.session_id for slot in self.slots}
+        recent = [t for t in previous.released_turns if t.until > now]
+        for slot in previous.slots:
+            order = slot.text_order
+            if order and slot.session_id not in present:
+                recent.append(
+                    ReleasedTurn(
+                        key=order.key, nonce=order.nonce, until=now + timedelta(seconds=22)
+                    )
+                )
+        gap = previous.order_gap_until
+        if len(recent) > 100:
+            gap = recent[-101].until
+        return self.model_copy(
+            update={
+                "released_turns": tuple(recent[-100:]),
+                "order_gap_until": gap if gap and gap > now else None,
+            }
+        )
 
     @classmethod
     def load(cls, content: str | bytes) -> Self:

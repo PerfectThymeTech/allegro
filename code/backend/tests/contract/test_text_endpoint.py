@@ -70,6 +70,17 @@ def endpoint(
             return records.replica("text")
         return {"call-sessions": container, "text-conversations": history}[name]
 
+    async def projection(sproc, *, partition_key, parameters, enable_script_logging):
+        assert sproc == "textOrder" and not enable_script_logging
+        key, etag = parameters
+        doc = history.records[key]
+        assert partition_key == doc["ownerKey"]
+        return {
+            "current": doc["_etag"] == etag,
+            "saved": doc.get("savedOrder"),
+            "goodbye": doc.get("goodbyeOrder"),
+        }
+
     options = RuntimeOptions(
         **(
             reviewed_runtime_options
@@ -81,6 +92,7 @@ def endpoint(
         options=options,
         owner_id="runtime-fixture-owner",
         container_factory=containers,
+        history_scripts=lambda: SimpleNamespace(execute_stored_procedure=projection),
         credential_factory=AsyncMock(return_value=Credentials()),
         workload_identity=Identity(),
         verification_keys={"manager-fixture-key": public},

@@ -81,6 +81,7 @@ class ConversationPolicy:
                 number=self.snapshot.revision_number,
                 idle=self.slot.idle_seconds,
                 correlation_id=self.correlation_id,
+                order=self.slot.text_order,
             )
         return self.observer
 

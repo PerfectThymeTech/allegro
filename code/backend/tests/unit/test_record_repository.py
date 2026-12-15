@@ -49,6 +49,19 @@ def initial(store, origin="console_test"):
     )
 
 
+async def test_goodbye_replay_is_idempotent_and_cannot_refresh_expiry(store):
+    repo = repository(store)
+    row = initial(store)
+    final = row.finish(row.started_at, "goodbye", row.facts)
+    committed = await repo.save(final, mutation_id=FIRST)
+    store.clock.advance(1)
+    assert await repo.save(final, previous=committed, mutation_id=FIRST) == committed
+    with pytest.raises(RecordConflict):
+        await repo.save(final, previous=committed, mutation_id=NEXT)
+    assert len(store.attempts) == 1
+    assert await repo.load(row.id) == committed
+
+
 @pytest.mark.parametrize(("origin", "ttl"), [("console_test", 30), ("production", 90)])
 async def test_conditional_create_and_expiry_before_cosmos_cleanup(store, origin, ttl):
     repo = repository(store)

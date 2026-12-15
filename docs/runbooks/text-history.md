@@ -18,6 +18,7 @@ One item per conversation in the Cosmos container `text-conversations`, as histo
 | `entries` | The conversation's shared history in order, at most 2,048 entries and 256 KiB as model input, 64 KiB per entry: user text, agent answers (the greeting first), tool calls and their results, handovers with their outcome, and final or waiting progress |
 | `activeAgentId`, `activeCommunityId` | The agent position to resume at, revalidated against the pinned revision |
 | `pendingDestination` | The community a transfer through Routing is heading to, or `null` |
+| `savedOrder`, `goodbyeOrder` | Optional opaque order of the last recorded admission saved and the first successful goodbye. Missing on older items. Neither field is an acknowledgment of record storage. |
 | `createdAt`, `updatedAt` | UTC timestamps |
 | `ttl` | 2,592,000 seconds (30 days), written on every update so expiry counts from the last turn |
 

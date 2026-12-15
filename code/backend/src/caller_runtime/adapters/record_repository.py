@@ -380,6 +380,8 @@ class RecordRepository:
                         if prior != record:
                             raise RecordConflict
                         return previous
+                    if prior.end_reason == "goodbye":
+                        raise RecordConflict
                 body = record.model_dump(mode="json", by_alias=True, warnings="error")
                 if Record.model_validate_json(_encoded(body), by_name=False) != record:
                     raise RecordUnavailable

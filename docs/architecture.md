@@ -265,7 +265,7 @@ Management uses the [records API](conversation-endpoints.md#conversation-record-
 ```mermaid
 sequenceDiagram
     accTitle: Recording without waiting for storage
-    accDescr: The caller path updates memory only. Workers write queued snapshots to Cosmos and report losses if a full queue or an unavailable store prevents persistence.
+    accDescr: The caller submits snapshots without waiting for record storage. Workers check text ordering before writing and report losses.
     participant C as Text or voice runtime
     participant R as In-memory recorder
     participant Q as Bounded queue
@@ -283,6 +283,12 @@ sequenceDiagram
         Q-->>M: Count eviction or rejection, checkpoints first
     end
     Q-->>W: Dispatch retained snapshots in per-id order
+    opt Unverified text continuation
+        W->>D: Check history order on primary (no content)
+    end
+    opt Text goodbye
+        W->>D: Confirm earlier turn completions before final
+    end
     W->>D: Create or conditionally replace by ETag
     alt Committed
         D-->>W: Acknowledge version
@@ -290,6 +296,18 @@ sequenceDiagram
         W-->>M: Report failure and count loss
     end
 ```
+
+Text reservations carry an opaque conversation key and ordered turn nonce. Conditional slot
+removal keeps up to 100 releases eligible for 22 seconds (20 seconds queued plus two seconds
+for dispatch), pruned on the next authority write. This includes failed turns that never save
+history. A goodbye must see its pending predecessors among the record's 16 recent completions;
+overflow or a persistent gap counts as unresolved loss, never a speculative final. This adds
+no admission operation or record receipt.
+
+The ordinary conditional history save carries the first successful goodbye marker forward.
+If that save has not proved freshness, an isolated worker checks `textOrder` on the Cosmos
+primary. Ordinary session reads can be stale. Later admissions leave even a pending goodbye
+untouched. Once committed, no record replacement can move its expiry.
 
 Events do not each trigger a write. A running turn or session checkpoints at most once per
 ten seconds. Text also submits running/waiting transitions immediately. Workers share a
