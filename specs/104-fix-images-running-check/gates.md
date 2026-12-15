@@ -1,13 +1,13 @@
 ---
 feature: 104-fix-images-running-check
 issue: 104
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,4 @@ on the human's behalf.
 - 2026-12-15 — resumed: plan image verification and regression tests
 - 2026-12-15 — plan created or updated
 - 2026-12-15 — tasks created or updated
+- 2026-12-15 — analyze pass 1: 1 finding(s) posted as questions
