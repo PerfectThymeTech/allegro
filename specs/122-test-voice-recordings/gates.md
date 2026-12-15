@@ -79,3 +79,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T027: Phase 6: US4 — enforce access and audit done
 - 2026-12-15 — resumed: T028 (PR comment 7748823531)
 - 2026-12-15 — implement session: T028–T031 (Phase 7: US3 — stream from an offset)
+- 2026-12-15 — T028–T031: 2,399 management tests and 1 in-process e2e test passed. Chrome rendered all 18 synthetic starts across three tracks within 2 s, including silent starts with a 480-sample gap; audible starts met the same deadline. Verified ranges, private responses, audit completion, disconnects and stalled writes. Applicable pre-commit checks, four offline locks and draft gates passed; CodeQL found no alerts. No deployment or human recording; deployed SC-003/004 remain pending.
+- 2026-12-15 — paused after T031: Phase 7: US3 — stream from an offset done
