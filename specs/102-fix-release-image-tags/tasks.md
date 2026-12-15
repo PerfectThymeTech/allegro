@@ -6,7 +6,7 @@
 
 ## Phase 1: Setup — reproduce both bugs
 
-- [ ] T001 In `code/tools/tests/test_verify_published_images.py`, add failing regressions against `.github/workflows/images.yml` for both matrix images: a version release must not require a free commit tag, and main and tag pushes for the same SHA must share a group. Demonstrate failure on today's dual-tag list and ref key, not a missing future module (FR-001, FR-004, FR-008).
+- [X] T001 In `code/tools/tests/test_verify_published_images.py`, add failing regressions against `.github/workflows/images.yml` for both matrix images: a version release must not require a free commit tag, and main and tag pushes for the same SHA must share a group. Demonstrate failure on today's dual-tag list and ref key, not a missing future module (FR-001, FR-004, FR-008).
 
 ## Phase 2: Foundation — test boundaries
 

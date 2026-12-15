@@ -1,5 +1,6 @@
 """Contracts for the published-image checks, using a fake registry."""
 
+import subprocess
 from pathlib import Path
 
 import httpx
@@ -8,7 +9,8 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 IMAGE = "ghcr.io/perfectthymetech/allegro/runtime"
 OLD_PATH = "ghcr.io/marvinbuss/caller-ai"
-TAG = "sha-" + "a" * 40
+SHA = "a" * 40
+TAG = "sha-" + SHA
 DIGEST = "sha256:" + "b" * 64
 
 
@@ -81,6 +83,50 @@ def test_main_reports_failures_without_a_traceback(module, capsys):
         ["--operation", "tag-free", "--image", IMAGE, "--tag", TAG], client=registry(200)
     )
     assert code == 2 and "published_image_tag_exists" in capsys.readouterr().out
+
+
+@pytest.fixture
+def images_workflow():
+    import yaml
+
+    path = SCRIPTS.parents[2] / ".github/workflows/images.yml"
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+
+@pytest.mark.parametrize("image", ["runtime", "management"])
+def test_release_requires_only_the_version_tag_to_be_free(images_workflow, image, tmp_path):
+    job = images_workflow["jobs"]["publish"]
+    assert image in {entry["image"] for entry in job["strategy"]["matrix"]["include"]}
+    repository = job["env"]["IMAGE"].replace("${{ matrix.image }}", image)
+    selector = next(step for step in job["steps"] if step.get("id") == "tags")
+    check = next(
+        step["run"] for step in job["steps"] if "--operation tag-free" in step.get("run", "")
+    )
+    assert "steps.tags.outputs.tags" in check
+
+    output = tmp_path / "outputs"
+    subprocess.run(
+        ["bash", "-c", selector["run"]],
+        cwd=tmp_path,
+        env={
+            "GITHUB_OUTPUT": output.name,
+            "GITHUB_REF": "refs/tags/v1.2.3",
+            "GITHUB_SHA": SHA,
+            "IMAGE": repository,
+        },
+        check=True,
+        timeout=10,
+    )
+    tags = output.read_text(encoding="utf-8").strip().removeprefix("tags=").split()
+    assert [f"{repository}:{tag}" for tag in tags] == [f"{repository}:v1.2.3"]
+
+
+def test_main_and_release_share_a_concurrency_group_for_the_same_commit(images_workflow):
+    group = images_workflow["concurrency"]["group"].replace("${{ github.sha }}", SHA)
+    main = group.replace("${{ github.ref }}", "refs/heads/main")
+    release = group.replace("${{ github.ref }}", "refs/tags/v1.2.3")
+    assert main == release
+    assert SHA in main
 
 
 def test_the_images_workflow_never_deletes_or_prunes_package_versions():
