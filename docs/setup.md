@@ -56,9 +56,9 @@ applied since the repository became public (2026-12-07). It:
 - turns on automatic Copilot code review on every push;
 - requires a **merge queue**: squash, up to 5 entries built and merged
   together, at least 1, a 1-minute wait for more, and a 60-minute timeout
-  for the checks (the template uses 30; Allegro's application jobs take up
-  to 45 minutes). Only pull requests whose own checks passed are merged
-  (`ALLGREEN`).
+  for the checks (the template uses 30; Allegro's native checks allow
+  55 minutes on Windows and 45 on Ubuntu). Only pull requests whose own
+  checks passed are merged (`ALLGREEN`).
 
 For existing installations, once CI produces the `Dependency review` check,
 reapply the updated ruleset with `tooling/repo/setup-repo.sh <owner>/<repo>`.
