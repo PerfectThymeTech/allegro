@@ -1,0 +1,64 @@
+"""Conversation time and outcomes are independent of retained event detail."""
+
+from datetime import timedelta
+
+import pytest
+
+from caller_runtime.domain.records import Facts, Revision
+from tests.unit.test_record_model import NOW, START, record
+
+
+def at(seconds):
+    return NOW + timedelta(seconds=seconds)
+
+
+@pytest.mark.parametrize(
+    ("reason", "facts", "expected"),
+    [
+        ("lost_client", Facts(tool_timeout=True), "error"),
+        ("upstream_unavailable", Facts(tool_timeout=True), "error"),
+        ("inactivity", Facts(tool_timeout=True, routed_goodbye=True), "tool_timeout"),
+        ("stopped", Facts(routed_goodbye=True), "ended_at_routing"),
+        ("stopped", Facts(), "caller_left"),
+        ("inactivity", Facts(community_answer=True, working=True), "caller_left"),
+        ("ended_by_server", Facts(community_answer=True, last_answer=True), "resolved"),
+        ("time_limit", Facts(community_answer=True), "unresolved"),
+    ],
+)
+def test_first_match_never_replaces_reason(reason, facts, expected):
+    closed = record("voice").finish(at(1), reason, facts)
+    assert closed.outcome == expected and closed.end_reason == reason
+    assert closed.finish(at(2), "stopped", Facts()) == closed
+
+
+def test_waiting_reopen_and_success_after_failure():
+    waiting = record(idle_seconds=60).wait(at(10), Facts(), failure="lost_client")
+    assert waiting.effective(at(69.999)).status == "active"
+    ended = waiting.effective(at(70))
+    assert (ended.end_reason, ended.outcome, ended.ended_at) == ("idle", "error", at(10))
+    assert ended.length_seconds == 10
+    revision = Revision(id="r2", number=2)
+    resumed = waiting.resume(at(100), revision, 30)
+    assert resumed == ended.resume(at(100), revision, 30)
+    assert resumed.running and resumed.status == "active"
+    assert resumed.revision == START and resumed.revisions_used[-1] == revision
+    assert (
+        resumed.ended_at is resumed.length_seconds is resumed.outcome is resumed.end_reason is None
+    )
+    assert resumed.reopen_offsets_ms == (100000,)
+    assert resumed.failed_turns[0].code == "lost_client"
+    closed = resumed.finish(at(115.125), "goodbye", Facts(community_answer=True, last_answer=True))
+    assert closed.length_seconds == 25.125 and closed.outcome == "resolved"
+    assert closed.resume(at(120), START, 60) == closed
+
+
+@pytest.mark.parametrize("channel", ["voice", "text"])
+def test_restart_uses_last_evidence_not_sweep_time(channel):
+    running = record(channel).checkpoint(at(10))
+    assert running.effective(at(39.999)).running
+    expired = running.effective(at(40))
+    assert expired.ended_at == at(10) and expired.length_seconds == 10
+    assert expired.end_reason == "runtime_restart" and expired.outcome == "error"
+    if channel == "text":
+        resumed = expired.resume(at(60), START, 30)
+        assert resumed.wait(at(61), Facts()).effective(at(91)).length_seconds == 11

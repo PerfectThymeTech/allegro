@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Gate ledger: 118-conversation-records
@@ -70,3 +70,5 @@ on the human's behalf.
 - 2026-12-14 — resumed: T004
 - 2026-12-14 — implement session: T004–T012 (Phase 2: Foundation)
 - 2026-12-14 — paused after T012: Phase 2: Foundation done
+- 2026-12-15 — resumed: T013
+- 2026-12-15 — implement session: T013–T021 (Phase 3: US1 — Record each conversation (P1, MVP))
