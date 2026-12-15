@@ -345,6 +345,36 @@ CONTROL_CSS = f"""
 }}
 .allegro-slider-ok {{ color: {var("ok")}; }}
 {_RANGE_CSS}
+.allegro-stepper {{
+  display: inline-flex;
+  align-items: center;
+  border-radius: {var("r-8")};
+  background: {var("surface-2")};
+}}
+.allegro-stepper span {{
+  min-width: 3ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}}
+.allegro-step {{
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: {var("r-7")};
+  background: none;
+  cursor: pointer;
+}}
+.allegro-step:enabled:hover {{ background: {var("hover")}; }}
+.allegro-key {{
+  padding: 3px {var("sp-6")};
+  border: 1px solid {var("line")};
+  border-bottom-width: 2px;
+  border-radius: {var("r-5")};
+  background: {var("surface-2")};
+  color: {var("fg-muted")};
+  font: {var("fw-600")} {var("fs-11")}/1.4 {var("font")};
+}}
 .allegro-field {{
   display: grid;
   grid-template-columns: minmax(0, 1fr);

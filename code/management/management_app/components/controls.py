@@ -22,6 +22,11 @@ def _require_text(text: str | rx.Var[str]) -> None:
         raise ValueError("A non-blank name or label is required")
 
 
+def key_hint(text: str) -> rx.Component:
+    _require_text(text)
+    return cast(rx.Component, rx.el.kbd(text, class_name="allegro-key"))
+
+
 def button(
     label: str,
     *,

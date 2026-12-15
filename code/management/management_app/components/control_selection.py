@@ -148,6 +148,45 @@ function AllegroSlider(props) {
 """
 
 
+_STEPPER_CODE = """
+function AllegroStepper(props) {
+    const {label, minimum, maximum, stepSize, disabled, decrease, increase} = props;
+    const [value, commit] = useAllegroNumber(props);
+    const less = useRef(null);
+    const more = useRef(null);
+    const focused = useRef(null);
+    useLayoutEffect(() => {
+        const button = focused.current;
+        if (!button?.disabled) return;
+        focused.current = null;
+        const active = document.activeElement;
+        if (!disabled && (active === document.body || active === button)) {
+            (button === less.current ? more : less).current.focus();
+        }
+    }, [value, disabled, minimum, maximum]);
+    function action(ref, name, sign, atLimit, delta) {
+        return createElement("button", {
+            ref, type: "button", className: "allegro-control allegro-step",
+            "aria-label": name, disabled: disabled || atLimit,
+            onFocus: () => { focused.current = ref.current; },
+            onBlur: event => {
+                // Disabling a focused native button can blur it before the layout effect.
+                if (!event.currentTarget.disabled) focused.current = null;
+            },
+            onClick: () => commit(value + delta)
+        }, sign);
+    }
+    return createElement("div", {
+        className: "allegro-control allegro-stepper", role: "group", "aria-label": label
+    },
+        action(less, decrease, "−", value <= minimum, -stepSize),
+        createElement("span", {"aria-live": "polite", "aria-atomic": true}, value),
+        action(more, increase, "+", value >= maximum, stepSize)
+    );
+}
+"""
+
+
 class _NumericControl(rx.Component):
     label: rx.Var[str]
     minimum: rx.Var[int]
@@ -178,6 +217,18 @@ class _Slider(_NumericControl):
 
     def add_custom_code(self) -> list[str]:
         return [_SLIDER_CODE]
+
+
+class _Stepper(_NumericControl):
+    tag = "AllegroStepper"
+    decrease: rx.Var[str]
+    increase: rx.Var[str]
+
+    def add_imports(self) -> ImportDict:
+        return {"react": [ImportVar(tag="useRef"), ImportVar(tag="useLayoutEffect")]}
+
+    def add_custom_code(self) -> list[str]:
+        return [_STEPPER_CODE]
 
 
 def _validate_number(
@@ -218,6 +269,34 @@ def slider(
         unit=unit,
         spoken_unit=spoken_unit or unit,
         fill=fill,
+        disabled=disabled,
+    )
+
+
+def stepper(
+    name: str,
+    value: int | rx.Var[int],
+    *,
+    minimum: int,
+    maximum: int,
+    decrease: str,
+    increase: str,
+    on_change: EventType[int],
+    step: int = 1,
+    disabled: Flag = False,
+) -> rx.Component:
+    _validate_number(name, minimum, maximum, step, value)
+    _require_text(decrease)
+    _require_text(increase)
+    return _Stepper.create(
+        label=name,
+        minimum=minimum,
+        maximum=maximum,
+        step_size=step,
+        initial_value=value,
+        on_value=on_change,
+        decrease=decrease,
+        increase=increase,
         disabled=disabled,
     )
 
