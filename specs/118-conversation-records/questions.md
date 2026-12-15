@@ -1,11 +1,19 @@
 ---
 feature: 118-conversation-records
 gate: analyze
-round: 3
+round: 4
 status: answered
 ---
 
 # Implementation approval: conversation records (#118)
+
+On 2026-12-15 @marvinbuss approved the revised spec, plan and T057–T062
+at `057aa65` in the live session (option A, after analysis pass 4).
+The [review decisions](spec.md#session-2026-12-15) include authoritative
+off-path verification and admission ordering for unsaved predecessors.
+All 16 checklist items passed; no findings or accepted risks remained.
+
+## Previous approval
 
 Analysis pass 3 found no unresolved findings after the [maintainer's
 pass 2 answers](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7711029598).
