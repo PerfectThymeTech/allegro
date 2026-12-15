@@ -91,29 +91,217 @@ environment. Never rewrite the locks or install unlocked dependencies to get pas
 
 **CI or the public index:** Use `--locked` instead. No mirror preparation is needed.
 
+### Temporary Docker sign-in
+
+Load **one** function below in an interactive terminal, then use it for [preview and copy](#preview-and-copy).
+An empty `DOCKER_CONFIG` can hide both Buildx and the selected context. These functions build a new
+configuration, expose only trusted plugin directories and link the existing named context store. Never
+copy the normal configuration, registry entries or private keys. Keep `DOCKER_CONTEXT`, `DOCKER_HOST`
+and TLS settings intact. If using client certificates, set `DOCKER_CERT_PATH` to their original absolute
+directory first. Use a private local temp location outside the checkout and disable tracing and recording.
+
+**Windows and macOS:** The shared OS credential helper can replace your usual `ghcr.io` sign-in at login
+and remove it at logout. Be prepared to sign in again later. Stop if the helper isn't working; never
+fall back to a disk file. **Linux and WSL:** Use the Linux CLI and verified memory-backed storage only.
+The nonempty `credHelpers` map with an empty GHCR suffix prevents Docker from automatically selecting
+`pass` or Secret Service. This relies on Docker CLI 28.0.4 behavior; confirm equivalent behavior on
+other versions. The unencrypted file warning is expected **only** on the private tmpfs.
+
+On a configuration warning, context or endpoint mismatch, or missing Buildx version, **stop** before
+entering credentials. Fix the configuration or trusted plugin paths, install Buildx if needed and
+repeat the check by rerunning the session. Never retry the registry operation to diagnose a missing plugin.
+Enter your GitHub username, then your own short-lived credential only at Docker's hidden password
+prompt, never in a command, file or log. Cancel with Ctrl+C on any unexpected prompt.
+
+**After every attempt**, including cancellation, check logout output for removal warnings even on exit
+zero. Confirm the temporary directory is gone, your original context is active and the GHCR entry is
+absent from Windows Credential Manager or macOS Keychain. If cleanup failed or the terminal was killed,
+stop, remove any remaining entry through the OS, revoke the temporary credential and finish cleanup
+before any anonymous check. Detach only the junction or symlink before deleting the owned directory;
+never recurse into the original context store.
+
+#### Windows (PowerShell 7.4 or newer)
+
+Use a local NTFS temp directory under your private profile and a local context store. `wincred`
+must be available on `PATH`. The `finally` blocks restore the environment even if logout fails.
+
+```powershell
+function Invoke-IntDocker([scriptblock]$Work) {
+    $ErrorActionPreference = 'Stop'
+    $PSNativeCommandUseErrorActionPreference = $true
+    docker-credential-wincred list | Out-Null
+    $base = $env:DOCKER_CONFIG ? $env:DOCKER_CONFIG : "$HOME\.docker"
+    $original = (Resolve-Path -LiteralPath $base).Path
+    $context = docker context show
+    $endpoint = docker context inspect --format '{{json .Endpoints.docker}}'
+    if (!$context -or !$endpoint -or $endpoint -eq 'null') { throw 'Missing Docker context' }
+    $dirs = @()
+    $source = Join-Path $original 'config.json'
+    if (Test-Path -LiteralPath $source) {
+        $profileConfig = Get-Content -LiteralPath $source -Raw | ConvertFrom-Json -AsHashtable
+        $dirs += @($profileConfig.cliPluginsExtraDirs | Where-Object { $_ })
+    }
+    $dirs += Join-Path $original 'cli-plugins'
+    foreach ($dir in $dirs) {
+        if (![IO.Path]::IsPathFullyQualified($dir)) { throw 'Use absolute plugin paths' }
+    }
+    $config = @{ currentContext = $context; cliPluginsExtraDirs = $dirs; credsStore = 'wincred' }
+    $saved = @{}
+    foreach ($name in 'DOCKER_CONFIG','DOCKER_AUTH_CONFIG','BUILDX_CONFIG','BUILDX_BUILDER') {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+    }
+    $attempted = $false
+    $tmp = [IO.Directory]::CreateTempSubdirectory('int-docker-').FullName
+    try {
+        $link = Join-Path $tmp 'contexts'
+        if ($context -ne 'default') {
+            $store = Join-Path $original 'contexts'
+            New-Item -ItemType Junction -Path $link -Target $store | Out-Null
+        }
+        $file = Join-Path $tmp 'config.json'
+        $config | ConvertTo-Json | Set-Content -LiteralPath $file -Encoding utf8NoBOM
+        if ((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).credsStore -ne 'wincred') {
+            throw 'Invalid temporary Docker configuration'
+        }
+        $env:DOCKER_AUTH_CONFIG = $env:BUILDX_CONFIG = $env:BUILDX_BUILDER = $null
+        $env:DOCKER_CONFIG = $tmp
+        if ((docker context show) -cne $context -or
+            (docker context inspect --format '{{json .Endpoints.docker}}') -cne $endpoint) {
+            throw 'Docker context changed'
+        }
+        docker buildx version
+        if ($LASTEXITCODE) { throw 'Buildx unavailable' }
+        $user = Read-Host 'GitHub username'
+        if (!$user) { throw 'Missing username' }
+        $attempted = $true
+        docker login ghcr.io --username $user
+        if ($LASTEXITCODE) { throw 'Login failed' }
+        & $Work
+        if ($LASTEXITCODE) { throw 'Command failed' }
+    } finally {
+        try {
+            if ($attempted) { docker logout ghcr.io }
+        } finally {
+            try {
+                if (Test-Path -LiteralPath $link) { [IO.Directory]::Delete($link) }
+                Remove-Item -LiteralPath $tmp -Recurse -Force
+            } finally {
+                foreach ($name in $saved.Keys) {
+                    [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
+                }
+            }
+        }
+    }
+}
+```
+
+#### Linux, WSL and macOS (Bash)
+
+Use Bash with Python 3. On Linux/WSL, stop if `/dev/shm` isn't tmpfs; don't substitute `/tmp`.
+Use a host with swap disabled or encrypted so memory pages cannot spill to plain-text disk.
+On macOS use the system Keychain helper. Run the function directly, not in a conditional or `&&`
+list (which can disable Bash's error handling). The subshell restores the parent environment.
+
+```bash
+int_docker() (
+    set +x
+    set -eu
+    umask 077
+    original=$(cd -P -- "${DOCKER_CONFIG:-$HOME/.docker}" && pwd -P)
+    context=$(docker context show)
+    endpoint=$(docker context inspect --format '{{json .Endpoints.docker}}')
+    [[ -n $context && -n $endpoint && $endpoint != null ]] || exit 1
+    system=$(uname -s)
+    case $system in
+        Linux)
+            [[ $(findmnt -n -o FSTYPE -T /dev/shm) == tmpfs ]] || exit 1
+            tmp=$(mktemp -d /dev/shm/int-docker.XXXXXXXX) ;;
+        Darwin)
+            docker-credential-osxkeychain list >/dev/null
+            tmp=$(mktemp -d "${TMPDIR:?}/int-docker.XXXXXXXX") ;;
+        *) exit 1 ;;
+    esac
+    attempted=no
+    cleanup() {
+        status=$?
+        trap '' INT TERM HUP
+        if [[ $attempted == yes ]]; then docker logout ghcr.io || status=1; fi
+        if [[ -L $tmp/contexts ]]; then unlink "$tmp/contexts" || exit 1; fi
+        rm -rf -- "${tmp:?}" || exit 1
+        exit "$status"
+    }
+    trap cleanup EXIT
+    trap 'exit 1' INT TERM HUP
+    if [[ $context != default ]]; then
+        [[ -d $original/contexts ]] || exit 1
+        ln -s "$original/contexts" "$tmp/contexts"
+    fi
+    python3 -I - "$original" "$tmp" "$context" "$system" <<'PY'
+import json, pathlib, sys
+original, tmp, context, system = sys.argv[1:]
+source = pathlib.Path(original, "config.json")
+dirs = json.loads(source.read_text()).get("cliPluginsExtraDirs", []) if source.exists() else []
+if not isinstance(dirs, list) or not all(pathlib.Path(d).is_absolute() for d in dirs):
+    sys.exit("Use absolute plugin paths")
+dirs.append(str(source.parent / "cli-plugins"))
+config = {"currentContext": context, "cliPluginsExtraDirs": dirs}
+storage = {"credsStore": "osxkeychain"} if system == "Darwin" else {"credHelpers": {"ghcr.io": ""}}
+config.update(storage)
+target = pathlib.Path(tmp, "config.json")
+target.write_text(json.dumps(config))
+if json.loads(target.read_text()) != config:
+    sys.exit("Invalid temporary Docker configuration")
+PY
+    unset DOCKER_AUTH_CONFIG BUILDX_CONFIG BUILDX_BUILDER
+    export DOCKER_CONFIG="$tmp"
+    actual=$(docker context show)
+    address=$(docker context inspect --format '{{json .Endpoints.docker}}')
+    [[ $actual == "$context" && $address == "$endpoint" ]] || exit 1
+    docker buildx version
+    read -r -p 'GitHub username: ' user
+    [[ -n $user ]] || exit 1
+    attempted=yes
+    docker login ghcr.io --username "$user"
+    "$@"
+)
+```
+
 ### Preview and copy
 
-1. Sign Docker in to GHCR using your own short-lived registry credentials and an ephemeral, memory-backed Docker
-   configuration or credential helper; do not save credentials in the repository or on disk. Sign out and discard
-   the ephemeral configuration after the operation.
-2. Preview first. Run **one** command to print source digests, destination references and planned copy/skip
-   actions without writing anything.
+1. Run the preview **inside** the temporary session. Choose the block for your shell. Both examples
+   use the prepared mirror; for CI or the public index replace the `uv` line with the one in step 2.
+   Each invocation signs in, runs one command and signs out automatically.
 
-   Prepared mirror:
+   PowerShell:
 
-   ```text
-   uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py
+   ```powershell
+   Invoke-IntDocker {
+       uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py
+   }
    ```
 
-   CI or public index:
+   Bash:
+
+   ```bash
+   preview() {
+       uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py
+   }
+   int_docker preview
+   ```
+
+2. For CI or the public index, use this line **inside** the block above instead of the mirror line:
 
    ```text
    uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py
    ```
 
+   Preview prints source digests, destination references and planned copy/skip actions without writing
+   anything. Check both results and cleanup before continuing.
+
 3. **Authorized future copy only:** Skip this step for read-only verification. Proceed only after a successful
    preview of both images, with write access and exclusive control of both destination tags. Use the same
-   environment as the preview.
+   environment as the preview. Repeat the block in step 1 with the corresponding line below in place
+   of the preview line. Check cleanup again afterwards.
 
    Prepared mirror:
 
