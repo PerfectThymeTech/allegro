@@ -1,13 +1,13 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 2
+analyze: in-progress
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -61,3 +61,4 @@ on the human's behalf.
 - 2026-12-15 — analyze pass 2 answers on 429c7d2 ([maintainer](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7733573817)): Q1 B, Q2 A. [Joint design comparison](research.md#pass-2-joint-arm-and-cutoff-comparison); watchdog rejected as sole enforcement. No selection, implementation approval or live authority.
 - 2026-12-15 — Reopened downstream gates to reflect pass 2 Q2 A in the plan: no sole watchdog enforcement; no host selection or task changes.
 - 2026-12-15 — Plan decision aligned and task dependencies rechecked: T001–T030 unchanged, all unchecked. Host-specific tasks still require a reviewed design before approval.
+- 2026-12-15 — analyze pass 3: 2 findings posted as questions (HIGH U2: restricted ARM grant, cancellation and result not proven; HIGH U1: no proven whole-evaluator cutoff and Batch recovery retries). No accepted risks, selection or approval. #183 T033 remains blocked.

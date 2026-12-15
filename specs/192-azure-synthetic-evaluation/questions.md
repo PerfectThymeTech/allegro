@@ -1,15 +1,63 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: analyze
-round: 2
-status: answered
+round: 3
+status: open
 ---
 
-# Analysis pass 2: answered
+# Open questions: analysis pass 3
 
-On `9a1c94f`, all 24 requirements and eight success criteria map to the
-30 pending tasks. All 60 constrained fields have implementing-task citations.
-Two HIGH findings still block approval. Neither can be accepted as a risk.
+The [comparison](research.md#pass-2-joint-arm-and-cutoff-comparison) and
+[decision record](plan.md#source-code-repository-root) at `79aa756` leave
+two HIGH findings open. All 24 requirements and eight success criteria
+still map to the 30 pending tasks; all 60 field citations match. This is
+not evidence of feasibility. Neither finding can be accepted as a risk.
+
+**How to answer:** Comment on [#193](https://github.com/PerfectThymeTech/allegro/pull/193)
+with `@copilot pass 3 Q1: A, Q2: A` to hold for evidence, or supply
+alternatives and non-sensitive references. Review both for **the same
+execution path**. No answer here selects a host or approves implementation.
+
+## Q1: Authority and result isolation
+
+**Question:** Should we exclude the Azure Automation relay or is there evidence it can restrict GitHub to one approved request and its verified summary? (U2, HIGH)
+
+Why it matters: U2 reappeared after remediation. The [relay](research.md#smallest-arm-bridge-examined)
+can identify its own job, but the caller can specify parameters and worker
+group, reads can expose more than FR-021, and stopping the relay does not
+stop the evaluator. Neither host authenticates the approved SHA/digest
+through a run ID alone (FR-011/014/016/018/020, T014/T023–T024).
+
+**Recommended:** Option A: Exclude this relay as documented. Do not broaden GitHub permissions or treat a successful relay job as proof.
+
+| Option | Description |
+| --- | --- |
+| A | Record the exclusion in the plan. Wait for a platform-owner reference to a narrower ARM interface before revising the run contract. |
+| B | Provide a supported configuration for evaluating this relay further. Verify grant issuer, one-use claim, immutable launch, exact cancellation and summary-only read against the [proof requirements](research.md#what-the-bridge-would-have-to-prove). |
+| Short | Name another documented ARM boundary (10 words or fewer). |
+
+## Q2: Host cutoff and retries
+
+**Question:** Should we pause host selection for a platform guarantee or assess a specific alternative with documented termination and retry limits? (U1, HIGH)
+
+Why it matters: U1 reappeared after remediation. [Neither timer](research.md#execution-boundaries)
+proves all evaluator processes are gone and confirmed gone by the original
+deadline, including delayed admission, startup and shutdown. Batch can also
+retry on node recovery at retry limit zero (FR-019/020, SC-004, T013–T014/T024).
+
+**Recommended:** Option A: Keep both hosts blocked until the platform owner supplies enforceable bounds, not observed timings.
+
+| Option | Description |
+| --- | --- |
+| A | Hold for evidence covering expired-start refusal, zero retries including recovery, and host-enforced termination and confirmation within 1,800 seconds despite runner, relay or supervisor loss. Recalculate the shutdown reserve before reconsideration. |
+| B | Name another Azure host with documented guarantees and references. Compare against the same ARM, privacy and deadline tests before any selection. |
+| Short | Another compliant evidence path (10 words or fewer). |
+
+One concurrent run across revisions and refusal before model request 501
+remain mandatory. [LQ1–LQ7](quickstart.md#live-qualification-checklist) are
+unchecked; #183 T033 stays blocked and must pass live before T046 and merge.
+
+## Analysis pass 2: answered
 
 [Maintainer answers on `429c7d2`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7733573817):
 Q1 B (compare only), Q2 A (reject the watchdog as sole enforcement).
@@ -18,7 +66,7 @@ selects neither host. These choices direct design only. Before approval, map the
 selected operations, permissions and failure cases in the contract, add
 test-first tasks for the Azure side of T014/T023–T024 and repeat analysis.
 
-## Q1: Authorize and identify one run through ARM
+### Prior Q1: Authorize and identify one run through ARM
 
 **Question:** How should the protected workflow prove via ARM that exactly the approved application run finished? (U2, HIGH)
 
@@ -36,7 +84,7 @@ cannot establish FR-011/014/016/020 or SC-003.
 | B | If no existing surface qualifies, return a separate design comparison of the smallest ARM integration versus another Azure host for the same entry point. Include new trust, permissions, state and cost; select neither without review. |
 | Short | Another compliant design direction (10 words or fewer). |
 
-## Q2: Guarantee actual termination
+### Prior Q2: Guarantee actual termination
 
 **Question:** Should we rule out the proposed watchdog or hold it for evidence of a hard stop within 30 minutes of the original request? (U1, HIGH)
 
