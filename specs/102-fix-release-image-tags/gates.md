@@ -63,3 +63,5 @@ on the human's behalf.
 - 2026-12-15 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-15 — approved for implementation by @marvinbuss (PR #196 comment 7743572590)
 - 2026-12-15 — implement session: T001 (Phase 1: Setup — reproduce both bugs)
+- 2026-12-15 — T001: 13 existing checks passed; three new cases failed as expected on the extra SHA tag for runtime and management and distinct main/release groups for one commit. Keep these tests enabled through T012.
+- 2026-12-15 — paused after T001: Phase 1: Setup — reproduce both bugs done
