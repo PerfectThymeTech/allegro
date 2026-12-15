@@ -8,14 +8,21 @@ import zlib
 from array import array
 from collections.abc import AsyncGenerator, Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Protocol
+from functools import partial
+from typing import NamedTuple, Protocol
 
-from management_app.adapters.recording_store import WINDOW, CorruptRecording, Media, unique_fields
+from management_app.adapters.recording_store import (
+    PART_LIMIT,
+    WINDOW,
+    CorruptRecording,
+    Media,
+    unique_fields,
+)
 
 RATE = 24_000
+BIN_SAMPLES = 480
 HEADER = 44
 STREAMS = 5
-LIMIT = 256 * 1024
 
 
 class WindowReader(Protocol):
@@ -46,15 +53,20 @@ def _header(size: int) -> bytes:
     )
 
 
-def _descriptor(value: object, number: int, samples: int) -> int:
+class _Track(NamedTuple):
+    size: int
+    peaks: list[int]
+
+
+def _descriptor(value: object, number: int, samples: int) -> _Track:
     if not isinstance(value, dict) or value.keys() != {"bytes", "peaks", "frames"}:
         raise CorruptRecording
     size, peaks, frames = value["bytes"], value["peaks"], value["frames"]
     if (
         type(size) is not int
-        or not 0 < size <= LIMIT
+        or not 0 < size <= PART_LIMIT
         or not isinstance(peaks, list)
-        or len(peaks) != (samples + 479) // 480
+        or len(peaks) != (samples + BIN_SAMPLES - 1) // BIN_SAMPLES
         or any(type(p) is not int or not 0 <= p <= 32768 for p in peaks)
         or not isinstance(frames, list)
         or len(frames) > 4096
@@ -73,7 +85,7 @@ def _descriptor(value: object, number: int, samples: int) -> int:
         ):
             raise CorruptRecording
         previous, end = observed, offset + count
-    return size
+    return _Track(size, peaks)
 
 
 def _inflate(data: bytes, samples: int) -> bytes:
@@ -96,14 +108,10 @@ def _mix(left: bytes, right: bytes) -> bytes:
     return caller.tobytes()
 
 
-def _decode(data: bytes, media: Media, number: int, track: str) -> bytes:
+def _tracks(data: bytes, media: Media, number: int) -> dict[str, _Track]:
     samples = min(WINDOW, media.samples - number * WINDOW)
     try:
-        size = struct.unpack_from("<I", data)[0]
-        if not 0 < size <= LIMIT:
-            raise CorruptRecording
-        start = 4 + size
-        header = json.loads(data[4:start].decode(), object_pairs_hook=unique_fields)
+        header = json.loads(data.decode(), object_pairs_hook=unique_fields)
         if (
             not isinstance(header, dict)
             or header.keys() != {"version", "window", "samples", "caller", "assistant"}
@@ -113,17 +121,34 @@ def _decode(data: bytes, media: Media, number: int, track: str) -> bytes:
             )
         ):
             raise CorruptRecording
-        left = _descriptor(header["caller"], number, samples)
-        right = _descriptor(header["assistant"], number, samples)
-        if start + left + right != len(data):
+        tracks = {key: _descriptor(header[key], number, samples) for key in ("caller", "assistant")}
+        left, right = tracks["caller"].size, tracks["assistant"].size
+        start, end = media.windows[number]
+        if 4 + len(data) + left + right != end - start:
             raise CorruptRecording
         others = len(media.windows) - 1
         for total, current in ((media.caller_bytes, left), (media.assistant_bytes, right)):
-            if not others <= total - current <= others * LIMIT:
+            if not others <= total - current <= others * PART_LIMIT:
                 raise CorruptRecording
-        caller = _inflate(data[start : start + left], samples)
-        assistant = _inflate(data[start + left :], samples)
-    except ValueError, RecursionError, struct.error, zlib.error:
+        return tracks
+    except ValueError, RecursionError:
+        raise CorruptRecording from None
+
+
+def _decode(data: bytes, media: Media, number: int, track: str) -> bytes:
+    samples = min(WINDOW, media.samples - number * WINDOW)
+    try:
+        size = struct.unpack_from("<I", data)[0]
+        if not 0 < size <= PART_LIMIT:
+            raise CorruptRecording
+        start = 4 + size
+        tracks = _tracks(data[4:start], media, number)
+        split = start + tracks["caller"].size
+        if split + tracks["assistant"].size != len(data):
+            raise CorruptRecording
+        caller = _inflate(data[start:split], samples)
+        assistant = _inflate(data[split:], samples)
+    except struct.error, zlib.error:
         raise CorruptRecording from None
     if track == "both":
         return _mix(caller, assistant)
@@ -135,10 +160,10 @@ class Playback:
         self._executor = ThreadPoolExecutor(max_workers=STREAMS, thread_name_prefix="playback")
         self._saturation = saturation
         self._active = 0
-        self._detached: set[asyncio.Future[bytes]] = set()
+        self._detached = 0
 
     def acquire(self) -> bool:
-        if self._active + len(self._detached) >= STREAMS:
+        if self._active + self._detached >= STREAMS:
             return False
         self._active += 1
         self._report()
@@ -150,16 +175,30 @@ class Playback:
 
     def _report(self) -> None:
         if self._saturation:
-            self._saturation((self._active + len(self._detached)) / STREAMS)
+            self._saturation((self._active + self._detached) / STREAMS)
 
     def close(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
 
-    def _finished(self, job: asyncio.Future[bytes]) -> None:
-        self._detached.discard(job)
+    def _finished[T](self, job: asyncio.Future[T]) -> None:
+        self._detached -= 1
         self._report()
         if not job.cancelled():
             job.exception()
+
+    async def _run[T](self, work: Callable[[], T]) -> T:
+        job = asyncio.get_running_loop().run_in_executor(self._executor, work)
+        try:
+            return await asyncio.shield(job)
+        except asyncio.CancelledError:
+            # Cancellation does not stop a running thread. Keep its slot until it exits.
+            self._detached += 1
+            job.add_done_callback(self._finished)
+            raise
+
+    async def window_peaks(self, data: bytes, media: Media, number: int, track: str) -> list[int]:
+        tracks = await self._run(partial(_tracks, data, media, number))
+        return tracks[track].peaks
 
     async def chunks(
         self,
@@ -186,17 +225,8 @@ class Playback:
         width = 2 * WINDOW
         for number in range(begin // width, (end - 1) // width + 1):
             data = await reader.read_window(media, number)
-            job = asyncio.get_running_loop().run_in_executor(
-                self._executor, _decode, data, media, number, track
-            )
-            try:
-                raw = await asyncio.shield(job)
-            except asyncio.CancelledError:
-                # Cancellation does not stop a running thread. Keep its slot until it exits.
-                self._detached.add(job)
-                job.add_done_callback(self._finished)
-                raise
+            raw = await self._run(partial(_decode, data, media, number, track))
             offset = number * width
             yield prefix + raw[max(0, begin - offset) : end - offset]
             prefix = b""
-            del raw, job, data
+            del raw, data

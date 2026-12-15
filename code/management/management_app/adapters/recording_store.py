@@ -26,9 +26,10 @@ from management_app.models.test_session import AwareTime, Digest, Identifier, Te
 
 TAIL = 8200
 WINDOW = 120_000
-MAX_BLOCK = 4 + 3 * 256 * 1024
+PART_LIMIT = 256 * 1024
+MAX_BLOCK = 4 + 3 * PART_LIMIT
 TRACK_LIMIT = 28 * 1024**2
-MAX_SIZE = 2 * TRACK_LIMIT + 120 * (4 + 256 * 1024 + TAIL) + TAIL
+MAX_SIZE = 2 * TRACK_LIMIT + 120 * (4 + PART_LIMIT + TAIL) + TAIL
 
 
 class StoreUnavailable(RuntimeError):
@@ -168,7 +169,7 @@ def _index(location: Location, tail: bytes, now: datetime) -> Media:
             or len(entries) != (samples + WINDOW - 1) // WINDOW
             or any(
                 type(n) is not int
-                or not len(entries) <= n <= min(TRACK_LIMIT, len(entries) * 256 * 1024)
+                or not len(entries) <= n <= min(TRACK_LIMIT, len(entries) * PART_LIMIT)
                 for n in (caller, assistant)
             )
             or not samples
@@ -195,7 +196,7 @@ def _index(location: Location, tail: bytes, now: datetime) -> Media:
             end, total = stop, total + stop - start
         gap = location.size - length - 8 - end
         headers = total - caller - assistant
-        if not (5 * len(entries) <= headers <= (4 + 256 * 1024) * len(entries)) or (
+        if not (5 * len(entries) <= headers <= (4 + PART_LIMIT) * len(entries)) or (
             not 8 < gap <= TAIL if windows and state != "open" else gap != 0
         ):
             raise CorruptRecording
@@ -378,6 +379,18 @@ class RecordingStore:
             return _index(location, tail, now)
         except ValueError, TypeError, RecursionError, struct.error:
             raise CorruptRecording from None
+
+    async def read_header(self, media: Media, number: int) -> bytes:
+        """Fetch the paired descriptors without downloading either compressed track."""
+        if not 0 <= number < len(media.windows):
+            raise ValueError("invalid_window")
+        start, end = media.windows[number]
+        prefix = await self._slice(media.location, start, 4)
+        size = int.from_bytes(prefix, "little")
+        # Leave at least one byte for each compressed track.
+        if not 0 < size <= PART_LIMIT or start + 4 + size + 2 > end:
+            raise CorruptRecording
+        return await self._slice(media.location, start + 4, size)
 
     async def read_window(self, media: Media, number: int) -> bytes:
         if not 0 <= number < len(media.windows):

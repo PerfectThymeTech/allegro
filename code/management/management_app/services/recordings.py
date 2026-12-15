@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 
 from management_app.adapters.recording_audit import RecordingAudit, Reservation
 from management_app.adapters.recording_store import (
+    WINDOW,
     Location,
     Media,
     RecordingStore,
@@ -18,7 +19,9 @@ from management_app.adapters.recording_store import (
 )
 from management_app.metrics import ManagementMetrics
 from management_app.models.recording import RECORDING, RUN, Action, Checkpoint, PendingDelete
-from management_app.services.recording_playback import Playback
+from management_app.services.recording_playback import BIN_SAMPLES, RATE, Playback
+
+STEP_MS = BIN_SAMPLES * 1000 // RATE
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +51,22 @@ class Recordings:
 
     async def read_window(self, media: Media, number: int) -> bytes:
         return await self.timed("store", self.store.read_window(media, number))
+
+    async def peaks(self, media: Media, track: str, start_ms: int, stop_ms: int) -> list[int]:
+        start = start_ms * (RATE // 1000)
+        stop = min(media.samples, stop_ms * (RATE // 1000))
+        if start >= stop:
+            return []
+        values: list[int] = []
+        for number in range(start // WINDOW, (stop - 1) // WINDOW + 1):
+            header = await self.timed("store", self.store.read_header(media, number))
+            bins = await self.playback.window_peaks(header, media, number, track)
+            offset = number * WINDOW
+            first = max(0, start - offset) // BIN_SAMPLES
+            end = (stop - offset + BIN_SAMPLES - 1) // BIN_SAMPLES
+            values.extend(bins[first:end])
+            del header
+        return values
 
     def _stream_saturation(self, ratio: float) -> None:
         if self.metrics:

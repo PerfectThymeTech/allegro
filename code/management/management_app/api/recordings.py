@@ -16,8 +16,8 @@ from management_app.adapters.recording_store import CorruptRecording
 from management_app.models.recording import RECORDING, RUN, Action, Outcome, Reason
 from management_app.observability import Telemetry
 from management_app.security import IdentityService
-from management_app.services.recording_playback import length
-from management_app.services.recordings import Actor, Grant, Recordings
+from management_app.services.recording_playback import RATE, length
+from management_app.services.recordings import STEP_MS, Actor, Grant, Recordings
 
 WRITE_TIMEOUT = 10
 PRIVATE = {
@@ -365,6 +365,46 @@ def create_router(access: RecordingAccess) -> APIRouter:
             return Response(status_code=await access.service.delete(grant))
 
         return await access.dispatch(request, "delete", target, remove)
+
+    @router.get("/v1/recordings/{target:path}/peaks")
+    async def peaks(request: Request, target: str) -> Response:
+        async def select(grant: Grant) -> Response:
+            query = request.query_params
+            if set(query) != {"track", "fromMs", "toMs"} or len(query.multi_items()) != 3:
+                return failure(400)
+            track, start, stop = query["track"], query["fromMs"], query["toMs"]
+            if track not in {"caller", "assistant"} or not all(
+                re.fullmatch("[0-9]+", value) for value in (start, stop)
+            ):
+                return failure(400)
+            try:
+                first, end = int(start), int(stop)
+            except ValueError:
+                return failure(400)
+            if not 0 < end - first <= 600_000:
+                return failure(400)
+            media = grant.media
+            if media is None:
+                return failure(404)
+            service = access.service
+            if not service.playback.acquire():
+                return failure(429)
+            try:
+                values = await service.peaks(media, track, first, end)
+                return JSONResponse(
+                    {
+                        "track": track,
+                        "durationMs": (media.samples * 1000 + RATE - 1) // RATE,
+                        "state": media.state,
+                        "stepMs": STEP_MS,
+                        "firstBin": first // STEP_MS,
+                        "peaks": values,
+                    }
+                )
+            finally:
+                service.playback.release()
+
+        return await access.dispatch(request, "peaks", target, select)
 
     @router.get("/v1/recordings/{target:path}/audio")
     async def audio(request: Request, target: str) -> Response:

@@ -231,6 +231,12 @@ def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monke
                     )
                     private(response)
                     assert response.status_code == 206 and response.content == b"\xff\x7f"
+                    peaks = await http.get(
+                        f"/v1/recordings/{ID}/peaks?track=caller&fromMs=20&toMs=100",
+                        headers={"Cookie": f"{access.identity.cookie_name}={ticket.cookie}"},
+                    )
+                    private(peaks)
+                    assert peaks.status_code == 200 and peaks.json()["peaks"] == [0, 32768]
                     denied = await http.get(url)
                     private(denied)
                     assert denied.status_code == 404 and "content-range" not in denied.headers
@@ -246,6 +252,7 @@ def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monke
                     blob.delete_blob.assert_awaited_once()
                 assert [d["reason"] for d in Cosmos.shared["call-audit"].documents.values()] == [
                     "play",
+                    "peaks",
                     "not_found",
                     "delete",
                 ]
