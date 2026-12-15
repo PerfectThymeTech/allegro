@@ -59,6 +59,21 @@ CONTROL_CSS = f"""
   outline-offset: {var("sp-2")};
 }}
 [data-preview="focus"] .allegro-button {{ border-radius: {var("r-6")}; }}
+.allegro-label-frame {{
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+  gap: {var("sp-6")};
+}}
+.allegro-label-frame:has(> .allegro-size-wide) {{ width: 100%; }}
+.allegro-full-label {{
+  contain: inline-size;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: {var("fg")};
+  font: {var("fs-12")}/1.5 {var("font")};
+}}
 .allegro-button {{
   position: relative;
   display: inline-flex;
@@ -75,9 +90,7 @@ CONTROL_CSS = f"""
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
+  overflow: hidden;
 }}
 .allegro-button svg {{ flex: none; color: currentColor; }}
 .allegro-label {{ flex: none; }}
@@ -139,11 +152,9 @@ CONTROL_CSS = f"""
   background: {var("chip-bg")};
   border-radius: {var("r-pill")};
   white-space: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
 }}
 .allegro-chip {{
+  overflow: hidden;
   height: 22px;
   padding: 0 {var("sp-8")};
   font: {var("fw-600")} {var("fs-11-5")}/1 {var("font")};
@@ -153,6 +164,9 @@ CONTROL_CSS = f"""
 .allegro-chip svg {{ flex: none; color: currentColor; }}
 .allegro-chip-sm {{ height: 18px; font-size: {var("fs-10-5")}; }}
 .allegro-badge {{
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   height: 19px;
   padding: 0 {var("sp-6")};
   font: {var("fw-700")} {var("fs-11")}/1 {var("font")};

@@ -4,6 +4,7 @@ from typing import Literal, cast, get_args
 
 import reflex as rx
 from reflex_base.event import EventHandler, EventSpec
+from reflex_base.utils.imports import ImportDict, ImportVar
 
 type Activation = EventHandler | EventSpec
 type Flag = bool | rx.Var[bool]
@@ -15,6 +16,47 @@ ChipVariant = Literal[
 BadgeVariant = Literal["default", "live", "warn", "ok", "draft"]
 StatusVariant = Literal["default", "live"]
 CompactSize = Literal["default", "sm"]
+
+
+class _LabelFrame(rx.Component):
+    """Keep the native control at its design height and reveal clipped text below it."""
+
+    tag = "AllegroLabelFrame"
+    caption: rx.Var[str]
+
+    def add_imports(self) -> ImportDict:
+        return {
+            "react": [
+                ImportVar(tag=name)
+                for name in ("createElement", "useRef", "useLayoutEffect", "useState")
+            ]
+        }
+
+    def add_custom_code(self) -> list[str]:
+        return [
+            """
+function AllegroLabelFrame({caption, children}) {
+    const frame = useRef(null);
+    const [clipped, setClipped] = useState(false);
+    useLayoutEffect(() => {
+        const control = frame.current.firstElementChild;
+        const measure = () => setClipped(control.scrollWidth > control.clientWidth);
+        const observer = new ResizeObserver(measure);
+        observer.observe(control);
+        document.fonts.addEventListener("loadingdone", measure);
+        measure();
+        return () => {
+            observer.disconnect();
+            document.fonts.removeEventListener("loadingdone", measure);
+        };
+    }, [caption]);
+    return createElement("span", {ref: frame, className: "allegro-label-frame"}, children,
+        clipped && createElement("span", {
+            className: "allegro-full-label", "aria-hidden": true
+        }, caption));
+}
+"""
+        ]
 
 
 def _require_text(text: str | rx.Var[str]) -> None:
@@ -125,6 +167,8 @@ def _action(
         )
     if icon_only:
         control = rx.tooltip(control, content=name, class_name="allegro-tooltip")
+    else:
+        control = _LabelFrame.create(control, caption=name)
     if busy is False:
         return cast(rx.Component, control)
     result = rx.fragment(
@@ -164,8 +208,7 @@ def chip(
         marks.append(_dot())
     family = "ok" if variant == "gating" else variant
     classes = f"allegro-chip allegro-chip-{size} allegro-family-{family}"
-    # Chromium otherwise adds a Tab stop when a long label becomes scrollable.
-    return cast(rx.Component, rx.el.span(*marks, text, class_name=classes, tab_index=-1))
+    return _LabelFrame.create(rx.el.span(*marks, text, class_name=classes), caption=text)
 
 
 def count_badge(text: str | rx.Var[str], *, variant: BadgeVariant = "default") -> rx.Component:

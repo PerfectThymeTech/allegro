@@ -47,15 +47,15 @@ def test_control_styles_are_opt_in_and_use_theme_tokens():
 def test_actions_are_non_submit_buttons_or_internal_links():
     from management_app.components import button
 
-    action = button("Save", on_click=rx.noop())
+    (action,) = button("Save", on_click=rx.noop()).children
     assert action.tag == "button"
     assert 'type:"button"' in action.render()["props"]
     assert "on_click" in action.event_triggers
-    link = button("Dashboard", href="/")
+    (link,) = button("Dashboard", href="/").children
     assert link.tag == "a"
     assert 'href:"/"' in link.render()["props"]
     assert not link.event_triggers
-    disabled = button("Dashboard", href="/", disabled=True)
+    (disabled,) = button("Dashboard", href="/", disabled=True).children
     assert disabled.tag == "a"
     assert not any(prop.startswith("href:") for prop in disabled.render()["props"])
 

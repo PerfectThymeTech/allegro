@@ -243,24 +243,33 @@ def test_unavailable_actions(gallery: Page, actions: Locator):
 
 
 def test_long_labels_remain_readable_on_narrow_screens(gallery: Page, actions: Locator):
+    action_name = "Preview the full prompt and all handover instructions"
+    chip_text = "Waiting for confirmation from the delegated agent"
+    button = actions.get_by_role("button", name=action_name, exact=True)
+    chip = gallery.locator(".allegro-chip").filter(has_text=chip_text)
+    captions = gallery.locator(".allegro-full-label")
+    expect(captions).to_have_count(0)
     gallery.set_viewport_size({"width": 320, "height": 800})
-    button = actions.get_by_role("button", name="Preview the full prompt", exact=False)
-    chip = gallery.get_by_text("Waiting for confirmation from the delegated agent", exact=True)
+    tab_to(gallery, button)
+    expect_ring(gallery)
     expect(button).to_have_css("height", "34px")
     expect(chip).to_have_css("height", "22px")
+    expect(chip).to_have_text(chip_text)
+    for control, text in ((button, action_name), (chip, chip_text)):
+        caption = control.locator("..").locator(".allegro-full-label")
+        expect(caption).to_be_visible()
+        expect(caption).to_have_text(text)
+        expect(caption).to_have_attribute("aria-hidden", "true")
+        assert caption.evaluate("""el => el.scrollWidth <= el.clientWidth &&
+            el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().left >= 0 &&
+            el.getBoundingClientRect().right <= innerWidth""")
     assert gallery.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    for label in (button, chip):
-        assert label.evaluate("""el => {
-            if (el.scrollWidth <= el.clientWidth) return true;
-            if (getComputedStyle(el).overflowX !== "auto") return false;
-            el.scrollLeft = el.scrollWidth;
-            return el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
-        }""")
-    tab_to(gallery, button)
+    gallery.keyboard.press("Enter")
+    expect(actions.get_by_test_id("activations")).to_have_text("Activations: 1")
     gallery.keyboard.press("Tab")
-    assert not gallery.get_by_role("group", name="Chips, badges and dots").evaluate(
-        "group => group.contains(document.activeElement)"
-    )
+    expect(gallery.get_by_role("button", name="Day", exact=True)).to_be_focused()
+    gallery.set_viewport_size({"width": 1280, "height": 800})
+    expect(captions).to_have_count(0)
 
 
 def test_busy_guards_activation_without_moving_focus(gallery: Page, actions: Locator):

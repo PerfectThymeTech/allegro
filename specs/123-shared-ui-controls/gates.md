@@ -83,3 +83,5 @@ on the human's behalf.
 - 2026-12-15 — implementation complete
 - 2026-12-15 — converge pass 1: appended T038 for keyboard-readable narrow labels and T039 for the fully disabled stepper frame
 - 2026-12-15 — paused in converge after pass 1: Phase 8 done; T038–T039 need a fresh implementation session
+- 2026-12-15 — resumed: T038 after convergence pass 1
+- 2026-12-15 — implement session: T038–T039 (Phase 9: Convergence)

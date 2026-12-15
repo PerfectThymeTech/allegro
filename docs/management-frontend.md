@@ -188,7 +188,8 @@ Use text-bearing indicators, not clickable substitutes. `chip` supports `default
 Choose an icon or a dot; gating supplies its own shield. `count_badge` supports `default`,
 `live`, `warn`, `ok` and `draft`. `status_dot` pairs a decorative default or live dot with
 state text. `key_hint` displays a key sequence without registering a shortcut. None adds a
-Tab stop.
+Tab stop. If a button or chip label does not fit, the full text wraps below the fixed-height
+control. This visual copy adds neither a second announcement nor a keyboard stop.
 
 ### Edit and confirmation feedback
 
