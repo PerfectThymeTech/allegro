@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-15
 ---
 
@@ -85,3 +85,4 @@ on the human's behalf.
 - 2026-12-15 — converged after 1 pass(es); tests green
 - 2026-12-15 — review round 1: 2 applied, 0 rejected, 0 escalated. Direct remediation of #190 threads 4934106422 and 4934230139: default profiles need no existing directory; Buildx and Linux tmpfs checks are signed-only. Both shell recipes checked statically, without rerunning SC-001.
 - 2026-12-15 — converged after 2 pass(es); 14 static runbook checks, 42 mocked CLI tests and focused Ruff checks passed. Static validation covered 190 documents; no Markdown commands executed.
+- 2026-12-15 — review round 2: 1 applied (already fixed by the maintainer in df2fae3aab), 0 rejected, 0 escalated. Acknowledged maintainer decision on already-resolved PR #190 thread 4934230139; no runbook changes in this round.
