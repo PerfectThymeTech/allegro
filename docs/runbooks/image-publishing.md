@@ -101,6 +101,26 @@ Check anonymous access to a known manifest and confirm that the workflow can lis
 and prove the proposed commit tag absent. Do not bypass the guard or broaden workflow permissions.
 Publish a new `main` commit and confirm both anonymous checks and reported digests before copying int tags.
 
+## When the release runs before main
+
+The commit group prevents overlap but does not guarantee that `main` runs first. If the summary says
+**missing commit image**, it names each missing image and the exact `sha-<commit>` tag. The release built nothing and
+wrote neither version tag. A denied or inconclusive lookup is different: restore access or resolve the
+registry problem before deciding that an image is missing.
+
+1. In **Actions → Publish Images**, find the `main` push for that exact SHA. Let it finish. If there
+   is no such run, have the maintainer arrange publication of that commit through `main`; do not
+   substitute a newer branch tip or build from the release.
+2. If only one matrix job failed, inspect its commit tag first. If the tag is conclusively absent,
+   fix the cause and choose **Re-run failed jobs** on the original `main` run. Leave the successful
+   image alone. If the failed job already pushed its tag, verify anonymous access and the digest
+   against the original publication evidence instead of pushing again. Stop on conflicting or
+   uncertain state.
+3. Once both commit images are public and verified, confirm the release Git tag still points to
+   that SHA and both version tags are free. Resolve any other blockers, then choose **Re-run all
+   jobs** on the original **release** run. It repeats both lookups and scans before copying either
+   digest. If a version tag already exists, [inspect the pair](#recover-a-failed-release) instead.
+
 ## Recover a failed release
 
 **Withhold deployment.** The two registry writes are not atomic. A preflight failure wrote nothing.
