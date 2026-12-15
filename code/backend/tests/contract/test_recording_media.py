@@ -126,3 +126,20 @@ def test_exact_track_limit_and_time_limit_are_incomplete(monkeypatch):
         assert commit["state"] == "incomplete"
         assert commit["samples"] == samples and commit["callerBytes"] <= cap
         assert len(commit["windows"]) <= 120
+
+
+def test_timing_overflow_seals_prefix_and_oversize_window_is_not_appended(monkeypatch):
+    from caller_runtime.services import recording_media as media
+
+    encoder = media.Encoder()
+    for _ in range(4097):
+        assert not list(encoder.push(0, "caller", bytes(2)))
+    data, terminal = encoder.finish(0, True)
+    assert len(window(data)["caller"]["frames"]) == 4096
+    assert index(terminal)["state"] == "incomplete"
+    monkeypatch.setattr(media, "TRACK_LIMIT", 1)
+    encoder = media.Encoder()
+    assert not list(encoder.push(0, "assistant", bytes(2)))
+    (terminal,) = encoder.finish(1, True)
+    assert index(terminal)["windows"] == []
+    assert index(terminal)["state"] == "failed"
