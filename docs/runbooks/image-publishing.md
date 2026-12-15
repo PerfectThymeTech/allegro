@@ -36,6 +36,8 @@ problem before trying again.
 
 The [images workflow](../../.github/workflows/images.yml) runs on a push to `main`, on a `v*` tag and manually.
 Only an exact `refs/tags/v<major>.<minor>.<patch>` selects a release, including on a manual run.
+If that version exceeds 128 characters including `v`, classification fails before either publisher
+starts. Use a shorter version; the workflow does not fall back to a commit build.
 Other eligible refs, including `v1.2`, prereleases and branches named like versions, select commit
 publication. Deleting a ref publishes nothing.
 

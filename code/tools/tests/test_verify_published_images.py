@@ -169,7 +169,7 @@ def classify(workflow, tmp_path, event, ref, deleted=False):
     for forbidden in ("${{", "docker", "ghcr.io", "uv run"):
         assert forbidden not in selector["run"]
     output = tmp_path / "outputs"
-    output.touch()
+    output.write_bytes(b"")
     bash = "bash"
     shell_env = {}
     if os.name == "nt":
@@ -214,6 +214,22 @@ def test_publication_classifier(images_workflow, tmp_path, event, ref, deleted, 
     assert images_workflow["on"]["push"] == {"branches": ["main"], "tags": ["v*"]}
     assert "workflow_dispatch" in images_workflow["on"]
     assert classify(images_workflow, tmp_path, event, ref, deleted) == expected
+
+
+@pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
+def test_classifier_rejects_overlength_versions_before_either_output(
+    images_workflow, tmp_path, event
+):
+    version = "v1.2." + "3" * 123
+    ref = f"refs/tags/{version}"
+    assert classify(images_workflow, tmp_path, event, ref) == {
+        "mode": "release",
+        "version": version,
+    }
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        classify(images_workflow, tmp_path, event, ref + "4")
+    assert error.value.returncode == 1
+    assert (tmp_path / "outputs").read_bytes() == b""
 
 
 @pytest.mark.parametrize("image", ["runtime", "management"])

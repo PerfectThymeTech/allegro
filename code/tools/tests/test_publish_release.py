@@ -397,6 +397,14 @@ def test_repair_only_scans_the_original_single_manifest(registry, image):
     assert len(registry.commands) == 1
 
 
+def test_coordinator_rejects_overlength_version_even_when_ref_matches(registry, monkeypatch):
+    version = "v1.2." + "3" * 124
+    monkeypatch.setenv("GITHUB_REF", f"refs/tags/{version}")
+    monkeypatch.setenv("RELEASE_VERSION", version)
+    assert registry.release() != 0
+    assert not registry.history
+
+
 def report(**findings):
     data = json.loads(CLEAN)
     data["Results"].append({"Target": PRIVATE, **findings})

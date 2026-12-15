@@ -55,6 +55,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 ## Review fixes
 
 - [X] T018 [US1] Enforce complete scan coverage in release preflight and missing-tag repair: accept only verifiable single image manifests, fail closed on indexes, lists and ambiguous responses for either image, and cover both paths offline (FR-008, FR-011–013).
+- [X] T019 [US3] Test the 128/129-character registry tag boundary and reject overlength versions in the read-only classifier before either output, retaining coordinator validation (FR-008, FR-010).
 
 ## Dependencies and execution order
 

@@ -10,7 +10,10 @@ repository ID, classifier success and matching mode. Permit only the two
 [organization image paths](../data-model.md). Never delete or prune.
 
 Read `GITHUB_REF` as data. Emit `mode=release` and `version` only for the
-anchored `refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)` match. Otherwise emit
+anchored `refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)` match with at most 128
+characters in the version (including `v`). On a longer match, fail before
+emitting either output; do not fall back to commit publication. The
+coordinator independently enforces the same limit. For nonmatches emit
 `mode=commit` and no version, including for `v1.2`, prereleases and a branch
 named like a version. An absent or invalid classifier output must not select
 either publisher. Never interpolate untrusted refs into a shell program.
