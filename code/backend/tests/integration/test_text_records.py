@@ -33,6 +33,7 @@ from tests.contract.test_text_endpoint import (
 )
 from tests.doubles import parse_sse
 from tests.record_doubles import RecordStore
+from tests.unit.test_record_writer import start, worker
 
 
 @pytest.fixture
@@ -139,6 +140,62 @@ def test_running_continuation_uses_restored_position(endpoint, monkeypatch, rest
         (position,) = positions
         expected = ("b-entry", "beta") if restore == "valid" else ("welcome", None)
         assert (position["currentAgentId"], position["currentCommunityId"]) == expected
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("reason", ["idle", "runtime_restart"])
+@pytest.mark.parametrize("race", ["unswept", "competing", "early", "retry"])
+async def test_reopen_commits_one_due_final_before_running(reason, race):
+    store = RecordStore()
+    clock = store.clock
+    now = clock.utc_now
+    replica = store.replica("turn")
+    repo = RecordRepository(container=replica, utc_now=now)
+    original = start(store, "chat", "text")
+    clock.advance(4)
+    prior = original.wait(now(), original.facts) if reason == "idle" else original.checkpoint(now())
+    await repo.save(prior, mutation_id="a" * 32)
+    clock.advance(29 if race == "early" else 30)
+    admitted = start(store, "chat", "text")
+    if race == "early":
+        clock.advance(1)
+    if race == "retry":
+        replica.failures.append(429)
+    attempts = []
+    replace = replica.replace_item
+    async with worker(store, "sweep") as sweeper, RecordWriter(repo, utc_now=now) as writer:
+
+        async def competing(**kwargs):
+            attempts.append(asyncio.get_running_loop().time())
+            if race == "competing" and len(attempts) == 1:
+                await sweeper.sweep()
+                await sweeper.flush()
+            return await replace(**kwargs)
+
+        replica.replace_item = competing
+        turn = writer.begin(admitted, new=False)
+        await writer.flush()
+        clock.advance(3)
+        turn.end("goodbye")
+        await writer.flush()
+        assert not writer.counts["dropped"]
+        assert writer.counts["retry"] == int(race in ("competing", "retry"))
+        assert writer.counts["written"] + sweeper.counts["written"] == (2 if race == "early" else 3)
+    versions = [v.document for v in store._versions["chat"]]
+    assert len(attempts) == len(versions) - 1 + int(race == "retry")
+    assert all(b - a >= 0.095 for a, b in zip(attempts, attempts[1:], strict=False))
+    assert len({v["mutationId"] for v in versions}) == len(versions)
+    _, *finals, running, goodbye = versions
+    assert running["status"] == "active" and running["running"]
+    assert goodbye["endReason"] == "goodbye"
+    if race == "early":
+        assert not finals and not running["reopenCount"]
+        assert goodbye["lengthSeconds"] == 37
+    else:
+        (final,) = finals
+        assert final["status"] == "ended" and final["endReason"] == reason
+        assert final["lengthSeconds"] == 4 and running["reopenCount"] == 1
+        assert goodbye["lengthSeconds"] == 7
 
 
 @pytest.mark.anyio

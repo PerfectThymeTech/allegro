@@ -700,6 +700,20 @@ class RecordWriter:
             if result == current:
                 return
             try:
+                if current.status == "active" and result.reopen_count > current.reopen_count:
+                    # Admission beat the sweep. Commit the old interval first, then
+                    # resume against its ETag under the same deadline and retry limit.
+                    previous = await store.save(
+                        current.effective(result.turn_at),
+                        previous=previous,
+                        mutation_id=uuid4().hex,
+                        deadline=deadline,
+                        before_attempt=pace,
+                    )
+                    self.observe("written", turn, started=job.queued_at)
+                    self.counts["sweep"] += 1
+                    rechecked = rechecked or attempts > 1
+                    attempts = 0
                 await store.save(
                     result,
                     previous=previous,
@@ -708,7 +722,7 @@ class RecordWriter:
                     before_attempt=pace,
                 )
             except RecordConflict:
-                if attempts >= 2 or job.kind == "create":
+                if rechecked or attempts >= 2 or job.kind == "create":
                     raise
                 continue
             self._probe_at = None
