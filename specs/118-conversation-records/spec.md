@@ -69,6 +69,7 @@ consume it later, and #125 adds per-turn timing to the record.
 - Q: How should replicas recognize a successful goodbye and order earlier contributions? → A: Allow a content-free goodbye marker and predecessor ordering in the existing history save, with stale-read handling. Keep history content and retention unchanged.
 - Q: How should the seven-cycle test exercise voice calls? → A: Run the real voice WebSocket handler with a synthetic provider and a test-only admission stand-in, comparing recording enabled and disabled.
 - Q: What if the loaded history could be stale before the running transition? → A: Verify freshness against the authoritative history version off the chat path within existing bounds. Do not write history for verification. On unresolved evidence count a drop rather than risk an unsafe record write.
+- Q: How can a goodbye account for a failed or disconnected turn that never saved history? → A: Include bounded, content-free predecessor ordering in existing conditional admission operations, with an opaque conversation key only for the pending-work window. No record receipt, extra write or public field.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -754,8 +755,10 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   request and the conversation ended normally), not proof the caller's goal
   was met.
 - Consumers hide advisor figures until #171 produces the `advisor` outcome.
-- History remains separate from records. Only the existing text history
-  save may carry content-free goodbye and predecessor ordering metadata.
+- History remains separate from records. The existing text history save
+  may carry content-free goodbye and predecessor ordering metadata. Existing
+  conditional admission operations may carry bounded ordering for unsaved
+  predecessors only through the pending-work window, not record receipts.
   No new conversation content, record backfill, history retention change
   (30 days) or caller dependency on record storage is permitted.
 - Management's browser-facing endpoints for the screens, export formats,

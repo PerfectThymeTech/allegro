@@ -3,7 +3,7 @@ feature: 118-conversation-records
 issue: 118
 awaiting: agent
 clarify: passed
-clarify_rounds: 4
+clarify_rounds: 5
 plan: pending
 tasks: pending
 analyze: pending
@@ -107,3 +107,5 @@ on the human's behalf.
 - 2026-12-15 — Reopened design after review: maintainer selected content-free goodbye and predecessor metadata in the existing history save, and real WebSocket overload qualification with synthetic provider and test-only admission. No change to history content or retention.
 - 2026-12-15 — clarify round 4: 3 answered, 0 deferred. Maintainer selected bounded off-path authoritative freshness verification; no verification writes; unresolved proof counts as loss.
 - 2026-12-15 — clarify passed after 4 rounds; fresh scan found no remaining questions; checklist 16/16 unchanged.
+- 2026-12-15 — Reopened clarify: failed turns do not save history. Maintainer approved bounded opaque per-conversation predecessor ordering in existing conditional admission for unsaved failures, with no receipt or extra write.
+- 2026-12-15 — clarify round 5: 1 answered, 0 deferred. Fresh scan found no remaining questions; 16/16 checklist items still pass.
