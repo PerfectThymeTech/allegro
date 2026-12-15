@@ -6,6 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACT = ROOT / "specs/004-int-environment-setup/contracts/application-settings.md"
 TERRAFORM = ROOT / "code/infra/terraform/app_environment/container_apps.tf"
+RECORDING_STORE = {"CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"}
+RECORDING_FLAG = "CALLER_TEST_RECORDING_ENABLED"
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -53,14 +55,17 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
     expected = contract_names("Runtime")
     assert expected, "the contract table was not found"
     assert terraform_names("runtime_app") == expected
-    assert application_names(ROOT / "code/backend/src/caller_runtime/settings.py") == expected
+    runtime = application_names(ROOT / "code/backend/src/caller_runtime/settings.py")
+    assert runtime == expected | RECORDING_STORE | {RECORDING_FLAG}
 
 
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Management")
     assert expected, "the contract table was not found"
     assert terraform_names("management_app") == expected
-    assert application_names(ROOT / "code/management/management_app/settings.py") == expected
+    management = application_names(ROOT / "code/management/management_app/settings.py")
+    assert management == expected | RECORDING_STORE
+    assert RECORDING_FLAG not in management
 
 
 def test_the_two_secret_settings_are_only_key_vault_references_in_terraform() -> None:
