@@ -97,8 +97,10 @@ Load **one** function below in an interactive terminal. Use the default signed m
 [preview and copy](#preview-and-copy) and a separate invocation for [anonymous pulls](#anonymous-pulls).
 For rollback, load the function and go directly to anonymous mode; do not sign in.
 An empty `DOCKER_CONFIG` can hide both Buildx and the selected context. These functions build a new
-configuration, expose only trusted plugin directories and link the existing named context store. Never
-copy the normal configuration, registry entries or private keys. Keep `DOCKER_CONTEXT`, `DOCKER_HOST`
+configuration and expose only trusted plugin directories. The built-in `default` context works without
+an existing `.docker` directory. Named contexts require the original `contexts` directory, which the
+functions link into the temporary configuration. Never copy the normal configuration, registry entries
+or private keys. Keep `DOCKER_CONTEXT`, `DOCKER_HOST`
 and TLS settings intact. If using client certificates, set `DOCKER_CERT_PATH` to their original absolute
 directory first. Use a private local temp location outside the checkout and disable tracing and recording.
 
@@ -133,7 +135,7 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
     $ErrorActionPreference = 'Stop'
     $PSNativeCommandUseErrorActionPreference = $true
     $base = $env:DOCKER_CONFIG ? $env:DOCKER_CONFIG : "$HOME\.docker"
-    $original = (Resolve-Path -LiteralPath $base).Path
+    $original = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($base)
     $context = docker context show
     $endpoint = docker context inspect --format '{{json .Endpoints.docker}}'
     if (!$context -or !$endpoint -or $endpoint -eq 'null') { throw 'Missing Docker context' }
@@ -165,6 +167,9 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
         $link = Join-Path $tmp 'contexts'
         if ($context -ne 'default') {
             $store = Join-Path $original 'contexts'
+            if (!(Test-Path -LiteralPath $store -PathType Container)) {
+                throw 'Missing Docker context store'
+            }
             New-Item -ItemType Junction -Path $link -Target $store | Out-Null
         }
         $file = Join-Path $tmp 'config.json'
@@ -224,7 +229,8 @@ int_docker() (
     umask 077
     mode=signed
     if [[ ${1-} == --anonymous ]]; then mode=anonymous; shift; fi
-    original=$(cd -P -- "${DOCKER_CONFIG:-$HOME/.docker}" && pwd -P)
+    original=${DOCKER_CONFIG:-"$HOME/.docker"}
+    if [[ $original != /* ]]; then original="$PWD/$original"; fi
     context=$(docker context show)
     endpoint=$(docker context inspect --format '{{json .Endpoints.docker}}')
     [[ -n $context && -n $endpoint && $endpoint != null ]] || exit 1

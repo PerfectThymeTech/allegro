@@ -827,6 +827,24 @@ def int_copy_recipe(int_copy_section: str, shell: str) -> str:
 
 
 @pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_only_named_contexts_require_a_profile(int_copy_section: str, shell: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, shell)
+    capture = recipe.split("docker context show", 1)[0]
+    if shell == "powershell":
+        assert "GetUnresolvedProviderPathFromPSPath($base)" in capture
+        named = recipe.split("if ($context -ne 'default') {", 1)[1].split("\n        }", 1)[0]
+        guard, _ = named.split("New-Item -ItemType Junction", 1)
+        assert "if (!(Test-Path -LiteralPath $store -PathType Container))" in guard
+        assert "throw" in guard
+    else:
+        assert "cd " not in capture
+        assert 'original=${DOCKER_CONFIG:-"$HOME/.docker"}' in capture
+        assert 'if [[ $original != /* ]]; then original="$PWD/$original"; fi' in capture
+        named = recipe.split("if [[ $context != default ]]; then", 1)[1].split("\n    fi", 1)[0]
+        assert named.index("[[ -d $original/contexts ]] || exit 1") < named.index("ln -s")
+
+
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
 def test_int_copy_temporary_sign_in(int_copy_section: str, shell: str) -> None:
     recipe = int_copy_recipe(int_copy_section, shell)
     switch = "export DOCKER_CONFIG=" if shell == "bash" else "$env:DOCKER_CONFIG ="
