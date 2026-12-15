@@ -197,6 +197,9 @@ def test_only_the_text_model_deployment_may_be_replaced(delivery_case):
         (text, ["delete"]),
         ("module.model_access.azurerm_cognitive_deployment.live", ["delete", "create"]),
         ("module.data_store.azurerm_cosmosdb_account.this", ["delete", "create"]),
+        ("azapi_resource.recordings[0]", ["create", "delete"]),
+        ("azapi_resource.recording_container[0]", ["delete", "create"]),
+        ("azapi_resource.recording_policy[0]", ["delete"]),
     ):
         change = {"address": address, "change": {"actions": actions}}
         with pytest.raises(ValueError, match="terraform_destructive_plan_blocked"):

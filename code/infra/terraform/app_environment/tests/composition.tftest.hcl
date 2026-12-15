@@ -24,6 +24,7 @@ override_data {
         route_table_id             = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-network/providers/Microsoft.Network/routeTables/rt-vnet-caller-int"
       }
       private_dns_zone_ids = {
+        blob        = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-network/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net"
         cosmos      = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-network/providers/Microsoft.Network/privateDnsZones/privatelink.documents.azure.com"
         vault       = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-network/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net"
         openai      = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-network/providers/Microsoft.Network/privateDnsZones/privatelink.openai.azure.com"
@@ -127,6 +128,11 @@ run "every_service_is_wired_with_the_configured_images" {
   command = plan
 
   assert {
+    condition     = length(azapi_resource.recordings) == 0 && !contains(keys(module.runtime_app.settings), "CALLER_RECORDING_ACCOUNT") && !contains(keys(module.management_app.settings), "CALLER_RECORDING_ACCOUNT")
+    error_message = "Unbound environments must not provision or bind recording storage."
+  }
+
+  assert {
     condition     = output.environment_manifest.container_apps.runtime.image == "sha-0000000000000000000000000000000000000000" && output.environment_manifest.container_apps.management.name == "ca-caller-int-management"
     error_message = "The manifest must describe the configured apps and images."
   }
@@ -140,6 +146,80 @@ run "every_service_is_wired_with_the_configured_images" {
     condition     = toset(output.environment_manifest.vault_secret_names) == toset(["management-signin-secret", "permit-private-key"])
     error_message = "Exactly the two approved secrets are stored."
   }
+}
+
+run "private_recordings_survive_disabled_capture" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { recordings = { account_name = "callerintrecordings" } })
+  }
+
+  assert {
+    condition = (
+      azapi_resource.recordings[0].location == var.environment.location &&
+      azapi_resource.recordings[0].body.sku.name == "Standard_LRS" &&
+      azapi_resource.recordings[0].body.kind == "StorageV2" &&
+      azapi_resource.recordings[0].body.properties.accessTier == "Hot" &&
+      azapi_resource.recordings[0].body.properties.publicNetworkAccess == "Disabled" &&
+      azapi_resource.recordings[0].body.properties.minimumTlsVersion == "TLS1_2" &&
+      azapi_resource.recordings[0].body.properties.supportsHttpsTrafficOnly &&
+      !azapi_resource.recordings[0].body.properties.allowSharedKeyAccess &&
+      !azapi_resource.recordings[0].body.properties.allowBlobPublicAccess &&
+      !azapi_resource.recordings[0].body.properties.allowCrossTenantReplication &&
+      azapi_resource.recording_container[0].body.properties.publicAccess == "None" &&
+      length(module.recording_endpoint) == 1
+    )
+    error_message = "Use only private regional encrypted storage without keys or replication."
+  }
+
+  assert {
+    condition = (
+      !azapi_resource.recording_blobs[0].body.properties.isVersioningEnabled &&
+      !azapi_resource.recording_blobs[0].body.properties.deleteRetentionPolicy.enabled &&
+      !azapi_resource.recording_blobs[0].body.properties.containerDeleteRetentionPolicy.enabled &&
+      azapi_resource.recording_policy[0].body.properties.policy.rules[0].enabled &&
+      azapi_resource.recording_policy[0].body.properties.policy.rules[0].definition.filters.blobTypes[0] == "appendBlob" &&
+      azapi_resource.recording_policy[0].body.properties.policy.rules[0].definition.actions.baseBlob.delete.daysAfterCreationGreaterThan == 30 &&
+      one(azurerm_monitor_diagnostic_setting.recordings[0].enabled_log).category == "StorageDelete"
+    )
+    error_message = "Erase append blobs by creation age, without surviving copies, and retain deletion evidence."
+  }
+
+  assert {
+    condition = (
+      length(azurerm_role_assignment.recordings) == 2 &&
+      alltrue([for grant in azurerm_role_assignment.recordings : endswith(grant.scope, "/storageAccounts/callerintrecordings/blobServices/default/containers/recordings")]) &&
+      toset(one(azurerm_role_definition.recordings["runtime"].permissions).data_actions) == toset(["Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write", "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action"]) &&
+      toset(one(azurerm_role_definition.recordings["management"].permissions).data_actions) == toset(["Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read", "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete"]) &&
+      alltrue([for role in azurerm_role_definition.recordings : length(one(role.permissions).actions) == 0])
+    )
+    error_message = "Grant only write/add to runtime and read/delete to management on the private container."
+  }
+
+  assert {
+    condition     = module.runtime_app.settings["CALLER_TEST_RECORDING_ENABLED"] == "false" && module.management_app.settings["CALLER_RECORDING_ACCOUNT"] == "callerintrecordings" && !contains(keys(module.management_app.settings), "CALLER_TEST_RECORDING_ENABLED")
+    error_message = "Capture defaults off independently of playback and cleanup."
+  }
+}
+
+run "recording_requires_explicit_int_switch" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { recordings = { account_name = "callerintrecordings", enabled = true } })
+  }
+  assert {
+    condition     = module.runtime_app.settings["CALLER_TEST_RECORDING_ENABLED"] == "true" && module.runtime_app.settings["CALLER_RECORDING_ENVIRONMENT"] == "int" && module.management_app.settings["CALLER_RECORDING_ENVIRONMENT"] == "int" && length(output.environment_manifest.private_endpoints) == 4 && output.environment_manifest.recordings.enabled
+    error_message = "Bind both applications to int, expose the private endpoint, and enable only the backend."
+  }
+}
+
+run "reject_recording_outside_int" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { name = "prd" })
+    app_environment = merge(var.app_environment, { recordings = { account_name = "callerprdrecordings", enabled = true } })
+  }
+  expect_failures = [var.app_environment]
 }
 
 run "settings_match_the_application_contract" {
