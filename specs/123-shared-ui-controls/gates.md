@@ -15,7 +15,7 @@ implement: pending
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-15
 ---
 
@@ -91,3 +91,4 @@ on the human's behalf.
 - 2026-12-15 — review triage: reopened T027 and T037 because the approved two-theme screen-reader speech and focus checks remain unverified; DOM results do not establish speech
 - 2026-12-15 — review round 1: 1 applied, 3 rejected, 4 escalated
 - 2026-12-15 — review round 1 validation: 66 shared-controls Chromium cases in both themes and 981 focused unit cases passed; screen-reader speech is still unverified
+- 2026-12-15 — review round 2: 0 applied, 0 rejected, 1 escalated
