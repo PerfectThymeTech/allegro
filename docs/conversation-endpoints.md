@@ -652,8 +652,11 @@ not the time the later handover or history save finishes. Offsets are millisecon
 original start, including closed gaps.
 At 256 combined event rows or the 32 KiB item limit, further detail may be omitted. Use the
 separate counters, not array lengths. `truncated` also signals revision overflow.
-Delayed evidence from a turn admitted before the goodbye turn can update counts, revision
-history and the earliest community visit without changing the terminal outcome or latest position.
+Delayed evidence from earlier admissions is reconciled **before** the goodbye commit. No
+replacement follows it. A disconnect before the completed goodbye enters the conditional
+history save records `lost_client` and leaves the conversation open. If the stream closes
+while that save is in flight, a successful save confirms the already completed goodbye;
+a failed save keeps the disconnect time and does not fence a later turn.
 
 Only ended records include `endedAt`, `lengthSeconds`, `endReason` and one `outcome`.
 The [lifecycle](architecture.md#conversation-records) determines the end reason. The first

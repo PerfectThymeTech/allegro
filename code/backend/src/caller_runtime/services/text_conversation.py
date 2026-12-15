@@ -68,11 +68,12 @@ class TurnResult:
 class TurnRecording:
     observer: Observer | None = None
     disconnected: bool = False
+    saving_goodbye: bool = False
 
     def disconnect(self) -> None:
         self.disconnected = True
         if self.observer:
-            self.observer.waiting("lost_client")
+            self.observer.disconnected(saving_goodbye=self.saving_goodbye)
 
     def attach(self, observer: Observer | None) -> None:
         self.observer = observer
@@ -80,7 +81,8 @@ class TurnRecording:
             self.disconnect()
 
     def failed(self, error: BaseException) -> None:
-        if isinstance(error, asyncio.CancelledError):
+        self.saving_goodbye = False
+        if self.disconnected or isinstance(error, asyncio.CancelledError):
             self.disconnect()
         elif self.observer:
             self.observer.waiting(cast(Failure, public_error_for(error).code))
@@ -203,7 +205,9 @@ class TextConversationService:
                 pass
             if completed:
                 # A failed or cut-short turn writes nothing, so history never holds a half turn.
-                await self._save(controller, owner, identifier, stored, emit=emit)
+                await self._save(
+                    controller, owner, identifier, stored, emit=emit, recording=recording
+                )
                 if observer and stored:
                     observer.history_saved()
             if observer:
@@ -286,6 +290,7 @@ class TextConversationService:
         stored: StoredConversation | None,
         *,
         emit: Emit | None = None,
+        recording: TurnRecording | None = None,
     ) -> None:
         conversation = self._document(controller, owner, identifier, stored)
         if self._size(conversation) > MAX_DOCUMENT_BYTES and emit is not None:
@@ -294,6 +299,19 @@ class TextConversationService:
             conversation = self._document(controller, owner, identifier, stored)
         if self._size(conversation) > MAX_DOCUMENT_BYTES:
             raise PermissionError("conversation_context_limit")
+        # Only a completed, connected reply can begin a goodbye commit. Once the save
+        # starts, its outcome decides both the marker and the record, not stream cleanup.
+        order = controller.policy.slot.text_order
+        if (
+            recording
+            and not recording.disconnected
+            and controller.policy.at_goodbye
+            and order is not None
+            and conversation.goodbye_order is None
+            and (recording.observer is None or not recording.observer.closed)
+        ):
+            recording.saving_goodbye = True
+            conversation = conversation.model_copy(update={"goodbye_order": order.nonce})
         if stored is None:
             await self._store(self._history().create(conversation, deadline=self._deadline()))
         else:
@@ -326,8 +344,6 @@ class TextConversationService:
         saved = stored.conversation.saved_order if stored else None
         if order is not None:
             saved = order.nonce
-            if policy.at_goodbye and goodbye is None:
-                goodbye = order.nonce
         try:
             return TextConversation(
                 id=identifier,

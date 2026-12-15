@@ -101,6 +101,7 @@ class Observer:
         self.previous = record
         self.acknowledged = 0
         self._reply_at: datetime | None = None
+        self._disconnect_at: datetime | None = None
         self.closed = self.discard = False
 
     @_isolated
@@ -109,10 +110,18 @@ class Observer:
         self.writer.active.discard(self)
 
     @_isolated
+    def disconnected(self, *, saving_goodbye: bool) -> None:
+        self._disconnect_at = self._disconnect_at or self.writer.utc_now()
+        if not saving_goodbye:
+            self.waiting("lost_client")
+
+    @_isolated
     def submit(
         self, kind: Kind, *, reason: EndReason | None = None, failure: Failure | None = None
     ) -> None:
         now = self.writer.utc_now()
+        if failure == "lost_client" and self._disconnect_at:
+            now = self._disconnect_at
         if self._reply_at and not failure and kind in ("waiting", "final"):
             now = self._reply_at
         self.sequence += 1

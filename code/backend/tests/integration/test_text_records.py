@@ -15,6 +15,7 @@ from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy
 from caller_runtime.services.record_queries import live
 from caller_runtime.services.record_writer import Observer, RecordWriter
+from caller_runtime.services.text_conversation import TurnRecording
 from tests.contract.test_text_endpoint import (
     admission_case as admission_case,
 )
@@ -133,6 +134,58 @@ def test_goodbye_in_history_fences_another_replica_before_final(endpoint, monkey
     assert versions[-1].document["endedAt"] == final.at.isoformat(timespec="microseconds").replace(
         "+00:00", "Z"
     )
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+@pytest.mark.parametrize("stage", ["before_reply", "saving", "save_failure"])
+def test_disconnect_and_background_goodbye_share_one_decision(endpoint, monkeypatch, stage):
+    portal = endpoint.client.portal
+    writer = endpoint.runtime.records
+    key = identifier(open_conversation(endpoint, 1))
+    portal.call(writer.flush)
+    endpoint.clock.advance(1)
+    endpoint.controls["wire_actions"] = [("handover_2", {})]
+    recording = TurnRecording()
+    attach = TurnRecording.attach
+    replace = endpoint.history.replace_item
+
+    def capture(self, observer):
+        nonlocal recording
+        recording = self
+        attach(self, observer)
+        if stage == "before_reply":
+            self.disconnect()
+
+    async def during_save(*args, **kwargs):
+        recording.disconnect()
+        endpoint.clock.advance(1)
+        if stage == "save_failure":
+            endpoint.history.conflict_on_replace = True
+        return await replace(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(TurnRecording, "attach", capture)
+        if stage != "before_reply":
+            patch.setattr(endpoint.history, "replace_item", during_save)
+        assert identifier(endpoint.post(2, conversationId=key)) == key
+    portal.call(writer.flush)
+    assert recording.disconnected
+    row = endpoint.records._container.records[key]
+    marker = endpoint.history.records[key].get("goodbyeOrder")
+    if stage == "saving":
+        assert marker == row["turnId"] and row["endReason"] == "goodbye"
+        assert not row["failedTurns"]
+    else:
+        assert marker is None and row["status"] == "active" and not row["running"]
+        assert row["failedTurns"] == [{"offsetMs": 1000, "code": "lost_client"}]
+    endpoint.history.conflict_on_replace = False
+    endpoint.clock.advance(1)
+    assert identifier(endpoint.post(3, conversationId=key)) == key
+    portal.call(writer.flush)
+    after = endpoint.records._container.records[key]
+    assert writer.counts["late"] == int(stage == "saving")
+    assert (after == row) is (stage == "saving")
+    assert not writer.counts["dropped"]
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
