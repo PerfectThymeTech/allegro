@@ -82,3 +82,4 @@ on the human's behalf.
 - 2026-12-15 — T037 blocker: no graphical screen reader here. Verified live-region updates, not speech. Both themes still need the manual checks in docs/testing.md (Shared controls gallery).
 - 2026-12-15 — implementation complete
 - 2026-12-15 — converge pass 1: appended T038 for keyboard-readable narrow labels and T039 for the fully disabled stepper frame
+- 2026-12-15 — paused in converge after pass 1: Phase 8 done; T038–T039 need a fresh implementation session
