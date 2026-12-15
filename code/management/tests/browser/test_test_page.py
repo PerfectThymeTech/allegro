@@ -81,6 +81,64 @@ def open_main(page: Page, label: str) -> None:
     page.get_by_role("navigation", name="Main").get_by_role("link", name=label, exact=True).click()
 
 
+DISCLOSURE = (
+    "Turn on Record this session to keep this voice session for playback. "
+    "Only you can play it. It is deleted 30 days after recording."
+)
+
+
+def recording_switch(page: Page):
+    return page.get_by_role("switch", name="Record this session", exact=True)
+
+
+def test_recording_choice_precedes_permission_and_is_never_remembered(browser, configuration_host):
+    context, page = open_manager(browser, configuration_host, "manager-one", global_settings=False)
+    available = True
+    page.route(
+        "**/v1/console/recording-availability",
+        lambda route: route.fulfill(json={"available": available}),
+    )
+    page.evaluate("""() => {
+        navigator.mediaDevices.getUserMedia = async () => {
+            const choice = document.getElementById('test-record');
+            window.permissionChoice = [choice.disabled, choice.getAttribute('aria-checked')];
+            throw new DOMException('Denied', 'NotAllowedError');
+        };
+    }""")
+    try:
+        open_test_page(page)
+        choice = recording_switch(page)
+        mode = page.get_by_label("Mode", exact=True)
+        expect(choice).to_be_hidden()
+        mode.select_option("speech")
+        expect(page.get_by_text(DISCLOSURE, exact=True)).to_be_visible()
+        expect(choice).to_have_attribute("aria-checked", "false")
+        choice.press("Space")
+        expect(choice).to_have_attribute("aria-checked", "true")
+        page.locator("#test-start").click()
+        expect(page.locator("#test-error")).to_have_text("Permission denied")
+        assert page.evaluate("window.permissionChoice") == [True, "true"]
+        expect(choice).to_be_enabled()
+        expect(choice).to_have_attribute("aria-checked", "false")
+        choice.click()
+        mode.select_option("text")
+        expect(choice).to_be_hidden()
+        available = False
+        with page.expect_response("**/v1/console/recording-availability"):
+            mode.select_option("speech")
+        expect(choice).to_be_hidden()
+        available = True
+        mode.select_option("text")
+        mode.select_option("speech")
+        expect(choice).to_have_attribute("aria-checked", "false")
+        choice.click()
+        page.reload(wait_until="networkidle")
+        mode.select_option("speech")
+        expect(choice).to_have_attribute("aria-checked", "false")
+    finally:
+        context.close()
+
+
 def open_test_page(page: Page) -> None:
     open_main(page, "Test")
     expect(page.get_by_role("heading", name="Test", exact=True)).to_be_visible()
@@ -310,6 +368,10 @@ def test_console_denied_permission_is_visible_and_precedes_ticket(
 
 def test_console_stop_disposes_late_permission_without_ticket(browser: Browser, configuration_host):
     context, page = open_manager(browser, configuration_host, "manager-one", global_settings=False)
+    page.route(
+        "**/v1/console/recording-availability",
+        lambda route: route.fulfill(json={"available": True}),
+    )
     requests = []
     page.on(
         "request",
@@ -328,10 +390,13 @@ def test_console_stop_disposes_late_permission_without_ticket(browser: Browser, 
         open_test_page(page)
         expect(page.get_by_role("button", name="Start published test", exact=True)).to_be_enabled()
         page.get_by_label("Mode", exact=True).select_option("speech")
+        recording_switch(page).click()
         page.get_by_role("button", name="Start published test", exact=True).click()
         expect(page.locator("#test-status")).to_have_text("permission")
+        expect(recording_switch(page)).to_be_disabled()
         page.get_by_role("button", name="Stop test", exact=True).click()
         expect(page.locator("#test-status")).to_have_text("ended")
+        expect(recording_switch(page)).to_have_attribute("aria-checked", "false")
         page.evaluate("""() => window.resolveLateMedia({getTracks: () => [{
             stop: () => window.lateMedia.stopped++
         }]})""")
@@ -548,6 +613,11 @@ def test_console_synthetic_speech_pcm_mute_switches_and_confirmed_stop(
         global_settings=False,
         fresh_session=exit_event == "logout",
     )
+    if width == 360:
+        page.route(
+            "**/v1/console/recording-availability",
+            lambda route: route.fulfill(json={"available": True}),
+        )
     page.evaluate("""() => {
         window.syntheticMedia = {requests: 0, stopped: 0, sent: 0, received: 0, controls: []};
         const NativeNode = window.AudioWorkletNode;
@@ -599,8 +669,23 @@ def test_console_synthetic_speech_pcm_mute_switches_and_confirmed_stop(
         expect(page.get_by_role("button", name="Start published test", exact=True)).to_be_enabled()
         page.get_by_label("Mode", exact=True).select_option("speech")
         assert page.evaluate("window.syntheticMedia.requests") == 0
+        choice = recording_switch(page)
+        if width == 360:
+            choice.click()
+        else:
+            expect(choice).to_be_hidden()
         page.get_by_role("button", name="Start published test", exact=True).click()
         expect(page.locator("#test-status")).to_have_text("ready")
+        if width == 360:
+            expect(choice).to_be_disabled()
+            # Availability changed before admission: the owned runtime has no recorder.
+            expect(page.get_by_text("This session is not recorded.", exact=True)).to_be_visible()
+            assert (
+                next(
+                    r for r in page.requests() if r.url.endswith("/v1/console/tickets")
+                ).post_data_json["record"]
+                is True
+            )
         expect(page.locator("#test-capture")).to_have_text("Active")
         page.wait_for_function(
             "window.syntheticMedia.sent > 0 && window.syntheticMedia.received > 0"
@@ -637,6 +722,8 @@ def test_console_synthetic_speech_pcm_mute_switches_and_confirmed_stop(
             page.wait_for_function("window.syntheticMedia.stopped === 1")
             assert page.evaluate("window.syntheticMedia.requests") == 1
             if exit_event not in {"navigation", "logout"}:
+                if width == 360:
+                    expect(choice).to_have_attribute("aria-checked", "false")
                 expect(page.locator("#test-capture")).to_have_text("Off")
                 expect(page.locator("#test-status")).to_have_text(
                     "cleanup pending" if exit_event == "connection_loss" else "ended"
@@ -684,6 +771,8 @@ def test_console_synthetic_speech_pcm_mute_switches_and_confirmed_stop(
         assert page.evaluate(
             "window.syntheticMedia.requests === 1 && window.syntheticMedia.stopped === 1"
         )
+        if width == 360:
+            expect(choice).to_have_attribute("aria-checked", "false")
         expect(page.get_by_role("button", name="Start published test", exact=True)).to_be_enabled()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     except AssertionError:
