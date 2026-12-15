@@ -25,6 +25,8 @@ ACCOUNT = re.compile(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]")
 APP = re.compile(r"[a-z](?!.*--)[a-z0-9-]{0,30}[a-z0-9]")
 EMAIL = re.compile(r"[A-Za-z0-9._+-]{1,39}@[A-Za-z0-9-]{1,39}(?:\.[A-Za-z0-9-]{1,39})+")
 HASH = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"(?!0{40})[0-9a-f]{40}")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 def positive_int(value: Any) -> bool:
@@ -132,11 +134,13 @@ SIZING = {
     "fingerprint": HASH,
 }
 RELEASE = {
-    **counts("repository_id", "pr", "review_id", "run_id", "attempt", "artifact_id"),
-    "source_sha": re.compile("[0-9a-f]{40}"),
-    "control_sha": re.compile("[0-9a-f]{40}"),
-    "digest": re.compile("sha256:[0-9a-f]{64}"),
-    "checksum": re.compile("sha256:[0-9a-f]{64}"),
+    "repository_id": 1430241032,
+    "attempt": 1,
+    **counts("pr", "review_id", "run_id", "artifact_id"),
+    "source_sha": COMMIT,
+    "control_sha": COMMIT,
+    "digest": DIGEST,
+    "checksum": DIGEST,
     "fixture_hash": HASH,
     "expected_counts": counts("cases", "checks"),
     "workflow": ".github/workflows/synthetic-evaluation.yml",
@@ -186,7 +190,7 @@ def _check(value: Any, schema: Any, path: str, errors: Errors) -> None:
     elif callable(schema):
         valid = schema(value)
     else:
-        valid = isinstance(schema, str) and value == schema
+        valid = type(value) is type(schema) and value == schema
     if not valid:
         errors.add((path, "invalid_format"))
 
@@ -239,6 +243,10 @@ def structure_errors(record: Any) -> Errors:
             errors.add((f"evidence.{category}", "missing"))
     else:
         errors.add(("mode", "invalid_format"))
+    release = record.get("release")
+    if mode in ("enabled", "retire") and isinstance(release, dict):
+        if "checksum" in release and release["checksum"] == release.get("digest"):
+            errors.add(("release.checksum", "must_differ"))
     return errors
 
 

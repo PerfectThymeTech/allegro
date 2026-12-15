@@ -49,6 +49,11 @@ categories, and reports only fixed field names and problem codes. Use opaque ref
 of up to 39 letters, digits, hyphens or underscores starting with a letter or digit,
 not URLs, credentials or sample content. See the [record definitions](../specs/192-azure-synthetic-evaluation/data-model.md).
 
+Both release records pin this repository, full source and control commits, the dedicated
+workflow and image, first build attempt, artifact and review IDs, successful scan, fixture
+hash, expected counts and model version. The archive checksum and registry manifest digest
+are distinct `sha256:` values. A valid shape proves neither provenance nor review.
+
 `synthetic_evidence.evidence_errors` checks an enabled record against the target subscription
 and the current UTC date. The sizing fingerprint is SHA-256 of the compact, sorted JSON object
 `{"record": …, "subscription_id": …}` excluding only `record.sizing.fingerprint`.

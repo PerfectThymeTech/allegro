@@ -460,6 +460,7 @@ def test_invalid_synthetic_mode_cannot_silently_disable_or_retire(base, value):
         ("release", KeyError),
         ("release.repository_id", 123),
         ("release.source_sha", "a" * 39),
+        ("release.source_sha", "0" * 40),
         ("release.control_sha", "A" * 40),
         ("release.digest", "latest"),
         ("release.pr", True),
@@ -467,6 +468,7 @@ def test_invalid_synthetic_mode_cannot_silently_disable_or_retire(base, value):
         ("release.workflow", "../workflow.yml"),
         ("release.run_id", -1),
         ("release.attempt", 2),
+        ("release.attempt", True),
         ("release.artifact_id", 1.5),
         ("release.checksum", "sha256:" + "b" * 64),
         ("release.fixture_hash", "x" * 64),
@@ -481,6 +483,15 @@ def test_synthetic_invalid_fields_are_identified(base, field, value):
     mutate(base, EVALUATION, synthetic_environment())
     mutate(base, f"{EVALUATION}.{field}", value)
     assert f"{EVALUATION}.{field}" in {key for key, _ in problems(base)}
+
+
+def test_retirement_also_requires_the_original_release_shape(base):
+    release = synthetic_environment()["release"]
+    release.update(repository_id=1, attempt=2, checksum=release["digest"])
+    mutate(base, EVALUATION, {"mode": "retire", "release": release})
+    assert {setting for setting, _ in problems(base)} == {
+        f"{EVALUATION}.release.{field}" for field in ("repository_id", "attempt", "checksum")
+    }
 
 
 @pytest.mark.parametrize("field", ["environment.name", "environment.location"])
