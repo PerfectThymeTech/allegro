@@ -1,9 +1,9 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: human
-clarify: in-progress
-clarify_rounds: 1
+awaiting: agent
+clarify: passed
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -47,3 +47,5 @@ on the human's behalf.
 - 2026-12-15 — clarify round 1: 5 question(s) posted
 - 2026-12-15 — clarify round 1: 5 answered, 0 deferred ([PR #193](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7719184202), 18b64ae); no approval or provisioning evidence granted
 - 2026-12-15 — clarify round 2: 3 question(s) posted (evidence freshness, regional reporting, runbook diagrams)
+- 2026-12-15 — clarify round 2: 3 answered, 0 deferred ([PR #193](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7727891449), 0b6bd73)
+- 2026-12-15 — clarify passed after 2 rounds; fresh scan found no remaining questions. Stopped before planning at maintainer request; no approval granted and #183 T033 remains blocked.

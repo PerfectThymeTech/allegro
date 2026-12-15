@@ -60,6 +60,24 @@ to implement or deploy. T033 remains blocked pending verification.
   and 500 model requests per run, zero automatic retries. Exceeding any
   bound fails the run.
 
+[Round 2 answers on PR #193](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7727891449)
+for `0b6bd73` clarify requirements only. The maintainer retains model
+selection and approval. T033 remains blocked until prerequisites are verified.
+
+- Q: When is evidence stale? → A: Q1 A. Check at plan and again at apply.
+  Reject items older than 30 days or past an earlier stated expiry. Changed
+  capacity, terms or workload assumptions require new evidence and sizing
+  immediately.
+- Q: What may GitHub report outside Sweden Central? → A: Q2 A. Only status,
+  commit SHA, image digest, model version, a non-sensitive execution reference
+  and aggregate counts. Underlying results and Azure logs stay in Sweden
+  Central. No reports or logs may contain sample content. The processing
+  boundary is unchanged.
+- Q: How should the runbook open? → A: Q3 A. First show deployment and
+  data paths from left to right across GitHub, the Azure control plane and
+  the private workload. Then show review, job start, observation and
+  reporting from top to bottom.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Review and deploy the isolated evaluation environment (Priority: P1)
@@ -99,6 +117,10 @@ evidence, the plan or apply is refused before any resource is created.
    from outside the private network.
 5. **Given** a valid record and reviewed plan, **When** the platform owner
    has not confirmed the evidence at protected apply, **Then** apply is blocked.
+6. **Given** evidence valid at plan time, **When** an item passes its age
+   limit or expiry before apply, **Then** apply fails without changing resources.
+   A change in capacity, terms or workload assumptions has the same effect
+   even if the evidence is only a day old.
 
 ---
 
@@ -122,8 +144,8 @@ refused without any Azure execution.
 
 1. **Given** an approved, unmerged SHA, **When** a maintainer dispatches
    the workflow and reviewers approve the verified SHA and digest, **Then**
-   exactly one bounded run starts. The workflow reports its status, revision,
-   image digest, model version, execution reference and aggregate results.
+   exactly one bounded run starts. GitHub receives only the content-free
+   summary defined in FR-021.
 2. **Given** a commit without a recorded review approval for that exact
    commit, or an image whose digest differs from the one built from that
    commit, **When** anyone starts the workflow, **Then** it refuses before
@@ -165,6 +187,9 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 2. **Given** the handoff, **When** #183 is updated, **Then** T033 stays open
    until the prerequisites are verified, and #119's FR-033, SC-014 and its
    release and privacy gates are unchanged.
+3. **Given** the runbook's opening diagrams, **When** an operator traces a
+   run, **Then** they can distinguish deployment and job control from the
+   private model and Language calls and see what returns to GitHub.
 
 ### Edge Cases
 
@@ -223,10 +248,13 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   recalculated from verified model and Language capacity for the combined
   demand of synthetic CI and the evaluation application. Plan and apply MUST
   validate a reviewed, non-sensitive repository record with each item's
-  name, value or reference, owner and date. Missing, unreviewed, undated,
-  stale or insufficient evidence, or sizing not derived from it, MUST fail
-  both checks and identify each deficient item. A public catalogue listing
-  alone MUST NOT count as evidence.
+  name, value or reference, owner and date. At plan and again at apply,
+  reject each item older than 30 days or past its stated expiry, whichever
+  comes first. Any change in capacity, terms or workload assumptions MUST
+  require new evidence and recalculated sizing even within that window.
+  Missing, unreviewed, undated, stale or insufficient evidence, or sizing
+  not derived from it, MUST fail both checks and identify each deficient
+  item. A public catalogue listing alone MUST NOT count as evidence.
 - **FR-005**: Every apply MUST require both review of the Terraform plan
   and platform-owner confirmation of the evidence and recalculated sizing
   at protected apply.
@@ -244,9 +272,10 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   separate from the runtime. Sharing the evaluation services MUST NOT give
   synthetic CI or its Azure job access to application data, stores or
   credentials. Production data MUST NOT be used.
-- **FR-009**: Only model inference MAY be processed globally. Everything else
-  (Language checks, workload, logs, results) MUST stay in the environment's
-  region.
+- **FR-009**: Only model inference MAY be processed globally. The workload,
+  Language checks, underlying results and Azure logs MUST stay in Sweden
+  Central. Reporting the FR-021 summary on GitHub outside Sweden Central
+  MUST NOT extend where evaluation data may be processed.
 - **FR-010**: The model and Language services MUST have public network access
   disabled and be reachable only through private endpoints and private DNS.
 
@@ -298,11 +327,11 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 
 #### Reporting and smoke fixture
 
-- **FR-021**: Results MUST report only content-free fields: status, commit
-  SHA, image digest, model and version, execution reference and aggregate
-  results (counts and pass or fail). Sample inputs, prompts, model output and
-  Language findings MUST NOT appear in workflow logs, job summaries, pull
-  request comments, or Azure logs.
+- **FR-021**: GitHub evaluation reports MUST contain only status, commit SHA,
+  image digest, model version, a non-sensitive execution reference and
+  aggregate counts. Sample content, including inputs, prompts, model output
+  and Language findings, MUST NOT appear in any report or log, including
+  workflow logs, job summaries, pull request comments and Azure logs.
 - **FR-022**: This feature MUST include a reviewed synthetic smoke fixture,
   independent of #119, that exercises one inference call and one Language
   detection and PII check through the full path, and reports a pass or fail.
@@ -311,9 +340,12 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 
 #### Documentation and handoff
 
-- **FR-023**: A runbook MUST document operation, ownership, evidence,
-  cost, rollback and teardown, with Mermaid diagrams of the boundaries, the
-  data flow and the start-and-observe sequence.
+- **FR-023**: The runbook MUST open with a left-to-right Mermaid map
+  (GitHub → Azure control plane → private workload) distinguishing deployment
+  and control actions from private data paths. A top-to-bottom Mermaid
+  sequence MUST follow, showing review, job start, observation and reporting
+  in that order. The runbook MUST document operation, ownership, evidence,
+  cost, rollback and teardown.
 - **FR-024**: The feature MUST provide a handoff for #183: the merged pull
   request, the non-sensitive evidence references, the reviewed-revision
   controls, and the replacement wording for the runner-specific text in
@@ -326,8 +358,8 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 ### Key Entities
 
 - **Evidence record**: reviewed, non-sensitive repository record listing
-  each FR-004 item, its value or reference, owner and date, together with
-  the sizing recalculated for both workloads.
+  each FR-004 item, its value or reference, owner, date and any stated expiry,
+  together with the sizing recalculated for both workloads.
 - **Evaluation environment**: the dedicated model allocation, the Language
   checks, the workload, its identity, its private endpoints and DNS records,
   and its monitoring, all in `int`.
@@ -335,7 +367,8 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   and the image digest built from it.
 - **Execution**: one bounded run of the workload for one reviewed revision,
   with an execution reference, a status and a time limit.
-- **Evaluation result**: the content-free report of one execution (FR-021).
+- **Evaluation result**: the underlying outcome kept in Sweden Central
+  (FR-009), distinct from its content-free GitHub summary (FR-021).
 - **Smoke fixture**: the reviewed synthetic case set used to demonstrate the
   path.
 
@@ -347,7 +380,9 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   the existing workflow on GitHub-hosted runners only, with 0 new runner
   labels or runners.
 - **SC-002**: With any FR-004 item missing, stale or insufficient, 100 % of
-  plans and applies fail before any evaluation resource changes. Even with
+  plans and applies fail before any evaluation resource changes. Otherwise
+  valid evidence passes the age check at 30 days but fails at 31 days.
+  Earlier expiry or changed assumptions override that window. Even with
   valid evidence, 0 applies proceed without plan review and platform-owner
   confirmation.
 - **SC-003**: A reviewed, unmerged revision can run by verified digest.
@@ -358,9 +393,10 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   requests and none retries automatically. All limit violations, cancellations,
   timeouts, failures, missing or malformed results and mismatches fail;
   0 report a pass.
-- **SC-005**: The smoke fixture passes end to end for a reviewed revision, and
-  its report contains only the FR-021 fields: 0 sample content in logs,
-  summaries or comments.
+- **SC-005**: The smoke fixture passes end to end for a reviewed revision.
+  For both successful and failed runs, GitHub receives only FR-021 fields,
+  no underlying results or Azure logs leave Sweden Central, and no sample
+  content appears in any report or log.
 - **SC-006**: Post-provisioning probes show 100 % of model and Language calls
   from the workload succeed privately and 100 % of calls from outside the
   private network are refused.
