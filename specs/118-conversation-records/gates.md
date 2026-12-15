@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 5
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 3
 accepted_risks: 0
@@ -110,3 +110,4 @@ on the human's behalf.
 - 2026-12-15 — Reopened clarify: failed turns do not save history. Maintainer approved bounded opaque per-conversation predecessor ordering in existing conditional admission for unsaved failures, with no receipt or extra write.
 - 2026-12-15 — clarify round 5: 1 answered, 0 deferred. Fresh scan found no remaining questions; 16/16 checklist items still pass.
 - 2026-12-15 — plan updated: admission predecessor window, authoritative history projection, immutable goodbye, interval reconciliation and independent endpoint qualification.
+- 2026-12-15 — tasks updated: append T057–T062 without rewording T001–T056; review phase covers five escalations.
