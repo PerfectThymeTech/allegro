@@ -82,3 +82,4 @@ on the human's behalf.
 - 2026-12-15 — paused after T002: Phase 1: Setup done
 - 2026-12-15 — resumed: T003
 - 2026-12-15 — implement session: T003–T007 (Phase 2: Foundational contracts)
+- 2026-12-15 — paused after T007: Phase 2: Foundational contracts done
