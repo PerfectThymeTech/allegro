@@ -1,13 +1,13 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,4 @@ on the human's behalf.
 - 2026-12-15 — resumed planning at the maintainer’s request (PR #196 comment 7737801170)
 - 2026-12-15 — plan created or updated
 - 2026-12-15 — tasks created or updated
+- 2026-12-15 — analyze pass 1: 3 finding(s) posted as questions (I1 commit tag absence, I2 scan severity, I3 job permissions and guard assertions)
