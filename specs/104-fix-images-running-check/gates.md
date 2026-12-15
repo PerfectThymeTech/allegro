@@ -1,7 +1,7 @@
 ---
 feature: 104-fix-images-running-check
 issue: 104
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -88,3 +88,4 @@ on the human's behalf.
 - 2026-12-15 — Tasks updated: revised T015 pre-merge criteria per comment 7751181793. T001–T014 unchanged. Repeat analysis and obtain fresh approval before completing T015 or starting convergence.
 - 2026-12-15 — Analyze passed after 3 passes; 13/13 requirements and outcomes mapped, no unresolved findings or accepted risks, 16/16 checklist items checked. Awaiting fresh approval for the revised design at 37cb91b; T015 and convergence remain pending.
 - 2026-12-15 — Revalidation before fresh approval: 85 image and 189 checker/delivery tests passed, including historical zero, missing and invalid weights. Report tests match the routine runbook; deployment workflow unchanged. ci.py check: 728 passed, 4 skipped. verify_docs.py: 190 documents and 91 diagrams passed. No Azure access or deployment; historical observation pending.
+- 2026-12-15 — Approved for implementation by @marvinbuss at 5e3ba4c (PR #195 comment 7751933693, analysis pass 3; 16/16 checklist items checked). Resume T015 and convergence; live historical weights remain pending. No Azure changes, deployment or merge.

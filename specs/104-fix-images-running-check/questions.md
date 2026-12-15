@@ -2,7 +2,7 @@
 feature: 104-fix-images-running-check
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Approval after analysis pass 3
@@ -11,17 +11,10 @@ status: open
 
 **Question:** Do you approve the revised spec, plan and tasks to resume T015 and proceed to convergence?
 
-Why it matters: the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md)
-changed after approval. All 16 checklist items pass. Approval resumes
-verification automatically; it does not authorize Azure access, deployment
-or merge.
-
-| Option | Description |
-| --- | --- |
-| A | Approve the revised design and resume T015. |
-| B | Request changes and describe them. |
-
-Reply on PR #195 with `@copilot approve` or `@copilot Q1: B` and the changes.
+**Answer:** [@marvinbuss approved](https://github.com/PerfectThymeTech/allegro/pull/195#issuecomment-7751933693)
+the revised [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at
+`5e3ba4c` on 2026-12-15. Resume T015 and convergence. Keep the live
+historical-weight follow-up pending. No Azure changes, deployment or merge.
 
 ## T015: Single-mode traffic evidence
 
