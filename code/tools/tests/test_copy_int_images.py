@@ -4,6 +4,7 @@ import importlib
 import json
 import subprocess
 from pathlib import Path
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -97,6 +98,46 @@ def registry(copier):
     fake = Registry(copier)
     yield fake
     fake.client.close()
+
+
+@pytest.mark.parametrize("apply", [False, True], ids=["preview", "apply"])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        subprocess.CompletedProcess(BUILDX_VERSION, 1, "private output", "private error"),
+        FileNotFoundError("private path"),
+        subprocess.TimeoutExpired(BUILDX_VERSION, 10, stderr=b"private error"),
+    ],
+    ids=["nonzero", "missing", "timeout"],
+)
+def test_buildx_unavailable_stops_before_lookup(registry, capsys, apply, failure):
+    run = Mock(side_effect=[failure])
+    argv = ["--apply"] if apply else []
+    assert registry.module.main(argv, client=registry.client, run=run) == 2
+    run.assert_called_once_with(
+        BUILDX_VERSION, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    assert not registry.requests
+    assert not registry.client.is_closed
+    output = capsys.readouterr()
+    assert not output.err
+    assert len(output.out.splitlines()) == 1
+    assert json.loads(output.out) == {"result": "failed", "reason": "buildx_unavailable"}
+
+
+@pytest.mark.parametrize("apply", [False, True], ids=["preview", "apply"])
+def test_buildx_probe_precedes_all_lookups(registry, apply):
+    def run(args, **kwargs):
+        if args == BUILDX_VERSION:
+            assert not registry.commands and not registry.requests
+        return registry.run(args, **kwargs)
+
+    argv = ["--apply"] if apply else []
+    assert registry.module.main(argv, client=registry.client, run=run) == 0
+    assert registry.commands[0] == BUILDX_VERSION
+    assert registry.commands.count(BUILDX_VERSION) == 1
+    assert "inspect" in registry.commands[1]
+    assert registry.requests
 
 
 def test_preview_is_default_and_performs_no_writes(registry, capsys):
@@ -216,10 +257,12 @@ def test_verification_failure_stops_and_can_be_retried(registry, capsys):
     assert len(registry.copies) == 1
 
 
-def test_invalid_source_inspection_blocks_writes(registry, capsys):
+@pytest.mark.parametrize("apply", [False, True], ids=["preview", "apply"])
+def test_invalid_source_inspection_blocks_writes(registry, capsys, apply):
     source = f"{registry.module.OLD}/runtime:{registry.module.TAG}"
     registry.inspect_error = (source, "sensitive error")
-    assert registry.invoke(apply=True) != 0
+    assert registry.invoke(apply=apply) == 2
+    assert registry.commands[0] == BUILDX_VERSION
     assert json.loads(capsys.readouterr().out)["reason"] == f"inspection_inconclusive: {source}"
     assert not registry.copies
 

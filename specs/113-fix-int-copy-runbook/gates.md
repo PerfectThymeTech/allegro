@@ -66,3 +66,5 @@ on the human's behalf.
 - 2026-12-15 — resumed: T006 (PR #190 comment 7728309162)
 - 2026-12-15 — implement session: T006–T007 (Phase 4: US2 — temporary sign-in (P1))
 - 2026-12-15 — paused after T007: Phase 4 done
+- 2026-12-15 — resumed: T008 (PR #190 comment 7728679140)
+- 2026-12-15 — implement session: T008–T009 (Phase 5: US3 — fail before lookup (P2))
