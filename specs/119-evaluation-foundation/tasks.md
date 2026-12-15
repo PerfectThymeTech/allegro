@@ -3,14 +3,15 @@
 Inputs: [spec](spec.md), [plan](plan.md), [research](research.md),
 [data model](data-model.md), [HTTP contract](contracts/evaluation.md) and
 [validation guide](quickstart.md). Paths start at the repository root.
-Implementation requires recorded human approval. Separately, **block any
-deployment**, including protected CI, until the dated FR-023
-[platform-owner evidence](research.md#evidence-by-decision-point) and
-[sizing recomputed from verified capacity](research.md#sizing-by-model)
-are complete. The maintainer confirmed Luna availability only.
+Implementation requires fresh recorded human approval. It does not authorize
+publication, provisioning, activation or live calls. **Block any deployment**,
+including protected CI, unless normal protected plan and apply review and
+automated [FR-023 checks](research.md#evidence-by-decision-point) validate
+the provider configuration and [joint sizing](research.md#sizing-by-model).
+The maintainer confirmed Luna availability only.
 Use Global Standard `gpt-6-luna` (`2026-09-22`) first. Consider
 `gpt-6.2-sol` (`2026-11-17`) only through the reviewed T033 quality comparison
-and equivalent evidence. No automatic substitution or runtime coupling.
+and equivalent deployment checks. No automatic substitution or runtime coupling.
 No new screens or execution.
 Write failing tests before behavior; include tests with any additional executable
 changes. `[P]` means independent within the indicated group after prerequisites.
@@ -80,7 +81,8 @@ and blocked pins even when inference fails (SC-004–007, SC-009–012, SC-014�
 - [X] T030 [US5] Implement durable due-work discovery, idempotent verified deletion shared with the independent scheduled purge, immediate escalation, expiry projections and pin/save refusals in `code/evaluation/src/evaluation/retention.py` and `code/evaluation/src/evaluation/drafts.py` per `data-model.md` `Case.expiresAt`; retain no draft originals (T027).
 - [X] T031 [US5] Implement the fixed prompt, bounded stateless Azure OpenAI v1 inference on one pinned Global Standard deployment (Luna first, no fallback), remaining-lifetime checks, disabled storage, independent English Azure AI Language detection and PII with logging opt-out and deterministic local rules in `code/evaluation/src/evaluation/deidentification.py` per `data-model.md` `Checked.name`, `Checked.expectedResult`, `Checked.summary`, `Checked.status` (T028).
 - [X] T032 [US5] Connect restartable, fenced enrichment and independent retention scheduling to `code/evaluation/src/evaluation/api.py` and `code/evaluation/src/evaluation/maintenance.py`; verify nonblocking saves, per-field audit and backlog/late alerts in `code/evaluation/tests/integration/test_maintenance.py` (FR-019, FR-024, FR-031).
-- [ ] T033 [US5] After the separate protected CI prerequisite below, add `code/evaluation/tests/evaluation/test_release.py` for live pinned inference and independent checks on the exact reviewed revision. Require zero kept identifiers, expected safe fields, faithful outcomes and summaries, and no missing results or regression. Only for demonstrated Luna quality insufficiency compare Sol under identical conditions per [quality comparison](research.md#quality-comparison); record content-free PR results and require reviewed evidence before a switch (FR-033, SC-014).
+- [ ] T049 [US5] After T031, extract only T044's synthetic packaging and checks. First test isolation and no work on boot in `code/tools/scripts/test_images.py`, then add a locked synthetic-only target in `code/evaluation/Dockerfile` with the actual transformation and `code/evaluation/tests/evaluation/v1.json`. Scan the image and dependencies via `code/tools/scripts/audit_dependencies.py`. No API, stores, maintenance, credentials, publication or live calls (FR-022–024, FR-033).
+- [ ] T033 [US5] **Blocked pending the handoff below.** Add `code/evaluation/tests/evaluation/test_release.py` to the synthetic target. Test fail-closed scoring, request limits, cancellation and result binding offline; obtain independent review of the exact suite SHA and protected digest promotion before a separately authorized [live run](quickstart.md#protected-verification). Exercise the actual pinned transformation and independent checks. Require zero kept identifiers, expected safe fields, faithful outcomes and summaries, and no missing results or regression. Only for demonstrated Luna quality insufficiency compare Sol under identical conditions per [quality comparison](research.md#quality-comparison). Record only the verified summary in the PR; keep unchecked until the live suite passes (FR-033, SC-014).
 
 ## Phase 7: US4 — Human ratings (P2)
 
@@ -105,26 +107,29 @@ content, deny draft and asset mutations and exclude protected records (SC-007–
 ## Phase 9: Infrastructure, delivery and documentation
 
 - [ ] T042 [P] Test preview, idempotence, explicit designated user and absence of default reader grants in `code/infra/scripts/identity/tests/Evaluation.Tests.ps1`, then extend `code/infra/scripts/identity/Initialize-Identity.ps1` and record directory owner and rollback in `docs/runbooks/terraform-delivery.md` (FR-030).
-- [ ] T043 [P] Test `int` Sweden Central resources, regional storage, one pinned Global Standard deployment independent of runtime, rejection of automatic upgrades/fallback, independent purge schedule and alerting, network, identity, retention, policy and backup restrictions in `code/infra/terraform/app_environment/tests/evaluation.tftest.hcl` and update `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl` (FR-016–017, FR-022–023).
-- [ ] T044 [P] Build `code/evaluation/Dockerfile` and extend `code/tools/scripts/test_images.py` and `code/tools/scripts/audit_dependencies.py` to smoke, isolate and scan the actual image and its dependencies (FR-022, FR-024).
+- [ ] T043 [P] Test `int` Sweden Central resources, regional storage, reuse of #192's private `evaluation_services`, rejection of absent or mismatched pins, insufficient joint capacity, automatic upgrades/fallback and CI store grants, independent purge schedule and alerting, network, identity, retention, policy and backup restrictions in `code/infra/terraform/app_environment/tests/evaluation.tftest.hcl` and update `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl` (FR-016–017, FR-022–023).
+- [ ] T044 [P] Build the separate application target in `code/evaluation/Dockerfile` and extend `code/tools/scripts/test_images.py` and `code/tools/scripts/audit_dependencies.py` to smoke, isolate and scan the service image and its dependencies without synthetic fixtures (FR-022, FR-024).
 - [ ] T045 Implement scoped Cosmos containers in `code/infra/terraform/modules/data-store/main.tf` and `code/infra/terraform/app_environment/data_store.tf`; add regional private storage, tagging and lifecycle in `code/infra/terraform/modules/evaluation-storage/main.tf` (T043, SC-009).
-- [ ] T046 Compose private endpoints, DNS, managed identity, RBAC, dedicated `GlobalStandard` model pin per T033 and independent regional English Language checks, signing references, internal app, independent scheduled purge job and immediate failure alerts in `code/infra/terraform/app_environment/evaluation.tf`, `container_apps.tf`, `monitoring.tf` and `variables.tf` in that directory; verify locked providers, Sweden Central location and default-deny environment inputs in `code/infra/environments/int/int.tfvars.json` and `code/tools/scripts/validate_environment.py` (FR-016–017, FR-023–024).
+- [ ] T046 After a passing live T033, consume #192's same-root `evaluation_services` mapping for the tested Global Standard pin and regional Language checks without duplicating resources. Compose private storage endpoints, DNS, distinct application identity, scoped RBAC, signing references, internal app, independent scheduled purge job and immediate failure alerts in `code/infra/terraform/app_environment/evaluation.tf`, `container_apps.tf`, `monitoring.tf` and `variables.tf` in that directory; verify locked providers, joint sizing, Sweden Central location and default-deny environment inputs in `code/infra/environments/int/int.tfvars.json` and `code/tools/scripts/validate_environment.py` (FR-016–017, FR-023–024).
 - [ ] T047 Document ownership with all three diagrams in `docs/architecture.md`, access, global inference versus storage geography and provider handling in `docs/security.md`, roles in `docs/configuration-guide.md`, settings in `docs/environments.md`, interface migration in `code/contracts/README.md` and service setup in `docs/development-setup.md` (FR-025).
-- [ ] T048 Document thresholds, owner, pre-deployment evidence and sizing checks, deletion, recovery, deployment and rollback in `docs/runbooks/evaluation.md` and test procedures in `docs/testing.md`; execute `specs/119-evaluation-foundation/quickstart.md` including rejection of missing or insufficient FR-023 evidence or sizing, CI evidence, Terraform checks, private synthetic throughput and capacity verification. Require provider and jurisdictional review and removal drills before real ingestion or production (FR-016, FR-023–025, FR-033).
+- [ ] T048 Document thresholds, owner, protected plan/apply checks, deletion, recovery, deployment and rollback in `docs/runbooks/evaluation.md` and test procedures in `docs/testing.md`; execute `specs/119-evaluation-foundation/quickstart.md` including rejection of missing, stale or insufficient FR-023 inputs or sizing, Terraform checks, private synthetic throughput and capacity verification. Verify the live T033 result still covers the evaluated behavior before merge. Require provider and jurisdictional review and removal drills before real ingestion or production (FR-016, FR-023–025, FR-033).
 
 ## Dependencies and execution order
 
 Setup → shared foundation → US1, US2 and US3 → US5 after US2 →
 US4 after US3 and US5 → US6 after all API operations → delivery verification.
 Use fixture references for isolated stories; serialize edits to shared routers.
-T042–T044 can start independently once the service shape is fixed. T046 needs
-T033 and T042–T045. **Before T033** require a separate merged prerequisite PR providing
-an isolated protected VNet runner and synthetic model environment independent
-of T046. Verify that PR required FR-023 evidence and sizing **before**
-provisioning, not first at T033. Require them separately for Sol before
-deploying it for comparison. Record the PR and evidence references and
-verify only reviewed revisions can run. That PR
-owns shared workflow and publishing changes, not #119. No provisioning here.
+T049 is the offline slice of T044 placed after T031 without renumbering
+existing tasks. It neither starts nor satisfies T033. **Before T033** require
+T049 and the [#193 handoff](https://github.com/PerfectThymeTech/allegro/blob/447c02c/specs/192-azure-synthetic-evaluation/quickstart.md#handoff-to-183):
+the #183 maintainer records the merged #193 and separate shared workflow PR,
+protected deployment checks, private connectivity and synthetic smoke results.
+Only the trusted hosted workflow may control the private Azure job. No shared
+workflow edits here. Stop for separate review and authorization before
+publishing or running the #183 candidate; a new SHA needs a new binding.
+Smoke and doubles cannot substitute for T033. **Live T033 must pass before
+T046 and #183 merge.** T042–T044 can then proceed in parallel; T046 also
+needs T042–T045. Revalidate FR-023 and sizing before any Sol comparison.
 
 ## Parallel examples and implementation strategy
 
