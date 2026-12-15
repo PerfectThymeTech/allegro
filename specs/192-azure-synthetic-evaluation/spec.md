@@ -51,7 +51,7 @@ to implement or deploy. T033 remains blocked pending verification.
   at protected apply. Neither check replaces the other.
 - Q: Who controls runs? → A: Q3 A. The protected `int-evaluation` environment
   requires reviewers. Its dedicated federated identity can only start, stop
-  and read the one job, not change infrastructure or override reviewed inputs.
+  and read the one synthetic workload, not change infrastructure or override reviewed inputs.
 - Q: How are unmerged revisions evaluated? → A: Q4 A. Verify review of the
   exact SHA before building it without Azure credentials. A separate job
   publishes the image and binds its immutable digest to that SHA. A changed
@@ -75,8 +75,23 @@ selection and approval. T033 remains blocked until prerequisites are verified.
   boundary is unchanged.
 - Q: How should the runbook open? → A: Q3 A. First show deployment and
   data paths from left to right across GitHub, the Azure control plane and
-  the private workload. Then show review, job start, observation and
+  the private workload. Then show review, run start, observation and
   reporting from top to bottom.
+
+[Analysis pass 1 answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731692895)
+on `bf2d2db` refine the requirements, not implementation approval.
+
+- Q: What runs? → A: App. Only a synthetic entry point, never the normal API,
+  stores or boot path. Reuse #183's actual transformation and reviewed fixtures
+  for T033. One authorization per exact binding; observe one result via ARM.
+- Q: What counts as finished? → A: Guard. Require actual termination within
+  30 minutes of the original request without GitHub. Assess native guarantees
+  first; any additional safeguard needs separate review before adoption.
+- Q: What delivery changes are in scope? → A: Gap. Preserve hosted deployment;
+  specify only missing trusted dispatch, build, publication and run boundaries.
+- Q: Who verifies the prerequisite? → A: [Q4 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731325949).
+  Platform owner performs separately authorized live qualification; #183's
+  maintainer records proof before unblocking T033.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -188,7 +203,7 @@ reviewed-revision controls, and state the exact wording change #183 needs.
    until the prerequisites are verified, and #119's FR-033, SC-014 and its
    release and privacy gates are unchanged.
 3. **Given** the runbook's opening diagrams, **When** an operator traces a
-   run, **Then** they can distinguish deployment and job control from the
+   run, **Then** they can distinguish deployment and run control from the
    private model and Language calls and see what returns to GitHub.
 
 ### Edge Cases
@@ -201,7 +216,10 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - The pinned model version is retired, unavailable or out of quota: the run
   fails; no other model or version is deployed or used automatically.
 - A second start while a run is active fails, even for a different revision.
-- A run still executing at 30 minutes is stopped and fails. Request 500 is
+- Deployment, restart, scaling or replay starts no evaluation. A delayed
+  request cannot acquire a fresh time budget or run after cancellation.
+- A run not proven terminated by 30 minutes fails and blocks further
+  admission pending reconciliation. This is not compliance. Request 500 is
   allowed; attempting request 501 fails the run before sending it.
 - The workflow loses contact with Azure while observing a run: the result is
   a failure; a later observation can't turn it into a pass.
@@ -270,7 +288,7 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   model.
 - **FR-008**: Both evaluation workloads MUST use allocations and quotas
   separate from the runtime. Sharing the evaluation services MUST NOT give
-  synthetic CI or its Azure job access to application data, stores or
+  synthetic CI or its Azure workload access to application data, stores or
   credentials. Production data MUST NOT be used.
 - **FR-009**: Only model inference MAY be processed globally. The workload,
   Language checks, underlying results and Azure logs MUST stay in Sweden
@@ -283,8 +301,10 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 
 - **FR-011**: The evaluation MUST run as an on-demand Azure workload with
   private connectivity, started and observed by a protected workflow through
-  ARM. For synthetic CI, only the Azure job MAY call the evaluation model
-  and Language checks; the GitHub runner MUST NOT call them.
+  ARM. Only the isolated synthetic application entry point in Azure MAY call
+  the evaluation services for CI. It MUST NOT run the suite on boot or use
+  the normal API, store or maintenance paths. The runner MUST NOT call the
+  evaluation services.
 - **FR-012**: The workload MUST run under a dedicated managed identity with
   only the permissions it needs to call the evaluation model and Language
   checks and to pull its image. It MUST hold no secrets, keys or production
@@ -300,8 +320,8 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   Run control MUST require reviewer approval in the separate protected
   `int-evaluation` GitHub environment. Under existing Azure OIDC conventions,
   its dedicated federated identity MUST be limited to starting, stopping and
-  reading the one evaluation job. It MUST NOT change infrastructure, control
-  other jobs or assume the workload identity (FR-012).
+  reading runs of the one synthetic workload. It MUST NOT change infrastructure,
+  control other workloads or assume the workload identity (FR-012).
 - **FR-015**: Before building, the workflow MUST verify an approving review
   by someone other than the author for the exact selected SHA, including
   unmerged revisions. It MUST build from that SHA without Azure credentials.
@@ -309,7 +329,8 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   digest to that SHA. Execution MUST be refused unless that binding is
   verified. Approval MUST NOT transfer to a changed revision.
 - **FR-016**: The execution MUST use the image by its immutable digest, never
-  by a mutable tag. Even an authorized start MUST NOT allow overrides of the
+  by a mutable tag. Authorization MUST be consumed at most once for the
+  reviewed SHA and digest, never replayed. No start may override the
   reviewed image, command, arguments, environment or fixture.
 - **FR-017**: Pull requests and their checks MUST NOT receive Azure
   privileges or be able to start, change or read the evaluation workload.
@@ -318,12 +339,15 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 
 #### Bounds and outcomes
 
-- **FR-019**: To bound cost, the job MUST allow at most one concurrent run
-  across all revisions, at most 30 minutes and 500 model requests per run,
-  and zero automatic retries. Exceeding any bound MUST fail the run.
+- **FR-019**: The workload MUST admit at most one run across all revisions,
+  allow zero automatic retries and refuse model request 501 before sending.
+  Termination MUST occur within 30 minutes of the original start request,
+  including queueing, delayed startup, evaluation and shutdown, independently
+  of GitHub availability. Exceeding any bound MUST fail the run.
 - **FR-020**: Cancellation, timeout, failure, a missing or malformed result,
   and any revision, digest or model version mismatch MUST produce a failing
-  outcome. Only a complete, matching result MAY pass.
+  outcome. Only a complete result uniquely correlated via ARM to the
+  authorized request with proven timely termination MAY pass.
 
 #### Reporting and smoke fixture
 
@@ -343,7 +367,7 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - **FR-023**: The runbook MUST open with a left-to-right Mermaid map
   (GitHub → Azure control plane → private workload) distinguishing deployment
   and control actions from private data paths. A top-to-bottom Mermaid
-  sequence MUST follow, showing review, job start, observation and reporting
+  sequence MUST follow, showing review, run start, observation and reporting
   in that order. The runbook MUST document operation, ownership, evidence,
   cost, rollback and teardown.
 - **FR-024**: The feature MUST provide a handoff for #183: the merged pull
@@ -351,8 +375,11 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   controls, and the replacement wording for the runner-specific text in
   #119's plan, task dependencies and implementation question. It MUST
   document which outputs T046 reuses, sizing for both workloads and the
-  boundary that keeps CI out of application data. It MUST keep
-  T033 open until the prerequisites are verified and MUST NOT change #119's
+  boundary that keeps CI out of application data. It MUST require the
+  [independent live checklist](quickstart.md#live-qualification-checklist)
+  before unblocking T033. The live suite on #183's actual transformation
+  and reviewed fixtures MUST pass before T046 and before #183 merges.
+  The handoff MUST NOT change #119's
   FR-033, SC-014 or its release and privacy gates.
 
 ### Key Entities
@@ -388,9 +415,12 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - **SC-003**: A reviewed, unmerged revision can run by verified digest.
   No unreviewed SHA is built. 100 % of requests with a changed SHA lacking
   fresh review, a mismatched digest, missing environment approval or an
-  execution override are refused before execution.
-- **SC-004**: No two runs overlap, no run exceeds 30 minutes or 500 model
-  requests and none retries automatically. All limit violations, cancellations,
+  execution override or replay are refused before execution. Zero suite
+  invocations occur on boot, deployment or restart.
+- **SC-004**: No two runs overlap. Even with delayed start or runner loss,
+  100 % terminate within 1,800 seconds of the original request, never exceed
+  500 model requests and never retry automatically. A timeout verdict alone
+  is not proof. All limit violations, cancellations,
   timeouts, failures, missing or malformed results and mismatches fail;
   0 report a pass.
 - **SC-005**: The smoke fixture passes end to end for a reviewed revision.
@@ -413,9 +443,8 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   #183's reviewed revision through this path.
 - This feature doesn't authorize provisioning, deployment, or bypassing
   review. Provisioning happens only after the evidence gate and plan review.
-- The proposed workload is a manually triggered job in the existing
-  VNet-integrated Container Apps environment; the plan confirms the
-  mechanism.
+- Application reuse does not authorize a dedicated job, controller or guard.
+  The mechanism must prove the bounds and ARM correlation before adoption.
 - Constitution Principle XIII forbids editing #119's feature directory from
   this pull request. #119's artifacts are updated in pull request #183 by its
   own process, using this feature's handoff.

@@ -2,20 +2,15 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 1
+# Analysis pass 1: answered
 
-[Pass 1 response](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731325949)
-on `01c1487`: **Q1–Q3 open; alternatives requested. Q4 A answered.**
-Review the [application reuse proposal](research.md#reuse-assessment-for-analysis-pass-1)
-before choosing. The original [plan](plan.md), [contract](contracts/evaluation.md)
-and [tasks](tasks.md) are not approved. No job, controller, workflow split,
-change to #183's order or change to pre-merge timing is agreed.
-Reply on [PR #193](https://github.com/PerfectThymeTech/allegro/pull/193):
-`@copilot analysis pass 1 Q1: …, Q2: …, Q3: …`. Answers guide revisions
-and another analysis pass, not implementation, provisioning or deployment.
+[Maintainer answers on `bf2d2db`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731692895):
+Q1 App, Q2 Guard (assessment only), Q3 Gap. [Q4 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731325949)
+stands. See [clarifications](spec.md#clarifications). No implementation
+approval, guard selection or authorization to publish, provision or execute.
 
 ## Q1: Prevent execution overrides
 
