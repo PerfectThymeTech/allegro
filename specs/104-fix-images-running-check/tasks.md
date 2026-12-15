@@ -45,7 +45,7 @@ Every reference requested by the runbook is present without opening the portal.
 
 ## Phase 6: Cross-cutting verification
 
-- [ ] T015 Run `specs/104-fix-images-running-check/quickstart.md` offline checks and the existing `code/tools/scripts/verify_docs.py` documentation check. Compare the fake report with the runbook, record before/after regression results and check the unchanged deployment workflow contract. Before merge, use the two accepted `Single` serving observations (integer `100` each), verify automated coverage for explicit zero, missing and invalid historical weights, and confirm the deployment maintainer's pending one-time follow-up in `docs/runbooks/image-publishing.md`. Only live historical evidence is deferred: neither list returned history, so historical weights remain unverified. Do not deploy, create revisions or change traffic (FR-003, FR-005, FR-007, FR-008, SC-001–SC-004).
+- [X] T015 Run `specs/104-fix-images-running-check/quickstart.md` offline checks and the existing `code/tools/scripts/verify_docs.py` documentation check. Compare the fake report with the runbook, record before/after regression results and check the unchanged deployment workflow contract. Before merge, use the two accepted `Single` serving observations (integer `100` each), verify automated coverage for explicit zero, missing and invalid historical weights, and confirm the deployment maintainer's pending one-time follow-up in `docs/runbooks/image-publishing.md`. Only live historical evidence is deferred: neither list returned history, so historical weights remain unverified. Do not deploy, create revisions or change traffic (FR-003, FR-005, FR-007, FR-008, SC-001–SC-004).
 
 ## Dependencies and delivery
 
