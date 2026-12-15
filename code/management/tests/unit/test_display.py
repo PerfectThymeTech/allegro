@@ -9,6 +9,7 @@ from unittest.mock import Mock
 import pytest
 import reflex as rx
 
+from management_app import components
 from management_app.components import (
     IconName,
     KpiDelta,
@@ -342,6 +343,52 @@ def test_icon_tile_uses_tone_and_size_tokens(size, radius, inner):
         for value in (f"{size}px", f"var(--r-{radius})", f"var(--{ink})", f"var(--{fill})"):
             assert value in style
         assert f"width:{inner}" in tile.children[0].render()["props"]
+
+
+def test_timeline_keeps_owner_order_and_formats_only_absolute_times():
+    instant = rx.Var.create("2026-11-11T22:41:02Z")
+    root = components.timeline(
+        components.timeline_event(instant, "Session started", "Voice · R13", tone="voice"),
+        components.timeline_event(
+            rx.Var.create("+0:04"),
+            "Tool finished",
+            "lookup_invoice · 380 ms · ok",
+            relative=True,
+            tone="tool",
+        ),
+    ).render()
+    (ordered,) = _elements(root, "ol")
+    start, tool = _elements(ordered, "li")
+    for row, clock, title, detail in (
+        (start, "2026-11-11T22:41:02Z", "Session started", "Voice · R13"),
+        (tool, "+0:04", "Tool finished", "lookup_invoice · 380 ms · ok"),
+    ):
+        text = str(row)
+        assert text.index(clock) < text.index(title) < text.index(detail)
+        (dot,) = [s for s in _elements(row, "span") if '"aria-hidden":"true"' in s["props"]]
+        assert not dot["children"]
+    assert "CallerTime" in str(start) and 'mode:"second"' in str(start)
+    assert "CallerTime" not in str(tool)
+
+
+def test_audit_log_keeps_sentences_and_times_in_supplied_order_with_decorative_icons():
+    root = components.audit_log(
+        components.audit_row("2026-11-11T22:43:00Z", "i-user", "You changed the timeout."),
+        components.audit_row("2026-11-11T22:41:00Z", "i-quality", rx.Var.create("Review passed.")),
+    ).render()
+    (audit,) = _elements(root, "ul")
+    assert '"aria-label":"Audit log"' in audit["props"]
+    rows = list(_elements(audit, "li"))
+    for row, clock, sentence in zip(
+        rows,
+        ["22:43:00Z", "22:41:00Z"],
+        ["You changed the timeout.", "Review passed."],
+        strict=True,
+    ):
+        assert str(row).index(clock) < str(row).index(sentence)
+        assert "CallerTime" in str(row) and 'mode:"minute"' in str(row)
+        (symbol,) = _elements(row, "svg")
+        assert '"aria-hidden":"true"' in symbol["props"]
 
 
 def test_meter_clamps_segments_in_order_and_preserves_the_actual_value():

@@ -87,3 +87,5 @@ on the human's behalf.
 - 2026-12-15 — implement session: T028–T032 (Phase 7: US6 — browser-local time and Status (P2))
 - 2026-12-15 — T028–T032: verified both themes, stable initial output, 24-hour local dates and times in four zones, offset fallback, DST, local New Year and invalid instants. Status checks, call outcomes, last success and Refresh use the same formatter. All 2235 management tests and the production export passed; ci.py check passed (641 tools tests, 4 skipped). CodeQL found no alerts.
 - 2026-12-15 — paused after T032: Phase 7: US6 — browser-local time and Status (P2) done
+- 2026-12-15 — resumed: T033, Phase 8 meters, timelines and audit
+- 2026-12-15 — implement session: T033–T036 (Phase 8: US4 — meters, timelines and audit (P2))
