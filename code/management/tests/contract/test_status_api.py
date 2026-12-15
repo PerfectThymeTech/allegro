@@ -232,6 +232,30 @@ def client_for(handler) -> tuple[RuntimeStatusClient, Credential]:
     )
 
 
+@pytest.mark.parametrize("model", ["text", "voice"])
+def test_client_preserves_committed_and_local_fallback_pairs_without_new_fields(model):
+    responses = [
+        RUNTIME_BODY | {model: RUNTIME_BODY[model] | {"lastCallAt": at, "lastCallOutcome": outcome}}
+        for at, outcome in (
+            (None, None),
+            ("2026-11-08T10:00:00Z", "failure"),
+            ("2026-11-11T09:59:45.123456Z", "success"),
+            ("2026-11-08T10:00:00Z", "failure"),
+        )
+    ]
+    replies = iter(responses)
+    client, _ = client_for(lambda _: httpx.Response(200, json=next(replies)))
+    for expected in responses:
+        assert asyncio.run(client.fetch()) == expected
+    for key in ("lastCallAt", "lastCallOutcome"):
+        partial = {k: v for k, v in RUNTIME_BODY[model].items() if k != key}
+        broken, _ = client_for(
+            lambda _, body=RUNTIME_BODY | {model: partial}: httpx.Response(200, json=body)
+        )
+        with pytest.raises(ValueError):
+            asyncio.run(broken.fetch())
+
+
 def test_client_sends_the_workload_token_and_checks_the_body() -> None:
     seen: list[httpx.Request] = []
 
