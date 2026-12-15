@@ -1,7 +1,9 @@
 """Recording access is checked before invoking an operation or disclosing media details."""
 
+import asyncio
 import hashlib
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -11,6 +13,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 
 from management_app.security import Principal
+from tests.unit.test_recording_playback import VECTOR, media
 from tests.unit.test_security import ACTOR, ORIGIN, TENANT, signed
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
@@ -22,6 +25,7 @@ RUN = "a" * 32
 LAB = "t_" + "1" * 32
 MEMBER = f"r_{RUN}_" + "2" * 32
 MISSING = "t_" + "3" * 32
+AUDIO = f"/v1/recordings/{LAB}/audio"
 
 
 def browser(identity, actor=ACTOR, roles=(TESTER,)):
@@ -167,3 +171,222 @@ def test_browser_origin_csrf_and_application_identity(access, signing_key):
     access.item.owner_key = "b" * 64
     missing(invoke(access, "play", LAB, application))
     access.operation.assert_awaited_once()
+
+
+@pytest.fixture
+def audio(access):
+    from management_app.adapters.recording_audit import RecordingAudit
+    from management_app.api.recordings import create_router
+    from tests.integration.test_recording_audit import Container
+
+    access.container = Container()
+    access.gate.service.audit = RecordingAudit(access.container, "int", access.clock)
+    access.store.open.return_value = media()
+    access.store.read_window.return_value = VECTOR["_WINDOW"]
+    access.headers = browser(access.identity)
+    access.client.app.include_router(create_router(access.gate))
+    try:
+        yield access
+    finally:
+        access.gate.service.playback.close()
+
+
+def private(response):
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert not {"location", "etag", "content-encoding", "x-caller-instance"} & set(response.headers)
+    assert "blob.core" not in str(response.headers) and not response.history
+    assert not any(k.startswith("x-ms-") for k in response.headers)
+
+
+@pytest.mark.parametrize("track,start,first,last,expected", VECTOR["SLICES"])
+def test_http_ranges_apply_to_selected_representation(audio, track, start, first, last, expected):
+    result = audio.client.get(
+        AUDIO,
+        params={"track": track, "startMs": start},
+        headers=audio.headers | {"Range": f"bytes={first}-{last}"},
+    )
+    private(result)
+    assert result.status_code == 206 and result.content == expected
+    assert result.headers["content-type"] == "audio/wav"
+    assert result.headers["content-disposition"] == "inline"
+    assert result.headers["accept-ranges"] == "bytes"
+    assert result.headers["content-length"] == str(len(expected))
+    assert result.headers["content-range"] == f"bytes {first}-{last}/{2444 - 48 * start}"
+    assert result.headers["x-recording-state"] == "complete"
+    assert result.headers["x-recording-incomplete"] == "false"
+    (item,) = audio.container.documents.values()
+    assert item["action"] == "play" and item["outcome"] == "success"
+    if last < 44:
+        audio.store.read_window.assert_not_awaited()
+
+
+@pytest.mark.parametrize("state", ["incomplete", "failed"])
+def test_partial_prefix_supports_full_suffix_and_open_ranges(audio, state):
+    audio.store.open.return_value = media(state)
+    full = audio.client.get(AUDIO, headers=audio.headers)
+    private(full)
+    assert full.status_code == 200 and full.content.startswith(b"RIFF")
+    assert len(full.content) == int(full.headers["content-length"]) == 2444
+    assert full.content[524:526] == b"\xff\x7f"
+    assert full.headers["x-recording-incomplete"] == "true"
+    assert full.headers["x-recording-state"] == state
+    assert "content-range" not in full.headers
+    for span in ("-3", "2441-", "2441-9999"):
+        result = audio.client.get(AUDIO, headers=audio.headers | {"Range": f"bytes={span}"})
+        assert result.status_code == 206 and result.content == full.content[-3:]
+        assert result.headers["content-range"] == "bytes 2441-2443/2444"
+    assert len(audio.container.documents) == 4
+
+
+def test_empty_failed_recording_and_expiry_on_seek(audio):
+    audio.store.open.return_value = replace(media("failed"), samples=0, windows=())
+    result = audio.client.get(AUDIO, headers=audio.headers)
+    private(result)
+    assert result.status_code == 204 and not result.content
+    assert result.headers["x-recording-incomplete"] == "true"
+    audio.clock.return_value += timedelta(days=30)
+    missing(audio.client.get(AUDIO, headers=audio.headers | {"Range": "bytes=0-"}))
+    audio.store.read_window.assert_not_awaited()
+    assert [d["reason"] for d in audio.container.documents.values()] == ["play", "not_found"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "track=mixed",
+        "track=caller&track=both",
+        "startMs=1&startMs=2",
+        "startMs=-1",
+        "startMs=1.0",
+        "startMs=",
+        "download=1",
+        "owner=other",
+    ],
+)
+def test_invalid_query_only_after_authorization(audio, query):
+    path = AUDIO + "?" + query
+    result = audio.client.get(path, headers=audio.headers)
+    assert result.status_code == 400 and result.json() == {"code": "invalid_request"}
+    private(result)
+    denied = audio.client.get(path, headers=browser(audio.identity, "other"))
+    assert missing(denied) == missing(
+        audio.client.get(AUDIO.replace(LAB, "bad"), headers=audio.headers)
+    )
+    assert [d["reason"] for d in audio.container.documents.values()] == [
+        "invalid_request",
+        "not_found",
+        "not_found",
+    ]
+    audio.store.read_window.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "span",
+    [
+        "bytes=2444-",
+        "bytes=3-2",
+        "bytes=-0",
+        "bytes=-",
+        "bytes=1-2,4-5",
+        "items=0-3",
+        "bytes=+1-2",
+        "bytes=x-2",
+        "bytes=1- 2",
+        "",
+    ],
+)
+def test_unsatisfiable_ranges_and_out_of_time_offsets(audio, span):
+    headers = audio.headers | {"Range": span}
+    for query, length in (("", 2444), ("?startMs=50", 0)):
+        result = audio.client.get(AUDIO + query, headers=headers)
+        assert result.status_code == 416 and result.headers["content-range"] == f"bytes */{length}"
+        private(result)
+    missing(audio.client.get(AUDIO, headers=browser(audio.identity, "other") | {"Range": span}))
+    audio.store.read_window.assert_not_awaited()
+    assert [d["reason"] for d in audio.container.documents.values()] == [
+        "invalid_range",
+        "invalid_range",
+        "not_found",
+    ]
+
+
+def test_repeated_range_fields_and_large_offsets(audio):
+    headers = [*audio.headers.items(), ("Range", "bytes=0-1"), ("Range", "bytes=2-3")]
+    assert audio.client.get(AUDIO, headers=headers).status_code == 416
+    result = audio.client.get(AUDIO + "?startMs=" + "9" * 5000, headers=audio.headers)
+    assert result.status_code == 416 and result.headers["content-range"] == "bytes */0"
+    audio.store.read_window.assert_not_awaited()
+
+
+def test_no_audio_or_provider_detail_on_audit_outage_stale_or_corrupt_first_read(audio):
+    from management_app.adapters.recording_store import StoreUnavailable
+
+    audio.container.offline = True
+    assert audio.client.get(AUDIO, headers=audio.headers).status_code == 503
+    audio.store.read_window.assert_not_awaited()
+    audio.container.offline = False
+    audio.store.read_window.side_effect = [StoreUnavailable("private-provider"), b"private-media"]
+    for _ in range(2):
+        result = audio.client.get(AUDIO, headers=audio.headers)
+        private(result)
+        assert result.status_code == 503 and result.json() == {"code": "storage_unavailable"}
+    assert [d["reason"] for d in audio.container.documents.values()] == [
+        "storage_unavailable",
+        "corrupt",
+    ]
+
+
+def stream_request(audio, send, receive, headers=None):
+    return audio.client.app(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": AUDIO,
+            "scheme": "https",
+            "query_string": b"",
+            "http_version": "1.1",
+            "headers": [
+                (k.lower().encode(), v.encode()) for k, v in (headers or audio.headers).items()
+            ],
+        },
+        receive,
+        send,
+    )
+
+
+def test_five_slow_streams_refuse_only_authorized_overload_and_release_on_disconnect(audio):
+    async def run():
+        full, disconnect = asyncio.Event(), asyncio.Event()
+        pending = []
+
+        async def receive():
+            await disconnect.wait()
+            return {"type": "http.disconnect"}
+
+        async def stalled(message):
+            if message["type"] == "http.response.body":
+                pending.append(message)
+                if len(pending) == 5:
+                    full.set()
+                await asyncio.Event().wait()
+
+        async with asyncio.timeout(5):
+            tasks = [asyncio.create_task(stream_request(audio, stalled, receive)) for _ in range(5)]
+            await full.wait()
+            assert all(d["outcome"] == "pending" for d in audio.container.documents.values())
+            for headers, status in ((audio.headers, 429), (browser(audio.identity, "other"), 404)):
+                send = AsyncMock()
+                await stream_request(audio, send, receive, headers)
+                assert send.await_args_list[0].args[0]["status"] == status
+            disconnect.set()
+            await asyncio.gather(*tasks)
+        assert [d["reason"] for d in audio.container.documents.values()] == [
+            *(["interrupted"] * 5),
+            "overload",
+            "not_found",
+        ]
+
+    asyncio.run(run())
+    assert audio.client.get(AUDIO, headers=audio.headers).status_code == 200
