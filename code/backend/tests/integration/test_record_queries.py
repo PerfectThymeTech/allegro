@@ -3,10 +3,10 @@
 from datetime import timedelta
 
 import pytest
-from caller_runtime.services.record_queries import InvalidQuery, Query, detail, page
 
 from caller_runtime.adapters.record_repository import RecordRepository, RecordUnavailable
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
+from caller_runtime.services.record_queries import InvalidQuery, Query, detail, page
 from tests.record_doubles import RecordStore
 
 pytestmark = pytest.mark.anyio
@@ -47,7 +47,7 @@ async def seed(store, *rows):
 
 
 async def read(store, **params):
-    return await page(repository(store), Query.parse(RANGE | params), store.clock.utc_now)
+    return (await page(repository(store), Query.parse(RANGE | params), store.clock.utc_now)).data
 
 
 def ids(result):
@@ -83,8 +83,8 @@ async def test_effective_outcome_before_matching_and_expiry_before_deletion(stor
     assert not ids(await read(store, outcome="error"))
     store.clock.advance(30)
     assert ids(await read(store, outcome="error")) == ["voice"]
-    assert (await detail(repository(store), "voice", now))["endReason"] == "runtime_restart"
-    assert (await detail(repository(store), "text", now))["status"] == "active"
+    assert (await detail(repository(store), "voice", now)).data["endReason"] == "runtime_restart"
+    assert (await detail(repository(store), "text", now)).data["status"] == "active"
     store.clock.advance(60)
     assert "text" in store._container.records
     assert await detail(repository(store), "text", now) is None
@@ -186,3 +186,28 @@ async def test_bad_late_row_fails_the_entire_page(store):
     store._container.records["a"]["unexpected"] = "private"
     with pytest.raises(RecordUnavailable):
         await read(store)
+
+
+async def test_filter_values_are_parameters_and_expiry_is_checked_before_release(store):
+    await seed(store, start(store, "a").add_tool(call("privateId")))
+    replica = store.replica("reader")
+    original = replica.query_items
+    queries = []
+
+    async def delayed(query, *, parameters, **options):
+        queries.append((query, parameters))
+        async for row in original(query, parameters=parameters, **options):
+            yield row
+            store.clock.advance(90)
+
+    replica.query_items = delayed
+    now = store.clock.utc_now
+    with pytest.raises(RecordUnavailable):
+        await page(
+            RecordRepository(container=replica, utc_now=now),
+            Query.parse(RANGE | {"toolId": "privateId"}),
+            now,
+        )
+    assert store.clock.monotonic() == 90
+    assert all("privateId" not in sql for sql, _ in queries)
+    assert {"name": "@toolId", "value": "privateId"} in queries[-1][1]

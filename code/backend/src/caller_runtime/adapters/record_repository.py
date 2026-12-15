@@ -5,7 +5,7 @@ import json
 import math
 import random
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -131,6 +131,83 @@ class RecordRepository:
                 return await self._read(item)
         except RecordExpired:
             raise
+        except Exception:
+            raise RecordUnavailable from None
+
+    async def candidates(
+        self,
+        *,
+        start: str,
+        end: str,
+        at: datetime,
+        filters: Mapping[str, str],
+        before: tuple[str, str] | None = None,
+        truncated_only: bool = False,
+    ) -> AsyncIterator[StoredRecord]:
+        """Use indexed bounds; validate each complete candidate as strictly as a point read."""
+        where = [
+            "c.kind = 'record'",
+            "c.startedAt >= @start",
+            "c.startedAt < @end",
+            "c._ts + c.ttl > @epoch",
+        ]
+        values: dict[str, object] = {"start": start, "end": end, "epoch": at.timestamp()}
+        for key, predicate in (
+            ("origin", "c.origin = @origin"),
+            ("channel", "ARRAY_CONTAINS(c.channels, @channel)"),
+            ("recordId", "c.id = @recordId"),
+        ):
+            if key in filters:
+                where.append(predicate)
+                values[key] = filters[key]
+        if before:
+            where.append("(c.startedAt < @before OR (c.startedAt = @before AND c.id < @id))")
+            values["before"], values["id"] = before
+        if truncated_only:
+            where.append("c.truncated = true")
+        else:
+            for key, predicate in (
+                ("revisionId", 'ARRAY_CONTAINS(c.revisionsUsed, {"id": @revisionId}, true)'),
+                ("toolId", 'ARRAY_CONTAINS(c.toolCalls, {"toolId": @toolId}, true)'),
+                (
+                    "agentId",
+                    "(c.entryAgentId = @agentId OR c.currentAgentId = @agentId OR "
+                    'ARRAY_CONTAINS(c.handovers, {"result": "applied", '
+                    '"toAgentId": @agentId}, true))',
+                ),
+                (
+                    "communityId",
+                    "(c.firstCommunityId = @communityId OR c.currentCommunityId = @communityId OR "
+                    'ARRAY_CONTAINS(c.handovers, {"result": "applied", '
+                    '"communityId": @communityId}, true))',
+                ),
+            ):
+                if key in filters:
+                    where.append(predicate)
+                    values[key] = filters[key]
+        if "outcome" in filters:
+            # A due record may have ended effectively even when the sweep hasn't committed.
+            where.append("(c.outcome = @outcome OR (c.status = 'active' AND c.dueAt <= @at))")
+            values["outcome"] = filters["outcome"]
+            values["at"] = (
+                at.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
+            )
+        query = "SELECT VALUE c FROM c WHERE " + " AND ".join(where)
+        try:
+            rows = self._container.query_items(
+                query + " ORDER BY c.startedAt DESC, c.id DESC",
+                parameters=[{"name": "@" + k, "value": v} for k, v in values.items()],
+                max_item_count=100,
+            )
+            count = 0
+            async for row in rows:
+                count += 1
+                if count % 100 == 0:
+                    await asyncio.sleep(0)
+                try:
+                    yield self._stored(row["id"], row)
+                except RecordExpired:
+                    continue
         except Exception:
             raise RecordUnavailable from None
 
