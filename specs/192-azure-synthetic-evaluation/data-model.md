@@ -7,6 +7,12 @@ still applies. Do not put live values or example approvals in the defaults.
 
 ## Evaluation environment and evidence
 
+Field groups: `Environment.mode`, `Environment.region`, `Environment.names`,
+`Environment.language_tier`, `Environment.capacity`, `Environment.release`,
+`Environment.sizing`, `Environment.evidence`; each `Evidence.category`,
+`Evidence.owner`, `Evidence.observed`, `Evidence.expiry` and `Evidence.value_or_ref`
+is governed by the rules below.
+
 `app_environment.synthetic_evaluation` in `int.tfvars.json` is absent/off by
 default. Only `int` in `swedencentral` can opt in. A reviewed `enabled` record
 contains unique account and job names, Language tier, model capacity units,
@@ -40,6 +46,11 @@ nor supplying `approved: true` constitutes proof of approval.
 
 ## Capacity and cost
 
+Per workload: `Sizing.r`, `Sizing.k`, `Sizing.d`, `Sizing.p`, `Sizing.maxima`,
+`Sizing.concurrency`, `Sizing.time_budget`, `Sizing.sources`. Joint calculation:
+`Sizing.reserve`, `Sizing.schedule`, `Sizing.prices`, `Sizing.cost_ceiling`,
+`Sizing.fingerprint`.
+
 For each workload `w` record conservative peak requests/minute `r`, maximum
 estimated provider token charge per request `k` including allowed output and
 reasoning, detection and PII requests/minute `d,p`, input/output/context maxima,
@@ -67,6 +78,11 @@ counts integral, demand nonnegative and nonzero for each required operation.
 
 ## Reviewed revision
 
+`Release.repository_id`, `Release.source_sha`, `Release.digest`, `Release.pr`,
+`Release.review_id`, `Release.workflow`, `Release.control_sha`, `Release.run_id`,
+`Release.attempt`, `Release.artifact_id`, `Release.checksum`, `Release.fixture_hash`,
+`Release.expected_counts`, `Release.image`, `Release.scan`, `Release.model_version`.
+
 Key: repository ID + exact source commit + immutable manifest digest. Bind
 source PR number, independent review ID, workflow path and trusted control
 SHA, build run ID and attempt, artifact ID and checksum, fixture/suite hash
@@ -78,6 +94,11 @@ evidence fingerprint, Terraform plan hash, environment reviews and execution
 reference form the audit chain. A changed binding requires new review.
 
 ## Execution and result
+
+`Execution.job`, `Execution.name`, `Execution.dispatch`, `Execution.release`,
+`Execution.status`, `Execution.deadline`; `Result.binding`, `Result.fixture_hash`,
+`Result.model_version`, `Result.counts`, `Result.checks`, `Result.complete`,
+`Result.verdict`.
 
 ```mermaid
 stateDiagram-v2
