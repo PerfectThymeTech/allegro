@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 1
 accepted_risks: 0
@@ -58,3 +58,4 @@ on the human's behalf.
 - 2026-12-15 — analyze pass 1: 3 finding(s) posted as questions (I1 commit tag absence, I2 scan severity, I3 job permissions and guard assertions)
 - 2026-12-15 — analysis pass 1: @marvinbuss answered Q1 A, Q2 A, Q3 A (PR #196 comment 7742596503); refresh the unapproved design and tasks for strict absence, shared scan policy and per-role guards. No implementation approval.
 - 2026-12-15 — plan created or updated: shared tag absence and redacted scan checks, separate package setup and exact role permissions (I1–I3)
+- 2026-12-15 — tasks created or updated: aligned T003–T004, T006–T007, T009–T010 and T012 with I1–I3; all 17 task IDs retained
