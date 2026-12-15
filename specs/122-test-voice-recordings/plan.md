@@ -3,7 +3,7 @@
 **Branch**: `copilot/feature-keep-test-voice-audio` | **Date**: 2026-12-15 | **Spec**: [#122](spec.md)
 
 **Input**: [Issue #122](https://github.com/PerfectThymeTech/allegro/issues/122)
-and both clarification rounds. Design only; no deployment authorized.
+and the clarification and analysis answers. Design only; no deployment authorized.
 
 ## Summary
 
@@ -84,10 +84,20 @@ recovery remain authoritative. No model or agent can control recording.
    Target zero extra call failures or stranded slots under injected faults.
 3. Limit [management](contracts/management.md) to five streams per replica,
    one read window each, 10 s stalled writes, 2 s audit operations and
-   30 s per delete request. Audit and return `429` on authorized overload.
+   30 s per delete **request**, not per run. Audit and return `429` on authorized overload.
    Recheck every range. Record allowed streams before first byte and finalize
    outcomes on completion or disconnect. No raw paths, request values,
    exception bodies or storage credentials in access logs.
+   Individual deletion requires stopped, finalized capture (including failed
+   and incomplete objects); otherwise return the audited missing-object `404`.
+   For a drained run, use the [management API](contracts/management.md#deletion-and-audit)
+   to advance one durable owner audit in bounded batches. Checkpoint ownership
+   verification before deletion, then remove conditionally from the head of
+   the shrinking prefix. Reserve time to persist progress and return empty
+   `202` for retries, `204` only after confirming the prefix is empty. Restarting
+   verification on every request could starve large runs. Include checkpoint
+   writes in audit RU estimates and alert Operations after 5 minutes without
+   progress on a pending deletion.
 4. Sweep at startup and hourly even with capture off. List 256 objects per
    page with metadata, cap each pass at 50 minutes and resume continuation
    next pass. Use conditional deletes and idempotent expiry audit IDs.
@@ -99,7 +109,9 @@ recovery remain authoritative. No model or agent can control recording.
    trace envelope with FR-020 names, fixed reasons/outcomes and bounded
    IDs, durations, sizes and counts only. Measure refusal/failure rates,
    active workers, saturation, first playback byte, dependency latency, sweep
-   lag and audit errors without per-user metric labels. Keep call health
+   lag and audit errors without per-user metric labels. First byte is diagnostic
+   only: [SC-003](quickstart.md) times client rendering at silent and audible
+   offsets and audible output at audible starts. Keep call health
    independent of recording availability.
 
 ### Azure and rollout

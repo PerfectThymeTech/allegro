@@ -2,15 +2,13 @@
 feature: 122-test-voice-recordings
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analyze pass 1
+# Answers: analyze pass 1
 
-Reply on [PR #194](https://github.com/PerfectThymeTech/allegro/pull/194)
-in one comment, for example `@copilot Q1: A, Q2: A, Q3: A`, or answer in a
-live session. Both clarification rounds remain in [the spec](spec.md#clarifications).
-These answers select corrections, **not** implementation approval.
+@marvinbuss selected **Q1: A, Q2: A, Q3: A** in [PR comment 7742596526](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7742596526).
+The [spec](spec.md#clarifications) records these corrections, not implementation approval.
 
 ## Q1: Playback into silence
 

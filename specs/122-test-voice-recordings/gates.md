@@ -1,7 +1,7 @@
 ---
 feature: 122-test-voice-recordings
 issue: 122
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -52,3 +52,4 @@ on the human's behalf.
 - 2026-12-15 — plan created or updated
 - 2026-12-15 — tasks created or updated
 - 2026-12-15 — analyze pass 1: 3 finding(s) posted as questions
+- 2026-12-15 — analyze pass 1: @marvinbuss chose A for Q1–Q3 in PR comment 7742596526; integrated A1, I1 and U1 in the spec, design, verification guide and tasks; no implementation approval

@@ -16,7 +16,7 @@ Use `IdentityService` browser sessions and configured roles; for an authorized
 tester application use the verified application identity, not a user supplied
 on its behalf. Reject mixed credentials. Don't reuse a dual-role start check
 for read access. Missing, malformed or foreign ID, wrong role/owner, expired,
-deleted, still-open and unknown objects all return the same `404` response
+deleted, still-open and unknown individual recordings all return the same `404` response
 (`{"code":"not_found"}`), including headers. Authorize **before** returning
 length, validation errors, range or state. Invalid raw values never reach logs.
 
@@ -53,24 +53,46 @@ length, validation errors, range or state. Invalid raw values never reach logs.
 
 ## Deletion and audit
 
-- `DELETE /v1/recordings/{id}` conditionally deletes the object; `204` only
-  after confirmed erasure. Later reads, ranges or deletes return `404`.
+- `DELETE /v1/recordings/{id}` requires stopped and finalized capture. Before
+  creation, while recording or during finalization, even the owner gets the
+  same audited `404` as for a missing object. Never cancel the writer. Delete
+  complete, incomplete and failed objects conditionally, including those with
+  no playable samples. Return `204` only after confirmed erasure. Later reads,
+  ranges or individual deletes return `404`.
 - `DELETE /v1/recordings/runs/{runId}` has no body. #156/#167 must stop new
   starts, expire outstanding permits and drain writers before calling during
-  run deletion. Never reuse the run ID. Page the exact prefix, verify **all**
-  members' run and owner before deleting any, then re-page and conditionally
-  delete, checking each member again. No matching recordings or wrong owner:
-  identical `404`, no deletes. Still active: `409` to owner, retry after drain.
-  Verify prefix empty before `204`. On a partial failure return `503`, not
-  success; retry removes remaining members without recreating any. No list,
-  transcript, conversation delete or per-member response.
-- Reserve a single management audit item per request before streaming or
+  run deletion. Never reuse the run ID. Reauthorize every call against the
+  stored owner or, on first use, the first matching member. Wrong owner or
+  no matching recordings and no existing operation: identical audited `404`,
+  no mutation of the run. Still active: `409` to the owner, retry after drain.
+  Never expose a list, cursor or per-member result.
+- Advance one [owner audit](../data-model.md) per run, at most 256 members
+  and 30 s per request. Leave time for a checkpoint. **Verify** the exact
+  prefix one member per page, persisting the continuation after each verified
+  member so the full batch need not fit in one request.
+  Check scope, run, owner and finalization for **all** members before deleting
+  any. Reject inconsistent ownership with `404` and no deletion.
+- **Delete** from the start of the remaining prefix, rechecking each member.
+  Persist the pending ID and ETag before conditional removal. After timeout
+  reconcile by reading that object: retry only a matching version, stop on
+  conflict, and count a pending member once on confirmed absence when
+  clearing pending. Exclude members already gone before selection.
+  Never recreate an object. Persist phase and count changes using the audit
+  ETag; a racing request reloads rather than overwriting progress.
+- On a batch limit or timeout in either phase with durable progress available,
+  return empty `202`. Repeat the same DELETE to resume, never restart from
+  page one of verification. Return empty `204` only after verifying the prefix
+  empty and committing completion; replay that result to the owner while
+  retained. If the checkpoint cannot be confirmed, fail closed with `503`
+  and reconcile on retry. No conversation deletion.
+- Reserve a single management audit item per attempt before streaming or
   mutating. Complete it by conditional update with action (`play`, `peaks`,
   `delete`, `delete_run`), user, time, target, outcome and run deletion count
   including partial results. Record refusals and validation failures too.
-  Count each range as playback; one run request is **one** audit, not one
-  per object. On audit outage fail closed before effects, emit a content-free
-  error and alert. Keep ambiguous commits pending for reconciliation; never
+  Count each range as playback; authorized run retries update **one** logical
+  audit, not one per request or object. Audit refusals separately without
+  changing owner progress. On audit outage fail closed before effects, emit
+  a content-free error and alert. Keep ambiguous commits pending for reconciliation; never
   automatically replay a mutation to repair audit. Terminate rather than
   substitute content after headers. Record stream interruption separately.
 - Storage or audit unavailability: fixed `503` without provider detail.

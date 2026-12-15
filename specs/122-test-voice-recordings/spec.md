@@ -57,6 +57,9 @@ on the Test page.
 - Q: Should this feature turn test recording on in `int`, or ship with it off everywhere? → A: Modified A. The central voice backend records for every authorized test client; the management application doesn't. A backend application configuration flag, off by default, gates recording for all test clients and is set on explicitly for `int` in this feature through Terraform. The flag only makes recording available: the Test page still needs an explicit opt-in for each session before the microphone opens, with no carry-over. The backend is designed for reuse by future call sources without enabling production, telephony or customer calls now. No separate jurisdictional review is required for non-production test recording, `int` included; the constitution's review before production use stays in force, and the separate proposal #198 is not a dependency. SC-003 and SC-004 are measured in `int` after the authorized deployment. No review has been performed or attested. (@marvinbuss, PR comment 7737169955)
 - Q: Should this feature build the copy of a recording into a dataset? → A: No; #158 owns the copy (A). Only users authorized to play a recording may copy it, subject to the dataset's permissions and to #158 disclosing the dataset's different access and retention; the source recording keeps its 30-day limit. (@marvinbuss, PR comment 7737169955)
 - Q: Should this feature provide an operation that deletes every recording of a run? → A: Yes (A): one audited, content-free delete-by-run operation, allowed for the run's owner, tested with synthetic run ids; #156 and #167 call it when they delete a run. No conversation deletion operation. (@marvinbuss, PR comment 7737169955)
+- Q: What counts as playback starting within two seconds? → A: First rendered sample at any valid offset, including silence, and audible output at audible starts. Preserve session timing; network response alone is insufficient. (@marvinbuss, PR comment 7742596526, A1)
+- Q: Can the owner delete during capture? → A: No. Return the same audited 404 as for a missing recording until capture stops and finalization finishes. Failed and incomplete recordings then qualify too. (@marvinbuss, PR comment 7742596526, I1)
+- Q: How does a large run deletion finish? → A: On a drained run, persist bounded batches under one audited owner operation. Retry an empty 202 to resume; return 204 only after verified erasure. (@marvinbuss, PR comment 7742596526, U1)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -179,7 +182,8 @@ any storage address or credential in responses.
    audio with a track choice of caller, assistant or both, **Then** the audio
    of that choice is streamed.
 2. **Given** a start offset, **When** playback is requested, **Then** the
-   audio starts at that offset on the session clock.
+   audio starts at that offset on the session clock, without skipping silence.
+   Both silent and audible starts meet SC-003.
 3. **Given** the player asks for a byte range, **When** the request arrives,
    **Then** only that range is returned, so the player can seek.
 4. **Given** any playback response, **When** it is inspected, **Then** it holds
@@ -210,18 +214,17 @@ each source, and check the outcome and the audit record.
 
 **Acceptance Scenarios**:
 
-1. **Given** a Test page recording, **When** its owner requests playback,
+1. **Given** a finalized Test page recording, **When** its owner requests playback,
    peaks or deletion, **Then** the request succeeds.
 2. **Given** a Test page recording, **When** any other user requests playback,
    peaks or deletion, testers and editors of the environment included,
    **Then** the request fails as not found.
-3. **Given** a simulated caller or quality run recording, **When** a user with
+3. **Given** a finalized simulated caller or quality run recording, **When** a user with
    the tester or editor role in the environment requests playback or peaks,
    **Then** it succeeds; any other user gets not found.
-4. **Given** a simulated caller or quality run recording, **When** its owner
-   (the user who started the run) deletes it, or calls the run deletion
-   operation for its run, **Then** it is deleted; a deletion request from
-   anyone else fails as not found.
+4. **Given** a finalized simulated caller or quality run recording, **When**
+   its owner (the run starter) completes individual or run deletion, **Then**
+   it is deleted; a deletion request from anyone else fails as not found.
 5. **Given** any playback, peaks read, deletion or run deletion, **When** it
    succeeds or fails, **Then** an audit record holds the user, recording id
    (or run id), action, time and outcome, and no audio or text.
@@ -277,20 +280,23 @@ run deletion operation and check they are all gone.
 1. **Given** a recording that started more than 30 days ago, **When** the
    storage lifecycle runs, **Then** the recording, its metadata and its peaks
    are deleted.
-2. **Given** the owner deletes a recording, **When** the delete completes,
+2. **Given** the owner deletes a finalized recording, including a failed or
+   incomplete one, **When** the delete completes,
    **Then** its audio, metadata and peaks can no longer be read, and no
    version or long soft-deleted copy remains.
-3. **Given** recordings of a synthetic run id, **When** the run's owner calls
-   the run deletion operation for that run id (as #156 and #167 do when they
-   delete a run), **Then** every recording of the run, with its metadata and
-   peaks, is deleted, one audit record is written, and the response holds no
-   content.
+3. **Given** a drained synthetic run, **When** its owner retries after a
+   timeout during ownership verification or deletion, **Then** the same
+   operation resumes with one audit record. It reports pending without
+   content until all recordings, metadata and peaks are verified gone.
 4. **Given** recordings of a run, **When** anyone but the run's owner calls the
    run deletion operation for it, **Then** nothing is deleted and the answer is
    the same as for a run id without recordings.
 5. **Given** a recording that was played or copied elsewhere, **When** 30 days
    have passed since it started, **Then** it is deleted; nothing extends its
    retention.
+6. **Given** capture or finalization is in progress, **When** the owner
+   requests individual deletion, **Then** the request is audited and returns
+   the same not-found response as a missing recording, without affecting capture.
 
 ---
 
@@ -431,10 +437,12 @@ recording's state.
 - **FR-015**: Responses to the browser MUST NOT contain storage addresses,
   shared access tokens or keys; the browser MUST reach audio only through the
   management application.
-- **FR-016**: The owner MUST be able to delete a recording explicitly; the
-  delete MUST remove its audio, metadata and peaks. The owner of a Test page
-  recording is the tester; the owner of a simulated caller or quality run
-  recording is the user who started the run.
+- **FR-016**: Individual deletion MUST require capture to stop and the
+  recording to be finalized first. Until then even the owner MUST receive
+  the same audited 404 as for a missing recording. The owner MUST be able to
+  delete complete, incomplete and failed recordings, removing their audio,
+  metadata and peaks. The owner of a Test page recording is the tester; the
+  owner of a simulated caller or quality run recording is the run starter.
 - **FR-017**: Playback MUST be streaming only; the system MUST NOT offer a
   download of the recording as a file, as an action or an interface.
 
@@ -450,7 +458,8 @@ recording's state.
 - **FR-019**: Every playback, peaks read, deletion and run deletion, allowed or
   refused, MUST write an audit record with the user, the recording id (for a
   run deletion, the run id and the number of recordings deleted), action, time
-  and outcome.
+  and outcome. Authorized retries of a run deletion MUST update the same
+  logical audit record; denied attempts MUST be audited separately.
 - **FR-020**: The events `recording.started`, `recording.refused`,
   `recording.finished`, `recording.failed`, `recording.played`,
   `recording.deleted` and `recording.run_deleted` MUST be logged with ids,
@@ -465,9 +474,12 @@ recording's state.
   every recording of a run id, with its metadata and peaks. Only the run's
   owner may call it; any other caller MUST get the same answer as for a run id
   without recordings. It MUST be audited (FR-019), and its request, response
-  and logs MUST hold no content. #156 and #167 call it when they delete a run;
-  until runs exist, it MUST be tested with synthetic run ids. The system MUST
-  NOT add a conversation deletion operation.
+  and logs MUST hold no content. When deleting a run, #156 and #167 MUST
+  stop new starts and drain writers before calling it. Verification and
+  deletion MUST make durable progress in bounded batches. A pending operation
+  MUST return an empty 202 and resume on retry; only verified erasure permits
+  an empty 204. Tests MUST use synthetic run ids and cover timeouts in both
+  stages. The system MUST NOT add a conversation deletion operation.
 - **FR-023**: Recordings MUST be stored privately in the environment's region,
   encrypted at rest and in transit, reached through private networking with
   managed identities only (the voice backend writes; the management
@@ -532,15 +544,18 @@ recording's state.
 - **SC-002**: In automated tests, every playback, peaks read and deletion by a
   user who isn't allowed returns not found, and 100% of them leave an audit
   record.
-- **SC-003**: A tester can start playback of a finished recording at any
-  offset and hear audio within 2 seconds, measured in `int` after the
-  authorized deployment.
+- **SC-003**: From playback initiation at any valid offset of a finished
+  recording, the client renders the first sample within 2 seconds, including
+  silent starts. At audible starts it also produces audible output within
+  the same 2 seconds. Preserve silence and the shared session clock. Measure
+  both cases in `int` after authorized deployment; a network response alone
+  is not evidence of playback.
 - **SC-004**: With 5 concurrent recorded voice sessions at the slot limit, the
   p95 first-audio latency is within 10% and frame loss within 0.1 percentage
   points of unrecorded sessions, measured in `int` after the authorized
   deployment and recorded in the capacity documentation.
 - **SC-005**: 100% of recordings that started more than 30 days ago are gone
-  within 1 day after that, and an owner's explicit delete or run deletion
+  within 1 day after that, and a completed individual or run deletion
   leaves nothing readable.
 - **SC-006**: Log, metric and audit samples from recorded sessions contain no
   audio bytes and no conversation text, shown by automated tests.

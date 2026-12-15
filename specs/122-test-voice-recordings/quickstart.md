@@ -38,14 +38,24 @@ uv run --project code/tools --locked python code/tools/scripts/verify_terraform.
    and unchanged call outcome and slot release across five actors.
 3. **US3–US5.** Use the returned ID with the [management API](contracts/management.md).
    Play caller, assistant and mixed; compare a header range and an unaligned
-   seek with slices of the offset response. Check 50 peaks/s per track,
+   seek with slices of the offset response. Exercise the SC-003 client checks
+   below with synthetic audible starts and a silent gap longer than 2 s.
+   Confirm a prompt response with delayed rendering fails the check.
+   Check 50 peaks/s per track,
    clipped last bin, invalid intervals and `416`. Verify no storage headers
    or download. Compare owner, other tester, editor, wrong environment and
    missing cases for all verbs. Check audit including each denial, no content
    in observability or audit, and no bytes released when audit is unavailable.
-4. **US6.** Delete one, then a synthetic run spanning multiple listing pages.
-   Check foreign runs untouched, wrong owner indistinguishable from missing,
-   one run audit, and later ranges denied. Advance to just before and exactly
+4. **US6.** Compare an owner's individual delete before upload, during capture
+   and during finalization to a missing object's audited `404`. After stopping
+   and finalizing, delete complete, failed and incomplete objects; check later
+   ranges are denied. Drain a synthetic run spanning multiple pages. Force
+   timeouts in verification and deletion, including a lost delete response.
+   Check empty `202`, restart management, then repeat the same owner request.
+   Verify no early deletes, durable progress, one owner audit with no double
+   counting, and empty `204` only after verified erasure. A different owner
+   gets the audited missing response and cannot advance the operation.
+   Check foreign runs untouched. Advance to just before and exactly
    30 days. Delay the lifecycle scanner, exercise the sweep and prove no
    remaining blobs by day 31. Inspect mocked deployment for `int` only,
    least privilege, regional networking, zero soft delete and safe disable.
@@ -59,9 +69,15 @@ evidence. Use five distinct authorized test actors, explicit requests, fixed
 synthetic input, identical revision, model, network and devices. No production
 calls. Abort on privacy failure, extra slot losses or missing audit.
 
-- SC-003: from initiating each uncached playback to first audible sample on
-  the client, test all track choices at non-silent start, middle/interruption
-  and late offsets. Each must be ≤2 s. Report the maximum and sample count.
+- SC-003: test each track choice at early, middle/interruption and late valid
+  offsets, with both silent and audible starts. Use one client clock from
+  uncached playback initiation to the first recording sample rendered by the
+  player (including zero), not network response, buffering or device idle
+  silence. Require ≤2 s for every start. For an audible start also require
+  audible output within 2 s of the **same** initiation. For a silent start
+  check the following tone arrives at its expected offset relative to the
+  first rendered sample; never skip the gap. Report counts, failures and
+  maxima separately for rendering and audible output.
 - SC-004: alternate ten batches per condition at five occupied slots with
   recording off/on. Measure from `ready` to first audible greeting using the
   same client clock. Compare nearest-rank p95 (absolute relative difference
