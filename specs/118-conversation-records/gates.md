@@ -16,7 +16,7 @@ converge: in-progress
 converge_passes: 3
 converge_gap_passes: 2
 review_rounds: 4
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Gate ledger: 118-conversation-records
@@ -119,3 +119,5 @@ on the human's behalf.
 - 2026-12-16 — paused in converge after pass 3: Phase 12 complete; T063–T064 require a fresh implementation session. Do not merge until SC-003 and SC-004 pass.
 - 2026-12-15 — resumed: T063–T064 isolated performance requalification
 - 2026-12-15 — paused in implement after Linux requalification: T063–T064 remain open pending Windows validation; no thresholds waived
+- 2026-12-16 — resumed: T063–T064 Windows requalification and five review corrections restoring FR-001/004/009/031; cloud writer paused at 28a6390.
+- 2026-12-16 — implement session: T063–T064 (Phase 13: Convergence); review fixes use T019, T035, T058 and T060.
