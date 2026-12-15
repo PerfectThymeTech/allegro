@@ -1,17 +1,17 @@
 ---
 feature: 121-voice-text-switch
 gate: clarify
-round: 2
-status: answered
+round: 3
+status: open
 ---
 
-# Open questions: clarify round 2
+# Open questions: clarify round 3
 
 The agent paused because these decisions need a human. Answer them from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
 
 - **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: yes, Q3: B, Q4: A, Q5: B`.
+  example: `@copilot Q1: A, Q2: yes, Q3: B`.
 - **In a live agent session**, answer in chat when the agent asks.
 
 `yes` or `recommended` accepts the recommended option. You can also answer in
@@ -19,92 +19,58 @@ your own words in five words or fewer for short-answer questions. Write
 `defer Qn: <reason>` to defer a low-impact clarify question, or
 `accept Qn: <reason>` to accept a LOW or MEDIUM analyze finding as a known risk.
 
-Round 1's answers are in `spec.md` (Clarifications, Session 2026-12-14). Q1 to
-Q3 are the recap decisions that the Q3 answer asked to flag. In every option,
-the recap is never stored, logged or put in an event (FR-032). The plan must
-confirm that GPT-Live accepts the recap as conversation content; if it
-doesn't, the decision comes back to you rather than falling back to another
-option (spec, Assumptions, Speaking model input).
+Round 2's answers are in `spec.md` (Clarifications, Session 2026-12-15). All
+three questions come from those answers. An automatic goodbye is now a leg
+end that a later leg may continue (Q5). A later leg may start over at
+Welcome when its revision no longer allows the agent (Q4). The Test page
+keeps today's end states (Q5).
 
-## Q1: What the recap may draw on
+## Q1: The agent after an automatic voice goodbye
 
-**Question:** Which parts of the earlier conversation may the text model use to write the recap for the speaking model? (FR-032)
+**Question:** When a later leg continues a conversation whose voice leg ended with an automatic goodbye (idle, time limit or another server-side end), which agent should it continue with? (FR-018)
 
-Why it matters: It decides which caller and tool data reach the speaking model (GPT-Live). Today GPT-Live hears the caller and speaks Allegro's replies but never sees tool calls or results. The threat model and the privacy tests follow from this choice.
+Why it matters: Before it writes the goodbye, the runtime moves the conversation to the Goodbye agent, a quiet `lifecycle` handover. Goodbye reaches no other agent. If that move is saved as the conversation's position, every later leg is answered by Goodbye only. This decides whether continuing through the endpoints (round 2, Q5) picks up where the caller was.
 
-**Recommended:** Option A: the speaking model then learns no more than the caller already typed, said, read or heard; tool results stay with the working agents, which keep the whole history.
+**Recommended:** Option A: an automatic goodbye is a leg end, not the conversation's end (round 2, Q5). The goodbye's transcript and the handover stay in the history, so the agent knows that the call ended and why.
 
 | Option | Description |
 | --- | --- |
-| A | Only what the caller and Allegro said or wrote to each other in all earlier legs (typed text, caller speech, voice assistant speech, agent answers, greetings, goodbyes and progress updates); no tool calls or results, handover details or prompts |
-| B | The whole shared history of all earlier legs, tool calls and results included |
-| C | As A, but only the latest earlier leg |
+| A | The agent, community and pending Routing destination active before the automatic goodbye; the move to Goodbye stays in the history as a handover entry but isn't saved as the position |
+| B | The Goodbye agent, as saved; it answers every later request and reaches no other agent |
+| C | Start over at Welcome, which hands over to Routing without a new greeting, with every entry kept |
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q2: What happens when the recap fails
+## Q2: The status row when a switch starts over at Welcome
 
-**Question:** If the recap isn't written in time or the text model fails, should the voice leg start without it, or should the switch to voice be refused? (FR-033)
+**Question:** Which status row should today's Test page show for a switch whose revision no longer allows the agent, so that the conversation starts over at Welcome and Routing takes over? (FR-028, FR-019)
 
-Why it matters: It decides whether a slow or failing text model also blocks switching to voice, and whether the voice assistant may ask again for something said in text.
+Why it matters: The confirmed rows say "same agent". In this case the agent does change: the client gets `agent.changed`, and the agent shown on the page changes. A row that says "same agent" would then be wrong.
 
-**Recommended:** Option A: the tester still gets voice. The working agents still have the whole history, so only the voice assistant's own questions can repeat something, and monitoring shows the recap outcome.
+**Recommended:** Option A: it keeps the confirmed row's shape and tells the tester why the agent shown changed. The no-recap ending is added as in round 2.
 
 | Option | Description |
 | --- | --- |
-| A | Start the voice leg without a recap (delegation scope only); the console shows the normal status row; the switch event records the recap outcome |
-| B | As A, but the Test page's status row reads "Switched to voice · same conversation, same agent · earlier details may be asked again" |
-| C | Refuse the switch: the conversation stays in text and the console shows "Voice isn't available right now. Keep typing." |
+| A | "Switched to text · same conversation, new agent" or "Switched to voice · same conversation, new agent", with " · earlier details may be asked again" added when a voice leg got no recap |
+| B | "Switched to text · same conversation" or "Switched to voice · same conversation" (no agent claim); the agent shown changes as today, with the same no-recap ending |
+| C | The same-agent row, even though the agent changed |
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q3: Recap bounds and switch-time targets
+## Q3: The Test page after a lost voice leg
 
-**Question:** What size and time limits should the recap have, and what 90th-percentile switch times should each direction meet? (FR-031, SC-003)
+**Question:** After a voice leg on today's Test page is lost (broken GPT-Live connection or runtime restart), can the tester continue the same conversation there, or does the test end as today? (FR-028, FR-016)
 
-Why it matters: The recap adds a text model call before a continued voice leg is ready. Its bounds decide how much the voice assistant learns and how long the switch to voice takes, and Principle VI needs measured targets before release.
+Why it matters: FR-016 continues the conversation from the last saved history and shows "The last spoken part of the call couldn't be kept." Round 2 ended the test after an automatic goodbye but didn't decide on a lost leg. If the test ends, that copy has no place on the interim page, and the loss path is tested only through the endpoints. A lost browser ends the page anyway.
 
-**Recommended:** Option A: 1,000 characters is the example of the round 1 option you chose, and 4 seconds is the text greeting's budget, which keeps the switch well inside the voice leg's 10-second admission budget.
-
-| Option | Description |
-| --- | --- |
-| A | Recap at most 1,000 characters, written within 4 seconds; voice → text at most 2 s; text → voice at most 6 s from the leg request to `ready`, recap included (both at the 90th percentile) |
-| B | Recap at most 2,000 characters within 5 seconds (the voice greeting's budget); voice → text at most 2 s; text → voice at most 7 s (both at the 90th percentile) |
-| C | As A, but text → voice is only measured, without a target |
-| Short | Provide a different short answer (<=5 words) |
-
-You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
-
-## Q4: Which revision a later leg uses
-
-**Question:** When a revision is published between two legs of a conversation, should the later leg use the newly active revision, or keep the revision the first leg used? (FR-019)
-
-Why it matters: Today each text turn uses the active revision, and the runtime can load only the active one. Keeping the first leg's revision needs a new way to load an earlier revision. #142 (Test Lab: revision, voice and Session tab) plans that path for test snapshots, but it comes after this feature (#121 blocks #132, which #142 depends on).
-
-**Recommended:** Option A: no new revision-loading path and the same behaviour as text today. When #142 adds test snapshots, its permit names the snapshot for every leg of a console session.
+**Recommended:** Option A: it gives FR-016's copy its surface in this feature and lets the browser suite test the loss path. A lost leg is neither the tester's choice nor a goodbye.
 
 | Option | Description |
 | --- | --- |
-| A | Each leg uses the revision active when it starts, as text turns do today; an active agent that the new revision no longer allows starts over at Welcome with every entry kept; each leg records its revision; #142 decides pinning for test snapshots |
-| B | Every leg uses the revision the first leg used (the issue's proposal); this feature adds a way for the runtime to load that revision by id, and a leg whose revision can't be loaded is refused |
-| Short | Provide a different short answer (<=5 words) |
-
-You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
-
-## Q5: The Test page after a voice leg ends on its own
-
-**Question:** After a voice leg on today's Test page ends on its own (idle or time limit, with a goodbye), can the tester continue the same conversation there, or does the test end as today? (FR-028, FR-018)
-
-Why it matters: The runtime allows a later leg after such an end (FR-018). This decides whether the interim page offers it, and what the tester sees and can do after the goodbye.
-
-**Recommended:** Option B: it keeps the interim page's states as today. Continuing after a goodbye stays available through the endpoints (the `int` acceptance run, simulated callers) and later in Test Lab (#132).
-
-| Option | Description |
-| --- | --- |
-| A | The page keeps the log and the conversation after the goodbye; changing **Mode** or typing continues it with the status row; **Start** still begins a new conversation |
-| B | The test ends as today: the log stays visible until the next **Start**, which begins a new conversation |
+| A | The page keeps the log and the conversation and shows "The last spoken part of the call couldn't be kept." in the alert row; changing **Mode** to text continues the conversation; **Start** begins a new conversation |
+| B | The test ends as today with the error alert, and the log stays until the next **Start**; the loss copy appears only where a later leg continues the conversation (the endpoints, Test Lab #132) |
 | Short | Provide a different short answer (<=5 words) |
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.

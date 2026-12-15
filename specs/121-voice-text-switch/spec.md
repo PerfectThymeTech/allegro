@@ -580,7 +580,11 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
   automatic goodbye (FR-018), the test MUST end as today: the log stays
   visible until the next **Start**, which begins a new conversation, and
   changing **Mode** MUST NOT continue it. Continuing after such an end stays
-  available through the endpoints.
+  available through the endpoints. After a voice leg on the page is lost
+  (FR-016), [NEEDS CLARIFICATION: the page MUST keep the log and the
+  conversation, show the loss copy in the alert row and let a **Mode** change
+  continue the conversation, or the test MUST end as today with the error
+  alert?].
 
 **Verification and documentation**
 

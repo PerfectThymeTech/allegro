@@ -43,10 +43,11 @@
   source (FR-032), starting voice without a recap when it fails (FR-033), the
   active revision per leg (FR-019), and ending the test after an automatic
   goodbye on today's Test page (FR-028).
-- Two `[NEEDS CLARIFICATION]` markers remain for round 3, both raised by the
+- Three `[NEEDS CLARIFICATION]` markers remain for round 3, all raised by the
   round 2 answers: which agent a later leg continues with after an automatic
-  voice goodbye (FR-018), and the Test page status row for a switch that
-  starts over at Welcome (FR-028).
+  voice goodbye (FR-018), the Test page status row for a switch that starts
+  over at Welcome (FR-028), and the Test page after a lost voice leg
+  (FR-028, FR-016).
 - Public contract values (error codes and reasons, end codes, event names)
   appear because they are the observable behaviour that clients and
   simulated callers rely on, as in feature 007; no technology choice is made.
