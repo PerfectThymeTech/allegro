@@ -5,53 +5,33 @@ round: 3
 status: open
 ---
 
-# Open questions: analysis pass 3
+# Analysis pass 3: awaiting platform-owner evidence
 
-The [comparison](research.md#pass-2-joint-arm-and-cutoff-comparison) and
-[decision record](plan.md#source-code-repository-root) at `79aa756` leave
-two HIGH findings open. All 24 requirements and eight success criteria
-still map to the 30 pending tasks; all 60 field citations match. This is
-not evidence of feasibility. Neither finding can be accepted as a risk.
+[Maintainer answers on `ed55682`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7736916261):
+**Q1 A** excludes the Azure Automation relay as documented. **Q2 A** keeps
+Container Apps Jobs and Azure Batch blocked. The decisions are answered;
+both HIGH findings remain open under the [joint hold](plan.md#pass-3-evidence-hold).
+No evidence reference is available yet. No risk was accepted or approval granted.
 
-**How to answer:** Comment on [#193](https://github.com/PerfectThymeTech/allegro/pull/193)
-with `@copilot pass 3 Q1: A, Q2: A` to hold for evidence, or supply
-alternatives and non-sensitive references. Review both for **the same
-execution path**. No answer here selects a host or approves implementation.
+**How to resume:** Only when the platform owner has evidence for **the same
+execution path**, comment on [#193](https://github.com/PerfectThymeTech/allegro/pull/193)
+with `@copilot pass 3 Q1: <ARM reference>, Q2: <host guarantees reference>`.
+Use non-sensitive references only. Repeating A/A does not lift the hold.
 
-## Q1: Authority and result isolation
+## Q1: ARM evidence
 
-**Question:** Should we exclude the Azure Automation relay or is there evidence it can restrict GitHub to one approved request and its verified summary? (U2, HIGH)
+**Question:** Which platform-owner reference documents a narrower ARM interface binding the approved SHA and digest to one authorized request, exact cancellation and verified summary-only results without broader GitHub permissions? (U2, HIGH)
 
-Why it matters: U2 reappeared after remediation. The [relay](research.md#smallest-arm-bridge-examined)
-can identify its own job, but the caller can specify parameters and worker
-group, reads can expose more than FR-021, and stopping the relay does not
-stop the evaluator. Neither host authenticates the approved SHA/digest
-through a run ID alone (FR-011/014/016/018/020, T014/T023–T024).
+Why it matters: a relay job ID or acknowledgement does not prove the approved
+evaluator completed or that cancellation reached it.
 
-**Recommended:** Option A: Exclude this relay as documented. Do not broaden GitHub permissions or treat a successful relay job as proof.
+## Q2: Host evidence
 
-| Option | Description |
-| --- | --- |
-| A | Record the exclusion in the plan. Wait for a platform-owner reference to a narrower ARM interface before revising the run contract. |
-| B | Provide a supported configuration for evaluating this relay further. Verify grant issuer, one-use claim, immutable launch, exact cancellation and summary-only read against the [proof requirements](research.md#what-the-bridge-would-have-to-prove). |
-| Short | Name another documented ARM boundary (10 words or fewer). |
+**Question:** Which platform-owner reference guarantees expired-start refusal, zero retries including recovery, and host-enforced termination and confirmation within 1,800 seconds of the original request despite runner, relay or supervisor loss? (U1, HIGH)
 
-## Q2: Host cutoff and retries
-
-**Question:** Should we pause host selection for a platform guarantee or assess a specific alternative with documented termination and retry limits? (U1, HIGH)
-
-Why it matters: U1 reappeared after remediation. [Neither timer](research.md#execution-boundaries)
-proves all evaluator processes are gone and confirmed gone by the original
-deadline, including delayed admission, startup and shutdown. Batch can also
-retry on node recovery at retry limit zero (FR-019/020, SC-004, T013–T014/T024).
-
-**Recommended:** Option A: Keep both hosts blocked until the platform owner supplies enforceable bounds, not observed timings.
-
-| Option | Description |
-| --- | --- |
-| A | Hold for evidence covering expired-start refusal, zero retries including recovery, and host-enforced termination and confirmation within 1,800 seconds despite runner, relay or supervisor loss. Recalculate the shutdown reserve before reconsideration. |
-| B | Name another Azure host with documented guarantees and references. Compare against the same ARM, privacy and deadline tests before any selection. |
-| Short | Another compliant evidence path (10 words or fewer). |
+Why it matters: [neither timer](research.md#execution-boundaries) establishes
+the full bound. Recalculate the shutdown reserve from the documented limits
+before reconsideration.
 
 One concurrent run across revisions and refusal before model request 501
 remain mandatory. [LQ1–LQ7](quickstart.md#live-qualification-checklist) are

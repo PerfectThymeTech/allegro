@@ -2,8 +2,29 @@
 
 **Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Date**: 2026-12-15 | **Spec**: [#192](spec.md)
 
-App-first baseline for analysis, not a host selection. The [joint comparison](research.md#pass-2-joint-arm-and-cutoff-comparison)
-found no qualifying path. No implementation approval, platform evidence or permission to deploy.
+## Pass 3 evidence hold
+
+[Q1 A and Q2 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7736916261)
+leave both HIGH findings unresolved. No platform-owner reference is available.
+Reconsider only when documented guarantees cover **the same execution path**:
+
+- **U2 — Exclude the [Azure Automation relay](research.md#smallest-arm-bridge-examined)**
+  as documented. Its inputs and reads are too broad, and stopping the relay
+  does not cancel the evaluator. Require a supported, narrower ARM interface
+  binding the approved SHA and image digest to one non-replayable request,
+  cancellation of that exact run and authenticated, verified FR-021 summary
+  access only. Do not broaden GitHub permissions.
+- **U1 — Keep Container Apps Jobs and Azure Batch blocked.** Require refusal
+  of expired starts, zero automatic retries including recovery, and host-enforced
+  termination of the entire evaluator with confirmation within 1,800 seconds
+  of the original request, including queueing, startup and shutdown, even
+  after runner, relay or supervisor loss. Recalculate the [shutdown reserve](research.md#execution-boundaries)
+  from documented worst-case bounds before reconsideration. Timings alone
+  do not qualify.
+
+This is not risk acceptance, host selection or implementation approval.
+The [live qualification checklist](quickstart.md#live-qualification-checklist)
+remains mandatory. #183 T033 stays blocked.
 
 ## Summary
 
@@ -84,8 +105,7 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    as sole enforcement: neither scheduling nor stop propagation is bounded
    by the cited guarantees. A Container Apps Job limits replica time; Batch
    starts its clock at job creation and can retry on recovery. Neither proves
-   timely termination, and the proposed ARM relay cannot yet isolate one
-   approved request and its content-free receipt by permissions alone. Do not
+   timely termination. The [evidence hold](#pass-3-evidence-hold) applies. Do not
    implement `synthetic_control.tf`, grant rights or enable the path absent
    a reviewed, enforceable solution. No dedicated job or controller assumed.
 5. **Protected control.** Main-only `code/tools/scripts/synthetic_publication.py`
