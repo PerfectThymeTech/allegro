@@ -11,6 +11,7 @@ import argparse
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -315,6 +316,7 @@ def check() -> None:
             "--cached",
             "--others",
             "--exclude-standard",
+            "-z",
             "--",
             "code",
             "docs",
@@ -326,17 +328,16 @@ def check() -> None:
         env=environment(),
         check=True,
         capture_output=True,
-        text=True,
         timeout=30,
     )
     files = [
         path
-        for path in result.stdout.splitlines()
-        if (ROOT / path).exists() or (ROOT / path).is_symlink()
+        for path in result.stdout.decode("utf-8").split("\0")
+        if path and ((ROOT / path).exists() or (ROOT / path).is_symlink())
     ]
     if not files:
         raise RuntimeError("No source files found; an empty check is not success.")
-    command = (
+    pre_commit = (
         "uv",
         "run",
         "--locked",
@@ -348,18 +349,21 @@ def check() -> None:
         "code/.pre-commit-config.yaml",
         "--files",
     )
-    # Leave room for the launcher and flags within Windows' 32,767 UTF-16 unit limit.
-    batch: list[str] = []
-    units = 0
-    for path in files:
-        size = 1 + len(subprocess.list2cmdline([path]).encode("utf-16-le")) // 2
-        if batch and units + size > 30_000:
-            run(*command, *batch)
-            batch = []
-            units = 0
-        batch.append(path)
-        units += size
-    run(*command, *batch)
+    start = 0
+    if sys.platform == "win32":
+        # Reserve space for uv and its Python launcher under CreateProcess's 32,767 UTF-16 units.
+        prefix = len(subprocess.list2cmdline(pre_commit).encode("utf-16-le")) // 2 + 1
+        units = prefix
+        for index, path in enumerate(files):
+            size = 1 + len(subprocess.list2cmdline([path]).encode("utf-16-le")) // 2
+            if prefix + size > 32_767:
+                raise RuntimeError("A single pre-commit path exceeds the Windows command limit.")
+            if index > start and units + size > 30_000:
+                run(*pre_commit, *files[start:index])
+                start = index
+                units = prefix
+            units += size
+    run(*pre_commit, *files[start:])
     for script in (
         "validate_environment.py",
         "check_terraform_structure.py",

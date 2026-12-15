@@ -1188,7 +1188,7 @@ def test_ci_file_scan_covers_root_docs_navigation_and_feature_artifacts(monkeypa
 
     def scan(command, **options):
         scans.append(command)
-        return SimpleNamespace(stdout="docs/setup.md\nREADME.md\nspecs/002-feature/spec.md\n")
+        return SimpleNamespace(stdout=b"docs/setup.md\0README.md\0specs/002-feature/spec.md\0")
 
     monkeypatch.setattr(ci.subprocess, "run", scan)
     ci.check()
@@ -1199,6 +1199,32 @@ def test_ci_file_scan_covers_root_docs_navigation_and_feature_artifacts(monkeypa
     assert {"docs/setup.md", "README.md", "specs/002-feature/spec.md"} <= set(checked)
     # Feature 008 (SC-007): the product name guard runs with every check.
     assert any(command[-1] == "code/tools/scripts/check_product_name.py" for command in commands)
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_pre_commit_preserves_large_file_list(monkeypatch, tmp_path, platform):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import ci
+
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    files = [f"docs/{i:03} shared controls {'🎵' * 40}.md" for i in range(400)]
+    (tmp_path / "docs").mkdir()
+    for name in files:
+        (tmp_path / name).touch()
+    commands = []
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    monkeypatch.setattr(ci, "run", lambda *args: commands.append(args))
+    monkeypatch.setattr(sys, "platform", platform)
+    ci.check()
+
+    checks = [command for command in commands if "pre-commit" in command]
+    assert [name for cmd in checks for name in cmd[cmd.index("--files") + 1 :]] == files
+    if platform == "win32":
+        for command in checks:
+            units = len(subprocess.list2cmdline(command).encode("utf-16-le")) // 2 + 1
+            assert units <= 30_000
+    else:
+        assert len(checks) == 1
 
 
 @pytest.fixture
