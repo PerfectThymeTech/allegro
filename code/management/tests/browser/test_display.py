@@ -148,6 +148,43 @@ def test_gallery_switches_theme_without_fetching_data(browser: Browser, gallery_
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_gallery_control_handoff(browser: Browser, gallery_host, theme):
+    """Check the temporary controls until the second of #188 and #189 integrates both sets."""
+    with browser.new_context(ignore_https_errors=True, color_scheme=theme) as context:
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=gallery_host["ui"])
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        expect(page.locator("html")).to_contain_class(theme)
+        expect(page.get_by_test_id("theme-toggle")).to_have_count(1)
+        facts = page.locator("dl").filter(has_text="Retention")
+        expect(facts.locator("dd .rt-Badge")).to_have_text("Private")
+        copy = facts.get_by_role("button", name="Copy reference")
+        expect(copy.locator("svg")).to_have_attribute("aria-hidden", "true")
+        page.evaluate("navigator.clipboard.writeText('')")
+        copy.press("Enter")
+        page.wait_for_function("async () => await navigator.clipboard.readText() === 'DEMO-42'")
+        page.get_by_role("link", name="View metrics").press("Enter")
+        expect(page.locator("#metrics")).to_be_in_viewport()
+
+        datasets = page.get_by_role("grid", name="Datasets", exact=True)
+        expect(datasets.locator(".rt-Badge")).to_have_text(["v2", "v4", "v1"])
+        health = page.get_by_role("group", name="Service health")
+        expect(health.locator(".rt-Badge")).to_have_text(["Healthy", "Healthy", "Idle 3 days"])
+        expect(health.get_by_role("button", name="Refresh")).to_contain_class("rt-variant-ghost")
+        call = page.get_by_role("group", name="Conversation example")
+        expect(call.locator(".rt-Badge")).to_have_text(["Voice", "Text"])
+        area = page.get_by_role("region", name="Runs · card area")
+        _area_action(area, "Fail")
+        retry = area.get_by_role("button", name="Retry")
+        expect(retry).to_contain_class("rt-variant-outline")
+        retry.press("Space")
+        expect(area.get_by_text("Retries: 1")).to_be_visible()
+        _area_action(area, "Complete")
+        expect(area.get_by_text("Runs loaded.")).to_be_visible()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_gallery_focus_targets_and_system_preferences(browser: Browser, gallery_host, theme):
     with browser.new_context(
         ignore_https_errors=True,
