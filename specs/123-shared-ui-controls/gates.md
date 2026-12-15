@@ -15,7 +15,7 @@ implement: pending
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-15
 ---
 
@@ -93,3 +93,4 @@ on the human's behalf.
 - 2026-12-15 — review round 1 validation: 66 shared-controls Chromium cases in both themes and 981 focused unit cases passed; screen-reader speech is still unverified
 - 2026-12-15 — review round 2: 0 applied, 0 rejected, 1 escalated
 - 2026-12-15 — review round 3: 1 applied, 0 rejected, 0 escalated
+- 2026-12-15 — review round 4: 0 applied, 0 rejected, 1 escalated
