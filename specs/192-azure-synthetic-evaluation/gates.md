@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 3
 accepted_risks: 0
@@ -67,3 +67,4 @@ on the human's behalf.
 - 2026-12-15 — Reopened clarification and downstream gates: [maintainer revisions](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847) supersede the hold on 37181bd with joint proof and a strict work/verdict cutoff separate from shutdown confirmation. No risk acceptance or approval.
 - 2026-12-15 — Clarify passed after 2 rounds: both revised pass 3 answers recorded in spec; fresh scan found no remaining questions (16/16 checklist, no deferrals). Feasibility returns to analysis.
 - 2026-12-15 — Plan updated for joint workflow/application proof and independent cleanup. One control app plus manual Job assessed, not adopted. Trust, enforcement and termination evidence return for analysis; LQ1–7 open.
+- 2026-12-15 — Tasks updated: preserved T001–T030 and added T031–T032 for test-first controller coverage. All 32 pending; 64 constrained fields cited. Analysis and approval required.
