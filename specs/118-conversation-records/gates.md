@@ -87,3 +87,4 @@ on the human's behalf.
 - 2026-12-15 — paused after T041: Phase 7: US4 — Live conversations (P2) done
 - 2026-12-15 — resumed: T042
 - 2026-12-15 — implement session: T042–T045 (Phase 8: US5 — Durable last call (P2))
+- 2026-12-15 — paused after T045: Phase 8: US5 — Durable last call (P2) done
