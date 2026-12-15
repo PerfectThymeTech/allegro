@@ -2,21 +2,26 @@
 
 Real code runs end to end: settings validation, both compositions, the reviewed fingerprint, workload
 token verification on both sides, the configuration pull, the signed start permit, the console socket,
-the text turn, history storage and the shared correlation id. Only Azure is replaced: the stores, the
-identity authority (a local signing key and key set) and the model (a streamed Responses API reply).
+the text turn, history storage, speech relay, recording and the shared correlation id. Azure is
+replaced by in-memory stores, a local identity authority and synthetic text and Live model peers.
 Browser sign-in is not driven here; the tester application path stands in for the signed-in tester.
 """
 
 import asyncio
+import base64
 import json
+import struct
 import time
+from contextlib import ExitStack
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import httpx2
 import jwt
 import pytest
+from azure.core.exceptions import ResourceNotFoundError
 from caller_runtime.live import build_live_runtime
 from caller_runtime.main import create_app
 from caller_runtime.settings import Settings as RuntimeSettings
@@ -44,6 +49,8 @@ RUNTIME_ORIGIN = f"https://{RUNTIME_HOST}"
 MODEL_REPLY = "Hello from the model fixture."
 GREETING = "Welcome to the e2e fixture. How can I help?"
 PUBLISHED_PROMPT = "Published by the journey: greet the caller briefly."
+CALLER = struct.pack("<h", 12345) * 480
+ASSISTANT = struct.pack("<h", -23456) * 480
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PERMIT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -259,20 +266,29 @@ def load[T](monkeypatch: pytest.MonkeyPatch, values: dict[str, str], settings: t
 class Journey:
     """The composed world; `management` and `runtime` are the apps' real ASGI applications."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, *, recording: bool | None = None) -> None:
         self.model_requests: list[dict[str, Any]] = []
         self.configuration, self.audit = ConfigurationStore(), AuditStore()
         self.runtime_stores = {
             "call-sessions": RuntimeStore(),
             "text-conversations": RuntimeStore("ownerKey"),
         }
-        management_settings = load(monkeypatch, management_environment(), ManagementSettings)
+        management, runtime = management_environment(), runtime_environment()
+        self.calls = RuntimeStore("dayBucket")
+        if recording is not None:
+            binding = {
+                "CALLER_RECORDING_ACCOUNT": "synthetice2e",
+                "CALLER_RECORDING_ENVIRONMENT": "int",
+            }
+            management.update(binding)
+            runtime.update(binding, CALLER_TEST_RECORDING_ENABLED=str(recording).lower())
+        management_settings = load(monkeypatch, management, ManagementSettings)
         monkeypatch.setenv(
             "CALLER_REVIEWED_FINGERPRINT",
             reviewed_fingerprint(management_settings.live(reviewable=True)),
         )
         management_settings = ManagementSettings()
-        runtime_settings = load(monkeypatch, runtime_environment(), RuntimeSettings)
+        runtime_settings = load(monkeypatch, runtime, RuntimeSettings)
         late = Late()
         self.management = asyncio.run(
             build_live_management(
@@ -285,7 +301,11 @@ class Journey:
                     }
                 ),
                 cosmos_factory=lambda endpoint, **keywords: Cosmos(
-                    {"configuration": self.configuration, "configuration-audit": self.audit}
+                    {
+                        "configuration": self.configuration,
+                        "configuration-audit": self.audit,
+                        "call-audit": self.calls,
+                    }
                 ),
                 http=identity_keys(),
                 test_transport=late,
@@ -308,6 +328,10 @@ class Journey:
             configuration_transport=httpx.ASGITransport(app=self.management.api),
             text_transport=model_transport(self.model_requests),
         )
+        if recording is not None:
+            composition.runtime._live_socket_factory = AsyncMock(
+                side_effect=lambda *a, **kw: Live()
+            )
         self.runtime = create_app(
             runtime_settings, dependencies=composition.dependencies, runtime=composition.runtime
         )
@@ -449,3 +473,192 @@ def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
         "agent_answer",
     ]
     assert "synthetic-sign-in-credential" not in json.dumps(world.audit.records)
+    assert not world.calls.records
+    assert not any(e["event"].startswith("recording.") for e in runtime_events)
+
+
+class Live:
+    """Synthetic Live peer: answer one caller frame with distinguishable assistant PCM."""
+
+    def __init__(self):
+        self.events = asyncio.Queue()
+
+    async def send(self, raw):
+        message = json.loads(raw)
+        match message["type"]:
+            case "session.start":
+                self.session = {"id": "sess-journey", **message["session"]}
+                event = {"type": "session.started", "session": self.session}
+            case "session.input_audio.append":
+                assert base64.b64decode(message["audio"]) == CALLER
+                event = {
+                    "type": "session.output_audio.delta",
+                    "delta": base64.b64encode(ASSISTANT).decode(),
+                }
+            case "session.close":
+                event = {
+                    "type": "session.closed",
+                    "session": self.session,
+                    "reason": "close_requested",
+                    "usage": {"seconds": 1},
+                }
+            case _:
+                return
+        await self.events.put(json.dumps(event))
+
+    async def recv(self):
+        return await self.events.get()
+
+    async def close(self):
+        pass
+
+
+class Blob:
+    """One append blob shared by the actual writer and reader SDK adapters."""
+
+    def __init__(self):
+        self.data = b""
+        self.metadata = None
+
+    async def create_append_blob(self, *, metadata, match_condition):
+        assert self.metadata is None
+        self.metadata = metadata
+
+    async def append_block(self, block, *, appendpos_condition):
+        assert appendpos_condition == len(self.data)
+        self.data += block
+
+    async def get_blob_properties(self):
+        if self.metadata is None:
+            raise ResourceNotFoundError()
+        return SimpleNamespace(metadata=self.metadata, size=len(self.data), etag='"e2e"')
+
+    async def download_blob(self, offset, length, **kwargs):
+        return SimpleNamespace(readall=AsyncMock(return_value=self.data[offset : offset + length]))
+
+    async def delete_blob(self, *, etag, match_condition):
+        assert etag == '"e2e"'
+        self.metadata, self.data = None, b""
+
+
+@pytest.mark.parametrize("enabled,request_record", [(True, True), (True, False), (False, True)])
+def test_tester_voice_through_both_apps(monkeypatch, enabled, request_record):
+    blob = Blob()
+    container = Mock(close=AsyncMock())
+    container.get_blob_client.return_value = blob
+    for app in ("caller_runtime", "management_app"):
+        monkeypatch.setattr(
+            f"{app}.adapters.recording_store.ContainerClient", Mock(return_value=container)
+        )
+    world = Journey(monkeypatch, recording=enabled)
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+    headers = bearer_headers()
+    with (
+        TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client,
+        ExitStack() as stack,
+    ):
+        stack.callback(api.state.recording_access.service.playback.close)
+
+        # Route the relay's real authenticated upgrade back through the same ASGI portal.
+        async def connect(url, *, additional_headers, subprotocols, **options):
+            connection = client.websocket_connect(
+                url, headers=additional_headers, subprotocols=subprotocols
+            )
+            peer = await asyncio.to_thread(stack.enter_context, connection)
+
+            async def send(data):
+                await asyncio.to_thread(
+                    peer.send_text if isinstance(data, str) else peer.send_bytes, data
+                )
+
+            async def recv():
+                message = await asyncio.to_thread(peer.receive)
+                return message.get("text") or message["bytes"]
+
+            return SimpleNamespace(send=send, recv=recv, close=AsyncMock())
+
+        api.state.management_startup.test_relay._factory = connect
+        payload = {"mode": "speech", "requestId": "voice-e2e"}
+        if request_record:
+            payload["record"] = True
+        ticket = client.post("/v1/console/tickets", json=payload, headers=headers)
+        assert ticket.status_code == 200
+        with client.websocket_connect(
+            f"wss://{MANAGEMENT_HOST}" + ticket.json()["socketPath"],
+            subprotocols=["caller.console.v1"],
+            headers=headers,
+        ) as socket:
+            socket.send_json(
+                {
+                    "type": "authenticate",
+                    "permit": ticket.json()["permit"],
+                    "requestId": "voice-e2e",
+                }
+            )
+            ready = receive_until(socket, "ready")[-1]
+            assert receive_until(socket, "audio.credit")[-1]["availableSamples"] >= 480
+            frame = struct.pack(">BII", 1, ready["generation"], 1)
+            socket.send_bytes(frame + CALLER)
+            for _ in range(20):
+                packet = socket.receive()
+                if packet.get("bytes"):
+                    break
+                assert "text" in packet
+                assert json.loads(packet["text"])["type"] in {"audio.credit", "agent.changed"}
+            assert packet["bytes"] == frame + ASSISTANT
+            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+            assert receive_until(socket, "ended")[-1]["cleanupStatus"] == "complete"
+
+        telemetry = world.runtime.state.telemetry
+        if not request_record or not enabled:
+            if request_record:
+                assert ready["recording"] == {"active": False}
+                assert any(e["event"] == "recording.refused" for e in telemetry.events)
+            else:
+                assert "recording" not in ready
+            container.get_blob_client.assert_not_called()
+            assert not world.calls.records
+            return
+
+        assert ready["recording"]["active"] is True
+        identifier = ready["recording"]["id"]
+        path = f"/v1/recordings/{identifier}"
+        deadline = time.monotonic() + 3
+        while not any(e["event"] == "recording.finished" for e in telemetry.events):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        assert blob.metadata["conversationId"] == ready["sessionId"]
+        for track, pcm in (("caller", CALLER), ("assistant", ASSISTANT)):
+            audio = client.get(f"{path}/audio?track={track}", headers=headers)
+            assert audio.status_code == 200 and audio.headers["x-recording-state"] == "complete"
+            assert pcm in audio.content[44:]
+            peaks = client.get(f"{path}/peaks?track={track}&fromMs=0&toMs=10000", headers=headers)
+            assert peaks.status_code == 200
+            assert max(peaks.json()["peaks"]) == abs(struct.unpack_from("<h", pcm)[0])
+        assert client.delete(path, headers=headers).status_code == 204
+        assert not blob.data and blob.metadata is None
+        assert client.get(f"{path}/audio", headers=headers).status_code == 404
+        assert [a["reason"] for a in world.calls.records.values()] == [
+            "play",
+            "peaks",
+            "play",
+            "peaks",
+            "delete",
+            "not_found",
+        ]
+        for call in container.get_blob_client.call_args_list:
+            assert call.args == (f"v1/test/{identifier[2:]}",)
+        evidence = repr(
+            (telemetry.events, api.state.telemetry.events, world.calls.records, world.audit.records)
+        )
+        for content in (
+            PUBLISHED_PROMPT,
+            GREETING,
+            ticket.json()["permit"],
+            headers["Authorization"],
+        ):
+            assert content not in evidence
+        for pcm in (CALLER, ASSISTANT):
+            assert repr(pcm) not in evidence and base64.b64encode(pcm).decode() not in evidence

@@ -89,3 +89,5 @@ on the human's behalf.
 - 2026-12-15 — implement session: T038–T040 (Phase 9: US5 — request per-track peaks)
 - 2026-12-15 — T038–T040: Audited 50 Hz per-track peaks from indexed headers with clipped half-open intervals and no audio decode. Passed 2,238 management unit/contract/integration and Chrome playback tests, 10 shared vector tests and 1 in-process e2e. Applicable pre-commit checks, four offline locks and local draft gates passed; CodeQL reported no alerts. Synthetic media only; no deployment or human recording. Live int SC-003/004 measurements remain pending.
 - 2026-12-15 — paused after T040: Phase 9: US5 — request per-track peaks done
+- 2026-12-15 — resumed: T041 (PR comment 7750436196)
+- 2026-12-15 — implement session: T041–T047 (Phase 10: Cross-cutting verification and delivery)
