@@ -26,7 +26,7 @@ pairs and the CLI help against the contract, without accessing a registry.
 **Goal and independent test:** In both shell recipes the original context and Buildx remain available,
 and the signed session is removed on success or failure. Check the session contract before any live use.
 
-- [ ] T006 [US2] Add failing `int_copy` tests in `code/tools/tests/test_static_checks.py` scoped to the PowerShell and Bash instructions: context and plugin preservation, storage selection and fallback prevention, shared sign-out warning, Buildx check and recovery before preview, logout and safe cleanup on failure (FR-003, FR-004).
+- [X] T006 [US2] Add failing `int_copy` tests in `code/tools/tests/test_static_checks.py` scoped to the PowerShell and Bash instructions: context and plugin preservation, storage selection and fallback prevention, shared sign-out warning, Buildx check and recovery before preview, logout and safe cleanup on failure (FR-003, FR-004).
 - [ ] T007 [US2] Write the shared session setup and signed steps in `docs/runbooks/image-publishing.md` for Windows, macOS, Linux and WSL using `Session.context`, `Session.mode` and `Session.cleanup` in [data-model.md](data-model.md#temporary-docker-session). Include storage/helper checks, protected input, stop and retry instructions, link-safe teardown and restoration. Rerun US2 tests and both T001 regressions.
 
 ## Phase 5: US3 — fail before lookup (P2)

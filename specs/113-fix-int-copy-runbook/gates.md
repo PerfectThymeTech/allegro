@@ -63,3 +63,5 @@ on the human's behalf.
 - 2026-12-15 — resumed: T003 (PR #190 comment 7727900605)
 - 2026-12-15 — implement session: T003–T005 (Phase 3: US1 — mirror and public commands (P1))
 - 2026-12-15 — paused after T005: Phase 3 done
+- 2026-12-15 — resumed: T006 (PR #190 comment 7728309162)
+- 2026-12-15 — implement session: T006–T007 (Phase 4: US2 — temporary sign-in (P1))

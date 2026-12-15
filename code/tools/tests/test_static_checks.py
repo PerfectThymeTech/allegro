@@ -810,6 +810,54 @@ def test_int_copy_checks_buildx_in_temporary_config_before_preview(
     )
 
 
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_temporary_sign_in(int_copy_section: str, shell: str) -> None:
+    before_preview = int_copy_section.split(MIRROR_PREVIEW, 1)[0].split(PUBLIC_PREVIEW, 1)[0]
+    recipes = [
+        token.content
+        for token in MarkdownIt().parse(before_preview)
+        if token.type == "fence" and token.info == shell and "docker login ghcr.io" in token.content
+    ]
+    assert len(recipes) == 1
+    recipe = recipes[0]
+    switch = "export DOCKER_CONFIG=" if shell == "bash" else "$env:DOCKER_CONFIG ="
+    original, isolated = recipe.split(switch, 1)
+    checked, login = isolated.split("docker login ghcr.io", 1)
+    for command in ("docker context show", "docker context inspect", ".Endpoints.docker"):
+        assert command in original and command in checked
+    for setting in ("currentContext", "cliPluginsExtraDirs", "cli-plugins", "contexts"):
+        assert setting in recipe
+    for override in ("DOCKER_AUTH_CONFIG", "BUILDX_CONFIG", "BUILDX_BUILDER"):
+        assert override in original + checked
+    assert "docker buildx version" in checked
+    assert "--username" in login and "--password" not in login
+    assert "docker logout ghcr.io" in recipe
+    if shell == "powershell":
+        assert "docker-credential-wincred list" in original
+        assert re.search(r"""credsStore\s*=\s*['"]wincred['"]""", original)
+        assert "Junction" in original and "ConvertTo-Json" in original
+        assert "$LASTEXITCODE" in checked and "$LASTEXITCODE" in login
+        cleanup = login.split("finally", 1)[1]
+        assert cleanup.index("docker logout") < cleanup.index("[IO.Directory]::Delete($link)")
+        assert cleanup.index("[IO.Directory]::Delete($link)") < cleanup.index("-Recurse")
+        assert "SetEnvironmentVariable" in cleanup
+    else:
+        assert "docker-credential-osxkeychain list" in original
+        assert '"credsStore": "osxkeychain"' in original
+        assert "tmpfs" in original and "mktemp -d /dev/shm/" in original
+        assert '"credHelpers"' in original and '"ghcr.io": ""' in original
+        assert "ln -s" in original and "umask 077" in original
+        assert "trap cleanup EXIT" in original and re.search(r"trap .*?\bINT\b", original)
+        assert original.index("docker logout") < original.index("unlink") < original.index("rm -rf")
+
+
+def test_int_copy_warns_before_shared_login_and_explains_recovery(int_copy_section: str) -> None:
+    warning = " ".join(int_copy_section.split("docker login ghcr.io", 1)[0].split())
+    assert re.search(r"shared.{0,80}replace.{0,80}usual `ghcr.io` sign-in.{0,60}remove", warning)
+    assert "revoke" in warning and "logout" in warning
+    assert re.search(r"(?i)stop.{0,100}plugin.{0,80}repeat.{0,60}check", warning)
+
+
 @pytest.mark.parametrize(
     "dockerfile,stage",
     [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
