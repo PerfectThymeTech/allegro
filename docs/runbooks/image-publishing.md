@@ -32,12 +32,12 @@ the readable public commit manifest proves package access. Denial, an unreadable
 `NAME_UNKNOWN`, conflicting evidence or a timeout means **stop**. Restore access or resolve the registry
 problem before trying again.
 
-For workflows still grouped by Git ref, operators must prevent overlapping publications of the same tag:
-the registry check and push are not atomic.
-
 ## The workflow
 
 The [images workflow](../../.github/workflows/images.yml) runs on a push to `main`, on a `v*` tag and manually.
+Only an exact `refs/tags/v<major>.<minor>.<patch>` selects a release, including on a manual run.
+Other eligible refs, including `v1.2`, prereleases and branches named like versions, select commit
+publication. Deleting a ref publishes nothing.
 
 - **Commit:** each image independently needs a free commit tag before building. Scan the local build,
   then push only that tag. A failure stops that image, not its sibling.
@@ -54,6 +54,39 @@ Do not print the JSON, matched content or registry credentials. Fix findings in 
 Each new tag must pass `--operation anonymous-pull` and report its digest in the job summary.
 For releases, the version and commit must both match the original scanned digest. All actions are
 pinned by commit. The workflow has no delete or prune step.
+
+## Concurrent publications and displaced runs
+
+GitHub Actions groups the whole workflow by `images-commit-<SHA>`. Pushes and manual runs for the
+same commit take turns, even across branches and tags. A release also holds `images-version-<version>`
+for **both** images from before the first lookup through verification. Runs sharing neither key can
+proceed in parallel. Neither group cancels running work. Admission order is not guaranteed.
+
+Moving a Git tag does not change a queued run's event SHA. Releases for the same version on different
+commits still take turns. If the first publishes either version tag, the next fails preflight without
+writing. Moving the Git tag cannot move an existing image tag.
+
+**Cutover:** Before enabling new publications, let older **Publish Images** runs finish and clear any
+pending runs using the old per-ref groups. Those groups do not coordinate with the new ones. Do not
+rerun historical workflows or publish from refs that still contain the old workflow. Use a reviewed
+commit containing both new groups. Separate manual repairs and the one-time int copy still require
+exclusive control of their destinations.
+
+GitHub can replace a pending run or release job when another waiter arrives for the same group.
+To recover a displaced publication:
+
+1. In **Actions → Publish Images**, filter by **Cancelled** and check the original event, ref and
+   full SHA. Open the run and its job timeline. A publisher cancelled while still waiting made no
+   writes. If it started or you cannot tell, inspect the registry first; for a release, follow
+   [Recover a failed release](#recover-a-failed-release).
+2. Wait for competing runs to finish. Check their summaries and both public repositories. If the
+   intended tags already match, verify them rather than republishing. Stop on conflicting or unknown
+   state. For a partial release use the recovery procedure, not a rerun.
+3. If publication is still needed, confirm the intended SHA and, for a release, that the Git version
+   still names that SHA and both version destinations are free. Choose **Re-run all jobs** on the
+   original run to preserve its ref and SHA, not **Run workflow** on today's branch tip. If the ref
+   moved or a rerun is unavailable, stop and confirm the intended target with the release maintainer.
+   Check the new attempt's SHA and both digest summaries before deploying.
 
 ## First publication
 
