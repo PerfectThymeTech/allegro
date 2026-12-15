@@ -6,7 +6,7 @@ Input: [spec](spec.md), [plan](plan.md), [research](research.md),
 marks independent work within a phase. Principle IX requires tests first:
 observe each new failure before implementing its behavior. All tasks are
 pending analysis and subsequent human implementation approval. The
-[joint proof, work cutoff and shutdown evidence](research.md#revised-pass-3-joint-proof-and-work-cutoff)
+[pass 4 evidence holds](plan.md#pass-4-evidence-checklist)
 must be resolved first. Job and controller tasks describe a candidate, not adoption.
 
 ## Phase 1: Setup
@@ -59,7 +59,7 @@ matching smoke result passes. Use the real workflow only under qualification.
 - [ ] T017 [P] [US2] Add failing review, fork, pagination, changed head/fixture, artifact substitution, moved tag, digest verification, missing provenance and job privilege tests to `code/tools/tests/test_synthetic_publication.py` (FR-003, FR-014–FR-018, SC-003).
 - [ ] T018 [P] [US2] Add failing protected caller tests in `code/tools/tests/test_synthetic_control.py` for invalid dispatch, changed approval tuple, wrong workflow or audience, overrides, replay, queued expiry, stale cancellation, receipt substitution and lost or late confirmation. Reject start/ID-only success and non-allowlisted reports (FR-011, FR-014, FR-016–FR-021, SC-003, SC-004).
 - [ ] T019 [P] [US2] Add failing idle boot/restart, duplicate claim, private DNS, identity, network refusal, provider response shape, pre-send 500/501 and no-retry tests in `code/tools/tests/test_synthetic_worker.py`. Advance time before, at and after expiry during startup, reserved send, outstanding calls and scoring; check abort, no late work, partial results, redaction and event correlation (FR-006–FR-013, FR-019–FR-022, SC-004–SC-006).
-- [ ] T031 [P] [US2] Add failing Azure control tests in `code/tools/tests/test_synthetic_controller.py`: wrong principal/instance, malformed grants, template drift, competing conditional writes, ambiguous Start, forged or stale claims, expiry races, runner loss, exact cancellation before and after claim, hung worker and delayed receipts. Simulate lost state, recovery and incomplete exit evidence after success and failure; block reuse across revisions and retirement until confirmed (FR-011, FR-014, FR-016–FR-021, SC-003–SC-005).
+- [ ] T031 [P] [US2] Once supported, add failing Azure control tests in `code/tools/tests/test_synthetic_controller.py`: wrong principal, instance key or measured image, competing first claim, forged receipt, malformed grants, template drift, competing conditional writes, ambiguous Start, forged or stale claims, insufficient stop margin, expiry races, runner loss, exact cancellation before and after claim, hung worker and delayed receipts. Simulate lost state, recovery and incomplete exit evidence after success and failure; block reuse across revisions and retirement until confirmed (FR-011, FR-014, FR-016–FR-021, SC-003–SC-005).
 
 ### Implementation
 

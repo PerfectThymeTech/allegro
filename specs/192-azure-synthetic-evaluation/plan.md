@@ -2,6 +2,53 @@
 
 **Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Date**: 2026-12-15 | **Spec**: [#192](spec.md)
 
+## Pass 4 evidence checklist
+
+[Q1–Q4: A on `02a9fe0`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7744535296)
+settles the design direction only. **All four HIGH findings remain open.**
+No new evidence was supplied. Each owner must provide dated, non-sensitive
+references for the **same** hosted workflow → HTTPS controller → ARM → private
+job path. Record the applicable release, platform version and limits. A design
+choice, timing sample or test double is not proof.
+
+- [ ] **Q1 / U3 — Platform owner, with independent controller reviewer.**
+  Document separate review and promotion of the pinned controller digest,
+  effective permissions and strict caller checks per the [control contract](contracts/evaluation.md#run-control).
+  Show that only the controller can launch, only the fixed bodyless Start
+  is reachable, and cancellation targets the named execution. Account for
+  override-capable ARM authority, external HTTPS exposure, abuse controls and
+  operating cost. Only control is externally reachable; evaluator, providers
+  and state stay private. Assessment grants no authority.
+- [ ] **Q2 / U2 — Azure platform owner.** Supply supported platform
+  documentation and a verification procedure binding a fresh instance key
+  to the exact named execution and measured image matching the reviewed
+  digest, before first claim. Identity, runtime name and key possession alone
+  are insufficient. Until supported, deny claims. Then require T031 to reject
+  a competing claimant and a false receipt.
+- [ ] **Q3 / U1 — Azure platform owner, with model and Language service owners.**
+  Supply worst-case bounds for clock error, scheduling and pauses between
+  reservation and send, outstanding provider work, hung scoring, verdict
+  writes racing expiry, delayed starts and named stop issuance, including
+  runner loss. Derive an early-stop margin `M` from clock uncertainty plus
+  the longest bounded chain needed to fence sends, cease work, decide and
+  issue stop. With `D = original dispatch + 1,800 s`, refuse launch or work
+  if any bound is missing or `now + remaining work budget + M >= D`.
+  Intervene by `D − M`; unfinished at `D` fails permanently. Shutdown
+  confirmation is separate, not part of `M`.
+- [ ] **Q4 / U4 — Azure platform owner.** Document how to reconcile an
+  uncertain Start to the exact execution or definitive non-launch, prove
+  complete exit of all replicas and descendants, and exclude pending or
+  delayed work. Supply a backed upper bound on residual compute, outstanding
+  calls and cleanup charges using [reviewed rates](data-model.md#capacity-and-cost).
+  A stop acknowledgement, missing execution or expired lease never releases
+  the slot. Keep all revisions blocked until positive confirmation, even
+  after success. Escalate missing proof and monitor spend while quarantined.
+
+Keep standard hosted runners, one concurrent run, zero automatic retries,
+refusal before model request 501 and FR-021 reporting. This checklist does
+not replace FR-004/005, [LQ1–LQ7](quickstart.md#live-qualification-checklist)
+or separate implementation approval. #183 T033 stays blocked.
+
 ## Pass 3 evidence hold
 
 **Superseded.** [Revised Q1 and Q2](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847)
