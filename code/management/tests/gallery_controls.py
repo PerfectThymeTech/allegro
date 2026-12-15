@@ -55,6 +55,8 @@ def _buttons() -> rx.Component:
     return _group(
         "Buttons",
         button("Default", on_click=activate),
+        rx.el.span(button("Hover", on_click=activate), data_preview="hover"),
+        rx.el.span(button("Focus", on_click=activate), data_preview="focus"),
         button("Primary", variant="primary", on_click=activate),
         button("Ghost", variant="ghost", on_click=activate),
         button("Small", size="sm", on_click=activate),
@@ -293,9 +295,132 @@ def _confirmations() -> rx.Component:
             "Latest successful result: ",
             rx.el.span(message, data_testid="latest-result"),
             width="100%",
-            margin_bottom="80px",
         ),
         toast_region(sequence, message),
+    )
+
+
+def _run_setup() -> rx.Component:
+    target = rx.client_state("draft")
+    count = rx.client_state(4)
+    vary = rx.client_state(True)
+    runs = rx.client_state(0)
+    return _group(
+        "Run setup",
+        rx.el.span("Target"),
+        select_trigger(
+            "Target",
+            [Choice("draft", "Draft R14", chip_variant="draft"), Choice("live", "Live R13")],
+            target.value,
+            on_change=target.set,
+        ),
+        rx.el.span("Conversations per caller"),
+        stepper(
+            "Conversations per caller",
+            count.value,
+            minimum=1,
+            maximum=10,
+            decrease="Fewer conversations",
+            increase="More conversations",
+            on_change=count.set,
+        ),
+        switch("Vary voice, accent and noise", vary.value, on_change=vary.set),
+        button(
+            "Start run",
+            size="wide",
+            variant="primary",
+            icon="play",
+            on_click=rx.call_function(runs.set(runs.value + 1)),
+        ),
+        rx.el.span("Sample runs started: ", runs.value),
+    )
+
+
+def _conversation_timing() -> rx.Component:
+    seconds = rx.client_state(45)
+    quiet = rx.client_state(True)
+    return _group(
+        "Conversation timing",
+        chip("30 s → 45 s", variant="draft", size="sm"),
+        slider(
+            "Idle timeout",
+            seconds.value,
+            minimum=30,
+            maximum=120,
+            step=5,
+            unit=" s",
+            spoken_unit="seconds",
+            described_by="timing-hint",
+            on_change=seconds.set,
+        ),
+        rx.el.p(
+            "The conversation ends after 30 to 120 seconds without the caller speaking or writing.",
+            id="timing-hint",
+            class_name="allegro-hint",
+            width="100%",
+        ),
+        switch("Quiet update on delegation", quiet.value, show_state=True, on_change=quiet.set),
+    )
+
+
+def _agent_editor() -> rx.Component:
+    enabled = rx.client_state(True)
+    panel = rx.client_state("instructions")
+    stack = rx.client_state("voice")
+    result = rx.client_state("")
+    instructions = rx.el.div(
+        segmented(
+            "Show the stack for",
+            [Choice("voice", "Voice", icon="mic"), Choice("text", "Text", icon="message-square")],
+            stack.value,
+            on_change=stack.set,
+        ),
+        field(
+            "agent-routing",
+            "Routing description",
+            textarea("Help callers reschedule or cancel existing appointments", mode="prose"),
+            hint="Routing reads this to choose where to hand over",
+            byte_limit=1024,
+        ),
+        button(
+            "Preview full prompt",
+            size="sm",
+            on_click=rx.call_function(result.set("Sample prompt: Help callers manage bookings.")),
+        ),
+        button(
+            "Try in Test Lab",
+            size="sm",
+            on_click=rx.call_function(result.set("Sample Test Lab ready.")),
+        ),
+        rx.el.span(result.value),
+        display="flex",
+        flex_wrap="wrap",
+        gap=var("sp-12"),
+        padding_top=var("sp-12"),
+    )
+    return _group(
+        "Agent editor",
+        chip("Changed in draft", variant="text", dot=True),
+        chip("2 tools", variant="tool"),
+        chip("2 handovers", variant="agent"),
+        switch("Agent enabled", enabled.value, on_change=enabled.set),
+        tabs(
+            "Sample agent",
+            [
+                Choice("instructions", "Instructions"),
+                Choice("handovers", "Handovers"),
+                Choice("tools", "Tools"),
+                Choice("history", "History"),
+            ],
+            panel.value,
+            on_change=panel.set,
+            panels={
+                "instructions": instructions,
+                "handovers": rx.el.p("Reception and billing"),
+                "tools": rx.el.p("Find and cancel bookings"),
+                "history": rx.el.p("Draft R14"),
+            },
+        ),
     )
 
 
@@ -314,6 +439,9 @@ def controls_section() -> rx.Component:
         _settings(),
         _fields(),
         _confirmations(),
+        _run_setup(),
+        _conversation_timing(),
+        _agent_editor(),
         aria_labelledby="controls-heading",
         min_width="0",
     )

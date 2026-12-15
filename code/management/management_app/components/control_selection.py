@@ -139,6 +139,7 @@ function AllegroSlider(props) {
             className: "allegro-control allegro-slider allegro-slider-" + fill,
             type: "range", min: minimum, max: maximum, step: "any", value, disabled,
             "aria-label": label, "aria-valuetext": (value + " " + spokenUnit).trim(),
+            "aria-describedby": props.describedBy || undefined,
             style: {"--allegro-fill": (value - minimum) / (maximum - minimum) * 100 + "%"},
             onKeyDown: move, onChange: snap
         }),
@@ -211,6 +212,7 @@ class _NumericControl(rx.Component):
 
 class _Slider(_NumericControl):
     tag = "AllegroSlider"
+    described_by: rx.Var[str]
     fill: rx.Var[str]
     unit: rx.Var[str]
     spoken_unit: rx.Var[str]
@@ -253,6 +255,7 @@ def slider(
     on_change: EventType[int],
     unit: str = "",
     spoken_unit: str = "",
+    described_by: str = "",
     fill: Literal["voice", "ok"] = "voice",
     disabled: Flag = False,
 ) -> rx.Component:
@@ -261,6 +264,7 @@ def slider(
         raise ValueError("Expected a voice or ok slider fill")
     return _Slider.create(
         label=name,
+        described_by=described_by,
         minimum=minimum,
         maximum=maximum,
         step_size=step,

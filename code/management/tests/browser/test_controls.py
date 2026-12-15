@@ -1076,7 +1076,13 @@ def test_gallery_inventory_and_previews(gallery: Page, actions: Locator, fields:
     tab_to(gallery, default)
     expect_ring(gallery)
     preview = actions.get_by_role("button", name="Focus", exact=True)
-    expect_styles(preview, outline=f"{token(gallery, 'focus')} solid 2px", outline_offset="2px")
+    expect_styles(
+        preview,
+        outline_color=token(gallery, "focus"),
+        outline_style="solid",
+        outline_width="2px",
+        outline_offset="2px",
+    )
     expect(actions.get_by_role("button", name="Disabled", exact=True)).to_be_disabled()
     expect(actions.get_by_role("button", name="Busy", exact=True)).to_have_attribute(
         "aria-busy", "true"
@@ -1109,7 +1115,10 @@ def test_gallery_compositions(gallery: Page):
     )
     expect(agent.locator(".allegro-family-text .allegro-dot")).to_be_visible()
     expect(agent.get_by_role("switch", name="Agent enabled")).to_be_checked()
-    expect(agent.get_by_role("tab")).to_have_text(["Instructions", "Handovers", "Tools", "History"])
+    tabs = agent.get_by_role("tab")
+    expect(tabs).to_have_count(4)
+    for index, name in enumerate(("Instructions", "Handovers", "Tools", "History")):
+        expect(tabs.nth(index)).to_have_accessible_name(name)
     stack = agent.get_by_role("group", name="Show the stack for")
     expect(stack.get_by_role("button")).to_have_text(["Voice", "Text"])
     expect(agent.get_by_role("textbox")).to_have_accessible_description(
