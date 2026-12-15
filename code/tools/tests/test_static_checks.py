@@ -777,7 +777,8 @@ def test_int_copy_qualifies_tools_environments(int_copy_section: str) -> None:
     assert not re.search(r"--with\b|\b[\w.-]+==\d", section)
 
 
-def test_int_copy_help_matches_runbook() -> None:
+@pytest.fixture(scope="module")
+def int_copy_usage() -> str:
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "copy_int_images.py"), "--help"],
         capture_output=True,
@@ -785,7 +786,11 @@ def test_int_copy_help_matches_runbook() -> None:
         check=True,
         timeout=10,
     )
-    usage = " ".join(result.stdout.split())
+    return " ".join(result.stdout.split())
+
+
+def test_int_copy_help_matches_runbook(int_copy_usage: str) -> None:
+    usage = int_copy_usage
     assert "docs/runbooks/image-publishing.md#one-time-copy-of-the-int-tags" in usage
     assert "ci.py prepare" in usage
     assert MIRROR_PREVIEW in usage
@@ -810,8 +815,7 @@ def test_int_copy_checks_buildx_in_temporary_config_before_preview(
     )
 
 
-@pytest.mark.parametrize("shell", ["powershell", "bash"])
-def test_int_copy_temporary_sign_in(int_copy_section: str, shell: str) -> None:
+def int_copy_recipe(int_copy_section: str, shell: str) -> str:
     before_preview = int_copy_section.split(MIRROR_PREVIEW, 1)[0].split(PUBLIC_PREVIEW, 1)[0]
     recipes = [
         token.content
@@ -819,7 +823,12 @@ def test_int_copy_temporary_sign_in(int_copy_section: str, shell: str) -> None:
         if token.type == "fence" and token.info == shell and "docker login ghcr.io" in token.content
     ]
     assert len(recipes) == 1
-    recipe = recipes[0]
+    return recipes[0]
+
+
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_temporary_sign_in(int_copy_section: str, shell: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, shell)
     switch = "export DOCKER_CONFIG=" if shell == "bash" else "$env:DOCKER_CONFIG ="
     original, isolated = recipe.split(switch, 1)
     checked, login = isolated.split("docker login ghcr.io", 1)
@@ -856,6 +865,62 @@ def test_int_copy_warns_before_shared_login_and_explains_recovery(int_copy_secti
     assert re.search(r"shared.{0,80}replace.{0,80}usual `ghcr.io` sign-in.{0,60}remove", warning)
     assert "revoke" in warning and "logout" in warning
     assert re.search(r"(?i)stop.{0,100}plugin.{0,80}repeat.{0,60}check", warning)
+
+
+def test_int_copy_and_rollback_share_anonymous_pulls(int_copy_section: str) -> None:
+    runbook = SCRIPTS.parents[2] / "docs/runbooks/image-publishing.md"
+    source = runbook.read_text(encoding="utf-8")
+    rollback = source.split("\n## Roll back\n", 1)[1].split("\n## ", 1)[0]
+    preview = int_copy_section.split("### Preview and copy", 1)[1]
+    final = " ".join(preview.partition("### Anonymous pulls")[0].split())
+    for section in (final, rollback):
+        assert "(#anonymous-pulls)" in section
+        assert "both" in section and "digest" in section
+    assert "int.tfvars.json" in final and "no cached image layers" in final
+    assert "source digests" in final and "both match" in final
+    assert "buildx_unavailable" in final and "inspection_inconclusive" in final
+    assert "last known-good" in rollback and "independently" in rollback
+    assert "deployment record" in rollback and "Stop if a pull fails" in rollback
+
+
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_anonymous_mode_isolates_both_pulls(int_copy_section: str, shell: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, shell)
+    pulls = int_copy_section.partition("### Anonymous pulls\n")[2]
+    assert pulls, "Missing shared anonymous pull instructions"
+    commands = "\n".join(
+        token.content
+        for token in MarkdownIt().parse(pulls)
+        if token.type == "fence" and token.info == shell
+    )
+    assert "docker login" not in commands and "docker logout" not in commands
+    for app in ("runtime", "management"):
+        assert f'docker pull -- "${app}"' in commands
+    before_login = recipe.split("docker login ghcr.io", 1)[0]
+    if shell == "powershell":
+        assert "Invoke-IntDocker -Anonymous" in commands
+        assert "$config.auths = @{}" in recipe
+        assert "$config.credHelpers = @{ 'ghcr.io' = '' }" in recipe
+        assert "if (!$Anonymous)" in before_login.split("docker buildx version", 1)[1]
+        assert "if ($attempted) { docker logout" in recipe
+    else:
+        assert "int_docker --anonymous" in commands
+        assert '"auths": {}' in recipe and '"credHelpers": {"ghcr.io": ""}' in recipe
+        assert "if [[ $mode == signed ]]" in before_login.split("docker buildx version", 1)[1]
+        assert "if [[ $attempted == yes ]]; then docker logout" in recipe
+
+
+def test_int_copy_delivery_row_matches_cli_guidance(int_copy_usage: str) -> None:
+    delivery = SCRIPTS.parents[2] / "docs/runbooks/terraform-delivery.md"
+    rows = delivery.read_text(encoding="utf-8").splitlines()
+    (row,) = [line for line in rows if line.startswith("|") and "`copy_int_images.py`" in line]
+    step, when, owner, link = row.strip("|").split("|")
+    assert "image-publishing.md#one-time-copy-of-the-int-tags" in link
+    assert "first successful public publication" in when and "before the next int deploy" in when
+    assert "Maintainer" in owner and "read access" in owner and "write access" in owner
+    assert "preview" in owner and "--apply" in owner
+    for term in ("ci.py prepare", "--no-sync", "--locked", "temporary Docker", "Buildx"):
+        assert term in step and term in int_copy_usage
 
 
 @pytest.mark.parametrize(

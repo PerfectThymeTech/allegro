@@ -69,3 +69,5 @@ on the human's behalf.
 - 2026-12-15 — resumed: T008 (PR #190 comment 7728679140)
 - 2026-12-15 — implement session: T008–T009 (Phase 5: US3 — fail before lookup (P2))
 - 2026-12-15 — paused after T009: Phase 5 done
+- 2026-12-15 — resumed: T010 (PR #190 comment 7728876694)
+- 2026-12-15 — implement session: T010–T012 (Phase 6: US4 — anonymous checks and rollback (P2))
