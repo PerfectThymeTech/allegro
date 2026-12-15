@@ -52,6 +52,10 @@ assert the actionable summary and zero writes, restore them and rerun.
 
 - [X] T017 Run [quickstart.md](quickstart.md) against `code/tools/tests/test_verify_published_images.py`, `code/tools/tests/test_publish_release.py` and `.github/workflows/images.yml`. Check the runbook against the recovery cases, validate action pins, project checks and Mermaid, and record results in the PR without publishing (FR-008, FR-009, SC-001–004).
 
+## Review fixes
+
+- [X] T018 [US1] Enforce complete scan coverage in release preflight and missing-tag repair: accept only verifiable single image manifests, fail closed on indexes, lists and ambiguous responses for either image, and cover both paths offline (FR-008, FR-011–013).
+
 ## Dependencies and execution order
 
 `T001 → (T002 + T003) → US1 → US3 → US2 → T017`. The two P1 stories

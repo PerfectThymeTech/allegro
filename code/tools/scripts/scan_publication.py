@@ -5,7 +5,11 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
+
+import httpx
+import verify_published_images as verifier
 
 SCANNER = (
     "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
@@ -77,12 +81,33 @@ def scan(target: str, run=subprocess.run) -> str:
         return "scan failed"
 
 
-def main(argv=None, *, run=subprocess.run) -> int:
+def repair_scan(target: str, run, client: httpx.Client | None) -> str:
+    image, expected = target.split("@")
+    http = (
+        nullcontext(client)
+        if client is not None
+        else httpx.Client(timeout=15, follow_redirects=False, trust_env=False)
+    )
+    try:
+        with http as registry:
+            response = verifier.manifest(
+                registry, image.removeprefix("ghcr.io/"), expected, authenticated=False
+            )
+            if verifier.release_digest(response) != expected:
+                return "manifest digest mismatch"
+    except verifier.UnsupportedManifest:
+        return "unsupported or ambiguous commit manifest"
+    except ValueError, httpx.HTTPError:
+        return "commit image unavailable"
+    return scan(target, run)
+
+
+def main(argv=None, *, run=subprocess.run, client=None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1 or not TARGET.fullmatch(args[0]):
         print("Invalid publication scan target", file=sys.stderr)
         return 2
-    status = scan(args[0], run)
+    status = repair_scan(args[0], run, client) if "@" in args[0] else scan(args[0], run)
     message = f"- `{args[0]}`: {status}"
     print(message)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):

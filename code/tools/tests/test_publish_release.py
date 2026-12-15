@@ -1,5 +1,6 @@
 """Offline registry and Docker boundaries for paired image releases."""
 
+import hashlib
 import json
 import socket
 import subprocess
@@ -17,7 +18,49 @@ TRIVY = (
     "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
 )
 PRIVATE = "synthetic-private-diagnostic"
-DIGESTS = {"runtime": "sha256:" + "b" * 64, "management": "sha256:" + "c" * 64}
+DOCKER = "application/vnd.docker.distribution.manifest.v2+json"
+OCI = "application/vnd.oci.image.manifest.v1+json"
+INDEX = "application/vnd.oci.image.index.v1+json"
+LIST = "application/vnd.docker.distribution.manifest.list.v2+json"
+
+
+def image_manifest(media_type, digit):
+    docker = media_type == DOCKER
+    return {
+        "schemaVersion": 2,
+        "mediaType": media_type,
+        "config": {
+            "mediaType": "application/vnd.docker.container.image.v1+json"
+            if docker
+            else "application/vnd.oci.image.config.v1+json",
+            "digest": "sha256:" + digit * 64,
+            "size": 123,
+        },
+        "layers": [
+            {
+                "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip"
+                if docker
+                else "application/vnd.oci.image.layer.v1.tar+gzip",
+                "digest": "sha256:" + "a" * 64,
+                "size": 456,
+            }
+        ],
+    }
+
+
+def manifest_response(document, media_type):
+    body = document if isinstance(document, bytes) else json.dumps(document).encode()
+    headers = {"Docker-Content-Digest": "sha256:" + hashlib.sha256(body).hexdigest()}
+    if media_type:
+        headers["Content-Type"] = media_type
+    return httpx.Response(200, headers=headers, content=body)
+
+
+SOURCES = {
+    "runtime": manifest_response(image_manifest(DOCKER, "b"), DOCKER),
+    "management": manifest_response(image_manifest(OCI, "c"), OCI),
+}
+DIGESTS = {image: response.headers["Docker-Content-Digest"] for image, response in SOURCES.items()}
 TOKEN = "synthetic-token"
 CLEAN = json.dumps(
     {
@@ -68,6 +111,8 @@ class ReleaseRegistry:
             if isinstance(response, httpx.RequestError):
                 raise response
             return response
+        if tag in (TAG, DIGESTS[image]) and (image, TAG) in self.manifests:
+            return SOURCES[image]
         digest = self.manifests.get((image, tag))
         if digest is None:
             return httpx.Response(404, json={"errors": [{"code": "MANIFEST_UNKNOWN"}]})
@@ -210,7 +255,9 @@ def test_moved_version_rechecks_both_packages_without_writing(registry, monkeypa
     moved = "d" * 40
     monkeypatch.setenv("GITHUB_SHA", moved)
     for image, hex_digit in zip(DIGESTS, "ef", strict=True):
-        registry.manifests[image, f"sha-{moved}"] = "sha256:" + hex_digit * 64
+        response = manifest_response(image_manifest(DOCKER, hex_digit), DOCKER)
+        registry.responses[image, f"sha-{moved}"] = response
+        registry.manifests[image, f"sha-{moved}"] = response.headers["Docker-Content-Digest"]
     before = registry.manifests.copy()
     start = len(registry.history)
     assert registry.release() != 0
@@ -278,6 +325,76 @@ def test_invalid_inputs_stop_before_lookups(registry, monkeypatch, key, value, c
     assert registry.release() != 0
     assert not registry.history
     assert "invalid" in assert_redacted(registry, capsys)
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("kind", [INDEX, LIST])
+def test_index_blocks_pair_and_missing_tag_repair(registry, image, kind, capsys):
+    import scan_publication
+    import verify_published_images
+
+    child = {"mediaType": DOCKER, "digest": DIGESTS["runtime"], "size": 123}
+    response = manifest_response(
+        {"schemaVersion": 2, "mediaType": kind, "manifests": [child]}, kind
+    )
+    digest = response.headers["Docker-Content-Digest"]
+    registry.responses[image, TAG] = registry.responses[image, digest] = response
+    assert registry.release() != 0
+    assert f"{image}: unsupported" in assert_redacted(registry, capsys)
+    args = ["--operation", "release-digest", "--image", f"{ROOT}/{image}", "--tag", TAG]
+    assert verify_published_images.main(args, client=registry.client) != 0
+    target = f"{ROOT}/{image}@{digest}"
+    assert scan_publication.main([target], run=registry.run, client=registry.client) != 0
+    assert ("read", image, digest) in registry.history
+    assert not registry.commands
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        manifest_response(image_manifest(OCI, "a"), None),
+        manifest_response(image_manifest(OCI, "a"), PRIVATE),
+        manifest_response(image_manifest(OCI, "a"), f"{OCI}; charset=utf-8, {INDEX}"),
+        manifest_response(image_manifest(OCI, "a"), DOCKER),
+        manifest_response(image_manifest(OCI, "a") | {"manifests": []}, OCI),
+        manifest_response(image_manifest(OCI, "a") | {"schemaVersion": 1}, OCI),
+        manifest_response(image_manifest(OCI, "a") | {"config": {}}, OCI),
+        manifest_response(image_manifest(OCI, "a") | {"layers": [None]}, OCI),
+        manifest_response(b'{"mediaType":"index",' + SOURCES["management"].content[1:], OCI),
+        manifest_response(PRIVATE.encode(), OCI),
+        httpx.Response(
+            200,
+            headers={"Docker-Content-Digest": DIGESTS["runtime"], "Content-Type": OCI},
+            content=SOURCES["management"].content,
+        ),
+    ],
+)
+def test_ambiguous_source_stops_release_before_scan(registry, response, capsys):
+    registry.responses["management", TAG] = response
+    assert registry.release() != 0
+    assert not registry.commands
+    assert "management: unsupported" in assert_redacted(registry, capsys)
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+def test_repair_only_scans_the_original_single_manifest(registry, image):
+    import scan_publication
+    import verify_published_images
+
+    args = ["--operation", "release-digest", "--image", f"{ROOT}/{image}", "--tag", TAG]
+    assert verify_published_images.main(args, client=registry.client) == 0
+    target = f"{ROOT}/{image}@{DIGESTS[image]}"
+    assert scan_publication.main([target], run=registry.run, client=registry.client) == 0
+    assert registry.history == [
+        ("read", image, TAG),
+        ("read", image, DIGESTS[image]),
+        ("scan", target),
+    ]
+    registry.responses[image, DIGESTS[image]] = SOURCES[
+        "management" if image == "runtime" else "runtime"
+    ]
+    assert scan_publication.main([target], run=registry.run, client=registry.client) != 0
+    assert len(registry.commands) == 1
 
 
 def report(**findings):

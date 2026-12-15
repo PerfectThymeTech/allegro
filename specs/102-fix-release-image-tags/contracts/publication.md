@@ -44,8 +44,16 @@ push, broader workflow permissions or missing-package override.
 
 **Scan (FR-005, FR-011).** `scan_publication.py` runs the same digest-pinned
 Trivy `image` scan (`vuln,secret`, JSON, ten-minute timeout) against the
-local Docker build on `main` or the public remote digest on release. Do
-not apply a global severity cutoff or fail solely on the presence of any
+local Docker build on `main` or the public remote digest on release.
+One scan covers only a single image manifest. Require a Docker schema 2
+or OCI image manifest with matching HTTP and document media types, an
+image config and layers, and a SHA-256 matching the returned bytes. Reject
+indexes and manifest lists even with one platform: Buildx could copy more
+than Trivy scanned. Reject unknown, contradictory or malformed responses.
+Apply this check to both commit sources before either write and to the
+original digest before a missing-tag repair.
+
+Do not apply a global severity cutoff or fail solely on the presence of any
 vulnerability. Require scanner success and a valid, complete report; reject
 malformed results, missing scan coverage or execution errors. Evaluate
 every result in memory: any secret blocks regardless of severity; only
@@ -91,7 +99,8 @@ possibly committed write before drawing conclusions. Do not retry a write.
 The runbook must give the release maintainer these recovery steps:
 
 1. Withhold deployment. Retrieve the original SHA, version and **both**
-   preflight digests from the failed run. Inspect both tags for both images.
+   preflight digests from the failed run. Inspect both tags for both images;
+   use `release-digest` to reconfirm single manifests for both sources.
    Stop on unknown state, conflicting digest or a changed source. If neither
    version exists, use an ordinary rerun after resolving the failure.
 2. If both versions match, repeat public verification only. If exactly one

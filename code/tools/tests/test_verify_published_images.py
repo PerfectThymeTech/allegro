@@ -1,5 +1,6 @@
 """Contracts for the published-image checks, using a fake registry."""
 
+import hashlib
 import json
 import os
 import re
@@ -232,7 +233,27 @@ def test_release_requires_only_the_version_tag_to_be_free(images_workflow, image
             return httpx.Response(200, json={"token": "synthetic-token"})
         requests.append(request.url.path)
         if request.url.path.endswith(f"/manifests/{TAG}"):
-            return httpx.Response(200, headers={"Docker-Content-Digest": DIGEST})
+            media_type = "application/vnd.docker.distribution.manifest.v2+json"
+            blob = {"digest": DIGEST, "size": 123}
+            response = httpx.Response(
+                200,
+                headers={"Content-Type": media_type},
+                json={
+                    "schemaVersion": 2,
+                    "mediaType": media_type,
+                    "config": {
+                        **blob,
+                        "mediaType": "application/vnd.docker.container.image.v1+json",
+                    },
+                    "layers": [
+                        {**blob, "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip"}
+                    ],
+                },
+            )
+            response.headers["Docker-Content-Digest"] = (
+                "sha256:" + hashlib.sha256(response.content).hexdigest()
+            )
+            return response
         return httpx.Response(404, json=MISSING)
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:

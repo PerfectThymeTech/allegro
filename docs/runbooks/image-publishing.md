@@ -46,6 +46,12 @@ publication. Deleting a ref publishes nothing.
   names the blocker. The coordinator never rebuilds or writes the commit tag. It records both scanned
   digests before copying runtime, then management, and verifies each before proceeding.
 
+Release and repair support **single Docker schema 2 or OCI image manifests only**. One scan can
+cover just one platform, but a copy can preserve a whole index. An OCI index or Docker manifest
+list (even with one platform), an ambiguous manifest or a digest that does not match its bytes
+blocks publication. Do not select a child digest or rewrite the source. For an unsupported source,
+publish a new commit with single manifests from `main` and release that commit instead.
+
 Both paths use `scan_publication.py` with the same digest-pinned Trivy. **Every secret** blocks,
 including LOW and UNKNOWN. HIGH and CRITICAL vulnerabilities block; MEDIUM alone does not. A failed,
 incomplete or unreadable scan blocks publication. Only redacted results belong in logs and summaries.
@@ -135,10 +141,11 @@ followed by a verification failure, even when both versions exist. Do not retry 
 
    ```bash
    verify=(uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py)
-   "${verify[@]}" --image "$image" --operation digest --tag "sha-$commit"
+   "${verify[@]}" --image "$image" --operation release-digest --tag "sha-$commit"
    "${verify[@]}" --image "$image" --operation digest --tag "$version"
    ```
 
+   Require `release-digest` to confirm a single manifest for **both** sources before any repair.
    Compare each source and each present version with **that image's** scanned digest. A failed digest
    lookup does not prove absence. For a missing version require a successful
    `"${verify[@]}" --image "$image" --operation tag-free --tag "$version"`.
@@ -149,8 +156,9 @@ followed by a verification failure, even when both versions exist. Do not retry 
    ensure exclusive control of that destination until verification finishes.
 3. For that missing image only, set `image` to its full address, `expected` to its original scanned
    `sha256:…` digest and export `TRIVY` from the reviewed workflow pin. Use short-lived package write
-   access, Docker login via password stdin and a temporary memory-backed Docker configuration. Rescan
-   by digest and recheck absence immediately before the single copy. Stop if any command fails:
+   access, Docker login via password stdin and a temporary memory-backed Docker configuration. The
+   scan command checks the original digest against the public single manifest before running Trivy.
+   Recheck absence immediately before the single copy. Stop if any command fails:
 
    ```bash
    uv run --project code/tools --locked python code/tools/scripts/scan_publication.py "$image@$expected" &&

@@ -88,3 +88,4 @@ on the human's behalf.
 - 2026-12-15 — Pass 1: checked 13 requirements, 4 success criteria, 12 acceptance scenarios, 7 plan targets and 17 tasks against the implementation and constitution. No gaps. Action pins and Linux ci.py check passed again (818 passed, 4 skipped). Hosted CI and independent reviews remain required before merge.
 - 2026-12-15 — converged after 1 pass(es); tests green
 - 2026-12-15 — review round 1: 1 applied, 0 rejected, 2 escalated
+- 2026-12-15 — T018 (review 4937123568): require a single digest-bound image manifest for both release sources and repair. Offline OCI index and Docker list regressions reached copy before the fix; 205 publication checks now pass.

@@ -51,7 +51,10 @@ def resolve(client, source, version):
                 missing_source = True
                 blockers.append(f"{image}: missing commit image")
                 continue
-            digest = verifier.manifest_digest(response)
+            digest = verifier.release_digest(response)
+        except verifier.UnsupportedManifest:
+            blockers.append(f"{image}: unsupported or ambiguous commit manifest")
+            continue
         except ValueError, httpx.HTTPError:
             blockers.append(f"{image}: commit image unavailable")
             continue
