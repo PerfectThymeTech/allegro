@@ -3,11 +3,13 @@
 import asyncio
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from caller_runtime.adapters.record_repository import RecordRepository
+from caller_runtime.api import records
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
 from tests.contract.test_record_schema import BASE, START, response_validator
 from tests.contract.test_record_schema import contract as contract
@@ -77,7 +79,7 @@ def check_error(response, status, code):
 @pytest.mark.parametrize("path", [BASE, BASE + "/invalid.id"])
 def test_auth_precedes_parsing_and_store_access(endpoint, path):
     client, _, factory = endpoint
-    for headers in ({}, {"Authorization": "******"}):
+    for headers in ({}, {"Authorization": "Bearer " + "other-role"}):
         check_error(client.get(path, headers=headers), 401, "unauthorized")
     check_error(client.get("http://runtime.fixture.example" + path, headers=AUTH), 403, "forbidden")
     check_error(client.get(path, headers=AUTH), 400, "invalid_request")
@@ -157,3 +159,76 @@ def test_store_failure_does_not_leak_or_return_partial_data(endpoint, path, para
     client, _, factory = endpoint
     factory.side_effect = RuntimeError("private")
     check_error(client.get(path, params=params, headers=AUTH), 503, "records_unavailable")
+
+
+@pytest.mark.parametrize("stage", ["auth", "store"])
+def test_shared_read_deadline_cancels_pending_work(endpoint, monkeypatch, stage):
+    client, _, factory = endpoint
+    monkeypatch.setattr(records, "READ_SECONDS", 0.02)
+    cancelled = []
+
+    async def slow(*args):
+        try:
+            await asyncio.sleep(0.5)
+            pytest.fail("read exceeded its budget")
+        finally:
+            cancelled.append(stage)
+
+    if stage == "auth":
+        monkeypatch.setattr(Workload, "require_runtime", slow)
+    else:
+        factory.side_effect = slow
+    check_error(client.get(BASE, params=RANGE, headers=AUTH), 503, "records_unavailable")
+    assert cancelled == [stage]
+
+
+def test_four_shared_read_slots_and_disconnect_cleanup(endpoint):
+    client, _, factory = endpoint
+
+    async def exercise():
+        occupied = asyncio.Event()
+        release = asyncio.Event()
+        disconnected = asyncio.Event()
+
+        async def hold(name):
+            if factory.await_count == 4:
+                occupied.set()
+            await release.wait()
+            return factory.return_value
+
+        factory.side_effect = hold
+        transport = httpx.ASGITransport(app=client.app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url=str(client.base_url), headers=AUTH
+        ) as reader:
+            reads = [asyncio.create_task(reader.get(BASE, params=RANGE)) for _ in range(4)]
+            await asyncio.wait_for(occupied.wait(), 1)
+            check_error(await reader.get(BASE + "/c1"), 503, "records_unavailable")
+            assert factory.await_count == 4
+            release.set()
+            assert all(result.status_code == 200 for result in await asyncio.gather(*reads))
+
+            async def pending(name):
+                disconnected.set()
+                await asyncio.Event().wait()
+
+            async def receive():
+                await disconnected.wait()
+                return {"type": "http.disconnect"}
+
+            factory.side_effect = pending
+            scope = {
+                "type": "http",
+                "method": "GET",
+                "scheme": "https",
+                "server": ("runtime.fixture.example", 443),
+                "path": BASE + "/c1",
+                "query_string": b"",
+                "headers": [(b"authorization", AUTH["Authorization"].encode())],
+            }
+            await asyncio.wait_for(client.app(scope, receive, AsyncMock()), 1)
+            assert disconnected.is_set()
+            factory.side_effect = None
+            assert (await reader.get(BASE + "/c1")).status_code == 200
+
+    client.portal.call(exercise)

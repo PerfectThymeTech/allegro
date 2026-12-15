@@ -35,6 +35,7 @@ from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.adapters.status_probe import StatusProbe
 from caller_runtime.adapters.text_history_repository import TextHistoryRepository
 from caller_runtime.api.connection import WorkloadIdentity
+from caller_runtime.api.records import create_router as create_records_router
 from caller_runtime.api.status import StatusBindings
 from caller_runtime.api.status import create_router as create_status_router
 from caller_runtime.api.text import create_router as create_text_router
@@ -334,6 +335,13 @@ class ConversationRuntime:
                     max_output_tokens=self.options.max_output_tokens,
                     voice=self.options.voice,
                 ),
+            )
+        )
+        router.include_router(
+            create_records_router(
+                workload_identity=self._workload_identity,
+                repository=self._record_store if self.options.records_enabled else None,
+                utc_now=self._utc_now,
             )
         )
         return router

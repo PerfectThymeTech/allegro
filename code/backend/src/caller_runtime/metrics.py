@@ -30,8 +30,10 @@ ROUTE_PATHS = {
     "/v1/conversations/text": "text",
     "/v1/conversations/voice": "voice",
     "/v1/status": "status",
+    "/v1/conversation-records": "record_list",
+    "/v1/conversation-records/{id}": "record_detail",
 }
-ROUTES = frozenset({"health", "readiness", "text", "voice", "status", "unmatched"})
+ROUTES = frozenset({*ROUTE_PATHS.values(), "unmatched"})
 DEPENDENCIES = frozenset(
     {"readiness", "session_store", "history_store", "model", "configuration", "capability_gateway"}
 )
@@ -166,8 +168,17 @@ class RuntimeMetrics:
         self._closed = False
 
     @staticmethod
+    def route_template(path: str) -> str:
+        if path in ROUTE_PATHS:
+            return path
+        parent, _, key = path.rpartition("/")
+        if parent == "/v1/conversation-records" and key:
+            return "/v1/conversation-records/{id}"
+        return "unmatched"
+
+    @staticmethod
     def route_for(path: str) -> str:
-        return ROUTE_PATHS.get(path, "unmatched")
+        return ROUTE_PATHS.get(RuntimeMetrics.route_template(path), "unmatched")
 
     def _open(self) -> None:
         if self._closed:

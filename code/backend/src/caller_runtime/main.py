@@ -17,7 +17,7 @@ from caller_runtime.adapters.agents_sdk import initialize_sdk
 from caller_runtime.api.health import router as health_router
 from caller_runtime.composition import ConversationRuntime
 from caller_runtime.domain.ports import LocalDependencies, ReadinessPort
-from caller_runtime.metrics import METHODS, ROUTE_PATHS, RuntimeMetrics
+from caller_runtime.metrics import METHODS, RuntimeMetrics
 from caller_runtime.observability import Telemetry, sanitize_correlation_id
 from caller_runtime.services.configuration_activation import ConfigurationActivation
 from caller_runtime.settings import Settings
@@ -90,7 +90,7 @@ def create_app(
         started = time.perf_counter()
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
         path = request.url.path
-        route = path if path in ROUTE_PATHS else "unmatched"
+        route = RuntimeMetrics.route_template(path)
         telemetry: Telemetry = application.state.telemetry
         with telemetry.span("http.request", {"http.route": route}, headers=request.headers):
             try:

@@ -1,0 +1,96 @@
+"""Management-only conversation metadata reads. Never echo input or store failures."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from caller_runtime.adapters.record_repository import RecordRepository
+from caller_runtime.api.connection import WorkloadIdentity
+from caller_runtime.services.record_queries import InvalidQuery, Query, detail, identifier, page
+
+PATH = "/v1/conversation-records"
+HEADERS = {"Cache-Control": "no-store"}
+READ_SECONDS = 5
+MAX_BYTES = 4 * 1024 * 1024
+
+
+def _error(status: int, code: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code}}, status_code=status, headers=HEADERS)
+
+
+async def _disconnect(request: Request, budget: asyncio.Timeout) -> None:
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
+    budget.reschedule(0)
+
+
+def create_router(
+    *,
+    workload_identity: WorkloadIdentity,
+    repository: Callable[[], Awaitable[RecordRepository]] | None,
+    utc_now: Callable[[], datetime],
+) -> APIRouter:
+    router = APIRouter()
+    capacity = asyncio.Semaphore(4)
+
+    async def read(request: Request) -> JSONResponse:
+        if request.url.scheme != "https":
+            return _error(403, "forbidden")
+        try:
+            principal = await workload_identity.require_runtime(request)
+        except Exception:
+            return _error(401, "unauthorized")
+        if not isinstance(principal, str) or not principal.strip() or len(principal) > 128:
+            return _error(401, "unauthorized")
+
+        params = request.query_params
+        if len(params.multi_items()) != len(params):
+            raise InvalidQuery
+        key = request.path_params.get("id")
+        if key is not None:
+            if params:
+                raise InvalidQuery
+            identifier(key)
+        else:
+            query = Query.parse(params)
+        if repository is None or capacity.locked():
+            return _error(503, "records_unavailable")
+        async with capacity:
+            store = await repository()
+            if key is not None:
+                result = await detail(store, key, utc_now)
+                if result is None:
+                    return _error(404, "record_not_found")
+            else:
+                result = await page(store, query, utc_now)
+            response = JSONResponse(result.data, headers=HEADERS)
+            if len(response.body) > MAX_BYTES:
+                return _error(503, "records_unavailable")
+            result.check_expiry(utc_now())
+            return response
+
+    @router.get(PATH)
+    @router.get(PATH + "/{id}")
+    async def records(request: Request) -> JSONResponse:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + READ_SECONDS
+        try:
+            async with asyncio.timeout_at(deadline) as budget:
+                watcher = asyncio.create_task(_disconnect(request, budget))
+                try:
+                    response = await read(request)
+                finally:
+                    watcher.cancel()
+                    await asyncio.gather(watcher, return_exceptions=True)
+                if loop.time() >= deadline:
+                    raise TimeoutError
+                return response
+        except InvalidQuery:
+            return _error(400, "invalid_request")
+        except Exception:
+            return _error(503, "records_unavailable")
+
+    return router
