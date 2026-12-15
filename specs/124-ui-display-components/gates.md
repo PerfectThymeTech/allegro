@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 0
+converge: converged
+converge_passes: 1
 converge_gap_passes: 0
 review_rounds: 0
 updated: 2026-12-15
@@ -97,3 +97,4 @@ on the human's behalf.
 - 2026-12-15 — Manual accessibility: Chrome 158 with Orca 46.1, English speech output and Berlin time. Verified headings, KPI judgement, column headers, pressed choices, facts, three check states, meter values and target, six timed events in order and Audit log. Space announced selection but Enter originally did not. After 8b84242, Orca reported Row 1 selected after Enter, including at 400% zoom with visible grid focus; Space reported Row 3 selected. Checked compositions at 1280 px light and 320 px dark; automated tests cover both themes, 1181/1180, forced colours, reduced motion, focus, target spacing, original symbols, controlled timing and zones.
 - 2026-12-15 — Merge order: main 9a8c1f7 has no #123 controls; #189 still open in draft. Verified temporary buttons, badges, clipboard, card link and area-local Retry. Second merger must follow the [handoff table](contracts/display.md): small Retry with unchanged callback, #124 icons/cards/tiles in #123, real #123 chips, Copy and buttons in #124 facts, actions and all three compositions; check both sections with one switch in both themes (SC-009).
 - 2026-12-15 — implementation complete
+- 2026-12-15 — converged after 1 pass(es); tests green
