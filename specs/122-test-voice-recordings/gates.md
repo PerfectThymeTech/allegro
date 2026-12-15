@@ -67,3 +67,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T012: Phase 3: US2 — test-only admission done
 - 2026-12-15 — resumed: T013 (PR comment 7746991535)
 - 2026-12-15 — implement session: T013–T019 (Phase 4: US1 — choose and capture one session)
+- 2026-12-15 — T013–T019: 3,946 local tests passed (1,136 runtime, 2,010 management unit/contract/integration, 146 Test page and theme browser, 653 tools, 1 e2e); 4 tools tests skipped. Reran 13 Chrome tests after adding page-cache and wide-screen coverage. Offline locks and applicable pre-commit checks passed; CodeQL found no alerts. Synthetic audio and storage doubles only; no deployment or human recording.
+- 2026-12-15 — paused after T019: Phase 4: US1 — choose and capture one session done
