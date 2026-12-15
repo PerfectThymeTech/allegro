@@ -406,7 +406,8 @@ def test_simulated_traffic_moves_without_changing_revision_images(image_case):
 
 
 @pytest.mark.parametrize("by_digest", [False, True], ids=["tag", "digest"])
-def test_images_running_uses_reviewed_pin_not_stale_manifest_version(image_case, by_digest):
+@pytest.mark.parametrize("host", ["registry.example.test", "REGISTRY.example.test"])
+def test_images_running_uses_reviewed_pin_not_stale_manifest_version(image_case, by_digest, host):
     module, world, context = image_case
     pin = context.files["app_environment"]["container_apps"]["runtime"]["image"]
     pin.update(repository="registry.example.test:5000/team/runtime", tag="v1.2.3", digest=None)
@@ -415,7 +416,7 @@ def test_images_running_uses_reviewed_pin_not_stale_manifest_version(image_case,
     version = "@" + pin["digest"] if by_digest else ":" + pin["tag"]
     for path in (RUNTIME_ID, f"{RUNTIME_ID}/revisions/runtime--1"):
         container = world[path]["properties"]["template"]["containers"][0]
-        container["image"] = "REGISTRY.example.test:5000/team/runtime" + version
+        container["image"] = f"{host}:5000/team/runtime{version}"
 
     assert module.images_running(context).status == "pass"
     assert not context.access.sleeps
@@ -497,7 +498,7 @@ def test_images_running_requires_a_complete_pin(image_case, pin):
 
 
 @pytest.mark.parametrize(
-    "missing", ["file-app", "manifest-app", "id", "name", "resource", "containers"]
+    "missing", ["file-app", "manifest-app", "id", "name", "wrong-id", "resource", "containers"]
 )
 def test_images_running_fails_closed_on_incomplete_app_data(image_case, missing):
     module, world, context = image_case
@@ -508,6 +509,8 @@ def test_images_running_fails_closed_on_incomplete_app_data(image_case, missing)
         del apps["management"]
     elif missing in ("id", "name"):
         del apps["management"][missing]
+    elif missing == "wrong-id":
+        apps["management"]["id"] = RUNTIME_ID
     elif missing == "resource":
         del world[MANAGEMENT_ID]
     else:

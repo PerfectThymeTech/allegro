@@ -22,12 +22,14 @@ from typing import Any, Protocol
 
 import httpx
 from ci import ROOT
+from validate_environment import APP_NAME, DIGEST, TAG
 from websockets.sync.client import connect as websocket_connect
 
 ENVIRONMENTS = ROOT / "code/infra/environments"
 ALLOWED_SKIP = "public_access_disabled"
 GRAPH = "https://graph.microsoft.com/v1.0"
 ARM = "https://management.azure.com"
+IMAGE_REPOSITORY = r"[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+"
 # On Windows the Azure CLI is `az.cmd`, which a bare `az` does not start.
 AZ = shutil.which("az") or "az"
 API_VERSIONS = {
@@ -293,17 +295,53 @@ def revisions_healthy(context: Context) -> Check:
     return passed("revisions-healthy", "container-apps", "latest revisions healthy")
 
 
+def object_at(data: object, *path: str) -> dict[str, Any]:
+    for key in path:
+        if not isinstance(data, dict):
+            return {}
+        data = data.get(key)
+    return data if isinstance(data, dict) else {}
+
+
+def expected_image(context: Context, key: str) -> str | None:
+    pin = object_at(context.files, "app_environment", "container_apps", key, "image")
+    repository = pin.get("repository")
+    if not isinstance(repository, str) or not re.fullmatch(IMAGE_REPOSITORY, repository):
+        return None
+    tag, digest = pin.get("tag"), pin.get("digest")
+    if digest is None and isinstance(tag, str) and TAG.fullmatch(tag):
+        return f"{repository}:{tag}"
+    if tag is None and isinstance(digest, str) and DIGEST.fullmatch(digest):
+        return f"{repository}@{digest}"
+    return None
+
+
 def images_running(context: Context) -> Check:
     problems = []
-    for app in apps(context).values():
-        resource = fetch(context, app["id"]) or {}
+    for key in ("runtime", "management"):
+        app = object_at(context.manifest, "container_apps", key)
+        name, app_id = app.get("name"), app.get("id")
+        expected = expected_image(context, key)
+        if not isinstance(name, str) or not APP_NAME.fullmatch(name):
+            problems.append(f"{key}: expected {expected or 'unknown'}, invalid_app_name")
+            continue
+        if expected is None:
+            problems.append(f"{name}: invalid_image_pin")
+            continue
+        if not isinstance(app_id, str) or not re.fullmatch(
+            rf"/subscriptions/[^/?#]+/resourceGroups/[^/?#]+/providers/Microsoft\.App/containerApps/{name}",
+            app_id,
+            re.IGNORECASE,
+        ):
+            problems.append(f"{name}: expected {expected}, invalid_app_id")
+            continue
+        resource = fetch(context, app_id) or {}
         containers = resource.get("properties", {}).get("template", {}).get("containers", [])
         image = containers[0].get("image", "") if containers else ""
-        expected = app["image"]
-        if not (image.endswith(":" + expected) or image.endswith("@" + expected)):
+        if image != expected:
             healthy, reason = revision_state(context, app)
             suffix = "" if healthy else f" ({reason})"
-            problems.append(f"{app['name']}: not running {expected}{suffix}")
+            problems.append(f"{name}: not running {expected}{suffix}")
     if problems:
         return failed("images-running", "container-apps", "; ".join(problems))
     return passed("images-running", "container-apps", "configured images are running")
