@@ -7,31 +7,22 @@ status: open
 
 # Implementation inputs for T046
 
-T041–T045 are complete. The enabled and disabled mock plans pass, but the real
-`int` settings cannot be verified from this checkout. Answer on PR #194 with
-`@copilot Q1: <account name and reviewed fingerprint>, Q2: <publication run URL>`.
-Do not post secrets, settings files, state or plan output. No apply or live
-recording is requested.
+T046 remains open pending Q2. No publication, provisioning, deployment or
+live recording is authorized.
 
-## Q1: Reviewed management fingerprint
+## Answered Q1: Reviewed management fingerprint
 
-**Question:** Which recording account name and reviewed management fingerprint should T046 use for `int`?
+**Answer:** @marvinbuss approved these inputs for `int` at `3944c1e` in
+[PR comment 7752060585](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7752060585):
 
-**Recommended:** Confirm availability of `callerintrecordings` (the mock-plan name) and supply the 64-hex fingerprint computed with the reviewed binding and actual runtime managed identity.
-
-Use the [fingerprint tool](../../docs/runbooks/application-live-mode.md#compute-the-management-fingerprint)
-from this branch with the planned non-secret settings, including
-`CALLER_RECORDING_ACCOUNT` and `CALLER_RECORDING_ENVIRONMENT=int`.
-`CALLER_RUNTIME_CLIENT_ID` comes from the existing `app_environment` output
-`workload_identity_client_ids.runtime`, not `runtime_app_client_id`. Only the
-identity name is in the variable file. The old unbound fingerprint cannot be
-reused. A mismatch stops management startup.
+- Recording account: `callerintrecordings`
+- Reviewed management fingerprint: `069ee651e0cf487deccc092e1b70fe1b344deb36e9259b42f7f3df20173db190`
 
 ## Q2: Compatible immutable images
 
 **Question:** Which successful Publish Images run supplies the reviewed recording-capable runtime and management pins for `int`?
 
-**Recommended:** Have a maintainer review the branch and, if authorized, run Publish Images for that revision and link the successful run for both images.
+**Recommended:** Wait for the shared frontend CI fix. The maintainer will review the exact source revision before separately authorizing publication. Once both images are published, reply on PR #194 with `@copilot Q2: <successful Publish Images run URL>`.
 
 Both current pins point to `3d585e3`, before the recording implementation.
 The [publication workflow](../../docs/runbooks/image-publishing.md) supports
