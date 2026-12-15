@@ -109,8 +109,8 @@ timestamped attempts in every rolling `[t,t+1s)`, **including retries**.
 
 | Workload | Nominal writes/s | Commits | Retries | Peak attempts/s | Max sampled backlog | Drops |
 |---|---:|---:|---:|---:|---:|---:|
-| Four cycles, 120 pairs | 16 | 1,920 | 2 | 17 | 0 | 0 |
-| Seven cycles, 300 pairs (overload only) | 22 | 5,924 | 2 | 20 | 395 | 520 |
+| Four cycles, 120 pairs | 16 | 1,920 | 2 | 16 | 0 | 0 |
+| Seven cycles, 300 pairs (overload only) | 22 | 5,877 | 2 | 20 | 365 | 113 |
 
 At steady state each replica carried 25 voice and 25 text sessions. Sessions lasted 50 s;
 one voice and one text session were replaced per second, alternating replicas. Each replica
@@ -118,22 +118,47 @@ encountered one injected throttle. Backlog counts queued and in-flight work acro
 replicas at one-second samples during steady traffic, not instantaneous occupancy.
 Overload loss varies with scheduling and checkpoint coalescing. **Seven cycles do not
 qualify** at the 20/s cap; both writers were empty within 22 simulated seconds
-of stopping traffic (20 s queue age plus 2 s dispatch). The 5,931 attempts included
-two throttles and five competing conditional writes that lost their ETag race.
+of stopping traffic (20 s queue age plus 2 s dispatch). The 5,879 attempts included
+two throttles and no lost conditional writes in this run.
 
 During that sustained overload, the text service drove the scheduled transitions
 instead of adding traffic. All 2,400 synthetic turns matched recording-disabled
 controls: the same event sequence, answer and one model submission per turn.
 Each completed by the first one-second sample after its reply was released.
-Paired audio flows accepted the same 15,000 synthetic input frames (one per
-session-second). These checks use doubles, not real model calls or audio playback.
+All 300 paired voice sessions ran the WebSocket handler, with test-only admission
+and a synthetic Live segment. Only the enabled handler submitted each session
+to the writer. The two sides matched on the ordered WebSocket stream (apart from
+generated correlation IDs), including credits, transcripts, binary output, `ended`
+with complete cleanup and a normal close. Each side forwarded 15,000 synthetic
+capture frames (one per session-second), submitted 300 greetings and 15,000
+delegated requests and streamed 15,300 replies. These checks do not measure
+model latency or physical audio playback.
 The separate full-queue latency test below does not measure sustained overload.
+
+**Loss accounting.** The harness matches offered turns and checkpoints to committed
+versions, not write attempts. A failed admission and its dependent snapshots count
+once. A pending checkpoint replaced by a newer one is not lost. A completed sweep
+that found newer evidence does not require a write. A separate race test submitted
+two checkpoints: the second superseded the first and failed twice with 503. A
+competing sweep lost to the normal final. The result was one loss, not three.
+The harness compares these totals with the `caller.records` drop count read from
+the in-memory OpenTelemetry reader.
+
+- In the Windows run with integer clock ticks, 2,587 of 2,700 turns/sessions
+  had their result committed during overload. Of 1,053 periodic offers, 282
+  were superseded and 69 belonged to failed creates. All 702 remaining
+  checkpoints committed. All 13 sweeps completed, one committing a change.
+  The metric matched **113** lost turns/sessions, with no other losses.
+- In each of five matched runs with 24 text turns and one voice session, the
+  independently observed losses and the metric agreed: **0** healthy, **5**
+  delayed (3 s), **4** failing (503) and **2** recovering. The separate
+  prefilled queue lost **166** of 282 turns/sessions, including the preload.
 
 | Per conversation, excluding retries | Successful writes | Cumulative committed bytes |
 |---|---:|---:|
-| Voice: create, checkpoints at +10/20/30/40 s, final | 6 | 7,042–7,064 |
-| Text: create, wait at +2/14/26/38 s, run at +12/24/36/48 s, goodbye | 10 | 12,485–12,521 |
-| Separate short text fixture: create, two reopens, three waits, three idle closures | 9 | 11,238 |
+| Voice: create, checkpoints at +10/20/30/40 s, final | 6 | 7,330–7,352 |
+| Text: create, wait at +2/14/26/38 s, run at +12/24/36/48 s, goodbye | 10 | 12,965–13,001 |
+| Separate short text fixture: create, two reopens, three waits, three idle closures | 9 | 11,934 |
 
 Bytes sum compact UTF-8 JSON versions including the double's timestamp and ETag, not
 wire bytes or retained storage. The short fixture incurred one additional retry (10 attempts).
@@ -154,7 +179,7 @@ write per model per replica per minute. Recording adds no model dispatch or toke
 
 ### Caller and read latency
 
-These times use the real Linux monotonic performance counter (1 ns reported resolution),
+The earlier Linux baseline used the monotonic performance counter (1 ns reported resolution),
 not the virtual store clock. Each row gives five paired p95 differences in milliseconds
 (enabled minus disabled, seeds 0–4), median and spread (maximum minus minimum). Each run
 sampled 24 text turns and 240 audio input frames with scheduling yields. Small differences
@@ -173,8 +198,8 @@ include scheduler noise. Missing samples or inadequate clock resolution fail the
 | Full queue / turn | 0.130533, 0.145694, 0.136231, 0.119446, 0.128630 | 0.130533 | 0.026248 |
 | Full queue / frame | 0.012318, 0.012658, 0.012749, 0.012849, 0.012368 | 0.012658 | 0.000531 |
 
-All medians met the 1 ms/turn and 0.1 ms/frame limits. Caller events, answers and simulated
-model submissions matched disabled runs. Writes resumed within 30 s of recovery. With the
+All baseline medians met the 1 ms/turn and 0.1 ms/frame limits. Caller events, answers and
+simulated model submissions matched disabled runs. Writes resumed within 30 s of recovery. With the
 store unavailable all four record reads returned a fixed 503 within five seconds, without
 partial data; status still answered. Restart recovered committed model observations, not
 necessarily newer local ones.
@@ -185,6 +210,36 @@ against a pre-sorted synthetic index measured **10.4 ms** p95 for a 100-row firs
 (standard deviation 6.5 ms; target <2 s). This measures runtime processing, not Cosmos
 index traversal or network time. Each replica admits four concurrent record reads and
 limits responses to 4 MiB. See [range limits and errors](conversation-endpoints.md#conversation-record-reads).
+
+**Windows requalification (2026-12-15), not a pass.** The revised suite used the
+same limits, five matched runs and a 100 ns performance counter. All frame medians
+met the target, but healthy, delayed and full-queue turns exceeded 1 ms.
+The 100 first-page queries measured 86.5 ms p95 (17.3 ms standard deviation).
+An aggregate request returned 503, so the required 100 successful responses
+and aggregate p95 are missing.
+Repeat both latency checks before claiming qualification.
+
+| Mode | Turn median / spread (ms) | Frame median / spread (ms) |
+|---|---:|---:|
+| Healthy | 1.0339 / 0.9362 | 0.0132 / 0.0237 |
+| Delayed 3 s | 1.1081 / 0.2528 | 0.0092 / 0.0072 |
+| Failed | 0.3824 / 0.4123 | 0.0038 / 0.0197 |
+| Recovering | 0.9406 / 0.3921 | 0.0183 / 0.0183 |
+| Full queue | 1.2727 / 1.2396 | 0.0665 / 0.0624 |
+
+**Linux requalification (local Python 3.15.2 Alpine container, 2026-12-15 UTC),
+not a pass.** The same seven-cycle comparison and all five runs per failure
+mode reproduced the Windows loss totals. The first-page p95 was 37.8 ms
+(5.1 ms standard deviation). An aggregate returned 503 here too. Delayed and
+recovering turn medians exceeded 1 ms. All frame medians passed.
+
+| Mode | Turn median / spread (ms) | Frame median / spread (ms) |
+|---|---:|---:|
+| Healthy | 0.9582 / 1.6235 | 0.0151 / 0.2018 |
+| Delayed 3 s | 1.3888 / 0.8485 | 0.0054 / 0.0083 |
+| Failed | 0.9090 / 1.2351 | -0.0073 / 0.0685 |
+| Recovering | 1.0068 / 1.3286 | 0.0212 / 0.1061 |
+| Full queue | 0.3864 / 0.3939 | 0.0293 / 0.0060 |
 
 ### Before production
 

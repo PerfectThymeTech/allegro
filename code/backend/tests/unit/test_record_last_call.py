@@ -124,7 +124,7 @@ async def test_prewrite_read_failure_retries_latest_pair_without_another_call(vi
 
     async def fail_eligibility_once(*args, **kwargs):
         if kwargs.get("item") == "model:text" and not failed:
-            failed.append(virtual.clock.monotonic())
+            failed.append(virtual.clock.monotonic_ns())
             raise CosmosHttpResponseError(status_code=503)
         return await read(*args, **kwargs)
 
@@ -135,14 +135,14 @@ async def test_prewrite_read_failure_retries_latest_pair_without_another_call(vi
 
         replica.read_item = fail_eligibility_once
         await advance(virtual, 60)
-        (failed_at,) = failed
+        (failed_at_ns,) = failed
         assert writer.counts["failed"] == 1 and not writer.counts["dropped"]
         assert len(virtual.attempts) == 1
 
         await advance(virtual, 5)
         assert len(virtual.attempts) == 2
-        assert virtual.attempts[1].time >= failed_at + 5
-        assert failed_at >= virtual.attempts[0].time + 60
+        assert virtual.attempts[1].time_ns >= failed_at_ns + 5_000_000_000
+        assert failed_at_ns >= virtual.attempts[0].time_ns + 60_000_000_000
         assert virtual._container.records["model:text"]["lastCallOutcome"] == "failure"
 
 

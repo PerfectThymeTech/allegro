@@ -20,12 +20,13 @@ from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.api import voice as voice_api
 from caller_runtime.api.records import PATH, create_router
 from caller_runtime.api.voice import AudioFlow
-from caller_runtime.metrics import RuntimeMetrics
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.record_writer import MAX_PENDING, RecordWriter
 from caller_runtime.services.text_conversation import TextConversationService
 from tests.contract.test_status_endpoint import AUTH, Workload, build, counting
 from tests.record_doubles import RecordStore, assert_content_free
+from tests.unit.test_metrics import measured as measured
+from tests.unit.test_record_telemetry import counts as metric_counts
 from tests.unit.test_record_writer import anyio_backend as anyio_backend
 from tests.unit.test_record_writer import start
 
@@ -88,6 +89,85 @@ def visibility(store, versions):
         if previous.document["running"]:
             deadline = datetime.fromisoformat(previous.document["dueAt"]).timestamp() - epoch
             assert update.visible_at < deadline, "missed liveness deadline"
+
+
+class OfferedWork:
+    """Observe offers before buffering and compare them with Cosmos versions after drain."""
+
+    def __init__(self):
+        self.starts = set()
+        self.checkpoints = set()
+        self.superseded = set()
+        self.sweeps = self.sweeps_done = 0
+
+    def watch(self, writer):
+        enqueue, dispatch = writer.enqueue, writer._dispatch
+
+        def offer(job):
+            if job.kind in ("create", "running"):
+                self.starts.add(job.observer.nonce)
+            elif job.kind == "periodic":
+                # Only an older checkpoint still pending for this turn is superseded.
+                nonce = job.observer.nonce
+                self.checkpoints.add((nonce, job.sequence))
+                for old in writer._queue:
+                    if old.kind == "periodic" and old.observer is job.observer:
+                        self.superseded.add((nonce, old.sequence))
+            elif job.kind == "sweep":
+                self.sweeps += 1
+            enqueue(job)
+
+        async def dispatched(job, budget):
+            await dispatch(job, budget)
+            if job.kind == "sweep":
+                # A competing write can make the sweep unnecessary; no commit is due.
+                self.sweeps_done += 1
+
+        writer.enqueue, writer._dispatch = offer, dispatched
+
+    def reconcile(self, store, writers, expected, metrics):
+        assert len(self.starts) == expected
+        admitted, finished, persisted = set(), set(), set()
+        commits = sweeps = 0
+        for versions in store._versions.values():
+            for version in versions:
+                commits += 1
+                row = version.document
+                nonce = row["turnId"]
+                if row.get("endReason") in ("runtime_restart", "idle"):
+                    sweeps += 1
+                elif row["sequence"] == 1:
+                    assert nonce not in admitted
+                    admitted.add(nonce)
+                elif not row["running"]:
+                    assert nonce not in finished
+                    finished.add(nonce)
+                else:
+                    persisted.add((nonce, row["sequence"]))
+        assert finished <= admitted <= self.starts
+        # A failed admission cancels its dependent snapshots: one loss for that
+        # turn/session, not a loss for every transition it could no longer apply.
+        due = {p for p in self.checkpoints - self.superseded if p[0] in admitted}
+        assert persisted <= due
+        lost = expected - len(finished) + len(due - persisted) + self.sweeps - self.sweeps_done
+        print(
+            "turns offered/completed, checkpoints offered/superseded/due/persisted,",
+            "sweeps offered/done/committed, logical losses",
+            expected,
+            len(finished),
+            len(self.checkpoints),
+            len(self.superseded),
+            len(due),
+            len(persisted),
+            self.sweeps,
+            self.sweeps_done,
+            sweeps,
+            lost,
+        )
+        totals = sum((w.counts for w in writers), Counter())
+        assert totals["written"] == metrics["written"] == commits
+        assert totals["dropped"] == metrics["dropped"] == lost
+        assert totals["failed"] == metrics["failed"]
 
 
 async def paired_turn(store, writer, index, age, release):
@@ -320,11 +400,14 @@ class VoiceClient:
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("cycles", [4, 7], ids=["steady", "overload"])
-async def test_staggered_two_replica_pressure(virtual, cycles, monkeypatch):
+async def test_staggered_two_replica_pressure(virtual, cycles, monkeypatch, measured):
     store = virtual
     monkeypatch.setattr(voice_api, "AudioFlow", partial(AudioFlow, monotonic=store.clock.monotonic))
-    replicas = [pair(store, name) for name in ("a", "b")]
+    metrics, reader = measured
+    telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
+    replicas = [pair(store, name, telemetry=telemetry) for name in ("a", "b")]
     writers = [w for _, _, w in replicas]
+    work = OfferedWork()
     sessions = 120 if cycles == 4 else 300
     period = 12 if cycles == 4 else 7
     waits = range(2, cycles * period, period)
@@ -352,10 +435,15 @@ async def test_staggered_two_replica_pressure(virtual, cycles, monkeypatch):
             finishing.append(task)
 
     async with AsyncExitStack() as stack, asyncio.TaskGroup() as handlers:
+        stack.callback(telemetry.close)
         for replica, _, writer in replicas:
+            work.watch(writer)
             replica.propagation_delay = 0.2
             replica.failures.append(429)
             await stack.enter_async_context(running(store, writer))
+        if cycles == 7:
+            # Offset the arrivals from the writer's automatic quarter-second tick.
+            await advance(store, 0.1)
         for second in range(sessions + 50):
             stopping = None
             if second >= 50:
@@ -386,6 +474,18 @@ async def test_staggered_two_replica_pressure(virtual, cycles, monkeypatch):
             for age in resumes:
                 if (i := second - age) in text:
                     text[i] = begin(i, age)
+            if cycles == 7:
+                # Run ready and stop at the scheduled instant, before tick(). Otherwise
+                # the handler's scheduling delay can add a fifth checkpoint at +50 s.
+                arriving = voice.get(second, ())
+                for _ in range(20):
+                    if all(c.session.observations for c in arriving) and (
+                        not stopping or all(c.handler.done() for c in stopping)
+                    ):
+                        break
+                    await asyncio.sleep(0)
+                else:
+                    pytest.fail("Voice start/stop did not settle at the session boundary")
             for writer in writers:
                 writer.tick()
                 assert len(writer._queue) <= MAX_PENDING and len(writer._busy) <= 4
@@ -405,6 +505,7 @@ async def test_staggered_two_replica_pressure(virtual, cycles, monkeypatch):
         await advance(store, 22)
         assert all(w._empty.is_set() for w in writers)
     totals = sum((w.counts for w in writers), Counter())
+    work.reconcile(store, writers, sessions * (cycles + 2), Counter(metric_counts(reader)))
     print(
         "cycles, demand/s, peak, max backlog, results",
         cycles,
@@ -414,6 +515,7 @@ async def test_staggered_two_replica_pressure(virtual, cycles, monkeypatch):
         totals,
     )
     if cycles == 7:
+        assert all(seq <= 5 for _, seq in work.checkpoints)
         # Under overload competing sweeps may target the same ETag. Only one
         # succeeds; the loser needn't retry if the new version is already final.
         updates = [
@@ -459,6 +561,39 @@ async def test_staggered_two_replica_pressure(virtual, cycles, monkeypatch):
             min(totals_bytes),
             max(totals_bytes),
         )
+
+
+@pytest.mark.anyio
+async def test_checkpoint_loss_excludes_supersession_retry_and_losing_sweep(virtual, measured):
+    metrics, reader = measured
+    telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
+    first, _, writer = pair(virtual, "first", telemetry=telemetry)
+    second, _, rival = pair(virtual, "second", telemetry=telemetry)
+    work = OfferedWork()
+    work.watch(writer)
+    work.watch(rival)
+    async with AsyncExitStack() as stack:
+        stack.callback(telemetry.close)
+        await stack.enter_async_context(running(virtual, writer))
+        await stack.enter_async_context(running(virtual, rival))
+        voice = writer.begin(start(virtual), new=True)
+        await advance(virtual, 1)
+        first.failures.extend([503, 503])
+        for seconds in (9, 10):
+            virtual.clock.advance(seconds)
+            writer.tick()
+        await advance(virtual, 1)
+        assert len(virtual.attempts) == 3 and writer.counts["retry"] == 1
+        virtual.clock.advance(8.9)
+        voice.end("stopped")
+        virtual.clock.advance(0.1)
+        first.commit_delay, second.commit_delay = 0.1, 0.25
+        await rival.sweep()
+        await advance(virtual, 1)
+    assert len(virtual.attempts) == 5 and len(virtual._versions["v"]) == 2
+    assert virtual._versions["v"][-1].document["endReason"] == "stopped"
+    assert metric_counts(reader) == {"written": 2, "failed": 1, "dropped": 1}
+    work.reconcile(virtual, [writer, rival], 1, Counter(metric_counts(reader)))
 
 
 @pytest.mark.anyio
@@ -677,8 +812,12 @@ def text_service(store, records, calls, *, session=None, release=None, goodbye=T
     return service
 
 
-async def traffic(store, mode, seed, telemetry):
+async def traffic(store, mode, seed, telemetry, reader):
     replica, _, writer = pair(store, "traffic", telemetry=telemetry)
+    work = OfferedWork()
+    if mode:
+        work.watch(writer)
+        previous = Counter(metric_counts(reader)) if seed else Counter()
     rng = random.Random(seed)
     samples, frames, events, calls = [], [], [], []
     if mode == "delayed":
@@ -703,13 +842,14 @@ async def traffic(store, mode, seed, telemetry):
                 recovered = store.clock.monotonic()
             question = str(rng.randrange(1000))
             before = time.perf_counter_ns()
-            await service.run(
+            result = await service.run(
                 SimpleNamespace(actor_key="sentinel-private"),
                 text=question,
                 conversation_id=None,
                 emit=emit,
             )
             samples.append(time.perf_counter_ns() - before)
+            assert result.completed
             for seq in range(10 * i + 1, 10 * i + 11):
                 frame = struct.pack(">BII", 1, 1, seq) + rng.randbytes(960)
                 before = time.perf_counter_ns()
@@ -728,6 +868,9 @@ async def traffic(store, mode, seed, telemetry):
             len(writer._busy),
             Counter(j.kind for j in writer._queue),
         )
+    if mode:
+        offered = 25 + (MAX_PENDING + 1 if mode == "overloaded" else 0)
+        work.reconcile(store, [writer], offered, Counter(metric_counts(reader)) - previous)
     if mode == "healthy":
         assert not writer.counts["dropped"] and writer.counts["written"] == 51
     elif mode:
@@ -739,30 +882,29 @@ async def traffic(store, mode, seed, telemetry):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("mode", ["healthy", "delayed", "failed", "recovering", "overloaded"])
-async def test_paired_latency_and_caller_parity(virtual, mode):
+async def test_paired_latency_and_caller_parity(virtual, mode, measured):
     assert time.get_clock_info("perf_counter").resolution < 0.0001
     paired = []
-    metrics = RuntimeMetrics(mode="local")
+    metrics, reader = measured
     telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
     try:
         for seed in range(5):
             baseline, disabled = await traffic(
-                RecordStore(clock=virtual.clock), None, seed, telemetry
+                RecordStore(clock=virtual.clock), None, seed, telemetry, reader
             )
             observed, enabled = await traffic(
-                RecordStore(clock=virtual.clock), mode, seed, telemetry
+                RecordStore(clock=virtual.clock), mode, seed, telemetry, reader
             )
             assert observed == baseline
             paired.append(tuple((a - b) / 1e6 for a, b in zip(enabled, disabled, strict=True)))
     finally:
         telemetry.close()
-        metrics.close()
-    for path, values, limit in zip(
-        ("turn", "frame"), zip(*paired, strict=True), (1, 0.1), strict=True
-    ):
+    turns, frames = zip(*paired, strict=True)
+    for path, values in (("turn", turns), ("frame", frames)):
         assert len(values) == 5
         print(mode, path, "paired p95 ms, spread", values, max(values) - min(values))
-        assert statistics.median(values) <= limit
+    assert statistics.median(turns) <= 1
+    assert statistics.median(frames) <= 0.1
 
 
 @pytest.mark.anyio

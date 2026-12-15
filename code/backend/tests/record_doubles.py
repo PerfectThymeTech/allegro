@@ -43,33 +43,41 @@ def assert_content_free(value):
 
 class RecordClock:
     def __init__(self) -> None:
-        self._seconds = 0.0
+        # Accumulating fractional ticks in a float can put a write just before its deadline.
+        self._ns = 0
         self._tick = asyncio.Event()
 
     def monotonic(self) -> float:
-        return self._seconds
+        return self._ns / 1_000_000_000
+
+    def monotonic_ns(self) -> int:
+        return self._ns
 
     def utc_now(self) -> datetime:
-        return datetime(2026, 12, 1, tzinfo=UTC) + timedelta(seconds=self._seconds)
+        return datetime(2026, 12, 1, tzinfo=UTC) + timedelta(seconds=self.monotonic())
 
     def advance(self, seconds: float) -> None:
         if not math.isfinite(seconds) or seconds < 0:
             raise ValueError("invalid_fixture_clock_advance")
-        self._seconds += seconds
+        self._ns += round(seconds * 1_000_000_000)
         self._tick.set()
         self._tick = asyncio.Event()
 
     async def sleep(self, seconds: float) -> None:
-        deadline = self._seconds + seconds
-        while self._seconds < deadline:
+        deadline = self._ns + round(seconds * 1_000_000_000)
+        while self._ns < deadline:
             await self._tick.wait()
 
 
 class WriteAttempt(NamedTuple):
-    time: float
+    time_ns: int
     replica: str
     operation: str
     item: str
+
+    @property
+    def time(self) -> float:
+        return self.time_ns / 1_000_000_000
 
 
 class _Version(NamedTuple):
@@ -181,7 +189,7 @@ class RecordReplica:
     async def _write(self, operation, item, body, **kwargs):
         assert_content_free(body)
         clock = self.store.clock
-        self.store.attempts.append(WriteAttempt(clock.monotonic(), self.name, operation, item))
+        self.store.attempts.append(WriteAttempt(clock.monotonic_ns(), self.name, operation, item))
         if self.failures:
             raise CosmosHttpResponseError(status_code=self.failures.popleft())
         snapshot = deepcopy(body)
