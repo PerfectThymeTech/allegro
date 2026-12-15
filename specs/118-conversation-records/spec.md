@@ -64,6 +64,12 @@ consume it later, and #125 adds per-turn timing to the record.
 - Q: What if a continuation's record is not visible? → A: Order behind known creates and recheck off-path within existing bounds. Apply if found; require positive evidence for absence. Otherwise count an unresolved drop at deadline and fail healthy qualification. No backfill or shared receipts.
 - Q: How do we avoid false restarts under pressure? → A: Prioritize liveness by expiry. Require visibility before the previous 30 s deadline including dispatch, commit and propagation. Test read/sweep races and fail healthy qualification on a miss. Keep the rate cap and 20 s drain.
 
+### Session 2026-12-15
+
+- Q: How should replicas recognize a successful goodbye and order earlier contributions? → A: Allow a content-free goodbye marker and predecessor ordering in the existing history save, with stale-read handling. Keep history content and retention unchanged.
+- Q: How should the seven-cycle test exercise voice calls? → A: Run the real voice WebSocket handler with a synthetic provider and a test-only admission stand-in, comparing recording enabled and disabled.
+- Q: What if the loaded history could be stale before the running transition? → A: Verify freshness against the authoritative history version off the chat path within existing bounds. Do not write history for verification. On unresolved evidence count a drop rather than risk an unsafe record write.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Every conversation leaves a content-free record (Priority: P1)
@@ -352,7 +358,11 @@ records and aggregates filtered by origin.
   new end time, end reason and outcome at its next end; until then it counts
   in no outcome. Its length is the sum of its active periods, so the time it
   was closed is not counted.
-- A text turn arrives after a goodbye while the record is retained: the record stays ended and unchanged.
+- A text turn arrives after a successful goodbye while the record is
+  retained, even before its final write is visible or with stale history:
+  the later turn cannot change the record. Reconcile pending pre-goodbye
+  contributions before the one terminal commit. No later write may change
+  its version, end time or expiry.
   The late turn, and its handovers and tool calls, are not recorded; it
   counts only in a content-free late-turn metric, and the conversation does
   not appear in the live read.
@@ -366,7 +376,7 @@ records and aggregates filtered by origin.
   by goodbye is never written again and expires on schedule.
 - History outlives the record: confirmed absence on a valid continuation
   counts only as missing, not as a post-goodbye turn. Never infer an end
-  reason or restore the record from history.
+  reason from conversation content or restore the record from history.
 - A text conversation can span revisions because each turn pins the current
   revision: the record keeps the start revision plus the list of revisions
   used (at most 8).
@@ -411,7 +421,11 @@ records and aggregates filtered by origin.
   if found, subject to FR-009. Only positive evidence of absence (such as
   observed expiry) permits the missing-record metric alone. Repeated misses
   are not proof. If still uncertain at deadline, count one unresolved drop
-  instead. Never disrupt chat, backfill, recreate or use shared receipts.
+  instead. Verify uncertain history against its authoritative version
+  off-path before allowing a continuation to modify the record, even for
+  long or failed turns. Apply the same deadline and uncertainty rule,
+  without extra history writes. Never disrupt chat, backfill, recreate
+  or use shared record receipts.
 - **FR-002**: A record MUST hold: id (the conversation or session id), schema
   version, status (`active` or `ended`), start time, end time, length in
   seconds, channels, channel switches with offsets, start revision id and
@@ -459,7 +473,8 @@ records and aggregates filtered by origin.
   time kept, new rows appended; it is finalized again at its next end. A text
   turn after a goodbye MUST NOT change the record; it counts only in a
   content-free metric (FR-027). Length MUST be the sum of the record's active
-  periods, each from the start or a reopen to the following end time, so
+  periods, each from the start or the earliest admission in that reopened
+  period to the following end time, regardless of commit order, so
   neither the time a record was closed nor the final idle wait counts. The
   30-second runtime-restart rule applies only while a voice session or a text
   turn is running.
@@ -476,7 +491,9 @@ records and aggregates filtered by origin.
   community agent answered); **resolved** (a community agent answered the last
   request and the conversation ended normally); **unresolved** (none of
   the preceding rules matches). Preserve the actual end reason independently.
-  No outcome claims the caller's goal was met.
+  A delayed community answer counts toward whether any community answered,
+  including when recalculating an idle or restart outcome, without replacing
+  newer position or last-turn facts. No outcome claims the caller's goal was met.
 - **FR-011**: `channels` and `switches` MUST exist in the record; they hold one
   channel and no switches until #121 enables switching, after which every
   switch and its offset is recorded.
@@ -683,6 +700,8 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   below 20 in every rolling second with zero healthy drops. Seven cycles
   are a separate overload test of bounded, counted recording loss and caller
   isolation under the same cap, never a passing steady-state workload.
+  Compare actual caller events, output, model submissions and completion
+  with recording disabled, including the voice WebSocket path.
   Measure bursts of 100 simultaneous starts and 100 simultaneous ends
   separately; each MUST drain within 20 seconds with zero healthy-store drops.
   For each recording mode compare five matched runs against disabled. The
@@ -692,7 +711,9 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   aggregate in under 2 seconds, at the 95th percentile.
 - **SC-005**: With the record store failing or slowed beyond the write budget,
   100% of conversations complete as they do with a healthy store, and every
-  dropped record is counted.
+  dropped record is counted. For overload and these store failures, reconcile
+  the metric exactly against independently observed lost logical work;
+  superseded periodic checkpoints are not losses.
 - **SC-006**: After restart with a readable store and no new calls, status
   recovers each model's latest committed time and outcome. Verify both loss
   before the trailing flush and recovery after it commits.
@@ -733,8 +754,10 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   request and the conversation ended normally), not proof the caller's goal
   was met.
 - Consumers hide advisor figures until #171 produces the `advisor` outcome.
-- The text history store and its 30-day rule are unchanged and separate from
-  records.
+- History remains separate from records. Only the existing text history
+  save may carry content-free goodbye and predecessor ordering metadata.
+  No new conversation content, record backfill, history retention change
+  (30 days) or caller dependency on record storage is permitted.
 - Management's browser-facing endpoints for the screens, export formats,
   per-turn timing (#125), channel switching (#121), evaluation-run linkage
   beyond origin and opaque ids (#126), the advisor outcome's source (#171) and

@@ -3,16 +3,16 @@ feature: 118-conversation-records
 issue: 118
 awaiting: agent
 clarify: passed
-clarify_rounds: 3
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 4
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 4
@@ -104,3 +104,6 @@ on the human's behalf.
 - 2026-12-15 — review round 2: 0 applied, 0 rejected, 1 escalated
 - 2026-12-15 — review round 3: 0 applied, 0 rejected, 1 escalated
 - 2026-12-15 — review round 4: 0 applied, 0 rejected, 1 escalated
+- 2026-12-15 — Reopened design after review: maintainer selected content-free goodbye and predecessor metadata in the existing history save, and real WebSocket overload qualification with synthetic provider and test-only admission. No change to history content or retention.
+- 2026-12-15 — clarify round 4: 3 answered, 0 deferred. Maintainer selected bounded off-path authoritative freshness verification; no verification writes; unresolved proof counts as loss.
+- 2026-12-15 — clarify passed after 4 rounds; fresh scan found no remaining questions; checklist 16/16 unchanged.
