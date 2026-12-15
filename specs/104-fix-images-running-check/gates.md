@@ -1,13 +1,13 @@
 ---
 feature: 104-fix-images-running-check
 issue: 104
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,4 @@ on the human's behalf.
 - 2026-12-15 — tasks created or updated
 - 2026-12-15 — analyze pass 1: 1 finding(s) posted as questions
 - 2026-12-15 — analyze pass 1 C1: @marvinbuss chose Q1 B (PR #195 comment 7742596572); T015 reworded to require evidence before merge, not before T010. Analysis reopened; no Azure evidence or approval supplied.
+- 2026-12-15 — analyze passed after 2 pass(es); waiting for approval
