@@ -1,0 +1,471 @@
+# Feature Specification: Console v2 · Keep test voice audio for playback
+
+**Feature Branch**: `copilot/feature-keep-test-voice-audio`
+
+**Created**: 2026-12-15
+
+**Issue**: #122
+
+**Status**: Draft
+
+**Input**: User description: "Issue #122: [Feature]: Console v2 · Keep test voice audio for playback"
+
+## Context
+
+No voice audio is kept today. Feature 007 states that voice audio is never
+recorded or stored and that voice history lives only for the session
+(`specs/007-shared-conversation-history/spec.md`, Assumptions, "Voice is
+volatile"). The voice endpoint disposes audio when the session closes
+(`docs/conversation-endpoints.md`, Voice endpoint), and the Test page keeps
+audio only in bounded browser memory (`docs/configuration-guide.md`,
+Published Browser Console).
+
+The Allegro Console v2 design (parent issue #176) needs recorded audio of
+**test** conversations: a simulated caller's **Last call** (#156), listening to
+a failing simulated call from the interruption (#156, #167), the audio judges
+"Turn-taking" and "Speech and tone" (#155), and saving a voice session as a
+dataset case (#158).
+
+This feature records the voice audio of test conversations only, never
+production, under documented collection, access, retention, deletion and
+residency rules, and offers the consumers playback with seeking and waveform
+peaks. For test sessions only, it supersedes feature 007's "Voice is volatile"
+assumption; production voice stays volatile. The constitution requires these
+rules and a jurisdictional recording and disclosure review before production
+use (Architecture and Operational Constraints).
+
+The playback screens belong to their consumers (#156, #167, #158, #130). This
+feature delivers the recording, the storage and the playback, peaks and
+deletion interfaces, plus the disclosure line and the per-session switch on
+the Test page.
+
+## Clarifications
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - A tester's voice session is recorded with notice and consent (Priority: P1)
+
+A tester opens the Test page in Speech mode. Before the microphone opens, a
+line tells them that the session is recorded for playback, who can play it and
+when it is deleted, and a "Record this session" switch lets them turn recording
+off for this session. They start the session, talk to the assistant, and stop.
+The caller audio they sent and the assistant audio the assistant sent are kept
+as two tracks aligned to the session's clock.
+
+**Why this priority**: Every consumer (#155, #156, #158, #167) needs a stored
+recording, and a tester's voice is personal data that may be kept only with
+notice and a way to decline.
+
+**Independent Test**: In an environment where test recording is allowed, start
+a Speech session with the switch on, speak and listen, stop, and check that a
+complete recording with two aligned tracks and its metadata exists. Repeat with
+the switch off and check that nothing is stored.
+
+**Acceptance Scenarios**:
+
+1. **Given** the Test page in Speech mode before a session starts, **When** the
+   page renders, **Then** a line above the controls says "This voice session is
+   recorded for playback. Only you and testers of this environment can play it.
+   It is deleted after 30 days." (wording follows the clarify decisions on roles
+   and period) and a "Record this session" switch is shown in its default state
+   [NEEDS CLARIFICATION: Is recording on by default with notice and opt-out, or off by default (opt-in)?].
+2. **Given** the switch is on and test recording is allowed in the environment,
+   **When** the tester starts and later stops a voice session, **Then** a
+   recording exists with a caller track and an assistant track aligned to
+   session time, and its metadata is complete.
+3. **Given** the switch is off, **When** the tester runs a voice session,
+   **Then** nothing of its audio is stored.
+4. **Given** a session is running, **When** the tester looks at the switch,
+   **Then** it cannot be changed until the session ends, and the page still
+   says whether this session is being recorded.
+5. **Given** test recording is not allowed in the environment, **When** the
+   Test page renders in Speech mode, **Then** neither the recording line nor
+   the switch is shown, and no session is recorded.
+6. **Given** "Mute input" is on for part of a session, **When** the recording
+   is played, **Then** the caller track is silent for that time (nothing was
+   sent); **given** "Mute output" is on, **Then** the assistant track still
+   holds the assistant audio as it was sent.
+7. **Given** the disclosure line and switch, **When** they are checked for
+   accessibility, **Then** they meet WCAG 2.2 AA in both themes: the line's
+   text contrast, the switch's name, role and state, and keyboard operation.
+
+---
+
+### User Story 2 - Production audio is never recorded (Priority: P1)
+
+A privacy reviewer and an operator can show that only test voice sessions are
+ever recorded: a session is recorded only when the environment allows test
+recording and the session's start permit asks for it, and the environment
+switch is off unless an environment turns it on.
+
+**Why this priority**: Recording production callers without the
+jurisdictional review and disclosure would breach the constitution and
+callers' privacy; the guard must hold in code, configuration and tests.
+
+**Independent Test**: Automated tests run voice sessions with every
+combination of the environment switch and the permit's recording request and
+check that a recording exists only when both say yes; a configuration check
+shows the switch defaults to off.
+
+**Acceptance Scenarios**:
+
+1. **Given** the environment switch is off, **When** any voice session runs
+   (even with a permit that asks for recording), **Then** nothing is recorded.
+2. **Given** the switch is on, **When** a voice session's permit does not ask
+   for recording (production, future telephony, or a test with recording off),
+   **Then** nothing is recorded.
+3. **Given** a new environment, **When** its configuration does not set the
+   switch, **Then** test recording is off.
+4. **Given** a request that asks for recording, **When** it does not come from
+   a test path (the Test page, a simulated caller run or a quality run),
+   **Then** the recording request is refused, not silently honoured.
+
+---
+
+### User Story 3 - Testers play back a recorded test call (Priority: P1)
+
+A tester plays back the last simulated call of a caller, or a quality reviewer
+listens to a failing call starting at the interruption. The consumer screen
+asks for the audio from a start offset, chooses the caller track, the
+assistant track or both mixed, and seeks freely. The browser never sees a
+storage address or credential.
+
+**Why this priority**: Playback is the reason to record; #156 and #167 are
+blocked on it.
+
+**Independent Test**: Through the playback interface, request a recording's
+audio for each track choice, with and without a start offset and with partial
+range requests, and check the returned audio, its duration and the absence of
+any storage address or credential in responses.
+
+**Acceptance Scenarios**:
+
+1. **Given** a finished recording the user may play, **When** they request its
+   audio with a track choice of caller, assistant or both, **Then** the audio
+   of that choice is streamed.
+2. **Given** a start offset, **When** playback is requested, **Then** the
+   audio starts at that offset on the session clock.
+3. **Given** the player asks for a byte range, **When** the request arrives,
+   **Then** only that range is returned, so the player can seek.
+4. **Given** any playback response, **When** it is inspected, **Then** it holds
+   no storage address, shared access token or key.
+5. **Given** turn timings (#125) and conversation record events (#118) of the
+   same session, **When** a consumer uses their offsets to start playback,
+   **Then** the audio starts at the moment those offsets name, because all use
+   the same session clock.
+6. **Given** a recording marked incomplete or failed, **When** it is played,
+   **Then** the stored part plays and the response says it is incomplete.
+
+---
+
+### User Story 4 - Only the right people play or delete a recording (Priority: P1)
+
+The owner plays and deletes their own Test page recordings. Simulated caller
+and quality run recordings can be played by the roles the clarify decision
+names. Everyone else is told the recording doesn't exist. Every playback and
+deletion is audited.
+
+**Why this priority**: A tester's voice is personal data; unauthorized
+playback and exfiltration are the main threats.
+
+**Independent Test**: Automated tests request playback, peaks and deletion as
+the owner, as another tester, as an editor and as a user without a role, for
+each source, and check the outcome and the audit record.
+
+**Acceptance Scenarios**:
+
+1. **Given** a Test page recording, **When** its owner requests playback,
+   peaks or deletion, **Then** the request succeeds.
+2. **Given** a Test page recording, **When** any other user requests it,
+   **Then** the request fails as not found
+   [NEEDS CLARIFICATION: Who may play recordings: owner only for Test page recordings and testers and editors for simulated caller and quality run recordings, or another rule?].
+3. **Given** a simulated caller or quality run recording, **When** a user with
+   a permitted role requests playback or peaks, **Then** it succeeds; any
+   other user gets not found.
+4. **Given** any playback, peaks read or deletion, **When** it succeeds or
+   fails, **Then** an audit record holds the user, recording id, action, time
+   and outcome, and no audio or text.
+5. **Given** a recording that doesn't exist or was deleted, **When** anyone
+   requests it, **Then** the response is the same not-found answer as for a
+   recording they may not see.
+
+---
+
+### User Story 5 - Consumers draw a waveform per turn (Priority: P2)
+
+A consumer screen draws a small waveform for each turn of a recorded call. It
+asks for the peaks of a time range of one track and gets them at a fixed
+resolution without downloading the audio.
+
+**Why this priority**: Waveforms make the playback screens usable but are not
+needed to hear a call.
+
+**Independent Test**: Request peaks for a whole recording and for a range
+inside it, per track, and check their count, their resolution and that they
+match the stored audio.
+
+**Acceptance Scenarios**:
+
+1. **Given** a finished recording, **When** peaks are requested for a time
+   range and a track, **Then** the peaks for that range are returned at a fixed
+   resolution of 50 per second.
+2. **Given** a range that extends past the end of the recording, **When** peaks
+   are requested, **Then** only the recorded part is returned and the response
+   states the recording's duration.
+3. **Given** an invalid range (negative, reversed or too long), **When** peaks
+   are requested, **Then** the request is refused with a validation error.
+
+---
+
+### User Story 6 - Recordings are deleted on time (Priority: P1)
+
+An operator relies on recordings being deleted automatically after the
+retention period, when their owning run or conversation is deleted, or when the
+owner deletes them, so that no tester's voice outlives its purpose.
+
+**Why this priority**: The constitution requires documented retention and
+deletion before any audio is kept.
+
+**Independent Test**: Check the environment's storage rule for the retention
+period, delete a recording through the interface and check it is gone, and
+delete an owning run and check its recordings are gone.
+
+**Acceptance Scenarios**:
+
+1. **Given** a recording older than the retention period
+   [NEEDS CLARIFICATION: Retention period: 30 days like test text, shorter, or tied to the owning run?],
+   **When** the storage lifecycle runs, **Then** the recording, its metadata
+   and its peaks are deleted.
+2. **Given** the owner deletes a recording, **When** the delete completes,
+   **Then** its audio, metadata and peaks can no longer be read, and no
+   version or long soft-deleted copy remains.
+3. **Given** an owning run or conversation is deleted, **When** the delete
+   completes, **Then** its recordings are deleted too.
+4. **Given** a recording copied into a dataset (#158), **When** the original's
+   retention ends, **Then** only the original is deleted; the copy follows the
+   dataset's classification and retention.
+
+---
+
+### User Story 7 - Recording never harms the call (Priority: P1)
+
+A tester's call sounds the same whether it is recorded or not. When storage is
+slow or unavailable, or a recording reaches its bounds, the call continues and
+only the recording is marked incomplete or failed.
+
+**Why this priority**: Call capacity and latency (Principle VI) apply to test
+calls as to production ones; recording is a side effect.
+
+**Independent Test**: Run recorded and unrecorded sessions at the slot limit
+and compare first-audio latency and frame loss; inject slow and failing
+storage and a size cap during a session and check the call's outcome and the
+recording's state.
+
+**Acceptance Scenarios**:
+
+1. **Given** storage is slow or unavailable, **When** a recorded session runs,
+   **Then** the call continues unaffected, the recording is marked failed or
+   incomplete, and a content-free event records the reason.
+2. **Given** a recording reaches the 10-minute call limit or its size cap,
+   **When** the bound is reached, **Then** the recording stops and is marked
+   incomplete; the call is not ended by it.
+3. **Given** 5 concurrent recorded voice sessions at the slot limit, **When**
+   first-audio latency and frame loss are measured, **Then** they don't differ
+   from unrecorded sessions beyond the measurement's noise (SC-004).
+
+---
+
+### Edge Cases
+
+- The tester stops the session within the first second: the recording is kept
+  with its short tracks, or none is stored if no audio frame was exchanged.
+- The browser connection is lost mid-call: the recording finishes with what was
+  received and sent and is marked complete or incomplete by the same rules as
+  any other end.
+- An agent change during the call keeps one recording; both tracks continue on
+  the same session clock.
+- Audio frames of an older generation that the runtime drops are not recorded.
+- The caller interrupts the assistant: the assistant track keeps only the
+  audio actually sent before the interruption.
+- Several sessions of the same tester at different times create separate
+  recordings; one session never has more than one recording.
+- The environment switch is turned off while recordings exist: no new
+  recordings are made; existing ones stay playable and keep their retention.
+- A playback is in progress when the recording is deleted or expires: later
+  range requests fail as not found.
+- Text-mode sessions are never recorded; they keep their existing text
+  history rules.
+- A request asks for a recording by id of another environment or with a
+  malformed id: not found, with no detail.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+#### Collection
+
+- **FR-001**: The system MUST record a voice session only when both the
+  environment allows test recording and the session's start permit carries the
+  test recording request; it MUST NOT record any other voice session.
+- **FR-002**: The environment switch that allows test recording MUST default to
+  off and MUST be set per environment in the infrastructure configuration.
+- **FR-003**: Only test paths (the Test page, simulated caller runs and quality
+  runs) MUST be able to ask for recording; any other origin asking for it MUST
+  be refused.
+- **FR-004**: A recorded session MUST produce two tracks, the caller audio the
+  runtime received and the assistant audio it sent, aligned to the session
+  clock that turn timings (#125) and conversation records (#118) use.
+- **FR-005**: Caller audio the browser never sent (for example while "Mute
+  input" is on) MUST NOT be recorded; assistant audio MUST be recorded as sent,
+  whether or not the browser plays it ("Mute output").
+- **FR-006**: Each track MUST be stored compressed, mono, at 24 kHz, bounded by
+  the 10-minute call limit and a per-track size cap; reaching a bound MUST stop
+  the recording and mark it incomplete without ending the call.
+- **FR-007**: A recording failure (slow or unavailable storage, encoding error,
+  bound reached) MUST NOT delay, drop or end the call; the recording MUST be
+  marked failed or incomplete and a content-free event MUST record the reason.
+- **FR-008**: Recording work MUST stay off the audio path and use bounded
+  buffers, so a recorded session's audio timing matches an unrecorded one.
+
+#### Disclosure and consent
+
+- **FR-009**: Before the microphone opens for a Test page voice session, and
+  only when the environment allows test recording, the page MUST show a
+  disclosure line stating that the session is recorded for playback, who can
+  play it and when it is deleted, plus a "Record this session" switch.
+- **FR-010**: The switch MUST decide whether the next session's permit asks
+  for recording; it MUST NOT change during a session.
+- **FR-011**: The disclosure line and the switch MUST meet WCAG 2.2 AA in both
+  themes and use the design tokens (feature 117).
+
+#### Metadata and peaks
+
+- **FR-012**: Each recording MUST have metadata: recording id, conversation id,
+  leg, owner, source (`test_lab`, `simulated_caller` or `quality_run`), run id
+  when any, published revision, start time, per-track duration and size, and
+  state (complete, incomplete or failed); it MUST NOT hold a transcript or other
+  conversation text.
+- **FR-013**: Each finished recording MUST have waveform peaks per track at 50
+  per second, and the system MUST return the peaks of a requested time range
+  and track.
+
+#### Playback and deletion
+
+- **FR-014**: The management application MUST stream a recording's audio with
+  byte-range support, a start offset on the session clock and a track choice
+  (caller, assistant or both mixed).
+- **FR-015**: Responses to the browser MUST NOT contain storage addresses,
+  shared access tokens or keys; the browser MUST reach audio only through the
+  management application.
+- **FR-016**: The owner MUST be able to delete a recording explicitly; the
+  delete MUST remove its audio, metadata and peaks.
+- **FR-017**: Playback MUST be streaming only; the system MUST NOT offer a
+  download of the recording as a file in this feature.
+
+#### Access and audit
+
+- **FR-018**: The owner MUST be able to play, read peaks of and delete their
+  Test page recordings; simulated caller and quality run recordings MUST be
+  playable by the roles the clarify decision names; every other request MUST
+  fail as not found, indistinguishable from a missing recording.
+- **FR-019**: Every playback, peaks read and deletion, allowed or refused, MUST
+  write an audit record with the user, recording id, action, time and outcome.
+- **FR-020**: The events `recording.started`, `recording.finished`,
+  `recording.failed`, `recording.played` and `recording.deleted` MUST be logged
+  with ids, durations, sizes and outcomes only, never audio or text.
+
+#### Retention, deletion and residency
+
+- **FR-021**: Recordings, their metadata and their peaks MUST be deleted
+  automatically after the retention period by a storage lifecycle rule.
+- **FR-022**: Deleting an owning run or conversation MUST delete its
+  recordings.
+- **FR-023**: Recordings MUST be stored privately in the environment's region,
+  encrypted at rest and in transit, reached through private networking with
+  managed identities only (the runtime writes; the management application reads
+  and deletes), with no replication outside the region, no blob versioning and
+  no soft delete that keeps deleted audio beyond a short, documented window.
+- **FR-024**: Saving a recording into a dataset (#158) MUST create a copy under
+  the dataset's classification and retention; the original MUST keep its own
+  retention. This feature provides the copy operation; the dataset side belongs
+  to #130 and #145.
+
+#### Documentation and evidence
+
+- **FR-025**: The collection, access, retention, deletion and residency rules
+  MUST be documented, the jurisdictional review of recording and disclosure
+  MUST be recorded in the security documentation, and the threat model MUST
+  cover unauthorized playback, exfiltration and accidental production
+  recording, before any environment turns the switch on.
+- **FR-026**: The documentation MUST include a recordings runbook (retention,
+  deletion requests, failures), the recording flow as a Mermaid sequence, the
+  permit's recording request and the new playback, peaks and delete interfaces
+  as versioned contracts, and the capacity measurement.
+
+### Key Entities
+
+- **Recording**: The kept audio of one recorded voice leg: id, conversation id,
+  leg, owner, source, run id when any, revision, start time, state and the two
+  tracks. Owned by one user or run; deleted with it or at the end of retention.
+- **Track**: One direction of a recording (caller or assistant): compressed
+  mono audio at 24 kHz, its duration, size and offset on the session clock.
+- **Peaks**: Per-track waveform maxima at 50 per second, read by time range.
+- **Recording audit record**: One playback, peaks read or deletion: user,
+  recording id, action, time and outcome.
+- **Test recording request**: The flag in a test start permit that asks the
+  runtime to record the session, with the source and run id.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: In automated tests, 0 recordings exist for any voice session
+  without the permit's recording request or with the environment switch off,
+  across every combination of switch, request and origin.
+- **SC-002**: In automated tests, every playback, peaks read and deletion by a
+  user who isn't allowed returns not found, and 100% of them leave an audit
+  record.
+- **SC-003**: A tester can start playback of a finished recording at any
+  offset and hear audio within 2 seconds on the environment's network.
+- **SC-004**: With 5 concurrent recorded voice sessions at the slot limit, the
+  p95 first-audio latency is within 10% and frame loss within 0.1 percentage
+  points of unrecorded sessions, measured and recorded in the capacity
+  documentation.
+- **SC-005**: 100% of recordings past the retention period are gone within 1
+  day of its end, and an owner's explicit delete leaves nothing readable.
+- **SC-006**: Log, metric and audit samples from recorded sessions contain no
+  audio bytes and no conversation text, shown by automated tests.
+- **SC-007**: Under injected storage failures, 100% of recorded calls complete
+  as they would unrecorded, and every affected recording is marked failed or
+  incomplete with a content-free event.
+
+## Assumptions
+
+- **Today's Test page is Test Lab.** Until #132 ships, the Test page in Speech
+  mode carries the disclosure line and switch; #132 moves them.
+- **Control names.** The issue's "Mute microphone" and "Mute replies" are
+  today's "Mute input" and "Mute output".
+- **Simulated callers and quality runs don't exist yet.** This feature defines
+  their sources, the permit's source and run id, and the role rule; the runs
+  themselves (#156, #167) start sessions with the recording request when they
+  ship. The automated tests exercise these sources through the permit.
+- **Session clock.** Turn timings (#125) and conversation records (#118) are
+  not built yet; this feature defines the session clock as the time since the
+  runtime's `ready`, and those features adopt it.
+- **The runtime records.** The runtime sees both directions of every test
+  voice path, so it records; the management application reads, serves and
+  deletes. The plan confirms this boundary.
+- **Transcripts are unchanged.** Voice transcripts stay volatile; #121 decides
+  their retention.
+- **Accessibility level.** The constitution requires WCAG 2.2 AA (Principle
+  XVII), which includes the issue's WCAG 2.1 AA.
+
+## Out of Scope
+
+- Playback and waveform screens (#156, #167, #158, #130).
+- Audio judges (#155).
+- Test Lab's live waveforms (#132).
+- Recording production or telephony calls.
+- Transcript storage (#121).
+- Dataset storage and its personal-data classification (#130, #145).
+- Downloading recordings as files.
