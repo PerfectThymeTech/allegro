@@ -1,9 +1,9 @@
 ---
 feature: 122-test-voice-recordings
 issue: 122
-awaiting: human
-clarify: in-progress
-clarify_rounds: 1
+awaiting: agent
+clarify: passed
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -47,3 +47,5 @@ on the human's behalf.
 - 2026-12-15 — clarify round 1: 5 question(s) posted
 - 2026-12-15 — clarify round 1: 5 answered, 0 deferred (answers from @marvinbuss in PR comment 7733573744)
 - 2026-12-15 — clarify round 2: 3 question(s) posted
+- 2026-12-15 — clarify round 2: 3 answered, 0 deferred (answers from @marvinbuss in PR comment 7737169955)
+- 2026-12-15 — clarify passed after 2 round(s); fresh scan found no remaining questions

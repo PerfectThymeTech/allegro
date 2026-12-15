@@ -2,7 +2,7 @@
 feature: 122-test-voice-recordings
 gate: clarify
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 2
@@ -45,6 +45,8 @@ follows in the change that turns the switch on.
 | C | Off in every environment, but a maintainer provides the review now and this feature records it, so turning `int` on later only needs the configuration change and the `int` measurements |
 | Short | Provide a different short answer (<=5 words) |
 
+**Answer** (@marvinbuss, PR comment 7737169955): Modified A. The central voice backend records for every authorized test client, not the management app. A backend application configuration flag, off by default, gates recording for all test clients and is set on explicitly for `int` in this feature through Terraform; it only makes recording available, and the Test page still needs an explicit opt-in for each session, with no carry-over. The backend is reusable by future call sources without enabling production, telephony or customer calls now. No separate jurisdictional review is required for non-production test recording, `int` included; the constitution's review before production use stays, and #198 is not a dependency. SC-003 and SC-004 are measured in `int` after the authorized deployment. No review has been performed or attested.
+
 ## Q2: Copying a recording into a dataset
 
 **Question:** Should this feature build the operation that copies a recording into a dataset, or leave the copy to #158 and only set who may copy? (FR-024, User Story 6 scenario 4)
@@ -64,6 +66,8 @@ the dataset's access and retention.
 | B | Build a copy operation now with the same rule, tested against a stand-in destination until datasets exist |
 | C | Leave the copy to #158, and never allow a Test page recording into a dataset (only simulated caller and quality run recordings) |
 | Short | Provide a different short answer (<=5 words) |
+
+**Answer** (@marvinbuss, PR comment 7737169955): A. #158 owns the copy. Only users authorized to play a recording may copy it, subject to the dataset's permissions and to disclosure of the dataset's different access and retention; the source recording keeps its 30-day limit.
 
 ## Q3: Deleting the recordings of a run
 
@@ -85,3 +89,5 @@ round 1's answer names only owner and run deletion.
 | B | No: this feature offers only the per-recording delete; #156 and #167 delete each recording of a run themselves, and FR-022 moves to them |
 | C | As A, plus an operation that deletes every recording of a conversation, for a future conversation deletion |
 | Short | Provide a different short answer (<=5 words) |
+
+**Answer** (@marvinbuss, PR comment 7737169955): A. One audited, content-free delete-by-run operation, allowed for the run's owner and tested with synthetic run ids; #156 and #167 call it when they delete a run. No conversation deletion operation.
