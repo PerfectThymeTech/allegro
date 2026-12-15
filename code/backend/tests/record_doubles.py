@@ -77,6 +77,42 @@ class RecordReplica:
     failures: deque[int] = field(default_factory=deque)
 
     async def query_items(self, query, *, parameters, **kwargs):
+        if "ORDER BY c.startedAt DESC, c.id DESC" in query:
+            values = {p["name"]: p["value"] for p in parameters}
+            assert "c.kind = 'record'" in query and kwargs["max_item_count"] <= 100
+            assert "c.startedAt >= @start" in query and "c.startedAt < @end" in query
+            assert all(key in query for key in values)
+            rows = []
+            for item in list(self.store._versions):
+                try:
+                    row = await self.read_item(item, item)
+                except CosmosHttpResponseError:
+                    continue
+                if (
+                    row["kind"] != "record"
+                    or not values["@start"] <= row["startedAt"] < values["@end"]
+                ):
+                    continue
+                if "@before" in values and (row["startedAt"], item) >= (
+                    values["@before"],
+                    values["@id"],
+                ):
+                    continue
+                if "c.truncated = true" in query and not row["truncated"]:
+                    continue
+                if all(
+                    values.get(key, value) == value
+                    for key, value in (
+                        ("@recordId", item),
+                        ("@origin", row["origin"]),
+                        ("@channel", row["channels"][0]),
+                    )
+                ):
+                    rows.append(row)
+            # Leave delayed deletions visible so the reader must also check TTL.
+            for row in sorted(rows, key=lambda r: (r["startedAt"], r["id"]), reverse=True):
+                yield row
+            return
         assert "dueAt" in query and "active" in query and "record" in query
         now = next(p["value"] for p in parameters if p["name"] == "@now")
         for item in list(self.store._versions):
