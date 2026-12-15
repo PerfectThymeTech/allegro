@@ -26,6 +26,13 @@ MAX_DOCUMENT_BYTES = 32 * 1024
 DETAIL_BYTES = MAX_DOCUMENT_BYTES - 5 * 1024
 
 
+def validate_linkage(origin: Origin, run_id: str | None, item_id: str | None) -> None:
+    if origin not in ("simulated_caller", "quality_run") and (
+        run_id is not None or item_id is not None
+    ):
+        raise ValueError("record_linkage_not_allowed")
+
+
 class Handover(Metadata):
     from_agent_id: Identifier = Field(alias="fromAgentId")
     to_agent_id: Identifier = Field(alias="toAgentId")
@@ -394,10 +401,7 @@ class Record(RecordSummary):
 
     @model_validator(mode="after")
     def validate_identity(self) -> Self:
-        if self.origin not in ("simulated_caller", "quality_run") and (
-            self.run_id is not None or self.item_id is not None
-        ):
-            raise ValueError("record_linkage_not_allowed")
+        validate_linkage(self.origin, self.run_id, self.item_id)
         if self.revisions_used[0] != self.revision or len(set(self.revisions_used)) != len(
             self.revisions_used
         ):

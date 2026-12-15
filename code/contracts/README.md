@@ -135,6 +135,12 @@ count toward totals but not outcomes. `potentiallyIncomplete` warns that truncat
 hide matches for agent, community, revision or tool filters. Unfiltered totals remain exact
 for retained records. `resolved` describes a community answer, not proof of caller success.
 
+Admission fixes the origin for the lifetime of the record, including reopened text conversations.
+Both Test Lab channels use `console_test`; callers cannot set the origin or supply linkage.
+Only trusted `simulated_caller` and `quality_run` admissions may attach opaque `runId` and
+`itemId` values. These and console tests use test retention; `production` uses production
+retention. An `origin` filter selects records without changing their classification.
+
 Records contain operational metadata only. Tool calls carry the tool id, action name,
 offset, duration and outcome, never arguments or results. Records can be dropped, truncated
 or expired and are **not an audit trail**. Write-capable tools require separate audit evidence.

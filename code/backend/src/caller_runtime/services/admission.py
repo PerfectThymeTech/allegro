@@ -14,8 +14,10 @@ import math
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol, TypeVar
+from typing import Any, Final, Protocol, Self, TypeVar
 from uuid import uuid4
+
+from pydantic import model_validator
 
 from caller_runtime.adapters.admission_repository import (
     OWNER_RETENTION,
@@ -33,6 +35,8 @@ from caller_runtime.domain.conversation import (
     CleanupEvidence,
     ClosingReason,
     ClosureReceipt,
+    Identifier,
+    Metadata,
     Mode,
     ResourceKind,
     StartPermit,
@@ -43,6 +47,7 @@ from caller_runtime.domain.conversation import (
     closing_deadline,
     utc,
 )
+from caller_runtime.domain.records import Origin, validate_linkage
 from caller_runtime.recovery import Released, candidates, release
 from caller_runtime.services.cleanup import CleanupReceiptVerifier
 
@@ -65,8 +70,22 @@ class SettlementObserver(Protocol):
     ) -> None: ...
 
 
+class RecordSource(Metadata):
+    """Trusted admission metadata, not part of the caller request or start permit."""
+
+    origin: Origin
+    run_id: Identifier | None = None
+    item_id: Identifier | None = None
+
+    @model_validator(mode="after")
+    def validate_source(self) -> Self:
+        validate_linkage(self.origin, self.run_id, self.item_id)
+        return self
+
+
 class TestAdmissionService:
     __test__ = False
+    record_source: Final = RecordSource(origin="console_test")
 
     def __init__(
         self,

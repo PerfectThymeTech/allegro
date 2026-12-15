@@ -34,6 +34,7 @@ from caller_runtime.domain.records import (
 )
 from caller_runtime.domain.shared_history import Handover as Decision
 from caller_runtime.observability import Telemetry, sanitize_correlation_id
+from caller_runtime.services.admission import RecordSource
 
 Kind = Literal["create", "running", "periodic", "waiting", "final", "sweep", "model"]
 PERIOD = timedelta(seconds=10)
@@ -457,6 +458,7 @@ class RecordWriter:
         channel: Literal["voice", "text"],
         *,
         new: bool,
+        source: RecordSource,
         agent: str,
         revision_id: str,
         number: int,
@@ -469,6 +471,9 @@ class RecordWriter:
                     id=key,
                     at=self.utc_now(),
                     channel=channel,
+                    origin=source.origin,
+                    run_id=source.run_id,
+                    item_id=source.item_id,
                     entry_agent_id=agent,
                     revision=Revision(id=revision_id, number=number),
                     idle_seconds=idle,
