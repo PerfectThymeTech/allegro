@@ -34,6 +34,32 @@ reviewed image handoff, a synthetic smoke fixture, and the runbook. It
 doesn't run the T033 suite and doesn't authorize provisioning by itself:
 provisioning still waits for the evidence gate (FR-004) and a reviewed plan.
 
+## Clarifications
+
+### Session 2026-12-15
+
+[Round 1 answers on PR #193](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7719184202)
+for `18b64ae` clarify requirements only. They are neither evidence nor approval
+to implement or deploy. T033 remains blocked pending verification.
+
+- Q: Who owns the evaluation services? → A: Q1 A. #192 owns one model account,
+  deployment and Language resource. T046 reuses their outputs and owns only
+  application resources. Size for both workloads, separate from runtime
+  allocations, without giving CI access to application data.
+- Q: What gates provisioning? → A: Q2 C. Validate a reviewed, non-sensitive
+  repository record at plan time and require platform-owner confirmation
+  at protected apply. Neither check replaces the other.
+- Q: Who controls runs? → A: Q3 A. The protected `int-evaluation` environment
+  requires reviewers. Its dedicated federated identity can only start, stop
+  and read the one job, not change infrastructure or override reviewed inputs.
+- Q: How are unmerged revisions evaluated? → A: Q4 A. Verify review of the
+  exact SHA before building it without Azure credentials. A separate job
+  publishes the image and binds its immutable digest to that SHA. A changed
+  revision needs fresh review.
+- Q: What limits apply? → A: Q5 A. One concurrent run, at most 30 minutes
+  and 500 model requests per run, zero automatic retries. Exceeding any
+  bound fails the run.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Review and deploy the isolated evaluation environment (Priority: P1)
@@ -59,26 +85,30 @@ evidence, the plan or apply is refused before any resource is created.
    `int` on a GitHub-hosted runner, **Then** a saved plan is produced that
    adds the evaluation allocation, the Language checks and the evaluation
    workload, and changes no application resource owned by #119's T046.
-2. **Given** a reviewed plan, **When** the protected apply is approved,
+2. **Given** a reviewed plan, **When** the platform owner confirms the
+   evidence and sizing at protected apply and the apply is approved,
    **Then** the evaluation environment exists in Sweden Central with no public
    inference or Language endpoint.
-3. **Given** missing, undated, expired or insufficient evidence (including a
+3. **Given** missing, undated, stale or insufficient evidence (including a
    public catalogue listing alone), **When** anyone plans or applies the
    evaluation environment, **Then** the run fails with a reason that names the
-   missing evidence item, and no evaluation resource is created or changed.
+   invalid or missing item, and no evaluation resource is created or changed.
 4. **Given** the evaluation environment is deployed, **When** the synthetic
    connectivity probes run, **Then** they show that the workload reaches the
    model and Language services privately and that the services refuse access
    from outside the private network.
+5. **Given** a valid record and reviewed plan, **When** the platform owner
+   has not confirmed the evidence at protected apply, **Then** apply is blocked.
 
 ---
 
 ### User Story 2 - Run a bounded evaluation for an exact reviewed revision (Priority: P1)
 
-A maintainer selects an exact reviewed commit for evaluation. A protected
-workflow verifies that the commit was reviewed, that its image was built from
-that commit and has the expected immutable digest, starts one bounded run of
-the Azure workload, waits for it to finish, and records a content-free result.
+A maintainer selects an exact reviewed commit, including an unmerged pull
+request revision. The protected workflow verifies the review, builds and
+publishes the image in separate jobs, and verifies its immutable digest
+against that commit. It starts one bounded Azure run, waits for it to
+finish, and records a content-free result.
 
 **Why this priority**: this is the protected path T033 needs; without it the
 environment has no safe way to be used.
@@ -90,9 +120,9 @@ refused without any Azure execution.
 
 **Acceptance Scenarios**:
 
-1. **Given** a commit whose review approval and image digest match, **When** a
-   maintainer starts the protected workflow for it, **Then** exactly one
-   bounded workload run starts, and the workflow reports its status, revision,
+1. **Given** an approved, unmerged SHA, **When** a maintainer dispatches
+   the workflow and reviewers approve the verified SHA and digest, **Then**
+   exactly one bounded run starts. The workflow reports its status, revision,
    image digest, model version, execution reference and aggregate results.
 2. **Given** a commit without a recorded review approval for that exact
    commit, or an image whose digest differs from the one built from that
@@ -107,6 +137,8 @@ refused without any Azure execution.
 5. **Given** a pull request from an untrusted source, **When** its checks run,
    **Then** they have no Azure privileges and can't start or change the
    evaluation workload.
+6. **Given** a reviewed revision, **When** required environment approval is
+   missing or the request overrides reviewed inputs, **Then** no run starts.
 
 ---
 
@@ -139,14 +171,13 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - The evidence covers the model but not the Language checks, or covers
   inference geography but not retention: the gate refuses, naming each
   missing item.
-- Evidence exists but its sizing is older than the evidence or doesn't cover
-  the evaluation's planned request volume: the gate refuses.
+- Sizing predates the evidence or covers only one of synthetic CI and the
+  evaluation application: the gate refuses.
 - The pinned model version is retired, unavailable or out of quota: the run
   fails; no other model or version is deployed or used automatically.
-- The workload is started twice for the same revision at the same time: only
-  one run proceeds; the other is refused, never run in parallel beyond the
-  bound.
-- A run exceeds its time limit: it is stopped, and the result is a failure.
+- A second start while a run is active fails, even for a different revision.
+- A run still executing at 30 minutes is stopped and fails. Request 500 is
+  allowed; attempting request 501 fails the run before sending it.
 - The workflow loses contact with Azure while observing a run: the result is
   a failure; a later observation can't turn it into a pass.
 - The image tag is moved to a different digest after review: the run uses
@@ -155,8 +186,8 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   any other revision.
 - Teardown is requested while a run is in progress: the run is stopped and
   reported as cancelled (a failure) before the resources are removed.
-- #119's T046 later deploys application evaluation resources: they don't
-  collide with or take ownership of this feature's resources.
+- When T046 deploys the application, it consumes the existing evaluation
+  outputs without duplicating resources or extending CI's data access.
 
 ## Requirements *(mandatory)*
 
@@ -171,11 +202,10 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   VNet-injected runner.
 - **FR-002**: The environment MUST reuse the existing network, private DNS,
   managed identity, model deployment and monitoring patterns, and MUST be
-  deployable independently of #119's T046 application deployment, with no
-  resource owned by both. [NEEDS CLARIFICATION: which feature owns the
-  dedicated evaluation model and Language resources long term — this feature
-  only, with T046 reusing them, or this feature for synthetic CI only and T046
-  for the application's own?]
+  deployable independently of #119's T046. This feature MUST be the sole
+  owner of one dedicated evaluation model account, its deployment and one
+  Language resource. T046 MUST reuse them via Terraform outputs and own
+  only its application resources.
 - **FR-003**: Every dependency of the delivery path that doesn't go through
   ARM (Terraform state, saved plans, image publishing and digest lookup) MUST
   be identified, and each MUST be shown to work from the current
@@ -190,42 +220,42 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   English Language detection and PII capacity; private endpoint and managed
   identity support for both services; data handling; processing and storage
   geography; and monitoring, retention and deletion terms. Sizing MUST be
-  recalculated from the verified capacity. Missing, undated or insufficient
-  evidence, or sizing not derived from it, MUST block the plan and the apply
-  and name each missing item. A public catalogue listing alone MUST NOT count
-  as evidence. [NEEDS CLARIFICATION: where and in what form is the evidence
-  recorded so that the delivery path can verify it — a reviewed, non-sensitive
-  evidence record in the repository, an approval on the protected deployment
-  environment, or both?]
-- **FR-005**: The Terraform plan MUST be reviewed before every apply, as for
-  every other change to the root.
+  recalculated from verified model and Language capacity for the combined
+  demand of synthetic CI and the evaluation application. Plan and apply MUST
+  validate a reviewed, non-sensitive repository record with each item's
+  name, value or reference, owner and date. Missing, unreviewed, undated,
+  stale or insufficient evidence, or sizing not derived from it, MUST fail
+  both checks and identify each deficient item. A public catalogue listing
+  alone MUST NOT count as evidence.
+- **FR-005**: Every apply MUST require both review of the Terraform plan
+  and platform-owner confirmation of the evidence and recalculated sizing
+  at protected apply.
 
 #### Model and Language allocation
 
-- **FR-006**: The environment MUST provide a dedicated synthetic evaluation
+- **FR-006**: The environment MUST provide a dedicated evaluation
   model allocation in Sweden Central: Global Standard, `gpt-6-luna` version
   `2026-09-22`, with automatic version upgrades disabled. No fallback model or
   other version MUST be deployed or used automatically.
 - **FR-007**: The environment MUST provide independent English Azure AI
   Language detection and text PII checks in Sweden Central, separate from the
   model.
-- **FR-008**: The evaluation allocation and Language checks MUST be separate
-  from the production runtime's model deployments and quotas, so that an
-  evaluation can't consume runtime capacity, and MUST NOT have access to
-  production data, application stores or application credentials.
+- **FR-008**: Both evaluation workloads MUST use allocations and quotas
+  separate from the runtime. Sharing the evaluation services MUST NOT give
+  synthetic CI or its Azure job access to application data, stores or
+  credentials. Production data MUST NOT be used.
 - **FR-009**: Only model inference MAY be processed globally. Everything else
   (Language checks, workload, logs, results) MUST stay in the environment's
   region.
 - **FR-010**: The model and Language services MUST have public network access
-  disabled and be reachable only through private endpoints and private DNS
-  from the evaluation workload.
+  disabled and be reachable only through private endpoints and private DNS.
 
 #### Evaluation workload
 
 - **FR-011**: The evaluation MUST run as an on-demand Azure workload with
   private connectivity, started and observed by a protected workflow through
-  ARM. The workload MUST be the only caller of the evaluation model and
-  Language checks; the GitHub runner MUST NOT call them.
+  ARM. For synthetic CI, only the Azure job MAY call the evaluation model
+  and Language checks; the GitHub runner MUST NOT call them.
 - **FR-012**: The workload MUST run under a dedicated managed identity with
   only the permissions it needs to call the evaluation model and Language
   checks and to pull its image. It MUST hold no secrets, keys or production
@@ -236,18 +266,22 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 
 #### Reviewed revision control
 
-- **FR-014**: The protected workflow MUST run only from the default branch,
-  under the existing Azure OIDC conventions and a protected deployment
-  environment, and MUST be started manually by a maintainer for one exact
-  commit SHA.
-- **FR-015**: The workflow MUST refuse to start an execution unless the
-  commit has an approving review by someone other than its author for that
-  exact SHA, and the image digest to run was built from that SHA by the
-  existing image workflow and is verified against it. A new commit MUST need
-  a new review.
+- **FR-014**: A maintainer MUST manually dispatch the workflow from the
+  default branch on standard GitHub-hosted runners for one exact commit SHA.
+  Run control MUST require reviewer approval in the separate protected
+  `int-evaluation` GitHub environment. Under existing Azure OIDC conventions,
+  its dedicated federated identity MUST be limited to starting, stopping and
+  reading the one evaluation job. It MUST NOT change infrastructure, control
+  other jobs or assume the workload identity (FR-012).
+- **FR-015**: Before building, the workflow MUST verify an approving review
+  by someone other than the author for the exact selected SHA, including
+  unmerged revisions. It MUST build from that SHA without Azure credentials.
+  A separate job MUST publish the resulting image and bind its immutable
+  digest to that SHA. Execution MUST be refused unless that binding is
+  verified. Approval MUST NOT transfer to a changed revision.
 - **FR-016**: The execution MUST use the image by its immutable digest, never
-  by a mutable tag, and MUST accept no execution overrides (image, command,
-  arguments, environment or fixture) other than the reviewed inputs.
+  by a mutable tag. Even an authorized start MUST NOT allow overrides of the
+  reviewed image, command, arguments, environment or fixture.
 - **FR-017**: Pull requests and their checks MUST NOT receive Azure
   privileges or be able to start, change or read the evaluation workload.
 - **FR-018**: Approvals, evidence references and results MUST be bound to the
@@ -255,11 +289,9 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 
 #### Bounds and outcomes
 
-- **FR-019**: Each execution MUST be bounded: at most one concurrent
-  execution, a maximum execution time, a bounded number of attempts and a
-  bounded request volume per run, so that the cost of a run has a known
-  ceiling. [NEEDS CLARIFICATION: what are the bounds — maximum execution
-  time, automatic retries, and cost ceiling per run?]
+- **FR-019**: To bound cost, the job MUST allow at most one concurrent run
+  across all revisions, at most 30 minutes and 500 model requests per run,
+  and zero automatic retries. Exceeding any bound MUST fail the run.
 - **FR-020**: Cancellation, timeout, failure, a missing or malformed result,
   and any revision, digest or model version mismatch MUST produce a failing
   outcome. Only a complete, matching result MAY pass.
@@ -285,15 +317,17 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - **FR-024**: The feature MUST provide a handoff for #183: the merged pull
   request, the non-sensitive evidence references, the reviewed-revision
   controls, and the replacement wording for the runner-specific text in
-  #119's plan, task dependencies and implementation question. It MUST keep
+  #119's plan, task dependencies and implementation question. It MUST
+  document which outputs T046 reuses, sizing for both workloads and the
+  boundary that keeps CI out of application data. It MUST keep
   T033 open until the prerequisites are verified and MUST NOT change #119's
   FR-033, SC-014 or its release and privacy gates.
 
 ### Key Entities
 
-- **Evidence record**: dated platform-owner statements, with non-sensitive
-  references, for each FR-004 item and the recalculated sizing; it names its
-  owner and date and gates provisioning.
+- **Evidence record**: reviewed, non-sensitive repository record listing
+  each FR-004 item, its value or reference, owner and date, together with
+  the sizing recalculated for both workloads.
 - **Evaluation environment**: the dedicated model allocation, the Language
   checks, the workload, its identity, its private endpoints and DNS records,
   and its monitoring, all in `int`.
@@ -312,22 +346,27 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - **SC-001**: The evaluation environment is planned and applied for `int` with
   the existing workflow on GitHub-hosted runners only, with 0 new runner
   labels or runners.
-- **SC-002**: With any one FR-004 evidence item missing or insufficient, 100 %
-  of plan and apply attempts are refused before creating or changing an
-  evaluation resource.
-- **SC-003**: 100 % of start attempts for an unreviewed commit, a changed
-  commit, or a mismatched image digest are refused before an Azure execution
-  starts.
-- **SC-004**: 100 % of cancelled, timed-out, failed, result-less or mismatched
-  executions report a failure; 0 report a pass.
+- **SC-002**: With any FR-004 item missing, stale or insufficient, 100 % of
+  plans and applies fail before any evaluation resource changes. Even with
+  valid evidence, 0 applies proceed without plan review and platform-owner
+  confirmation.
+- **SC-003**: A reviewed, unmerged revision can run by verified digest.
+  No unreviewed SHA is built. 100 % of requests with a changed SHA lacking
+  fresh review, a mismatched digest, missing environment approval or an
+  execution override are refused before execution.
+- **SC-004**: No two runs overlap, no run exceeds 30 minutes or 500 model
+  requests and none retries automatically. All limit violations, cancellations,
+  timeouts, failures, missing or malformed results and mismatches fail;
+  0 report a pass.
 - **SC-005**: The smoke fixture passes end to end for a reviewed revision, and
   its report contains only the FR-021 fields: 0 sample content in logs,
   summaries or comments.
 - **SC-006**: Post-provisioning probes show 100 % of model and Language calls
   from the workload succeed privately and 100 % of calls from outside the
   private network are refused.
-- **SC-007**: 0 resources are declared by both this feature and #119's T046,
-  and applying this feature changes 0 existing application resources.
+- **SC-007**: T046 can reference all three evaluation resources via outputs
+  with 0 duplicate declarations and 0 CI grants to application data.
+  Applying this feature changes 0 existing application resources.
 - **SC-008**: The #183 maintainer can answer T033's open implementation
   question from the handoff alone, without asking for more references.
 
@@ -341,9 +380,6 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - The proposed workload is a manually triggered job in the existing
   VNet-integrated Container Apps environment; the plan confirms the
   mechanism.
-- The existing image workflow publishes images with immutable digests from
-  the default branch or reviewed commits; the plan confirms how a digest is
-  tied to a commit.
 - Constitution Principle XIII forbids editing #119's feature directory from
   this pull request. #119's artifacts are updated in pull request #183 by its
   own process, using this feature's handoff.

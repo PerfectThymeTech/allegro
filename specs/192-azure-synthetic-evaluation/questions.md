@@ -2,21 +2,15 @@
 feature: 192-azure-synthetic-evaluation
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 1
+# Clarify round 1: answered
 
-The agent paused because these decisions need a human. Answer them from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
-
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: yes, Q3: B, Q4: A, Q5: 30 minutes`.
-- **In a live agent session**, answer in chat when the agent asks.
-
-`yes` or `recommended` accepts the recommended option. You can also answer in
-your own words in five words or fewer for short-answer questions. Write
-`defer Qn: <reason>` to defer a low-impact clarify question.
+[Round 1 answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7719184202)
+on `18b64ae`: Q1 A, Q2 C, Q3 A, Q4 A, Q5 A. See the
+[specification](spec.md#clarifications). No implementation or deployment
+approval was granted. T033 remains blocked.
 
 ## Q1: Ownership of the evaluation model and Language resources
 
