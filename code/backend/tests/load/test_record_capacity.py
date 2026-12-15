@@ -87,6 +87,33 @@ def visibility(store, versions):
             assert update.visible_at < deadline, "missed liveness deadline"
 
 
+async def paired_turn(store, writer, index, age, release):
+    """Run the scheduled text transition, not extra traffic, with and without recording."""
+    question = f"question-{index}-{age}"
+
+    async def run(records):
+        calls, events = [], []
+        service = text_service(
+            store, records, calls, session=(index, age), release=release, goodbye=age == 49
+        )
+
+        async def emit(event):
+            events.append((event["type"], event.get("text")))
+
+        result = await service.run(
+            SimpleNamespace(actor_key="sentinel-private"),
+            text=question,
+            conversation_id=None,
+            emit=emit,
+        )
+        assert result.completed
+        return events, calls
+
+    disabled, enabled = await asyncio.gather(run(None), run(writer))
+    assert enabled == disabled
+    assert enabled == ([("conversation", None), ("text.completed", question)], [question])
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize("cycles", [4, 7], ids=["steady", "overload"])
 async def test_staggered_two_replica_pressure(virtual, cycles):
@@ -98,6 +125,28 @@ async def test_staggered_two_replica_pressure(virtual, cycles):
     waits = range(2, cycles * period, period)
     resumes = range(period, cycles * period + 1, period)
     voice, text, backlog = {}, {}, []
+    audio = {}
+    finishing = []
+    answers = frames = 0
+
+    def begin(index, age):
+        writer = writers[1 - index % 2]
+        if cycles == 4:
+            return writer.begin(start(store, f"t{index}", "text"), new=not age)
+        release = asyncio.Event()
+        return release, asyncio.create_task(paired_turn(store, writer, index, age, release))
+
+    def finish(turn, goodbye=False):
+        if cycles == 4:
+            if goodbye:
+                turn.end("goodbye")
+            else:
+                turn.waiting()
+        else:
+            release, task = turn
+            release.set()
+            finishing.append(task)
+
     async with AsyncExitStack() as stack:
         for replica, _, writer in replicas:
             replica.propagation_delay = 0.2
@@ -106,22 +155,35 @@ async def test_staggered_two_replica_pressure(virtual, cycles):
         for second in range(sessions + 50):
             if second >= 50:
                 voice.pop(second - 50).end("stopped")
-                text.pop(second - 50).end("goodbye")
+                finish(text.pop(second - 50), goodbye=True)
+                if cycles == 7:
+                    del audio[second - 50]
             if second < sessions:
                 voice[second] = writers[second % 2].begin(start(store, f"v{second}"), new=True)
-                text[second] = writers[1 - second % 2].begin(
-                    start(store, f"t{second}", "text"), new=True
-                )
+                text[second] = begin(second, 0)
+                if cycles == 7:
+                    audio[second] = [
+                        AudioFlow(generation=1, monotonic=store.clock.monotonic) for _ in range(2)
+                    ]
+            for index, (disabled, enabled) in audio.items():
+                frame = struct.pack(">BII", 1, 1, second - index + 1) + bytes(960)
+                assert enabled.input(frame) == disabled.input(frame) is not None
+                frames += 1
             for age in waits:
                 if (i := second - age) in text:
-                    text[i].waiting()
+                    finish(text[i])
             for age in resumes:
                 if (i := second - age) in text:
-                    text[i] = writers[1 - i % 2].begin(start(store, f"t{i}", "text"), new=False)
+                    text[i] = begin(i, age)
             for writer in writers:
                 writer.tick()
                 assert len(writer._queue) <= MAX_PENDING and len(writer._busy) <= 4
             await advance(store, 1)
+            for task in finishing:
+                assert task.done()
+                await task
+                answers += 1
+            finishing.clear()
             if 50 <= second < sessions:
                 assert len(voice) == len(text) == 50
                 backlog.append(sum(len(w._queue) + len(w._busy) for w in writers))
@@ -136,11 +198,22 @@ async def test_staggered_two_replica_pressure(virtual, cycles):
         max(backlog),
         totals,
     )
+    if cycles == 7:
+        # Under overload competing sweeps may target the same ETag. Only one
+        # succeeds; the loser needn't retry if the new version is already final.
+        updates = [
+            (key, data["etag"]) for op, key, data in store._container.calls if op == "replace"
+        ]
+        conflicts = len(updates) - len(set(updates))
+        assert totals["written"] == sum(map(len, store._versions.values()))
+        assert len(store.attempts) == totals["written"] + 2 + conflicts
+        assert 2 <= totals["retry"] <= 2 + conflicts
+        assert totals["dropped"] > 0 and max(backlog) > 100
+        assert answers == sessions * (cycles + 1) and frames == sessions * 50
+        print("paired answers, submissions, frames, conflicts", answers, answers, frames, conflicts)
+        return
     assert totals["retry"] == 2
     assert len(store.attempts) == totals["written"] + totals["retry"]
-    if cycles == 7:
-        assert totals["dropped"] > 0 and max(backlog) > 100
-        return
     assert max(backlog) < 20 and max(backlog[-20:]) <= max(backlog[:20])
     assert not totals["dropped"] and not totals["sweep"]
     assert totals["written"] == sessions * 16
@@ -346,24 +419,21 @@ def p95(values, expected):
     return sorted(values)[(95 * expected - 1) // 100]
 
 
-async def traffic(store, mode, seed, telemetry):
-    replica, _, writer = pair(store, "traffic", telemetry=telemetry)
-    rng = random.Random(seed)
-    samples, frames, events, calls = [], [], [], []
-    if mode == "delayed":
-        replica.commit_delay = 3
-    if mode in ("failed", "recovering"):
-        replica.failures.extend([503] * 200)
-
+def text_service(store, records, calls, *, session=None, release=None, goodbye=True):
     class Controller:
         def observe(self, records, key, *, new):
             if records:
+                if session:
+                    index, age = session
+                    key, new = f"t{index}", not age
                 return records.begin(start(store, key, "text"), new=new)
 
         async def submit_text(self, identifier, text):
             calls.append(text)
 
         async def process_next(self, *, emit):
+            if release:
+                await release.wait()
             await emit({"type": "text.completed", "text": calls[-1]})
             return False
 
@@ -373,20 +443,35 @@ async def traffic(store, mode, seed, telemetry):
     async def admit(permit, emit):
         controller = Controller()
         controller.policy = controller
-        controller.at_goodbye = True
+        controller.at_goodbye = goodbye
         return controller
 
     async def save(*args, **kwargs):
         pass
 
+    service = TextConversationService(
+        runtime=SimpleNamespace(start=admit, records=records),
+        history=save,
+        telemetry=SimpleNamespace(),
+        utc_now=store.clock.utc_now,
+    )
+    service._save = save
+    return service
+
+
+async def traffic(store, mode, seed, telemetry):
+    replica, _, writer = pair(store, "traffic", telemetry=telemetry)
+    rng = random.Random(seed)
+    samples, frames, events, calls = [], [], [], []
+    if mode == "delayed":
+        replica.commit_delay = 3
+    if mode in ("failed", "recovering"):
+        replica.failures.extend([503] * 200)
+
     async def emit(event):
         events.append((event["type"], event.get("text")))
 
-    runtime = SimpleNamespace(start=admit, records=writer if mode else None)
-    service = TextConversationService(
-        runtime=runtime, history=save, telemetry=SimpleNamespace(), utc_now=store.clock.utc_now
-    )
-    service._save = save
+    service = text_service(store, writer if mode else None, calls)
     async with running(store, writer):
         audio = AudioFlow(generation=1, monotonic=store.clock.monotonic)
         if mode == "overloaded":

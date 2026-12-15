@@ -110,14 +110,24 @@ timestamped attempts in every rolling `[t,t+1s)`, **including retries**.
 | Workload | Nominal writes/s | Commits | Retries | Peak attempts/s | Max sampled backlog | Drops |
 |---|---:|---:|---:|---:|---:|---:|
 | Four cycles, 120 pairs | 16 | 1,920 | 2 | 17 | 0 | 0 |
-| Seven cycles, 300 pairs (overload only) | 22 | 5,913 | 2 | 20 | 371 | 260 |
+| Seven cycles, 300 pairs (overload only) | 22 | 5,924 | 2 | 20 | 395 | 520 |
 
 At steady state each replica carried 25 voice and 25 text sessions. Sessions lasted 50 s;
 one voice and one text session were replaced per second, alternating replicas. Each replica
 encountered one injected throttle. Backlog counts queued and in-flight work across both
 replicas at one-second samples during steady traffic, not instantaneous occupancy.
 Overload loss varies with scheduling and checkpoint coalescing. **Seven cycles do not
-qualify** at the 20/s cap; the queue drained after traffic stopped.
+qualify** at the 20/s cap; both writers were empty within 22 simulated seconds
+of stopping traffic (20 s queue age plus 2 s dispatch). The 5,931 attempts included
+two throttles and five competing conditional writes that lost their ETag race.
+
+During that sustained overload, the text service drove the scheduled transitions
+instead of adding traffic. All 2,400 synthetic turns matched recording-disabled
+controls: the same event sequence, answer and one model submission per turn.
+Each completed by the first one-second sample after its reply was released.
+Paired audio flows accepted the same 15,000 synthetic input frames (one per
+session-second). These checks use doubles, not real model calls or audio playback.
+The separate full-queue latency test below does not measure sustained overload.
 
 | Per conversation, excluding retries | Successful writes | Cumulative committed bytes |
 |---|---:|---:|
