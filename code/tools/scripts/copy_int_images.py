@@ -1,10 +1,20 @@
 """Safely copy the historical int image tag to the organization packages.
 
-Run with ``uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py``
-to preview; add ``--apply`` to copy. First make both destination packages public and
-sign Docker in as a maintainer with package access. No credentials are collected or
-stored by this script. Quiesce all other publishers of this tag: GHCR has no
-conditional tag creation, so the final check and write cannot be atomic.
+For tools setup, temporary Docker sign-in, Buildx checks and cleanup, follow
+docs/runbooks/image-publishing.md#one-time-copy-of-the-int-tags
+Preview from the repository root with one of these commands:
+
+Package mirror (only after ci.py prepare succeeds for this checkout):
+  uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py
+
+CI or public index:
+  uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py
+
+Preview requires read access. Only for an authorized copy after a successful
+preview, add --apply to the same command. Obtain write access to both destination
+packages and stop other publishers of this tag first: GHCR has no conditional
+tag creation, so the final check and write cannot be atomic. This script does
+not collect or store credentials.
 
 Both destinations must be public and conclusively absent or already equal before
 any copy. Docker's signed-in inspection and anonymous registry results must agree;
@@ -114,7 +124,9 @@ def emit(**values):
 
 
 def main(argv=None, *, client=None, run=subprocess.run):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--apply", action="store_true", help="copy missing tags after preflight")
     args = parser.parse_args(argv)
     owned = client is None
