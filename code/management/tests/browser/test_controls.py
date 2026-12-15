@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
-from tests.browser.test_theme import expect_ring, tab_to, token
+from tests.browser.test_theme import MOTION, expect_ring, tab_to, token
 
 pytestmark = pytest.mark.browser
 
@@ -82,6 +82,12 @@ def test_gallery_switches_theme_without_reloading(gallery: Page, scheme):
     expect_ring(gallery)
     expect(section).to_have_css("color", token(gallery, "fg"))
     assert gallery.evaluate("window.__galleryLoaded === true")
+    editor = section.get_by_role("textbox", name="Display name")
+    editor.fill("Unsaved change")
+    toggle.click()
+    expect(root).to_have_css("color-scheme", scheme)
+    expect(editor).to_have_value("Unsaved change")
+    expect(editor).to_have_css("background-color", token(gallery, "surface-2"))
 
 
 @pytest.fixture
@@ -677,7 +683,7 @@ def test_tab_navigation(gallery: Page):
         assert current.evaluate("el => el.scrollWidth <= el.clientWidth")
         expect(current).to_have_attribute("tabindex", "0")
         expect(group.locator('[role="tab"]:not([tabindex="-1"])')).to_have_count(1)
-        panel = gallery.get_by_role("tabpanel", name=name, exact=True)
+        panel = group.locator("..").get_by_role("tabpanel", name=name, exact=True)
         expect(panel).to_be_visible()
         expect(panel).to_have_attribute("id", current.get_attribute("aria-controls"))
         expect(panel).to_have_attribute("aria-labelledby", current.get_attribute("id"))
@@ -694,8 +700,13 @@ def test_tab_navigation(gallery: Page):
         expect(only).to_have_attribute("aria-selected", "true")
 
 
-def test_switch_keyboard_and_pointer(gallery: Page):
-    switch = gallery.get_by_role("switch", name="Quiet update on delegation", exact=True)
+@pytest.fixture
+def settings(gallery: Page) -> Locator:
+    return gallery.get_by_role("group", name="Switch, slider and stepper")
+
+
+def test_switch_keyboard_and_pointer(gallery: Page, settings: Locator):
+    switch = settings.get_by_role("switch", name="Quiet update on delegation", exact=True)
     knob = switch.locator("span")
     expect_styles(knob, width="14px", height="14px", background_color=token(gallery, "fg-subtle"))
     assert switch.evaluate("el => el.offsetWidth >= 34 && el.offsetHeight >= 24")
@@ -774,8 +785,8 @@ def test_select_trigger_commit_cancel(gallery: Page, fields: Locator):
     expect(trigger).to_have_text("Draft R14")
 
 
-def test_slider_keys_and_reset(gallery: Page):
-    slider = gallery.get_by_role("slider", name="Idle timeout", exact=True)
+def test_slider_keys_and_reset(gallery: Page, settings: Locator):
+    slider = settings.get_by_role("slider", name="Idle timeout", exact=True)
     expect(slider).to_have_attribute("min", "30")
     expect(slider).to_have_attribute("max", "120")
     expect(slider).to_have_css("height", "28px")
@@ -832,8 +843,8 @@ def test_slider_keys_and_reset(gallery: Page):
         expect(other).to_have_value(str(expected))
 
 
-def test_slider_track_click_and_drag(gallery: Page):
-    slider = gallery.get_by_role("slider", name="Idle timeout", exact=True)
+def test_slider_track_click_and_drag(gallery: Page, settings: Locator):
+    slider = settings.get_by_role("slider", name="Idle timeout", exact=True)
     slider.scroll_into_view_if_needed()
     box = slider.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -849,8 +860,8 @@ def test_slider_track_click_and_drag(gallery: Page):
     expect(slider).to_have_value("30")
 
 
-def test_stepper_limits_and_focus(gallery: Page):
-    group = gallery.get_by_role("group", name="Conversations per caller", exact=True)
+def test_stepper_limits_and_focus(gallery: Page, settings: Locator):
+    group = settings.get_by_role("group", name="Conversations per caller", exact=True)
     expect_styles(group, border_radius="8px", border_color=token(gallery, "control-line"))
     less = group.get_by_role("button", name="Fewer conversations")
     more = group.get_by_role("button", name="More conversations")
@@ -1037,3 +1048,257 @@ def test_toast_hover_replacement_and_geometry(gallery: Page, confirmations: Loca
     expect_confirmations(confirmations, save, CHECKED, SAVED)
     gallery.clock.fast_forward(1)
     expect_confirmations(confirmations, save, CHECKED, SAVED, expired=True)
+
+
+FAMILIES = [
+    "Buttons",
+    "Chips, badges and dots",
+    "Segmented control and tabs",
+    "Switch, slider and stepper",
+    "Fields, inputs, select trigger and textareas",
+    "Key hints and toast",
+]
+COMPOSITIONS = ["Run setup", "Conversation timing", "Agent editor"]
+
+
+def test_gallery_inventory_and_previews(gallery: Page, actions: Locator, fields: Locator):
+    section = gallery.get_by_role("region", name="Actions and form controls")
+    expect(section.get_by_role("heading", level=3)).to_have_text(FAMILIES + COMPOSITIONS)
+    for name in FAMILIES + COMPOSITIONS:
+        expect(section.get_by_role("group", name=name, exact=True)).to_be_visible()
+    ids = section.locator("[id]").evaluate_all("els => els.map(el => el.id)")
+    assert len(set(ids)) == len(ids)
+    default = actions.get_by_role("button", name="Default", exact=True)
+    default.hover()
+    hover = actions.get_by_role("button", name="Hover", exact=True)
+    expect(hover).to_have_css("border-color", token(gallery, "line-strong"))
+    expect(default).to_have_css("border-color", token(gallery, "line-strong"))
+    tab_to(gallery, default)
+    expect_ring(gallery)
+    preview = actions.get_by_role("button", name="Focus", exact=True)
+    expect_styles(preview, outline=f"{token(gallery, 'focus')} solid 2px", outline_offset="2px")
+    expect(actions.get_by_role("button", name="Disabled", exact=True)).to_be_disabled()
+    expect(actions.get_by_role("button", name="Busy", exact=True)).to_have_attribute(
+        "aria-busy", "true"
+    )
+    for name in ("Invalid input", "Over limit"):
+        expect(fields.get_by_role("textbox", name=name)).to_have_attribute("aria-invalid", "true")
+
+
+def test_gallery_compositions(gallery: Page):
+    run, timing, agent = [gallery.get_by_role("group", name=n, exact=True) for n in COMPOSITIONS]
+    target = run.get_by_role("combobox", name="Target")
+    expect(target.locator(".allegro-chip-sm.allegro-family-draft")).to_have_text("Draft R14")
+    count = run.get_by_role("group", name="Conversations per caller")
+    expect(count.locator('[aria-live="polite"]')).to_have_text("4")
+    expect(run.get_by_role("switch", name="Vary voice, accent and noise")).to_be_checked()
+    start = run.get_by_role("button", name="Start run")
+    expect(start).to_have_css("height", "40px")
+    assert start.evaluate("el => el.matches('.allegro-button-primary.allegro-size-wide')")
+    expect(timing.locator(".allegro-family-draft")).to_have_text("30 s → 45 s")
+    timeout = timing.get_by_role("slider", name="Idle timeout")
+    expect(timeout).to_have_value("45")
+    expect(timeout).to_have_accessible_description(
+        "The conversation ends after 30 to 120 seconds without the caller speaking or writing."
+    )
+    expect(timing.get_by_text("45 s", exact=True)).to_be_visible()
+    expect(timing.get_by_role("switch", name="Quiet update on delegation")).to_be_checked()
+    expect(timing.get_by_text("On", exact=True)).to_be_visible()
+    expect(agent.locator(".allegro-chip")).to_have_text(
+        ["Changed in draft", "2 tools", "2 handovers"]
+    )
+    expect(agent.locator(".allegro-family-text .allegro-dot")).to_be_visible()
+    expect(agent.get_by_role("switch", name="Agent enabled")).to_be_checked()
+    expect(agent.get_by_role("tab")).to_have_text(["Instructions", "Handovers", "Tools", "History"])
+    stack = agent.get_by_role("group", name="Show the stack for")
+    expect(stack.get_by_role("button")).to_have_text(["Voice", "Text"])
+    expect(agent.get_by_role("textbox")).to_have_accessible_description(
+        "Routing reads this to choose where to hand over 55 of 1,024 bytes"
+    )
+    for label in ("Preview full prompt", "Try in Test Lab"):
+        expect(agent.get_by_role("button", name=label)).to_have_css("height", "28px")
+
+
+def test_gallery_keyboard_route_and_targets(gallery: Page):
+    gallery.set_viewport_size({"width": 320, "height": 800})
+    assert gallery.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    controls = gallery.locator(".allegro-control:is(button, a, input, textarea):visible")
+    assert controls.evaluate_all("""els => els.every(el => {
+        const box = el.getBoundingClientRect();
+        return box.width >= 24 && box.height >= 24 && box.left >= 0 && box.right <= innerWidth;
+    })""")
+    toggle = gallery.get_by_test_id("theme-toggle")
+    gallery.keyboard.press("Tab")
+    expect(toggle).to_be_focused()
+    gallery.evaluate("window.visitedControls = new Set()")
+    for _ in range(controls.count() + 15):
+        gallery.keyboard.press("Tab")
+        if toggle.evaluate("el => el === document.activeElement"):
+            break
+        if gallery.evaluate("""() => {
+            const el = document.activeElement;
+            if (!el.matches(".allegro-control")) return false;
+            window.visitedControls.add(el);
+            return true;
+        }"""):
+            expect_ring(gallery)
+    expect(toggle).to_be_focused()
+    assert (
+        controls.evaluate_all("""els => els.filter(el => {
+        const skipped = el.matches(':disabled, [aria-disabled="true"], [aria-selected="false"]');
+        return window.visitedControls.has(el) === skipped;
+    }).map(el => el.outerHTML.slice(0, 150))""")
+        == []
+    )
+
+
+UNAVAILABLE = [
+    ("button", "Disabled"),
+    ("link", "Disabled link"),
+    ("button", "Busy"),
+    ("button", "Month"),
+    ("tab", "Handovers"),
+    ("switch", "Disabled switch"),
+    ("slider", "Disabled slider"),
+    ("button", "Decrease disabled count"),
+    ("button", "Increase disabled count"),
+    ("combobox", "Disabled target"),
+    ("textbox", "Disabled input"),
+    ("textbox", "Disabled textarea"),
+]
+
+
+def control_state(page: Page):
+    # Radix's option aria-selected tracks focus too; data-state tracks the committed selection.
+    return page.evaluate("""() => [
+        location.href,
+        ...Array.from(document.querySelectorAll('.allegro-control, .allegro-stepper span, ' +
+            '[data-testid="activations"], [data-testid$="-owner"]'), el => [
+                el.value, el.textContent, el.ariaChecked,
+                el.role === "option" ? el.dataset.state : el.ariaSelected, el.ariaPressed,
+                el.ariaExpanded, el.ariaValueText
+            ])
+    ]""")
+
+
+def check_unavailable(page: Page, control: Locator, role: str) -> None:
+    expect(control).to_be_disabled()
+    before = control_state(page)
+    muted = dict(
+        background_color=token(page, "surface-3"),
+        border_color=token(page, "line"),
+        color=token(page, "fg-subtle"),
+        background_image="none",
+        box_shadow="none",
+        cursor="not-allowed",
+        opacity="1",
+    )
+    expect_styles(control, **muted)
+    try_inert_pointer(page, control)
+    expect_styles(control, **muted)
+    assert control_state(page) == before
+    keys = {
+        "slider": ("ArrowRight", "PageDown", "Home", "End"),
+        "textbox": ("a", "Backspace"),
+        "switch": ("Space",),
+        "combobox": ("ArrowDown", "Enter", "Space"),
+        "tab": ("ArrowRight", "Enter", "Space"),
+    }.get(role, ("Enter", "Space"))
+    for key in keys:
+        if control.evaluate("el => el === document.activeElement"):
+            page.keyboard.press(key)
+        else:
+            # Native disabled elements skip focus. Probe their handlers without forcing focus.
+            for event in ("keydown", "keyup"):
+                control.dispatch_event(event, {"key": " " if key == "Space" else key})
+        assert control_state(page) == before
+
+
+def test_gallery_unavailable_matrix(
+    gallery: Page, actions: Locator, fields: Locator, settings: Locator
+):
+    disabled = gallery.locator('.allegro-control:is(:disabled, [aria-disabled="true"])')
+    expect(disabled).to_have_count(len(UNAVAILABLE))
+    for role, name in UNAVAILABLE:
+        check_unavailable(
+            gallery, gallery.get_by_role(role, name=name, exact=True, disabled=True), role
+        )
+    trigger = fields.get_by_role("combobox", name="Target", exact=True)
+    trigger.click()
+    option = gallery.get_by_role("option", name="Archived")
+    check_unavailable(gallery, option, "option")
+    gallery.keyboard.press("Home")
+    expect(gallery.get_by_role("option", name="Draft R14")).to_be_focused()
+    gallery.keyboard.press("ArrowDown")
+    expect(gallery.get_by_role("option", name="Live R13")).to_be_focused()
+    gallery.keyboard.press("Escape")
+    expect(trigger).to_have_text("Draft R14")
+    less = settings.get_by_role("button", name="Fewer conversations")
+    more = settings.get_by_role("button", name="More conversations")
+    for limit, other, steps, key in ((more, less, 1, "Shift+Tab"), (less, more, 3, "Tab")):
+        for _ in range(steps):
+            limit.click()
+        check_unavailable(gallery, limit, "button")
+        gallery.keyboard.press(key)
+        expect(other).to_be_focused()
+    gallery.clock.install(time="2026-01-01T12:00:00Z")
+    gallery.clock.pause_at("2026-01-01T12:00:05Z")
+    run = actions.get_by_role("button", name="Run checks", exact=True)
+    run.click()
+    expect(run).to_have_attribute("aria-busy", "true")
+    check_unavailable(gallery, run, "button")
+    gallery.keyboard.press("Shift+Tab")
+    expect(actions.get_by_role("button", name="Wide", exact=True)).to_be_focused()
+    gallery.keyboard.press("Tab")
+    expect(
+        actions.get_by_role("button", name="Preview the full prompt", exact=False)
+    ).to_be_focused()
+    expect(actions.get_by_test_id("activations")).to_have_text("Activations: 1")
+
+
+def test_gallery_reduced_motion_including_portals(
+    gallery: Page, fields: Locator, settings: Locator
+):
+    gallery.emulate_media(reduced_motion="reduce")
+    still = {"animations": [], "transitions": []}
+    settings.get_by_role("switch", name="Quiet update on delegation").click()
+    gallery.get_by_role("button", name="Save preferences").click()
+    expect(gallery.locator(".allegro-toast")).to_be_visible()
+    assert gallery.evaluate(MOTION) == still
+    fields.get_by_role("combobox", name="Target", exact=True).click()
+    expect(gallery.get_by_role("listbox")).to_be_visible()
+    gallery.keyboard.press("ArrowDown")
+    assert gallery.evaluate(MOTION) == still
+    gallery.keyboard.press("Escape")
+    gallery.get_by_role("button", name="Mute replies").hover()
+    expect(gallery.get_by_role("tooltip")).to_be_visible()
+    assert gallery.evaluate(MOTION) == still
+
+
+def test_gallery_forced_colours(gallery: Page, fields: Locator, settings: Locator):
+    gallery.emulate_media(forced_colors="active")
+    for control in fields.locator(".allegro-editor, .allegro-select").all():
+        expect(control).to_have_css("border-style", "solid")
+    day = gallery.get_by_role("button", name="Day", exact=True)
+    tab_to(gallery, day)
+    expect_styles(day, outline_style="solid", outline_width="2px", outline_offset="2px")
+    gallery.keyboard.press("Tab")
+    expect(day).to_have_css("border-style", "solid")
+    tab = gallery.get_by_role("tablist", name="Agent settings").get_by_role("tab", selected=True)
+    assert tab.evaluate("el => getComputedStyle(el, '::after').borderBottomStyle") == "solid"
+    switch = settings.get_by_role("switch", name="Quiet update on delegation")
+    knob = switch.locator("span")
+    expect(knob).to_have_css("border-style", "solid")
+    assert switch.evaluate("el => getComputedStyle(el, '::before').borderStyle") == "solid"
+    tab_to(gallery, switch)
+    start = knob.bounding_box()["x"]
+    gallery.keyboard.press("Space")
+    expect(switch).to_be_checked()
+    assert knob.bounding_box()["x"] == pytest.approx(start + 14)
+    trigger = fields.get_by_role("combobox", name="Target", exact=True)
+    tab_to(gallery, trigger)
+    gallery.keyboard.press("Enter")
+    option = gallery.get_by_role("option", name="Draft R14")
+    expect(option).to_be_focused()
+    expect(option.locator("svg")).to_be_visible()
+    expect(option).to_have_css("outline-style", "solid")
