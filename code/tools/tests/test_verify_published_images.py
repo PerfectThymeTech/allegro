@@ -1,5 +1,6 @@
 """Contracts for the published-image checks, using a fake registry."""
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -153,32 +154,171 @@ def images_workflow():
     return yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
 
-@pytest.mark.parametrize("image", ["runtime", "management"])
-def test_release_requires_only_the_version_tag_to_be_free(images_workflow, image, tmp_path):
-    job = images_workflow["jobs"]["publish"]
-    assert image in {entry["image"] for entry in job["strategy"]["matrix"]["include"]}
-    repository = job["env"]["IMAGE"].replace("${{ matrix.image }}", image)
-    selector = next(step for step in job["steps"] if step.get("id") == "tags")
-    check = next(
-        step["run"] for step in job["steps"] if "--operation tag-free" in step.get("run", "")
-    )
-    assert "steps.tags.outputs.tags" in check
-
+def classify(workflow, tmp_path, event, ref, deleted=False):
+    job = workflow["jobs"]["classify"]
+    [selector] = job["steps"]
+    assert selector["shell"] == "bash"
+    assert selector["env"]["DELETED"] == "${{ github.event.deleted }}"
+    assert job["outputs"] == {
+        key: "${{ steps." + selector["id"] + ".outputs." + key + " }}"
+        for key in ("mode", "version")
+    }
+    for forbidden in ("${{", "docker", "ghcr.io", "uv run"):
+        assert forbidden not in selector["run"]
     output = tmp_path / "outputs"
+    output.touch()
     subprocess.run(
-        ["bash", "-c", selector["run"]],
+        ["bash", "-eo", "pipefail", "-c", selector["run"]],
         cwd=tmp_path,
         env={
             "GITHUB_OUTPUT": output.name,
-            "GITHUB_REF": "refs/tags/v1.2.3",
+            "GITHUB_EVENT_NAME": event,
+            "GITHUB_REF": ref,
             "GITHUB_SHA": SHA,
-            "IMAGE": repository,
+            "DELETED": str(deleted).lower(),
         },
         check=True,
         timeout=10,
     )
-    tags = output.read_text(encoding="utf-8").strip().removeprefix("tags=").split()
-    assert [f"{repository}:{tag}" for tag in tags] == [f"{repository}:v1.2.3"]
+    return dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+
+
+@pytest.mark.parametrize(
+    "event,ref,deleted,expected",
+    [
+        ("push", "refs/heads/main", False, {"mode": "commit"}),
+        ("workflow_dispatch", "refs/heads/v1.2.3", False, {"mode": "commit"}),
+        ("workflow_dispatch", "refs/tags/v1.2.3", False, {"mode": "release", "version": "v1.2.3"}),
+        ("push", "refs/tags/v12.34.56", False, {"mode": "release", "version": "v12.34.56"}),
+        ("push", "refs/tags/v1.2", False, {"mode": "commit"}),
+        ("push", "refs/tags/v1.2.3-rc1", False, {"mode": "commit"}),
+        ("push", "refs/tags/v1x2x3", False, {"mode": "commit"}),
+        ("push", "refs/tags/v1.2.3$(exit 1)", False, {"mode": "commit"}),
+        ("push", "refs/tags/v1.2.3", True, {}),
+        ("push", "refs/heads/main", True, {}),
+    ],
+)
+def test_publication_classifier(images_workflow, tmp_path, event, ref, deleted, expected):
+    assert images_workflow["on"]["push"] == {"branches": ["main"], "tags": ["v*"]}
+    assert "workflow_dispatch" in images_workflow["on"]
+    assert classify(images_workflow, tmp_path, event, ref, deleted) == expected
+
+
+@pytest.mark.parametrize("image", ["runtime", "management"])
+def test_release_requires_only_the_version_tag_to_be_free(images_workflow, image, tmp_path, module):
+    import publish_release
+
+    selected = classify(images_workflow, tmp_path, "push", "refs/tags/v1.2.3")
+    assert selected["mode"] == "release"
+    job = images_workflow["jobs"]["release"]
+    assert job["env"]["RELEASE_VERSION"] == "${{ needs.classify.outputs.version }}"
+    assert "needs.classify.outputs.version != ''" in job["if"]
+    assert not any("--operation tag-free" in step.get("run", "") for step in job["steps"])
+    requests = []
+
+    def respond(request):
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "synthetic-token"})
+        requests.append(request.url.path)
+        if request.url.path.endswith(f"/manifests/{TAG}"):
+            return httpx.Response(200, headers={"Docker-Content-Digest": DIGEST})
+        return httpx.Response(404, json=MISSING)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        pair, blockers = publish_release.resolve(client, TAG, selected["version"])
+    repository = f"ghcr.io/perfectthymetech/allegro/{image}"
+    assert not blockers and repository in {candidate.repository for candidate in pair}
+    assert f"/v2/perfectthymetech/allegro/{image}/manifests/v1.2.3" in requests
+
+
+def test_publications_share_only_conflicting_keys(images_workflow):
+    commit = images_workflow["concurrency"]
+    release = images_workflow["jobs"]["release"]["concurrency"]
+    assert commit["cancel-in-progress"] == release["cancel-in-progress"] == "false"
+    assert commit["group"] == "images-commit-${{ github.sha }}"
+    assert release["group"] == "images-version-${{ needs.classify.outputs.version }}"
+
+    def keys(sha, version=None):
+        groups = {commit["group"].replace("${{ github.sha }}", sha)}
+        if version:
+            groups.add(release["group"].replace("${{ needs.classify.outputs.version }}", version))
+        return groups
+
+    other = "b" * 40
+    first = keys(SHA, "v1.2.3")
+    assert first & keys(SHA)
+    assert first & keys(SHA, "v1.2.4")
+    assert first & keys(other, "v1.2.3")
+    assert first.isdisjoint(keys(other, "v1.2.4"))
+    assert first.isdisjoint(keys(other))
+
+
+def test_only_release_coordinates_the_pair(images_workflow):
+    jobs = images_workflow["jobs"]
+    assert [
+        role
+        for role, job in jobs.items()
+        for step in job["steps"]
+        if "publish_release.py" in step.get("run", "")
+    ] == ["release"]
+    for role in ("publish", "release"):
+        job = jobs[role]
+        assert "needs.classify.result == 'success'" in job["if"]
+        assert "TRIVY" not in job["env"]
+        [checkout] = [s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@")]
+        assert checkout["with"]["ref"] == "${{ github.sha }}"
+        [login] = [s for s in job["steps"] if "docker login" in s.get("run", "")]
+        assert "--password-stdin" in login["run"]
+    release = jobs["release"]["steps"]
+    assert "publish_release.py" in release[-1]["run"]
+    assert all(
+        "docker build" not in s.get("run", "") and "docker push" not in s.get("run", "")
+        for s in release
+    )
+
+
+@pytest.mark.parametrize("image", ["runtime", "management"])
+def test_local_scan_blocks_low_secret_before_push(
+    images_workflow, image, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import scan_publication
+
+    pin = images_workflow["env"]["TRIVY"]
+    assert pin == scan_publication.SCANNER
+    monkeypatch.setenv("TRIVY", pin)
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    publish = images_workflow["jobs"]["publish"]
+    commands = [step.get("run", "").strip() for step in publish["steps"]]
+    [scan] = [cmd for cmd in commands if "scan_publication.py" in cmd]
+    assert scan == (
+        "uv run --project code/tools --locked python code/tools/scripts/scan_publication.py "
+        '"$IMAGE:sha-${GITHUB_SHA}"'
+    )
+    assert 'docker push "$IMAGE:sha-${GITHUB_SHA}"' in commands
+    assert "--severity" not in WORKFLOW.read_text(encoding="utf-8")
+    target = publish["env"]["IMAGE"].replace("${{ matrix.image }}", image) + ":" + TAG
+    private = "synthetic-private-match"
+
+    def run(command, **kwargs):
+        assert command[-1] == target and pin in command and kwargs["capture_output"]
+        assert "--severity" not in command
+        result = {
+            "Target": image,
+            "Class": "os-pkgs",
+            "Type": "alpine",
+            "Secrets": [{"Severity": "LOW", "Match": private}],
+        }
+        return subprocess.CompletedProcess(
+            command, 0, json.dumps({"SchemaVersion": 2, "Results": [result]}), private
+        )
+
+    assert scan_publication.main([target], run=run) != 0
+    output = capsys.readouterr()
+    report = summary.read_text(encoding="utf-8")
+    assert "secret found" in report
+    assert private not in output.out + output.err + report
 
 
 def test_main_and_release_share_a_concurrency_group_for_the_same_commit(images_workflow):
@@ -256,7 +396,7 @@ def test_commit_jobs_stop_before_build_on_failed_tag_check(images_workflow):
     for index in (check, pull, digest):
         command = steps[index]["run"]
         assert "verify_published_images.py" in command
-        assert '--image "$IMAGE"' in command and "--tag" in command
+        assert '--image "$IMAGE"' in command and '--tag "sha-${GITHUB_SHA}"' in command
     assert "||" not in steps[check]["run"]
     assert "$IMAGE:sha-${GITHUB_SHA}" in steps[build]["run"]
     assert "${{ matrix.context }}" in steps[build]["run"]
