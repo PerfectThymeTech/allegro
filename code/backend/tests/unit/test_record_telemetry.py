@@ -1,0 +1,118 @@
+"""Write observations survive dispatch, but never carry conversation metadata."""
+
+import asyncio
+
+import pytest
+
+from caller_runtime.adapters.record_repository import RecordRepository
+from caller_runtime.observability import Telemetry
+from caller_runtime.services.record_writer import RecordWriter
+from tests.record_doubles import RecordStore
+from tests.unit.test_metrics import measured as measured
+from tests.unit.test_metrics import points
+from tests.unit.test_record_writer import anyio_backend as anyio_backend
+from tests.unit.test_record_writer import start
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def observed(measured):
+    metrics, reader = measured
+    telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
+    store = RecordStore(deletion_delay=60)
+    replica = store.replica("local")
+    now = store.clock.utc_now
+    repo = RecordRepository(container=replica, utc_now=now, test_ttl_seconds=60)
+    writer = RecordWriter(repo, utc_now=now, telemetry=telemetry)
+    yield store, replica, writer, telemetry, reader
+    telemetry.close()
+
+
+def counts(reader):
+    return {point.attributes["result"]: point.value for point in points(reader)["caller.records"]}
+
+
+async def test_deferred_flush_keeps_source_context_and_only_fixed_fields(observed):
+    store, replica, writer, telemetry, reader = observed
+    replica.failures.append(429)
+    async with writer:
+        with telemetry.span("http.request"):
+            parent = telemetry.headers()["traceparent"].split("-")
+            writer.begin(start(store, "private-id"), new=True, correlation_id="corr").end("stopped")
+        await writer.flush()
+    assert writer.counts["retry"] == 1
+    assert counts(reader) == {"written": 2}
+    assert len(telemetry.events) == 2
+    for event in telemetry.events:
+        assert event["trace_id"] == parent[1] and event["correlation_id"] == "corr"
+        assert event["event"] == "conversation_record.write"
+        assert event["outcome"] == "success" and event["reason_code"] == "written"
+        assert event["measurement"] == "latency_ms" and float(event["value"]) >= 0
+        assert "private-id" not in str(event)
+    writes = [s for s in telemetry.spans if s.name == "conversation_record.write"]
+    assert len(writes) == 2 and all(s.parent.span_id == int(parent[2], 16) for s in writes)
+    assert points(reader)["caller.record.duration"][0].count == 2
+
+
+async def test_terminal_failure_and_checkpoint_eviction_count_once_each(observed, monkeypatch):
+    store, replica, writer, telemetry, reader = observed
+    monkeypatch.setattr("caller_runtime.services.record_writer.MAX_PENDING", 1)
+    async with writer:
+        voice = writer.begin(start(store), new=True)
+        await writer.flush()
+        store.clock.advance(10)
+        writer.tick()
+        replica.failures.extend([503, 503])
+        voice.end("stopped")
+        await asyncio.wait_for(writer.flush(), 3)
+        assert writer.counts["failed"] == 1 and writer.counts["dropped"] == 2
+    assert counts(reader) == {"written": 1, "failed": 1, "dropped": 2}
+    assert [e["reason_code"] for e in telemetry.events].count("dropped") == 2
+    assert (
+        points(reader)["caller.dependency.failures"][0].attributes["dependency"] == "record_store"
+    )
+    assert points(reader)["caller.saturation"][0].attributes == {"resource": "record_queue"}
+
+
+async def test_late_and_missing_are_metric_only_and_uncertainty_is_one_drop(observed):
+    store, _, writer, telemetry, reader = observed
+    async with writer:
+        text = start(store, "private", "text")
+        writer.begin(text, new=True).waiting()
+        writer.begin(text, new=False).end("goodbye")
+        await writer.flush()
+        assert counts(reader) == {"written": 4}
+        before = telemetry.events
+        writer.begin(text, new=False).waiting()
+        await writer.flush()
+        store.clock.advance(60)
+        writer.begin(text, new=False).waiting()
+        await writer.flush()
+        assert before == telemetry.events
+        writer.begin(start(store, "unknown", "text"), new=False).waiting()
+        await writer.flush()
+    assert counts(reader) == {"written": 4, "late": 1, "missing": 1, "dropped": 1}
+    assert telemetry.events[-1]["reason_code"] == "dropped"
+    assert len(telemetry.events) == len(before) + 1
+    for point in points(reader)["caller.records"]:
+        expected = {"result": point.attributes["result"]}
+        if expected["result"] == "late":
+            expected["origin"] = "console_test"
+        assert point.attributes == expected
+
+
+async def test_record_vocabulary_rejects_free_text(measured):
+    metrics, _ = measured
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        for name in ("conversation_record.write", "conversation_record.read"):
+            with pytest.raises(ValueError):
+                telemetry.event(name, "failure", reason="private")
+        with pytest.raises(ValueError):
+            metrics.record("private")
+        with pytest.raises(ValueError):
+            metrics.record("late", origin="private")
+        assert not telemetry.events
+    finally:
+        telemetry.close()
