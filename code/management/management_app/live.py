@@ -76,8 +76,11 @@ def failure_codes(error: BaseException) -> list[str]:
 
 def reviewed_fingerprint(live: LiveSettings) -> str:
     """Fingerprint of the settings a reviewer can hold before the apply (research R-11)."""
+    # Absent optional bindings must not invalidate previously reviewed deployments.
     manifest = {
-        name: value for name, value in live.non_secret().items() if name not in REVIEW_EXCLUDED
+        name: value
+        for name, value in live.non_secret().items()
+        if name not in REVIEW_EXCLUDED and value is not None
     }
     value = {"mode": "live", "manifest": manifest}
     return hashlib.sha256(
