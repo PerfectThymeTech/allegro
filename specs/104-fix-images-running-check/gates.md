@@ -1,7 +1,7 @@
 ---
 feature: 104-fix-images-running-check
 issue: 104
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -76,3 +76,8 @@ on the human's behalf.
 - 2026-12-15 — implement session: T013–T014 (Phase 5: US3 — replace manual inspection with report evidence)
 - 2026-12-15 — T013–T014: runbook and environment guide use the job summary for every served reference. Verified 86 focused checker tests and headings/links in 12 documents. T015 and authorized Single-mode evidence remain outstanding.
 - 2026-12-15 — paused after T014: Phase 5 done
+- 2026-12-15 — resumed: T015
+- 2026-12-15 — implement session: T015 (Phase 6: Cross-cutting verification)
+- 2026-12-15 — T015 offline verification at 8c926e2: all nine false passes from 9acc405 now fail as required (wrong host/repository, digest, stale split, inactive/unhealthy and no traffic). All 85 images-running and 189 checker/delivery tests passed. The simulated report supplies both served references and preserves failed-pull reasons. The unchanged deployment workflow publishes the JSON and propagates the exit status.
+- 2026-12-15 — T015: ci.py check passed on rerun without concurrent edits (728 passed, 4 opt-in management container tests skipped); verify_docs.py verified 190 documents and rendered 91 Mermaid diagrams.
+- 2026-12-15 — T015 blocked: implement Q1 requests authorized read-only Single-mode trafficWeight evidence. No Azure access or deployment performed. Leave T015 unchecked and do not start convergence until the evidence is verified.
