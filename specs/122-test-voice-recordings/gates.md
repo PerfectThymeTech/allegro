@@ -63,3 +63,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T006: Phase 2: Foundation done
 - 2026-12-15 — resumed: T007 (PR comment 7744936550)
 - 2026-12-15 — implement session: T007–T012 (Phase 3: US2 — test-only admission)
+- 2026-12-15 — T007–T012: 3,787 local tests passed (1,123 runtime, 2,010 management unit/contract/integration, 653 tools, 1 e2e); 4 tools tests skipped. Stabilized the synthetic greeting before slot assertions and reran the full runtime suite. Offline locks and applicable pre-commit checks passed; CodeQL found no alerts. Recorder spy only; no recording or deployment.
+- 2026-12-15 — paused after T012: Phase 3: US2 — test-only admission done
