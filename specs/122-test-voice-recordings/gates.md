@@ -73,3 +73,5 @@ on the human's behalf.
 - 2026-12-15 — implement session: T020–T022 (Phase 5: US7 — isolate failures)
 - 2026-12-15 — T020–T022: 1,153 runtime tests and 1 in-process e2e test passed. Five-slot synthetic comparison, outage, cancellation and bounded recovery passed; only acknowledged prefixes sealed. Offline locks, applicable pre-commit checks and draft gates passed; CodeQL found no alerts. No deployment or human recording; deployed SC-004 qualification remains pending.
 - 2026-12-15 — paused after T022: Phase 5: US7 — isolate failures done
+- 2026-12-15 — resumed: T023 (PR comment 7748315659)
+- 2026-12-15 — implement session: T023–T027 (Phase 6: US4 — enforce access and audit)

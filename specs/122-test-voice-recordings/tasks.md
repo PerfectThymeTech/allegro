@@ -63,7 +63,7 @@ sessions with injected faults. Calls and slots must behave identically.
 **Independent test:** use synthetic objects to check every action by owner,
 other tester, editor and outsider, including missing and foreign scopes.
 
-- [ ] T023 [P] [US4] Test read/delete policies, missing-equivalent status/body/headers, forged IDs, cross-environment access, CSRF, mixed credentials and post-expiry ranges in `code/management/tests/contract/test_recordings.py` (FR-018, SC-002).
+- [X] T023 [P] [US4] Test read/delete policies, missing-equivalent status/body/headers, forged IDs, cross-environment access, CSRF, mixed credentials and post-expiry ranges in `code/management/tests/contract/test_recordings.py` (FR-018, SC-002).
 - [ ] T024 [P] [US4] Test one audit per attempt (one logical audit across authorized run retries), separate denials, outage before effects, partial outcomes, lost acknowledgements and reconciliation in `code/management/tests/integration/test_recording_audit.py` (FR-019–020, SC-006).
 - [ ] T025 [US4] Implement [data-model.md](data-model.md) `Audit.id`, `Audit.timestamp`, `Audit.dayBucket`, `Audit.actor`, `Audit.action`, `Audit.recordingId`, `Audit.runId`, `Audit.deletedCount`, `Audit.outcome`, `Audit.reason`, `Audit.correlationId` and TTL in `code/management/management_app/models/recording.py` and `code/management/management_app/adapters/recording_audit.py`. Reserve and conditionally complete one call-audit item; reconcile ambiguous outcomes.
 - [ ] T026 [US4] Validate locators, metadata and bounded reads against media vectors in `code/management/management_app/adapters/recording_store.py` and `code/management/tests/unit/test_recording_store.py`; enforce ETags and reject inconsistent scope, sizes and corrupt indices.
