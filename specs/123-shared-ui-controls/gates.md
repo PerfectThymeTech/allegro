@@ -1,7 +1,7 @@
 ---
 feature: 123-shared-ui-controls
 issue: 123
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -100,3 +100,4 @@ on the human's behalf.
 - 2026-12-15 — review round 5: 0 applied, 0 rejected, 1 escalated
 - 2026-12-15 — Round 5 follow-up (T040): both text factories now reject invalid static edit and reset IDs at construction. All 54 controls unit cases passed and reactive bindings were verified. T027 and T037 still await manual speech and focus evidence.
 - 2026-12-15 — review round 7: 1 applied, 0 rejected, 0 escalated; acknowledged the existing text-control ordering ID fix (58a8e80); 9 focused unit cases passed
+- 2026-12-15 — T027: maintainer confirmed in light and dark on 07a98f6 (Chromium 159.0.8154.6, Windows Narrator 10.0.26100.9711) one announcement per displayed toast, no superseded or expiry speech, retained focus and inline-only failure. Recorded the manual results in questions.md.
