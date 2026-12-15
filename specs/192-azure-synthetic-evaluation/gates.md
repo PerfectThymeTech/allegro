@@ -11,7 +11,7 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -78,3 +78,4 @@ on the human's behalf.
 - 2026-12-15 — Tasks updated: retained T001–T032, all unchecked. Automated controls replace platform proof. T025 tests the caller contract independently of shared wiring. Approval still pending.
 - 2026-12-15 — Analyze passed after 6 passes on e25a003; waiting for maintainer approval. Pass 5 answers resolve U3 (deployment review), U2 (configured identity and signed run), U1 (durable local cutoff), U4 (corroborated cleanup and priced exposure) through revised requirements, not risk acceptance. 0 findings or constitutional conflicts for default-off implementation; 24 FRs and 8 SCs mapped to 32 tasks, 65 constrained fields cited, 16/16 checklist items. No review completion, live result or authorization implied; #183 T033 remains blocked.
 - 2026-12-15 — Approved for implementation by @marvinbuss on [447c02c](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7752009201) after pass 6: default-off implementation and testing only, 16/16 checklist items. Independent controller review before deployment remains mandatory. No publication, provisioning, activation, live evaluation or merge.
+- 2026-12-15 — implement session: T001–T002 (Phase 1: Setup)
