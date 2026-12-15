@@ -60,8 +60,8 @@ or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in
 ## Actual-image smoke scans
 
 `code/tools/scripts/test_images.py` (the **Linux image health and browser smoke** CI job) creates a
-Trivy cache first, then builds the runtime and management images (the latter with its
-`PUBLIC_API_URL` build argument), scanning each immediately after its build and before any container
+Trivy cache first, then builds the runtime, management (with its `PUBLIC_API_URL` build argument)
+and synthetic evaluation images, scanning each immediately after its build and before any container
 starts. The image audit (`audit_dependencies.py --images`) shares the `scan_image` helper: both use
 the same digest-pinned Trivy image, vulnerability scanner only, `HIGH,CRITICAL`, exit code 1 and
 JSON output. The report must contain an Alpine `os-pkgs` result; clean results may omit
@@ -70,6 +70,12 @@ finding fail the run. Smoke cleanup removes only created containers, images and 
 every removal, and preserves the original error with cleanup failures as notes (or raises the first
 cleanup failure if there was no original error). `code/tools/tests/test_image_scans.py` checks the
 scans, shared arguments, failure cases and cleanup with a stubbed Docker.
+
+The `synthetic` target in `code/evaluation/Dockerfile` does no work at startup.
+With networking disabled and a read-only filesystem, smoke checks the default command,
+imports the real transformation, verifies its source and fixture hashes, and checks that
+the evaluation API, maintenance and storage clients are absent. This does not run the
+protected quality suite, publish an image or grant access to Azure.
 
 ## In-process end-to-end journey
 

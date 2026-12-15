@@ -6,7 +6,8 @@ run-unique label, and verifies `/healthz` and `/readyz` against the OpenAPI cont
 the `X-Caller-Instance` header so a response from someone else's container cannot pass. Before any
 container starts, each built image is scanned with `scan_image`, the same pinned Trivy policy as the
 image audit in `audit_dependencies.py`. The browser shell test then runs against the management
-image. Every container, image and scan cache it created is removed at the end, even when a step
+image. The synthetic target has only an inert boot and an offline import probe.
+Every container, image and scan cache it created is removed at the end, even when a step
 fails, and a failed container removal fails the run.
 """
 
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from hashlib import sha256
 from threading import Event
 from uuid import uuid4
 
@@ -202,6 +204,43 @@ with client:
     )
 
 
+def verify_synthetic(image: str) -> None:
+    """Check the inert default command before running the isolated import probe."""
+    config = json.loads(docker("image", "inspect", "--format", "{{json .Config}}", image))
+    if (
+        config["User"] != "10001:10001"
+        or config.get("Entrypoint")
+        or config["Cmd"] != ["/bin/true"]
+        or config.get("Healthcheck")
+        or config.get("ExposedPorts")
+    ):
+        raise RuntimeError("synthetic_image_must_be_inert")
+    run = ("run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL")
+    if docker(*run, image):
+        raise RuntimeError("unexpected_synthetic_startup_output")
+    source = """
+import importlib.util, os, shutil
+from hashlib import sha256
+from pathlib import Path
+from evaluation import deidentification
+assert os.getuid() == 10001
+assert not any(shutil.which(tool) for tool in ('uv', 'node', 'bun', 'pip'))
+assert deidentification.Deidentifier and deidentification.AzureProviders
+assert not importlib.util.find_spec('azure.cosmos')
+assert not importlib.util.find_spec('azure.storage')
+assert {p.name for p in Path('evaluation').iterdir()} == {
+    '__init__.py', 'deidentification.py', 'policy.py', 'settings.py', 'validation.py'
+}
+for path in (Path(deidentification.__file__), Path('tests/evaluation/v1.json')):
+    print(sha256(path.read_bytes()).hexdigest())
+"""
+    hashes = docker(*run, "--entrypoint", "/app/.venv/bin/python", image, "-EB", "-c", source)
+    project = ROOT / "code/evaluation"
+    files = ("src/evaluation/deidentification.py", "tests/evaluation/v1.json")
+    if hashes.splitlines() != [sha256((project / path).read_bytes()).hexdigest() for path in files]:
+        raise RuntimeError("synthetic_image_content_mismatch")
+
+
 def verify_browser(url: str) -> None:
     values = environment()
     values["CALLER_UI_URL"] = url
@@ -263,6 +302,7 @@ def main() -> None:
     instance = uuid4().hex
     runtime = f"caller-runtime:smoke-{instance}"
     management = f"caller-management:smoke-{instance}"
+    synthetic = f"caller-evaluation-synthetic:smoke-{instance}"
     cache = f"caller-smoke-scan-{instance}"
     urls = {
         "caller-runtime": f"http://127.0.0.1:{runtime_port}",
@@ -287,6 +327,10 @@ def main() -> None:
         )
         images.append(management)
         scan_image(management, cache, docker)
+        docker("build", "--target", "synthetic", "--tag", synthetic, "code/evaluation")
+        images.append(synthetic)
+        scan_image(synthetic, cache, docker)
+        verify_synthetic(synthetic)
         for image, service in ((runtime, "caller-runtime"), (management, "management")):
             offline(image, service)
             if docker("image", "inspect", "--format", "{{.Config.User}}", image) != "10001:10001":

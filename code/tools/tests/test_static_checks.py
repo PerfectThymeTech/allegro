@@ -638,20 +638,22 @@ def test_management_build_stage_requires_patched_curl_and_libcurl() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "dockerfile,stage",
-    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
-)
+SCANNED_PYTHON_STAGES = [
+    ("backend/Dockerfile", -1),
+    ("management/Dockerfile", 2),
+    ("management/Dockerfile", -1),
+    ("evaluation/Dockerfile", -1),
+]
+
+
+@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
 def test_python_alpine_stages_upgrade_patched_krb5_libs(dockerfile: str, stage: int) -> None:
     # The pinned Python base ships krb5-libs with HIGH CVEs; the image scan fails without this.
     installs = apk_installs_by_stage(dockerfile)[stage]
     assert ["apk", "add", "--no-cache", "--upgrade", "krb5-libs>=1.22.3-r0"] in installs
 
 
-@pytest.mark.parametrize(
-    "dockerfile,stage",
-    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
-)
+@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
 def test_python_alpine_stages_upgrade_patched_busybox(dockerfile: str, stage: int) -> None:
     # The pinned Python base ships busybox 1.37.0-r31 (CVE-2026-140044, HIGH).
     installs = apk_installs_by_stage(dockerfile)[stage]
@@ -659,20 +661,14 @@ def test_python_alpine_stages_upgrade_patched_busybox(dockerfile: str, stage: in
     assert any(command[3] == "--upgrade" and patched <= set(command[4:]) for command in installs)
 
 
-@pytest.mark.parametrize(
-    "dockerfile,stage",
-    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
-)
+@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
 def test_python_alpine_stages_upgrade_patched_sqlite_libs(dockerfile: str, stage: int) -> None:
     # The pinned Python base ships sqlite-libs 3.53.4-r0 (CVE-2026-119373, -119374, -119379, HIGH).
     installs = apk_installs_by_stage(dockerfile)[stage]
     assert ["apk", "add", "--no-cache", "--upgrade", "sqlite-libs>=3.54.1-r0"] in installs
 
 
-@pytest.mark.parametrize(
-    "dockerfile,stage",
-    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
-)
+@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
 def test_python_alpine_stages_document_sqlite_upgrade_removal(dockerfile: str, stage: int) -> None:
     source = (SCRIPTS.parents[1] / dockerfile).read_text(encoding="utf-8")
     stages: list[list[str]] = []
@@ -688,10 +684,7 @@ def test_python_alpine_stages_document_sqlite_upgrade_removal(dockerfile: str, s
     ) in "\n".join(stages[stage])
 
 
-@pytest.mark.parametrize(
-    "dockerfile,stage",
-    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
-)
+@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
 def test_python_alpine_stages_explain_sqlite_upgrade(dockerfile: str, stage: int) -> None:
     source = (SCRIPTS.parents[1] / dockerfile).read_text(encoding="utf-8")
     stages = re.split(r"(?m)^FROM ", source)[1:]
@@ -723,10 +716,7 @@ def test_container_docs_document_sqlite_upgrade(document: str, fact: str) -> Non
     assert any(re.search(fact, paragraph) for paragraph in paragraphs)
 
 
-@pytest.mark.parametrize(
-    "dockerfile,stage",
-    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
-)
+@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
 def test_scanned_python_stages_remove_the_unused_base_pip(dockerfile: str, stage: int) -> None:
     # The base pip vendors urllib3 and msgpack with HIGH CVEs; the image scan fails while it stays.
     assert ["python", "-m", "pip", "uninstall", "--yes", "pip"] in commands_by_stage(dockerfile)[
