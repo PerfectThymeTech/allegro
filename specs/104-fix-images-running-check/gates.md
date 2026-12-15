@@ -1,8 +1,8 @@
 ---
 feature: 104-fix-images-running-check
 issue: 104
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-15 — spec created from issue #104; restores FR-028 and FR-037 of specs/004-int-environment-setup
+- 2026-12-15 — clarify round 1: 3 question(s) posted
