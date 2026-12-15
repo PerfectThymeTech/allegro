@@ -216,6 +216,87 @@ CONTROL_CSS = f"""
   background: {var("tempo")};
   box-shadow: 0 -1px {var("fg")};
 }}
+.allegro-switch-label {{
+  display: inline-flex;
+  align-items: center;
+  gap: {var("sp-8")};
+  overflow-wrap: anywhere;
+}}
+.allegro-switch-label .allegro-switch {{
+  width: 34px;
+  height: 24px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}}
+.allegro-switch-label .allegro-switch::before {{
+  width: 34px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 1px solid {var("control-line")};
+  border-radius: {var("r-pill")};
+  background: {var("surface-3")};
+  box-shadow: none;
+  outline: none;
+  cursor: inherit;
+  transition: none;
+}}
+.allegro-switch-label .allegro-switch .rt-SwitchThumb {{
+  width: 14px;
+  height: 14px;
+  left: 3px;
+  border-radius: {var("r-pill")};
+  background: {var("fg-subtle")};
+  box-shadow: none;
+  transform: none;
+  transition: none;
+}}
+.allegro-switch[aria-checked="true"]:enabled::before {{
+  border-color: {var("agent")};
+  background: {var("agent-soft")};
+}}
+.allegro-switch-label .allegro-switch[aria-checked="true"] .rt-SwitchThumb {{
+  transform: translateX(14px);
+}}
+.allegro-switch[aria-checked="true"]:enabled .rt-SwitchThumb {{ background: {var("agent")}; }}
+.allegro-switch-label .allegro-switch:disabled {{ cursor: not-allowed; }}
+.allegro-switch-label .allegro-switch:disabled::before {{ border-color: {var("line")}; }}
+.allegro-control.allegro-select {{
+  max-width: 100%;
+  min-height: 34px;
+  height: auto;
+  gap: {var("sp-8")};
+  padding: 7px {var("sp-10")};
+  border: 1px solid {var("control-line")};
+  border-radius: {var("r-8")};
+  background: {var("surface-2")};
+  box-shadow: none;
+  color: {var("fg")};
+  font: {var("fs-13")}/1.4 {var("font")};
+  cursor: pointer;
+}}
+.allegro-select .rt-SelectTriggerInner {{ white-space: normal; overflow-wrap: anywhere; }}
+.allegro-popup.rt-SelectContent {{
+  max-width: var(--radix-select-content-available-width);
+  background: {var("surface")};
+  border: 1px solid {var("control-line")};
+  border-radius: {var("r-8")};
+  box-shadow: {var("shadow")};
+}}
+.allegro-popup .allegro-option {{
+  height: auto;
+  min-height: 34px;
+  border: none;
+  color: {var("fg")};
+  font: {var("fs-13")}/1.4 {var("font")};
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}}
+.allegro-popup .allegro-option[data-highlighted] {{
+  background: {var("hover")};
+  color: {var("fg")};
+}}
 .allegro-field {{
   display: grid;
   grid-template-columns: minmax(0, 1fr);
