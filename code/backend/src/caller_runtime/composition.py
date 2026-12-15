@@ -320,6 +320,7 @@ class ConversationRuntime:
                     text_deployment=self.options.text_deployment,
                     live_host=urlsplit(self.options.live_endpoint).hostname or "",
                     live_region=self.options.live_region,
+                    test_recording_available=self.recording.refusal() is None,
                     max_output_tokens=self.options.max_output_tokens,
                     voice=self.options.voice,
                 ),

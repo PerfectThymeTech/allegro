@@ -502,6 +502,7 @@ async def compose_management(
                         monotonic=time.monotonic,
                         max_clock_skew_seconds=request.tests.max_clock_skew_seconds,
                         relay=startup.test_relay,
+                        fetch_status=status_client.fetch if status_client is not None else None,
                     )
                 )
             api.state.management_identity = identity
