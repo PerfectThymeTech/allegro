@@ -1,0 +1,177 @@
+"""Only terminal model results update the two durable, content-free last-call pairs."""
+
+import asyncio
+import json
+from unittest.mock import AsyncMock
+
+import pytest
+
+from caller_runtime.adapters.gpt_live import GptLiveAdapter
+from caller_runtime.adapters.record_repository import RecordRepository, RecordUnavailable
+from caller_runtime.adapters.status_probe import StatusProbe
+from caller_runtime.services.record_writer import RecordWriter
+from tests.contract.test_status_endpoint import Credential, counting
+from tests.load.test_record_capacity import advance, running
+from tests.load.test_record_capacity import virtual as virtual
+from tests.record_doubles import RecordStore
+from tests.unit.test_admission import admission_case as admission_case
+from tests.unit.test_admission import authority_store as authority_store
+from tests.unit.test_admission import live_case as live_case
+from tests.unit.test_conversation import text_execution_case as text_execution_case
+from tests.unit.test_record_writer import anyio_backend as anyio_backend
+
+pytestmark = pytest.mark.anyio
+
+
+def instance(store, name):
+    replica = store.replica(name)
+    repository = RecordRepository(container=replica, utc_now=store.clock.utc_now)
+    probe = StatusProbe(
+        credential=Credential,
+        hosts={"text": "text.example", "voice": "voice.example"},
+        telemetry=lambda: None,
+        utc_now=store.clock.utc_now,
+        monotonic=store.clock.monotonic,
+        connect=counting()[0],
+    )
+    writer = RecordWriter(repository, utc_now=store.clock.utc_now)
+    probe.writer = writer
+    return probe, writer, replica
+
+
+async def test_only_calls_write_and_latest_flushes_without_new_traffic(virtual):
+    store = virtual
+    probe, writer, _ = instance(store, "a")
+    async with running(store, writer):
+        await probe.check("text")
+        await probe.check("voice")
+        assert probe.last_call("text") == (None, None) and not store.attempts
+        probe.record_call("text", True)
+        assert not store.attempts
+        assert probe.last_call("text") == ("success", "2026-12-01T00:00:00Z")
+        await advance(store, 0.5)
+        first = store._container.records["model:text"]
+        assert {k: v for k, v in first.items() if not k.startswith("_")} == {
+            "kind": "model",
+            "id": "model:text",
+            "ttl": -1,
+            "lastCallAt": "2026-12-01T00:00:00.000000Z",
+            "lastCallOutcome": "success",
+        }
+        await advance(store, 19.5)
+        probe.record_call("voice", True)
+        probe.record_call("text", True)
+        await advance(store, 1)
+        for _ in range(100):
+            probe.record_call("text", False)
+        assert probe.last_call("text") == ("failure", "2026-12-01T00:00:21Z")
+        await advance(store, 39)
+        assert len(store.attempts) == 2
+        assert store._container.records["model:voice"]["lastCallOutcome"] == "success"
+        await advance(store, 0.3)
+        last = store._container.records["model:text"]
+        assert last["lastCallOutcome"] == "failure"
+        assert last["lastCallAt"] == "2026-12-01T00:00:21.000000Z"
+        assert len(store.attempts) == 3
+        assert 60 <= store.attempts[-1].time - store.attempts[0].time < 60.3
+        await probe.check("text")
+        await advance(store, 61)
+        assert len(store.attempts) == 3
+
+
+@pytest.mark.parametrize("first_write", [True, False])
+async def test_create_and_replace_conflicts_retain_newest_until_next_slot(virtual, first_write):
+    store = virtual
+    a, first, replica = instance(store, "a")
+    b, second, _ = instance(store, "b")
+    async with running(store, first), running(store, second):
+        if not first_write:
+            a.record_call("text", True)
+            await advance(store, 61)
+        replica.propagation_delay = 2
+        a.record_call("text", True)
+        await advance(store, 0.5)
+        b.record_call("text", False)
+        await advance(store, 1)
+        assert store._container.records["model:text"]["lastCallOutcome"] == "success"
+        assert len([w for w in store.attempts if w.replica == "b"]) == 1
+        await advance(store, 60)
+        attempts = [w for w in store.attempts if w.replica == "b"]
+        assert len(attempts) == 2 and attempts[1].time - attempts[0].time >= 60
+        assert store._container.records["model:text"]["lastCallOutcome"] == "failure"
+        assert not second.counts["dropped"]
+
+
+async def test_newer_completion_during_write_is_not_cleared_by_old_commit(virtual):
+    probe, writer, replica = instance(virtual, "a")
+    replica.commit_delay = 0.5
+    async with running(virtual, writer):
+        probe.record_call("voice", False)
+        await advance(virtual, 0.25)
+        probe.record_call("voice", True)
+        await advance(virtual, 61)
+        assert [v.document["lastCallOutcome"] for v in virtual._versions["model:voice"]] == [
+            "failure",
+            "success",
+        ]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"id": "model:voice"},
+        {"kind": "record"},
+        {"ttl": 10},
+        {"lastCallOutcome": "ok"},
+        {"lastCallAt": "2026-12-01"},
+        {"content": "private"},
+    ],
+)
+async def test_invalid_durable_metadata_is_never_accepted(change):
+    store = RecordStore()
+    probe, writer, replica = instance(store, "a")
+    async with writer:
+        probe.record_call("text", True)
+        await writer.flush()
+        store._container.records["model:text"].update(change)
+        repo = RecordRepository(container=replica, utc_now=store.clock.utc_now)
+        with pytest.raises(RecordUnavailable):
+            await repo.load_call("text")
+
+
+@pytest.mark.parametrize("result", ["start_failure", "closed", "lost", "unconfirmed"])
+async def test_voice_observed_once_at_terminal_result_not_handshake(live_case, monkeypatch, result):
+    _, _, _, socket, opened = live_case
+    calls = []
+    monkeypatch.setattr(GptLiveAdapter, "_observe_call", lambda self, ok: calls.append(ok))
+    if result == "start_failure":
+        socket.recv = AsyncMock(side_effect=OSError())
+        with pytest.raises(PermissionError):
+            await opened()
+        assert calls == [False]
+        return
+    _, session = await opened()
+    assert calls == []
+    if result == "lost":
+        await socket.events.put(json.dumps({"type": "error", "error": {"code": "failure"}}))
+        with pytest.raises(PermissionError):
+            await session.next_event()
+        assert calls == [False]
+    elif result == "unconfirmed":
+        socket.recv = AsyncMock(side_effect=OSError())
+    await asyncio.gather(session.close(), session.close())
+    assert calls == [result == "closed"]
+
+
+@pytest.mark.parametrize("status", [200, 400])
+async def test_text_stream_reports_one_terminal_provider_result(text_execution_case, status):
+    setup, emit, _, _, controls, _, _, adapter = text_execution_case
+    calls = []
+    adapter._call_observer = calls.append
+    controller = await setup()
+    if status != 200:
+        controls["stream_status"] = status
+    await controller.submit_text("text-1", "Synthetic question")
+    await controller.process_next(emit=emit)
+    assert calls == [status == 200]
+    await controller.close()
