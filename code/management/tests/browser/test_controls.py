@@ -604,3 +604,154 @@ def test_byte_feedback_boundaries_and_latency(gallery: Page, fields: Locator):
     expect(overflow).to_have_count(0)
     expect(source).to_have_value(large)
     assert gallery.evaluate("window.announcements") == messages
+
+
+def test_segmented_single_pressed(gallery: Page):
+    group = gallery.get_by_role("group", name="Time range", exact=True)
+    expect_styles(
+        group,
+        padding="3px",
+        border_radius="9px",
+        background_color=token(gallery, "surface-2"),
+        border_color=token(gallery, "control-line"),
+    )
+    day = group.get_by_role("button", name="Day")
+    week = group.get_by_role("button", name="Week")
+    expect_styles(
+        week,
+        height="26px",
+        border_radius="6px",
+        font_size="12.5px",
+        font_weight="600",
+        color=token(gallery, "fg-muted"),
+    )
+    expect(day.locator("svg")).to_have_attribute("width", "13")
+    expect(group.get_by_role("button", name="Month")).to_be_disabled()
+    tab_to(gallery, day)
+    for key, target, value in (
+        ("Tab", week, "day"),
+        ("Enter", week, "week"),
+        ("Enter", week, "week"),
+        ("Shift+Tab", day, "week"),
+        ("Space", day, "day"),
+        ("click", week, "week"),
+    ):
+        if key == "click":
+            target.click()
+        else:
+            gallery.keyboard.press(key)
+            expect_ring(gallery)
+        expect(target).to_be_focused()
+        pressed = group.get_by_role("button", pressed=True)
+        expect(pressed).to_have_count(1)
+        expect(pressed).to_have_accessible_name(value.title())
+        expect_styles(
+            pressed, color=token(gallery, "fg"), background_color=token(gallery, "surface")
+        )
+        assert "inset" in pressed.evaluate("el => getComputedStyle(el).boxShadow")
+        expect(gallery.get_by_test_id("range-owner")).to_have_text(value)
+
+
+def test_tab_navigation(gallery: Page):
+    group = gallery.get_by_role("tablist", name="Agent settings")
+    first = group.get_by_role("tab", name="Instructions")
+    expect_styles(group, border_bottom=f"1px solid {token(gallery, 'line')}")
+    expect_styles(
+        first, height="38px", font_size="13px", font_weight="600", color=token(gallery, "fg")
+    )
+    expect(group.get_by_role("tab", name="Handovers")).to_be_disabled()
+    expect(group.get_by_role("tab", name="Tools")).to_have_css("color", token(gallery, "fg-muted"))
+    tab_to(gallery, first)
+    for key, name in (
+        ("ArrowLeft", "History"),
+        ("ArrowRight", "Instructions"),
+        ("ArrowRight", "Tools"),
+        ("Home", "Instructions"),
+        ("End", "History"),
+        ("ArrowLeft", "Tools"),
+    ):
+        gallery.keyboard.press(key)
+        current = group.get_by_role("tab", name=name, selected=True)
+        expect(current).to_be_focused()
+        expect_ring(gallery)
+        expect(current).to_have_attribute("tabindex", "0")
+        expect(group.locator('[role="tab"]:not([tabindex="-1"])')).to_have_count(1)
+        panel = gallery.get_by_role("tabpanel", name=name, exact=True)
+        expect(panel).to_be_visible()
+        expect(panel).to_have_attribute("id", current.get_attribute("aria-controls"))
+        expect(panel).to_have_attribute("aria-labelledby", current.get_attribute("id"))
+        expect(group.locator("..").get_by_role("tabpanel")).to_have_count(1)
+        gallery.keyboard.press("Tab")
+        expect(panel).to_be_focused()
+        gallery.keyboard.press("Shift+Tab")
+        expect(current).to_be_focused()
+    only = gallery.get_by_role("tablist", name="Single panel").get_by_role("tab")
+    tab_to(gallery, only)
+    for key in ("ArrowLeft", "ArrowRight", "Home", "End"):
+        gallery.keyboard.press(key)
+        expect(only).to_be_focused()
+        expect(only).to_have_attribute("aria-selected", "true")
+
+
+def test_switch_keyboard_and_pointer(gallery: Page):
+    switch = gallery.get_by_role("switch", name="Quiet update on delegation", exact=True)
+    knob = switch.locator("span")
+    expect_styles(knob, width="14px", height="14px", background_color=token(gallery, "fg-subtle"))
+    assert switch.evaluate("el => el.offsetWidth >= 34 && el.offsetHeight >= 24")
+    expect(switch).not_to_be_checked()
+    expect(switch.locator("..").get_by_text("Off", exact=True)).to_be_visible()
+    tab_to(gallery, switch)
+    expect_ring(gallery)
+    start = knob.bounding_box()["x"]
+    gallery.keyboard.press("Space")
+    expect(switch).to_be_checked()
+    expect(switch.locator("..").get_by_text("On", exact=True)).to_be_visible()
+    expect(knob).to_have_css("background-color", token(gallery, "agent"))
+    assert knob.bounding_box()["x"] == pytest.approx(start + 14)
+    switch.click(position={"x": 17, "y": 1})
+    expect(switch).not_to_be_checked()
+    expect(switch.locator("..").get_by_text("Off", exact=True)).to_be_visible()
+
+
+def test_select_trigger_commit_cancel(gallery: Page, fields: Locator):
+    trigger = fields.get_by_role("combobox", name="Target", exact=True)
+    expect(trigger.locator(".allegro-chip")).to_have_text("Draft R14")
+    expect(trigger.locator("svg")).to_have_count(1)
+    expect_styles(
+        trigger,
+        border_radius="8px",
+        background_color=token(gallery, "surface-2"),
+        border_color=token(gallery, "control-line"),
+    )
+    tab_to(gallery, trigger, limit=65)
+    expect_ring(gallery)
+    popup = gallery.get_by_role("listbox")
+    for close in ("Escape", "Enter"):
+        gallery.keyboard.press("Enter")
+        expect(popup).to_be_visible()
+        expect_styles(
+            popup,
+            border_radius="8px",
+            border_color=token(gallery, "control-line"),
+            background_color=token(gallery, "surface"),
+        )
+        draft = popup.get_by_role("option", name="Draft R14")
+        live = popup.get_by_role("option", name="Live R13")
+        expect(draft).to_be_focused()
+        expect(draft).to_have_attribute("aria-selected", "true")
+        expect(draft.locator("svg")).to_be_visible()
+        expect(popup.get_by_role("option", name="Archived")).to_be_disabled()
+        assert draft.bounding_box()["height"] >= 34
+        for key, target in (("ArrowDown", live), ("ArrowUp", draft), ("ArrowDown", live)):
+            gallery.keyboard.press(key)
+            expect(target).to_be_focused()
+            expect(target).to_have_css("background-color", token(gallery, "hover"))
+        gallery.keyboard.press(close)
+        expect(popup).to_have_count(0)
+        expect(trigger).to_be_focused()
+        expect(trigger).to_have_attribute("aria-expanded", "false")
+        expect(trigger).to_have_text("Draft R14" if close == "Escape" else "Live R13")
+    trigger.click()
+    popup.get_by_role("option", name="Draft R14").click()
+    expect(trigger).to_be_focused()
+    expect(trigger).to_have_text("Draft R14")
