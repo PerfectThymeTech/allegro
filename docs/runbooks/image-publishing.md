@@ -93,15 +93,18 @@ environment. Never rewrite the locks or install unlocked dependencies to get pas
 
 ### Temporary Docker sign-in
 
-Load **one** function below in an interactive terminal, then use it for [preview and copy](#preview-and-copy).
+Load **one** function below in an interactive terminal. Use the default signed mode for
+[preview and copy](#preview-and-copy) and a separate invocation for [anonymous pulls](#anonymous-pulls).
+For rollback, load the function and go directly to anonymous mode; do not sign in.
 An empty `DOCKER_CONFIG` can hide both Buildx and the selected context. These functions build a new
 configuration, expose only trusted plugin directories and link the existing named context store. Never
 copy the normal configuration, registry entries or private keys. Keep `DOCKER_CONTEXT`, `DOCKER_HOST`
 and TLS settings intact. If using client certificates, set `DOCKER_CERT_PATH` to their original absolute
 directory first. Use a private local temp location outside the checkout and disable tracing and recording.
 
-**Windows and macOS:** The shared OS credential helper can replace your usual `ghcr.io` sign-in at login
-and remove it at logout. Be prepared to sign in again later. Stop if the helper isn't working; never
+**Signed mode on Windows and macOS:** The shared OS credential helper can replace your usual
+`ghcr.io` sign-in at login and remove it at logout. Be prepared to sign in again later.
+Stop if the helper isn't working; never
 fall back to a disk file. **Linux and WSL:** Use the Linux CLI and verified memory-backed storage only.
 The nonempty `credHelpers` map with an empty GHCR suffix prevents Docker from automatically selecting
 `pass` or Secret Service. This relies on Docker CLI 28.0.4 behavior; confirm equivalent behavior on
@@ -113,7 +116,7 @@ repeat the check by rerunning the session. Never retry the registry operation to
 Enter your GitHub username, then your own short-lived credential only at Docker's hidden password
 prompt, never in a command, file or log. Cancel with Ctrl+C on any unexpected prompt.
 
-**After every attempt**, including cancellation, check logout output for removal warnings even on exit
+**After every sign-in attempt**, including cancellation, check logout output for removal warnings even on exit
 zero. Confirm the temporary directory is gone, your original context is active and the GHCR entry is
 absent from Windows Credential Manager or macOS Keychain. If cleanup failed or the terminal was killed,
 stop, remove any remaining entry through the OS, revoke the temporary credential and finish cleanup
@@ -122,14 +125,13 @@ never recurse into the original context store.
 
 #### Windows (PowerShell 7.4 or newer)
 
-Use a local NTFS temp directory under your private profile and a local context store. `wincred`
-must be available on `PATH`. The `finally` blocks restore the environment even if logout fails.
+Use a local NTFS temp directory under your private profile and a local context store. Signed mode
+requires `wincred` on `PATH`. The `finally` blocks restore the environment even if logout fails.
 
 ```powershell
-function Invoke-IntDocker([scriptblock]$Work) {
+function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
     $ErrorActionPreference = 'Stop'
     $PSNativeCommandUseErrorActionPreference = $true
-    docker-credential-wincred list | Out-Null
     $base = $env:DOCKER_CONFIG ? $env:DOCKER_CONFIG : "$HOME\.docker"
     $original = (Resolve-Path -LiteralPath $base).Path
     $context = docker context show
@@ -145,7 +147,14 @@ function Invoke-IntDocker([scriptblock]$Work) {
     foreach ($dir in $dirs) {
         if (![IO.Path]::IsPathFullyQualified($dir)) { throw 'Use absolute plugin paths' }
     }
-    $config = @{ currentContext = $context; cliPluginsExtraDirs = $dirs; credsStore = 'wincred' }
+    $config = @{ currentContext = $context; cliPluginsExtraDirs = $dirs }
+    if ($Anonymous) {
+        $config.auths = @{}
+        $config.credHelpers = @{ 'ghcr.io' = '' }
+    } else {
+        docker-credential-wincred list | Out-Null
+        $config.credsStore = 'wincred'
+    }
     $saved = @{}
     foreach ($name in 'DOCKER_CONFIG','DOCKER_AUTH_CONFIG','BUILDX_CONFIG','BUILDX_BUILDER') {
         $saved[$name] = [Environment]::GetEnvironmentVariable($name)
@@ -160,7 +169,11 @@ function Invoke-IntDocker([scriptblock]$Work) {
         }
         $file = Join-Path $tmp 'config.json'
         $config | ConvertTo-Json | Set-Content -LiteralPath $file -Encoding utf8NoBOM
-        if ((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).credsStore -ne 'wincred') {
+        $savedConfig = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable
+        if ($Anonymous) {
+            if ($savedConfig.ContainsKey('credsStore') -or $savedConfig.auths.Count -ne 0 -or
+                $savedConfig.credHelpers['ghcr.io'] -cne '') { throw 'Invalid anonymous configuration' }
+        } elseif ($savedConfig.credsStore -ne 'wincred') {
             throw 'Invalid temporary Docker configuration'
         }
         $env:DOCKER_AUTH_CONFIG = $env:BUILDX_CONFIG = $env:BUILDX_BUILDER = $null
@@ -171,11 +184,13 @@ function Invoke-IntDocker([scriptblock]$Work) {
         }
         docker buildx version
         if ($LASTEXITCODE) { throw 'Buildx unavailable' }
-        $user = Read-Host 'GitHub username'
-        if (!$user) { throw 'Missing username' }
-        $attempted = $true
-        docker login ghcr.io --username $user
-        if ($LASTEXITCODE) { throw 'Login failed' }
+        if (!$Anonymous) {
+            $user = Read-Host 'GitHub username'
+            if (!$user) { throw 'Missing username' }
+            $attempted = $true
+            docker login ghcr.io --username $user
+            if ($LASTEXITCODE) { throw 'Login failed' }
+        }
         & $Work
         if ($LASTEXITCODE) { throw 'Command failed' }
     } finally {
@@ -199,7 +214,7 @@ function Invoke-IntDocker([scriptblock]$Work) {
 
 Use Bash with Python 3. On Linux/WSL, stop if `/dev/shm` isn't tmpfs; don't substitute `/tmp`.
 Use a host with swap disabled or encrypted so memory pages cannot spill to plain-text disk.
-On macOS use the system Keychain helper. Run the function directly, not in a conditional or `&&`
+On macOS signed mode uses the system Keychain helper. Run the function directly, not in a conditional or `&&`
 list (which can disable Bash's error handling). The subshell restores the parent environment.
 
 ```bash
@@ -207,6 +222,8 @@ int_docker() (
     set +x
     set -eu
     umask 077
+    mode=signed
+    if [[ ${1-} == --anonymous ]]; then mode=anonymous; shift; fi
     original=$(cd -P -- "${DOCKER_CONFIG:-$HOME/.docker}" && pwd -P)
     context=$(docker context show)
     endpoint=$(docker context inspect --format '{{json .Endpoints.docker}}')
@@ -217,7 +234,7 @@ int_docker() (
             [[ $(findmnt -n -o FSTYPE -T /dev/shm) == tmpfs ]] || exit 1
             tmp=$(mktemp -d /dev/shm/int-docker.XXXXXXXX) ;;
         Darwin)
-            docker-credential-osxkeychain list >/dev/null
+            if [[ $mode == signed ]]; then docker-credential-osxkeychain list >/dev/null; fi
             tmp=$(mktemp -d "${TMPDIR:?}/int-docker.XXXXXXXX") ;;
         *) exit 1 ;;
     esac
@@ -236,17 +253,19 @@ int_docker() (
         [[ -d $original/contexts ]] || exit 1
         ln -s "$original/contexts" "$tmp/contexts"
     fi
-    python3 -I - "$original" "$tmp" "$context" "$system" <<'PY'
+    python3 -I - "$original" "$tmp" "$context" "$system" "$mode" <<'PY'
 import json, pathlib, sys
-original, tmp, context, system = sys.argv[1:]
+original, tmp, context, system, mode = sys.argv[1:]
 source = pathlib.Path(original, "config.json")
 dirs = json.loads(source.read_text()).get("cliPluginsExtraDirs", []) if source.exists() else []
 if not isinstance(dirs, list) or not all(pathlib.Path(d).is_absolute() for d in dirs):
     sys.exit("Use absolute plugin paths")
 dirs.append(str(source.parent / "cli-plugins"))
 config = {"currentContext": context, "cliPluginsExtraDirs": dirs}
-storage = {"credsStore": "osxkeychain"} if system == "Darwin" else {"credHelpers": {"ghcr.io": ""}}
-config.update(storage)
+if mode == "signed" and system == "Darwin":
+    config.update({"credsStore": "osxkeychain"})
+else:
+    config.update({"auths": {}, "credHelpers": {"ghcr.io": ""}})
 target = pathlib.Path(tmp, "config.json")
 target.write_text(json.dumps(config))
 if json.loads(target.read_text()) != config:
@@ -258,10 +277,12 @@ PY
     address=$(docker context inspect --format '{{json .Endpoints.docker}}')
     [[ $actual == "$context" && $address == "$endpoint" ]] || exit 1
     docker buildx version
-    read -r -p 'GitHub username: ' user
-    [[ -n $user ]] || exit 1
-    attempted=yes
-    docker login ghcr.io --username "$user"
+    if [[ $mode == signed ]]; then
+        read -r -p 'GitHub username: ' user
+        [[ -n $user ]] || exit 1
+        attempted=yes
+        docker login ghcr.io --username "$user"
+    fi
     "$@"
 )
 ```
@@ -296,7 +317,14 @@ PY
    ```
 
    Preview prints source digests, destination references and planned copy/skip actions without writing
-   anything. Check both results and cleanup before continuing.
+   anything. For each image, record the digest after `@` in `source` and the full `destination`
+   reference. Check both results and cleanup before continuing. For read-only verification, require
+   two `skip` actions and go straight to step 4.
+
+   - `buildx_unavailable`: the local version check failed or timed out before any lookup. Check Docker
+     and plugin discovery in the temporary configuration, then repeat the version check and preview.
+   - `inspection_inconclusive: <reference>`: Buildx ran but couldn't confirm the manifest. Check the
+     reference, registry availability and read access, then preview again. Never assume the tag is missing.
 
 3. **Authorized future copy only:** Skip this step for read-only verification. Proceed only after a successful
    preview of both images, with write access and exclusive control of both destination tags. Use the same
@@ -320,9 +348,53 @@ PY
    references and digests. A conflict or inconclusive lookup stops preflight without writing either image.
    If a copy or verification fails partway, do not deploy: investigate access, availability or the conflicting
    tag, then preview and rerun. Matching tags are skipped; never overwrite a conflicting tag.
-4. In a clean Docker session with no registry credentials and no cached image layers, pull **both** exact
-   references from `int.tfvars.json` and compare the reported digests to the script's verified source digests.
-   Only deploy int after both match. After deploying, [verify and record both serving references](#verify-the-deployment).
+4. After successful sign-out and cleanup, use a clean Docker engine with **no cached image layers**.
+   A fresh client configuration does not clear the engine cache. For **both** runtime and management,
+   use the exact references from [int.tfvars.json](../../code/infra/environments/int/int.tfvars.json)
+   and confirm they match the preview destinations. Follow [Anonymous pulls](#anonymous-pulls) and
+   compare the reported digests with the corresponding source digests. Stop on any mismatch.
+   Read-only verification ends here; it does not authorize deployment. Only deploy int after both match.
+   After deploying, [verify and record both serving references](#verify-the-deployment).
+
+### Anonymous pulls
+
+Load the [temporary Docker function](#temporary-docker-sign-in) for your shell. Use **only** the two
+complete references selected by step 4 above or by [rollback](#roll-back), as `repository:tag` or
+`repository@sha256:…`. Don't substitute the current int pin for a rollback target.
+
+Run one block below. Anonymous mode creates a fresh directory, keeps the selected context and plugin
+paths, clears inherited authentication and uses empty `auths`, `credHelpers: {"ghcr.io":""}` and
+no `credsStore`. An empty directory alone can silently select a shared helper. Never reuse a signed
+directory, log in or log out for these pulls. Stop on any configuration warning or credential prompt.
+
+PowerShell:
+
+```powershell
+Invoke-IntDocker -Anonymous -Work {
+    $runtime = Read-Host 'Complete runtime reference'
+    $management = Read-Host 'Complete management reference'
+    docker pull -- "$runtime"
+    if ($LASTEXITCODE) { throw 'Runtime pull failed' }
+    docker pull -- "$management"
+    if ($LASTEXITCODE) { throw 'Management pull failed' }
+}
+```
+
+Bash:
+
+```bash
+pull_both() {
+    read -r -p 'Complete runtime reference: ' runtime
+    read -r -p 'Complete management reference: ' management
+    docker pull -- "$runtime" </dev/null || return 1
+    docker pull -- "$management" </dev/null || return 1
+}
+int_docker --anonymous pull_both
+```
+
+Record each pull's `Digest:` against its full reference. Stop if either pull fails, a digest is missing
+or differs from the expected value, or cleanup fails. Confirm the temporary directory was removed and
+the original context restored before returning to the calling step.
 
 ## Use a tag in an environment
 
@@ -351,8 +423,8 @@ to identify the image for each app; do not assume that a tag exists in both name
      on the old path. This also works for the migrated int pin after the one-time copy has been verified.
    - **If the target is available only under the old path**, take its repository and tag or digest together
      from the known-good deployment's version of `int.tfvars.json`.
-2. Before proposing the rollback, pull both complete selected references from a Docker session with no registry
-   credentials and check their digests against the deployment record where available.
+2. Before proposing the rollback, follow [Anonymous pulls](#anonymous-pulls) with both complete references
+   selected in step 1. Compare each digest with the deployment record where available.
    Stop if a pull fails or a recorded digest differs. Use those verified references in the reviewed rollback
    change to `code/infra/environments/int/int.tfvars.json`. Keep an app's current repository only if it matches
    the verified reference. Do not revert the publishing workflow, republish old tags, or change either package.
