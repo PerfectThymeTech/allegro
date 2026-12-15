@@ -264,9 +264,13 @@ def test_invalid_recording_extensions_never_invalidate_an_admitted_call(endpoint
 
 
 @pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)
-def test_unavailable_recorder_and_rejected_permits_never_allocate_extra_resources(endpoint):
+@pytest.mark.parametrize("failure", [None, RuntimeError("private-storage-detail")])
+def test_unavailable_recorder_and_rejected_permits_never_allocate_extra_resources(
+    endpoint, failure
+):
     claim = PERMITS["test_lab"]
     endpoint.recorder.reserve.return_value = None
+    endpoint.recorder.reserve.side_effect = failure
     message = endpoint.message(1, permit=claim)
     with endpoint.connect() as socket:
         socket.send_json(message)
@@ -284,6 +288,9 @@ def test_unavailable_recorder_and_rejected_permits_never_allocate_extra_resource
             assert code == 4401 and errors[0]["reason"] in {"permit_replayed", "permit_invalid"}
     endpoint.recorder.reserve.assert_called_once()
     assert len(endpoint.provider_sockets) == 1 and not authority_slots(endpoint)
+    events = endpoint.runtime._telemetry.events
+    assert [e["reason_code"] for e in events if e["event"] == "recording.refused"] == ["capacity"]
+    assert "private-storage-detail" not in str(events)
 
 
 @pytest.mark.parametrize(

@@ -16,6 +16,7 @@ import time
 from array import array
 from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 
@@ -48,6 +49,7 @@ from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import PROGRESS_STATES, ConversationExecutor
 from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
 from caller_runtime.services.listening import ListeningState
+from caller_runtime.services.recording import DISABLED, Decision, RecordingPolicy
 from caller_runtime.services.session_end import Delivery, EndRecord, due, end_session
 from caller_runtime.services.speech_parts import split_reply
 
@@ -511,10 +513,12 @@ class VoiceWire:
         for item in retained:
             self._outbound.put_nowait(item)
 
-    async def emit(self, event: dict[str, Any]) -> None:
+    async def emit(self, event: dict[str, Any], *, decision: Decision | None = None) -> None:
         if self.session is None:
             raise PermissionError("conversation_not_ready")
         event = server_control(event)
+        if decision is not None and event["type"] == "ready":
+            event["recording"] = decision.ready()
         if self.session.ended and event["type"] not in {"error", "ended"}:
             return
         slot = self.session.policy.slot
@@ -689,6 +693,7 @@ def create_router(
     workload_identity: WorkloadIdentity,
     permits: PermitVerifier,
     telemetry: Telemetry | Callable[[], Telemetry],
+    recording: RecordingPolicy = DISABLED,
     utc_now: Callable[[], datetime] = lambda: datetime.now(UTC),
     max_clock_skew_seconds: float = 1,
 ) -> APIRouter:
@@ -706,6 +711,7 @@ def create_router(
     async def voice_session(socket: WebSocket) -> None:
         nonlocal pre_auth
         session: ConversationExecutor | None = None
+        decision: Decision | None = None
         wire = VoiceWire(socket)
         tasks: set[asyncio.Task[Any]] = set()
         # The greeting request ends on its own, so it is kept out of the tasks the handler awaits.
@@ -815,6 +821,20 @@ def create_router(
             activity.event("test.admission", "success", mode=permit.mode, reason="ready")
             release_pre_auth()
             slot = session.policy.slot
+            decision = recording.decide(permit, slot, session.policy.snapshot.revision_number)
+            if decision is not None:
+                accepted = decision.recording_id is not None
+                activity.event(
+                    "recording.started" if accepted else "recording.refused",
+                    "success" if accepted else "failure",
+                    reason=decision.reason,
+                    fields={"recording_id": decision.recording_id}
+                    if decision.recording_id
+                    else None,
+                )
+                metrics = getattr(socket.app.state, "metrics", None)
+                if metrics is not None:
+                    metrics.recording("started" if accepted else "refused")
             writer = asyncio.create_task(wire.write())
             tasks.add(writer)
             work_ready = asyncio.Event()
@@ -839,7 +859,8 @@ def create_router(
                         "inputFrameBytes": 1920,
                     },
                     "audioFormat": {"codec": "pcm16le", "sampleRate": 24000, "channels": 1},
-                }
+                },
+                decision=decision,
             )
             async with asyncio.timeout_at(admission_deadline):
                 await wire._outbound.join()
@@ -1297,6 +1318,9 @@ def create_router(
                     await asyncio.wait(tasks | greeters)
             finally:
                 wire.dispose()
+                if decision is not None and decision.reservation is not None:
+                    with suppress(Exception):
+                        decision.reservation.release()
                 if session is not None:
                     # A cancelled handler still releases its slot (R7): the close runs on.
                     closing_task = asyncio.ensure_future(

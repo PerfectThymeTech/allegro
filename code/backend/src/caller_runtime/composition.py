@@ -58,6 +58,7 @@ from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanup
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
 from caller_runtime.services.delegation_update import static_delegation_block
+from caller_runtime.services.recording import DISABLED, RecordingPolicy
 from caller_runtime.services.text_conversation import TextConversationService
 from caller_runtime.settings import (
     REASONING_EFFORT,
@@ -214,6 +215,7 @@ class ConversationRuntime:
         capability_transport: httpx.AsyncBaseTransport | None = None,
         text_transport: httpx2.AsyncBaseTransport | None = None,
         live_socket_factory: Callable[..., Awaitable[LiveSocket]] = sdk_socket,
+        recording: RecordingPolicy = DISABLED,
     ) -> None:
         if (
             not isinstance(options, RuntimeOptions)
@@ -234,6 +236,7 @@ class ConversationRuntime:
         ):
             raise ValueError("explicit_reviewed_test_runtime_required")
         self.options, self.owner_id = options, owner_id
+        self.recording = recording
         self._container_factory, self._credential_factory = container_factory, credential_factory
         self._workload_identity, self._utc_now, self._monotonic = (
             workload_identity,
@@ -293,6 +296,7 @@ class ConversationRuntime:
         router.include_router(
             create_voice_router(
                 service=self,
+                recording=self.recording,
                 workload_identity=self._workload_identity,
                 permits=self._permits,
                 telemetry=telemetry,

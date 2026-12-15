@@ -19,6 +19,7 @@ from caller_runtime.adapters.azure_clients import AzureClients
 from caller_runtime.adapters.workload_identity import EntraSigningKeys, EntraWorkloadIdentity
 from caller_runtime.composition import ConversationRuntime, RuntimeOptions
 from caller_runtime.observability import Telemetry
+from caller_runtime.services.recording import RecordingPolicy
 from caller_runtime.settings import LiveSettings, Settings, StartupError
 
 LIVE_MODEL_VERSION = "2026-09-10"
@@ -117,6 +118,11 @@ def build_live_runtime(
         clients=clients,
         http=client,
         options=options,
+        recording=RecordingPolicy(
+            enabled=live.test_recording_enabled and live.recording_endpoint is not None,
+            environment=live.recording_environment,
+            origin="test",
+        ),
         owner_id=settings.instance_id,
         container_factory=clients.container,
         credential_factory=clients.credential,
