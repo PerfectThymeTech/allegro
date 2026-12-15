@@ -88,6 +88,34 @@ resource "azurerm_cosmosdb_sql_container" "this" {
   }
 }
 
+resource "azurerm_cosmosdb_sql_stored_procedure" "text_order" {
+  name                = "textOrder"
+  resource_group_name = var.resource_group_name
+  account_name        = azurerm_cosmosdb_account.this.name
+  database_name       = azurerm_cosmosdb_sql_database.this.name
+  container_name      = azurerm_cosmosdb_sql_container.this["text-conversations"].name
+
+  # Stored procedures read on the primary even when ordinary reads use Session consistency.
+  body = <<-JS
+    function textOrder(id, etag) {
+      var collection = getContext().getCollection();
+      var link = collection.getAltLink() + "/docs/" + encodeURIComponent(id);
+      if (!collection.readDocument(link, {}, function (err, doc) {
+        if (err || !doc || doc.id !== id || doc.historyVersion !== 2) {
+          throw new Error("history_order_unavailable");
+        }
+        getContext().getResponse().setBody({
+          current: doc._etag === etag,
+          saved: doc.savedOrder === undefined ? null : doc.savedOrder,
+          goodbye: doc.goodbyeOrder === undefined ? null : doc.goodbyeOrder
+        });
+      })) {
+        throw new Error("history_order_unavailable");
+      }
+    }
+  JS
+}
+
 resource "azurerm_cosmosdb_sql_role_definition" "records" {
   name                = "Conversation Records Runtime"
   role_definition_id  = uuidv5("dns", "${azurerm_cosmosdb_account.this.name}/records-role")

@@ -21,6 +21,10 @@ See [outputs.tf](outputs.tf): account ID, name, endpoint and database name.
 
 - Containers: `configuration` (`/organizationId`, no default TTL), `configuration-audit` and `call-audit`
   (`/dayBucket`), `call-sessions` (`/id`), `text-conversations` (`/ownerKey`, item TTL).
+- `textOrder` reads one item in the supplied history partition on the primary.
+  It returns only an ETag match and the saved and goodbye orders. No new
+  role, write or TTL change. Deploy before enabling recording; disable and
+  drain the recorder before removing the procedure.
 - `conversation-records` (`/id`) uses item TTL from the last write, with `-1` for the two
   model summaries. A descending `(startedAt, id)` index supports newest-first paging.
 - Contributor grants naming records or an unknown container fail validation. The dedicated

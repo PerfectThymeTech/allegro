@@ -47,6 +47,22 @@ run "containers_and_partition_keys_match_the_repositories" {
   }
 }
 
+run "history_order_is_a_read_only_partition_projection" {
+  command = plan
+
+  assert {
+    condition = (
+      azurerm_cosmosdb_sql_stored_procedure.text_order.container_name == "text-conversations" &&
+      azurerm_cosmosdb_sql_stored_procedure.text_order.name == "textOrder" &&
+      strcontains(azurerm_cosmosdb_sql_stored_procedure.text_order.body, "readDocument(") &&
+      strcontains(azurerm_cosmosdb_sql_stored_procedure.text_order.body, "doc._etag === etag") &&
+      strcontains(azurerm_cosmosdb_sql_stored_procedure.text_order.body, "doc.goodbyeOrder") &&
+      !can(regex("entries|ownerKey|createDocument|replaceDocument|deleteDocument|queryDocuments", azurerm_cosmosdb_sql_stored_procedure.text_order.body))
+    )
+    error_message = "Read one history item on the primary; never return content or refresh history."
+  }
+}
+
 run "records_are_private_regional_and_runtime_only" {
   command = plan
 

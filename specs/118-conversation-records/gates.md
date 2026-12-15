@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -113,3 +113,4 @@ on the human's behalf.
 - 2026-12-15 — tasks updated: append T057–T062 without rewording T001–T056; review phase covers five escalations.
 - 2026-12-15 — analyze passed after 4 passes; waiting for approval. Review delta T057–T062 covers FR-001/004/009/010/012/014/026–031/035 and SC-003/005/007–010; all 75 indexed field citations resolve, no unresolved findings or accepted risks.
 - 2026-12-15 — approved for implementation by @marvinbuss: explicit live approval A for reviewed 057aa65 and tasks T057–T062.
+- 2026-12-15 — implement session: T057–T062 (Phase 12: Review corrections)

@@ -35,12 +35,20 @@ migrated and expires under its own `ttl`.
 
 ## Who can read it
 
-Only the backend runtime identity has data-plane access, and only item read, create and replace
-on this container (no delete, no query across partitions). The management service never reads it
+Only the backend runtime identity accesses this container. In addition to item read, create
+and replace, the recorder can execute `textOrder` within one partition using the existing
+container grant. It never deletes or queries across partitions. The management service never reads it
 and the browser never sees an owner key or stored entries. Requests address an item by owner key and
 conversation id, so an unknown, expired or another manager's id all look the same to the caller.
 Local key authentication is disabled on the account; access is by managed identity over a private
 endpoint.
+
+Deploy `textOrder` through the data-store module before enabling recording. This read-only
+procedure runs on the Cosmos primary, compares the supplied ETag and returns only that match
+and bounded order markers. It cannot refresh expiry. Verify with a synthetic conversation and
+a stale ETag before rollout. A missing or failing projection blocks uncertain recording, not
+chat; restore the procedure and check recording losses. Do not replay history. Disable and
+drain recording before removing the procedure on rollback.
 
 ## Retention and expiry
 
