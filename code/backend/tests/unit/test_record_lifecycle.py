@@ -52,6 +52,19 @@ def test_waiting_reopen_and_success_after_failure():
     assert closed.resume(at(120), START, 60) == closed
 
 
+def test_delayed_reopen_corrects_only_the_current_interval_after_idle_close():
+    initial = record(idle_seconds=30).wait(at(2), Facts())
+    first = initial.resume(at(40), START, 30).wait(at(43), Facts())
+    ended = first.resume(at(101), START, 30).wait(at(104), Facts()).effective(at(134))
+    assert ended.reconcile_reopen(at(41)) == ended
+    assert ended.reconcile_reopen(at(72.999)) == ended
+    corrected = ended.reconcile_reopen(at(99))
+    assert corrected.reopen_offsets_ms == (40_000, 99_000)
+    assert corrected.length_seconds == 10 and corrected.ended_at == at(104)
+    assert corrected.reopen_count == 2 and corrected.end_reason == "idle"
+    assert corrected == type(ended).model_validate_json(corrected.model_dump_json(by_alias=True))
+
+
 @pytest.mark.parametrize("channel", ["voice", "text"])
 def test_restart_uses_last_evidence_not_sweep_time(channel):
     running = record(channel).checkpoint(at(10))

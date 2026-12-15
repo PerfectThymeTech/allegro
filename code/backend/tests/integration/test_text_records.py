@@ -454,6 +454,58 @@ async def test_delayed_older_turn_contributes_without_reverting_latest_state(ter
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("truncated", [False, True])
+async def test_reopened_interval_is_independent_of_replica_order(reverse, truncated):
+    store = RecordStore()
+    clock = store.clock
+    origin = clock.utc_now()
+    async with worker(store, "early") as early, worker(store, "later") as later:
+        initial = early.begin(start(store, "chat", "text"), new=True)
+        if truncated:
+            for _ in range(256):
+                initial.tool("tool", "lookup", monotonic_ns(), "ok")
+        clock.advance(2)
+        initial.waiting()
+        await early.flush()
+        clock.advance(38)
+        first = Observer(early, start(store, "chat", "text"), None)
+        first.answered(community=True)
+        clock.advance(1)
+        first.replied()
+
+        async def commit_first():
+            first.restored("billing", "billing")
+            first.waiting()
+            await early.flush()
+
+        if not reverse:
+            await commit_first()
+        clock.advance(1)
+        last = later.begin(start(store, "chat", "text"), new=False)
+        last.position("routing", None)
+        last.answered(community=False)
+        clock.advance(1)
+        last.waiting()
+        await later.flush()
+        if reverse:
+            await commit_first()
+        clock.advance(30)
+        await later.sweep()
+        await later.flush()
+        repo = RecordRepository(container=store.replica("reader"), utc_now=clock.utc_now)
+        final = (await repo.load("chat")).record
+        assert final.active_since == origin + timedelta(seconds=40)
+        assert final.reopen_offsets_ms == (() if truncated else (40_000,))
+        assert final.reopen_count == 1 and final.truncated is truncated
+        assert final.length_seconds == 5 and final.ended_at == origin + timedelta(seconds=43)
+        assert final.current_agent_id == "routing" and final.turn_id == last.nonce
+        assert final.facts.community_answer and not final.facts.last_answer
+        assert final.end_reason == "idle" and final.outcome == "unresolved"
+        assert not early.counts["dropped"] and not later.counts["dropped"]
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("closed", [False, True], ids=["waiting", "idle"])
 async def test_delayed_community_answer_preserves_latest_turn_and_changes_idle_outcome(closed):
     store = RecordStore()

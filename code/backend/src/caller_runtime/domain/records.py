@@ -270,6 +270,9 @@ class Record(RecordSummary):
         default=(), max_length=16
     )
     periodic_at: RecordTime | None = Field(default=None, alias="periodicAt")
+    reopen_floor: RecordTime | None = Field(
+        default=None, alias="reopenFloor", exclude_if=lambda v: v is None
+    )
     _detail_bytes: int = PrivateAttr(default=0)
 
     def checkpoint(self, at: datetime) -> Self:
@@ -308,6 +311,7 @@ class Record(RecordSummary):
             record = record.add_reopen(milliseconds(record.started_at, at)).model_copy(
                 update={
                     "active_since": at,
+                    "reopen_floor": record.due_at,
                     "sum_previous_active_ms": record.elapsed_ms(record.ended_at),
                 }
             )
@@ -325,8 +329,32 @@ class Record(RecordSummary):
             }
         ).checkpoint(at)
 
+    def reconcile_reopen(self, admitted: datetime) -> Self:
+        """Only admissions after the preceding close deadline belong to this interval."""
+        if (
+            self.reopen_floor is None
+            or not self.reopen_floor <= admitted < self.active_since
+            or self.end_reason == "goodbye"
+        ):
+            return self
+        corrected = self.model_copy(update={"active_since": admitted})
+        if self.ended_at is not None:
+            corrected = corrected.model_copy(
+                update={"length_seconds": corrected.elapsed_ms(self.ended_at) / 1000}
+            )
+        offsets = self.reopen_offsets_ms
+        if offsets and len(offsets) == self.reopen_count:
+            offset = milliseconds(self.started_at, admitted)
+            corrected = corrected.model_copy(update={"reopen_offsets_ms": (*offsets[:-1], offset)})
+            corrected._detail_bytes += _row_bytes(offset) - _row_bytes(offsets[-1])
+        return corrected
+
     @model_validator(mode="after")
     def validate_details(self) -> Self:
+        if self.reopen_floor is not None and (
+            not self.reopen_count or not self.started_at <= self.reopen_floor <= self.active_since
+        ):
+            raise ValueError("invalid_reopen_floor")
         if self.channels == ("voice",) and (self.failed_turn_count or self.reopen_count):
             raise ValueError("text_event_on_voice")
         size = 0
