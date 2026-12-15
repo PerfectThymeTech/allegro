@@ -1,7 +1,7 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-15 — specified from issue #192
 - 2026-12-15 — clarify round 1: 5 question(s) posted
 - 2026-12-15 — clarify round 1: 5 answered, 0 deferred ([PR #193](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7719184202), 18b64ae); no approval or provisioning evidence granted
+- 2026-12-15 — clarify round 2: 3 question(s) posted (evidence freshness, regional reporting, runbook diagrams)

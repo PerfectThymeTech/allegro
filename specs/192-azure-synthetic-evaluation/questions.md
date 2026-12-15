@@ -1,109 +1,72 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: clarify
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Clarify round 1: answered
+# Open questions: clarify round 2
 
-[Round 1 answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7719184202)
+Reply on [PR #193](https://github.com/PerfectThymeTech/allegro/pull/193)
+in one comment, for example `@copilot round 2 Q1: A, Q2: A, Q3: A`.
+Use `recommended` for a suggested option or give a short alternative
+(five words or fewer). These are clarification decisions only.
+
+## Q1: Evidence freshness
+
+**Question:** When should a dated evidence item become too old to use for a plan or apply? (FR-004, SC-002)
+
+Why it matters: a record can be current when the plan is reviewed but stale
+by the time the platform owner confirms it.
+
+**Recommended:** Option A – a 30-day maximum age makes the check predictable
+while honoring any earlier expiry.
+
+| Option | Description |
+| --- | --- |
+| A | Reject evidence older than 30 days or past its stated expiry, whichever comes first. |
+| B | Require a platform-owner expiry date per item and use it instead of a fixed maximum age. |
+
+Both options require revalidation at apply and new evidence and sizing if
+the underlying capacity, terms or workload assumptions change.
+
+## Q2: Reporting outside Sweden Central
+
+**Question:** Which content-free results may the hosted workflow record in GitHub outside Sweden Central? (FR-009, FR-021)
+
+Why it matters: the spec keeps results and logs in the region but also asks
+the hosted workflow to report the outcome and counts.
+
+**Recommended:** Option A – allow only the FR-021 summary on GitHub so
+maintainers can verify the outcome without exporting samples or Azure logs.
+
+| Option | Description |
+| --- | --- |
+| A | Allow only status, SHA, image digest, model version, execution reference and aggregate counts on GitHub. Keep underlying results and Azure logs regional. |
+| B | Allow only status and a non-sensitive execution reference on GitHub. Keep the full content-free report, including counts, in Sweden Central. |
+
+Neither option permits sample content in reports or logs or expands where
+evaluation data may be processed.
+
+## Q3: Runbook diagrams
+
+**Question:** How should the runbook arrange the diagrams so readers can see at a glance who deploys, who starts the job and where private calls happen? (FR-023)
+
+Why it matters: operators must distinguish the hosted runner's control
+actions from the Azure job's private model and Language requests.
+
+**Recommended:** Option A – a boundary map makes access limits visible
+before readers follow a run from approval to result.
+
+| Option | Description |
+| --- | --- |
+| A | Start with a left-to-right GitHub → Azure control plane → private workload map showing deployment and data paths. Follow with a top-to-bottom sequence from review through start, observation and reporting. |
+| B | Use two side-by-side sequences, one for deployment and one for evaluation. Align the GitHub, Azure control and private workload columns to show which actions and data cross each boundary. |
+
+## Round 1: answered
+
+[Original questions](https://github.com/PerfectThymeTech/allegro/blob/4d93baea0396ded5e2be84ba75a821ca43f4d876/specs/192-azure-synthetic-evaluation/questions.md)
+· [Answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7719184202)
 on `18b64ae`: Q1 A, Q2 C, Q3 A, Q4 A, Q5 A. See the
 [specification](spec.md#clarifications). No implementation or deployment
 approval was granted. T033 remains blocked.
-
-## Q1: Ownership of the evaluation model and Language resources
-
-**Question:** Which feature owns the dedicated evaluation model allocation and
-Language checks, so that no resource is declared by both this feature and
-#119's T046? (FR-002, SC-007)
-
-Why it matters: T046 plans its own "dedicated `GlobalStandard` model pin" and
-Language checks; two owners for one resource cause plan conflicts or silent
-deletion.
-
-**Recommended:** Option A: one dedicated evaluation allocation, owned here in
-its own Terraform file, keeps one owner and one evidence record; T046 then
-references it instead of declaring its own.
-
-| Option | Description |
-| --- | --- |
-| A | This feature owns the evaluation model account, deployment and Language resource; #119's T046 reuses them (by output reference) and declares only its application resources. |
-| B | This feature owns resources for synthetic CI only; T046 declares separate model and Language resources for the evaluation application, with separate evidence and quota. |
-| Short | Provide a different short answer (<=5 words) |
-
-## Q2: Form of the provisioning evidence
-
-**Question:** Where and in what form is the FR-004 platform-owner evidence
-recorded so that the delivery path can verify it before any provisioning?
-(FR-004, FR-018, SC-002)
-
-Why it matters: "missing evidence blocks deployment" is only enforceable if
-the evidence exists in a form the plan and apply can check.
-
-**Recommended:** Option C: a committed, reviewed, non-sensitive evidence
-record lets the plan fail on a missing or stale item automatically, and the
-existing protected environment approval keeps a person on every apply.
-
-| Option | Description |
-| --- | --- |
-| A | A reviewed, non-sensitive evidence record in the repository (item, value or reference, owner, date) that the plan validates; missing or stale items fail the plan. |
-| B | Only the existing protected environment approval: the platform owner attests to the evidence when approving the apply. |
-| C | Both A and B. |
-| Short | Provide a different short answer (<=5 words) |
-
-## Q3: Who can start an evaluation, and with which Azure identity
-
-**Question:** Which GitHub deployment environment and Azure identity start and
-observe evaluation runs? (FR-012, FR-014, FR-017)
-
-Why it matters: the identity that starts runs from a workflow should not be
-able to change infrastructure, and the environment's reviewers decide who can
-approve a run.
-
-**Recommended:** Option A: a separate environment and an identity limited to
-starting and reading the one job give least privilege and a distinct approval
-for runs, while still using the existing OIDC conventions.
-
-| Option | Description |
-| --- | --- |
-| A | A new protected GitHub environment (for example `int-evaluation`) with required reviewers, federated to a new identity that may only start, stop and read the evaluation job. |
-| B | Reuse the existing `int` environment and its deployment identity. |
-| Short | Provide a different short answer (<=5 words) |
-
-## Q4: Image for a reviewed but unmerged revision
-
-**Question:** How is the image produced for a reviewed revision that isn't on
-the default branch yet, such as #183's head commit for T033? (FR-015, FR-016)
-
-Why it matters: T033 records its results on the pull request before merge, so
-the path must run reviewed but unmerged code without giving that code Azure
-privileges while it is built.
-
-**Recommended:** Option A: building in a credential-free job after the
-approval check, and pushing and recording the digest in a separate job, binds
-the digest to the reviewed SHA without exposing Azure access to the build.
-
-| Option | Description |
-| --- | --- |
-| A | The protected workflow, after verifying the approval at that SHA, builds the image from that SHA in a job without Azure credentials, then pushes it and records its digest in a separate job. |
-| B | Only commits already on the default branch can be evaluated (T033 results would then come after #183 merges). |
-| Short | Provide a different short answer (<=5 words) |
-
-## Q5: Execution bounds
-
-**Question:** What are the bounds per run: maximum execution time, automatic
-retries, and request budget? (FR-019, SC-004)
-
-Why it matters: the bounds set the worst-case cost of a run and how fast a
-stuck run fails.
-
-**Recommended:** Option A: the smoke fixture needs seconds, and the T033 suite
-is small; one attempt with no automatic retry means a failure is always
-visible and never retried into a pass.
-
-| Option | Description |
-| --- | --- |
-| A | 30 minutes per run, 0 automatic retries, 1 concurrent run, and at most 500 model requests per run; exceeding any bound fails the run. |
-| B | 60 minutes per run, 1 automatic retry on infrastructure failure only, 1 concurrent run, at most 2,000 model requests per run. |
-| Short | Provide a different short answer (<=5 words) |
