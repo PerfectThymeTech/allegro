@@ -158,7 +158,7 @@ class Observer:
         self.delta = self.delta.add_interrupt(self.offset())
 
     @_isolated
-    def handover(self, row: Decision) -> None:
+    def handover(self, row: Decision, *, application_forced: bool = False) -> None:
         self.delta = self.delta.add_handover(
             Handover(
                 fromAgentId=row.source_agent_id,
@@ -171,7 +171,8 @@ class Observer:
             )
         )
         if (
-            row.reason == "applied"
+            not application_forced
+            and row.reason == "applied"
             and row.source_role == "routing"
             and row.destination_role == "goodbye"
         ):

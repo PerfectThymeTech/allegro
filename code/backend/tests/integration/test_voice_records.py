@@ -1,6 +1,7 @@
 """Voice records exist only after ready, and cleanup never produces a second end."""
 
 import asyncio
+import struct
 from unittest.mock import AsyncMock
 
 import pytest
@@ -18,11 +19,14 @@ from tests.contract.test_voice_endpoint import (
     endpoint as endpoint,
 )
 from tests.contract.test_voice_endpoint import (
-    live_case as live_case,
-)
-from tests.contract.test_voice_endpoint import (
+    general_commentary,
+    next_event_of,
+    provider_event,
     refusal,
     wait_for,
+)
+from tests.contract.test_voice_endpoint import (
+    live_case as live_case,
 )
 from tests.contract.test_voice_endpoint import (
     reviewed_runtime_options as reviewed_runtime_options,
@@ -35,6 +39,8 @@ from tests.contract.test_voice_endpoint import (
 )
 from tests.integration.test_voice_session_end import (
     GOODBYE,
+    caller_says,
+    forwarded,
     said,
     settle,
     speak,
@@ -63,11 +69,6 @@ def test_refusal_then_ready_and_stop(endpoint):
         async def exercise():
             executor = endpoint.runtime._sessions[key]
             policy = executor.policy
-            executor.interrupt_speech()
-            executor._speaking = True
-            executor.interrupt_speech()
-            executor.interrupt_speech()
-            executor._speaking = False
             executor._handover_event(
                 policy.record(policy.active_agent_id, "peer", reason="refused_graph")
             )
@@ -104,7 +105,7 @@ def test_refusal_then_ready_and_stop(endpoint):
     assert len(endpoint.records._versions[key]) == 2
     final = endpoint.records._container.records[key]
     assert final["endReason"] == "stopped" and final["outcome"] == "tool_timeout"
-    assert final["interruptCount"] == 1
+    assert final["interruptCount"] == 0
     assert final["handovers"][-1]["result"] == "refused_graph"
     assert [row["outcome"] for row in final["toolCalls"]] == ["ok", "error", "denied", "timeout"]
     assert all(
@@ -113,6 +114,99 @@ def test_refusal_then_ready_and_stop(endpoint):
     )
     assert final["handovers"][0]["result"] == "applied"
     assert "private" not in str(final)
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+@pytest.mark.parametrize("source", ["greeting", "reply"])
+def test_verified_speech_interrupts_unplayed_audio(endpoint, source):
+    endpoint.controls["clarity"] = True
+    if source == "greeting":
+        endpoint.controls["greeting"] = "Welcome! How can I help?"
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        endpoint.controls["prepare"] = False
+        if source == "greeting":
+            wait_for(lambda: general_commentary(provider))
+        else:
+            browser.capture()
+            wait_for(lambda: forwarded(provider))
+            caller_says(endpoint, "A question", end_ms=20)
+            provider_event(
+                endpoint,
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {
+                        "id": "delegation-answer",
+                        "type": "delegation",
+                        "target": "client",
+                    },
+                    "offset_ms": 20,
+                },
+            )
+            wait_for(
+                lambda: any(
+                    e["type"] == "session.commentary.append"
+                    and e["delegation_id"] == "delegation-answer"
+                    for e in provider.sent
+                )
+            )
+            wait_for(lambda: not endpoint.runtime._sessions[browser.ready["sessionId"]].working)
+            next_event_of(socket, "transcript.delta")
+
+        speak(endpoint, "Synthetic spoken part")
+        while (audio := socket.receive().get("bytes")) is None:
+            pass
+        _, generation, sequence = struct.unpack(">BII", audio[:9])
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == browser.audio)
+        for end_ms in (40, 60):
+            caller_says(endpoint, "Caller interruption", end_ms=end_ms)
+            while next_event_of(socket, "transcript.delta")["speaker"] != "user":
+                pass
+        browser.command(
+            {"type": "audio.played", "generation": generation, "audioSequence": sequence}
+        )
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == browser.audio)
+        caller_says(endpoint, "After playback", end_ms=80)
+        assert next_event_of(socket, "transcript.delta")["speaker"] == "user"
+        browser.command({"type": "stop"})
+        assert browser.until_ended()[-1]["code"] == "stopped"
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    assert endpoint.records._container.records[browser.ready["sessionId"]]["interruptCount"] == 1
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_expired_queue_clears_the_previous_community_answer(endpoint, admission_case):
+    with endpoint.connect() as socket:
+        browser, _ = start(endpoint, socket)
+        settle(endpoint)
+        key = browser.ready["sessionId"]
+
+        async def exercise():
+            executor = endpoint.runtime._sessions[key]
+            executor.policy.answered("b-entry")
+            slot = executor.policy.slot
+            receipt = executor.queue.accept(
+                slot,
+                task_id="expired-work",
+                text=None,
+                now=executor.utc_now(),
+                provider_session_id=slot.resources["live"].attempt.provider_session_id,
+                delegation_id="expired-work",
+            ).receipt
+            admission_case[3].advance(receipt.work.remaining(executor.utc_now()))
+            emit = AsyncMock()
+            assert await executor.process_next(emit=emit)
+            assert emit.call_args.args[0]["cleanupStatus"] == "active"
+
+        endpoint.client.portal.call(exercise)
+        browser.command({"type": "stop"})
+        assert browser.until_ended()[-1]["code"] == "stopped"
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    final = endpoint.records._container.records[key]
+    assert final["facts"]["community_answer"] and not final["facts"]["last_answer"]
+    assert final["outcome"] == "unresolved"
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
@@ -131,6 +225,9 @@ def test_server_goodbye_keeps_the_actual_end_code(endpoint, admission_case):
     assert [v.document["endReason"] for v in versions if v.document["status"] == "ended"] == [
         "inactivity"
     ]
+    final = versions[-1].document
+    assert final["handovers"][-1]["toAgentId"] == "goodbye"
+    assert final["outcome"] == "caller_left"
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)

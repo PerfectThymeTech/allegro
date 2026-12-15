@@ -654,9 +654,11 @@ matching outcome wins:
 1. `error`: voice failure or lost client, restart, or the last text turn failed.
 2. `tool_timeout`: a tool deadline or work timeout during a tool call, with no later answer.
 3. `advisor`: reserved for future human transfer; not produced today.
-4. `ended_at_routing`: Routing sent the caller to Goodbye before a community answered.
+4. `ended_at_routing`: the Routing agent chose Goodbye before a community answered; a forced
+   server-side goodbye does not count.
 5. `caller_left`: stop or inactivity while work ran or before a community answered.
-6. `resolved`: a community answered the last request and the conversation ended normally.
+6. `resolved`: a community answered the last request and the conversation ended normally. A newer
+   queued request that expired without running did not receive an answer.
 7. `unresolved`: otherwise. The real end reason remains available.
 
 These are operational proxies, not proof of caller success or an audit trail. Version 1.0.0

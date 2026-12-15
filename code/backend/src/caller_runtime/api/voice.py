@@ -131,6 +131,9 @@ class PlaybackQueue:
     def retained_audible_bytes(self) -> int:
         return self._audible_bytes
 
+    def has_audible(self, generation: int) -> bool:
+        return bool(self._items and self._items[0][0] == generation and self._audible_bytes)
+
     def put(self, generation: int, pcm: bytes) -> None:
         if self._items and self._items[0][0] < generation:
             self._items = deque(item for item in self._items if item[0] >= generation)
@@ -144,14 +147,14 @@ class PlaybackQueue:
         self._audible_bytes += len(pcm) if loud else 0
         self._ready.set()
 
-    async def get(self) -> tuple[int, bytes]:
+    async def get(self) -> tuple[int, bytes, bool]:
         while not self._items:
             self._ready.clear()
             await self._ready.wait()
         generation, pcm, loud = self._items.popleft()
         self._bytes -= len(pcm)
         self._audible_bytes -= len(pcm) if loud else 0
-        return generation, pcm
+        return generation, pcm, loud
 
 
 def finished_in_priority(
@@ -1036,7 +1039,20 @@ def create_router(
                         continue
                     return
 
+            playing_generation: int | None = None
+            interrupted_generation: int | None = None
+
+            def output_pending(generation: int) -> bool:
+                return (
+                    playback.has_audible(generation)
+                    or playing_generation == generation
+                    or (
+                        wire.audio.generation == generation and wire.audio.pending_audible_bytes > 0
+                    )
+                )
+
             async def voice() -> None:
+                nonlocal interrupted_generation
                 segments = session.speech_segments
                 if segments is None:
                     raise PermissionError("speech_transition_unavailable")
@@ -1047,6 +1063,10 @@ def create_router(
                     kind = event["type"]
                     if kind == "session.output_audio.delta":
                         if audible(event["pcm"]):
+                            if interrupted_generation == generation and not output_pending(
+                                generation
+                            ):
+                                interrupted_generation = None
                             greeting_output()
                             listening.output()
                             delivery.output()
@@ -1068,6 +1088,13 @@ def create_router(
                         elif input_speech and event["delta"].strip():
                             skip_greeting()
                             session.interrupt_speech()
+                            if (
+                                observer
+                                and interrupted_generation != generation
+                                and output_pending(generation)
+                            ):
+                                observer.interrupt()
+                                interrupted_generation = generation
                         if (
                             kind == "session.input_transcript.delta"
                             and not observed
@@ -1141,9 +1168,14 @@ def create_router(
                 raise PermissionError("speech_transition_unavailable")
 
             async def play() -> None:
+                nonlocal playing_generation
                 while True:
-                    generation, pcm = await playback.get()
-                    await wire.audio_output(pcm, generation=generation)
+                    generation, pcm, loud = await playback.get()
+                    playing_generation = generation if loud else None
+                    try:
+                        await wire.audio_output(pcm, generation=generation)
+                    finally:
+                        playing_generation = None
 
             tasks.add(asyncio.create_task(credit()))
             tasks.add(asyncio.create_task(voice()))

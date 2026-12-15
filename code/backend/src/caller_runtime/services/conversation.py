@@ -508,12 +508,12 @@ class ConversationExecutor:
                 return str(agent["role"])
         return "ordinary"
 
-    def _handover_event(self, record: Handover) -> None:
+    def _handover_event(self, record: Handover, *, application_forced: bool = False) -> None:
         """`test.handover` for an applied or refused handover, and `test.history` at an applied
         one with the size of the history the destination continues with (FR-019)."""
         applied = record.outcome == "applied"
         if observer := self.policy.observer:
-            observer.handover(record)
+            observer.handover(record, application_forced=application_forced)
             if applied:
                 observer.position(self.policy.active_agent_id, self.policy.active_community_id)
         self._event(
@@ -804,7 +804,7 @@ class ConversationExecutor:
             raise PermissionError("mode_mismatch")
         record = await self.policy.end_lifecycle(work)
         if record is not None:
-            self._handover_event(record)
+            self._handover_event(record, application_forced=True)
         goodbye = next(
             agent
             for agent in self.policy.snapshot.for_runtime()["agents"]
@@ -1579,8 +1579,6 @@ class ConversationExecutor:
         """Verified caller speech or a new delegation: drop the reply parts not yet sent."""
         if self._speaking and not self._interrupted.is_set():
             self._interrupted.set()
-            if self.policy.observer:
-                self.policy.observer.interrupt()
 
     async def _speak(
         self, item: WorkItem, segment: GptLiveSession, delegation_id: str | None, reply: str
@@ -1755,6 +1753,10 @@ class ConversationExecutor:
             except PermissionError as error:
                 if error.args == ("work_deadline_exceeded",):
                     # The pending item expired while earlier work ran; it is dropped, not run.
+                    if self.policy.observer:
+                        self.policy.observer.facts(
+                            working=self.working, last_answer=False, tool_timeout=False
+                        )
                     await self._work_error(emit, active=True)
                     return True
                 self._failed = True
