@@ -133,7 +133,7 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
     $ErrorActionPreference = 'Stop'
     $PSNativeCommandUseErrorActionPreference = $true
     $base = $env:DOCKER_CONFIG ? $env:DOCKER_CONFIG : "$HOME\.docker"
-    $original = (Resolve-Path -LiteralPath $base).Path
+    $original = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($base)
     $context = docker context show
     $endpoint = docker context inspect --format '{{json .Endpoints.docker}}'
     if (!$context -or !$endpoint -or $endpoint -eq 'null') { throw 'Missing Docker context' }
@@ -165,6 +165,7 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
         $link = Join-Path $tmp 'contexts'
         if ($context -ne 'default') {
             $store = Join-Path $original 'contexts'
+            if (!(Test-Path -LiteralPath $store -PathType Container)) { throw 'Missing Docker context store' }
             New-Item -ItemType Junction -Path $link -Target $store | Out-Null
         }
         $file = Join-Path $tmp 'config.json'
@@ -224,7 +225,8 @@ int_docker() (
     umask 077
     mode=signed
     if [[ ${1-} == --anonymous ]]; then mode=anonymous; shift; fi
-    original=$(cd -P -- "${DOCKER_CONFIG:-$HOME/.docker}" && pwd -P)
+    original=$(python3 -I -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve())' \
+        "${DOCKER_CONFIG:-$HOME/.docker}")
     context=$(docker context show)
     endpoint=$(docker context inspect --format '{{json .Endpoints.docker}}')
     [[ -n $context && -n $endpoint && $endpoint != null ]] || exit 1

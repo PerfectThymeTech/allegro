@@ -1,9 +1,11 @@
 """Regression tests for portable, offline repository checks."""
 
 import json
+import os
 import re
 import secrets
 import shlex
+import shutil
 import string
 import subprocess
 import sys
@@ -881,6 +883,82 @@ def test_int_copy_and_rollback_share_anonymous_pulls(int_copy_section: str) -> N
     assert "buildx_unavailable" in final and "inspection_inconclusive" in final
     assert "last known-good" in rollback and "independently" in rollback
     assert "deployment record" in rollback and "Stop if a pull fails" in rollback
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="exercise both shell recipes on Linux CI")
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_anonymous_pulls_with_fresh_default_profile(
+    int_copy_section: str, shell: str, tmp_path: Path
+) -> None:
+    executable = shutil.which("pwsh" if shell == "powershell" else "bash")
+    if executable is None:
+        pytest.skip(f"{shell} is not installed")
+    pulls = int_copy_section.partition("### Anonymous pulls\n")[2]
+    (commands,) = (
+        token.content
+        for token in MarkdownIt().parse(pulls)
+        if token.type == "fence" and token.info == shell
+    )
+    if shell == "powershell":
+        stub = """
+function docker {
+    switch -Wildcard ($args -join ' ') {
+        'context show' { 'default' }
+        'context inspect --format *' { 'test-endpoint' }
+        'buildx version' { }
+        'pull *' { $args[-1] }
+        default { throw "Unexpected Docker command: $args" }
+    }
+}
+function Read-Host($Prompt) {
+    switch ($Prompt) {
+        'Complete runtime reference' { 'example.invalid/runtime:known-good' }
+        'Complete management reference' { 'example.invalid/management:known-good' }
+        default { throw 'Unexpected prompt' }
+    }
+}
+"""
+        script = tmp_path / "pulls.ps1"
+        command = [executable, "-NoProfile", "-NonInteractive", "-File", str(script)]
+    else:
+        stub = """
+docker() {
+    case "$*" in
+        'context show') printf '%s\\n' default ;;
+        'context inspect --format '*) printf '%s\\n' test-endpoint ;;
+        'buildx version') ;;
+        'pull -- '*) printf '%s\\n' "$3" ;;
+        *) return 1 ;;
+    esac
+}
+findmnt() { printf '%s\\n' tmpfs; }
+mktemp() { command mktemp -d "$TMPDIR/${2##*/}"; }
+"""
+        script = tmp_path / "pulls.sh"
+        command = [executable, "--noprofile", "--norc", str(script)]
+
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    script.write_text(stub + int_copy_recipe(int_copy_section, shell) + commands, encoding="utf-8")
+    references = ["example.invalid/runtime:known-good", "example.invalid/management:known-good"]
+    result = subprocess.run(
+        command,
+        cwd=tmp_path,
+        env={
+            "PATH": os.defpath,
+            "HOME": str(tmp_path),
+            "TMPDIR": str(sessions),
+            "DOCKER_CONFIG": "fresh profile",
+        },
+        input="\n".join(references) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == references
+    assert not list(sessions.iterdir())
 
 
 @pytest.mark.parametrize("shell", ["powershell", "bash"])
