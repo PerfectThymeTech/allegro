@@ -116,6 +116,19 @@ async def test_newer_completion_during_write_is_not_cleared_by_old_commit(virtua
         ]
 
 
+async def test_shutdown_drains_eligible_model_after_store_recovers(virtual):
+    probe, writer, replica = instance(virtual, "a")
+    replica.failures.append(503)
+    async with running(virtual, writer):
+        probe.record_call("text", True)
+        await advance(virtual, 0.2)
+        assert writer.counts["failed"] == 1
+        probe.record_call("voice", True)
+    assert [attempt.item for attempt in virtual.attempts] == ["model:text", "model:voice"]
+    assert 5 <= round(virtual.attempts[1].time - virtual.attempts[0].time, 6) < 6
+    assert writer.counts["written"] == writer.counts["dropped"] == 1
+
+
 async def test_timed_out_attempt_cannot_drop_a_newer_pending_call(virtual):
     probe, writer, replica = instance(virtual, "a")
     replica.commit_delay = 5

@@ -311,6 +311,7 @@ class RecordWriter:
         self._pace_lock = asyncio.Lock()
         self._next_attempt = 0.0
         self._probe_at: datetime | None = None
+        self._probe_wake: asyncio.TimerHandle | None = None
         self._probing = False
         self._workers: list[asyncio.Task[None]] = []
         self._pending_calls: dict[Model, LastCall] = {}
@@ -351,6 +352,7 @@ class RecordWriter:
 
         try:
             if await (await self._store()).save_call(model, call, attempt):
+                self._probe_at = None
                 self.observe("written", None, started=started)
         except RecordConflict:
             # The competing pair may be older. Recompare at the next eligible slot.
@@ -430,6 +432,8 @@ class RecordWriter:
             for worker in self._workers:
                 worker.cancel()
             await asyncio.gather(self._timer, *self._workers, return_exceptions=True)
+            if self._probe_wake:
+                self._probe_wake.cancel()
             self._queue.clear()
             for timer in self._cooldown.values():
                 timer.cancel()
@@ -573,6 +577,17 @@ class RecordWriter:
                 await asyncio.sleep(delay)
             self._next_attempt = loop.time() + 0.101
 
+    def _wake_probe(self) -> None:
+        # Shutdown stops periodic checkpoints, but the queue still needs its recovery probe.
+        loop = asyncio.get_running_loop()
+        if self._probe_wake and loop.time() < self._probe_wake.when():
+            self._probe_wake = loop.call_at(
+                self._probe_wake.when(), self._wake_probe, context=Context()
+            )
+        elif self._probe_at is not None:
+            self._probe_at = self.utc_now()
+            self._ready.set()
+
     async def _worker(self) -> None:
         while True:
             await self._ready.wait()
@@ -610,6 +625,11 @@ class RecordWriter:
                     self._discard(job, "dropped")
                 if isinstance(error, (RecordUnavailable, TimeoutError)):
                     self._probe_at = self.utc_now() + timedelta(seconds=5)
+                    if self._probe_wake:
+                        self._probe_wake.cancel()
+                    self._probe_wake = asyncio.get_running_loop().call_later(
+                        5, self._wake_probe, context=Context()
+                    )
             finally:
                 if probe:
                     self._probing = False
