@@ -615,6 +615,7 @@ def _check_empty_and_notices(page, area: Locator, sibling: Locator):
     _area_action(area, "Create dataset")
     expect(area.get_by_text("Datasets loaded.")).to_be_visible()
     expect(sibling.get_by_text("No runs yet")).to_be_visible()
+    page.set_viewport_size({"width": 320, "height": 800})
     for kind, family, sentence in (
         ("Info", "voice", "These examples use sample data."),
         ("Warning", "warn", "The runtime can't be reached. Settings are read-only."),
@@ -622,6 +623,7 @@ def _check_empty_and_notices(page, area: Locator, sibling: Locator):
     ):
         notice = page.get_by_role("note", name=kind)
         expect(notice.locator("svg")).to_have_attribute("aria-hidden", "true")
+        expect(notice.locator("svg")).to_have_css("width", "18px")
         expect(notice).to_have_text(sentence)
         _expect_token(notice, "color", f"{family}-ink")
         _expect_token(notice, "background-color", f"{family}-ghost")

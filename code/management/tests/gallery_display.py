@@ -14,10 +14,12 @@ from management_app.components import (
     card_grid,
     check_row,
     data_table,
+    empty_state,
     facts,
     fallback_icon,
     icon,
     icon_tile,
+    inline_notice,
     kpi_card,
     large_number,
     list_row,
@@ -31,6 +33,7 @@ from management_app.components import (
     separator,
     tile_group,
 )
+from management_app.components.frame import page_content
 from management_app.components.icons import TileTone
 from management_app.components.theme_toggle import theme_toggle
 from management_app.theme import var
@@ -444,6 +447,74 @@ def _icon_catalogue() -> rx.Component:
     )
 
 
+def _area_example(*, card_sized: bool) -> rx.Component:
+    name = "Runs" if card_sized else "Datasets"
+    title = f"{name} · {'card' if card_sized else 'page'} area"
+    outcome = rx.client_state("empty")
+    retries = rx.client_state(0)
+    failure = "RuntimeError: HTTP 503, trace-private, request-private"
+    controls = rx.flex(
+        rx.button("Load", on_click=outcome.set("pending")),
+        rx.button("Complete", variant="outline", on_click=outcome.set("ready")),
+        rx.button("Fail", variant="outline", on_click=outcome.set(failure)),
+        rx.button("Empty", variant="outline", on_click=outcome.set("empty")),
+        rx.el.span(f"Retries: {retries.value}", color=var("fg-muted")),
+        align="center",
+        wrap="wrap",
+        gap=var("sp-8"),
+        margin_bottom=var("sp-12"),
+    )
+    empty = (
+        empty_state("i-history", "No runs yet", "Completed runs will appear here.")
+        if card_sized
+        else empty_state(
+            "i-dataset",
+            "No datasets yet",
+            "Create a dataset to start testing.",
+            action=rx.button("Create dataset", on_click=outcome.set("ready")),
+        )
+    )
+    area = page_content(
+        loading=outcome.value == "pending",
+        error=rx.cond(outcome.value == failure, f"{name} unavailable", ""),
+        on_retry=[retries.set(retries.value + 1), outcome.set("pending")],
+        content=rx.match(
+            outcome.value,
+            ("empty", empty),
+            ("ready", rx.el.span(f"{name} loaded.")),
+            rx.fragment(),
+        ),
+        card_sized=card_sized,
+    )
+    return rx.el.section(
+        card(controls, area, title=title)
+        if card_sized
+        else rx.el.div(
+            rx.el.h2(
+                title,
+                font_size=var("fs-14-5"),
+                font_weight=var("fw-650"),
+                margin_bottom=var("sp-12"),
+            ),
+            controls,
+            area,
+        ),
+        aria_label=title,
+    )
+
+
+def _data_states() -> rx.Component:
+    return rx.el.div(
+        section_label("Data areas · Load starts a request, then choose its outcome"),
+        card_grid(_area_example(card_sized=False), _area_example(card_sized=True), columns=2),
+        inline_notice("info", "These examples use sample data."),
+        inline_notice("warning", "The runtime can't be reached. Settings are read-only."),
+        inline_notice("danger", "Your changes could not be saved."),
+        display="grid",
+        gap=var("sp-12"),
+    )
+
+
 def display_section() -> rx.Component:
     return rx.el.section(
         rx.heading("Layout and data display", as_="h2", id="display-title", size="4"),
@@ -459,6 +530,7 @@ def display_section() -> rx.Component:
         _tiles(),
         _lists(),
         _checks_and_facts(),
+        _data_states(),
         _icon_catalogue(),
         aria_labelledby="display-title",
         display="grid",
