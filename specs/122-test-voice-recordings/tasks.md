@@ -97,7 +97,7 @@ then advance a fake clock through expiry with lifecycle deliberately late.
 access and audit without requesting a playback stream.
 
 - [X] T038 [P] [US5] Test 50 Hz peak values, silence, final short and clipped bins and no full decode in `code/management/tests/unit/test_recording_peaks.py` (FR-013).
-- [ ] T039 [P] [US5] Test both tracks, invalid and out-of-bounds intervals, role matrix, expiry and audit in `code/management/tests/contract/test_recordings.py` (FR-013, FR-018–019).
+- [X] T039 [P] [US5] Test both tracks, invalid and out-of-bounds intervals, role matrix, expiry and audit in `code/management/tests/contract/test_recordings.py` (FR-013, FR-018–019).
 - [ ] T040 [US5] Implement bounded bin selection and guarded peaks route in `code/management/management_app/services/recordings.py` and `code/management/management_app/api/recordings.py` using the stored index.
 
 ## Phase 10: Cross-cutting verification and delivery

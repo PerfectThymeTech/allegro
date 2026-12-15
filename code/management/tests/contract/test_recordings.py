@@ -26,6 +26,8 @@ LAB = "t_" + "1" * 32
 MEMBER = f"r_{RUN}_" + "2" * 32
 MISSING = "t_" + "3" * 32
 AUDIO = f"/v1/recordings/{LAB}/audio"
+PEAKS = f"/v1/recordings/{LAB}/peaks"
+INTERVAL = "?track=caller&fromMs=0&toMs=50"
 
 
 def browser(identity, actor=ACTOR, roles=(TESTER,)):
@@ -183,6 +185,7 @@ def audio(access):
     access.gate.service.audit = RecordingAudit(access.container, "int", access.clock)
     access.store.open.return_value = media()
     access.store.read_window.return_value = VECTOR["_WINDOW"]
+    access.store.read_header.return_value = VECTOR["_HEADER"]
     access.headers = browser(access.identity)
     access.client.app.include_router(create_router(access.gate))
     try:
@@ -336,6 +339,150 @@ def test_no_audio_or_provider_detail_on_audit_outage_stale_or_corrupt_first_read
         "storage_unavailable",
         "corrupt",
     ]
+
+
+@pytest.mark.parametrize(
+    "track,start,stop,values",
+    [
+        ("caller", 0, 600000, [24000, 0, 32768]),
+        ("assistant", 19, 40, [16000, 16000]),
+        ("caller", 21, 41, [0, 32768]),
+        ("assistant", 49, 65, [0]),
+        ("caller", 50, 51, []),
+        ("caller", 600001, 600005, []),
+    ],
+)
+def test_private_peaks_report_track_duration_and_intersecting_bins(
+    audio, track, start, stop, values
+):
+    result = audio.client.get(
+        PEAKS, params={"track": track, "fromMs": start, "toMs": stop}, headers=audio.headers
+    )
+    private(result)
+    assert result.status_code == 200 and result.headers["content-type"] == "application/json"
+    assert result.json() == {
+        "track": track,
+        "state": "complete",
+        "durationMs": 50,
+        "stepMs": 20,
+        "firstBin": start // 20,
+        "peaks": values,
+    }
+    audio.store.read_window.assert_not_awaited()
+    assert audio.store.read_header.await_count == int(bool(values))
+    (audit,) = audio.container.documents.values()
+    assert audit["action"] == audit["reason"] == "peaks" and audit["outcome"] == "success"
+    assert audit["recordingId"] == LAB and audit["actor"] == OWNER
+    assert "peaks" not in audit
+    assert audio.telemetry.event.call_args.kwargs["fields"] == {"recording_id": LAB}
+
+
+def test_peaks_round_up_incomplete_duration_and_accept_empty_failed_recordings(audio):
+    block, left, right = paired(0, bytes(962), bytes(962))
+    audio.store.open.return_value = replace(
+        media("incomplete"),
+        samples=481,
+        caller_bytes=left,
+        assistant_bytes=right,
+        windows=((0, len(block)),),
+    )
+    audio.store.read_header.return_value = block[4 : -left - right]
+    result = audio.client.get(PEAKS + INTERVAL, headers=audio.headers).json()
+    assert result["state"] == "incomplete" and result["durationMs"] == 21
+    assert result["peaks"] == [0, 0]
+    audio.store.open.return_value = replace(media("failed"), samples=0, windows=())
+    empty = audio.client.get(PEAKS + INTERVAL, headers=audio.headers).json()
+    assert empty["state"] == "failed" and empty["durationMs"] == 0 and empty["peaks"] == []
+    assert audio.store.read_header.await_count == 1
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "",
+        "fromMs=0&toMs=5",
+        "track=caller&toMs=50",
+        "track=caller&fromMs=0",
+        "track=both&fromMs=0&toMs=50",
+        "track=caller&fromMs=-1&toMs=50",
+        "track=caller&fromMs=20&toMs=20",
+        "track=assistant&fromMs=21&toMs=20",
+        "track=caller&fromMs=0&toMs=600001",
+        "track=caller&fromMs=1.5&toMs=50",
+        "track=assistant&fromMs=0&toMs=1e2",
+        "track=caller&fromMs=0&toMs=",
+        "track=caller&fromMs=0&toMs=50&fromMs=1",
+        "track=caller&fromMs=0&toMs=50&actor=other",
+    ],
+)
+def test_peak_query_validated_only_after_access(audio, query):
+    path = PEAKS + "?" + query
+    result = audio.client.get(path, headers=audio.headers)
+    private(result)
+    assert result.status_code == 400 and result.json() == {"code": "invalid_request"}
+    assert missing(audio.client.get(path, headers=browser(audio.identity, "other"))) == missing(
+        audio.client.get(PEAKS.replace(LAB, "bad"), headers=audio.headers)
+    )
+    assert [d["reason"] for d in audio.container.documents.values()] == [
+        "invalid_request",
+        "not_found",
+        "not_found",
+    ]
+    audio.store.read_header.assert_not_awaited()
+
+
+@pytest.mark.parametrize("source", ["test_lab", "quality_run", "simulated_caller"])
+def test_peaks_reauthorize_every_interval_and_audit_each_attempt(audio, source):
+    synthetic = source != "test_lab"
+    if synthetic:
+        audio.item.id, audio.item.source, audio.item.run_id = MEMBER, source, RUN
+    path = PEAKS.replace(LAB, audio.item.id) + INTERVAL
+    expected = []
+    for actor, roles in [
+        (ACTOR, (TESTER,)),
+        ("tester", (TESTER,)),
+        ("editor", (EDITOR,)),
+        ("other", ()),
+    ]:
+        response = audio.client.get(path, headers=browser(audio.identity, actor, roles))
+        if actor == ACTOR or (synthetic and roles):
+            assert response.status_code == 200
+            expected.append("peaks")
+        else:
+            missing(response)
+            expected.append("not_found")
+    audio.clock.return_value += timedelta(days=30)
+    missing(audio.client.get(path, headers=audio.headers))
+    assert audio.store.read_header.await_count == expected.count("peaks")
+    assert [d["reason"] for d in audio.container.documents.values()] == [*expected, "not_found"]
+    assert all(d["action"] == "peaks" for d in audio.container.documents.values())
+
+
+def test_peaks_fail_closed_on_audit_outage_corruption_and_overload(audio):
+    def request(status):
+        result = audio.client.get(PEAKS + INTERVAL, headers=audio.headers)
+        private(result)
+        assert result.status_code == status
+        assert result.json() == {"code": "overload" if status == 429 else "storage_unavailable"}
+
+    audio.container.offline = True
+    request(503)
+    audio.container.offline = False
+    pool = audio.gate.service.playback
+    assert all(pool.acquire() for _ in range(5))
+    request(429)
+    audio.store.read_header.assert_not_awaited()
+    pool.release()
+    audio.store.read_header.side_effect = [b"invalid", VECTOR["_HEADER"]]
+    request(503)
+    audio.container.reject_replace = True
+    request(503)
+    assert [d["reason"] for d in audio.container.documents.values()] == [
+        "overload",
+        "corrupt",
+        "pending",
+    ]
+    assert pool.acquire()
 
 
 def stream_request(audio, send, receive, headers=None):
