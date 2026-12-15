@@ -1158,6 +1158,89 @@ def test_gallery_compositions(gallery: Page):
         expect(agent.get_by_role("button", name=label)).to_have_css("height", "28px")
 
 
+def test_gallery_compositions_operate_by_keyboard(gallery: Page):
+    run, timing, agent = [gallery.get_by_role("group", name=n, exact=True) for n in COMPOSITIONS]
+    target = run.get_by_role("combobox", name="Target")
+    tab_to(gallery, target, limit=65)
+    gallery.keyboard.press("Enter")
+    expect(gallery.get_by_role("option", name="Draft R14")).to_be_focused()
+    gallery.keyboard.press("ArrowDown")
+    expect(gallery.get_by_role("option", name="Live R13")).to_be_focused()
+    gallery.keyboard.press("Enter")
+    expect(target).to_be_focused()
+    expect(target).to_have_text("Live R13")
+
+    count = run.get_by_role("group", name="Conversations per caller")
+    for button, key, value in (
+        ("Fewer conversations", "Space", "3"),
+        ("More conversations", "Enter", "4"),
+    ):
+        tab_to(gallery, count.get_by_role("button", name=button))
+        gallery.keyboard.press(key)
+        expect(count.locator('[aria-live="polite"]')).to_have_text(value)
+    vary = run.get_by_role("switch", name="Vary voice, accent and noise")
+    tab_to(gallery, vary)
+    gallery.keyboard.press("Space")
+    expect(vary).not_to_be_checked()
+    tab_to(gallery, run.get_by_role("button", name="Start run"))
+    expect(run.get_by_text("Sample runs started: 0", exact=True)).to_be_visible()
+    gallery.keyboard.press("Enter")
+    expect(run.get_by_text("Sample runs started: 1", exact=True)).to_be_visible()
+
+    timeout = timing.get_by_role("slider", name="Idle timeout")
+    tab_to(gallery, timeout)
+    gallery.keyboard.press("ArrowRight")
+    expect(timeout).to_have_value("50")
+    expect(timeout).to_have_attribute("aria-valuetext", "50 seconds")
+    expect(timing.get_by_text("50 s", exact=True)).to_be_visible()
+    quiet = timing.get_by_role("switch", name="Quiet update on delegation")
+    tab_to(gallery, quiet)
+    gallery.keyboard.press("Space")
+    expect(quiet).not_to_be_checked()
+    expect(timing.get_by_text("Off", exact=True)).to_be_visible()
+
+    enabled = agent.get_by_role("switch", name="Agent enabled")
+    tab_to(gallery, enabled)
+    gallery.keyboard.press("Space")
+    expect(enabled).not_to_be_checked()
+    tab_to(gallery, agent.get_by_role("tab", name="Instructions"))
+    for key, name in (
+        ("ArrowRight", "Handovers"),
+        ("ArrowRight", "Tools"),
+        ("ArrowRight", "History"),
+        ("Home", "Instructions"),
+    ):
+        gallery.keyboard.press(key)
+        tab = agent.get_by_role("tab", name=name)
+        expect(tab).to_be_focused()
+        expect(tab).to_have_attribute("aria-selected", "true")
+        expect(agent.get_by_role("tabpanel", name=name)).to_be_visible()
+
+    stack = agent.get_by_role("group", name="Show the stack for")
+    for name, key in (("Text", "Space"), ("Voice", "Enter")):
+        if name == "Voice":
+            gallery.keyboard.press("Shift+Tab")
+        else:
+            tab_to(gallery, stack.get_by_role("button", name=name))
+        button = stack.get_by_role("button", name=name)
+        expect(button).to_be_focused()
+        gallery.keyboard.press(key)
+        expect(button).to_have_attribute("aria-pressed", "true")
+    textbox = agent.get_by_role("textbox", name="Routing description")
+    tab_to(gallery, textbox)
+    gallery.keyboard.press("Control+End")
+    gallery.keyboard.type("!")
+    expect(textbox).to_have_value("Help callers reschedule or cancel existing appointments!")
+    expect(agent.get_by_text("56 of 1,024 bytes", exact=True)).to_be_visible()
+    for name, key, result in (
+        ("Preview full prompt", "Enter", "Sample prompt: Help callers manage bookings."),
+        ("Try in Test Lab", "Space", "Sample Test Lab ready."),
+    ):
+        tab_to(gallery, agent.get_by_role("button", name=name))
+        gallery.keyboard.press(key)
+        expect(agent.get_by_text(result, exact=True)).to_be_visible()
+
+
 def test_gallery_keyboard_route_and_targets(gallery: Page):
     gallery.set_viewport_size({"width": 320, "height": 800})
     assert gallery.evaluate("document.documentElement.scrollWidth <= innerWidth")
