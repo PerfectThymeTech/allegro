@@ -72,6 +72,8 @@ class Blobs:
                     continuation_token = None
 
                     async def __anext__(page):
+                        if self.fault == "unavailable":
+                            raise RuntimeError("provider detail")
                         if self.fail_at is not None and self.fail_at == continuation_token:
                             raise TimeoutError
                         found = [item async for item in items(continuation_token)]
@@ -228,6 +230,19 @@ def test_invalid_run_request_and_missing_csrf_do_not_delete(erasure):
     remove(erasure, 400, RUN_URL + "?cursor=untrusted")
     response = erasure.client.request("DELETE", RUN_URL, headers=erasure.headers, content=b"x")
     assert response.status_code == 400 and not erasure.blobs.deleted
+
+
+def test_unavailable_store_is_not_a_batch_timeout_and_replay_still_validates(erasure):
+    erasure.blobs.add(member(1))
+    erasure.blobs.fault = "unavailable"
+    remove(erasure, 503)
+    assert not erasure.blobs.deleted
+    erasure.blobs.fault = None
+    remove(erasure, 204)
+    remove(erasure, 400, RUN_URL + "?cursor=untrusted")
+    remove(erasure, 204)
+    (item,) = erasure.container.documents.values()
+    assert item["outcome"] == "success" and item["deletedCount"] == 1
 
 
 def test_resume_both_phases_after_batch_timeout_restart_and_lost_ack(erasure):

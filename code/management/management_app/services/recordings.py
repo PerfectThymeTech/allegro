@@ -13,7 +13,7 @@ from management_app.adapters.recording_store import (
     Media,
     RecordingStore,
     ScopeMismatch,
-    StoreUnavailable,
+    StoreTimeout,
     VersionConflict,
 )
 from management_app.metrics import ManagementMetrics
@@ -200,6 +200,6 @@ class Recordings:
             return 404
         except VersionConflict:
             return 409
-        except TimeoutError, StoreUnavailable:
+        except TimeoutError, StoreTimeout:
             return 202
         return 202

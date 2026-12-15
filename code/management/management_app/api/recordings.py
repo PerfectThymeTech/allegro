@@ -132,6 +132,8 @@ class RecordingAccess:
         action: Action,
         target: str,
         operation: Callable[[Grant], Awaitable[Response]],
+        *,
+        valid_request: Callable[[], Awaitable[bool]] | None = None,
     ) -> Response:
         actor = None
         reservation = None
@@ -145,11 +147,13 @@ class RecordingAccess:
                     response = failure(404)
                 else:
                     reservation = grant.audit
-                    if action == "delete_run" and reservation.record.outcome == "success":
-                        self._event(action, target, action, reservation)
-                        return Response(status_code=204, headers=PRIVATE)
                     try:
-                        response, reason = await self._perform(action, grant, operation)
+                        if valid_request and not await valid_request():
+                            response, reason = failure(400), "invalid_request"
+                        elif action == "delete_run" and reservation.record.outcome == "success":
+                            response, reason = Response(status_code=204), action
+                        else:
+                            response, reason = await self._perform(action, grant, operation)
                     finally:
                         progressed = (
                             reservation.record.checkpoint != grant.audit.record.checkpoint
@@ -184,9 +188,10 @@ class RecordingAccess:
             outcome: Outcome = (
                 "pending" if reason == "pending" else ("success" if reason == action else "failure")
             )
-            reservation = await self.service.timed(
-                "audit", self.service.audit.complete(reservation, outcome, reason)
-            )
+            if action != "delete_run" or reservation.record.outcome != "success":
+                reservation = await self.service.timed(
+                    "audit", self.service.audit.complete(reservation, outcome, reason)
+                )
         except Advanced as race:
             done = race.saved.record.outcome == "success"
             self._event(action, target, "delete_run" if done else "pending", race.saved)
@@ -332,18 +337,23 @@ def create_router(access: RecordingAccess) -> APIRouter:
     async def delete_run(request: Request, target: str) -> Response:
         deadline = asyncio.get_running_loop().time() + 25
 
-        async def advance(grant: Grant) -> Response:
+        async def empty_request() -> bool:
             if request.query_params:
-                return failure(400)
+                return False
             async with asyncio.timeout_at(deadline):
                 async for part in request.stream():
                     if part:
-                        return failure(400)
+                        return False
+            return True
+
+        async def advance(grant: Grant) -> Response:
             return Response(status_code=await access.service.delete_run(grant, deadline))
 
         try:
             async with asyncio.timeout(30):
-                return await access.dispatch(request, "delete_run", target, advance)
+                return await access.dispatch(
+                    request, "delete_run", target, advance, valid_request=empty_request
+                )
         except TimeoutError:
             return failure(503)
 

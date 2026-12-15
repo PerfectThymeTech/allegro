@@ -35,6 +35,10 @@ class StoreUnavailable(RuntimeError):
     pass
 
 
+class StoreTimeout(StoreUnavailable):
+    pass
+
+
 class CorruptRecording(StoreUnavailable):
     pass
 
@@ -201,16 +205,21 @@ def _index(location: Location, tail: bytes, now: datetime) -> Media:
 
 
 async def _read[T](operation: Callable[[], Awaitable[T]]) -> T:
-    for _ in range(2):
+    for attempt in range(2):
         try:
             async with asyncio.timeout(2):
                 return await operation()
         except ResourceNotFoundError, ScopeMismatch:
             raise
         except HttpResponseError as error:
+            if attempt and error.status_code in {408, 504}:
+                raise StoreTimeout from None
             if error.status_code not in {408, 429, 500, 502, 503, 504}:
                 break
-        except TimeoutError, ServiceRequestError, ServiceResponseError:
+        except TimeoutError:
+            if attempt:
+                raise StoreTimeout from None
+        except ServiceRequestError, ServiceResponseError:
             continue
         except Exception:
             break
@@ -292,6 +301,7 @@ class RecordingStore:
         if item.environment != self.environment:
             raise ScopeMismatch
         blob = self._container.get_blob_client(_path(item.id))
+        timed_out = False
         try:
             async with asyncio.timeout(2):
                 await blob.delete_blob(
@@ -307,13 +317,18 @@ class RecordingStore:
                 raise VersionConflict from None
             if error.status_code not in {408, 429, 500, 502, 503, 504}:
                 raise StoreUnavailable from None
-        except TimeoutError, ServiceRequestError, ServiceResponseError:
+            timed_out = error.status_code in {408, 504}
+        except TimeoutError:
+            timed_out = True
+        except ServiceRequestError, ServiceResponseError:
             pass
         current = await self.locate(item.id, strict=True)
         if current is None:
             return True
         if current.etag != item.etag:
             raise VersionConflict
+        if not timed_out:
+            raise StoreUnavailable
         return False
 
     async def first(self, run_id: str) -> Location | None:
