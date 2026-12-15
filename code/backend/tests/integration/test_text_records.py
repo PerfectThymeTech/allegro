@@ -1,0 +1,176 @@
+"""Authenticated chat and asynchronous, session-consistent record transitions."""
+
+import asyncio
+
+import pytest
+from caller_runtime.services.record_writer import RecordWriter
+
+from caller_runtime.adapters.record_repository import RecordRepository
+from caller_runtime.domain.records import Record, Revision
+from tests.contract.test_text_endpoint import (
+    admission_case as admission_case,
+)
+from tests.contract.test_text_endpoint import (
+    authority_store as authority_store,
+)
+from tests.contract.test_text_endpoint import (
+    endpoint as endpoint,
+)
+from tests.contract.test_text_endpoint import (
+    open_conversation,
+)
+from tests.contract.test_text_endpoint import (
+    reviewed_runtime_options as reviewed_runtime_options,
+)
+from tests.contract.test_text_endpoint import (
+    signed_test_permit as signed_test_permit,
+)
+from tests.contract.test_text_endpoint import (
+    text_execution_case as text_execution_case,
+)
+from tests.doubles import parse_sse
+from tests.record_doubles import RecordStore
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+def identifier(response):
+    events = parse_sse(response.text)
+    assert response.status_code == 200 and events[0][0] == "conversation"
+    return events[0][1]["conversationId"]
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_effective_ids_and_failures_do_not_change_chat(endpoint):
+    store = endpoint.records
+    first = identifier(open_conversation(endpoint, 1))
+    second = identifier(endpoint.post(2))
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    assert set(store._container.records) == {first, second}
+    assert not store._container.records[first]["running"]
+    assert endpoint.post(3, actor="foreign", conversationId=second).status_code != 200
+    legacy = endpoint.history.records[first]
+    for field in ("historyVersion", "entries", "pendingDestination"):
+        legacy.pop(field)
+    legacy["turns"] = [{"role": "user", "content": "old-private-question"}]
+    fresh = identifier(endpoint.post(4, conversationId=first))
+    assert fresh != first
+    endpoint.controls["oversized"] = True
+    response = endpoint.post(5, conversationId=second)
+    assert parse_sse(response.text)[-1][0] == "error"
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    assert set(store._container.records) == {first, second, fresh}
+    assert len(store._versions[first]) == 2
+    failed = store._container.records[second]
+    assert failed["status"] == "active" and not failed["running"]
+    assert failed["failedTurns"][-1]["code"] == "upstream_unavailable"
+    assert "private-question" not in str(store._container.records)
+
+
+@pytest.mark.anyio
+async def test_visible_transitions_reopen_on_other_replica_and_never_after_goodbye():
+    store = RecordStore()
+    clock = store.clock
+    a, b = store.replica("a"), store.replica("b")
+    a.commit_delay = 0.5
+    a.propagation_delay = 0.25
+    dispatched, committed = asyncio.Event(), asyncio.Event()
+    write = a._write
+
+    async def observed(*args, **kwargs):
+        dispatched.set()
+        result = await write(*args, **kwargs)
+        committed.set()
+        return result
+
+    a._write = observed
+    reader = RecordRepository(container=b, utc_now=clock.utc_now)
+    revision = Revision(id="r1", number=1)
+
+    def turn():
+        return Record.start(
+            id="chat",
+            at=clock.utc_now(),
+            revision=revision,
+            channel="text",
+            entry_agent_id="welcome",
+            idle_seconds=30,
+        )
+
+    async with RecordWriter(
+        RecordRepository(container=a, utc_now=clock.utc_now), utc_now=clock.utc_now
+    ) as writer:
+        observer = writer.begin(turn(), new=True)
+        observer.waiting()
+        for index in range(2):
+            await asyncio.wait_for(dispatched.wait(), 1)
+            dispatched.clear()
+            before = await reader.load("chat")
+            assert before.record.running if index else before is None
+            clock.advance(0.5)
+            await asyncio.wait_for(committed.wait(), 1)
+            committed.clear()
+            assert await reader.load("chat") == before
+            clock.advance(0.25)
+            assert (await reader.load("chat")).record.running is (index == 0)
+    revision = Revision(id="r2", number=2)
+    async with RecordWriter(reader, utc_now=clock.utc_now) as writer:
+        for _ in range(2):
+            clock.advance(30)
+            writer.begin(turn(), new=False).waiting()
+            await writer.flush()
+        writer.begin(turn(), new=False).end("goodbye")
+        await writer.flush()
+        ended = await reader.load("chat")
+        assert ended.record.reopen_count == 2 and ended.record.end_reason == "goodbye"
+        assert ended.record.revisions_used[-1] == revision
+        writer.begin(turn(), new=False).waiting()
+        await writer.flush()
+        assert await reader.load("chat") == ended and writer.counts["late"] == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("case", ["pending", "uncertain", "expired"])
+async def test_no_backfill_and_only_positive_absence_counts_as_missing(case):
+    store = RecordStore(deletion_delay=20)
+    now = store.clock.utc_now
+    replica = store.replica("b")
+    repo = RecordRepository(
+        container=replica, utc_now=now, test_ttl_seconds=1 if case == "expired" else 30
+    )
+    record = Record.start(
+        id="c",
+        at=now(),
+        revision=Revision(id="v", number=1),
+        channel="text",
+        entry_agent_id="welcome",
+    )
+    if case != "uncertain":
+        await repo.save(record, mutation_id="a" * 32)
+    if case == "expired":
+        store.clock.advance(1)
+    if case == "pending":
+        replica = store.replica("a")
+        store._versions["c"][0].visible_at = 1
+        read = replica.read_item
+
+        async def delayed(**kwargs):
+            try:
+                return await read(**kwargs)
+            finally:
+                store.clock.advance(1)
+
+        replica.read_item = delayed
+        repo = RecordRepository(container=replica, utc_now=now)
+    async with RecordWriter(repo, utc_now=now) as writer:
+        writer.begin(record, new=False).waiting(failure="lost_client")
+        await writer.flush()
+        assert writer.counts["missing"] == int(case == "expired")
+        assert writer.counts["unresolved"] == int(case == "uncertain")
+        if case == "pending":
+            assert (await repo.load("c")).record.failed_turn_count == 1
+        else:
+            assert len(store.attempts) == int(case == "expired")

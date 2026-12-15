@@ -28,6 +28,7 @@ REPLY = "Synthetic shared streamed reply"
 
 @pytest.fixture
 def endpoint(
+    request,
     reviewed_runtime_options,
     signed_test_permit,
     admission_case,
@@ -43,6 +44,7 @@ def endpoint(
     service, repository, container, controlled_clock, permit, cache = admission_case
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     history = ContainerDouble(partition_field="ownerKey")
+    records = getattr(request, "param", None)
 
     class Credentials:
         async def get_token(self, scope):
@@ -63,11 +65,14 @@ def endpoint(
         )
 
     async def containers(name):
+        if name == "conversation-records":
+            return records.replica("text")
         return {"call-sessions": container, "text-conversations": history}[name]
 
     options = RuntimeOptions(
         **(
             reviewed_runtime_options
+            | {"records_enabled": records is not None}
             | {"manager_issuer": assertion.issuer, "manager_audience": assertion.audience}
         )
     )
@@ -117,6 +122,7 @@ def endpoint(
             post=post,
             body=body,
             history=history,
+            records=records,
             requests=requests,
             controls=controls,
             release=release,
