@@ -6,8 +6,10 @@ import pytest
 
 from caller_runtime.adapters.record_repository import RecordRepository, RecordUnavailable
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
+from caller_runtime.domain.shared_history import Handover as Decision
 from caller_runtime.services.record_aggregates import aggregates
 from caller_runtime.services.record_queries import InvalidQuery, Query, detail, page
+from caller_runtime.services.record_writer import RecordWriter
 from tests.record_doubles import RecordStore
 
 pytestmark = pytest.mark.anyio
@@ -148,6 +150,40 @@ def move(agent, community, result="applied"):
 
 def call(tool):
     return ToolCall(toolId=tool, actionName="check", outcome="ok", offsetMs=0, durationMs=1)
+
+
+async def test_pending_routing_target_is_not_a_community_visit(store):
+    repo = repository(store)
+    now = store.clock.utc_now
+    query = Query.parse(RANGE | {"bucket": "day", "communityId": "billing"}, aggregate=True)
+    async with RecordWriter(repo, utc_now=now) as writer:
+        turn = writer.begin(start(store, "chat"), new=True)
+        for entered, source, destination, role in (
+            (False, "entry", "routing", "routing"),
+            (True, "routing", "desk", "ordinary"),
+        ):
+            turn.handover(
+                Decision(
+                    sourceAgentId=source,
+                    sourceRole="routing" if entered else "ordinary",
+                    destinationAgentId=destination,
+                    destinationRole=role,
+                    targetCommunityId="billing",
+                    path="routing",
+                    reason="applied",
+                    outcome="applied",
+                )
+            )
+            store.clock.advance(10)
+            writer.tick()
+            await writer.flush()
+            record = (await read(store))["items"][0]
+            assert record["firstCommunityId"] == ("billing" if entered else None)
+            assert record["handovers"][-1]["communityId"] == record["firstCommunityId"]
+            assert ids(await read(store, communityId="billing")) == (["chat"] if entered else [])
+            totals = (await aggregates(repo, query, now)).data["totals"]
+            assert totals["total"] == int(entered)
+            assert totals["byFirstCommunity"] == ({"billing": 1} if entered else {})
 
 
 async def test_retained_matches_exclude_refusals_and_combine_with_and(store):

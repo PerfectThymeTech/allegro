@@ -156,7 +156,8 @@ class Observer:
             Handover(
                 fromAgentId=row.source_agent_id,
                 toAgentId=row.destination_agent_id,
-                communityId=row.target_community_id,
+                # Routing receives a pending destination, not a community visit.
+                communityId=None if row.destination_role == "routing" else row.target_community_id,
                 result=row.reason,
                 path=row.path,
                 offsetMs=self.offset(),
