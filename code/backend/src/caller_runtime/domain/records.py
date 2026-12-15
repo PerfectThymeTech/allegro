@@ -265,6 +265,7 @@ class Record(RecordSummary):
     truncated: bool = False
     turn_at: RecordTime = Field(alias="turnAt")
     turn_id: str = Field(default="", alias="turnId", pattern="^(?:[0-9a-f]{32})?$")
+    ordered: bool = Field(default=False, exclude_if=lambda v: not v)
     sequence: Count = 0
     recent: tuple[Annotated[str, Field(pattern="^[0-9a-f]{32}$")], ...] = Field(
         default=(), max_length=16
@@ -306,7 +307,7 @@ class Record(RecordSummary):
         if self.channels != ("text",) or self.end_reason == "goodbye":
             return self
         record = self.effective(at).use_revision(revision, at=at, nonce=nonce)
-        at = max(at, record.last_checkpoint_at)
+        at = max(at, record.last_checkpoint_at, record.last_reply_at or record.started_at)
         if record.ended_at is not None and at >= record.due_at:
             record = record.add_reopen(milliseconds(record.started_at, at)).model_copy(
                 update={

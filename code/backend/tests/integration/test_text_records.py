@@ -8,6 +8,7 @@ from time import monotonic_ns
 import pytest
 
 from caller_runtime.adapters.record_repository import RecordExpired, RecordRepository
+from caller_runtime.domain.conversation import TextOrder
 from caller_runtime.domain.records import Handover, Record, Revision
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy
@@ -451,6 +452,42 @@ async def test_delayed_older_turn_contributes_without_reverting_latest_state(ter
                 newest.outcome,
             )
             assert not early.counts["late"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_slower_replica_uses_authority_order_and_preserves_legacy_time_order(legacy):
+    store = RecordStore()
+    clock = store.clock
+    old = TextOrder(key="chat", nonce="1" * 32, predecessors=())
+    new = TextOrder(key="chat", nonce="2" * 32, predecessors=() if legacy else (old.nonce,))
+    async with worker(store, "fast") as fast, worker(store, "slow") as slow:
+        initial = start(store, "chat", "text")
+        first = fast.begin(initial, new=True, order=None if legacy else old)
+        first.position("billing", "billing")
+        first.waiting("lost_client")
+        await fast.flush()
+        observed = initial.started_at + timedelta(seconds=1 if legacy else -1)
+        next_turn = initial.model_copy(update={"started_at": observed})
+        second = slow.begin(next_turn, new=False, order=new, restoring=True)
+        second.restored("routing", None)
+        await slow.flush()
+        running = store._container.records["chat"]
+        assert running["running"] and running["turnId"] == new.nonce
+        assert running["currentAgentId"] == "routing" and not running["facts"]["failed"]
+        clock.advance(2)
+        second.answered(community=True)
+        second.end("goodbye")
+        await slow.flush()
+        final = store._container.records["chat"]
+        assert final["endReason"] == "goodbye" and final["outcome"] == "resolved"
+        assert final["failedTurnCount"] == 1 and final["lengthSeconds"] == 2
+        assert not slow.counts["dropped"]
+        third = TextOrder(key="chat", nonce="3" * 32, predecessors=())
+        fast.begin(next_turn, new=False, order=third).waiting()
+        await fast.flush()
+        assert fast.counts["late"] == 1
+        assert store._container.records["chat"] == final
 
 
 @pytest.mark.anyio

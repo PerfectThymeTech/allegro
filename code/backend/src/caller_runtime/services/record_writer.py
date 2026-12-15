@@ -88,6 +88,7 @@ class Observer:
                 self.traceparent = writer.telemetry.headers().get("traceparent", "")
         self.delta = record
         self.nonce = uuid7().hex
+        self.ordered = False
         self.predecessors: tuple[str, ...] | None = ()
         self.verify_history: Callable[[], Awaitable[HistoryOrder]] | None = None
         self.verified = True
@@ -205,6 +206,12 @@ class Observer:
             community_answer=community or self.delta.facts.community_answer,
         )
 
+    def precedes(self, current: Record) -> bool:
+        # Legacy turn ids are random UUIDs, not comparable to admission orders.
+        if self.ordered and (current.ordered or current.turn_id in (self.predecessors or ())):
+            return self.nonce < current.turn_id
+        return (self.delta.started_at, self.nonce) < (current.turn_at, current.turn_id)
+
     async def verify_order(self) -> None:
         if self.late or self.verified:
             return
@@ -251,7 +258,7 @@ def reconcile(current: Record, job: Snapshot) -> Record:
     turn, delta = job.observer, job.delta
     assert turn is not None and delta is not None
     same = current.turn_id == turn.nonce
-    older = (delta.started_at, turn.nonce) < (current.turn_at, current.turn_id)
+    older = not same and turn.precedes(current)
     if turn.nonce in current.recent or (same and current.sequence >= job.sequence):
         return current
     if same and current.sequence != turn.acknowledged:
@@ -305,8 +312,9 @@ def reconcile(current: Record, job: Snapshot) -> Record:
     else:
         updated = updated.model_copy(
             update={
-                "turn_at": delta.started_at,
+                "turn_at": max(delta.started_at, current.turn_at),
                 "turn_id": turn.nonce,
+                "ordered": turn.ordered,
                 "sequence": job.sequence,
                 "facts": facts,
                 "current_agent_id": delta.current_agent_id,
@@ -498,6 +506,7 @@ class RecordWriter:
     ) -> Observer:
         turn = Observer(self, record, correlation_id)
         if order:
+            turn.ordered = True
             turn.nonce = order.nonce
             turn.predecessors = order.predecessors
         if not restoring:
@@ -763,10 +772,7 @@ class RecordWriter:
                         unresolved()
                         return
                 if turn.late or current.end_reason == "goodbye":
-                    if turn.late or (job.delta.started_at, turn.nonce) > (
-                        current.turn_at,
-                        current.turn_id,
-                    ):
+                    if turn.late or (turn.nonce != current.turn_id and not turn.precedes(current)):
                         self._discard(job, "late", origin=current.origin)
                     elif turn.nonce not in current.recent:
                         unresolved()
