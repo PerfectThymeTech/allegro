@@ -642,10 +642,15 @@ evaluation. Only the latter two may include opaque `runId` and `itemId`. There i
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start
 offset, duration in milliseconds and outcome (`ok`, `error`, `timeout`, `denied`), not payloads.
-`interruptOffsetsMs` marks interrupted speech. Text adds `lastReplyAt`, `failedTurns` and
-`reopenOffsetsMs`. Offsets are milliseconds from the original start, including closed gaps.
+`interruptOffsetsMs` marks verified caller speech while audible assistant output is queued or
+awaiting playback acknowledgement, including greetings. Text adds `lastReplyAt`, `failedTurns`
+and `reopenOffsetsMs`. The opening greeting and turn replies use the `text.completed` timestamp,
+not the time the later handover or history save finishes. Offsets are milliseconds from the
+original start, including closed gaps.
 At 256 combined event rows or the 32 KiB item limit, further detail may be omitted. Use the
 separate counters, not array lengths. `truncated` also signals revision overflow.
+Delayed evidence from a turn admitted before the goodbye turn can update counts, revision
+history and the earliest community visit without changing the terminal outcome or latest position.
 
 Only ended records include `endedAt`, `lengthSeconds`, `endReason` and one `outcome`.
 The [lifecycle](architecture.md#conversation-records) determines the end reason. The first

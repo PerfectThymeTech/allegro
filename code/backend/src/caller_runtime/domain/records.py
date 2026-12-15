@@ -132,6 +132,11 @@ class Revision(Metadata):
     number: int = Field(ge=1, le=2**63 - 1)
 
 
+class RevisionUse(Metadata):
+    at: RecordTime
+    nonce: str = Field(pattern="^(?:[0-9a-f]{32})?$")
+
+
 class Position(Metadata):
     id: Identifier
     started_at: RecordTime = Field(alias="startedAt")
@@ -238,7 +243,9 @@ class Record(RecordSummary):
     item_id: Identifier | None = Field(default=None, alias="itemId", exclude_if=lambda x: x is None)
     revision: Revision
     revisions_used: tuple[Revision, ...] = Field(alias="revisionsUsed", min_length=1, max_length=8)
+    revision_uses: tuple[RevisionUse, ...] = Field(default=(), max_length=7, alias="revisionUses")
     entry_agent_id: Identifier = Field(alias="entryAgentId")
+    first_community_offset_ms: Count | None = Field(default=None, alias="firstCommunityOffsetMs")
     handovers: tuple[Handover, ...] = Field(default=(), max_length=MAX_ROWS)
     tool_calls: tuple[ToolCall, ...] = Field(default=(), alias="toolCalls", max_length=MAX_ROWS)
     interrupt_offsets_ms: tuple[Count, ...] = Field(
@@ -290,10 +297,12 @@ class Record(RecordSummary):
             }
         )
 
-    def resume(self, at: datetime, revision: Revision, idle_seconds: int) -> Self:
+    def resume(
+        self, at: datetime, revision: Revision, idle_seconds: int, *, nonce: str = ""
+    ) -> Self:
         if self.channels != ("text",) or self.end_reason == "goodbye":
             return self
-        record = self.effective(at).use_revision(revision)
+        record = self.effective(at).use_revision(revision, at=at, nonce=nonce)
         at = max(at, record.last_checkpoint_at)
         if record.ended_at is not None and at >= record.due_at:
             record = record.add_reopen(milliseconds(record.started_at, at)).model_copy(
@@ -372,12 +381,26 @@ class Record(RecordSummary):
     def add_handover(self, row: Handover) -> Self:
         if type(row) is not Handover:
             raise ValueError("invalid_handover")
-        position: dict[str, str | None] = {}
+        record = self
         if row.result == "applied":
-            position.update(current_agent_id=row.to_agent_id, current_community_id=row.community_id)
-            if row.path == "routing" and self.first_community_id is None:
-                position["first_community_id"] = row.community_id
-        return self._append("handovers", "handover_count", row, **position)
+            if row.path == "routing" and row.community_id is not None:
+                record = self.visit_community(row.community_id, row.offset_ms)
+            record = record.model_copy(
+                update={
+                    "current_agent_id": row.to_agent_id,
+                    "current_community_id": row.community_id,
+                }
+            )
+        return record._append("handovers", "handover_count", row)
+
+    def visit_community(self, community: str, offset_ms: int) -> Self:
+        if self.first_community_id is not None and (
+            self.first_community_offset_ms is None or offset_ms >= self.first_community_offset_ms
+        ):
+            return self
+        return self.model_copy(
+            update={"first_community_id": community, "first_community_offset_ms": offset_ms}
+        )
 
     def add_tool(self, row: ToolCall) -> Self:
         if type(row) is not ToolCall:
@@ -406,6 +429,8 @@ class Record(RecordSummary):
             self.revisions_used
         ):
             raise ValueError("invalid_record_revisions")
+        if self.revision_uses and len(self.revision_uses) != len(self.revisions_used) - 1:
+            raise ValueError("invalid_revision_uses")
         return self
 
     @classmethod
@@ -442,15 +467,29 @@ class Record(RecordSummary):
             firstCommunityId=None,
         )
 
-    def use_revision(self, revision: Revision) -> Self:
+    def use_revision(
+        self, revision: Revision, *, at: datetime | None = None, nonce: str = ""
+    ) -> Self:
         if type(revision) is not Revision:
             raise ValueError("invalid_record_revision")
         if revision == self.revision:
             return self
-        others = tuple(r for r in self.revisions_used[1:] if r != revision) + (revision,)
+        uses = self.revision_uses or (RevisionUse(at=self.turn_at, nonce=self.turn_id),) * (
+            len(self.revisions_used) - 1
+        )
+        by_revision = dict(zip(self.revisions_used[1:], uses, strict=True))
+        observed = RevisionUse(at=at or self.turn_at, nonce=nonce)
+        previous = by_revision.get(revision)
+        if previous and (observed.at, observed.nonce) < (previous.at, previous.nonce):
+            return self
+        by_revision.pop(revision, None)
+        by_revision[revision] = observed
+        others = sorted(by_revision.items(), key=lambda item: (item[1].at, item[1].nonce))
+        retained = others[-7:]
         return self.model_copy(
             update={
-                "revisions_used": (self.revision, *others[-7:]),
+                "revisions_used": (self.revision, *(r for r, _ in retained)),
+                "revision_uses": tuple(use for _, use in retained),
                 "truncated": self.truncated or len(others) > 7,
             }
         )

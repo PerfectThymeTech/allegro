@@ -1,15 +1,17 @@
 """Authenticated chat and asynchronous, session-consistent record transitions."""
 
 import asyncio
+from datetime import timedelta
+from time import monotonic_ns
 
 import pytest
 
 from caller_runtime.adapters.record_repository import RecordRepository
-from caller_runtime.domain.records import Record, Revision
+from caller_runtime.domain.records import Handover, Record, Revision
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy
 from caller_runtime.services.record_queries import live
-from caller_runtime.services.record_writer import RecordWriter
+from caller_runtime.services.record_writer import Observer, RecordWriter
 from tests.contract.test_text_endpoint import (
     admission_case as admission_case,
 )
@@ -284,6 +286,78 @@ async def test_visible_transitions_reopen_on_other_replica_and_never_after_goodb
         writer.begin(turn(), new=False).waiting()
         await writer.flush()
         assert await reader.load("chat") == ended and writer.counts["late"] == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("terminal", [False, True], ids=["active", "goodbye"])
+async def test_delayed_older_turn_contributes_without_reverting_latest_state(terminal):
+    store = RecordStore()
+    now = store.clock.utc_now
+    repo = RecordRepository(container=store.replica("reader"), utc_now=now)
+
+    def admission(number):
+        return Record.start(
+            id="chat",
+            channel="text",
+            at=now(),
+            entry_agent_id="routing",
+            revision=Revision(id=f"r{number}", number=number),
+        )
+
+    def visit(turn, community):
+        turn.delta = turn.delta.add_handover(
+            Handover(
+                fromAgentId="routing",
+                toAgentId=community,
+                communityId=community,
+                path="routing",
+                result="applied",
+                offsetMs=turn.offset(),
+            )
+        )
+
+    async with worker(store, "early") as early, worker(store, "later") as later:
+        original = early.begin(admission(1), new=True)
+        for _ in range(256):
+            original.tool("tool", "lookup", monotonic_ns(), "ok")
+        original.waiting()
+        await early.flush()
+        store.clock.advance(10)
+        first_visit_at = now()
+        # Delay even the earlier running write until the later replica commits its turn.
+        first = Observer(early, admission(2), None)
+        visit(first, "billing")
+        first.tool("billing-tool", "lookup", monotonic_ns(), "ok")
+        store.clock.advance(2)
+        second = later.begin(admission(3), new=False)
+        visit(second, "sales")
+        store.clock.advance(1)
+        if terminal:
+            second.end("goodbye")
+        else:
+            second.waiting()
+        await later.flush()
+        newest = (await repo.load("chat")).record
+        assert newest.first_community_id == "sales" and newest.truncated and not newest.handovers
+
+        first.restored("billing", "billing")
+        first.waiting()
+        await early.flush()
+        merged = (await repo.load("chat")).record
+        assert merged.first_community_id == "billing" and not merged.handovers
+        assert merged.first_community_offset_ms == (
+            first_visit_at - merged.started_at
+        ) // timedelta(milliseconds=1)
+        assert merged.current_community_id == newest.current_community_id == "sales"
+        assert [revision.id for revision in merged.revisions_used] == ["r1", "r2", "r3"]
+        assert merged.tool_call_count == 257 and merged.handover_count == 2
+        assert (merged.status, merged.ended_at, merged.length_seconds, merged.outcome) == (
+            newest.status,
+            newest.ended_at,
+            newest.length_seconds,
+            newest.outcome,
+        )
+        assert not early.counts["late"]
 
 
 @pytest.mark.anyio

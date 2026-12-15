@@ -222,6 +222,10 @@ def _append(record: Record, delta: Record, before: Record) -> Record:
             )
         else:
             record = record.add_tool(row.model_copy(update={"offset_ms": shift + row.offset_ms}))
+    if delta.first_community_id is not None and delta.first_community_offset_ms is not None:
+        record = record.visit_community(
+            delta.first_community_id, shift + delta.first_community_offset_ms
+        )
     return record.model_copy(update={**counts, "truncated": record.truncated or delta.truncated})
 
 
@@ -236,7 +240,7 @@ def reconcile(current: Record, job: Snapshot) -> Record:
     if same and current.sequence != turn.acknowledged:
         # A response was lost and a later read cannot establish the committed delta.
         raise RecordUnavailable
-    if current.end_reason == "goodbye":
+    if current.end_reason == "goodbye" and not older:
         return current
     if same and current.end_reason == "runtime_restart":
         if job.at >= current.due_at:
@@ -257,10 +261,13 @@ def reconcile(current: Record, job: Snapshot) -> Record:
     ):
         return current
     if not same and not older and job.kind != "create":
-        current = current.resume(delta.started_at, delta.revision, delta.idle_seconds)
+        current = current.resume(
+            delta.started_at, delta.revision, delta.idle_seconds, nonce=turn.nonce
+        )
     updated = _append(current, delta, turn.previous)
     if older:
-        # A delayed completion contributes counts, not position or last-turn facts.
+        # Delayed evidence contributes metadata, not position or last-turn facts.
+        updated = updated.use_revision(delta.revision, at=delta.started_at, nonce=turn.nonce)
         if job.failure:
             updated = updated.add_failure(
                 FailedTurn(offsetMs=milliseconds(current.started_at, job.at), code=job.failure)
@@ -285,7 +292,6 @@ def reconcile(current: Record, job: Snapshot) -> Record:
                 "facts": facts,
                 "current_agent_id": delta.current_agent_id,
                 "current_community_id": delta.current_community_id,
-                "first_community_id": updated.first_community_id or delta.first_community_id,
             }
         )
         if job.kind == "waiting":
@@ -710,7 +716,12 @@ class RecordWriter:
                         self._discard(job, "dropped")
                         return
                 current = previous.record
-            if turn and current.end_reason == "goodbye":
+            if (
+                turn
+                and job.delta
+                and current.end_reason == "goodbye"
+                and (job.delta.started_at, turn.nonce) > (current.turn_at, current.turn_id)
+            ):
                 self._discard(job, "late", origin=current.origin)
                 return
             result = current.effective(self.utc_now()) if turn is None else reconcile(current, job)
