@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 7
+review_rounds: 8
 updated: 2026-12-15
 ---
 
@@ -102,3 +102,4 @@ on the human's behalf.
 - 2026-12-15 — review round 7: 1 applied, 0 rejected, 0 escalated; acknowledged the existing text-control ordering ID fix (58a8e80); 9 focused unit cases passed
 - 2026-12-15 — T027: maintainer confirmed in light and dark on 07a98f6 (Chromium 159.0.8154.6, Windows Narrator 10.0.26100.9711) one announcement per displayed toast, no superseded or expiry speech, retained focus and inline-only failure. Recorded the manual results in questions.md.
 - 2026-12-15 — FR-029 follow-up to T040: moved the delayed-reply example before the three final compositions. All 12 two-theme order, keyboard, composition and asset checks passed; no change to the controls tested with Narrator.
+- 2026-12-15 — review round 8: 1 applied, 0 rejected, 0 escalated; acknowledged the canonical Windows pre-commit fix (#200, f61cb3d) already integrated by ef71458; no code/tools/ diff against main
