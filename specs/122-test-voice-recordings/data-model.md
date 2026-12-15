@@ -4,12 +4,12 @@
 
 | Entity | Required values and invariants |
 | --- | --- |
-| Availability | Backend setting, default false. No per-user preference. A Test page choice belongs to one start attempt in one tab, never to a profile, cookie or persistent browser store. |
-| Recording request | Optional signed extension of a speech permit. Source `test_lab` has no run; `simulated_caller` and `quality_run` require a run ID. Owner is `StartPermit.actor_key` (SHA-256 of UTF-8 tenant ID, NUL, actor ID), the tester or run starter. No display name. |
-| Recording | One per admitted recorded voice leg. Immutable v1 ID, environment, owner key, source, optional run ID, conversation ID, leg, published revision ID and number, UTC start. Today `sessionId` identifies the voice conversation and its only leg (1); an agent or generation change is not another leg. No transcript, prompt, tool result or user label. |
-| Track | Exactly caller and assistant. Mono 24,000 Hz, PCM16LE before compression. Each has stored byte count, sample count including gaps, observed frame offsets and 20 ms peaks. Both begin at session zero; pad gaps and the shorter side with silence. |
-| Commit | One atomic pair of track windows with peak vectors, cumulative sizes, common duration, seek index and state. See [media v1](contracts/media.md). No secondary media index, untracked file or permanent mix. |
-| Audit | One management operation ID per attempt, UTC timestamp and `dayBucket`, actor key or fixed anonymous/system actor, action, recording ID **or** run ID and deleted count, outcome, bounded reason and correlation ID. Never persist invalid raw identifiers. No audio, peaks, text, URLs or claims. Use the existing management `call-audit` TTL (`int`: 86,400 s), not audio retention. |
+| Availability | `enabled` is a backend boolean, default false. `record` is the Test page choice, initially false, scoped to one start attempt in one tab, never to a profile, cookie or persistent browser store. |
+| Request | Optional signed speech extension (`v` = 1, `requested` = true). `source` = `test_lab` forbids `runId`; `simulated_caller` and `quality_run` require it. Owner derives from `StartPermit.actor_key` (SHA-256 of UTF-8 tenant ID, NUL, actor ID), the tester or run starter. No display name. |
+| Recording | One per recorded leg. Immutable `id`, `environment`, `ownerKey`, `source`, optional `runId` as above, `conversationId`, `leg`, published `revisionId` and `revisionNumber`, UTC `startedAt`. Today `sessionId` identifies the voice conversation and its only leg (1); an agent or generation change is not another leg. No transcript, prompt, tool result or user label. |
+| Track | `direction` is caller or assistant. Mono 24,000 Hz, PCM16LE before compression. `bytes` counts compressed data, `frames` retain observed offsets, `peaks` cover 20 ms each. Both begin at session zero; pad gaps and the shorter side with silence. |
+| Commit | Atomic track pair, cumulative `callerBytes` and `assistantBytes`, common `samples` including gaps, seek index `windows` and `state` per [media v1](contracts/media.md). No secondary media index, untracked file or permanent mix. |
+| Audit | One `id` per attempt, UTC `timestamp` and `dayBucket`, `actor` key or fixed anonymous/system actor, `action`, `recordingId` **or** `runId` and `deletedCount`, `outcome`, bounded `reason` and `correlationId`. Never persist invalid raw identifiers. No audio, peaks, text, URLs or claims. Use management `call-audit` TTL (`int`: 86,400 s), not audio retention. |
 
 An opaque recording ID is `t_` + 32 random lower-case hex digits, or `r_` +
 32 hex run digits + `_` + 32 random hex digits. Run IDs are unique per

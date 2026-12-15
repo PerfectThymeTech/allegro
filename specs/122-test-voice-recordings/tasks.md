@@ -1,0 +1,125 @@
+# Tasks: Keep test voice audio for playback
+
+**Input:** [Spec](spec.md), [plan](plan.md), [research](research.md),
+[data model](data-model.md), [admission](contracts/admission.md),
+[media](contracts/media.md), [management](contracts/management.md) and
+[verification guide](quickstart.md). No implementation before recorded approval.
+
+Paths are repository-relative. Within each phase write tests first, confirm
+they fail for the intended reason, then implement and rerun. `[P]` denotes
+independent files after prerequisites. Keep work behind the disabled default
+until the final configuration task. No task authorizes deployment.
+
+## Phase 1: Setup
+
+- [ ] T001 [P] Add synthetic permit and media conformance fixtures in `code/contracts/recording_vectors.py` covering legacy omission, all sources, known timed tones, gaps, signed sample extremes, partial windows, corrupt indices and byte slices. Document usage in `code/contracts/README.md`.
+- [ ] T002 [P] Verify mirror availability, advisories, Python compatibility and Linux packaging for the async Blob SDK; pin with uv in `code/backend/pyproject.toml` and `code/management/pyproject.toml` and regenerate their `uv.lock` files. Check both independent builds.
+
+## Phase 2: Foundation — required for every story
+
+- [ ] T003 [P] Test default-off, invalid environment/account, missing binding, local startup and management fingerprint drift in `code/tools/tests/test_application_settings_contract.py` and both apps' `tests/contract/test_entrypoint.py` (FR-002, FR-023).
+- [ ] T004 [P] Test fixed recording event schemas, correlation, redaction of sentinel PCM/text, raw IDs, URLs and exception data, and metric cardinality in `code/backend/tests/unit/test_recording_events.py` and `code/management/tests/integration/test_audit_privacy.py` (FR-020, SC-006).
+- [ ] T005 Implement [data-model.md](data-model.md) `Availability.enabled` and recording store bindings in `code/backend/src/caller_runtime/settings.py` and `code/management/management_app/settings.py`; include management settings in `code/management/management_app/live.py` reviewed fingerprint without changing unbound startup.
+- [ ] T006 Add bounded FR-020 events and recording metrics to `code/backend/src/caller_runtime/observability.py`, `code/management/management_app/observability.py` and adjacent `metrics.py` files; use fixed route names, never path values.
+
+**Checkpoint:** legacy startup and telemetry still pass with no storage.
+
+## Phase 3: US2 — test-only admission (P1)
+
+**Independent test:** run the flag × source × request × origin matrix with
+an injected recorder spy. Unauthorized combinations allocate nothing.
+
+- [ ] T007 [P] [US2] In `code/backend/tests/contract/test_permit_vector.py` and `code/backend/tests/contract/test_voice_endpoint.py` test legacy, expired/replayed, malformed, non-test, production, customer, telephony, unknown, all three authorized sources and opt-out. Distinguish invalid admission from recording refusal (FR-001–003, SC-001).
+- [ ] T008 [P] [US2] Test ticket choice, reissue conflicts, user/application binding, forged source/run, text exclusion and strict relay compatibility in `code/management/tests/contract/test_browser_tests.py` and `code/management/tests/contract/test_permit_vector.py`.
+- [ ] T009 [US2] Implement [data-model.md](data-model.md) `Request.v`, `Request.requested`, `Request.source`, `Request.runId` in `code/management/management_app/models/test_session.py` and `code/backend/src/caller_runtime/domain/conversation.py`; adapt `code/management/management_app/security.py` and `code/backend/src/caller_runtime/adapters/identity.py` without changing old signed payloads or weakening verification.
+- [ ] T010 [US2] Bind the strict ticket choice to issuance and request reuse in `code/management/management_app/api/test_sessions.py`; restrict public requests to Test Lab, preserve CSRF and workload checks. Validate conditional ready in `code/management/management_app/adapters/test_session_client.py`.
+- [ ] T011 [US2] Implement separate post-admission policy and optional recorder port in `code/backend/src/caller_runtime/services/recording.py`; wire decision, refusal and optional ready extension in `code/backend/src/caller_runtime/api/voice.py`. Prove no extra calls, slots or storage for refused sessions.
+- [ ] T012 [US2] Test and expose availability via `code/backend/src/caller_runtime/api/status.py`, `code/management/management_app/adapters/runtime_status_client.py` and `code/management/management_app/api/test_sessions.py`. Cover absent/stale status and role denial in `code/backend/tests/contract/test_status_endpoint.py` and `code/management/tests/contract/test_status_api.py`.
+
+## Phase 4: US1 — choose and capture one session (P1)
+
+**Independent test:** opt in once on the owned host, compare two decoded
+tracks with actual frames, then start again and verify no recording.
+
+- [ ] T013 [P] [US1] Exercise wire acceptance, credited goodbye input, failed sends, interruption, muted gaps, bursts, one clock across handoffs, no frames and short calls in `code/backend/tests/integration/test_voice_continuous_session.py` and media vectors in `code/backend/tests/contract/test_recording_media.py` (FR-004–006, FR-012–013).
+- [ ] T014 [P] [US1] Test US1 copy, default and reset on every exit, permission ordering, flag changes, keyboard, switch semantics, narrow wrapping and both themes in `code/management/tests/browser/test_test_page.py` and `code/management/tests/browser/test_theme.py` (FR-009–011).
+- [ ] T015 [US1] Implement immutable [data-model.md](data-model.md) `Recording.id`, `Recording.environment`, `Recording.ownerKey`, `Recording.source`, `Recording.runId`, `Recording.conversationId`, `Recording.leg`, `Recording.revisionId`, `Recording.revisionNumber`, `Recording.startedAt` and locator rules in `code/backend/src/caller_runtime/domain/recording.py`.
+- [ ] T016 [US1] Encode aligned windows, limits and index per media v1 in `code/backend/src/caller_runtime/services/recording_media.py` for [data-model.md](data-model.md) `Track.direction`, `Track.frames`, `Track.bytes`, `Track.peaks`, `Commit.samples`, `Commit.callerBytes`, `Commit.assistantBytes`, `Commit.windows` and `Commit.state`.
+- [ ] T017 [US1] Implement conditional create and paired appends in `code/backend/src/caller_runtime/adapters/recording_store.py` with managed identity, position checks and no blind retries. Test collision, ambiguous write and deleted object in `code/backend/tests/unit/test_recording_store.py`.
+- [ ] T018 [US1] Connect bounded worker and UTC/monotonic clock to successful ready, accepted input, sent output and teardown in `code/backend/src/caller_runtime/api/voice.py`, `services/recording.py`, `composition.py` and `live.py` under that runtime package (FR-001, FR-004–008).
+- [ ] T019 [US1] Add the Speech disclosure and token-styled switch in `code/management/management_app/pages/test_console.py` and `code/management/management_app/components/live_audio.py`. Implement [data-model.md](data-model.md) `Availability.record`, capability lookup, pre-microphone latch, ticket, ready indication and reset in `code/management/management_app/components/live_audio_js.py`.
+
+## Phase 5: US7 — isolate failures (P1)
+
+**Independent test:** compare five recorded and five unrecorded synthetic
+sessions with injected faults. Calls and slots must behave identically.
+
+- [ ] T020 [P] [US7] Add delay, outage, encoding fault, saturated queue/pool, cap equality, time limit, cancellation, disconnect and shutdown cases to `code/backend/tests/integration/test_recording_failures.py` (FR-006–008, SC-007).
+- [ ] T021 [P] [US7] Build five-actor deterministic latency, frame loss, memory/queue, slot and recovery comparison in `code/backend/tests/load/test_recording_capacity.py`, including repeated starts while finalizing (SC-004).
+- [ ] T022 [US7] Complete bounded executors, abort-on-overflow, deadline, prefix sealing, idempotent shutdown and detached finalizer cleanup in `code/backend/src/caller_runtime/services/recording.py` and `code/backend/src/caller_runtime/composition.py`; verify failure evidence and no effect on call health.
+
+## Phase 6: US4 — enforce access and audit (P1)
+
+**Independent test:** use synthetic objects to check every action by owner,
+other tester, editor and outsider, including missing and foreign scopes.
+
+- [ ] T023 [P] [US4] Test read/delete policies, missing-equivalent status/body/headers, forged IDs, cross-environment access, CSRF, mixed credentials and post-expiry ranges in `code/management/tests/contract/test_recordings.py` (FR-018, SC-002).
+- [ ] T024 [P] [US4] Test one audit per attempt, denials, outage before effects, partial outcomes, lost acknowledgements and reconciliation in `code/management/tests/integration/test_recording_audit.py` (FR-019–020, SC-006).
+- [ ] T025 [US4] Implement [data-model.md](data-model.md) `Audit.id`, `Audit.timestamp`, `Audit.dayBucket`, `Audit.actor`, `Audit.action`, `Audit.recordingId`, `Audit.runId`, `Audit.deletedCount`, `Audit.outcome`, `Audit.reason`, `Audit.correlationId` and TTL in `code/management/management_app/models/recording.py` and `code/management/management_app/adapters/recording_audit.py`. Reserve and conditionally complete one call-audit item; reconcile ambiguous outcomes.
+- [ ] T026 [US4] Validate locators, metadata and bounded reads against media vectors in `code/management/management_app/adapters/recording_store.py` and `code/management/tests/unit/test_recording_store.py`; enforce ETags and reject inconsistent scope, sizes and corrupt indices.
+- [ ] T027 [US4] Gate all actions before disclosure with `code/management/management_app/services/recordings.py` and `code/management/management_app/api/recordings.py`; compose identity, store, audit and sanitized failures in `code/management/management_app/composition.py` and `code/management/management_app/live.py`. Exercise the policy with injected operations before adding routes.
+
+## Phase 7: US3 — stream from an offset (P1)
+
+**Independent test:** compare complete playback and ranges against known
+sample slices for each track, including the interrupted prefix.
+
+- [ ] T028 [P] [US3] Test time mapping, header/body boundaries, saturated mix, partial and nonplayable states, malformed media and bounded expansion in `code/management/tests/unit/test_recording_playback.py` (FR-004, FR-014).
+- [ ] T029 [P] [US3] Test management audio responses, suffix/odd ranges, invalid offsets, stale reads, audit, no redirects, downloads or storage data in `code/management/tests/contract/test_recordings.py` (FR-014–015, FR-017–019).
+- [ ] T030 [US3] Implement indexed reads, bounded decoding and virtual WAV slicing in `code/management/management_app/services/recording_playback.py`; preserve session offsets for #118 and #125.
+- [ ] T031 [US3] Serve the inline audio route in `code/management/management_app/api/recordings.py`, including 200/204/206/416, cache restrictions, stream limits, cancellation and audited outcomes. Verify first-byte timing separately from audible SC-003.
+
+## Phase 8: US6 — erase on time (P1)
+
+**Independent test:** delete as owner and run owner, retry partial failure,
+then advance a fake clock through expiry with lifecycle deliberately late.
+
+- [ ] T032 [P] [US6] Test explicit deletion, foreign owners, multi-page synthetic run IDs, prefix collisions, active writers, partial retries, races, expiry and delayed lifecycle in `code/management/tests/integration/test_recording_erasure.py` (FR-016, FR-021–022, SC-005).
+- [ ] T033 [P] [US6] Test mock plans in `code/infra/terraform/app_environment/tests/composition.tftest.hcl` for regional isolation, identity scopes, default-off, non-int rejection, creation-age expiry, zero retained copies and safe disable; cover replacement protection in `code/tools/tests/test_terraform_delivery.py` (FR-002, FR-021, FR-023).
+- [ ] T034 [US6] Implement owner and drained run deletes, paged ownership verification, conditional removal, aggregate audit and empty-prefix verification in `code/management/management_app/api/recordings.py`, `code/management/management_app/services/recordings.py` and `code/management/management_app/adapters/recording_store.py`. No conversation delete.
+- [ ] T035 [US6] Add expiry checks, resumable sweep, system audit and lag monitoring in `code/management/management_app/services/recording_expiry.py` and `code/management/management_app/composition.py`; verify cleanup continues while capture is off.
+- [ ] T036 [US6] Provision optional private storage, container, endpoint/DNS, custom roles, creation-age policy and deletion diagnostics in `code/infra/terraform/app_environment/recordings.tf` and `code/infra/terraform/app_environment/variables.tf`; keep store lifetime independent of enablement.
+- [ ] T037 [US6] Wire app settings, prerequisites, manifest and alert thresholds in `code/infra/terraform/app_environment/container_apps.tf`, `code/infra/terraform/app_environment/outputs.tf` and `code/infra/terraform/app_environment/monitoring.tf`; update environment validation and drift tests in `code/tools/scripts/validate_environment.py`, `code/tools/scripts/check_environment.py` and corresponding `code/tools/tests/test_validate_environment.py` and `code/tools/tests/test_check_environment.py`.
+
+## Phase 9: US5 — request per-track peaks (P2)
+
+**Independent test:** compare peak bins with generated audio and verify
+access and audit without requesting a playback stream.
+
+- [ ] T038 [P] [US5] Test 50 Hz peak values, silence, final short and clipped bins and no full decode in `code/management/tests/unit/test_recording_peaks.py` (FR-013).
+- [ ] T039 [P] [US5] Test both tracks, invalid and out-of-bounds intervals, role matrix, expiry and audit in `code/management/tests/contract/test_recordings.py` (FR-013, FR-018–019).
+- [ ] T040 [US5] Implement bounded bin selection and guarded peaks route in `code/management/management_app/services/recordings.py` and `code/management/management_app/api/recordings.py` using the stored index.
+
+## Phase 10: Cross-cutting verification and delivery
+
+- [ ] T041 [P] Exercise the opted-in and legacy two-app journey through playback, peaks, owner deletion, refusal and content exclusion in `code/e2e/tests/test_live_journey.py`; include an authorized non-browser client and confirm text behavior unchanged.
+- [ ] T042 [P] Document collection, residency, deletion, access, review boundary, threats and controls in `docs/security.md`; add the Mermaid recording sequence and ownership to `docs/architecture.md` (FR-023, FR-025).
+- [ ] T043 [P] Update `docs/conversation-endpoints.md` and `docs/configuration-guide.md` for versioned contracts, disclosure, opt-in, scope, flag and future run and #158 copy obligations including destination permission, disclosure and unchanged expiry (FR-024–026).
+- [ ] T044 [P] Document alerts, audit reconciliation, deletion requests, recovery, controlled rollout and rollback in `docs/runbooks/monitoring.md`, `docs/runbooks/recordings.md` and `docs/environments.md`. Include cost/quota checks and drift response (FR-026).
+- [ ] T045 Record deterministic results, live protocol, owners and pending post-deployment `int` SC-003/004 measurements in `docs/capacity.md` per `specs/122-test-voice-recordings/quickstart.md`. Do not substitute local results for qualification.
+- [ ] T046 After controls and docs, set explicit `int` availability and storage binding only in `code/infra/environments/int/int.tfvars.json`; obtain reviewed fingerprint via `code/management/management_app/fingerprint.py`. Verify image compatibility and mocked plan. No apply or live calls.
+- [ ] T047 Run the full local gates in `specs/122-test-voice-recordings/quickstart.md`, including `code/tools/scripts/ci.py` checks, browser, e2e, Terraform, documentation and existing supply-chain checks. Record safe evidence and outstanding live obligations in `specs/122-test-voice-recordings/gates.md` via the ledger tool.
+
+## Dependencies and implementation strategy
+
+Setup → foundation → US2 → US1 → US7 is the **local capture MVP** with
+injected storage. It is not releasable alone. US4 can use vectors after
+foundation. US4 → US3, US6 and US5; US6 also needs US2 settings. Finish all
+stories before Phase 10 and run convergence. Serialize edits to shared
+routes, composition and fixtures. No activation until the complete boundary
+is verified.
+
+Parallel test pairs after predecessors: US2 T007/T008, US1 T013/T014,
+US7 T020/T021, US4 T023/T024, US3 T028/T029, US6 T032/T033 and US5
+T038/T039. T041–T044 touch separate files. Run one implementation phase
+per session, checking off work only with its implementation and evidence.
