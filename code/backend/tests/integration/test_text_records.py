@@ -454,6 +454,61 @@ async def test_delayed_older_turn_contributes_without_reverting_latest_state(ter
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("closed", [False, True], ids=["waiting", "idle"])
+async def test_delayed_community_answer_preserves_latest_turn_and_changes_idle_outcome(closed):
+    store = RecordStore()
+    async with worker(store, "early") as early, worker(store, "later") as later:
+        early.begin(start(store, "chat", "text"), new=True).waiting()
+        await early.flush()
+        store.clock.advance(1)
+        first = early.begin(start(store, "chat", "text"), new=False)
+        await early.flush()
+        first.position("billing", "billing")
+        first.answered(community=True)
+        first.replied()
+        entered, resume = asyncio.Event(), asyncio.Event()
+        repo = await early._store()
+        load = repo.load
+
+        async def held(*args, **kwargs):
+            entered.set()
+            await resume.wait()
+            return await load(*args, **kwargs)
+
+        repo.load = held
+        first.waiting()
+        await asyncio.wait_for(entered.wait(), 1)
+        store.clock.advance(1)
+        last = later.begin(start(store, "chat", "text"), new=False)
+        last.position("routing", None)
+        last.answered(community=False)
+        last.waiting()
+        await later.flush()
+        if closed:
+            store.clock.advance(30)
+            await later.sweep()
+            await later.flush()
+        before = store._container.records["chat"]
+        if closed:
+            assert before["outcome"] == "caller_left"
+        resume.set()
+        await early.flush()
+        after = store._container.records["chat"]
+        assert after["facts"] == {**before["facts"], "community_answer": True}
+        for field in ("currentAgentId", "currentCommunityId", "turnId", "lastReplyAt", "dueAt"):
+            assert after[field] == before[field]
+        if closed:
+            assert after["endedAt"] == before["endedAt"]
+        else:
+            store.clock.advance(30)
+            await later.sweep()
+            await later.flush()
+        final = store._container.records["chat"]
+        assert final["endReason"] == "idle" and final["outcome"] == "unresolved"
+        assert not early.counts["dropped"]
+
+
+@pytest.mark.anyio
 async def test_unverifiable_history_never_submits_an_unsafe_replace():
     store = RecordStore()
 

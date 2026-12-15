@@ -282,6 +282,9 @@ def reconcile(current: Record, job: Snapshot) -> Record:
             delta.started_at, delta.revision, delta.idle_seconds, nonce=turn.nonce
         )
     updated = _append(current, delta, turn.previous)
+    facts = (current.facts if older else delta.facts).model_copy(
+        update={"community_answer": current.facts.community_answer or delta.facts.community_answer}
+    )
     if older:
         # Delayed evidence contributes metadata, not position or last-turn facts.
         updated = updated.use_revision(delta.revision, at=delta.started_at, nonce=turn.nonce)
@@ -293,14 +296,11 @@ def reconcile(current: Record, job: Snapshot) -> Record:
             update={
                 "current_agent_id": current.current_agent_id,
                 "current_community_id": current.current_community_id,
+                "facts": facts,
+                "outcome": facts.outcome(current.end_reason) if current.end_reason else None,
             }
         )
     else:
-        facts = delta.facts.model_copy(
-            update={
-                "community_answer": current.facts.community_answer or delta.facts.community_answer,
-            }
-        )
         updated = updated.model_copy(
             update={
                 "turn_at": delta.started_at,
