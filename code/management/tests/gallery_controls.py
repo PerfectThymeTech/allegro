@@ -3,14 +3,22 @@
 import reflex as rx
 
 from management_app.components import (
+    Choice,
     button,
     byte_counter,
     chip,
     count_badge,
     field,
     icon_button,
+    key_hint,
+    segmented,
+    select_trigger,
     shared_control_styles,
+    slider,
     status_dot,
+    stepper,
+    switch,
+    tabs,
     text_input,
     textarea,
 )
@@ -89,12 +97,129 @@ def _indicators() -> rx.Component:
     )
 
 
+def _choices() -> rx.Component:
+    period = rx.client_state("day")
+    panel = rx.client_state("instructions")
+    choices = [
+        Choice("instructions", "Instructions"),
+        Choice("handovers", "Handovers", disabled=True),
+        Choice("tools", "Tools"),
+        Choice("history", "History"),
+    ]
+    return _group(
+        "Segmented control and tabs",
+        segmented(
+            "Time range",
+            [
+                Choice("day", "Day", icon="calendar"),
+                Choice("month", "Month", disabled=True),
+                Choice("week", "Week"),
+                Choice("all", "All conversations since the previous release"),
+            ],
+            period.value,
+            on_change=period.set,
+        ),
+        rx.el.span("Time range: ", rx.el.span(period.value, data_testid="range-owner")),
+        tabs(
+            "Agent settings",
+            choices,
+            panel.value,
+            panels={c.key: rx.el.p(f"{c.label} for the sample agent") for c in choices},
+            on_change=panel.set,
+        ),
+        tabs(
+            "Single panel",
+            [Choice("summary", "Conversation history and handover instructions")],
+            "summary",
+            panels={"summary": rx.el.p("No handovers yet.")},
+            on_change=rx.client_state("summary").set,
+        ),
+    )
+
+
+def _settings() -> rx.Component:
+    quiet = rx.client_state(False)
+    timeout = rx.client_state(47)
+    threshold = rx.client_state(95)
+    count = rx.client_state(4)
+    return _group(
+        "Switch, slider and stepper",
+        switch("Quiet update on delegation", quiet.value, show_state=True, on_change=quiet.set),
+        switch("Disabled switch", True, disabled=True, on_change=quiet.set),
+        slider(
+            "Idle timeout",
+            timeout.value,
+            minimum=30,
+            maximum=120,
+            step=5,
+            unit=" s",
+            spoken_unit="seconds",
+            on_change=timeout.set,
+        ),
+        button("Reset to 47 s", on_click=rx.call_function(timeout.set(47))),
+        rx.el.span("Stored seconds: ", rx.el.span(timeout.value, data_testid="timeout-owner")),
+        slider(
+            "Pass threshold",
+            threshold.value,
+            minimum=82,
+            maximum=100,
+            step=5,
+            fill="ok",
+            unit="%",
+            spoken_unit="percent",
+            on_change=threshold.set,
+        ),
+        slider(
+            "Disabled slider",
+            45,
+            minimum=30,
+            maximum=120,
+            step=5,
+            disabled=True,
+            unit=" s",
+            spoken_unit="seconds",
+            on_change=timeout.set,
+        ),
+        rx.el.span("Conversations per caller"),
+        stepper(
+            "Conversations per caller",
+            count.value,
+            minimum=2,
+            maximum=5,
+            decrease="Fewer conversations",
+            increase="More conversations",
+            on_change=count.set,
+        ),
+        rx.el.span("Disabled stepper"),
+        stepper(
+            "Disabled stepper",
+            4,
+            minimum=2,
+            maximum=5,
+            decrease="Decrease disabled count",
+            increase="Increase disabled count",
+            disabled=True,
+            on_change=count.set,
+        ),
+    )
+
+
 def _fields() -> rx.Component:
     initial = "é中😀\n"
     prompt = rx.client_state(initial)
     error = rx.client_state("")
+    target = rx.client_state("draft")
+    releases = [
+        Choice("draft", "Draft R14", chip_variant="draft"),
+        Choice("archived", "Archived", disabled=True),
+        Choice("live", "Live R13"),
+    ]
     return _group(
         "Fields, inputs, select trigger and textareas",
+        rx.el.span("Target"),
+        select_trigger("Target", releases, target.value, on_change=target.set),
+        rx.el.span("Disabled target"),
+        select_trigger("Disabled target", releases, "live", on_change=target.set, disabled=True),
         field(
             "alias",
             "Display name",
@@ -149,7 +274,10 @@ def controls_section() -> rx.Component:
         ),
         _buttons(),
         _indicators(),
+        _choices(),
+        _settings(),
         _fields(),
+        _group("Key hints and toast", *(key_hint(key) for key in ("Ctrl K", "Enter", "Esc", "↑"))),
         aria_labelledby="controls-heading",
         min_width="0",
     )

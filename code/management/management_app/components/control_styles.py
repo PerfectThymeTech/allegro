@@ -219,6 +219,7 @@ CONTROL_CSS = f"""
 }}
 .allegro-tabs {{ width: 100%; min-width: 0; }}
 .allegro-tabs .allegro-tab-list {{
+  overflow: visible;
   border-bottom: 1px solid {var("line")};
   box-shadow: none;
 }}
@@ -228,7 +229,14 @@ CONTROL_CSS = f"""
   min-height: 38px;
   font-size: {var("fs-13")};
 }}
-.allegro-tab .rt-TabsTriggerInner {{ white-space: normal; color: inherit; }}
+.allegro-tab .rt-TabsTriggerInner {{
+  position: static;
+  padding: {var("sp-4")} 0;
+  white-space: normal;
+  color: inherit;
+  font-weight: inherit;
+  outline: none;
+}}
 .allegro-tab .rt-TabsTriggerInnerHidden, .allegro-tabs .allegro-tab::before {{
   display: none;
 }}
@@ -302,6 +310,7 @@ CONTROL_CSS = f"""
 }}
 .allegro-select .rt-SelectTriggerInner {{ white-space: normal; overflow-wrap: anywhere; }}
 .allegro-popup.rt-SelectContent {{
+  animation: none;
   max-width: var(--radix-select-content-available-width);
   background: {var("surface")};
   border: 1px solid {var("control-line")};

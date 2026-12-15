@@ -674,6 +674,7 @@ def test_tab_navigation(gallery: Page):
         current = group.get_by_role("tab", name=name, selected=True)
         expect(current).to_be_focused()
         expect_ring(gallery)
+        assert current.evaluate("el => el.scrollWidth <= el.clientWidth")
         expect(current).to_have_attribute("tabindex", "0")
         expect(group.locator('[role="tab"]:not([tabindex="-1"])')).to_have_count(1)
         panel = gallery.get_by_role("tabpanel", name=name, exact=True)
@@ -699,12 +700,28 @@ def test_switch_keyboard_and_pointer(gallery: Page):
     expect_styles(knob, width="14px", height="14px", background_color=token(gallery, "fg-subtle"))
     assert switch.evaluate("el => el.offsetWidth >= 34 && el.offsetHeight >= 24")
     expect(switch).not_to_be_checked()
+    track = """el => {
+        const style = getComputedStyle(el, "::before");
+        return [style.width, style.height, style.backgroundColor, style.borderColor];
+    }"""
+    assert switch.evaluate(track) == [
+        "34px",
+        "20px",
+        token(gallery, "surface-3"),
+        token(gallery, "control-line"),
+    ]
     expect(switch.locator("..").get_by_text("Off", exact=True)).to_be_visible()
     tab_to(gallery, switch)
     expect_ring(gallery)
     start = knob.bounding_box()["x"]
     gallery.keyboard.press("Space")
     expect(switch).to_be_checked()
+    assert switch.evaluate(track) == [
+        "34px",
+        "20px",
+        token(gallery, "agent-soft"),
+        token(gallery, "agent"),
+    ]
     expect(switch.locator("..").get_by_text("On", exact=True)).to_be_visible()
     expect(knob).to_have_css("background-color", token(gallery, "agent"))
     assert knob.bounding_box()["x"] == pytest.approx(start + 14)
