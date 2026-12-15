@@ -35,7 +35,7 @@ and the signed session is removed on success or failure. Check the session contr
 in both modes. Only the former two are unavailable; check exact JSON, exit status and recorded effects.
 
 - [X] T008 [US3] First add failing parametrized tests in `code/tools/tests/test_copy_int_images.py` for nonzero probe, missing executable and timeout in preview and apply. Assert one bounded probe, no inspect, HTTP or writes, exit 2, fixed JSON and no diagnostic leakage. Prove probe success precedes lookup and inconclusive inspections retain their reason (FR-005, FR-008; SC-003, SC-004).
-- [ ] T009 [US3] Implement the [CLI contract](contracts/copy-cli.md) in `code/tools/scripts/copy_int_images.py` with the injected runner inside the existing cleanup boundary. Scope error translation to the version command. Run all copy tests, including skip, conflict, partial failure, verification and retry.
+- [X] T009 [US3] Implement the [CLI contract](contracts/copy-cli.md) in `code/tools/scripts/copy_int_images.py` with the injected runner inside the existing cleanup boundary. Scope error translation to the version command. Run all copy tests, including skip, conflict, partial failure, verification and retry.
 
 ## Phase 6: US4 — anonymous checks and rollback (P2)
 

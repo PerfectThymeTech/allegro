@@ -42,6 +42,20 @@ DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 REGISTRY_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 
 
+def require_buildx(run):
+    try:
+        result = run(
+            ["docker", "buildx", "version"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+    except OSError, subprocess.SubprocessError:
+        raise ValueError("buildx_unavailable") from None
+    if result.returncode:
+        raise ValueError("buildx_unavailable")
+
+
 def inspect_digest(reference, run, *, allow_missing=False):
     result = run(
         ["docker", "buildx", "imagetools", "inspect", "--format", "{{json .Manifest}}", reference],
@@ -132,6 +146,7 @@ def main(argv=None, *, client=None, run=subprocess.run):
     owned = client is None
     client = client or httpx.Client(timeout=30, follow_redirects=False, trust_env=False)
     try:
+        require_buildx(run)
         plan = []
         for image in IMAGES:
             digest = inspect_digest(f"{OLD}/{image}:{TAG}", run)
