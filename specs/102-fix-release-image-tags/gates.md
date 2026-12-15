@@ -81,3 +81,6 @@ on the human's behalf.
 - 2026-12-15 — implement session: T014–T016 (Phase 5: User Story 2 — unpublished commit)
 - 2026-12-15 — T014–T016: confirmed missing-source failures and recovery offline for runtime, management and both; denial and timeout remain distinct. Linux ci.py check passed (818 passed, 4 skipped); 190 documents and 91 diagrams verified. Classifier tests now select Git Bash on Windows after CI run 49625316668 selected WSL. No images published.
 - 2026-12-15 — paused after T016: Phase 5: User Story 2 — unpublished commit done
+- 2026-12-15 — resumed: T017 (PR #196 comment 7747926191)
+- 2026-12-15 — implement session: T017 (Phase 6: Cross-cutting validation)
+- 2026-12-15 — T017: 188 offline publication tests passed, including paired promotion, blocked writes and moved versions. Checked the runbook against missing sources, displaced waiters, partial and uncertain writes. Action pins passed (23 files); Linux ci.py check passed (818 passed, 4 skipped); 190 documents verified and 91 diagrams rendered. Windows source and tooling checks passed in job 152852178017. Concurrency verified by workflow contracts, not live scheduling. No images published.

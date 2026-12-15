@@ -50,7 +50,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 
 ## Phase 6: Cross-cutting validation
 
-- [ ] T017 Run [quickstart.md](quickstart.md) against `code/tools/tests/test_verify_published_images.py`, `code/tools/tests/test_publish_release.py` and `.github/workflows/images.yml`. Check the runbook against the recovery cases, validate action pins, project checks and Mermaid, and record results in the PR without publishing (FR-008, FR-009, SC-001–004).
+- [X] T017 Run [quickstart.md](quickstart.md) against `code/tools/tests/test_verify_published_images.py`, `code/tools/tests/test_publish_release.py` and `.github/workflows/images.yml`. Check the runbook against the recovery cases, validate action pins, project checks and Mermaid, and record results in the PR without publishing (FR-008, FR-009, SC-001–004).
 
 ## Dependencies and execution order
 
