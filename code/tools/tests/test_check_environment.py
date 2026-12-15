@@ -829,6 +829,34 @@ def test_images_running_records_all_served_references(image_case, running):
     assert module.images_running(context).detail == result.detail
 
 
+def test_images_running_ignores_unhealthy_newest_without_traffic(image_case):
+    module, world, context = image_case
+    latest, older = world[RUNTIME_REVISIONS]["value"]
+    latest["properties"].update(trafficWeight=0, active=False, healthState="Unhealthy")
+    older["properties"]["trafficWeight"] = 100
+
+    result = module.images_running(context)
+
+    assert result.status == "pass"
+    assert "runtime--0" in result.detail and "runtime--1" not in result.detail
+
+
+def test_images_running_keeps_failures_when_completing_a_split(image_case):
+    module, world, context = image_case
+    latest, older = copy.deepcopy(world[RUNTIME_REVISIONS]["value"])
+    world[RUNTIME_REVISIONS]["value"] = [latest, older]
+    latest["properties"].update(trafficWeight=90, active=False)
+    del latest["properties"]["template"]
+    older["properties"].update(trafficWeight=10, healthState="Unhealthy")
+    del older["properties"]["active"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "runtime--1" in result.detail and "inactive" in result.detail
+    assert "runtime--0" in result.detail and "Unhealthy" in result.detail
+
+
 def test_images_running_reports_all_failures_and_newest_reason(image_case):
     module, world, context = image_case
     latest, older = world[RUNTIME_REVISIONS]["value"]

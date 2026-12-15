@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from urllib.parse import unquote_plus, urlsplit
 
 import httpx
@@ -437,50 +437,105 @@ def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]
     return {name: serving_detail(context, app_id, name, serving[name]) for name in sorted(serving)}
 
 
-def images_running(context: Context) -> Check:
+@dataclass
+class ImageObservation:
+    status: Literal["pass", "fail", "stale"]
+    detail: str
+
+
+def observe_recipient(revision: str, state: dict[str, Any], expected: str) -> ImageObservation:
+    actual = template_image(state)
+    active = state.get("active")
+    healthy, reason = revision_health(state)
+    unreadable = (
+        not actual
+        or not isinstance(active, bool)
+        or not isinstance(state.get("healthState"), str)
+        or not isinstance(state.get("runningState"), str | None)
+    )
+    causes = []
+    if unreadable:
+        causes.append("revisions_unreadable")
+    if active is False:
+        causes.append("inactive")
+    if not healthy:
+        causes.append("unhealthy")
+    if active is False or not healthy:
+        causes.append(reason)
+    stale = actual is not None and not image_matches(expected, actual)
+    if stale:
+        causes.append("image_mismatch")
+    if not causes:
+        return ImageObservation("pass", f"{revision} {actual}")
+    served = f" served {actual}" if actual else ""
+    return ImageObservation(
+        "stale" if stale and not unreadable else "fail", f"{revision}{served}, {', '.join(causes)}"
+    )
+
+
+def observe_image(context: Context, key: str) -> ImageObservation:
+    app = object_at(context.manifest, "container_apps", key)
+    name, app_id = app.get("name"), app.get("id")
+    expected = expected_image(context, key)
+    if not isinstance(name, str) or not APP_NAME.fullmatch(name):
+        return ImageObservation(
+            "fail", f"{key}: expected {expected or 'unknown'}, invalid_app_name"
+        )
+    if expected is None:
+        return ImageObservation("fail", f"{name}: invalid_image_pin")
+    prefix = f"{name}: expected {expected}, "
+    if not isinstance(app_id, str) or not re.fullmatch(
+        rf"/subscriptions/[^/?#]+/resourceGroups/[^/?#]+/providers/Microsoft\.App/containerApps/{name}",
+        app_id,
+        re.IGNORECASE,
+    ):
+        return ImageObservation("fail", prefix + "invalid_app_id")
+    properties = app_properties(context, app_id)
+    if not properties:
+        return ImageObservation("fail", prefix + "app_unreadable")
+
+    image = template_image(properties)
     problems = []
-    for key in ("runtime", "management"):
-        app = object_at(context.manifest, "container_apps", key)
-        name, app_id = app.get("name"), app.get("id")
-        expected = expected_image(context, key)
-        if not isinstance(name, str) or not APP_NAME.fullmatch(name):
-            problems.append(f"{key}: expected {expected or 'unknown'}, invalid_app_name")
-            continue
-        if expected is None:
-            problems.append(f"{name}: invalid_image_pin")
-            continue
-        if not isinstance(app_id, str) or not re.fullmatch(
-            rf"/subscriptions/[^/?#]+/resourceGroups/[^/?#]+/providers/Microsoft\.App/containerApps/{name}",
-            app_id,
-            re.IGNORECASE,
-        ):
-            problems.append(f"{name}: expected {expected}, invalid_app_id")
-            continue
-        properties = app_properties(context, app_id)
-        if not properties:
-            problems.append(f"{name}: expected {expected}, app_unreadable")
-            continue
-        image = template_image(properties)
-        if image is None or not image_matches(expected, image):
-            issue = f"configured {image}, template_mismatch" if image else "template_unreadable"
-            healthy, reason = revision_state(context, app, properties)
-            if not healthy:
-                issue += f"; {reason}"
-            problems.append(f"{name}: expected {expected}, {issue}")
-            continue
+    references = []
+    serving = {}
+    if image is None or not image_matches(expected, image):
+        problems.append(
+            f"configured {image}, template_mismatch" if image else "template_unreadable"
+        )
+    else:
         serving = serving_revisions(context, app_id)
-        if serving is None or any(
-            not template_image(state)
-            or not isinstance(state.get("active"), bool)
-            or not isinstance(state.get("healthState"), str)
-            for state in serving.values()
-        ):
-            problems.append(f"{name}: expected {expected}, revisions_unreadable")
+        if serving is None:
+            problems.append("revisions_unreadable")
         elif not serving:
-            problems.append(f"{name}: expected {expected}, no_serving_revision")
+            problems.append("no_serving_revision")
+
+    terminal = bool(problems)
+    for revision, state in (serving or {}).items():
+        recipient = observe_recipient(revision, state, expected)
+        if recipient.status == "pass":
+            references.append(f"{name} {recipient.detail}")
+        else:
+            problems.append(recipient.detail)
+            terminal |= recipient.status == "fail"
+
+    if not problems:
+        return ImageObservation("pass", "; ".join(references))
+    latest = properties.get("latestRevisionName")
+    if not isinstance(latest, str) or latest not in (serving or {}):
+        healthy, reason = revision_state(context, app, properties)
+        if not healthy:
+            problems.append(reason)
+    return ImageObservation("fail" if terminal else "stale", prefix + "; ".join(problems))
+
+
+def images_running(context: Context) -> Check:
+    observations = [observe_image(context, key) for key in ("runtime", "management")]
+    problems = [item.detail for item in observations if item.status != "pass"]
     if problems:
         return failed("images-running", "container-apps", "; ".join(problems))
-    return passed("images-running", "container-apps", "configured images are running")
+    return passed(
+        "images-running", "container-apps", "; ".join(item.detail for item in observations)
+    )
 
 
 def public_access_matches(context: Context) -> Check:
