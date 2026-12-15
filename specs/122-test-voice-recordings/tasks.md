@@ -103,7 +103,7 @@ access and audit without requesting a playback stream.
 ## Phase 10: Cross-cutting verification and delivery
 
 - [X] T041 [P] Exercise the opted-in and legacy two-app journey through playback, peaks, owner deletion, refusal and content exclusion in `code/e2e/tests/test_live_journey.py`; include an authorized non-browser client and confirm text behavior unchanged.
-- [ ] T042 [P] Document collection, residency, deletion, access, review boundary, threats and controls in `docs/security.md`; add the Mermaid recording sequence and ownership to `docs/architecture.md` (FR-023, FR-025).
+- [X] T042 [P] Document collection, residency, deletion, access, review boundary, threats and controls in `docs/security.md`; add the Mermaid recording sequence and ownership to `docs/architecture.md` (FR-023, FR-025).
 - [ ] T043 [P] Update `docs/conversation-endpoints.md` and `docs/configuration-guide.md` for versioned contracts, disclosure, opt-in, scope, flag and future run and #158 copy obligations including destination permission, disclosure and unchanged expiry (FR-024–026).
 - [ ] T044 [P] Document alerts, audit reconciliation, deletion requests, recovery, controlled rollout and rollback in `docs/runbooks/monitoring.md`, `docs/runbooks/recordings.md` and `docs/environments.md`. Include cost/quota checks and drift response (FR-026).
 - [ ] T045 Record deterministic results, live protocol, owners and pending post-deployment `int` SC-003/004 measurements in `docs/capacity.md` per `specs/122-test-voice-recordings/quickstart.md`. For SC-003 report first rendered sample within 2 s at silent and audible offsets and audible output within the same 2 s at audible starts; verify gaps preserve session time. Neither first byte nor local results qualify.
