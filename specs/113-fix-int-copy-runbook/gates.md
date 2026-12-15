@@ -76,3 +76,4 @@ on the human's behalf.
 - 2026-12-15 — implement session: T013–T014 (Phase 7: Cross-cutting verification)
 - 2026-12-15 — T013 (SC-002–SC-005): 215 tests passed, including 42 copy and 11 runbook checks. Both help paths matched; four Python locks unchanged. Ruff, strict modules, copy-script mypy and 190 documents (91 diagrams rendered) passed. Full scripts mypy: same 22 errors in 10 files as main (9a8c1f7).
 - 2026-12-15 — T014: awaiting maintainer confirmation of SC-001 on PR #190. No workstation result through comment 7729097709; implementation question Q1 open.
+- 2026-12-15 — T014, round 1 Q1: [maintainer report](https://github.com/PerfectThymeTech/allegro/pull/190#issuecomment-7735960018) at 74567bb — GHCR denied Windows sign-in before preview. SC-001 remains unverified; awaiting a successful read-only recheck (round 2 Q1).
