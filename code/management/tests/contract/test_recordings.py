@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 
 from management_app.security import Principal
-from tests.unit.test_recording_playback import VECTOR, media
+from tests.unit.test_recording_playback import VECTOR, WINDOW, media, paired
 from tests.unit.test_security import ACTOR, ORIGIN, TENANT, signed
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
@@ -390,3 +390,88 @@ def test_five_slow_streams_refuse_only_authorized_overload_and_release_on_discon
 
     asyncio.run(run())
     assert audio.client.get(AUDIO, headers=audio.headers).status_code == 200
+
+
+@pytest.mark.parametrize("failure", ["stale", "timeout", "disconnect", "cancel"])
+def test_stream_cleanup_after_first_window_never_substitutes_content(audio, monkeypatch, failure):
+    from management_app.adapters.recording_store import StoreUnavailable
+    from management_app.api import recordings
+
+    block, left, right = paired(0, bytes(2 * WINDOW), bytes(2 * WINDOW))
+    audio.store.open.return_value = replace(
+        media(),
+        samples=2 * WINDOW,
+        windows=((0, len(block)), (0, len(block))),
+        caller_bytes=left * 2,
+        assistant_bytes=right * 2,
+    )
+    if failure == "timeout":
+        assert recordings.WRITE_TIMEOUT == 10
+        monkeypatch.setattr(recordings, "WRITE_TIMEOUT", 0.05)
+    messages = []
+    audio.gate.service.metrics = Mock()
+
+    async def run():
+        reading, cancelled = asyncio.Event(), asyncio.Event()
+
+        async def read(_, number):
+            if number == 0:
+                return block
+            if failure == "stale":
+                raise StoreUnavailable("private-provider")
+            reading.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+
+        async def send(message):
+            messages.append(message)
+            if failure == "timeout" and message["type"] == "http.response.body":
+                await asyncio.Event().wait()
+
+        async def receive():
+            if failure == "disconnect":
+                await reading.wait()
+                return {"type": "http.disconnect"}
+            await asyncio.Event().wait()
+
+        audio.store.read_window.side_effect = read
+        async with asyncio.timeout(3):
+            task = asyncio.create_task(stream_request(audio, send, receive))
+            if failure == "cancel":
+                await reading.wait()
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+            elif failure == "disconnect":
+                await task
+            else:
+                with pytest.raises(RuntimeError, match="^recording_stream_interrupted$"):
+                    await task
+        assert cancelled.is_set() == (failure in {"disconnect", "cancel"})
+
+    asyncio.run(run())
+    assert len(messages) == 2 and messages[0]["status"] == 200
+    assert messages[1]["more_body"] and len(messages[1]["body"]) == 44 + 2 * WINDOW
+    (item,) = audio.container.documents.values()
+    expected = {"stale": "storage_unavailable", "timeout": "timeout"}.get(failure, "interrupted")
+    assert item["outcome"] == "failure" and item["reason"] == expected
+    metrics = audio.gate.service.metrics
+    assert metrics.saturation.call_args.args == ("recording_streams", 0)
+    operations = [call.args[0] for call in metrics.recording_latency.call_args_list]
+    assert operations.count("first_byte") == int(failure != "timeout")
+
+
+def test_stream_completion_outage_leaves_reserved_audit_and_reports_failure(audio):
+    async def send(message):
+        if message["type"] == "http.response.body":
+            audio.container.offline = True
+
+    async def receive():
+        await asyncio.Event().wait()
+
+    asyncio.run(stream_request(audio, send, receive))
+    (item,) = audio.container.documents.values()
+    assert item["outcome"] == "pending"
+    assert audio.telemetry.event.call_args.kwargs["reason"] == "audit_unavailable"

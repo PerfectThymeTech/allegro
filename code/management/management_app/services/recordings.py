@@ -36,10 +36,15 @@ class Recordings:
     ) -> None:
         self.store, self.audit, self.environment, self.clock = store, audit, environment, clock
         self.metrics: ManagementMetrics | None = None
-        self.playback = Playback()
+        self.playback = Playback(self._stream_saturation)
 
     async def read_window(self, media: Media, number: int) -> bytes:
         return await self.timed("store", self.store.read_window(media, number))
+
+    def _stream_saturation(self, ratio: float) -> None:
+        if self.metrics:
+            with suppress(Exception):
+                self.metrics.saturation("recording_streams", ratio)
 
     async def timed[T](self, dependency: str, operation: Awaitable[T]) -> T:
         start = time.monotonic()

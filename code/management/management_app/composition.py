@@ -44,6 +44,7 @@ from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
 from management_app.api.recordings import RecordingAccess
+from management_app.api.recordings import create_router as recording_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.health import create_health_api
@@ -515,6 +516,7 @@ async def compose_management(
                 api.state.recording_access = RecordingAccess(
                     identity, request.tests.test_role, resolved.recordings, telemetry
                 )
+                api.include_router(recording_router(api.state.recording_access))
             application = create_app(settings, editor=editor)
             asgi = editor_asgi(
                 application,

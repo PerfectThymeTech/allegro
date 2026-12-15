@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import hashlib
 import json
 import time
 from types import SimpleNamespace
@@ -154,7 +155,10 @@ def compose(settings: Settings, credential: type = Credential) -> Any:
 
 
 def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monkeypatch):
+    from management_app.security import Principal
+    from tests.contract.test_recordings import private
     from tests.integration.test_recording_audit import Container
+    from tests.unit.test_recording_store import ID, METADATA, VECTOR
 
     settings = settings_for(
         monkeypatch,
@@ -183,6 +187,46 @@ def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monke
                     retry_total=0,
                 )
                 client.return_value.get_blob_client.assert_not_called()
+                actor = str(uuid4())
+                ticket = access.identity.sessions.issue(
+                    Principal(actor, TENANT, int(time.time()) + 60, (access.test_role,))
+                )
+                data = VECTOR["COMPLETE"]
+                blob = AsyncMock()
+                client.return_value.get_blob_client.return_value = blob
+                blob.get_blob_properties.return_value = SimpleNamespace(
+                    metadata=METADATA
+                    | {
+                        "ownerKey": hashlib.sha256(f"{TENANT}\0{actor}".encode()).hexdigest(),
+                        "startedAt": access.service.clock().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    },
+                    size=len(data),
+                    etag='"v1"',
+                )
+                blob.download_blob.side_effect = lambda offset, length, **_: SimpleNamespace(
+                    readall=AsyncMock(return_value=data[offset : offset + length])
+                )
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=managed.asgi),
+                    base_url=access.identity.policy.origin,
+                ) as http:
+                    url = f"/v1/recordings/{ID}/audio?startMs=10"
+                    response = await http.get(
+                        url,
+                        headers={
+                            "Cookie": f"{access.identity.cookie_name}={ticket.cookie}",
+                            "Range": "bytes=44-45",
+                        },
+                    )
+                    private(response)
+                    assert response.status_code == 206 and response.content == b"\xff\x7f"
+                    denied = await http.get(url)
+                    private(denied)
+                    assert denied.status_code == 404 and "content-range" not in denied.headers
+                assert [d["reason"] for d in Cosmos.shared["call-audit"].documents.values()] == [
+                    "play",
+                    "not_found",
+                ]
             client.return_value.close.assert_awaited_once()
 
     asyncio.run(scenario())

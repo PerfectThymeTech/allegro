@@ -77,7 +77,7 @@ sample slices for each track, including the interrupted prefix.
 - [X] T028 [P] [US3] Test time mapping, header/body boundaries, saturated mix, partial and nonplayable states, malformed media and bounded expansion in `code/management/tests/unit/test_recording_playback.py` (FR-004, FR-014).
 - [X] T029 [P] [US3] Test management audio responses, suffix/odd ranges, invalid offsets, stale reads, audit, no redirects, downloads or storage data in `code/management/tests/contract/test_recordings.py` (FR-014–015, FR-017–019).
 - [X] T030 [US3] Implement indexed reads, bounded decoding and virtual WAV slicing in `code/management/management_app/services/recording_playback.py`; preserve session offsets for #118 and #125.
-- [ ] T031 [US3] Serve the inline audio route in `code/management/management_app/api/recordings.py`, including 200/204/206/416, cache restrictions, stream limits, cancellation and audited outcomes. Test SC-003 in `code/management/tests/browser/test_recording_playback.py`: first rendered sample within 2 s for silent and audible starts, audible output within the same 2 s for audible starts, preserved silence and clock offsets. First byte alone must not pass.
+- [X] T031 [US3] Serve the inline audio route in `code/management/management_app/api/recordings.py`, including 200/204/206/416, cache restrictions, stream limits, cancellation and audited outcomes. Test SC-003 in `code/management/tests/browser/test_recording_playback.py`: first rendered sample within 2 s for silent and audible starts, audible output within the same 2 s for audible starts, preserved silence and clock offsets. First byte alone must not pass.
 
 ## Phase 8: US6 — erase on time (P1)
 

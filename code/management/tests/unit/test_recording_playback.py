@@ -209,3 +209,43 @@ def test_decoder_caps_output_and_runs_off_loop(monkeypatch):
     monkeypatch.setattr(zlib, "decompressobj", Decoder)
     assert len(render(media(), "both", 0)) == 2444
     assert limits == [2401, 2401]
+
+
+def test_cancelled_decode_keeps_capacity_until_thread_returns(monkeypatch):
+    from management_app.services import recording_playback
+
+    async def run():
+        available = asyncio.Event()
+        pool = recording_playback.Playback(lambda ratio: available.set() if ratio < 1 else None)
+        started, finish = asyncio.Event(), threading.Event()
+        loop = asyncio.get_running_loop()
+
+        def blocked(*_):
+            loop.call_soon_threadsafe(started.set)
+            assert finish.wait(5)
+            return bytes(2400)
+
+        monkeypatch.setattr(recording_playback, "_decode", blocked)
+        store = AsyncMock()
+        store.read_window.return_value = VECTOR["_WINDOW"]
+        try:
+            async with asyncio.timeout(3):
+                assert all(pool.acquire() for _ in range(5))
+                available.clear()
+                chunks = pool.chunks(store, media(), "both", 0, 0, None)
+                reading = asyncio.create_task(anext(chunks))
+                await started.wait()
+                reading.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await reading
+                pool.release()
+                assert not pool.acquire()
+                finish.set()
+                await available.wait()
+                assert pool.acquire()
+                assert not pool.acquire()
+        finally:
+            finish.set()
+            pool.close()
+
+    asyncio.run(run())

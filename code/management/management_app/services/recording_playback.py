@@ -6,7 +6,7 @@ import struct
 import sys
 import zlib
 from array import array
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
@@ -131,8 +131,9 @@ def _decode(data: bytes, media: Media, number: int, track: str) -> bytes:
 
 
 class Playback:
-    def __init__(self) -> None:
+    def __init__(self, saturation: Callable[[float], None] | None = None) -> None:
         self._executor = ThreadPoolExecutor(max_workers=STREAMS, thread_name_prefix="playback")
+        self._saturation = saturation
         self._active = 0
         self._detached: set[asyncio.Future[bytes]] = set()
 
@@ -140,16 +141,23 @@ class Playback:
         if self._active + len(self._detached) >= STREAMS:
             return False
         self._active += 1
+        self._report()
         return True
 
     def release(self) -> None:
         self._active -= 1
+        self._report()
+
+    def _report(self) -> None:
+        if self._saturation:
+            self._saturation((self._active + len(self._detached)) / STREAMS)
 
     def close(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
 
     def _finished(self, job: asyncio.Future[bytes]) -> None:
         self._detached.discard(job)
+        self._report()
         if not job.cancelled():
             job.exception()
 
@@ -161,7 +169,7 @@ class Playback:
         start_ms: int,
         first: int,
         stop: int | None,
-    ) -> AsyncIterator[bytes]:
+    ) -> AsyncGenerator[bytes]:
         """Return a half-open byte slice of the suffix WAV, validating before the first byte."""
         size = length(media, start_ms)
         if not size:
