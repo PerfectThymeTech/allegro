@@ -1,11 +1,12 @@
-"""Named choice controls with owner-managed selection."""
+"""Named choice and numeric controls with owner-managed values."""
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import reflex as rx
-from reflex_base.event import EventType
+from reflex_base.event import EventType, passthrough_event_spec
+from reflex_base.utils.imports import ImportDict, ImportVar
 
 from .controls import ChipVariant, Flag, _require_text, chip
 
@@ -91,6 +92,134 @@ def tabs(
         class_name="allegro-tabs",
     )
     return cast(rx.Component, root)
+
+
+_NUMBER_CODE = """
+function useAllegroNumber({initialValue, minimum, maximum, disabled, onValue}) {
+    const [value, setValue] = useState(initialValue);
+    useEffect(() => setValue(initialValue), [initialValue]);
+    function commit(candidate) {
+        const next = Math.max(minimum, Math.min(maximum, candidate));
+        if (disabled || !Number.isFinite(next) || next === value) return;
+        setValue(next);
+        onValue(next);
+    }
+    return [value, commit];
+}
+"""
+
+_SLIDER_CODE = """
+function AllegroSlider(props) {
+    const {label, minimum, maximum, stepSize, disabled, fill, unit, spokenUnit} = props;
+    const [value, commit] = useAllegroNumber(props);
+    function move(event) {
+        const q = (value - minimum) / stepSize;
+        let next;
+        switch (event.key) {
+            case "Home": next = minimum; break;
+            case "End": next = maximum; break;
+            case "ArrowRight": case "ArrowUp": case "PageUp":
+                next = minimum + (Math.floor(q) + (event.key === "PageUp" ? 10 : 1)) * stepSize;
+                break;
+            case "ArrowLeft": case "ArrowDown": case "PageDown":
+                next = minimum + (Math.ceil(q) - (event.key === "PageDown" ? 10 : 1)) * stepSize;
+                break;
+            default: return;
+        }
+        event.preventDefault();
+        commit(next);
+    }
+    function snap(event) {
+        const raw = event.currentTarget.valueAsNumber;
+        const grid = minimum + Math.round((raw - minimum) / stepSize) * stepSize;
+        commit(maximum - raw < Math.abs(grid - raw) ? maximum : grid);
+    }
+    return createElement("label", {className: "allegro-slider-row"}, label,
+        createElement("input", {
+            className: "allegro-control allegro-slider allegro-slider-" + fill,
+            type: "range", min: minimum, max: maximum, step: "any", value, disabled,
+            "aria-label": label, "aria-valuetext": (value + " " + spokenUnit).trim(),
+            style: {"--allegro-fill": (value - minimum) / (maximum - minimum) * 100 + "%"},
+            onKeyDown: move, onChange: snap
+        }),
+        createElement("span", {"aria-hidden": true}, value + unit)
+    );
+}
+"""
+
+
+class _NumericControl(rx.Component):
+    label: rx.Var[str]
+    minimum: rx.Var[int]
+    maximum: rx.Var[int]
+    step_size: rx.Var[int]
+    initial_value: rx.Var[int]
+    disabled: rx.Var[bool]
+    on_value: rx.EventHandler
+
+    @classmethod
+    def get_event_triggers(cls) -> dict[str, Any]:
+        return super().get_event_triggers() | {"on_value": passthrough_event_spec(int)}
+
+    def add_imports(self) -> ImportDict:
+        return {
+            "react": [ImportVar(tag=name) for name in ("createElement", "useEffect", "useState")]
+        }
+
+    def add_custom_code(self) -> list[str]:
+        return [_NUMBER_CODE]
+
+
+class _Slider(_NumericControl):
+    tag = "AllegroSlider"
+    fill: rx.Var[str]
+    unit: rx.Var[str]
+    spoken_unit: rx.Var[str]
+
+    def add_custom_code(self) -> list[str]:
+        return [_SLIDER_CODE]
+
+
+def _validate_number(
+    name: str, minimum: int, maximum: int, step: int, value: int | rx.Var[int]
+) -> None:
+    _require_text(name)
+    if not all(type(n) is int for n in (minimum, maximum, step)) or minimum >= maximum or step < 1:
+        raise ValueError("Expected increasing integer bounds and a positive step")
+    if not isinstance(value, rx.Var) and (
+        type(value) is not int or not minimum <= value <= maximum
+    ):
+        raise ValueError("Expected an integer within the bounds")
+
+
+def slider(
+    name: str,
+    value: int | rx.Var[int],
+    *,
+    minimum: int,
+    maximum: int,
+    step: int,
+    on_change: EventType[int],
+    unit: str = "",
+    spoken_unit: str = "",
+    fill: Literal["voice", "ok"] = "voice",
+    disabled: Flag = False,
+) -> rx.Component:
+    _validate_number(name, minimum, maximum, step, value)
+    if fill not in ("voice", "ok"):
+        raise ValueError("Expected a voice or ok slider fill")
+    return _Slider.create(
+        label=name,
+        minimum=minimum,
+        maximum=maximum,
+        step_size=step,
+        initial_value=value,
+        on_value=on_change,
+        unit=unit,
+        spoken_unit=spoken_unit or unit,
+        fill=fill,
+        disabled=disabled,
+    )
 
 
 def switch(

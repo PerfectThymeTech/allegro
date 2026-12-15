@@ -15,6 +15,31 @@ _FAMILY_CSS = "\n".join(
     for family in ("voice", "text", "agent", "warn", "danger", "ok")
 )
 
+_RANGE_CSS = "\n".join(
+    f"""
+.allegro-slider::{engine}-track {{
+  height: 6px;
+  border-radius: {var("r-pill")};
+  outline: 1px solid {var("control-line")};
+  background: linear-gradient(to right, currentColor var(--allegro-fill),
+    {var("surface-3")} var(--allegro-fill));
+}}
+.allegro-slider::{thumb} {{
+  appearance: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  {offset}
+  background: {var("surface")};
+  border: 3px solid currentColor;
+  border-radius: {var("r-pill")};
+}}"""
+    for engine, thumb, offset in (
+        ("-webkit-slider-runnable", "-webkit-slider-thumb", "margin-top: -6px;"),
+        ("-moz-range", "-moz-range-thumb", ""),
+    )
+)
+
 CONTROL_CSS = f"""
 .allegro-control {{
   box-sizing: border-box;
@@ -297,6 +322,29 @@ CONTROL_CSS = f"""
   background: {var("hover")};
   color: {var("fg")};
 }}
+.allegro-slider-row {{
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: {var("sp-12")};
+  overflow-wrap: anywhere;
+}}
+.allegro-slider-row span {{
+  font: {var("fs-13")}/1.4 {var("mono")};
+  white-space: nowrap;
+}}
+.allegro-slider {{
+  flex: 1;
+  appearance: none;
+  height: 28px;
+  margin: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: {var("voice")};
+}}
+.allegro-slider-ok {{ color: {var("ok")}; }}
+{_RANGE_CSS}
 .allegro-field {{
   display: grid;
   grid-template-columns: minmax(0, 1fr);
