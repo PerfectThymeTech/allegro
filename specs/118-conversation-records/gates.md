@@ -75,3 +75,4 @@ on the human's behalf.
 - 2026-12-15 — paused after T021: Phase 3: US1 — Record each conversation (P1, MVP) done
 - 2026-12-15 — resumed: T022
 - 2026-12-15 — implement session: T022–T027 (Phase 4: US2 — Management list and detail (P1))
+- 2026-12-15 — paused after T027: Phase 4: US2 — Management list and detail (P1) done
