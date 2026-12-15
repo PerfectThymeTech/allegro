@@ -72,3 +72,5 @@ on the human's behalf.
 - 2026-12-15 — implement session: T007–T012 (Phase 4: US2 — verify every serving revision)
 - 2026-12-15 — T007–T012: 44 new red cases before implementation. Bounded revision reads, per-recipient evidence and shared deadline implemented; checker and Terraform delivery suites 189 passed, Ruff clean. Fake ARM only; T015 compatibility evidence still required.
 - 2026-12-15 — paused after T012: Phase 4 done
+- 2026-12-15 — resumed: T013
+- 2026-12-15 — implement session: T013–T014 (Phase 5: US3 — replace manual inspection with report evidence)

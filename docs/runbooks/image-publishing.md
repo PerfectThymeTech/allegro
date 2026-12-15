@@ -56,8 +56,8 @@ once (see [Security](../security.md)).
 
 int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) that was published before the move, so it exists
 only under the old path. A maintainer copies it once to the new path, with the same digest. Until the copy is done,
-**do not deploy int**. Because the tag stays the same, `images-running` can pass even if the new image fails to
-pull and the previous revision is still serving.
+**do not deploy int**. The tag stays the same, but the repository changes. Verify that both images can be
+pulled from the new path before deploying.
 
 - **Owner and rights**: a maintainer with read access to the old `ghcr.io/marvinbuss/caller-ai` images and
   write access to both new packages.
@@ -92,7 +92,7 @@ pull and the previous revision is still serving.
    tag, then preview and rerun. Matching tags are skipped; never overwrite a conflicting tag.
 4. In a clean Docker session with no registry credentials and no cached image layers, pull **both** exact
    references from `int.tfvars.json` and compare the reported digests to the script's verified source digests.
-   Only deploy int after both match. After deploying, [verify and record both serving references](#verify-the-deployment).
+   Only deploy int after both match. After deploying, [verify and record every served reference](#verify-the-deployment).
 
 ## Use a tag in an environment
 
@@ -102,13 +102,19 @@ tag. [Verify the deployment](#verify-the-deployment) after the apply.
 
 ## Verify the deployment
 
-Require both `revisions-healthy` and `images-running` to pass. `revisions-healthy` checks the health of each app's
-latest revision; `images-running` checks only the tag or digest suffix in the app template, not the repository or
-which revision is serving. For both runtime and management, open the Container App's revisions in Azure and
-confirm that the latest revision is active and healthy and that its container uses the full image reference
-(repository plus tag or digest) from the reviewed environment file. Record the full reference of each serving
-revision. If any check fails, do not declare the
-deployment complete; investigate the revision failure or [roll back](#roll-back) if needed.
+After the apply, find **Environment check** in the deployment job summary. Require both checks to pass:
+
+- `revisions-healthy` checks the health of each app's latest revision.
+- `images-running` compares the full image reference (registry, repository and tag or digest) in the reviewed
+  `<env>.tfvars.json` with the app template and every revision receiving traffic. Each app must have at least
+  one serving revision, and every serving revision must be active and healthy.
+
+For runtime and management, copy each serving revision's name and full image reference from the passing
+`images-running` result's `detail` field into the deployment record. If traffic is split, record each
+revision even when the references are identical.
+
+If any check fails, do not declare the deployment complete. Investigate the reported app and reason or
+[roll back](#roll-back) if needed.
 
 ## Roll back
 
