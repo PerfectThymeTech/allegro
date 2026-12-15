@@ -405,10 +405,44 @@ def test_simulated_traffic_moves_without_changing_revision_images(image_case):
     assert context.clock() == 10 and access.sleeps == [10]
 
 
+@pytest.mark.parametrize("by_digest", [False, True], ids=["tag", "digest"])
+def test_images_running_uses_reviewed_pin_not_stale_manifest_version(image_case, by_digest):
+    module, world, context = image_case
+    pin = context.files["app_environment"]["container_apps"]["runtime"]["image"]
+    pin.update(repository="registry.example.test:5000/team/runtime", tag="v1.2.3", digest=None)
+    if by_digest:
+        pin.update(tag=None, digest="sha256:" + "b" * 64)
+    version = "@" + pin["digest"] if by_digest else ":" + pin["tag"]
+    for path in (RUNTIME_ID, f"{RUNTIME_ID}/revisions/runtime--1"):
+        container = world[path]["properties"]["template"]["containers"][0]
+        container["image"] = "REGISTRY.example.test:5000/team/runtime" + version
+
+    assert module.images_running(context).status == "pass"
+    assert not context.access.sleeps
+
+
+def test_images_running_rejects_template_matching_only_the_manifest(image_case):
+    module, world, context = image_case
+    context.files["app_environment"]["container_apps"]["runtime"]["image"]["tag"] = "v1.2.3"
+    actual = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and "ghcr.io/x/runtime:v1.2.3" in result.detail
+    assert actual in result.detail
+
+
 @pytest.mark.parametrize(
     "repository",
-    ["ghcr.io/other/runtime", "registry.example.test/x/runtime"],
-    ids=["wrong-repository", "wrong-host"],
+    [
+        "ghcr.io/other/runtime",
+        "registry.example.test/x/runtime",
+        "ghcr.io/x/Runtime",
+        "ghcr.io/x/runtime-old",
+        "ghcr.io:5000/x/runtime",
+    ],
+    ids=["wrong-repository", "wrong-host", "path-case", "prefix", "port"],
 )
 def test_images_running_rejects_the_right_tag_under_a_wrong_repository(image_case, repository):
     module, world, context = image_case
@@ -423,15 +457,97 @@ def test_images_running_rejects_the_right_tag_under_a_wrong_repository(image_cas
     assert "ca-runtime" in result.detail and expected in result.detail and actual in result.detail
 
 
-@pytest.mark.parametrize("wrong_image", ["template", "serving"])
-def test_images_running_rejects_a_digest_from_another_repository(image_case, wrong_image):
+@pytest.mark.parametrize("extra_digest", [False, True], ids=["wrong-tag", "extra-digest"])
+def test_images_running_fails_immediately_on_wrong_template_version(case, extra_digest):
+    module, world, _graph, build = case
+    context = build()
+    assert module.revisions_healthy(context).status == "pass"
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = container["image"]
+    actual = expected + "@sha256:" + "a" * 64 if extra_digest else "ghcr.io/x/runtime:v2.0.0"
+    container["image"] = actual
+    context.access.requests.clear()
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and expected in result.detail and actual in result.detail
+    assert not context.access.sleeps
+    assert context.access.requests.count((RUNTIME_ID, "2024-03-01")) == 1
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        None,
+        {"tag": "v1.2.3"},
+        {"repository": "ghcr.io/x/runtime"},
+        {"repository": "ghcr.io/x/runtime", "tag": "v1.2.3", "digest": "sha256:" + "a" * 64},
+    ],
+    ids=["missing", "no-repository", "no-version", "ambiguous"],
+)
+def test_images_running_requires_a_complete_pin(image_case, pin):
+    module, _world, context = image_case
+    context.files["app_environment"]["container_apps"]["runtime"]["image"] = pin
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert not context.access.sleeps
+
+
+@pytest.mark.parametrize(
+    "missing", ["file-app", "manifest-app", "id", "name", "resource", "containers"]
+)
+def test_images_running_fails_closed_on_incomplete_app_data(image_case, missing):
+    module, world, context = image_case
+    apps = context.manifest["container_apps"]
+    if missing == "file-app":
+        del context.files["app_environment"]["container_apps"]["management"]
+    elif missing == "manifest-app":
+        del apps["management"]
+    elif missing in ("id", "name"):
+        del apps["management"][missing]
+    elif missing == "resource":
+        del world[MANAGEMENT_ID]
+    else:
+        world[MANAGEMENT_ID]["properties"]["template"]["containers"] = []
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "management" in result.detail
+    assert not context.access.sleeps
+    if missing in ("resource", "containers"):
+        assert "ghcr.io/x/management:sha-" + "a" * 40 in result.detail
+
+
+def test_images_running_does_not_echo_malformed_template_images(image_case):
+    module, world, context = image_case
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    container["image"] = f"https://example.test/runtime?value={SENTINEL}"
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert SENTINEL not in result.detail
+
+
+@pytest.mark.parametrize(
+    "wrong_image,actual",
+    [
+        ("template", "ghcr.io/other/management@sha256:" + "a" * 64),
+        ("serving", "ghcr.io/other/management@sha256:" + "a" * 64),
+        ("template", "ghcr.io/x/management@sha256:" + "b" * 64),
+    ],
+    ids=["template", "serving", "wrong-digest"],
+)
+def test_images_running_rejects_a_mismatched_digest_pin(image_case, wrong_image, actual):
     module, world, context = image_case
     digest = "sha256:" + "a" * 64
     pin = {"repository": "ghcr.io/x/management", "digest": digest}
     context.files["app_environment"]["container_apps"]["management"]["image"] = pin
     context.manifest["container_apps"]["management"]["image"] = digest
     expected = f"ghcr.io/x/management@{digest}"
-    actual = f"ghcr.io/other/management@{digest}"
     serving = world[f"{MANAGEMENT_ID}/revisions/management--1"]
     for source, resource in (("template", world[MANAGEMENT_ID]), ("serving", serving)):
         container = resource["properties"]["template"]["containers"][0]
@@ -497,13 +613,26 @@ def test_images_running_rejects_an_app_with_no_traffic(image_case):
 def test_images_running_names_the_application_and_version_on_a_failed_pull(case):
     module, world, _graph, build = case
     world[MANAGEMENT_ID]["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/m:sha-old"
-    world[f"{MANAGEMENT_ID}/revisions/management--1"]["properties"] = {
-        "healthState": "Unhealthy",
-        "runningStateDetails": "ImagePullBackOff",
-    }
-    result = module.images_running(build())
+    world[f"{MANAGEMENT_ID}/revisions/management--1"]["properties"].update(
+        healthState="Unhealthy", runningStateDetails="ImagePullBackOff"
+    )
+    context = build()
+    result = module.images_running(context)
     assert result.status == "fail" and "ca-management" in result.detail
-    assert "sha-" + "a" * 40 in result.detail and "ImagePullBackOff" in result.detail
+    assert "ghcr.io/x/management:sha-" + "a" * 40 in result.detail
+    assert "ghcr.io/x/m:sha-old" in result.detail and "ImagePullBackOff" in result.detail
+    assert "management--1" in result.detail and not context.access.sleeps
+
+
+def test_images_running_omits_untrusted_pull_details_on_template_mismatch(image_case):
+    module, world, context = image_case
+    world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/r:v1.0.0"
+    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"].update(
+        healthState="Unhealthy", runningStateDetails=f"pull failed: {SENTINEL}"
+    )
+    result = module.images_running(context)
+    assert result.status == "fail" and "Unhealthy" in result.detail
+    assert SENTINEL not in result.detail
 
 
 def test_private_endpoints_report_pending_connections(case):

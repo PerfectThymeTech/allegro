@@ -19,7 +19,7 @@ Start only after human approval. Keep every regression enabled throughout.
 **Independent test:** matching tag and digest pins pass the template comparison;
 wrong registry, repository or version fails immediately with both references.
 
-- [ ] T004 [US1] In `code/tools/tests/test_check_environment.py`, test correct tags and digests, a stale manifest version, host versus path case, path prefixes, extra digest suffixes, missing pins/apps/containers and wrong versions. Assert no sleep, app identity, expected and actual values and the newest pull reason on mismatch (FR-001, FR-002, FR-004, FR-005, FR-009).
+- [X] T004 [US1] In `code/tools/tests/test_check_environment.py`, test correct tags and digests, a stale manifest version, host versus path case, path prefixes, extra digest suffixes, missing pins/apps/containers and wrong versions. Assert no sleep, app identity, expected and actual values and the newest pull reason on mismatch (FR-001, FR-002, FR-004, FR-005, FR-009).
 - [ ] T005 [US1] In `code/tools/scripts/check_environment.py`, join both apps and construct expected references per `data-model.md` (Expected pin: `image.repository`, `image.tag`, `image.digest`; App: `manifest.container_apps[key].name`, `manifest.container_apps[key].id`). Fail closed for incomplete input without trusting the manifest suffix (FR-001, FR-005).
 - [ ] T006 [US1] Replace suffix matching in `code/tools/scripts/check_environment.py` with one reusable reference comparison per `data-model.md` (App: `properties.template.containers[0].image`, `properties.latestRevisionName`). Report wrong templates immediately with safe app, expected, actual and newest failure details; run US1 tests (FR-002, FR-004, FR-009).
 
