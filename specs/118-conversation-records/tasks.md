@@ -97,7 +97,7 @@ them against the implementation. `[P]` indicates disjoint work at that step.
 **Independent test:** Admit four synthetic trusted sources; current Test Lab always records console tests. Compare list and aggregate filters with no default exclusions.
 
 - [X] T046 [P] [US7] Verify immutable origin, permitted opaque linkage, per-origin retention and refusal of caller overrides in `code/backend/tests/unit/test_record_origin.py` (FR-003, FR-012, FR-014).
-- [ ] T047 [P] [US7] Verify Test Lab admissions and all-origin vs explicit filters on both reads in `code/backend/tests/integration/test_record_origins.py` (FR-003, FR-018).
+- [X] T047 [P] [US7] Verify Test Lab admissions and all-origin vs explicit filters on both reads in `code/backend/tests/integration/test_record_origins.py` (FR-003, FR-018).
 - [ ] T048 [US7] Complete trusted source mapping in `code/backend/src/caller_runtime/services/admission.py` and `code/backend/src/caller_runtime/services/record_writer.py`; no new production or evaluation endpoints (data-model.md: `Record.origin`, `Record.runId`, `Record.itemId`).
 
 ## Phase 10: Documentation and qualification
