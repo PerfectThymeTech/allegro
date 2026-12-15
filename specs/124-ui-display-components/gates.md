@@ -83,3 +83,5 @@ on the human's behalf.
 - 2026-12-15 — implement session: T023–T027 (Phase 6: US5 — waiting, error and empty states (P1))
 - 2026-12-15 — T023–T027: verified the 999/1000 ms delay, fast completion, isolated Retry through repeated failure and recovery, safe owner copy, empty actions and all notices in both themes. Checked the editor and Status journeys, reduced motion and 320 px layout. All 2226 management tests and the production export passed; ci.py check passed (641 tools tests, 4 skipped). CodeQL found no alerts.
 - 2026-12-15 — paused after T027: Phase 6: US5 — waiting, error and empty states (P1) done
+- 2026-12-15 — resumed: T028, Phase 7 browser-local time and Status
+- 2026-12-15 — implement session: T028–T032 (Phase 7: US6 — browser-local time and Status (P2))
