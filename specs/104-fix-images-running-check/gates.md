@@ -2,7 +2,7 @@
 feature: 104-fix-images-running-check
 issue: 104
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 2
 plan: pending
 tasks: pending
@@ -48,3 +48,5 @@ on the human's behalf.
 - 2026-12-15 — clarify round 1: 3 answered, 0 deferred
 - 2026-12-15 — clarify round 2: 1 question(s) posted
 - 2026-12-15 — clarify round 2: 1 answered, 0 deferred
+- 2026-12-15 — clarify passed after 2 round(s); fresh scan found no remaining questions
+- 2026-12-15 — paused after clarify: the maintainer asked to stop before planning
