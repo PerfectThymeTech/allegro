@@ -42,11 +42,13 @@ class Outcome:
 def resolve(client, source, version):
     candidates = []
     blockers = []
+    missing_source = False
     for image in IMAGES:
         name = verifier.repository(f"{ROOT}/{image}", source)
         try:
             response = verifier.manifest(client, name, source, authenticated=False)
             if verifier.manifest_missing(response):
+                missing_source = True
                 blockers.append(f"{image}: missing commit image")
                 continue
             digest = verifier.manifest_digest(response)
@@ -61,6 +63,11 @@ def resolve(client, source, version):
             blockers.append(f"{image}: version lookup inconclusive")
         else:
             candidates.append(Candidate(image, digest))
+    if missing_source:
+        blockers.append(
+            f"Wait for `main` to publish `{source}` for both images, "
+            "then resolve any other blockers and rerun this release."
+        )
     return candidates, blockers
 
 
