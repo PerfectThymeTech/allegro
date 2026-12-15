@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 1
+converge_passes: 2
 converge_gap_passes: 0
 review_rounds: 1
 updated: 2026-12-15
@@ -90,3 +90,5 @@ on the human's behalf.
 - 2026-12-15 — review round 1: 1 applied, 0 rejected, 2 escalated
 - 2026-12-15 — T018 (review 4937123568): require a single digest-bound image manifest for both release sources and repair. Offline OCI index and Docker list regressions reached copy before the fix; 205 publication checks now pass.
 - 2026-12-15 — T019 (review 4937124027): read-only routing now rejects a 129-character release before either output. Push and manual dispatch accept 128; coordinator independently rejects 129 before lookup. 208 offline publication tests and action pins passed.
+- 2026-12-15 — Pass 2: no gaps across 13 requirements, 4 success criteria, 12 scenarios, 7 plan targets and 19 tasks. 208 offline publication tests, changed-file hooks and action pins passed. On afa7aa2, source and tooling passed on Windows and Linux and Linux rendered the documentation (Foundation CI 49664786701). No live writes.
+- 2026-12-15 — converged after 2 pass(es); tests green
