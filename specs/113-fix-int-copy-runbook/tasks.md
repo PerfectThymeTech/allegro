@@ -44,7 +44,7 @@ procedure, not the same image source. Check the links, rights and digest rules w
 
 - [X] T010 [US4] Add failing `int_copy` checks in `code/tools/tests/test_static_checks.py` for both call sites, anonymous helper isolation, both references, digest verification and administrative row consistency with the usage text (FR-006, FR-007; SC-005).
 - [X] T011 [P] [US4] In `docs/runbooks/image-publishing.md` use a fresh anonymous `Session.mode` with `Session.context` and `Session.cleanup` from [data-model.md](data-model.md#temporary-docker-session) for both pulls. Preserve the final clean-engine check, known-good rollback selection, digest comparisons and failure stops. Explain the two script failure reasons and separate the read-only verification from future apply.
-- [ ] T012 [P] [US4] Align the `copy_int_images.py` row in `docs/runbooks/terraform-delivery.md` with the canonical runbook, including preparation, temporary Buildx session, owner and read-only versus actual copy rights. Retain the existing link and timing.
+- [X] T012 [P] [US4] Align the `copy_int_images.py` row in `docs/runbooks/terraform-delivery.md` with the canonical runbook, including preparation, temporary Buildx session, owner and read-only versus actual copy rights. Retain the existing link and timing.
 
 ## Phase 7: Cross-cutting verification
 
