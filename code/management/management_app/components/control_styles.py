@@ -158,6 +158,64 @@ CONTROL_CSS = f"""
   from {{ box-shadow: 0 0 0 0 {var("ping")}; }}
   to {{ box-shadow: 0 0 0 7px {var("ping")}; opacity: 0; }}
 }}
+.allegro-segments, .allegro-tabs .allegro-tab-list {{
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: {var("sp-2")};
+}}
+.allegro-segments {{
+  padding: 3px;
+  border-radius: {var("r-9")};
+  background: {var("surface-2")};
+}}
+.allegro-segment, .allegro-tabs .allegro-tab {{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: {var("sp-6")};
+  max-width: 100%;
+  min-height: 26px;
+  padding: 0 {var("sp-10")};
+  border: none;
+  border-radius: {var("r-6")};
+  color: {var("fg-muted")};
+  background: none;
+  font: {var("fw-600")} {var("fs-12-5")}/1.4 {var("font")};
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}}
+.allegro-segment svg {{ flex: none; }}
+.allegro-segment[aria-pressed="true"] {{
+  background: {var("surface")};
+  color: {var("fg")};
+  box-shadow: inset 0 0 0 1px {var("control-line")}, {var("seg-shadow")};
+}}
+.allegro-tabs {{ width: 100%; min-width: 0; }}
+.allegro-tabs .allegro-tab-list {{
+  border-bottom: 1px solid {var("line")};
+  box-shadow: none;
+}}
+.allegro-tabs .allegro-tab {{
+  position: relative;
+  height: auto;
+  min-height: 38px;
+  font-size: {var("fs-13")};
+}}
+.allegro-tab .rt-TabsTriggerInner {{ white-space: normal; color: inherit; }}
+.allegro-tab .rt-TabsTriggerInnerHidden, .allegro-tabs .allegro-tab::before {{
+  display: none;
+}}
+.allegro-tabs .allegro-tab[aria-selected="true"] {{ color: {var("fg")}; }}
+.allegro-tabs .allegro-tab[aria-selected="true"]::after {{
+  content: "";
+  position: absolute;
+  inset: auto {var("sp-8")} 0;
+  height: 2px;
+  background: {var("tempo")};
+  box-shadow: 0 -1px {var("fg")};
+}}
 .allegro-field {{
   display: grid;
   grid-template-columns: minmax(0, 1fr);
