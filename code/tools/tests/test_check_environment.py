@@ -340,6 +340,60 @@ def test_a_stopped_revision_names_its_running_state(case):
     assert result.status == "fail" and "Stopped" in result.detail
 
 
+@pytest.fixture
+def image_case(case):
+    module, world, _graph, build = case
+    context = build(wait_seconds=0)
+    pins = {}
+    for key, app in context.manifest["container_apps"].items():
+        pins[key] = {"image": {"repository": f"ghcr.io/x/{key}", "tag": app["image"]}}
+        properties = world[app["id"]]["properties"]
+        path = f"{app['id']}/revisions"
+        latest = properties["latestRevisionName"]
+        revision = world[f"{path}/{latest}"]
+        revision["name"] = latest
+        revision["properties"].update(
+            active=True, trafficWeight=100, template=properties["template"]
+        )
+        world[path] = {"value": [revision]}
+    context.files["app_environment"] = {"container_apps": pins}
+
+    path = f"{RUNTIME_ID}/revisions"
+    latest = world[f"{path}/runtime--1"]
+    older = copy.deepcopy(latest)
+    older["name"] = "runtime--0"
+    world[f"{path}/runtime--0"] = older
+    world[path]["value"].append(older)
+    latest["properties"]["trafficWeight"] = 0
+    return module, world, context
+
+
+def test_images_running_rejects_the_right_tag_under_a_wrong_repository(image_case):
+    module, world, context = image_case
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = container["image"]
+    actual = expected.replace("ghcr.io/x/", "ghcr.io/other/")
+    container["image"] = actual
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and expected in result.detail and actual in result.detail
+
+
+def test_images_running_rejects_an_older_serving_image_despite_the_correct_template(image_case):
+    module, world, context = image_case
+    older = world[f"{RUNTIME_ID}/revisions/runtime--0"]
+    actual = "ghcr.io/x/runtime:sha-" + "b" * 40
+    older["properties"]["template"]["containers"][0]["image"] = actual
+    expected = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and expected in result.detail and actual in result.detail
+
+
 def test_images_running_names_the_application_and_version_on_a_failed_pull(case):
     module, world, _graph, build = case
     world[MANAGEMENT_ID]["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/m:sha-old"

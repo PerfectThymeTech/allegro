@@ -7,7 +7,7 @@ Start only after human approval. Keep every regression enabled throughout.
 
 ## Phase 1: Setup — reproduce both false passes
 
-- [ ] T001 In `code/tools/tests/test_check_environment.py`, add failing `images_running` cases for a wrong repository with the right tag and an expected template with an older serving image. Supply fake reviewed pins and revision lists for both apps, use zero wait, and demonstrate the old checker returns `pass` in both cases (FR-002, FR-003, FR-007, SC-001).
+- [X] T001 In `code/tools/tests/test_check_environment.py`, add failing `images_running` cases for a wrong repository with the right tag and an expected template with an older serving image. Supply fake reviewed pins and revision lists for both apps, use zero wait, and demonstrate the old checker returns `pass` in both cases (FR-002, FR-003, FR-007, SC-001).
 
 ## Phase 2: Foundation — establish the regression baseline
 
