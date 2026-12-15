@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from synthetic_fixtures import synthetic_environment
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -413,3 +414,100 @@ def test_the_runtime_registration_must_differ_from_the_management_registration(b
 def test_the_management_role_name_is_required(base):
     mutate(base, "app_environment.identity.roles.management", "")
     assert ("app_environment.identity.roles.management", "missing") in problems(base)
+
+
+EVALUATION = "app_environment.synthetic_evaluation"
+
+
+@pytest.mark.parametrize("mode", ["off", "enabled", "retire"])
+def test_synthetic_structure_is_not_a_deployment_decision(base, mode):
+    record = synthetic_environment()
+    if mode == "off":
+        record = {"mode": "off"}
+    elif mode == "retire":
+        record = {"mode": mode, "release": record["release"]}
+    mutate(base, EVALUATION, record)
+    assert not problems(base)
+
+
+def test_duplicate_synthetic_field_is_rejected_at_load(base):
+    mutate(base, EVALUATION, {"mode": "off"})
+    path = base / "int/int.tfvars.json"
+    path.write_text(path.read_text().replace('"mode": "off"', '"mode": "enabled", "mode": "off"'))
+    assert problems(base) == {("$", "duplicate_key")}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [None, False, {}, {"mode": "disabled"}, {"mode": "off", "capacity": 2}, {"mode": "retire"}],
+)
+def test_invalid_synthetic_mode_cannot_silently_disable_or_retire(base, value):
+    mutate(base, EVALUATION, value)
+    assert any(key.startswith(EVALUATION) for key, _ in problems(base))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("region", "eastus"),
+        ("language_tier", "unknown"),
+        ("capacity", True),
+        ("capacity", 0),
+        ("names.job", "invalid/name"),
+        ("names.model", "fixture-language"),
+        ("names.storage", "invalid-name"),
+        ("sizing", []),
+        ("release", KeyError),
+        ("release.repository_id", 123),
+        ("release.source_sha", "a" * 39),
+        ("release.control_sha", "A" * 40),
+        ("release.digest", "latest"),
+        ("release.pr", True),
+        ("release.review_id", 0),
+        ("release.workflow", "../workflow.yml"),
+        ("release.run_id", -1),
+        ("release.attempt", 2),
+        ("release.artifact_id", 1.5),
+        ("release.checksum", "sha256:" + "b" * 64),
+        ("release.fixture_hash", "x" * 64),
+        ("release.expected_counts.cases", 0),
+        ("release.expected_counts.checks", False),
+        ("release.image", "example.invalid/evaluator"),
+        ("release.scan", "skipped"),
+        ("release.model_version", "latest"),
+    ],
+)
+def test_synthetic_invalid_fields_are_identified(base, field, value):
+    mutate(base, EVALUATION, synthetic_environment())
+    mutate(base, f"{EVALUATION}.{field}", value)
+    assert f"{EVALUATION}.{field}" in {key for key, _ in problems(base)}
+
+
+@pytest.mark.parametrize("field", ["environment.name", "environment.location"])
+def test_only_int_in_sweden_central_can_opt_in(base, field):
+    mutate(base, EVALUATION, synthetic_environment())
+    mutate(base, field, "dev" if field.endswith("name") else "eastus")
+    assert (EVALUATION, "unsupported_environment") in problems(base)
+
+
+@pytest.mark.parametrize("ref", ["../file", "https://example.invalid/?sig=value", "x\nlog", ""])
+def test_synthetic_references_are_opaque(base, ref):
+    record = synthetic_environment()
+    record["evidence"][-1]["value_or_ref"] = ref
+    mutate(base, EVALUATION, record)
+    assert f"{EVALUATION}.evidence.sizing.value_or_ref" in {key for key, _ in problems(base)}
+
+
+def test_unknown_synthetic_keys_and_categories_are_not_echoed(base):
+    record = synthetic_environment()
+    record["release"]["untrusted_token"] = "untrusted_value"
+    record["evidence"][0]["category"] = "untrusted_category"
+    record["sizing"]["workloads"]["ci"]["untrusted_override"] = 1
+    mutate(base, EVALUATION, record)
+    errors = validator.validate("int", base=base).errors
+    assert "untrusted" not in json.dumps(errors)
+    assert {e["setting"] for e in errors} >= {
+        f"{EVALUATION}.release",
+        f"{EVALUATION}.evidence",
+        f"{EVALUATION}.sizing.workloads.ci",
+    }

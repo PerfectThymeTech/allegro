@@ -97,6 +97,78 @@ def combined_sizing() -> dict[str, Any]:
     }
 
 
+def synthetic_environment() -> dict[str, Any]:
+    """Structurally complete, but deliberately not fingerprinted for any subscription."""
+    values = {
+        "model": {
+            "eligibility": "fixture-subscription",
+            "deployment": "gpt-6-luna",
+            "version": "2026-09-22",
+            "sku": "GlobalStandard",
+            "rpm": 6,
+            "tpm": 9000,
+            "rpm_per_unit": 3,
+            "tpm_per_unit": 5000,
+            "requests_per_second": 3,
+            "tokens_per_second": 4000,
+            "input_tokens": 1000,
+            "output_tokens": 1000,
+            "context_tokens": 2000,
+        },
+        "language": {
+            "availability": "fixture-language",
+            "language": "en",
+            "detection_rpm": 8,
+            "pii_rpm": 10,
+            "detection_per_second": 3,
+            "pii_per_second": 3,
+            "documents": 1,
+            "document_chars": 200,
+            "request_bytes": 1000,
+        },
+        "network_identity": {
+            "model_private_endpoint": "fixture-model",
+            "language_private_endpoint": "fixture-language",
+            "private_dns": "fixture-dns",
+            "managed_identities": "fixture-roles",
+        },
+        "handling": {
+            "data_use": "fixture-terms",
+            "provider_access": "fixture-access",
+            "monitoring": "fixture-monitor",
+            "retention": "fixture-retain",
+            "deletion": "fixture-delete",
+            "regional_processing_and_storage": "swedencentral",
+            "global_processing": "inference-only",
+        },
+        "sizing": "fixture-calculation",
+    }
+    return {
+        "mode": "enabled",
+        "region": "swedencentral",
+        "names": {
+            "model": "fixture-model",
+            "language": "fixture-language",
+            "controller": "fixture-control",
+            "job": "fixture-job",
+            "storage": "fixturestorage",
+        },
+        "language_tier": "S0",
+        "capacity": 2,
+        "release": reviewed_release(),
+        "sizing": combined_sizing(),
+        "evidence": [
+            {
+                "category": category,
+                "owner": "fixture-platform",
+                "observed": fixed_clock().date().isoformat(),
+                "value_or_ref": value,
+            }
+            for category, value in values.items()
+        ],
+    }
+
+
 def redaction_sentinels() -> dict[str, str]:
     return {
         field: f"SYNTHETIC_MUST_NOT_REPORT_{field.upper()}"

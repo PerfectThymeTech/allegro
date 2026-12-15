@@ -80,3 +80,5 @@ on the human's behalf.
 - 2026-12-15 — Approved for implementation by @marvinbuss on [447c02c](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7752009201) after pass 6: default-off implementation and testing only, 16/16 checklist items. Independent controller review before deployment remains mandatory. No publication, provisioning, activation, live evaluation or merge.
 - 2026-12-15 — implement session: T001–T002 (Phase 1: Setup)
 - 2026-12-15 — paused after T002: Phase 1: Setup done
+- 2026-12-15 — resumed: T003
+- 2026-12-15 — implement session: T003–T007 (Phase 2: Foundational contracts)
