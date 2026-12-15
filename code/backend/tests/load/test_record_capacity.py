@@ -206,6 +206,19 @@ async def test_visibility_under_pressure_and_competing_sweeps(virtual, pressure,
 
 
 @pytest.mark.anyio
+async def test_unresolved_turn_when_one_clock_tick_crosses_the_deadline(virtual):
+    _, _, writer = pair(virtual, "a")
+    async with running(virtual, writer):
+        writer.begin(start(virtual, "pending", "text"), new=False).waiting()
+        await advance(virtual, 1.95)
+        assert not writer.counts
+        virtual.clock.advance(0.1)
+        await advance(virtual, 0.02)
+        assert writer.counts == Counter(unresolved=1, dropped=1)
+        assert writer._empty.is_set() and not virtual.attempts
+
+
+@pytest.mark.anyio
 async def test_cost_of_short_intervals_and_retry(virtual):
     replica, _, writer = pair(virtual, "a")
     replica.failures.append(429)

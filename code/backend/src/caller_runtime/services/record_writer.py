@@ -592,9 +592,10 @@ class RecordWriter:
                     rechecked = True
                     previous = await store.load(job.key, deadline=deadline)
                     if previous is None:
-                        await asyncio.sleep(
-                            max(0, deadline - asyncio.get_running_loop().time() - 0.01)
-                        )
+                        # No I/O remains. Use just one timer for the deadline so a coarse
+                        # clock cannot classify this known double miss as a store timeout.
+                        budget.reschedule(None)
+                        await asyncio.sleep(max(0, deadline - asyncio.get_running_loop().time()))
                         self.counts["unresolved"] += 1
                         self._discard(job, "dropped")
                         return
