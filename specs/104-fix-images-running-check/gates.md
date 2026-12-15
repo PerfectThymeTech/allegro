@@ -74,3 +74,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T012: Phase 4 done
 - 2026-12-15 — resumed: T013
 - 2026-12-15 — implement session: T013–T014 (Phase 5: US3 — replace manual inspection with report evidence)
+- 2026-12-15 — T013–T014: runbook and environment guide use the job summary for every served reference. Verified 86 focused checker tests and headings/links in 12 documents. T015 and authorized Single-mode evidence remain outstanding.
+- 2026-12-15 — paused after T014: Phase 5 done
