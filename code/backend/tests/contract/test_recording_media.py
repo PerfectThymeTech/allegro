@@ -1,0 +1,76 @@
+"""Producer conformance to the shared recording exchange, independent of the reader."""
+
+import json
+import runpy
+import struct
+import zlib
+from pathlib import Path
+
+VECTORS = runpy.run_path(str(Path(__file__).parents[3] / "contracts/recording_vectors.py"))
+
+
+def index(block):
+    assert block.endswith(b"REC1")
+    length = int.from_bytes(block[-8:-4], "little")
+    assert 0 < length <= 8192
+    return json.loads(block[-8 - length : -8])
+
+
+def window(block):
+    size = struct.unpack("<I", block[:4])[0]
+    header = json.loads(block[4 : 4 + size])
+    offset = 4 + size
+    for track in ("caller", "assistant"):
+        end = offset + header[track]["bytes"]
+        header[track]["pcm"] = zlib.decompress(block[offset:end])
+        offset = end
+    return header
+
+
+def test_short_session_matches_shared_bytes_including_muted_gaps_and_partial_peak():
+    from caller_runtime.services.recording_media import Encoder
+
+    encoder = Encoder()
+    frames = sorted(
+        (at, track, pcm) for track, items in VECTORS["FRAMES"].items() for at, pcm in items
+    )
+    for at, track, pcm in frames:
+        assert not list(encoder.push(at, track, pcm))
+    data, terminal = encoder.finish(1200, True)
+    assert data == VECTORS["OPEN_PREFIX"]
+    assert data + terminal == VECTORS["COMPLETE"]
+    assert not list(Encoder().finish(240000, True))
+
+
+def test_bursts_split_at_boundaries_keep_observations_and_pad_through_stop():
+    from caller_runtime.services.recording_media import Encoder
+
+    encoder = Encoder()
+    pcm = b"\x01\x00" * 480
+    assert not list(encoder.push(119760, "assistant", pcm))
+    assert not list(encoder.push(119760, "assistant", pcm))
+    (first,) = encoder.push(120000, "caller", pcm)
+    second, silence, terminal = encoder.finish(240001, False)
+    assert window(first)["assistant"]["frames"] == [[119760, 119760, 240]]
+    assert window(second)["assistant"]["frames"] == [[119760, 0, 240], [119760, 240, 480]]
+    assert window(second)["assistant"]["pcm"] == pcm[480:] + pcm + bytes(240000 - 1440)
+    assert window(second)["caller"]["pcm"] == pcm + bytes(240000 - 960)
+    assert window(silence)["assistant"]["pcm"] == bytes(2)
+    commit = index(terminal)
+    assert commit["state"] == "incomplete" and commit["samples"] == 240001
+    assert [pair[0] for pair in commit["windows"]] == [0, len(first), len(first) + len(second)]
+
+
+def test_exact_track_limit_and_time_limit_are_incomplete(monkeypatch):
+    from caller_runtime.services import recording_media as media
+
+    pcm = b"\x01\x00" * 480
+    for cap, samples in ((len(zlib.compress(pcm, 1)), 480), (28 * 1024**2, 14400000)):
+        monkeypatch.setattr(media, "TRACK_LIMIT", cap)
+        encoder = media.Encoder()
+        assert not list(encoder.push(0, "caller", pcm))
+        blocks = list(encoder.finish(samples, True))
+        commit = index(blocks[-1])
+        assert commit["state"] == "incomplete"
+        assert commit["samples"] == samples and commit["callerBytes"] <= cap
+        assert len(commit["windows"]) <= 120
