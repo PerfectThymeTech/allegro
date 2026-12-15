@@ -33,6 +33,7 @@ WORKLOAD = {"Authorization": "Bearer synthetic-management-workload"}
 
 @pytest.fixture
 def endpoint(
+    request,
     reviewed_runtime_options,
     signed_test_permit,
     admission_case,
@@ -51,6 +52,7 @@ def endpoint(
     live_service, live_repository, live_clock, template, opened = live_case
     controls["prepare"] = True
     provider_sockets = []
+    records = getattr(request, "param", None)
 
     class Credentials:
         async def get_token(self, scope):
@@ -76,11 +78,14 @@ def endpoint(
         return fresh
 
     async def containers(name):
+        if name == "conversation-records":
+            return records.replica("voice")
         return container
 
     options = RuntimeOptions(
         **(
             reviewed_runtime_options
+            | {"records_enabled": records is not None}
             | {"manager_issuer": assertion.issuer, "manager_audience": assertion.audience}
         )
     )
@@ -131,6 +136,7 @@ def endpoint(
             connect=connect_socket,
             message=authenticate_message,
             provider_sockets=provider_sockets,
+            records=records,
             requests=requests,
             runtime=runtime,
             repository=repository,

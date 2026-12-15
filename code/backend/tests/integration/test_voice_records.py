@@ -1,0 +1,131 @@
+"""Voice records exist only after ready, and cleanup never produces a second end."""
+
+import asyncio
+from unittest.mock import AsyncMock
+
+import pytest
+from caller_runtime.services.record_writer import RecordWriter
+
+from caller_runtime.adapters.record_repository import RecordRepository
+from caller_runtime.domain.records import Record
+from tests.contract.test_voice_endpoint import (
+    admission_case as admission_case,
+)
+from tests.contract.test_voice_endpoint import (
+    authority_store as authority_store,
+)
+from tests.contract.test_voice_endpoint import (
+    endpoint as endpoint,
+)
+from tests.contract.test_voice_endpoint import (
+    live_case as live_case,
+)
+from tests.contract.test_voice_endpoint import (
+    refusal,
+    wait_for,
+)
+from tests.contract.test_voice_endpoint import (
+    reviewed_runtime_options as reviewed_runtime_options,
+)
+from tests.contract.test_voice_endpoint import (
+    signed_test_permit as signed_test_permit,
+)
+from tests.contract.test_voice_endpoint import (
+    text_execution_case as text_execution_case,
+)
+from tests.integration.test_voice_session_end import settle, start
+from tests.record_doubles import RecordStore
+from tests.unit.test_record_model import START
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_refusal_then_ready_and_stop(endpoint):
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, mode="text"))
+        assert refusal(socket)[0]
+    assert not endpoint.records.attempts
+    with endpoint.connect() as socket:
+        browser, _ = start(endpoint, socket, 2)
+        settle(endpoint)
+        key = browser.ready["sessionId"]
+        endpoint.client.portal.call(endpoint.runtime.records.flush)
+        created = endpoint.records._container.records[key]
+        assert created["channels"] == ["voice"] and created["status"] == "active"
+
+        async def exercise():
+            executor = endpoint.runtime._sessions[key]
+            policy = executor.policy
+            executor.interrupt_speech()
+            executor._speaking = True
+            executor.interrupt_speech()
+            executor.interrupt_speech()
+            executor._speaking = False
+            executor._handover_event(
+                policy.record(policy.active_agent_id, "peer", reason="refused_graph")
+            )
+            for error in (
+                PermissionError("capability_not_allowed"),
+                TimeoutError("work_deadline_exceeded"),
+            ):
+                client = AsyncMock()
+                client.execute.side_effect = error
+                with pytest.raises(type(error)):
+                    await policy.capability(
+                        client,
+                        "beta-tool",
+                        "public-lookup",
+                        {"private": 1},
+                        executor._budget(),
+                        source_agent_id=policy.active_agent_id,
+                        source_agent_epoch=policy.agent_epoch,
+                    )
+
+        endpoint.client.portal.call(exercise)
+        browser.command({"type": "stop"})
+        assert browser.until_ended()[-1]["code"] == "stopped"
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    assert len(endpoint.records._versions[key]) == 2
+    final = endpoint.records._container.records[key]
+    assert final["endReason"] == "stopped" and final["outcome"] == "tool_timeout"
+    assert final["interruptCount"] == 1
+    assert final["handovers"][-1]["result"] == "refused_graph"
+    assert [row["outcome"] for row in final["toolCalls"]] == ["denied", "timeout"]
+    assert "private" not in str(final)
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_browser_disconnect_or_handler_cancellation_finalizes_once(endpoint):
+    with endpoint.connect() as socket:
+        browser, _ = start(endpoint, socket)
+        key = browser.ready["sessionId"]
+        settle(endpoint)
+    wait_for(lambda: len(endpoint.records._versions.get(key, [])) == 2)
+    final = endpoint.records._container.records[key]
+    assert (final["endReason"], final["outcome"]) == ("lost_client", "error")
+
+
+@pytest.mark.parametrize(
+    "reason", ["inactivity", "time_limit", "ended_by_server", "internal_error", None]
+)
+def test_server_end_or_restart(reason):
+    async def run():
+        store = RecordStore()
+        now = store.clock.utc_now
+        repo = RecordRepository(container=store.replica("a"), utc_now=now)
+        async with RecordWriter(repo, utc_now=now) as writer:
+            voice = Record.start(
+                id="v", channel="voice", at=now(), revision=START, entry_agent_id="welcome"
+            )
+            observer = writer.begin(voice, new=True)
+            await writer.flush()
+            if reason:
+                observer.end(reason)
+                observer.end("lost_client")
+            else:
+                store.clock.advance(30)
+                await writer.sweep()
+            await writer.flush()
+            assert (await repo.load("v")).record.end_reason == (reason or "runtime_restart")
+            assert len(store.attempts) == 2
+
+    asyncio.run(run())
