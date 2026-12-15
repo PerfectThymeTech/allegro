@@ -1,9 +1,9 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 2
+clarify_rounds: 3
 plan: pending
 tasks: pending
 analyze: pending
@@ -49,3 +49,4 @@ on the human's behalf.
 - 2026-12-14 — clarify round 2: 5 question(s) posted
 - 2026-12-15 — clarify round 2: 5 answered, 0 deferred (answers from @marvinbuss in PR comment 7719184167)
 - 2026-12-15 — clarify round 3: 3 question(s) posted
+- 2026-12-15 — clarify round 3: 3 answered, 0 deferred (answers from @marvinbuss in PR comment 7727891474)

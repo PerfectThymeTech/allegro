@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -43,10 +43,11 @@
   source (FR-032), starting voice without a recap when it fails (FR-033), the
   active revision per leg (FR-019), and ending the test after an automatic
   goodbye on today's Test page (FR-028).
-- Three `[NEEDS CLARIFICATION]` markers remain for round 3, all raised by the
-  round 2 answers: which agent a later leg continues with after an automatic
-  voice goodbye (FR-018), the Test page status row for a switch that starts
-  over at Welcome (FR-028), and the Test page after a lost voice leg
+- Clarify round 3 (answered by @marvinbuss in PR comment 7727891474)
+  resolved the three round 3 markers: a later leg after an automatic voice
+  goodbye continues with the agent from before the goodbye (FR-018), the
+  "new agent" status rows for a switch that starts over at Welcome (FR-028),
+  and keeping the conversation on the Test page after a lost voice leg
   (FR-028, FR-016).
 - Public contract values (error codes and reasons, end codes, event names)
   appear because they are the observable behaviour that clients and

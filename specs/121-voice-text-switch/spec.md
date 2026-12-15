@@ -69,6 +69,9 @@ This specification explicitly supersedes two points of
 - Q: What size and time limits should the recap have, and what 90th-percentile switch times should each direction meet? → A: The recap has at most 1,000 characters and is written within 4 seconds (A). At the 90th percentile, voice → text takes at most 2 seconds and text → voice at most 6 seconds from the leg request to `ready`, recap time included. (@marvinbuss, PR comment 7719184167)
 - Q: When a revision is published between two legs of a conversation, should the later leg use the newly active revision, or keep the revision the first leg used? → A: Each leg uses the revision active when it starts and records it (A). If the previous agent is no longer allowed, the conversation restarts at Welcome with the history intact. Pinning test snapshots is left to #142. (@marvinbuss, PR comment 7719184167)
 - Q: After a voice leg on today's Test page ends on its own (idle or time limit, with a goodbye), can the tester continue the same conversation there, or does the test end as today? → A: The test ends as today (B): after an automatic voice goodbye (idle or time limit), the log stays until **Start** begins a new conversation. Continuing through the endpoints stays supported. Conversation records (#118) must tell a voice leg's end apart from a terminal conversation goodbye. (@marvinbuss, PR comment 7719184167)
+- Q: When a later leg continues a conversation whose voice leg ended with an automatic goodbye (idle, time limit or another server-side end), which agent should it continue with? → A: The agent, community and pending Routing destination from just before the automatic goodbye (A). The handover to Goodbye and the goodbye's transcript stay in the history but aren't saved as the position. If that agent is no longer allowed, the active-revision rule of round 2 applies. The automatic goodbye still ends the test on today's Test page. (@marvinbuss, PR comment 7727891474)
+- Q: Which status row should today's Test page show for a switch whose revision no longer allows the agent, so that the conversation starts over at Welcome and Routing takes over? → A: "Switched to text · same conversation, new agent" or "Switched to voice · same conversation, new agent", with " · earlier details may be asked again" added for a voice leg without a recap (A). (@marvinbuss, PR comment 7727891474)
+- Q: After a voice leg on today's Test page is lost (broken GPT-Live connection or runtime restart), can the tester continue the same conversation there, or does the test end as today? → A: The tester can continue (A). If the voice connection is lost or the runtime restarts while the Test page is open, the page keeps the log and the conversation and shows "The last spoken part of the call couldn't be kept." in the alert row. Changing **Mode** to text continues from the last saved history; **Start** begins a new conversation. This is distinct from an automatic goodbye, which ends the test. (@marvinbuss, PR comment 7727891474)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -104,8 +107,10 @@ agent's input contains every entry of the voice leg.
    agent, FR-019).
 3. **Given** a voice leg ended by its idle or time limit with a goodbye,
    **When** a later text leg names the conversation id, **Then** the goodbye
-   is part of the history and the conversation continues with the agent that
-   FR-018 names, within the limits of FR-018.
+   is part of the history and the conversation continues with the agent,
+   community and pending Routing destination that were active just before
+   the goodbye, without a greeting or `agent.changed`, within the limits of
+   FR-018.
 
 ---
 
@@ -270,7 +275,9 @@ feature.
 change **Mode** to text, type a message; then change **Mode** back to voice.
 Check that the log is kept, the status rows appear, and the conversation id is
 the same in every leg. Make one switch fail and check the alert and the kept
-mode; then select **Stop** and check that the conversation is cleared.
+mode; break a voice connection and check the loss copy and that a **Mode**
+change to text continues the conversation; then select **Stop** and check
+that the conversation is cleared.
 
 **Acceptance Scenarios**:
 
@@ -278,7 +285,7 @@ mode; then select **Stop** and check that the conversation is cleared.
    **Mode**, **Then** the log, the conversation and the agent shown are kept,
    and one status row "Switched to text · same conversation, same agent" (or
    "Switched to voice · same conversation, same agent") appears before the
-   first turn in the new mode (FR-028 covers a switch that starts over at
+   first turn in the new mode (scenario 7 covers a switch that starts over at
    Welcome).
 2. **Given** a switch that is refused or fails, **When** the Test page shows
    it, **Then** it uses the alert row as today, with the copy of User Story 3,
@@ -300,6 +307,18 @@ mode; then select **Stop** and check that the conversation is cleared.
    (idle or time limit), **When** the Test page shows the end, **Then** the
    test ends as today: the log stays visible until the next **Start**, which
    begins a new conversation, and changing **Mode** doesn't continue it.
+7. **Given** a switch whose revision no longer allows the agent, so that the
+   conversation starts over at Welcome (FR-019), **When** the Test page shows
+   it, **Then** the status row reads "Switched to text · same conversation,
+   new agent" or "Switched to voice · same conversation, new agent" (with
+   " · earlier details may be asked again" for a voice leg without a recap),
+   and the agent shown changes.
+8. **Given** a voice leg on the Test page is lost (the voice connection
+   broke or the runtime restarted), **When** the page shows the loss,
+   **Then** it keeps the log and the conversation and shows "The last spoken
+   part of the call couldn't be kept." in the alert row; changing **Mode** to
+   text continues the conversation from the last saved history, and
+   **Start** begins a new conversation.
 
 ---
 
@@ -334,7 +353,8 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
   result (or `[Not delivered]` part) is part of the saved history.
 - The client asks to switch to text during a server-side goodbye: the goodbye
   ends the leg with its own end code; the history, goodbye included, is saved
-  and a later leg may continue it (FR-018).
+  and a later leg may continue it with the agent that was active before the
+  goodbye (FR-018).
 - The client asks to switch while the leg is not yet `ready`: refused with
   `invalid_request` and reason `not_ready`; nothing is saved.
 - A publication happens between two legs: the later leg uses the revision
@@ -369,6 +389,10 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
   Test page: the test ends as today and the log stays until the next
   **Start** (FR-028); a later leg through the endpoints may still continue
   the conversation (FR-018).
+- A voice leg on today's Test page is lost (the voice connection broke or
+  the runtime restarted, without a goodbye): the page keeps the log and the
+  conversation, shows the loss copy, and a **Mode** change to text continues
+  from the last saved history (FR-028).
 - An agent hands over to Goodbye (a terminal conversation goodbye) and a
   later leg names the conversation id: the leg is served as a text turn
   after a goodbye is today, and the events mark the goodbye as terminal for
@@ -500,9 +524,13 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
   conversation: the goodbye MUST stay in the conversation's history, and a
   later leg MAY continue the conversation through the endpoints, within the
   limits of FR-013 (today's Test page ends the test, FR-028). The later leg
-  MUST continue with [NEEDS CLARIFICATION: the agent, community and pending
-  Routing destination that were active before the automatic goodbye, or the
-  Goodbye agent that wrote it?]. The idle timeout and the 10-minute limit
+  MUST continue with the agent, community and pending Routing destination
+  that were active just before the automatic goodbye, with no greeting and
+  no `agent.changed` (the move to Goodbye for a server-side end sends none
+  today). The move to Goodbye and the goodbye's transcript MUST stay in the
+  history as entries, but the move MUST NOT be saved as the conversation's
+  position. If the later leg's revision no longer allows that agent, FR-019
+  applies. The idle timeout and the 10-minute limit
   MUST count per voice leg, exactly as for a voice call today; text legs MUST
   get no new limit. The 20-leg bound (FR-006) and the console sign-in expiry
   MUST still cap a conversation.
@@ -572,25 +600,32 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
   switch to voice that keeps the agent but got no recap MUST show "Switched
   to voice · same conversation, same agent · earlier details may be asked
   again" instead (FR-033). A switch that starts over at Welcome (FR-019) MUST
-  show [NEEDS CLARIFICATION: which status row, given that the agent
-  changed?]. **Mode** MUST be unavailable while a text reply streams or a
-  switch runs. Refusals and failures MUST use the alert row with the copy of
-  FR-015 to FR-017 and keep the current mode. **Stop** MUST still clear the
-  conversation, as today. After a voice leg ends on its own with an
-  automatic goodbye (FR-018), the test MUST end as today: the log stays
-  visible until the next **Start**, which begins a new conversation, and
-  changing **Mode** MUST NOT continue it. Continuing after such an end stays
-  available through the endpoints. After a voice leg on the page is lost
-  (FR-016), [NEEDS CLARIFICATION: the page MUST keep the log and the
-  conversation, show the loss copy in the alert row and let a **Mode** change
-  continue the conversation, or the test MUST end as today with the error
-  alert?].
+  show "Switched to text · same conversation, new agent" or "Switched to
+  voice · same conversation, new agent" instead, with " · earlier details
+  may be asked again" added for a voice leg that got no recap, and the agent
+  shown changes with the `agent.changed` of that handover. **Mode** MUST be
+  unavailable while a text reply streams or a switch runs. Refusals and
+  failures MUST use the alert row with the copy of FR-015 to FR-017 and keep
+  the current mode. **Stop** MUST still clear the conversation, as today.
+  After a voice leg ends on its own with an automatic goodbye (FR-018), the
+  test MUST end as today: the log stays visible until the next **Start**,
+  which begins a new conversation, and changing **Mode** MUST NOT continue
+  it. Continuing after such an end stays available through the endpoints.
+  After a voice leg on the page is lost (FR-016) because the voice
+  connection broke or the runtime restarted, which skips the goodbye, the
+  page MUST keep the log and the conversation and show "The last spoken part
+  of the call couldn't be kept." in the alert row; changing **Mode** to text
+  MUST continue the conversation from the last saved history, with the
+  status row of a switch to text, and **Start** MUST begin a new
+  conversation. A lost voice leg MUST NOT be shown as an automatic goodbye,
+  nor an automatic goodbye as a lost leg.
 
 **Verification and documentation**
 
 - **FR-029**: Automated tests MUST cover voice → text, text → voice,
   voice → text → voice, refused and failed switches, the recap's bounds,
-  labelling and failure, saves after each exchange, and the ownership checks;
+  labelling and failure, saves after each exchange, continuing after an
+  automatic goodbye and after a lost voice leg, and the ownership checks;
   one acceptance run on `int` MUST pass.
 - **FR-030**: The documentation MUST be updated with two Mermaid sequence
   diagrams, voice → text and text → voice, with the participants Browser,
@@ -604,8 +639,10 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
 ### Key Entities *(include if feature involves data)*
 
 - **Conversation**: one id, one owner (the manager identity), the shared
-  history, the active agent and community, a pending Routing destination and
-  its list of legs, each with the revision active when it started (FR-019).
+  history, its position (the active agent and community and a pending
+  Routing destination) and its list of legs, each with the revision active
+  when it started (FR-019). The move to Goodbye for an automatic goodbye is
+  a history entry, never the saved position (FR-018).
   Its voice transcripts are kept with it for 30 days after its last leg
   (FR-022).
 - **Leg**: one voice session or one text turn of a conversation, with its
@@ -668,7 +705,9 @@ switching voice → text → voice, on `int`. Record refusals, released slots,
   limits in clarify round 1.
 - **Copy.** The status, error and loss copy in FR-015 to FR-017 and FR-028
   is the copy confirmed with the Test page reading in clarify round 1; the
-  no-recap status row is the copy of clarify round 2.
+  no-recap status row is the copy of clarify round 2, and the new-agent
+  status rows and the loss alert on the Test page are the copy of clarify
+  round 3.
 - **Speaking model input (dependency).** Today the speaking model starts with
   an empty conversation input and gets only instructions and the delegation
   scope. The plan MUST confirm that GPT-Live accepts the recap as
