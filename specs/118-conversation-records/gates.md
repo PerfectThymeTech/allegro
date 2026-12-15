@@ -118,3 +118,4 @@ on the human's behalf.
 - 2026-12-16 — converge pass 3: T063 (SC-003) and T064 (SC-004) appended for two high-severity performance gaps. 398 focused backend tests and 8 module tests passed; Linux load and clock suite 38 passed, 3 failed. Independent drop counts and caller parity passed.
 - 2026-12-16 — paused in converge after pass 3: Phase 12 complete; T063–T064 require a fresh implementation session. Do not merge until SC-003 and SC-004 pass.
 - 2026-12-15 — resumed: T063–T064 isolated performance requalification
+- 2026-12-15 — paused in implement after Linux requalification: T063–T064 remain open pending Windows validation; no thresholds waived
