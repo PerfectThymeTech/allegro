@@ -4,7 +4,7 @@ import base64
 import hashlib
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, get_args
@@ -15,8 +15,13 @@ from caller_runtime.adapters.record_repository import (
     RecordRepository,
     RecordUnavailable,
 )
-from caller_runtime.domain.records import Channel, Origin, Outcome, Record
+from caller_runtime.domain.records import Channel, Origin, Outcome, Record, RecordSummary
 
+BUCKETS = {
+    "5m": (timedelta(minutes=5), timedelta(days=1)),
+    "hour": (timedelta(hours=1), timedelta(days=31)),
+    "day": (timedelta(days=1), timedelta(days=366)),
+}
 VISIT_FILTERS = {"agentId", "communityId", "revisionId", "toolId"}
 ENUMS = {
     "origin": get_args(Origin),
@@ -86,24 +91,27 @@ class Query:
     filters: Mapping[str, str]
     size: int
     before: tuple[str, str] | None = None
+    bucket: str | None = None
 
     @classmethod
-    def parse(cls, params: Mapping[str, str]) -> Query:
+    def parse(cls, params: Mapping[str, str], *, aggregate: bool = False) -> Query:
         values = dict(params)
         try:
             start, end = _time(values.pop("from")), _time(values.pop("to"))
-            if not timedelta() < end - start <= timedelta(days=31):
+            bucket = values.pop("bucket") if aggregate else None
+            limit = BUCKETS[bucket][1] if bucket is not None else timedelta(days=31)
+            if not timedelta() < end - start <= limit:
                 raise InvalidQuery
-            size = values.pop("pageSize", "100")
+            size = "100" if aggregate else values.pop("pageSize", "100")
             if not re.fullmatch(r"[1-9][0-9]?|100", size):
                 raise InvalidQuery
-            token = values.pop("continuationToken", None)
+            token = None if aggregate else values.pop("continuationToken", None)
             for key, value in values.items():
                 if key in VISIT_FILTERS or key == "recordId":
                     identifier(value)
                 elif key not in ENUMS or value not in ENUMS[key]:
                     raise InvalidQuery
-            query = cls(_utc(start), _utc(end), values, int(size))
+            query = cls(_utc(start), _utc(end), values, int(size), bucket=bucket)
             if token is None:
                 return query
             if not re.fullmatch(r"[a-zA-Z0-9_-]{1,1024}", token):
@@ -123,6 +131,37 @@ class Query:
         digest = hashlib.sha256(scope.encode()).hexdigest()
         value = json.dumps([1, at, key, digest], separators=(",", ":"))
         return base64.urlsafe_b64encode(value.encode()).rstrip(b"=").decode()
+
+    async def matches(
+        self, repository: RecordRepository, at: datetime
+    ) -> AsyncIterator[tuple[RecordSummary | None, datetime]]:
+        """Yield one possible omission (None) before matches, with each row's expiry."""
+        visits = not VISIT_FILTERS.isdisjoint(self.filters)
+        # A missing match may be on either side of a page cursor.
+        for warning in (True, False):
+            if warning and not visits:
+                continue
+            async for state, expires in repository.candidates(
+                start=self.start,
+                end=self.end,
+                at=at,
+                filters=self.filters,
+                before=None if warning else self.before,
+                truncated_only=warning,
+                summary=self.bucket is not None and not visits,
+            ):
+                record = state.effective(at)
+                if "outcome" in self.filters and record.outcome != self.filters["outcome"]:
+                    continue
+                if visits:
+                    assert isinstance(record, Record)
+                    if not self.retained(record):
+                        if warning:
+                            yield None, expires
+                            break
+                        continue
+                if not warning:
+                    yield record, expires
 
     def retained(self, record: Record) -> bool:
         """Refused destinations are not visits; dropped rows are never inferred from counts."""
@@ -185,35 +224,16 @@ async def page(
     expires = None
     token = None
     incomplete = False
-    # An omitted match can precede the cursor or follow the final result. Scan only
-    # truncated candidates for that warning, independently of the bounded page.
-    for warning in (True, False):
-        if warning and VISIT_FILTERS.isdisjoint(query.filters):
+    async for record, expiry in query.matches(repository, at):
+        expires = min(expires, expiry) if expires else expiry
+        if record is None:
+            incomplete = True
             continue
-        async for stored in repository.candidates(
-            start=query.start,
-            end=query.end,
-            at=at,
-            filters=query.filters,
-            before=None if warning else query.before,
-            truncated_only=warning,
-        ):
-            record = stored.record.effective(at)
-            if "outcome" in query.filters and record.outcome != query.filters["outcome"]:
-                continue
-            if warning:
-                if query.retained(record):
-                    continue
-                incomplete = True
-                expires = stored.expires_at
-                break
-            if not query.retained(record):
-                continue
-            expires = min(expires, stored.expires_at) if expires else stored.expires_at
-            if len(items) == query.size:
-                token = query.cursor(items[-1]["startedAt"], items[-1]["id"])
-                break
-            items.append(public_record(record))
+        if len(items) == query.size:
+            token = query.cursor(items[-1]["startedAt"], items[-1]["id"])
+            break
+        assert isinstance(record, Record)
+        items.append(public_record(record))
     result = ReadResult(
         {"items": items, "continuationToken": token, "potentiallyIncomplete": incomplete}, expires
     )

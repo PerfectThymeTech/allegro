@@ -6,6 +6,7 @@ import pytest
 
 from caller_runtime.adapters.record_repository import RecordRepository, RecordUnavailable
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
+from caller_runtime.services.record_aggregates import aggregates
 from caller_runtime.services.record_queries import InvalidQuery, Query, detail, page
 from tests.record_doubles import RecordStore
 
@@ -52,6 +53,48 @@ async def read(store, **params):
 
 def ids(result):
     return [row["id"] for row in result["items"]]
+
+
+async def test_counts_project_no_event_rows_and_recheck_expiry(store):
+    await seed(store, start(store, "a").add_tool(call("lookup")).add_interrupt(0))
+    replica = store.replica("reader")
+    original = replica.query_items
+    columns = []
+
+    async def delayed(query, **options):
+        columns.append(query.partition(" FROM c ")[0])
+        async for row in original(query, **options):
+            yield row
+            store.clock.advance(90)
+
+    replica.query_items = delayed
+    now = store.clock.utc_now
+    with pytest.raises(RecordUnavailable):
+        await aggregates(
+            RecordRepository(container=replica, utc_now=now),
+            Query.parse(RANGE | {"bucket": "hour"}, aggregate=True),
+            now,
+        )
+    assert store.clock.monotonic() == 90
+    assert len(columns) == 1 and "c.interruptCount" in columns[0]
+    assert not any(key in columns[0] for key in ("toolCalls", "handovers", "interruptOffsetsMs"))
+
+
+async def test_aggregates_use_effective_idle_outcome_and_retained_evidence(store):
+    now = store.clock.utc_now
+    text = start(store, "text", channel="text").add_tool(call("lookup")).wait(now(), Facts())
+    params = RANGE | {"bucket": "day", "outcome": "caller_left"}
+    reader = RecordRepository(container=store.replica("reader"), utc_now=now)
+    await reader.save(text, mutation_id="a" * 32)
+    for filters in ({}, {"toolId": "lookup"}):
+        query = Query.parse(params | filters, aggregate=True)
+        assert (await aggregates(reader, query, now)).data["totals"]["total"] == 0
+    store.clock.advance(120)
+    for filters in ({}, {"toolId": "lookup"}):
+        query = Query.parse(params | filters, aggregate=True)
+        result = (await aggregates(reader, query, now)).data
+        assert result["totals"]["byOutcome"] == {"caller_left": 1}
+        assert result["buckets"][0]["counts"] == result["totals"]
 
 
 async def test_keyset_ties_exact_range_and_query_binding(store):

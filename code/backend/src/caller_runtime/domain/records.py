@@ -133,34 +133,14 @@ class Position(Metadata):
     current_community_id: Identifier | None = Field(alias="currentCommunityId")
 
 
-class Record(Position):
+class RecordSummary(Position):
+    """Lifecycle and counters needed for aggregates without fetching event rows."""
+
     schema_version: Literal["1.0.0"] = Field(default="1.0.0", alias="schemaVersion")
     origin: Origin
-    run_id: Identifier | None = Field(default=None, alias="runId", exclude_if=lambda x: x is None)
-    item_id: Identifier | None = Field(default=None, alias="itemId", exclude_if=lambda x: x is None)
-    revision: Revision
-    revisions_used: tuple[Revision, ...] = Field(alias="revisionsUsed", min_length=1, max_length=8)
-    entry_agent_id: Identifier = Field(alias="entryAgentId")
     first_community_id: Identifier | None = Field(alias="firstCommunityId")
-    handovers: tuple[Handover, ...] = Field(default=(), max_length=MAX_ROWS)
-    tool_calls: tuple[ToolCall, ...] = Field(default=(), alias="toolCalls", max_length=MAX_ROWS)
-    interrupt_offsets_ms: tuple[Count, ...] = Field(
-        default=(), alias="interruptOffsetsMs", max_length=MAX_ROWS
-    )
-    failed_turns: tuple[FailedTurn, ...] = Field(
-        default=(), alias="failedTurns", max_length=MAX_ROWS
-    )
-    reopen_offsets_ms: tuple[Count, ...] = Field(
-        default=(), alias="reopenOffsetsMs", max_length=MAX_ROWS
-    )
-    switches: tuple[()] = ()
     switch_count: int = Field(default=0, alias="switchCount", ge=0, le=0)
-    handover_count: Count = Field(default=0, alias="handoverCount")
-    tool_call_count: Count = Field(default=0, alias="toolCallCount")
     interrupt_count: Count = Field(default=0, alias="interruptCount")
-    failed_turn_count: Count = Field(default=0, alias="failedTurnCount")
-    reopen_count: Count = Field(default=0, alias="reopenCount")
-    truncated: bool = False
     status: Literal["active", "ended"] = "active"
     last_checkpoint_at: RecordTime = Field(alias="lastCheckpointAt")
     last_reply_at: RecordTime | None = Field(default=None, alias="lastReplyAt")
@@ -170,13 +150,6 @@ class Record(Position):
     active_since: RecordTime = Field(alias="activeSince")
     sum_previous_active_ms: Count = Field(default=0, alias="sumPreviousActiveMs")
     facts: Facts = Facts()
-    turn_at: RecordTime = Field(alias="turnAt")
-    turn_id: str = Field(default="", alias="turnId", pattern="^(?:[0-9a-f]{32})?$")
-    sequence: Count = 0
-    recent: tuple[Annotated[str, Field(pattern="^[0-9a-f]{32}$")], ...] = Field(
-        default=(), max_length=16
-    )
-    periodic_at: RecordTime | None = Field(default=None, alias="periodicAt")
     ended_at: RecordTime | None = Field(
         default=None, alias="endedAt", exclude_if=lambda v: v is None
     )
@@ -187,10 +160,11 @@ class Record(Position):
         default=None, alias="endReason", exclude_if=lambda v: v is None
     )
     outcome: Outcome | None = Field(default=None, exclude_if=lambda v: v is None)
-    _detail_bytes: int = PrivateAttr(default=0)
 
     @model_validator(mode="after")
     def validate_lifecycle(self) -> Self:
+        if self.channels == ("text",) and self.interrupt_count:
+            raise ValueError("voice_event_on_text")
         if not self.started_at <= self.active_since <= self.last_checkpoint_at:
             raise ValueError("invalid_record_interval")
         if self.status == "ended":
@@ -226,31 +200,6 @@ class Record(Position):
     def elapsed_ms(self, at: datetime) -> int:
         return self.sum_previous_active_ms + milliseconds(self.active_since, self.ended_at or at)
 
-    def checkpoint(self, at: datetime) -> Self:
-        if not self.running or at < self.last_checkpoint_at:
-            return self
-        return self.model_copy(
-            update={"last_checkpoint_at": at, "due_at": at + timedelta(seconds=30)}
-        )
-
-    def wait(self, at: datetime, facts: Facts, *, failure: Failure | None = None) -> Self:
-        if not self.running or self.channels != ("text",):
-            return self
-        at = max(at, self.last_checkpoint_at)
-        record = self
-        if failure is not None:
-            record = self.add_failure(
-                FailedTurn(offsetMs=milliseconds(self.started_at, at), code=failure)
-            )
-        return record.model_copy(
-            update={
-                "running": False,
-                "last_reply_at": at,
-                "due_at": at + timedelta(seconds=self.idle_seconds),
-                "facts": facts.model_copy(update={"failed": failure is not None}),
-            }
-        )
-
     def finish(self, at: datetime, reason: EndReason, facts: Facts) -> Self:
         if self.status == "ended":
             return self
@@ -275,6 +224,64 @@ class Record(Position):
             return self.finish(self.last_checkpoint_at, "runtime_restart", self.facts)
         assert self.last_reply_at is not None
         return self.finish(self.last_reply_at, "idle", self.facts)
+
+
+class Record(RecordSummary):
+    run_id: Identifier | None = Field(default=None, alias="runId", exclude_if=lambda x: x is None)
+    item_id: Identifier | None = Field(default=None, alias="itemId", exclude_if=lambda x: x is None)
+    revision: Revision
+    revisions_used: tuple[Revision, ...] = Field(alias="revisionsUsed", min_length=1, max_length=8)
+    entry_agent_id: Identifier = Field(alias="entryAgentId")
+    handovers: tuple[Handover, ...] = Field(default=(), max_length=MAX_ROWS)
+    tool_calls: tuple[ToolCall, ...] = Field(default=(), alias="toolCalls", max_length=MAX_ROWS)
+    interrupt_offsets_ms: tuple[Count, ...] = Field(
+        default=(), alias="interruptOffsetsMs", max_length=MAX_ROWS
+    )
+    failed_turns: tuple[FailedTurn, ...] = Field(
+        default=(), alias="failedTurns", max_length=MAX_ROWS
+    )
+    reopen_offsets_ms: tuple[Count, ...] = Field(
+        default=(), alias="reopenOffsetsMs", max_length=MAX_ROWS
+    )
+    switches: tuple[()] = ()
+    handover_count: Count = Field(default=0, alias="handoverCount")
+    tool_call_count: Count = Field(default=0, alias="toolCallCount")
+    failed_turn_count: Count = Field(default=0, alias="failedTurnCount")
+    reopen_count: Count = Field(default=0, alias="reopenCount")
+    truncated: bool = False
+    turn_at: RecordTime = Field(alias="turnAt")
+    turn_id: str = Field(default="", alias="turnId", pattern="^(?:[0-9a-f]{32})?$")
+    sequence: Count = 0
+    recent: tuple[Annotated[str, Field(pattern="^[0-9a-f]{32}$")], ...] = Field(
+        default=(), max_length=16
+    )
+    periodic_at: RecordTime | None = Field(default=None, alias="periodicAt")
+    _detail_bytes: int = PrivateAttr(default=0)
+
+    def checkpoint(self, at: datetime) -> Self:
+        if not self.running or at < self.last_checkpoint_at:
+            return self
+        return self.model_copy(
+            update={"last_checkpoint_at": at, "due_at": at + timedelta(seconds=30)}
+        )
+
+    def wait(self, at: datetime, facts: Facts, *, failure: Failure | None = None) -> Self:
+        if not self.running or self.channels != ("text",):
+            return self
+        at = max(at, self.last_checkpoint_at)
+        record = self
+        if failure is not None:
+            record = self.add_failure(
+                FailedTurn(offsetMs=milliseconds(self.started_at, at), code=failure)
+            )
+        return record.model_copy(
+            update={
+                "running": False,
+                "last_reply_at": at,
+                "due_at": at + timedelta(seconds=self.idle_seconds),
+                "facts": facts.model_copy(update={"failed": failure is not None}),
+            }
+        )
 
     def resume(self, at: datetime, revision: Revision, idle_seconds: int) -> Self:
         if self.channels != ("text",) or self.end_reason == "goodbye":
@@ -306,8 +313,6 @@ class Record(Position):
     def validate_details(self) -> Self:
         if self.channels == ("voice",) and (self.failed_turn_count or self.reopen_count):
             raise ValueError("text_event_on_voice")
-        if self.channels == ("text",) and self.interrupt_count:
-            raise ValueError("voice_event_on_text")
         size = 0
         for rows, count in (
             (self.handovers, self.handover_count),

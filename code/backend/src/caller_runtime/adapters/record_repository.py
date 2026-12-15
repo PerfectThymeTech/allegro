@@ -17,12 +17,15 @@ from pydantic import TypeAdapter
 from caller_runtime.domain.configuration import ETAG
 from caller_runtime.domain.conversation import Identifier
 from caller_runtime.domain.ports import RecordContainerPort
-from caller_runtime.domain.records import MAX_DOCUMENT_BYTES, Record
+from caller_runtime.domain.records import MAX_DOCUMENT_BYTES, Record, RecordSummary
 
 COSMOS_METADATA = frozenset({"_etag", "_rid", "_self", "_attachments", "_ts"})
 MUTATION_ID = re.compile(r"[a-f0-9]{32}")
 RECORD_ID = TypeAdapter(Identifier)
 WRITE_BUDGET = 2.0
+SUMMARY_COLUMNS = ", ".join(
+    f"c.{field.alias or name}" for name, field in RecordSummary.model_fields.items()
+)
 
 
 class RecordUnavailable(Exception):
@@ -51,11 +54,24 @@ def _ttl(value: Any) -> int:
     return value
 
 
+def _expiry(timestamp: Any, ttl: Any) -> datetime:
+    if type(timestamp) is not int:
+        raise RecordUnavailable
+    return datetime.fromtimestamp(timestamp + _ttl(ttl), UTC)
+
+
 def _encoded(body: Mapping[str, Any]) -> bytes:
     data = json.dumps(body, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     if len(data) > MAX_DOCUMENT_BYTES:
         raise RecordUnavailable
     return data
+
+
+def _validated[T: RecordSummary](model: type[T], body: Mapping[str, Any]) -> T:
+    record = model.model_validate_json(_encoded(body), by_name=False)
+    if body != record.model_dump(mode="json", by_alias=True):
+        raise RecordUnavailable
+    return record
 
 
 def _deadline(deadline: float | None) -> float:
@@ -96,20 +112,17 @@ class RecordRepository:
 
     def _stored(self, item: str, document: Mapping[str, Any]) -> StoredRecord:
         etag = document["_etag"]
-        timestamp = document["_ts"]
-        if not isinstance(etag, str) or not ETAG.fullmatch(etag) or type(timestamp) is not int:
+        if not isinstance(etag, str) or not ETAG.fullmatch(etag):
             raise RecordUnavailable
         body = {k: v for k, v in document.items() if k not in COSMOS_METADATA}
         _encoded(body)
         if body.pop("kind") != "record" or body["id"] != item:
             raise RecordUnavailable
-        expires_at = datetime.fromtimestamp(timestamp + _ttl(body.pop("ttl")), UTC)
+        expires_at = _expiry(document["_ts"], body.pop("ttl"))
         mutation = body.pop("mutationId")
         if not isinstance(mutation, str) or not MUTATION_ID.fullmatch(mutation):
             raise RecordUnavailable
-        record = Record.model_validate_json(_encoded(body), by_name=False)
-        if body != record.model_dump(mode="json", by_alias=True):
-            raise RecordUnavailable
+        record = _validated(Record, body)
         if self._utc_now() >= expires_at:
             raise RecordExpired
         return StoredRecord(record, etag, mutation, expires_at)
@@ -143,8 +156,9 @@ class RecordRepository:
         filters: Mapping[str, str],
         before: tuple[str, str] | None = None,
         truncated_only: bool = False,
-    ) -> AsyncIterator[StoredRecord]:
-        """Use indexed bounds; validate each complete candidate as strictly as a point read."""
+        summary: bool = False,
+    ) -> AsyncIterator[tuple[RecordSummary, datetime]]:
+        """Project lifecycle and counters only when the read needs no event evidence."""
         where = [
             "c.kind = 'record'",
             "c.startedAt >= @start",
@@ -192,7 +206,8 @@ class RecordRepository:
             values["at"] = (
                 at.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
             )
-        query = "SELECT VALUE c FROM c WHERE " + " AND ".join(where)
+        columns = SUMMARY_COLUMNS + ", c._ts, c.ttl" if summary else "VALUE c"
+        query = f"SELECT {columns} FROM c WHERE " + " AND ".join(where)
         try:
             rows = self._container.query_items(
                 query + " ORDER BY c.startedAt DESC, c.id DESC",
@@ -204,8 +219,15 @@ class RecordRepository:
                 count += 1
                 if count % 100 == 0:
                     await asyncio.sleep(0)
+                if summary:
+                    body = dict(row)
+                    expires = _expiry(body.pop("_ts"), body.pop("ttl"))
+                    if self._utc_now() < expires:
+                        yield _validated(RecordSummary, body), expires
+                    continue
                 try:
-                    yield self._stored(row["id"], row)
+                    stored = self._stored(row["id"], row)
+                    yield stored.record, stored.expires_at
                 except RecordExpired:
                     continue
         except Exception:

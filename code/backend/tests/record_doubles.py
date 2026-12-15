@@ -111,7 +111,12 @@ class RecordReplica:
                     rows.append(row)
             # Leave delayed deletions visible so the reader must also check TTL.
             for row in sorted(rows, key=lambda r: (r["startedAt"], r["id"]), reverse=True):
-                yield row
+                if query.startswith("SELECT VALUE c "):
+                    yield row
+                else:
+                    columns = query.removeprefix("SELECT ").partition(" FROM c ")[0]
+                    keys = [column.removeprefix("c.") for column in columns.split(", ")]
+                    yield {key: row[key] for key in keys if key in row}
             return
         assert "dueAt" in query and "active" in query and "record" in query
         now = next(p["value"] for p in parameters if p["name"] == "@now")
