@@ -44,6 +44,7 @@ class ReleaseRegistry:
         self.summary = summary
         self.manifests = {(image, TAG): digest for image, digest in DIGESTS.items()}
         self.responses = {}
+        self.after_copy = {}
         self.history = []
         self.commands = []
         self.reports = {}
@@ -60,6 +61,8 @@ class ReleaseRegistry:
         image = package.split("/")[-1]
         assert image in DIGESTS and f"ghcr.io/{package}" == f"{ROOT}/{image}"
         self.history.append(("read", image, tag))
+        if (image, VERSION) in self.manifests and (image, tag) in self.after_copy:
+            return self.after_copy[image, tag]
         if (image, tag) in self.responses:
             return self.responses[image, tag]
         digest = self.manifests.get((image, tag))
@@ -85,6 +88,8 @@ class ReleaseRegistry:
                 "--tag",
             ]
             target, source = command[6:]
+            evidence = self.summary.read_text(encoding="utf-8")
+            assert SHA in evidence and all(digest in evidence for digest in DIGESTS.values())
             repository, tag = target.rsplit(":", 1)
             image = repository.split("/")[-1]
             assert image in DIGESTS and repository == f"{ROOT}/{image}"
@@ -272,3 +277,64 @@ def test_publication_scan_policy(registry, image, remote, output, failure, allow
     assert scan[scan.index("--timeout") + 1] == "10m"
     assert "--severity" not in scan and "--exit-code" not in scan
     assert ("docker.sock" in " ".join(scan)) == (not remote)
+
+
+def assert_stopped(registry, image, capsys):
+    assert registry.release() != 0
+    attempted = ["runtime"] if image == "runtime" else ["runtime", "management"]
+    assert [event[1] for event in registry.copies] == [f"{ROOT}/{i}:{VERSION}" for i in attempted]
+    summary = assert_redacted(registry, capsys)
+    for name, digest in DIGESTS.items():
+        assert digest in summary
+        [line] = [line for line in summary.splitlines() if name in line and "write=" in line]
+        if name not in attempted:
+            assert "write=not attempted" in line and "verified=no" in line
+        elif name != image:
+            assert "write=written" in line and "verified=yes" in line
+        else:
+            assert "verified=no" in line
+    return summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("failure", ["before-write", "after-write", "timeout"])
+def test_copy_failure_is_reconciled_without_retry(registry, image, failure, capsys):
+    registry.failures[f"{ROOT}/{image}:{VERSION}"] = failure
+    summary = assert_stopped(registry, image, capsys)
+    assert ("read", image, VERSION) in registry.history[
+        registry.history.index(registry.copies[-1]) + 1 :
+    ]
+    state = "absent" if failure == "before-write" else "written"
+    assert f"{image}: write={state}" in summary
+    if image == "runtime" and state == "absent":
+        assert "write failed" in summary and "partial" not in summary
+    else:
+        assert "partial publication" in summary
+        copies = registry.copies
+        registry.failures.clear()
+        assert registry.release() != 0
+        assert registry.copies == copies
+
+
+def test_lost_response_with_unreadable_destination_is_unknown(registry, capsys):
+    registry.failures[f"{ROOT}/runtime:{VERSION}"] = "timeout"
+    registry.after_copy["runtime", VERSION] = httpx.Response(503, text=PRIVATE)
+    summary = assert_stopped(registry, "runtime", capsys)
+    assert "uncertain" in summary and "runtime: write=unknown" in summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("problem", ["anonymous", "commit", "version", "both"])
+def test_failed_public_verification_is_partial(registry, image, problem, capsys):
+    other = "sha256:" + "d" * 64
+    changed = httpx.Response(200, headers={"Docker-Content-Digest": other})
+    if problem == "anonymous":
+        registry.after_copy[image, VERSION] = httpx.Response(401, text=PRIVATE)
+    if problem in ("version", "both"):
+        registry.after_copy[image, VERSION] = changed
+    if problem in ("commit", "both"):
+        registry.after_copy[image, TAG] = changed
+    summary = assert_stopped(registry, image, capsys)
+    assert "partial publication" in summary and f"{image}: write=written" in summary
+    if problem != "anonymous":
+        assert other in summary
