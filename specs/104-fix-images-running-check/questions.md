@@ -1,11 +1,29 @@
 ---
 feature: 104-fix-images-running-check
-gate: implement
-round: 2
-status: answered
+gate: analyze
+round: 3
+status: open
 ---
 
-# T015: Single-mode traffic evidence
+# Approval after analysis pass 3
+
+## Q1: Fresh approval for revised T015
+
+**Question:** Do you approve the revised spec, plan and tasks to resume T015 and proceed to convergence?
+
+Why it matters: the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md)
+changed after approval. All 16 checklist items pass. Approval resumes
+verification automatically; it does not authorize Azure access, deployment
+or merge.
+
+| Option | Description |
+| --- | --- |
+| A | Approve the revised design and resume T015. |
+| B | Request changes and describe them. |
+
+Reply on PR #195 with `@copilot approve` or `@copilot Q1: B` and the changes.
+
+## T015: Single-mode traffic evidence
 
 [Round 1 response](https://github.com/PerfectThymeTech/allegro/pull/195#issuecomment-7750973110):
 In both stable `Single` observations, the serving revision had
