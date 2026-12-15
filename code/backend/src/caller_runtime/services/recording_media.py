@@ -58,10 +58,9 @@ class Encoder:
         if observed >= LIMIT:
             self.reason = "duration_limit"
             return
-        while self.samples + WINDOW <= observed:
-            yield from self._flush(WINDOW)
-            if self.reason:
-                return
+        yield from self.advance(observed)
+        if self.reason:
+            return
 
         start = max(observed, self._ends[direction])
         while pcm and start < LIMIT:
@@ -82,6 +81,10 @@ class Encoder:
             self._ends[direction] = start
         if start >= LIMIT:
             self.reason = "duration_limit"
+
+    def advance(self, observed: int) -> Iterator[bytes]:
+        while not self.reason and self.samples + WINDOW <= min(observed, LIMIT):
+            yield from self._flush(WINDOW)
 
     def finish(self, elapsed: int, complete: bool) -> Iterator[bytes]:
         last = max(self._ends.values())

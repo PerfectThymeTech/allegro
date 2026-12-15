@@ -104,6 +104,7 @@ def test_a_complete_settings_set_builds_the_reviewed_runtime(monkeypatch) -> Non
     composition = build_live_runtime(settings, credential_factory=Credential, cosmos_factory=Cosmos)
     runtime = composition.runtime
     assert isinstance(runtime, ConversationRuntime)
+    assert runtime.recording.recorder is None
     options = runtime.options
     assert isinstance(options, RuntimeOptions)
     assert options.review_reference == "review-2026-001"
@@ -121,6 +122,16 @@ def test_a_complete_settings_set_builds_the_reviewed_runtime(monkeypatch) -> Non
     assert set(runtime._permits._keys) == {"key-1"}
     assert callable(runtime._workload_identity.require_runtime)
     assert asyncio.run(composition.dependencies.ready()) is True
+
+
+def test_enabled_int_composition_supplies_a_test_only_recorder(monkeypatch) -> None:
+    monkeypatch.setenv("CALLER_TEST_RECORDING_ENABLED", "true")
+    monkeypatch.setenv("CALLER_RECORDING_ENVIRONMENT", "int")
+    monkeypatch.setenv("CALLER_RECORDING_ACCOUNT", "synthetic123")
+    settings = load(monkeypatch, environment())
+    composition = build_live_runtime(settings, credential_factory=Credential, cosmos_factory=Cosmos)
+    policy = composition.runtime.recording
+    assert policy.origin == "test" and policy.refusal() is None
 
 
 def test_an_empty_review_reference_stops_the_start_with_review_missing(monkeypatch) -> None:

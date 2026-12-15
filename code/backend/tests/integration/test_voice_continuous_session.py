@@ -3,7 +3,7 @@
 import asyncio
 import json
 import struct
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 
@@ -65,6 +65,50 @@ async def test_recording_taps_only_accepted_input_and_sent_output_across_interru
         writer.cancel()
         await asyncio.gather(writer, return_exceptions=True)
         wire.dispose()
+
+
+async def test_worker_uses_ready_time_and_drains_both_tracks_without_empty_objects():
+    from caller_runtime.domain.recording import RecordingStart
+    from caller_runtime.services.recording import RecordingPool
+    from tests.contract.test_recording_media import index, window
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    clock = Mock(return_value=10**9)
+    store, telemetry, metrics = AsyncMock(), Mock(), Mock()
+    pool = RecordingPool("https://synthetic.blob.core.windows.net", lambda: now, clock)
+    pool.open(store, telemetry)
+    for digit in ("1", "2"):
+        item = RecordingStart(
+            id="t_" + digit * 32,
+            session_id="one",
+            owner_key="b" * 64,
+            source="test_lab",
+            revision_id="r",
+            revision_number=1,
+        )
+        worker = pool.reserve(item, metrics=metrics)
+        assert worker is not None
+        clock.return_value = 2 * 10**9
+        worker.start()
+        if digit == "2":
+            clock.return_value += 10_000_001
+            worker.offer("caller", b"\x07\x00" * 480)
+            clock.return_value += 10_000_000
+            worker.offer("assistant", b"\x08\x00" * 480)
+            clock.return_value += 30_000_000
+        worker.release()
+    await pool.close()
+    store.create.assert_awaited_once()
+    recorded = store.create.await_args.args[0]
+    assert recorded.started_at == now and recorded.id == item.id
+    data, terminal = store.create.return_value.append.await_args_list
+    assert window(data.args[0])["caller"]["frames"] == [[240, 240, 480]]
+    assert window(data.args[0])["assistant"]["frames"] == [[480, 480, 480]]
+    assert index(terminal.args[0])["samples"] == 1200
+    assert index(terminal.args[0])["state"] == "complete"
+    assert {c.kwargs["reason"] for c in telemetry.event.call_args_list} >= {"empty", "complete"}
+    metrics.recording_workers.assert_called_with(0)
+    store.close.assert_awaited_once()
 
 
 async def test_two_agent_changes_keep_one_session_start_one_generation_and_no_greeting(
