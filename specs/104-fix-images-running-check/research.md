@@ -35,10 +35,14 @@ inactive recipient. The module defines no separate label routes.
 rules out configuring revision weights in `Single` mode. The list schema
 describes reported weight but its example is not a guarantee for `Single`.
 Do not assume a missing weight means zero or that the newest revision serves.
-After separate approval, implement T010 against the documented shape.
-The [one-time maintainer check](quickstart.md#t015-one-time-compatibility-check-before-merge)
-is mandatory at T015 before merge, not before T010. No live Azure result
-is claimed here.
+The [maintainer observed](https://github.com/PerfectThymeTech/allegro/pull/195#issuecomment-7750973110)
+integer `100` on both independently identified serving revisions. Neither
+complete list contained history, so historical field presence and values
+remain unverified. The [revised T015 decision](https://github.com/PerfectThymeTech/allegro/pull/195#issuecomment-7751181793)
+accepts this serving evidence and retains automated historical cases
+[before merge](quickstart.md#t015-one-time-compatibility-check-before-merge).
+Waiting for a regular deployment with history avoids creating a revision
+solely for the observation.
 
 ## What bounds the rollout and diagnostics?
 

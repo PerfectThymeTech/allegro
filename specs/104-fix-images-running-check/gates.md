@@ -4,7 +4,7 @@ issue: 104
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 2
@@ -84,3 +84,4 @@ on the human's behalf.
 - 2026-12-15 — T015 Q1 (PR #195 comment 7750973110): serving trafficWeight was present as integer 100 in both stable Single observations. Neither complete 2024-03-01 list returned historical revisions; historical presence and values remain unverified, not zero. Inconclusive: T015 and merge remain blocked pending round 2 evidence.
 - 2026-12-15 — Implementation Q1 round 2 answered by @marvinbuss (PR #195 comment 7751181793). Supersedes the historical evidence block: accept the two serving observations only; historical weights remain unverified. Revising the spec and T015 reopens clarification and all later gates, including fresh approval.
 - 2026-12-15 — Clarify re-scan after the explicit Q1 decision: no new questions after the two prior rounds; 16/16 requirements checklist items still pass. The deployment maintainer owns the pending one-time follow-up, separate from routine verification.
+- 2026-12-15 — Plan updated: retain all runtime and deployment checks. T015 pairs accepted serving evidence with automated historical cases and a pending runbook follow-up. No contract or data-model change.

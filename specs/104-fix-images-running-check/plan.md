@@ -61,8 +61,10 @@ sequenceDiagram
    actual image or the manifest's version: either would miss the original bug.
 2. **US2.** Apply the same comparison to every positive-weight revision.
    Reuse the health predicate from `revision_state`; do not use the latest
-   name or `active` as a traffic selector. Verify actual single-mode reporting
-   as described in [research](research.md). Fail on incomplete evidence.
+   name or `active` as a traffic selector. Fail on incomplete evidence.
+   For `Single` mode, pair the [live serving observations](research.md#which-revisions-receive-traffic)
+   with automated zero, missing and invalid historical weight cases at T015.
+   Only the live historical observation remains a one-time runbook follow-up.
 3. **Rollout.** Initialize the shared deadline at entry to `revisions_healthy`,
    not context construction. Bound both sleeps by remaining time. A fresh
    image observation rechecks the template too. Never reset the window for
