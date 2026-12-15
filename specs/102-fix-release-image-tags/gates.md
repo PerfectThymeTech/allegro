@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-15
 ---
 
@@ -92,3 +92,4 @@ on the human's behalf.
 - 2026-12-15 — T019 (review 4937124027): read-only routing now rejects a 129-character release before either output. Push and manual dispatch accept 128; coordinator independently rejects 129 before lookup. 208 offline publication tests and action pins passed.
 - 2026-12-15 — Pass 2: no gaps across 13 requirements, 4 success criteria, 12 scenarios, 7 plan targets and 19 tasks. 208 offline publication tests, changed-file hooks and action pins passed. On afa7aa2, source and tooling passed on Windows and Linux and Linux rendered the documentation (Foundation CI 49664786701). No live writes.
 - 2026-12-15 — converged after 2 pass(es); tests green
+- 2026-12-15 — review round 2: 2 applied (maintainer fixes already at head), 0 rejected, 0 escalated; confirmed T018 (3533008e8f) and T019 (afa7aa2a0f)
