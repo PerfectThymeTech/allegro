@@ -755,3 +755,138 @@ def test_select_trigger_commit_cancel(gallery: Page, fields: Locator):
     popup.get_by_role("option", name="Draft R14").click()
     expect(trigger).to_be_focused()
     expect(trigger).to_have_text("Draft R14")
+
+
+def test_slider_keys_and_reset(gallery: Page):
+    slider = gallery.get_by_role("slider", name="Idle timeout", exact=True)
+    expect(slider).to_have_attribute("min", "30")
+    expect(slider).to_have_attribute("max", "120")
+    expect(slider).to_have_css("height", "28px")
+    expect(slider).to_have_css("color", token(gallery, "voice"))
+    reset = gallery.get_by_role("button", name="Reset to 47 s")
+
+    def check(value):
+        expect(slider).to_have_value(str(value))
+        expect(slider).to_have_attribute("aria-valuetext", f"{value} seconds")
+        expect(slider.locator("..").get_by_text(f"{value} s", exact=True)).to_be_visible()
+        expect(gallery.get_by_test_id("timeout-owner")).to_have_text(str(value))
+
+    tab_to(gallery, slider)
+    expect_ring(gallery)
+    check(47)
+    for key, off_grid, on_grid in (
+        ("ArrowRight", 50, 65),
+        ("ArrowUp", 50, 65),
+        ("ArrowLeft", 45, 55),
+        ("ArrowDown", 45, 55),
+        ("PageUp", 95, 110),
+        ("PageDown", 30, 30),
+        ("Home", 30, 30),
+        ("End", 120, 120),
+    ):
+        gallery.keyboard.press(key)
+        check(off_grid)
+        gallery.keyboard.press("Home")
+        for _ in range(6):
+            gallery.keyboard.press("ArrowRight")
+        check(60)
+        gallery.keyboard.press(key)
+        check(on_grid)
+        gallery.keyboard.press("Tab")
+        expect(reset).to_be_focused()
+        gallery.keyboard.press("Enter")
+        gallery.keyboard.press("Shift+Tab")
+        expect(slider).to_be_focused()
+        check(47)
+    other = gallery.get_by_role("slider", name="Pass threshold")
+    expect(other).to_have_css("color", token(gallery, "ok"))
+    expect(other.locator("..").get_by_text("95%", exact=True)).to_be_visible()
+    expect(other).to_have_attribute("aria-valuetext", "95 percent")
+    tab_to(gallery, other)
+    for key, expected in (
+        ("ArrowLeft", 92),
+        ("ArrowRight", 97),
+        ("ArrowUp", 100),
+        ("ArrowUp", 100),
+        ("Home", 82),
+        ("ArrowLeft", 82),
+    ):
+        gallery.keyboard.press(key)
+        expect(other).to_have_value(str(expected))
+
+
+def test_slider_track_click_and_drag(gallery: Page):
+    slider = gallery.get_by_role("slider", name="Idle timeout", exact=True)
+    slider.scroll_into_view_if_needed()
+    box = slider.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    gallery.mouse.click(x, y)
+    expect(slider).to_have_value("75")
+    gallery.mouse.move(x, y)
+    gallery.mouse.down()
+    gallery.mouse.move(box["x"] + box["width"] - 1, y, steps=7)
+    gallery.mouse.up()
+    expect(slider).to_have_value("120")
+    expect(gallery.get_by_test_id("timeout-owner")).to_have_text("120")
+    gallery.mouse.click(box["x"] + 1, y)
+    expect(slider).to_have_value("30")
+
+
+def test_stepper_limits_and_focus(gallery: Page):
+    group = gallery.get_by_role("group", name="Conversations per caller", exact=True)
+    expect_styles(group, border_radius="8px", border_color=token(gallery, "control-line"))
+    less = group.get_by_role("button", name="Fewer conversations")
+    more = group.get_by_role("button", name="More conversations")
+    for control in (less, more):
+        expect_styles(control, height="28px", width="28px")
+    live = group.locator('[aria-live="polite"]')
+    expect(live).to_have_css("font-variant-numeric", "tabular-nums")
+    expect(live).to_have_text("4")
+    tab_to(gallery, less)
+    gallery.keyboard.press("Enter")
+    expect(live).to_have_text("3")
+    expect(less).to_be_focused()
+    gallery.keyboard.press("Space")
+    expect(live).to_have_text("2")
+    expect(less).to_be_disabled()
+    expect(more).to_be_focused()
+    expect_ring(gallery)
+    for value in (3, 4, 5):
+        gallery.keyboard.press("Enter")
+        expect(live).to_have_text(str(value))
+    expect(more).to_be_disabled()
+    expect(less).to_be_focused()
+    expect_ring(gallery)
+    less.click()
+    expect(live).to_have_text("4")
+    expect(more).to_be_enabled()
+    more.click()
+    expect(live).to_have_text("5")
+    expect(less).to_be_focused()
+
+
+def test_key_hints_and_long_choices(gallery: Page):
+    group = gallery.get_by_role("group", name="Key hints and toast")
+    for label in ("Ctrl K", "Enter", "Esc", "↑"):
+        hint = group.get_by_text(label, exact=True)
+        expect(hint).to_have_js_property("tagName", "KBD")
+        expect_styles(
+            hint,
+            font_size="11px",
+            font_weight="600",
+            padding="3px 6px",
+            border_radius="5px",
+            border_bottom=f"2px solid {token(gallery, 'line')}",
+            color=token(gallery, "fg-muted"),
+            background_color=token(gallery, "surface-2"),
+        )
+        assert hint.evaluate("el => el.tabIndex < 0")
+    gallery.set_viewport_size({"width": 320, "height": 800})
+    for role, label in (
+        ("button", "All conversations since the previous release"),
+        ("tab", "Conversation history and handover instructions"),
+    ):
+        target = gallery.get_by_role(role, name=label)
+        expect(target).to_be_visible()
+        assert target.evaluate("""el => el.scrollWidth <= el.clientWidth &&
+            el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().right <= innerWidth""")
