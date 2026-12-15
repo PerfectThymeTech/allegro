@@ -66,3 +66,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T003: Phase 2 done
 - 2026-12-15 — resumed: T004
 - 2026-12-15 — implement session: T004–T006 (Phase 3: US1 — reject a wrong configured reference)
+- 2026-12-15 — US1 verified (effeee5): 79 checker and 55 Terraform delivery cases passed. Six serving cases still return pass incorrectly: wrong digest repository, stale 100% and 1% traffic, inactive and unhealthy recipients, and no traffic. These remain enabled for US2.
+- 2026-12-15 — paused after T006: Phase 3 done
