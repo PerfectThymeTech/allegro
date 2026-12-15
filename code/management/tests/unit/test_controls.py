@@ -287,3 +287,32 @@ def test_key_hint_is_noninteractive_text():
     assert "Ctrl K" in str(hint)
     assert "tabIndex" not in str(hint)
     assert not hint.event_triggers
+
+
+def test_toast_region_starts_empty_and_polite():
+    from management_app.components import toast_region
+
+    region = toast_region()
+    assert region.tag == "div"
+    props = region.render()["props"]
+    assert 'role:"status"' in props
+    assert '"aria-live":"polite"' in props
+    assert '"aria-atomic":"true"' in props
+    assert "tabIndex" not in str(region)
+    assert not region.children
+
+
+def test_toast_accepts_only_identified_plain_text_confirmations():
+    from management_app.components import toast_region
+
+    text = "<strong>Checks completed</strong>"
+    region = toast_region(1, text)
+    assert json.dumps(text) in str(region)
+    assert "dangerouslySetInnerHTML" not in str(region)
+    assert 'role:"status"' in str(region)
+    assert 'role:"alert"' not in str(region)
+    with pytest.raises(TypeError):
+        toast_region(1, text, error=True)
+    for identity, message in ((None, text), (1, None), (1, " "), (1, rx.el.button("Open"))):
+        with pytest.raises(ValueError):
+            toast_region(identity, message)
