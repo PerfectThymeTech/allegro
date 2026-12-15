@@ -78,3 +78,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T034: Phase 7: User Story 5 — Both themes, accessibility and compositions done
 - 2026-12-15 — resumed: T035 after Phase 7 accessibility and compositions
 - 2026-12-15 — implement session: T035–T037 (Phase 8: Documentation and regression checks)
+- 2026-12-15 — T037: production export, 981 focused unit checks, 64 Chromium cases, 190 documents and 94 diagrams passed. Full check: 642 tools passed, 4 skipped. Full test: 1,089 backend and 2,413 management passed. No page changes; #188 still open at main 9a8c1f7.
+- 2026-12-15 — T037 blocker: no graphical screen reader here. Verified live-region updates, not speech. Both themes still need the manual checks in docs/testing.md (Shared controls gallery).

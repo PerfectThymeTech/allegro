@@ -934,12 +934,12 @@ def confirmations(gallery: Page) -> Locator:
     expect(region).to_have_attribute("aria-atomic", "true")
     region.evaluate("""region => {
         window.toastRegion = region;
-        window.toastUpdates = [];
+        region.toastUpdates = [];
         new MutationObserver(records => {
             for (const record of records) {
                 const nodes = record.type === "characterData" ? [record.target] : record.addedNodes;
                 for (const node of nodes) {
-                    if (node.textContent) window.toastUpdates.push(node.textContent);
+                    if (node.textContent) region.toastUpdates.push(node.textContent);
                 }
             }
         }).observe(region, {subtree: true, childList: true, characterData: true});
@@ -957,7 +957,8 @@ def expect_confirmations(group: Locator, trigger: Locator, *updates: str, expire
         expect(region).to_have_text(updates[-1])
         expect(region.locator(".allegro-toast")).to_be_visible()
     assert region.evaluate("el => el === window.toastRegion && el.tabIndex < 0")
-    assert region.evaluate("() => window.toastUpdates") == list(updates)
+    # Identical replacement text can match before the new message has mounted.
+    expect(region).to_have_js_property("toastUpdates", list(updates))
     expect(trigger).to_be_focused()
     if updates:
         expect(group.get_by_test_id("latest-result")).to_have_text(updates[-1])
