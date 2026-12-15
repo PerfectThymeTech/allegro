@@ -5,11 +5,11 @@ values in memory and writes non-sensitive evidence to the job summary.
 
 | Entity | Fields and invariants |
 | --- | --- |
-| Run | Full event ref and 40 lowercase hex commit; `commit` or `release` mode. A release has exactly one `v[0-9]+\.[0-9]+\.[0-9]+` version. Group keys use the same commit and version as the tags. |
-| Image | Exactly one `runtime` and one `management` under `ghcr.io/perfectthymetech/allegro/`. Each has its own `sha-<commit>` and, for release, the same version text in its own repository. |
-| Release candidate | Image, source tag, source digest (`sha256:` and 64 lowercase hex digits), destination tag, destination lookup result, scan result and blocking reasons. Freeze each digest at preflight. Never substitute the other image's digest. |
-| Pair | Two candidates for the same run. Ready only if both sources are resolved, both versions absent and both scans clean. An unknown value never counts as a pass. |
-| Outcome per image | Expected digest, write status (`not attempted`, `absent`, `written`, `unknown`), verification status and observed digest when available. A matching digest alone does not establish anonymous pullability. |
+| Run | `ref` is the full event ref, `commit` is 40 lowercase hex digits, `mode` is `commit` or `release`. A release has exactly one `version` matching `v[0-9]+\.[0-9]+\.[0-9]+`. Group keys use the same commit and version as the tags. |
+| Image | `name` is `runtime` or `management`, `repository` is `ghcr.io/perfectthymetech/allegro/` plus that name. |
+| Candidate | One `image`, `source` tag `sha-<commit>`, `digest` (`sha256:` and 64 lowercase hex digits), `destination` tag equal to the run version, `lookup` result, `scan` result and `blockers`. Freeze each digest at preflight. Never substitute the other image's digest. |
+| Pair | `candidates` contains both images exactly once for the same run. `ready` only if both sources are resolved, both versions absent and both scans clean. An unknown value never counts as a pass. |
+| Outcome | Per image: `expected` digest, `write` status (`not attempted`, `absent`, `written`, `unknown`), `verified` status and `observed` digest when available. A matching digest alone does not establish anonymous pullability. |
 
 ## Transitions
 

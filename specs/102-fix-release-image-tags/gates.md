@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -54,3 +54,4 @@ on the human's behalf.
 - 2026-12-15 — stopped before plan at the maintainer's request (PR #196 comment 7737158882): planning, implementation and publication wait for a maintainer instruction
 - 2026-12-15 — resumed planning at the maintainer’s request (PR #196 comment 7737801170)
 - 2026-12-15 — plan created or updated
+- 2026-12-15 — tasks created or updated

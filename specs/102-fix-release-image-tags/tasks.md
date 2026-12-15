@@ -1,0 +1,70 @@
+# Tasks: immutable release tags (#102)
+
+**Inputs:** [Spec](spec.md), [plan](plan.md), [research](research.md),
+[state](data-model.md), [contract](contracts/publication.md) and
+[quickstart](quickstart.md). Start only after recorded approval.
+
+## Phase 1: Setup — reproduce both bugs
+
+- [ ] T001 In `code/tools/tests/test_verify_published_images.py`, add failing regressions against `.github/workflows/images.yml` for both matrix images: a version release must not require a free commit tag, and main and tag pushes for the same SHA must share a group. Demonstrate failure on today's dual-tag list and ref key, not a missing future module (FR-001, FR-004, FR-008).
+
+## Phase 2: Foundation — test boundaries
+
+- [ ] T002 [P] In `code/tools/tests/test_publish_release.py`, prepare HTTPX fake registry responses for two distinct digests, a Docker recorder with controllable failures, ordered operation history and temporary step summaries. Disallow live network and Docker calls (FR-008).
+- [ ] T003 [P] In `code/tools/tests/test_verify_published_images.py`, extend workflow contracts for mutually exclusive publishers, repository ID, organization paths, action pins, timeouts, read-only classification and publisher-only package writes. Retain no-delete and per-image main checks from free tag through build, scan, push, anonymous pull and digest (FR-005–008, FR-010).
+
+**Checkpoint:** Both defects are reproducible and the two test boundaries are ready. Keep failing workflow assertions enabled until wiring in Phase 4.
+
+## Phase 3: User Story 1 — release the existing pair (P1)
+
+**Goal and independent test:** Run the coordinator against two published
+commit digests. Verify exactly two version writes after both scans, or zero
+writes on any preflight blocker. Simulate a partial write separately.
+
+- [ ] T004 [US1] In `code/tools/tests/test_publish_release.py`, test the successful pair, two versions on one SHA, duplicates including equal digests, blocked and inconclusive reads on either image, malformed inputs, failed or incomplete scans and secret/HIGH/CRITICAL findings. Assert scan arguments, ordering, safe blocker summaries and no builds or commit writes (FR-001, FR-002, FR-007, FR-008, FR-011, FR-012).
+- [ ] T005 [US1] In `code/tools/tests/test_publish_release.py`, cover copy errors before and after a write, lost responses, failed anonymous pull and changed or mismatched digests for each image. Assert failure status, per-image evidence, redaction, no further writes and rejection of a partial rerun (FR-002, FR-006, FR-008, FR-013).
+- [ ] T006 [US1] In `code/tools/scripts/publish_release.py`, validate the environment, use the existing verifier's read primitives for both sources and strict destination checks, and collect blockers per [data-model.md](data-model.md) `Run.ref`, `Run.commit`, `Run.mode`, `Run.version`, `Image.name`, `Image.repository`, `Candidate.image`, `Candidate.source`, `Candidate.digest`, `Candidate.destination`, `Candidate.lookup`, `Candidate.blockers` and `Pair.candidates` (FR-002, FR-007, FR-012).
+- [ ] T007 [US1] In `code/tools/scripts/publish_release.py`, run bounded, pinned remote digest scans for both candidates, fail closed on findings or incomplete results and enforce the write barrier per [data-model.md](data-model.md) `Candidate.scan` and `Pair.ready`. Keep raw output and credentials out of reports (FR-011, FR-012).
+- [ ] T008 [US1] In `code/tools/scripts/publish_release.py`, report both expected digests before copying, apply each version by digest with Buildx, verify anonymous access and three-way digest equality, reconcile uncertain writes without retries and emit the contracted exit status and summary per [data-model.md](data-model.md) `Outcome.expected`, `Outcome.write`, `Outcome.verified` and `Outcome.observed` (FR-001, FR-006, FR-013).
+- [ ] T009 [P] [US1] In `docs/runbooks/image-publishing.md`, describe pair preflight, scan policy and separate partial recovery. Give the repair owner concrete inspection, rescan, missing-only copy and verification steps using the original evidence, with stop conditions for conflicting or unknown results and no overwrite or deletion (FR-009, FR-013).
+
+## Phase 4: User Story 3 — serialize conflicting publications (P1)
+
+**Goal and independent test:** Show that the workflow groups protect all
+registry operations for either shared key but not disjoint runs. Run workflow
+contracts without invoking the real publishers.
+
+- [ ] T010 [P] [US3] In `code/tools/tests/test_verify_published_images.py`, exercise the ref classifier for main, manual branch/tag, exact and malformed tags, hostile refs and deletion. Assert both actual concurrency scopes, distinct prefixes, non-cancellation, same-SHA and moved-version exclusion, disjoint keys, scanner parity and that the release job alone invokes the coordinator (FR-004, FR-005, FR-008, FR-010, FR-011).
+- [ ] T011 [P] [US3] In `code/tools/tests/test_publish_release.py`, replay consecutive releases against the same fake version on different commits after full and partial publication. Assert fresh lookups and at most one write per image and tag (FR-002, FR-004, FR-008).
+- [ ] T012 [US3] In `.github/workflows/images.yml`, add commit grouping, read-only classification and version grouping per [data-model.md](data-model.md) `Run.ref`, `Run.mode`, `Run.commit` and `Run.version`. Retain main's independent SHA-only matrix and wire the single release job to `code/tools/scripts/publish_release.py` with shared Trivy pin, guarded permissions, pinned setup, time limits and stdin login. Make T001, T003 and T010 green (FR-001, FR-004–007, FR-010–012).
+- [ ] T013 [P] [US3] In `docs/runbooks/image-publishing.md`, replace manual overlap prevention for normal runs with both group rules, moved-tag behavior, cutover from historical workflows and how to find and rerun a displaced waiter on the intended SHA. Preserve the separate int-copy precautions (FR-004, FR-009).
+
+## Phase 5: User Story 2 — unpublished commit (P2)
+
+**Goal and independent test:** Remove either or both source manifests,
+assert the actionable summary and zero writes, restore them and rerun.
+
+- [ ] T014 [US2] In `code/tools/tests/test_publish_release.py`, test each missing-source combination and successful rerun after main publishes. Require all missing image names, the recovery instruction and no build or push; distinguish denial and network errors from absence (FR-003, FR-008, FR-012).
+- [ ] T015 [P] [US2] In `code/tools/scripts/publish_release.py`, specialize the preflight failure summary for confirmed missing sources per [data-model.md](data-model.md) `Candidate.blockers`. Tell the operator to let main publish the commit and rerun, with no build fallback (FR-003, FR-012).
+- [ ] T016 [P] [US2] In `docs/runbooks/image-publishing.md`, describe release-first ordering and rerun after the missing main publication, including recovery of a single failed matrix leg without rewriting the other (FR-003, FR-009).
+
+## Phase 6: Cross-cutting validation
+
+- [ ] T017 Run [quickstart.md](quickstart.md) against `code/tools/tests/test_verify_published_images.py`, `code/tools/tests/test_publish_release.py` and `.github/workflows/images.yml`. Check the runbook against the recovery cases, validate action pins, project checks and Mermaid, and record results in the PR without publishing (FR-008, FR-009, SC-001–004).
+
+## Dependencies and execution order
+
+`T001 → (T002 + T003) → US1 → US3 → US2 → T017`. The two P1 stories
+share workflow wiring; keep the coordinator offline until both guards are
+in place. US2 extends the common fail-closed path, not the write logic.
+Run tests before their implementation and again at each checkpoint.
+
+- **US1:** after T004–T005, T009 can proceed alongside T006 → T007 → T008.
+- **US3:** T010 and T011 can run together, then T012 and T013 touch different files.
+- **US2:** after T014, T015 and T016 can run together.
+
+## Implementation strategy
+
+The first demonstrable increment is US1 against the fake registry. Do not
+ship it separately. Complete all phases, converge, pass CI and obtain the
+separate reviews before maintainer merge. No task requires a live release.
