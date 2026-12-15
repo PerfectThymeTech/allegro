@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 3
 converge_gap_passes: 1
@@ -110,3 +110,4 @@ on the human's behalf.
 - 2026-12-15 — review round 10: 0 applied, 0 rejected, 2 escalated
 - 2026-12-15 — Review round 10 follow-up: T042 and T043 restore visible keyboard focus and reset activation coverage under FR-023 and FR-030. Earlier Narrator evidence remains specific to 07a98f6.
 - 2026-12-15 — T042: Chromium in light and dark verified Tab focus, full outline clearance and hit testing at 320 px in both the page and nested panel while a hovered toast retained placement, lifetime and a single status update. No new speech check was performed.
+- 2026-12-15 — T043: Tab and Enter on Reset prompt restored the initial text and byte count, cleared the error and live message, and preserved the other field in both themes. Local verification: 989 focused unit checks, Ruff and mypy passed. With extra local fixture startup time all 76 Chromium cases passed; fixture teardown reported a process cleanup error. Check the unmodified CI host before convergence.

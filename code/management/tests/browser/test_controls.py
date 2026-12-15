@@ -657,11 +657,16 @@ def test_byte_feedback_boundaries_and_latency(gallery: Page, fields: Locator):
     prompt.press("Control+v")
     messages.append("Too long by 4304 bytes.")
     check(large)
-    fields.get_by_role("button", name="Reset prompt").click()
+    reset = fields.get_by_role("button", name="Reset prompt", exact=True)
+    tab_to(gallery, reset)
+    expect_ring(gallery)
+    gallery.keyboard.press("Enter")
+    expect(reset).to_be_focused()
     expect(prompt).to_have_value("é中😀\n")
     expect(counter).to_have_text("10 of 4,096 bytes")
     expect(prompt).not_to_have_attribute("aria-invalid", "true")
     expect(overflow).to_have_count(0)
+    expect(fields.locator("#prompt-announcement")).to_be_empty()
     expect(source).to_have_value(large)
     assert gallery.evaluate("window.announcements") == messages
 
