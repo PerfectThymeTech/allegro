@@ -89,3 +89,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T032: Phase 7: US6 — browser-local time and Status (P2) done
 - 2026-12-15 — resumed: T033, Phase 8 meters, timelines and audit
 - 2026-12-15 — implement session: T033–T036 (Phase 8: US4 — meters, timelines and audit (P2))
+- 2026-12-15 — T033–T036: checked meter geometry, targets, opacity, missing and overflow text, absolute and relative timeline order, and named audit entries in both themes. Inspected Chrome accessibility snapshots, 320 px wrapping and forced colours; switched the timeline spine to a border so it remains visible. All 2239 management tests and the production export passed; ci.py check passed (641 tools tests, 4 skipped). CodeQL found no alerts.
+- 2026-12-15 — paused after T036: Phase 8: US4 — meters, timelines and audit (P2) done
