@@ -1,7 +1,9 @@
 """Contracts for the published-image checks, using a fake registry."""
 
 import json
+import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -167,10 +169,19 @@ def classify(workflow, tmp_path, event, ref, deleted=False):
         assert forbidden not in selector["run"]
     output = tmp_path / "outputs"
     output.touch()
+    bash = "bash"
+    shell_env = {}
+    if os.name == "nt":
+        # A bare bash.exe can select the WSL launcher instead of Git for Windows.
+        git = shutil.which("git.exe")
+        assert git, "Git for Windows is required to run the workflow classifier"
+        bash = str(Path(git).parents[1] / "bin" / "bash.exe")
+        shell_env["SystemRoot"] = os.environ["SystemRoot"]
     subprocess.run(
-        ["bash", "-eo", "pipefail", "-c", selector["run"]],
+        [bash, "-eo", "pipefail", "-c", selector["run"]],
         cwd=tmp_path,
         env={
+            **shell_env,
             "GITHUB_OUTPUT": output.name,
             "GITHUB_EVENT_NAME": event,
             "GITHUB_REF": ref,
