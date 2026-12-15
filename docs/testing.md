@@ -39,6 +39,7 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_status_page.py` | Status values, runtime down, loading and Retry |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
+| `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |
 | `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw (each edge and its arrowhead), graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
 
 The theme also has unit tests that run in the quick tier. `tests/unit/test_theme.py` measures every
@@ -56,6 +57,46 @@ URL fragments. Use `theme.var()` instead of literal colours.
 families in Python and embedded CSS/JS.
 It accepts registered typography tokens written as `theme.var("fs-14")`, an imported `var("fs-14")`,
 or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in both themes.
+
+### Shared controls gallery
+
+With the locked environments and Chromium prepared, run from the repository root:
+
+```bash
+uv run --directory code/management --locked python -m pytest tests/unit/test_controls.py tests/unit/test_theme.py tests/unit/test_theme_css.py
+uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_controls.py
+```
+
+The browser fixture signs in as `controls-editor` on the management origin and opens `/gallery`
+on the fixture UI origin. Never target a deployed console. To inspect the examples, set
+`PWDEBUG=1` in a graphical session, append `--headed --tracing=off -k gallery_switches_theme`
+to the browser command and step past gallery navigation. Pause before teardown. Use the theme
+button to check all six groups and **Run setup**, **Conversation timing** and **Agent editor**
+in light and dark without losing edits.
+
+The unit suite checks fixture isolation, [component contracts](management-frontend.md#components)
+and UTF-8 counts. The theme checks above include disabled text and control boundaries. In
+Chromium, check Tab order, keyboard and pointer input, visible focus, 24×24 px minimum targets
+at 320 px width, forced colours and reduced motion (including popups). The disabled and busy
+matrix checks skipped Tab stops and unchanged values, selections, navigation and action counts.
+The counter must update within 100 ms of input. For a 4,096-byte field, expect a warning at
+3,687, valid text at 4,096 and an error without truncation at 4,097. Toast tests use a
+controlled clock for replacement, hover and expiry.
+
+Browser assertions verify live-region changes, not speech. Repeat with a screen reader in both
+themes and record browser, assistive technology and results, not field contents:
+
+1. Check names, roles and states, “Working” on **Run checks**, stepper value changes and field
+   descriptions. Listen for one overflow announcement, none on further over-limit edits, then
+   another after returning to the limit and crossing it again.
+2. Activate **Complete two actions**. Only “Sample preferences saved.” should appear and be
+   spoken once. The earlier result should never play later.
+3. Activate **Run checks again**. After its announcement but before dismissal, activate
+   **Save preferences**, then repeat **Save preferences**. Hear each displayed replacement
+   once, even with identical text. Focus stays on the trigger.
+4. Hover through a replacement and past the old deadline. Leaving starts a fresh 3.4 seconds
+   without repeating speech. The outcome remains visible after dismissal. **Simulate failure**
+   shows an inline error, not a toast.
 
 ## Actual-image smoke scans
 

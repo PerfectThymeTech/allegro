@@ -164,7 +164,7 @@ In both themes:
 
 Import the Console v2 factories from `management_app.components`. Mount
 `shared_control_styles()` once on the page, including when a select or tooltip renders in a
-portal. The [fixture gallery](testing.md#management-browser-suites) demonstrates the controls;
+portal. The [fixture gallery](testing.md#shared-controls-gallery) demonstrates the controls;
 existing pages adopt them in their own redesigns.
 
 The page owner supplies names, unique field IDs, current values and handlers. Use `Choice`
