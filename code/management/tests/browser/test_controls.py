@@ -231,7 +231,7 @@ def test_unavailable_actions(gallery: Page, actions: Locator):
                 gallery.keyboard.press(key)
         expect(actions.get_by_test_id("activations")).to_have_text("Activations: 0")
         assert gallery.url == original_url
-    tab_to(gallery, actions.get_by_role("button", name="Wide", exact=True))
+    tab_to(gallery, actions.get_by_role("button", name="Wide", exact=True), limit=80)
     gallery.keyboard.press("Tab")
     expect(actions.get_by_role("button", name="Run checks")).to_be_focused()
 

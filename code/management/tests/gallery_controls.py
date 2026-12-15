@@ -21,6 +21,7 @@ from management_app.components import (
     tabs,
     text_input,
     textarea,
+    toast_region,
 )
 from management_app.services.default_prompts import ADDITION_LIMIT, TEXT_LIMITS
 from management_app.theme import var
@@ -263,6 +264,41 @@ def _fields() -> rx.Component:
     )
 
 
+def _confirmations() -> rx.Component:
+    result = rx.client_state((0, ""))
+    error = rx.client_state("")
+    sequence, message = result.value[0], result.value[1]
+    checked = result.set((sequence + 1, "Checks run again. All services answered."))
+    saved = "Sample preferences saved."
+    save = result.set((sequence + 1, saved))
+    save_after_checks = result.set((sequence + 2, saved))
+    clear = error.set("")
+    return _group(
+        "Key hints and toast",
+        *(key_hint(key) for key in ("Ctrl K", "Enter", "Esc", "↑")),
+        button("Run checks again", on_click=rx.call_function(checked)),
+        button("Save preferences", on_click=rx.call_function(f"() => {{ {clear}(); {save}(); }}")),
+        button(
+            "Complete two actions",
+            on_click=rx.call_function(
+                f"() => {{ {clear}(); {checked}(); {save_after_checks}(); }}"
+            ),
+        ),
+        button(
+            "Simulate failure",
+            on_click=rx.call_function(error.set("Could not save preferences. Try again.")),
+        ),
+        rx.el.span(error.value, class_name="allegro-error"),
+        rx.el.p(
+            "Latest successful result: ",
+            rx.el.span(message, data_testid="latest-result"),
+            width="100%",
+            margin_bottom="80px",
+        ),
+        toast_region(sequence, message),
+    )
+
+
 def controls_section() -> rx.Component:
     return rx.el.section(
         shared_control_styles(),
@@ -277,7 +313,7 @@ def controls_section() -> rx.Component:
         _choices(),
         _settings(),
         _fields(),
-        _group("Key hints and toast", *(key_hint(key) for key in ("Ctrl K", "Enter", "Esc", "↑"))),
+        _confirmations(),
         aria_labelledby="controls-heading",
         min_width="0",
     )
