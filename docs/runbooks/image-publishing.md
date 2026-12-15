@@ -21,36 +21,94 @@ gives the containers (see [Application live mode](application-live-mode.md)).
 
 ## Tags and immutability
 
-Every published image has the immutable tag `sha-<40 hex>` (the commit) and, for a release tag `v<major>.<minor>.<patch>`,
-the tag `v<semver>`. A tag is published once and never overwritten. Before building, the workflow checks that
-the tag is free with `verify_published_images.py --operation tag-free`; an existing tag stops the run.
-Operators must prevent overlapping publishers for the same tag: the check and push are not atomic, and `main`
-and release runs can overlap. Publishing an already-published commit as a release and coordinating overlapping
-runs are tracked in [#102](https://github.com/PerfectThymeTech/allegro/issues/102).
+`main` publishes `sha-<40 lowercase hex>` once per image. A release adds only `v<major>.<minor>.<patch>`
+at the corresponding commit digest. Several versions can name the same commit. An existing destination
+always blocks publication, even if it has the expected digest. Never overwrite or delete it.
+
+Absence requires **both** read access to the exact package and a manifest lookup returning HTTP 404 with
+only `MANIFEST_UNKNOWN`. For a commit, `verify_published_images.py --operation tag-free` checks the
+package's tag list first. A listed tag blocks the write; omission alone proves nothing. For a release,
+the readable public commit manifest proves package access. Denial, an unreadable package, a bare 404,
+`NAME_UNKNOWN`, conflicting evidence or a timeout means **stop**. Restore access or resolve the registry
+problem before trying again.
+
+For workflows still grouped by Git ref, operators must prevent overlapping publications of the same tag:
+the registry check and push are not atomic.
 
 ## The workflow
 
 The [images workflow](../../.github/workflows/images.yml) runs on a push to `main`, on a `v*` tag and manually.
-For each image it:
 
-1. checks that the tags are free;
-2. builds the image from the repository's Dockerfile;
-3. scans the built image with the digest-pinned Trivy for secrets and HIGH or CRITICAL vulnerabilities; a
-   finding stops the run before anything is published;
-4. signs in to the registry with the workflow token (`packages: write`, nothing else) and pushes the tags;
-5. proves the image can be pulled **without credentials** with `--operation anonymous-pull`;
-6. prints the digest of every tag in the job summary (`--operation digest`).
+- **Commit:** each image independently needs a free commit tag before building. Scan the local build,
+  then push only that tag. A failure stops that image, not its sibling.
+- **Release:** `publish_release.py` resolves **both** public commit digests, checks both version tags
+  are free and rescans each `image@digest`. A blocker on either image stops both writes. The summary
+  names the blocker. The coordinator never rebuilds or writes the commit tag. It records both scanned
+  digests before copying runtime, then management, and verifies each before proceeding.
 
-All actions are pinned by commit. The workflow has no delete or prune step.
+Both paths use `scan_publication.py` with the same digest-pinned Trivy. **Every secret** blocks,
+including LOW and UNKNOWN. HIGH and CRITICAL vulnerabilities block; MEDIUM alone does not. A failed,
+incomplete or unreadable scan blocks publication. Only redacted results belong in logs and summaries.
+Do not print the JSON, matched content or registry credentials. Fix findings in a new commit.
+
+Each new tag must pass `--operation anonymous-pull` and report its digest in the job summary.
+For releases, the version and commit must both match the original scanned digest. All actions are
+pinned by commit. The workflow has no delete or prune step.
 
 ## First publication
 
-The first run creates both packages private and pushes its `sha-<commit>` tags; the anonymous pull checks fail
-as expected. Open each package's settings in GitHub and make both public. Publish a **new** `main` commit and
-confirm both jobs pass their anonymous checks and report their digests before copying the int tags. Do not rerun
-the bootstrap SHA: it fails with `published_image_tag_exists`; never overwrite its tags. Making a package public
-exposes the image content, so only the scanned application images belong here and the owner approves the decision
-once (see [Security](../security.md)).
+The workflow cannot bootstrap a missing or unreadable package. Have an organization maintainer arrange
+separate, owner-approved setup for both addresses above. For a new package, use only a reviewed, scanned
+application image under a distinct, unused setup reference. Do not claim a production commit or release
+tag. For an existing package, repair access instead of seeding it again.
+
+In each package's settings, grant the repository Actions write access and confirm public visibility.
+Public visibility exposes all image content; record the owner's approval (see [Security](../security.md)).
+Check anonymous access to a known manifest and confirm that the workflow can list the correct package
+and prove the proposed commit tag absent. Do not bypass the guard or broaden workflow permissions.
+Publish a new `main` commit and confirm both anonymous checks and reported digests before copying int tags.
+
+## Recover a failed release
+
+**Withhold deployment.** The two registry writes are not atomic. A preflight failure wrote nothing.
+A failed copy can leave a tag even after a timeout. A partial publication includes a successful write
+followed by a verification failure, even when both versions exist. Do not retry a copy based on its exit code.
+
+1. Take the original commit, version and **both** scanned digests from the failed job summary, not the
+   current Git tag. Stop if evidence is missing. From a reviewed checkout with the locked tools environment,
+   leave `GITHUB_TOKEN` unset. Set `commit` to the full SHA and `version` to the original `vX.Y.Z`.
+   Repeat these reads with `image` set to each full address in the table:
+
+   ```bash
+   verify=(uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py)
+   "${verify[@]}" --image "$image" --operation digest --tag "sha-$commit"
+   "${verify[@]}" --image "$image" --operation digest --tag "$version"
+   ```
+
+   Compare each source and each present version with **that image's** scanned digest. A failed digest
+   lookup does not prove absence. For a missing version require a successful
+   `"${verify[@]}" --image "$image" --operation tag-free --tag "$version"`.
+   Stop on a changed source, conflicting digest or any uncertainty.
+2. If neither version exists, resolve the cause and rerun the original release with the same inputs.
+   If both match, skip to verification. If only one matches, verify it first as in step 4. An ordinary
+   rerun will reject the duplicate. Assign **one** release maintainer to repair the missing tag and
+   ensure exclusive control of that destination until verification finishes.
+3. For that missing image only, set `image` to its full address, `expected` to its original scanned
+   `sha256:…` digest and export `TRIVY` from the reviewed workflow pin. Use short-lived package write
+   access, Docker login via password stdin and a temporary memory-backed Docker configuration. Rescan
+   by digest and recheck absence immediately before the single copy. Stop if any command fails:
+
+   ```bash
+   uv run --project code/tools --locked python code/tools/scripts/scan_publication.py "$image@$expected" &&
+     "${verify[@]}" --image "$image" --operation tag-free --tag "$version" &&
+     docker buildx imagetools create --prefer-index=false --tag "$image:$version" "$image@$expected"
+   ```
+
+   Sign out and discard the temporary configuration on success or failure. On error return to read-only
+   inspection, never a blind retry.
+4. For **each** image, run `"${verify[@]}" --image "$image" --operation anonymous-pull --tag "$version"`
+   and repeat both digest reads from step 1. Record the results. Release only when both images are public
+   and both pairs still match the original evidence.
 
 ## One-time copy of the int tags
 
