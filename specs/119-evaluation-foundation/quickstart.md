@@ -63,30 +63,39 @@ principals. Assert persisted state and audit outcomes, not just response codes.
 
 ## Protected verification
 
-**Before any deployment**, including provisioning the protected CI environment,
-require the dated [FR-023 evidence](research.md#evidence-by-decision-point)
-and recomputed workload and CI sizing using verified capacity. Check that
-missing or insufficient evidence or sizing blocks deployment. Repeat for
-Sol before any comparison deployment. Luna availability alone is insufficient.
+**Blocked until available.** Offline tests and image checks need no Azure
+access. Publication, deployment and live runs each need separate authorization.
+Before T033, the #183 maintainer must link the merged #193 and shared workflow
+changes and actual protected deployment, connectivity and smoke results.
+Use normal review and workflow records, not a separate certification.
 
-Use only a reviewed non-production private environment, approved plan and
-synthetic fixtures. Confirm service-only data access, DNS, role preview and
-repeatability, real-off default, no shared keys/public access, expiry backstop,
-recovery after restart and alert routing. Verify [evidence by stage](research.md#evidence-by-decision-point).
-No live role grants, plan files, credentials or sample text in evidence.
+1. Before provisioning, require independent review of the actual controller,
+   pinned promotion, exposure and permissions. At protected `int` plan and
+   apply validate [FR-023 inputs](research.md#evidence-by-decision-point)
+   and recompute [joint sizing](research.md#sizing-by-model). Reject missing,
+   stale, changed or insufficient inputs, unrelated changes and mismatched
+   plans. Apply only the reviewed private saved plan; never log plan or state.
+   Repeat for Sol before any comparison deployment.
+2. Start with admission closed. Verify owner-reviewed resource limits, priced
+   exposure, alerts and escalation before enabling. Check Sweden Central
+   resources, regional storage and Language separately from global inference.
+   Verify private DNS, managed identity and public access denial for both
+   providers, inference storage disabled and Language logging opt-out.
+   Use #192's private synthetic smoke and probes for the pin, English detection,
+   PII, throttling and throughput. Simulate insufficient remaining lifetime:
+   no provider request. Never probe from the hosted runner.
 
-Before T033 verify the separate prerequisite PR delivered an isolated
-protected VNet runner and synthetic model environment. Reject unreviewed
-revisions and changes after review. Verify the selected Global Standard
-deployment and model version independently of the runtime. Check `int`
-resource location (Sweden Central), regional stores and Language separately
-from global processing. Measure demand, throttling, throughput and English
-detection/PII capacity per [sizing](research.md#sizing-by-model). Verify
-private identity access, disabled inference storage and Language logging
-opt-out. Simulate an insufficient remaining lifetime: no provider request.
-Keep real ingestion off pending provider and jurisdictional review and drills.
+### Live T033 — required before T046 and merge
 
-In trusted CI run the versioned English conversation set against the pinned
+Use the standard hosted workflow on trusted main. Check independent review
+of the exact #183 head before build, publication and launch, including after
+approval waits. Build the fixed synthetic target without Azure credentials.
+Verify provenance and scans in the separate publisher; require protected
+promotion and `int-evaluation` review of the SHA, digest and model binding.
+Reject stale approvals, overrides, replay and competing claims. Only the
+private job may run the suite, with its own identity and no application data.
+
+Run the versioned English conversation set against the pinned
 prompt, model and real checks. Include clean controls, each FR-031 category,
 mixed passing/failing fields and instruction-like turns. Compare retained text
 against planted identifiers independently of the detector. Require successful
@@ -96,8 +105,27 @@ skipped, all-dropped or regressed run fails. Apply the
 (`2026-09-22`) first. Test that timeouts, throttling, malformed responses
 and failed checks never invoke a second model. Only after a documented
 quality deficit compare `gpt-6.2-sol` (`2026-11-17`) under identical conditions.
-Record revision, pins, prompt, fixtures and check versions, case IDs,
-per-field pass/fail, totals, baseline differences and run links in the PR
-without content. Require a reviewed change, demonstrated correction and no
+Verify one authenticated claim and signed, complete result against the exact
+ARM execution, release and expected checks. A start, clean exit or smoke
+success is insufficient. Keep detailed comparisons and diagnostics in Sweden
+Central without sample content. Report only status, commit SHA, image digest,
+model version, opaque execution reference and aggregate run counts on GitHub.
+Require a reviewed change, demonstrated correction and no
 regression before switching. This is not the #126 engine or a substitute for
 manual agent Test Lab checks.
+
+Verify one execution across revisions, zero retries and refusal before model
+request 501. From original dispatch, include approval and startup in the
+30-minute deadline. Even on runner loss, cancel and durably revoke by expiry;
+reject delayed starts, new sends and late success. Stop the named execution
+as soon as identifiable. A stop acknowledgement is not termination: block
+reuse until terminal state, end time and expected exits agree and no launch
+or remote work remains pending. Do not assume provider cancellation.
+
+### Application checks after T046
+
+Verify the shared provider mapping and distinct application identity, no CI
+store access, role preview and repeatability, real-off default, no storage keys
+or public access, expiry backstop, restart recovery and alert routing. Keep
+real ingestion off pending provider and jurisdictional review and deletion
+drills. Never include live role grants, credentials or sample text in reports.

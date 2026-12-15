@@ -3,11 +3,10 @@
 **Branch**: `copilot/feature-console-v2-evaluation-foundation` | **Date**: 2026-12-14 | **Spec**: [#119](spec.md)
 
 **Deployment blocked (FR-023).** The maintainer confirmed Luna availability
-only on 2026-12-14. Before any deployment, including the separate protected
-CI environment, require dated [platform-owner evidence](research.md#evidence-by-decision-point)
-and [sizing](research.md#sizing-by-model) recalculated from verified capacity.
-This is not a prerequisite for implementation approval. Neither availability
-nor implementation approval authorizes deployment.
+only on 2026-12-14. Validate [provider configuration](research.md#evidence-by-decision-point)
+and [joint sizing](research.md#sizing-by-model) at protected plan and apply,
+including for synthetic CI. Approval to build and test offline does not
+authorize publication, provisioning, activation or live calls.
 
 ## Summary
 
@@ -95,23 +94,40 @@ Standard may process prompts and outputs outside Sweden and the EU. Neither
 this nor private access changes the [storage rules](research.md#global-inference-and-regional-storage).
 Only if Luna misses the [representative quality criteria](research.md#quality-comparison)
 may a reviewed paired evaluation justify switching to `gpt-6.2-sol` version
-`2026-11-17`. Require separate FR-023 evidence and sizing for that pin
+`2026-11-17`. Repeat FR-023 validation and sizing for that pin
 before even a comparison deployment. Configure one model per workload,
 never an automatic fallback or a retry on Sol, including on outage or PII failure.
 
 ## Deployment and operations
 
-- **Prerequisite before T033 (separate PR, not provisioned here):** require
-  an isolated protected VNet runner and synthetic model environment independent
-  of T046. Require that PR to check FR-023 before provisioning and record
-  the dated evidence reference and sizing. Verify the merged PR and that only the exact
-  reviewed revision may run, with no production access. A new revision
-  requires new review. Missing infrastructure or evidence blocks T033.
-
+- **Prepare offline after T031:** bring forward only T044's synthetic image
+  target and checks. Package the locked `Deidentifier`, `AzureProviders` and
+  reviewed fixtures without the API, stores or maintenance. No work on boot.
+  The service image stays in T044. Neither image is a prerequisite for #192's
+  independent smoke test.
+- **Before T033:** require the merged [#192 infrastructure and helpers in #193](https://github.com/PerfectThymeTech/allegro/pull/193),
+  separately reviewed and merged shared workflow wiring (XIII), and successful
+  [protected deployment and smoke checks](quickstart.md#protected-verification).
+  None is assumed. Use the [protected evaluation contract](https://github.com/PerfectThymeTech/allegro/blob/447c02c/specs/192-azure-synthetic-evaluation/contracts/evaluation.md):
+  standard GitHub-hosted jobs on trusted main control an authenticated HTTPS
+  controller, which starts a fixed private Azure Container Apps Job via ARM.
+  Only the job's dedicated managed identity reaches the private providers for
+  CI. Neither GitHub nor synthetic execution gets application or production data.
+- **T033:** independently review the exact #183 suite SHA, build without Azure
+  credentials, scan and publish separately, and promote its immutable digest
+  through protected Terraform. Bind one run to that SHA and digest. Changes
+  require fresh review and binding. Require the actual live FR-033/SC-014
+  suite to pass before T046 and #183 merge. Repeat for changes affecting
+  evaluated behavior; never transfer execution approval to a later revision.
+- **T046:** consume #192's non-secret `evaluation_services` via the same
+  Terraform root local (account IDs and endpoints, model deployment and
+  version). Fail on missing or mismatched services. Do not create a second
+  allocation or grant the synthetic identity any application roles.
 - Extend `code/infra/terraform/app_environment` and environment validation
   using the existing locked providers, remote backend and modules. Add an
-  evaluation identity, internal app, DNS and private endpoints for Blob,
-  model and Language, metrics and alerts. Scope data-plane roles to evaluation
+  application identity, internal app, DNS and private endpoint for Blob,
+  metrics and alerts. Reuse #192's private model and Language endpoints
+  and DNS. Scope the application's data-plane roles to evaluation
   containers, storage container and dedicated inference accounts. No storage
   keys, SAS, anonymous access, public endpoints or geo-replication. Keep
   `allow_real_personal_data=false` by default. Do not inherit public `int`
@@ -149,7 +165,7 @@ publication, retention, authorization and delivery before approving this design.
 
 | Principles | Post-design evidence and required checks |
 | --- | --- |
-| I, II, XV | Azure global inference, regional stores and Language, signed human context, scoped identities, hostile input and leakage tests. No agent writes. FR-023 requires owner evidence even though this is not realtime. Scan secrets, locked dependencies and actual images; block unresolved critical/high findings per II. |
+| I, II, XV | Azure global inference, regional stores and Language, signed human context, scoped identities, hostile input and leakage tests. No agent writes. FR-023 gates deployment of this non-realtime step. Scan secrets, locked dependencies and actual images; block unresolved critical/high findings per II. |
 | III, IV, V, XVI | Python service and contract, three diagrams here and in linked design files. Reject management co-location (shared permissions and failure domain), embedded cases (size), delegated media (audit bypass) and runtime model reuse (shared load and permissions). Maintain architecture, security, environment, configuration, contract and runbook docs with implementation. |
 | VI, VII | No telephony, handoffs or call-path changes. Exercise bounded failures, correlation, telemetry exclusion and alerts above. |
 | VIII | Pinned Terraform, private state, fmt/validate/security and plan review; preview and test the documented directory-only exception. |

@@ -99,17 +99,21 @@ select this model.
   on 2026-12-14, not capacity, connectivity or provider handling. This
   stored-text transformation is not realtime. The remaining FR-023 checks
   gate deployment, not permission to implement.
-- **Before any deployment, including protected CI (FR-023):** require a
-  dated, non-sensitive platform-owner reference confirming subscription eligibility
+- **Before any deployment, including protected CI (FR-023):** reuse the
+  [#192 protected plan/apply inputs](https://github.com/PerfectThymeTech/allegro/blob/447c02c/specs/192-azure-synthetic-evaluation/data-model.md#evaluation-environment-and-evidence)
+  and owner review, not a second report, checklist or certification. Validate
+  the current subscription's eligibility
   and applicable limits for Luna, usable [TPM and RPM](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/quota)
   for workload and protected CI, English detection and PII tier/headroom,
   private endpoint and managed identity support under tenant policy for
   both services, processing and storage geography, and monitoring, access,
   retention and deletion terms compatible with each input's remaining lifetime.
-  Recompute the sizing below using verified allocations for both environments.
+  Automate checks of configuration, pin, limits and joint sizing; review
+  terms that cannot be checked mechanically in the same protected change.
   Verify the exact deployment mapping, private DNS, identity and network plan.
-  **Block deployment** if evidence or sizing is missing or insufficient.
-  Neither is established here. Repeat separately for Sol before deploying
+  **Block plan and apply** on missing, stale, changed or insufficient inputs.
+  Recalculate when terms, allocations or demand change. Neither capacity nor
+  provider handling is established here. Repeat separately for Sol before deploying
   it for comparison; a switch also requires the quality review below.
 - **After provisioning, before activation:** prove
   connectivity, denied public access, actual limits, throttling and sustainable
@@ -163,11 +167,16 @@ and serial processing time `s` seconds/case, sustained cases/minute cannot excee
 `min(R, T/K, P/3, D/(3+d), 60/s)` for three fields. Drain time is at least
 2,000 divided by that rate in minutes. A paired CI comparison of `N` cases
 costs `N` calls per pin, `N × (K_Luna + K_Sol)` estimated tokens, up to `6N`
-PII and `(6 + 2d)N` detection requests before retries. This is separate
+PII and `(6 + 2d)N` detection requests, without retries. This is separate
 synthetic demand, not two models per saved case. Before deployment record
 the quota-bound rate and drain time using verified `R`, `T`, `P` and `D`,
 documenting conservative estimates for unmeasured token charge, segmentation
-and latency. Allow for burst windows, bounded retries and concurrent backlog.
+and latency. In each rate window sum application and synthetic peaks for RPM,
+TPM (`Σ requests × K`), detection and PII, allowing for reserve, application
+retries and concurrent backlog. Use residual rates for the application drain
+time. Reject a synthetic schedule exceeding 500 model calls or unable to fit
+review, queue, startup, checks, result verification and cancellation margin
+inside 1,800 seconds from dispatch. The 2,000-case backlog is not a CI run.
 Recheck with live synthetic measurements before activation. Never truncate,
 reroute or delay expiry.
 
@@ -191,9 +200,12 @@ that can be removed without losing the scenario.
    pass. Missing runs, drops of required fields and regressions fail.
 3. Run Luna first. Only a demonstrated quality miss on a complete evaluation
    warrants a protected Sol comparison. Hold fixtures, prompt, schema, budgets,
-   checks and scoring fixed. Record paired case/field outcomes, shortfall,
+   checks and scoring fixed. Keep paired case/field outcomes, shortfall,
    improvement and regression comparison against the last passing baseline
-   (when available). Switch only by reviewed configuration change if Sol
+   (when available) in regional Azure, without sample content. The current
+   adapter and #192 deployment pin Luna only. A comparison needs separately
+   reviewed support for the Sol pin in both, not a dispatch override.
+   Switch only by reviewed change if Sol
    fixes the deficit and passes all gates. An outage, rate limit or failed
    privacy check is not a switch trigger. Neither model has been evaluated here.
 
@@ -202,9 +214,12 @@ that can be removed without losing the scenario.
 **Decision.** Extend the existing `code/tools/scripts/ci.py` project lists,
 contract checks, image checks and dependency inventory for the new service.
 The current `.github/workflows/ci.yml` delegates to these scripts but does not
-provide a trusted private model evaluation path. Before T033 a separate
-prerequisite PR must deliver an isolated protected VNet runner and synthetic
-model environment, independent of T046, and any required publishing changes
-(XIII). Run only reviewed revisions with a restricted identity; never
-give ordinary PR jobs production data access. Offline doubles alone cannot
-establish FR-033. Missing live results block release.
+provide trusted publication of a reviewed unmerged revision or private
+inference. Use the [#193 handoff](https://github.com/PerfectThymeTech/allegro/blob/447c02c/specs/192-azure-synthetic-evaluation/quickstart.md#handoff-to-183)
+and separate trusted workflow instead of moving GitHub runners into the
+private network. #192 can smoke-test independently; the normal application
+would depend on T046 stores and skip enrichment while real data is disabled.
+An early synthetic target using the actual transformation breaks that cycle
+without enabling real data. Keep detailed scores out of GitHub: the signed
+result summary identifies the run for regional review. Smoke and offline
+doubles cannot establish FR-033. Missing live results block T046 and merge.
