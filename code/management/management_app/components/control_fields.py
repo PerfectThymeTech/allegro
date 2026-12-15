@@ -7,7 +7,7 @@ import reflex as rx
 from reflex_base.event import EventType, passthrough_event_spec
 from reflex_base.utils.imports import ImportDict, ImportVar
 
-from .controls import Flag
+from .controls import _DRAFT_CODE, EditId, Flag, _validate_order
 
 type Text = str | rx.Var[str]
 
@@ -25,12 +25,12 @@ function AllegroByteCounter({id, feedback, value, limit, warning}) {
 """
 
 _EDITOR_CODE = r"""
-function AllegroTextEditor({controlId, descriptionIds, ownerError, initialValue, onValue,
-                            disabled, readOnly, mode, maxHeight, limit, warning, children}) {
+function AllegroTextEditor({controlId, descriptionIds, ownerError, initialValue, editId, resetId,
+                            onValue, disabled, readOnly, mode, maxHeight, limit, warning,
+                            children}) {
     const multiline = mode !== "input";
     const initial = initialValue.replace(/\r\n?|\n/g, multiline ? "\n" : "");
-    const [value, setValue] = useState(initial);
-    useEffect(() => setValue(initial), [initial]);
+    const [value, edit] = useAllegroDraft(initial, editId, resetId, onValue);
     const feedback = limit ? allegroByteFeedback(value, limit, warning) : null;
     const overflow = feedback?.error || "";
     const [announcement, setAnnouncement] = useState("");
@@ -49,9 +49,7 @@ function AllegroTextEditor({controlId, descriptionIds, ownerError, initialValue,
         style: multiline ? {maxHeight} : undefined,
         onChange(event) {
             if (disabled || readOnly) return;
-            const next = event.currentTarget.value;
-            setValue(next);
-            onValue?.(next);
+            edit(event.currentTarget.value);
         }
     });
     return createElement(Fragment, null,
@@ -105,6 +103,8 @@ class _TextEditor(rx.Component):
     description_ids: rx.Var[str]
     owner_error: rx.Var[str]
     initial_value: rx.Var[str]
+    edit_id: rx.Var[int]
+    reset_id: rx.Var[int]
     mode: rx.Var[str]
     max_height: rx.Var[int]
     limit: rx.Var[int]
@@ -115,7 +115,7 @@ class _TextEditor(rx.Component):
 
     @classmethod
     def get_event_triggers(cls) -> dict[str, Any]:
-        return super().get_event_triggers() | {"on_value": passthrough_event_spec(str)}
+        return super().get_event_triggers() | {"on_value": passthrough_event_spec(str, int, int)}
 
     def add_imports(self) -> ImportDict:
         return {
@@ -126,7 +126,7 @@ class _TextEditor(rx.Component):
         }
 
     def add_custom_code(self) -> list[str]:
-        return [_COUNTER_CODE, _EDITOR_CODE]
+        return [_DRAFT_CODE, _COUNTER_CODE, _EDITOR_CODE]
 
 
 @dataclass(frozen=True)
@@ -134,23 +134,36 @@ class TextControl:
     """Editor options bound to their label and description IDs by `field`."""
 
     value: Text
-    on_change: EventType[str] | None
+    on_change: EventType[str, int, int] | None
     disabled: Flag
     read_only: Flag
     mode: Literal["input", "mono", "prose"]
     icon: str | None = None
     max_height: int = 240
+    edit_id: EditId = 0
+    reset_id: EditId = 0
 
 
 def text_input(
     value: Text = "",
     *,
     icon: str | None = None,
-    on_change: EventType[str] | None = None,
+    on_change: EventType[str, int, int] | None = None,
+    edit_id: EditId = 0,
+    reset_id: EditId = 0,
     disabled: Flag = False,
     read_only: Flag = False,
 ) -> TextControl:
-    return TextControl(value, on_change, disabled, read_only, "input", icon=icon)
+    return TextControl(
+        value,
+        on_change,
+        disabled,
+        read_only,
+        "input",
+        icon=icon,
+        edit_id=edit_id,
+        reset_id=reset_id,
+    )
 
 
 def textarea(
@@ -158,13 +171,24 @@ def textarea(
     *,
     mode: Literal["mono", "prose"] = "mono",
     max_height: int = 240,
-    on_change: EventType[str] | None = None,
+    on_change: EventType[str, int, int] | None = None,
+    edit_id: EditId = 0,
+    reset_id: EditId = 0,
     disabled: Flag = False,
     read_only: Flag = False,
 ) -> TextControl:
     if mode not in ("mono", "prose") or type(max_height) is not int or max_height <= 0:
         raise ValueError("Expected a mono or prose textarea with a positive maximum height")
-    return TextControl(value, on_change, disabled, read_only, mode, max_height=max_height)
+    return TextControl(
+        value,
+        on_change,
+        disabled,
+        read_only,
+        mode,
+        max_height=max_height,
+        edit_id=edit_id,
+        reset_id=reset_id,
+    )
 
 
 def field(
@@ -180,6 +204,7 @@ def field(
     byte_limit: int | None = None,
 ) -> rx.Component:
     """Bind a visible label and only the descriptions present on this field."""
+    _validate_order(control.edit_id, control.reset_id)
     if not control_id or any(c.isspace() for c in control_id) or not label.strip():
         raise ValueError("Expected a single control ID and a non-blank label")
     row = [rx.el.label(label, html_for=control_id, id=f"{control_id}-label")]
@@ -201,6 +226,8 @@ def field(
         description_ids=" ".join(descriptions),
         owner_error=error,
         initial_value=control.value,
+        edit_id=control.edit_id,
+        reset_id=control.reset_id,
         mode=control.mode,
         max_height=control.max_height,
         limit=byte_limit,

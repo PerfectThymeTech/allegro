@@ -15,6 +15,16 @@ new storage, events to telemetry, domain records or service contracts.
 | Field | Label, value, optional byte limit, description IDs, owner error, disabled/read-only flags | Value is retained even when invalid. Read-only is not disabled. Recompute on initial render, input, paste and owner reset. |
 | Confirmation | Result identity, plain text, hovered flag, optional dismissal timer | One current result per page, not a queue. Identity distinguishes repeated equal text. |
 
+## Edit ordering (FR-011, FR-012, FR-015–018)
+
+Each mounted text or numeric control keeps one draft and its `(reset_id,
+edit_id)` pair. Each local edit advances the edit ID immediately, before
+the owner replies. Compare reset IDs first, then edit IDs. An older pair
+cannot replace the draft, change feedback or move focus. A higher reset
+ID replaces the draft without firing a change callback; subsequent edits
+start from the replacement. No value history or timing window is needed:
+matching by value would suppress a reset to a previously typed value.
+
 ## Numeric movement (FR-011, FR-012)
 
 For a slider let `q = (value - min) / step`. For `n = 1` (arrow) or `10`
@@ -52,7 +62,8 @@ sequenceDiagram
     participant S as Existing server
     U->>F: Edit or paste
     F->>F: Count, render, announce crossing locally
-    F->>O: Changed value, untruncated
+    F->>O: Untruncated value, edit ID and reset ID
+    O-->>F: Echo with original IDs or reset with a higher reset ID
     opt Future product submission, never in gallery
         O->>S: Submit through existing validated action
         S-->>O: Accepted or rejected

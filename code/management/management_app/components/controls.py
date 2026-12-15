@@ -8,6 +8,7 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 
 type Activation = EventHandler | EventSpec
 type Flag = bool | rx.Var[bool]
+type EditId = int | rx.Var[int]
 ButtonVariant = Literal["default", "primary", "ghost", "danger"]
 ButtonSize = Literal["default", "sm", "wide"]
 ChipVariant = Literal[
@@ -16,6 +17,31 @@ ChipVariant = Literal[
 BadgeVariant = Literal["default", "live", "warn", "ok", "draft"]
 StatusVariant = Literal["default", "live"]
 CompactSize = Literal["default", "sm"]
+
+
+def _validate_order(edit_id: EditId, reset_id: EditId) -> None:
+    for name, value in (("edit_id", edit_id), ("reset_id", reset_id)):
+        if not isinstance(value, rx.Var) and (type(value) is not int or value < 0):
+            raise ValueError(f"Expected a nonnegative integer {name}")
+
+
+_DRAFT_CODE = """
+function useAllegroDraft(initial, editId, resetId, onValue) {
+    const [draft, setDraft] = useState({value: initial, editId, resetId});
+    // Reconcile before rendering feedback or moving focus, never in a delayed effect.
+    if (resetId > draft.resetId || (resetId === draft.resetId && (
+        editId > draft.editId || (editId === draft.editId && initial !== draft.value)
+    ))) {
+        setDraft({value: initial, editId, resetId});
+    }
+    function edit(value) {
+        const next = draft.editId + 1;
+        setDraft({value, editId: next, resetId: draft.resetId});
+        onValue?.(value, next, draft.resetId);
+    }
+    return [draft.value, edit];
+}
+"""
 
 
 class _LabelFrame(rx.Component):

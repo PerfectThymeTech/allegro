@@ -79,6 +79,10 @@ and UTF-8 counts. The theme checks above include disabled text and control bound
 Chromium, check Tab order, keyboard and pointer input, visible focus, 24×24 px minimum targets
 at 320 px width, forced colours and reduced motion (including popups). The disabled and busy
 matrix checks skipped Tab stops and unchanged values, selections, navigation and action counts.
+In **Delayed owner replies**, hold a first edit, edit again and deliver the held reply.
+Text, byte feedback, slider and stepper must keep the newer edit. **Reset to held values**
+must restore the first values even if the owner just echoed them. Delivering a pre-reset
+reply must not undo the reset.
 The counter must update within 100 ms of input. For a 4,096-byte field, expect a warning at
 3,687, valid text at 4,096 and an error without truncation at 4,097. Toast tests use a
 controlled clock for replacement, hover and expiry.

@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -94,3 +94,5 @@ on the human's behalf.
 - 2026-12-15 — review round 2: 0 applied, 0 rejected, 1 escalated
 - 2026-12-15 — review round 3: 1 applied, 0 rejected, 0 escalated
 - 2026-12-15 — review round 4: 0 applied, 0 rejected, 1 escalated
+- 2026-12-15 — Review follow-up: explicit edit order and reset signal selected for T040; keyboard outcomes for T041. T027 and T037 still require real speech and focus checks.
+- 2026-12-15 — T040: delayed first replies preserved current text, byte feedback and numeric edits in light and dark Chromium. Resetting to the acknowledged value worked; the pre-reset reply did not undo it.

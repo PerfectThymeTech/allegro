@@ -22,6 +22,20 @@ Disabled controls retain value and name but reject activation and changes;
 expose native disabled state or `aria-disabled` with event suppression.
 FR-004's muted style includes disabled tab and option examples.
 
+### Ordered edits (US2, US3)
+
+`text_input`, `textarea`, `slider` and `stepper` accept `edit_id` and
+`reset_id` (nonnegative integers starting at zero). An `on_change` handler
+receives `(value, edit_id, reset_id)`. A synchronous value-only handler
+can ignore the trailing IDs. An asynchronous owner must echo the IDs with
+the corresponding value in one update, dropping stale replies before
+changing its own state. Never assign a new ID when a reply arrives.
+
+For a deliberate replacement, increment `reset_id` and send the target
+value with `edit_id=0`, even if the value equals an earlier edit or the
+last acknowledged value. Preserve the latest reset ID across edits. Use a
+separate sequence per control; see the [state model](../data-model.md).
+
 ## `controls.py` (US1, US3)
 
 | Factory and inputs | Observable contract |

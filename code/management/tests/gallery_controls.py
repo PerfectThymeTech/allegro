@@ -142,7 +142,7 @@ def _choices() -> rx.Component:
 
 def _settings() -> rx.Component:
     quiet = rx.client_state(False)
-    timeout = rx.client_state(47)
+    timeout = rx.client_state((47, 0, 0))
     threshold = rx.client_state(95)
     count = rx.client_state(4)
     return _group(
@@ -151,16 +151,21 @@ def _settings() -> rx.Component:
         switch("Disabled switch", True, disabled=True, on_change=quiet.set),
         slider(
             "Idle timeout",
-            timeout.value,
+            timeout.value[0],
+            edit_id=timeout.value[1],
+            reset_id=timeout.value[2],
             minimum=30,
             maximum=120,
             step=5,
             unit=" s",
             spoken_unit="seconds",
-            on_change=timeout.set,
+            on_change=lambda value, edit, reset: timeout.set((value, edit, reset)),
         ),
-        button("Reset to 47 s", on_click=rx.call_function(timeout.set(47))),
-        rx.el.span("Stored seconds: ", rx.el.span(timeout.value, data_testid="timeout-owner")),
+        button(
+            "Reset to 47 s",
+            on_click=rx.call_function(timeout.set((47, 0, timeout.value[2] + 1))),
+        ),
+        rx.el.span("Stored seconds: ", rx.el.span(timeout.value[0], data_testid="timeout-owner")),
         slider(
             "Pass threshold",
             threshold.value,
@@ -181,7 +186,7 @@ def _settings() -> rx.Component:
             disabled=True,
             unit=" s",
             spoken_unit="seconds",
-            on_change=timeout.set,
+            on_change=lambda value, edit, reset: timeout.set((value, edit, reset)),
         ),
         rx.el.span("Conversations per caller"),
         stepper(
@@ -209,7 +214,7 @@ def _settings() -> rx.Component:
 
 def _fields() -> rx.Component:
     initial = "é中😀\n"
-    prompt = rx.client_state(initial)
+    prompt = rx.client_state((initial, 0, 0))
     error = rx.client_state("")
     target = rx.client_state("draft")
     releases = [
@@ -235,7 +240,13 @@ def _fields() -> rx.Component:
         field(
             "prompt",
             "Prompt addition",
-            textarea(prompt.value, max_height=160, on_change=prompt.set),
+            textarea(
+                prompt.value[0],
+                edit_id=prompt.value[1],
+                reset_id=prompt.value[2],
+                max_height=160,
+                on_change=lambda value, edit, reset: prompt.set((value, edit, reset)),
+            ),
             byte_limit=ADDITION_LIMIT,
             hint="Keep the original instructions intact.",
             error=error.value,
@@ -244,11 +255,14 @@ def _fields() -> rx.Component:
             "Simulate rejection", on_click=rx.call_function(error.set("This prompt needs review."))
         ),
         button("Clear rejection", on_click=rx.call_function(error.set(""))),
-        button("Reset prompt", on_click=rx.call_function(prompt.set(initial))),
+        button(
+            "Reset prompt",
+            on_click=rx.call_function(prompt.set((initial, 0, prompt.value[2] + 1))),
+        ),
         rx.el.details(
             rx.el.summary("Owner preview"),
             rx.el.pre(
-                prompt.value,
+                prompt.value[0],
                 data_testid="owner-preview",
                 white_space="pre-wrap",
                 overflow_wrap="anywhere",
@@ -263,6 +277,76 @@ def _fields() -> rx.Component:
         field("excess", "Over limit", text_input("é中😀"), byte_limit=8),
         rx.el.h4("Voice instructions"),
         byte_counter("a" * 1760, TEXT_LIMITS["voiceInstructions"][1]),
+    )
+
+
+def _delayed_edits() -> rx.Component:
+    """Deliver fixture replies on demand, without timers or a real service."""
+    initial = (("", 0, 0), (47, 0, 0), (5, 0, 0))
+    prompt, timeout, count = (rx.client_state(value) for value in initial)
+    pending = (prompt.value, timeout.value, count.value)
+    held = rx.client_state(initial)
+    reply = rx.client_state(initial)
+    generation = rx.client_state(0)
+    next_reset = generation.value + 1
+    reset = tuple((held.value[i][0], 0, next_reset) for i in range(3))
+
+    def binding(index, owner):
+        value = reply.value[index]
+        return {
+            "value": value[0],
+            "edit_id": value[1],
+            "reset_id": value[2],
+            "on_change": lambda v, edit, generation: owner.set((v, edit, generation)),
+        }
+
+    def values(snapshot, test_id):
+        return rx.el.span(
+            snapshot[0][0],
+            " / ",
+            snapshot[1][0],
+            " / ",
+            snapshot[2][0],
+            data_testid=test_id,
+            data_edit=snapshot[0][1],
+            data_reset=snapshot[0][2],
+        )
+
+    return rx.el.details(
+        rx.el.summary("Delayed owner replies"),
+        field(
+            "delayed-prompt",
+            "Delayed prompt",
+            text_input(**binding(0, prompt)),
+            byte_limit=1,
+        ),
+        slider(
+            "Delayed timeout",
+            minimum=30,
+            maximum=120,
+            step=5,
+            spoken_unit="seconds",
+            **binding(1, timeout),
+        ),
+        stepper(
+            "Delayed count",
+            minimum=2,
+            maximum=6,
+            decrease="Decrease delayed count",
+            increase="Increase delayed count",
+            **binding(2, count),
+        ),
+        rx.el.p("Pending: ", values(pending, "delayed-pending")),
+        rx.el.p("Owner: ", values(reply.value, "delayed-reply")),
+        button("Hold first reply", on_click=rx.call_function(held.set(pending))),
+        button("Deliver held reply", on_click=rx.call_function(reply.set(held.value))),
+        button(
+            "Reset to held values",
+            on_click=rx.call_function(
+                f"() => {{ {reply.set(reset)}(); {generation.set(next_reset)}(); }}"
+            ),
+        ),
+        button("Deliver latest reply", on_click=rx.call_function(reply.set(pending))),
     )
 
 
@@ -442,6 +526,7 @@ def controls_section() -> rx.Component:
         _run_setup(),
         _conversation_timing(),
         _agent_editor(),
+        _delayed_edits(),
         aria_labelledby="controls-heading",
         min_width="0",
     )

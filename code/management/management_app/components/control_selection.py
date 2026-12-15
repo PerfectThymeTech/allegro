@@ -8,7 +8,7 @@ import reflex as rx
 from reflex_base.event import EventType, passthrough_event_spec
 from reflex_base.utils.imports import ImportDict, ImportVar
 
-from .controls import ChipVariant, Flag, _require_text, chip
+from .controls import _DRAFT_CODE, ChipVariant, EditId, Flag, _require_text, _validate_order, chip
 
 type Selection = str | rx.Var[str]
 
@@ -95,14 +95,12 @@ def tabs(
 
 
 _NUMBER_CODE = """
-function useAllegroNumber({initialValue, minimum, maximum, disabled, onValue}) {
-    const [value, setValue] = useState(initialValue);
-    useEffect(() => setValue(initialValue), [initialValue]);
+function useAllegroNumber({initialValue, editId, resetId, minimum, maximum, disabled, onValue}) {
+    const [value, edit] = useAllegroDraft(initialValue, editId, resetId, onValue);
     function commit(candidate) {
         const next = Math.max(minimum, Math.min(maximum, candidate));
         if (disabled || !Number.isFinite(next) || next === value) return;
-        setValue(next);
-        onValue(next);
+        edit(next);
     }
     return [value, commit];
 }
@@ -194,20 +192,20 @@ class _NumericControl(rx.Component):
     maximum: rx.Var[int]
     step_size: rx.Var[int]
     initial_value: rx.Var[int]
+    edit_id: rx.Var[int]
+    reset_id: rx.Var[int]
     disabled: rx.Var[bool]
     on_value: rx.EventHandler
 
     @classmethod
     def get_event_triggers(cls) -> dict[str, Any]:
-        return super().get_event_triggers() | {"on_value": passthrough_event_spec(int)}
+        return super().get_event_triggers() | {"on_value": passthrough_event_spec(int, int, int)}
 
     def add_imports(self) -> ImportDict:
-        return {
-            "react": [ImportVar(tag=name) for name in ("createElement", "useEffect", "useState")]
-        }
+        return {"react": [ImportVar(tag=name) for name in ("createElement", "useState")]}
 
     def add_custom_code(self) -> list[str]:
-        return [_NUMBER_CODE]
+        return [_DRAFT_CODE, _NUMBER_CODE]
 
 
 class _Slider(_NumericControl):
@@ -252,7 +250,9 @@ def slider(
     minimum: int,
     maximum: int,
     step: int,
-    on_change: EventType[int],
+    on_change: EventType[int, int, int],
+    edit_id: EditId = 0,
+    reset_id: EditId = 0,
     unit: str = "",
     spoken_unit: str = "",
     described_by: str = "",
@@ -260,6 +260,7 @@ def slider(
     disabled: Flag = False,
 ) -> rx.Component:
     _validate_number(name, minimum, maximum, step, value)
+    _validate_order(edit_id, reset_id)
     if fill not in ("voice", "ok"):
         raise ValueError("Expected a voice or ok slider fill")
     return _Slider.create(
@@ -269,6 +270,8 @@ def slider(
         maximum=maximum,
         step_size=step,
         initial_value=value,
+        edit_id=edit_id,
+        reset_id=reset_id,
         on_value=on_change,
         unit=unit,
         spoken_unit=spoken_unit or unit,
@@ -285,11 +288,14 @@ def stepper(
     maximum: int,
     decrease: str,
     increase: str,
-    on_change: EventType[int],
+    on_change: EventType[int, int, int],
+    edit_id: EditId = 0,
+    reset_id: EditId = 0,
     step: int = 1,
     disabled: Flag = False,
 ) -> rx.Component:
     _validate_number(name, minimum, maximum, step, value)
+    _validate_order(edit_id, reset_id)
     _require_text(decrease)
     _require_text(increase)
     return _Stepper.create(
@@ -298,6 +304,8 @@ def stepper(
         maximum=maximum,
         step_size=step,
         initial_value=value,
+        edit_id=edit_id,
+        reset_id=reset_id,
         on_value=on_change,
         decrease=decrease,
         increase=increase,

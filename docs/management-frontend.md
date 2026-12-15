@@ -202,7 +202,8 @@ sequenceDiagram
     participant Toast as Polite status region
     Editor->>Field: Type or paste
     Field->>Field: Count UTF-8 bytes and update inline feedback
-    Field->>Owner: Relay the complete edit if subscribed
+    Field->>Owner: Relay complete value, edit ID and reset ID if subscribed
+    Owner-->>Field: Acknowledge the same IDs or explicitly reset
     opt Product submission, never the gallery
         Owner->>Server: Submit through the existing action
         alt Rejected
@@ -215,6 +216,14 @@ sequenceDiagram
         end
     end
 ```
+
+`text_input`, `textarea`, `slider` and `stepper` keep edits local while the owner replies.
+For asynchronous owners, bind `value`, `edit_id` and `reset_id` together (IDs start at zero).
+Handle `on_change(value, edit_id, reset_id)` by echoing the same IDs with the value. Discard
+older replies in the owner too: compare reset ID first, then edit ID. To replace a draft
+deliberately, increment `reset_id` and supply the replacement with `edit_id=0` in one update,
+even when resetting to an earlier edit. A synchronous setter can consume just the value;
+it still needs a new reset ID to replace local edits.
 
 `field(..., byte_limit=...)` counts locally; use `byte_counter` for a standalone count.
 Warn at 90% rounded up (3,687 of 4,096 bytes). Exactly at the limit is valid. Keep excess

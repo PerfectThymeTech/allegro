@@ -630,6 +630,65 @@ def test_byte_feedback_boundaries_and_latency(gallery: Page, fields: Locator):
     assert gallery.evaluate("window.announcements") == messages
 
 
+def test_delayed_owner_replies_and_explicit_resets(gallery: Page):
+    gallery.get_by_text("Delayed owner replies", exact=True).click()
+    prompt = gallery.get_by_role("textbox", name="Delayed prompt")
+    counter = gallery.locator("#delayed-prompt-counter")
+    slider = gallery.get_by_role("slider", name="Delayed timeout")
+    count = gallery.get_by_role("group", name="Delayed count")
+    live = count.locator('[aria-live="polite"]')
+    less = count.get_by_role("button", name="Decrease delayed count")
+
+    def edit(key):
+        prompt.press("End")
+        prompt.press(key)
+        slider.press("ArrowRight")
+        less.press("Enter")
+
+    def check(text, seconds, number):
+        expect(prompt).to_have_value(text)
+        expect(counter).to_have_text(f"{len(text)} of 1 bytes")
+        if len(text) > 1:
+            expect(prompt).to_have_attribute("aria-invalid", "true")
+            expect(gallery.locator("#delayed-prompt-overflow")).to_have_text(
+                f"Too long by {len(text) - 1} bytes."
+            )
+        else:
+            expect(prompt).not_to_have_attribute("aria-invalid", "true")
+            expect(gallery.locator("#delayed-prompt-overflow")).to_have_count(0)
+        expect(slider).to_have_value(str(seconds))
+        expect(slider).to_have_attribute("aria-valuetext", f"{seconds} seconds")
+        expect(live).to_have_text(str(number))
+
+    edit("a")
+    check("a", 50, 4)
+    gallery.get_by_role("button", name="Hold first reply").click()
+    edit("b")
+    check("ab", 55, 3)
+    gallery.get_by_role("button", name="Deliver held reply").click()
+    reply = gallery.get_by_test_id("delayed-reply")
+    expect(reply).to_have_text("a / 50 / 4")
+    check("ab", 55, 3)
+    edit("c")
+    check("abc", 60, 2)
+    pending = gallery.get_by_test_id("delayed-pending")
+    expect(pending).to_have_text("abc / 60 / 2")
+    expect(pending).to_have_attribute("data-edit", "3")
+    expect(pending).to_have_attribute("data-reset", "0")
+    expect(less).to_be_disabled()
+    gallery.get_by_role("button", name="Reset to held values").click()
+    check("a", 50, 4)
+    expect(less).to_be_enabled()
+    gallery.get_by_role("button", name="Deliver latest reply").click()
+    expect(reply).to_have_text("abc / 60 / 2")
+    check("a", 50, 4)
+    edit("d")
+    check("ad", 55, 3)
+    expect(pending).to_have_text("ad / 55 / 3")
+    expect(pending).to_have_attribute("data-edit", "1")
+    expect(pending).to_have_attribute("data-reset", "1")
+
+
 def test_segmented_single_pressed(gallery: Page):
     group = gallery.get_by_role("group", name="Time range", exact=True)
     expect_styles(
