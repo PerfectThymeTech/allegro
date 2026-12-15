@@ -174,9 +174,11 @@ run "private_recordings_survive_disabled_capture" {
 
   assert {
     condition = (
-      !azapi_resource.recording_blobs[0].body.properties.isVersioningEnabled &&
-      !azapi_resource.recording_blobs[0].body.properties.deleteRetentionPolicy.enabled &&
-      !azapi_resource.recording_blobs[0].body.properties.containerDeleteRetentionPolicy.enabled &&
+      !azapi_update_resource.recording_blobs[0].body.properties.isVersioningEnabled &&
+      !azapi_update_resource.recording_blobs[0].body.properties.deleteRetentionPolicy.enabled &&
+      !azapi_update_resource.recording_blobs[0].body.properties.containerDeleteRetentionPolicy.enabled &&
+      !azapi_update_resource.recording_blobs[0].body.properties.changeFeed.enabled &&
+      !azapi_update_resource.recording_blobs[0].body.properties.restorePolicy.enabled &&
       azapi_resource.recording_policy[0].body.properties.policy.rules[0].enabled &&
       azapi_resource.recording_policy[0].body.properties.policy.rules[0].definition.filters.blobTypes[0] == "appendBlob" &&
       azapi_resource.recording_policy[0].body.properties.policy.rules[0].definition.actions.baseBlob.delete.daysAfterCreationGreaterThan == 30 &&
