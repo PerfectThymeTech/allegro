@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+import scan_publication
 import verify_published_images as verifier
 
 IMAGES = ("runtime", "management")
@@ -67,9 +68,7 @@ def main(*, client=None, run=subprocess.run):
             or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version)
             or len(version) > 128
             or os.environ.get("GITHUB_REF") != f"refs/tags/{version}"
-            or not re.fullmatch(
-                r"aquasec/trivy:[0-9.]+@sha256:[0-9a-f]{64}", os.environ.get("TRIVY", "")
-            )
+            or os.environ.get("TRIVY") != scan_publication.SCANNER
         ):
             print("Release preflight failed: invalid inputs", file=report)
             return 2
@@ -81,6 +80,11 @@ def main(*, client=None, run=subprocess.run):
         )
         with http as registry:
             candidates, blockers = resolve(registry, source, version)
+            if not blockers:
+                for candidate in candidates:
+                    status = scan_publication.scan(candidate.reference, run)
+                    if status != "clean":
+                        blockers.append(f"{candidate.name}: {status}")
             if blockers:
                 print("Release preflight failed; no writes", *blockers, sep="\n\n", file=report)
                 return 2
