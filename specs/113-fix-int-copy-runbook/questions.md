@@ -1,29 +1,33 @@
 ---
 feature: 113-fix-int-copy-runbook
-gate: analyze
+gate: implement
 round: 1
-status: answered
+status: open
 ---
 
-# Implementation approval: issue #113
+# Workstation verification: issue #113
 
-Both clarification rounds are recorded in the [spec](spec.md#clarifications). Analysis pass 1 found
-no unresolved findings or accepted risks. All 16 specification checklist items are checked.
+## Q1: Maintainer confirmation for T014
 
-## Q1: Approval to implement
+**Question:** Did all SC-001 read-only steps succeed as written on a mirror workstation, including
+both anonymous pulls and digest matches? Do not run `--apply`.
 
-**Question:** Do you approve the spec, plan, and tasks for implementation?
+Follow the [workstation check](quickstart.md#sc-001-maintainer-only-required-before-merge) once
+with read access. Use the [updated runbook](../../docs/runbooks/image-publishing.md#one-time-copy-of-the-int-tags).
+Stop on a discrepancy. Do not copy, deploy or roll back.
 
-Why it matters: approval starts the [plan](plan.md) with the failing regression in [T001](tasks.md).
-It does not authorize an image copy, deployment or merge. The maintainer's [read-only workstation
-check](quickstart.md#sc-001-maintainer-only-required-before-merge) remains unverified until confirmed
-in a separate PR comment. Do not rerun `--apply`.
+Reply on [PR #190](https://github.com/PerfectThymeTech/allegro/pull/190) without credentials,
+settings or raw diagnostics. **Only if every step passed**, you can use:
 
-| Option | Description |
-| --- | --- |
-| A | Approve: comment `@copilot approve` on PR #190 to start implementation. |
-| B | Request changes: comment `@copilot Q1: B` with the revisions you want. |
+> @copilot Q1: SC-001 passed as written on a mirror workstation. Preparation, temporary sign-in,
+> context and Buildx checks passed. Preview only showed two skips. Logout, cleanup and restoration
+> succeeded. Both anonymous int pulls on a clean engine matched the preview digests.
 
-**Answer:** @marvinbuss approved implementation on 2026-12-15 in
+Otherwise reply `@copilot Q1: blocked` with the step and a sanitized description of what happened.
+T014 stays open until the maintainer confirms success.
+
+## Prior approval
+
+@marvinbuss approved implementation on 2026-12-15 in
 [PR #190 comment 7727584682](https://github.com/PerfectThymeTech/allegro/pull/190#issuecomment-7727584682).
-SC-001 remains unverified.
+That approval did not verify SC-001.
