@@ -37,11 +37,16 @@
   for the speaking model), FR-018 (limits per voice leg) and FR-022 (30 days
   after the last leg). It also confirmed the Test page reading and saving
   after every exchange.
-- Five `[NEEDS CLARIFICATION]` markers remain for round 2: the recap's bounds
-  and the switch-time targets (FR-031, SC-003), what the recap may draw on
-  (FR-032), what happens when the recap fails (FR-033), the revision used
-  after a publication between legs (FR-019), and the Test page after a voice
-  leg ends on its own (FR-028).
+- Clarify round 2 (answered by @marvinbuss in PR comment 7719184167)
+  resolved the five round 2 markers: the recap's bounds and the switch-time
+  targets (FR-031, SC-003), the caller-visible dialogue as the recap's only
+  source (FR-032), starting voice without a recap when it fails (FR-033), the
+  active revision per leg (FR-019), and ending the test after an automatic
+  goodbye on today's Test page (FR-028).
+- Two `[NEEDS CLARIFICATION]` markers remain for round 3, both raised by the
+  round 2 answers: which agent a later leg continues with after an automatic
+  voice goodbye (FR-018), and the Test page status row for a switch that
+  starts over at Welcome (FR-028).
 - Public contract values (error codes and reasons, end codes, event names)
   appear because they are the observable behaviour that clients and
   simulated callers rely on, as in feature 007; no technology choice is made.

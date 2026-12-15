@@ -1,9 +1,9 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 1
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Gate ledger: 121-voice-text-switch
@@ -47,3 +47,4 @@ on the human's behalf.
 - 2026-12-14 — clarify round 1: 5 question(s) posted
 - 2026-12-14 — clarify round 1: 5 answered, 0 deferred (answers from @marvinbuss in PR comment 7717855826)
 - 2026-12-14 — clarify round 2: 5 question(s) posted
+- 2026-12-15 — clarify round 2: 5 answered, 0 deferred (answers from @marvinbuss in PR comment 7719184167)
