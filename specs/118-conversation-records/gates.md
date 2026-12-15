@@ -84,3 +84,4 @@ on the human's behalf.
 - 2026-12-15 — paused after T038: Phase 6: US6 — Isolation, telemetry and operations (P1) done
 - 2026-12-15 — resumed: T039
 - 2026-12-15 — implement session: T039–T041 (Phase 7: US4 — Live conversations (P2))
+- 2026-12-15 — paused after T041: Phase 7: US4 — Live conversations (P2) done
