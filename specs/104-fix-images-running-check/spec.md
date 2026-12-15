@@ -19,6 +19,7 @@
 - Q: Should `images-running` also fail when a revision that serves traffic runs the expected image but is not active and healthy? → A: Yes (A). Every revision that serves traffic must be active, healthy, and run the expected full image reference; the detail states the reason for each failure. Checking only the newest revision is insufficient (FR-003, FR-004).
 - Q: When the configuration already names the expected reference but an older revision still serves, should `images-running` wait for traffic to move before failing? → A: Yes, within the existing five-minute rollout window only (B). The check waits only while the configured reference is correct and a serving revision does not run it; a wrong configured reference fails immediately (FR-009).
 - Q: Should this change remove the manual post-deployment revision check from the image-publishing runbook, and if so, where should operators take the serving references they record? → A: Remove the redundant manual portal check (A); keep recording each served reference, taken from the `images-running` pass detail (FR-006, FR-008).
+- Q: When `images-running` waits for traffic to move to the expected reference, should it share the five-minute window that `revisions-healthy` already started, or get a five-minute window of its own? → A: Shared (A). A single five-minute rollout window starts when `revisions-healthy` begins (after `apply` in the deployment pipeline); `images-running` gets only the remaining time, and if the deadline has already passed it reads once and decides. A wrong configured reference fails immediately. The window is not a limit on CI or Terraform duration (FR-009, SC-004).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -114,6 +115,12 @@ passes.
 7. **Given** an application whose configuration names a wrong reference,
    **When** the environment check runs, **Then** `images-running` fails at
    once, without waiting.
+8. **Given** an application whose configuration names the expected reference
+   while an older revision still serves, and `revisions-healthy` has already
+   used the whole five-minute rollout window, **When** `images-running`
+   runs, **Then** it reads the application once, doesn't wait, and fails
+   naming the application, the expected reference, and the served
+   reference.
 
 ---
 
@@ -173,8 +180,12 @@ pass detail.
   traffic: the step judges the serving revision, not the newest one.
 - An application or its revisions can't be read: the step fails for that
   application with a fixed reason; it never passes on missing data.
-- The step's detail contains only application names, image references, and
-  fixed reason codes; no secret or setting value appears in the output.
+- `revisions-healthy` fails or uses up the rollout window: the window still
+  started when `revisions-healthy` began, so `images-running` reads once and
+  decides without waiting.
+- The step's detail contains only application and revision names, image
+  references, fixed reason codes, and the platform's reported revision
+  reasons (as today); no secret or setting value appears in the output.
 
 ## Requirements *(mandatory)*
 
@@ -215,9 +226,11 @@ pass detail.
   fails; the correct reference on an active, healthy serving revision
   passes; a serving revision with the expected reference that is not active
   or not healthy fails; traffic that moves to the expected reference within
-  the window passes; a digest pin passes when correct and fails under
-  another repository. Each regression test for a case that passes today but
-  must fail MUST fail against the current check.
+  the window passes; once the window that `revisions-healthy` started has
+  ended, the step reads once and decides without waiting; a digest pin
+  passes when correct and fails under another repository. Each regression
+  test for a case that passes today but must fail MUST fail against the
+  current check.
 - **FR-008**: The image-publishing runbook (`docs/runbooks/image-publishing.md`)
   and the other documentation that describes `images-running` MUST describe
   the full-reference and serving-revision comparison. The runbook's manual
@@ -228,13 +241,17 @@ pass detail.
 - **FR-009**: When an application's configured image is the expected full
   reference but a serving revision does not run it, `images-running` MUST
   re-read the application's serving revisions until every serving revision
-  runs the expected reference or the existing five-minute rollout window
-  (SC-012 of `specs/004-int-environment-setup`) ends, and then decide. The
-  window ends [NEEDS CLARIFICATION: five minutes after the environment check
-  starts, shared with `revisions-healthy`, or five minutes after
-  `images-running` starts?]. It MUST NOT wait in any other case: a wrong
-  configured reference, no serving revision, or a serving revision that runs
-  the expected reference but is not active or not healthy fails at once.
+  runs the expected reference or the rollout window ends, and then decide.
+  The environment check has a single five-minute rollout window (SC-012 of
+  `specs/004-int-environment-setup`) that starts when `revisions-healthy`
+  begins; `images-running` MUST wait only for the time that remains of that
+  window, and when the window has already ended it MUST read each
+  application once and decide without waiting. It MUST NOT wait in any
+  other case: a configured image that isn't the expected full reference, no
+  serving revision, or a serving revision that runs the expected reference
+  but is not active or not healthy fails at once. The window bounds only these two steps'
+  rollout wait; it is not a limit on the duration of the CI job or of the
+  Terraform apply.
 
 ### Key Entities
 
@@ -260,6 +277,11 @@ pass detail.
 - **SC-003**: The post-deployment verification in the image-publishing
   runbook needs zero manual revision inspections, and every served reference
   it asks operators to record appears in the `images-running` pass detail.
+- **SC-004**: In every regression case, `revisions-healthy` and
+  `images-running` together wait at most five minutes for the rollout,
+  counted from when `revisions-healthy` begins, plus at most one final read
+  of each application; `images-running` fails an application whose
+  configured image isn't the expected full reference without waiting.
 
 ## Assumptions
 
@@ -269,10 +291,11 @@ pass detail.
 - The check keeps its read-only access through the caller's Azure CLI
   sign-in and its existing result format (`id`, `service`, `status`,
   `detail`). Image references are public identifiers, not secrets.
-- `revisions-healthy` keeps its current behavior. `images-running` runs
-  after it, so the newest revision has already had the rollout window to
-  become healthy; `images-running` waits only for traffic to move to a
-  revision that runs the expected reference (FR-009).
+- `revisions-healthy` keeps its current pass and fail behavior and its
+  five-minute wait; the rollout window it starts is shared with
+  `images-running`, which runs right after it and waits only for traffic to
+  move to a revision that runs the expected reference, within the time that
+  remains (FR-009).
 - The deployment pipeline (`.github/workflows/terraform-deploy.yml`) keeps
   calling the check unchanged; no workflow change is needed.
 - Out of scope: verifying the image digest that a tag resolves to, verifying
