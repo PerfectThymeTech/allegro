@@ -75,3 +75,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T009: Phase 3: User Story 1 — release the existing pair done
 - 2026-12-15 — resumed: T010 (PR #196 comment 7746567441)
 - 2026-12-15 — implement session: T010–T013 (Phase 4: User Story 3 — serialize conflicting publications)
+- 2026-12-15 — T010–T013: verified both concurrency keys, ref routing, scan gate and moved-version replay offline. All 249 focused checks passed. Full ci.py check passed (809 passed, 4 skipped), action pins and draft gates passed, 190 documents validated and 91 diagrams rendered. No images published or live scheduler tests.
+- 2026-12-15 — paused after T013: Phase 4: User Story 3 — serialize conflicting publications done
