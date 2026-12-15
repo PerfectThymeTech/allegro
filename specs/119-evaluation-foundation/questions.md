@@ -1,11 +1,43 @@
 ---
 feature: 119-evaluation-foundation
-gate: implement
-round: 1
-status: answered
+gate: analyze
+round: 5
+status: open
 ---
 
-# Implementation: protected evaluation prerequisite
+# Analysis pass 5: revised evaluation prerequisite
+
+At `ccf86d9`, 33 requirements and 17 success criteria map to 49 tasks;
+all 70 constrained fields have implementing citations. No unresolved design
+findings or accepted risks. The requirements checklist remains 16/16.
+
+## Q1: Fresh implementation approval
+
+**Question:** Do you approve the revised spec, plan and tasks for implementation, starting with offline synthetic packaging (T049) while live T033 remains blocked?
+
+Why it matters: approval resumes implementation automatically. It does not
+authorize publication, provisioning, deployment, activation, live evaluation,
+real data or merge.
+
+| Option | Reply on [#183](https://github.com/PerfectThymeTech/allegro/pull/183) |
+| --- | --- |
+| A — Approve the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) | `@copilot approve` |
+| B — Request changes | `@copilot changes: …` |
+
+## Handoff reviewed against [#193 at 447c02c](https://github.com/PerfectThymeTech/allegro/blob/447c02c/specs/192-azure-synthetic-evaluation/quickstart.md#handoff-to-183)
+
+- **Ordering:** T049 brings forward only T044's synthetic target and checks.
+  #192 smoke needs no #183 service or T046 stores. The [live suite](quickstart.md#protected-verification)
+  still needs its own reviewed source, image binding and authorization.
+- **Ownership:** T046 consumes #192's `evaluation_services`, not a duplicate
+  allocation. Use #192 FR-004/005 configuration, freshness checks and protected
+  review once. Its reference to the previous FR-023 does not reinstate a
+  separate #119 report. A path requiring one is not the agreed handoff.
+- **Reporting:** the PR receives only the verified summary, not per-case or
+  per-field results. Detailed comparisons stay in regional Azure.
+- **Limits:** Luna only today. A Sol comparison needs a demonstrated quality
+  deficit and separately reviewed pin support and sizing. Neither a live result
+  nor a compatible merged path is established by this analysis.
 
 ## Implementation Q1 — revise, do not proceed
 
@@ -29,17 +61,5 @@ Pass 4 found no unresolved findings. No risks were accepted. All 16
   independent UTF-8 byte limits for case names and expected results at draft
   write and publication, in addition to the full conversation allowance.
 
-### Implementation approval (answered)
-
-**Question:** Do you approve the spec, plan, and tasks for implementation?
-
-Why it matters: approval starts implementation at T001. It does not authorize
-provisioning, deployment, processing real data or release.
-
-| Option | Description |
-| --- | --- |
-| A | Approve the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) and start implementation. |
-| B | Request changes and describe them. |
-
-**Answer:** A. [@marvinbuss approved implementation](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7713516404)
+[@marvinbuss approved implementation](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7713516404)
 on 2026-12-14 against `53de805` only. This approval does not cover the revision.
