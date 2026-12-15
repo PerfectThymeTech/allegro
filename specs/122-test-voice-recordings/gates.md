@@ -1,7 +1,7 @@
 ---
 feature: 122-test-voice-recordings
 issue: 122
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -91,3 +91,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T040: Phase 9: US5 — request per-track peaks done
 - 2026-12-15 — resumed: T041 (PR comment 7750436196)
 - 2026-12-15 — implement session: T041–T047 (Phase 10: Cross-cutting verification and delivery)
+- 2026-12-15 — blocked at T046: int pins 3d585e3 predate recording support; no recording-capable image publication confirmed. The approved account and bound management fingerprint require reviewed environment inputs including the runtime managed identity client ID, not its registration. Awaiting PR answers Q1–Q2. No int changes, deployment or human recording. T047 and convergence remain open.
+- 2026-12-15 — T041–T045 evidence: 4 synthetic two-app journeys, 17 capacity/fault tests, 3 Chrome tests (21 normal starts and a delayed control), 41 management startup/fingerprint tests, 79 Terraform tests and configuration scan passed. Repository check passed (655 tooling tests, 4 skipped); 193 documents validated and 93 diagrams rendered. Live int SC-003/004 remain pending after authorized deployment. Waiting for T046 inputs.
