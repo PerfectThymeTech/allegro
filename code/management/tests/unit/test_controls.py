@@ -214,14 +214,14 @@ def test_field_label_descriptions_and_owner_error_are_scoped():
 
 
 @pytest.mark.parametrize("key", ["edit_id", "reset_id"])
-@pytest.mark.parametrize("bad_id", [-1, True, 0.5])
+@pytest.mark.parametrize("bad_id", [-1, True, False, 0.5])
 def test_ordered_controls_reject_invalid_owner_ids(key, bad_id):
-    from management_app.components import field, slider, stepper, text_input, textarea
+    from management_app.components import slider, stepper, text_input, textarea
 
     invalid = {key: bad_id}
     for editor in (text_input, textarea):
         with pytest.raises(ValueError, match=key):
-            field("name", "Name", editor(**invalid))
+            editor(**invalid)
     options = dict(minimum=0, maximum=10, on_change=rx.client_state(4).set, **invalid)
     with pytest.raises(ValueError, match=key):
         slider("Time", 4, step=1, **options)

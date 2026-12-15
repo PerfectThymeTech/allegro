@@ -98,3 +98,4 @@ on the human's behalf.
 - 2026-12-15 — T040: delayed first replies preserved current text, byte feedback and numeric edits in light and dark Chromium. Resetting to the acknowledged value worked; the pre-reset reply did not undo it.
 - 2026-12-15 — T041: 72 Chromium cases passed in light and dark, including keyboard outcomes and delayed replies; 987 unit cases, management mypy and focused Ruff passed. Waiting for T027/T037 speech and focus evidence before convergence.
 - 2026-12-15 — review round 5: 0 applied, 0 rejected, 1 escalated
+- 2026-12-15 — Round 5 follow-up (T040): both text factories now reject invalid static edit and reset IDs at construction. All 54 controls unit cases passed and reactive bindings were verified. T027 and T037 still await manual speech and focus evidence.

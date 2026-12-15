@@ -25,7 +25,9 @@ FR-004's muted style includes disabled tab and option examples.
 ### Ordered edits (US2, US3)
 
 `text_input`, `textarea`, `slider` and `stepper` accept `edit_id` and
-`reset_id` (nonnegative integers starting at zero). An `on_change` handler
+`reset_id` (nonnegative integers starting at zero). Each factory rejects
+invalid static IDs immediately, before any `field` binding. Reactive IDs
+remain the owner's responsibility. An `on_change` handler
 receives `(value, edit_id, reset_id)`. A synchronous value-only handler
 can ignore the trailing IDs. An asynchronous owner must echo the IDs with
 the corresponding value in one update, dropping stale replies before

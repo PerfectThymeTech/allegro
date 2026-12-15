@@ -143,6 +143,9 @@ class TextControl:
     edit_id: EditId = 0
     reset_id: EditId = 0
 
+    def __post_init__(self) -> None:
+        _validate_order(self.edit_id, self.reset_id)
+
 
 def text_input(
     value: Text = "",
@@ -204,7 +207,6 @@ def field(
     byte_limit: int | None = None,
 ) -> rx.Component:
     """Bind a visible label and only the descriptions present on this field."""
-    _validate_order(control.edit_id, control.reset_id)
     if not control_id or any(c.isspace() for c in control_id) or not label.strip():
         raise ValueError("Expected a single control ID and a non-blank label")
     row = [rx.el.label(label, html_for=control_id, id=f"{control_id}-label")]
