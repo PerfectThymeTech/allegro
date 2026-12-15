@@ -60,7 +60,7 @@ without losing input or repeating an announcement.
 **Check:** Follow US3 scenarios 1–11 with Tab and reverse Tab, then pointer
 input. Verify focus destination, accessible values and owner changes.
 
-- [ ] T018 [P] [US3] Test names, duplicate keys, invalid range/step, state constraints and key hint markup in `code/management/tests/unit/test_controls.py` against `contracts/controls.md` (FR-008–FR-013, FR-020).
+- [X] T018 [P] [US3] Test names, duplicate keys, invalid range/step, state constraints and key hint markup in `code/management/tests/unit/test_controls.py` against `contracts/controls.md` (FR-008–FR-013, FR-020).
 - [ ] T019 [P] [US3] Test named single-pressed groups, click/Space/Enter, tab wrap/Home/End, disabled skips, single-tab behaviour, Tab to visible panel, switch state/text, popup arrows, commit/cancel and focus return in `code/management/tests/browser/test_controls.py` (SC-002).
 - [ ] T020 [US3] Add numeric keyboard and pointer tests in `code/management/tests/browser/test_controls.py`: both fills, track click and drag, bounds and spoken units, each key on and off grid including fresh 47 s and a nonzero minimum, stepper names, live changes, focus transfer and disabled limits. Include all key hints and long labels (FR-011, FR-012, FR-020).
 - [ ] T021 [US3] Build grouped pressed buttons and automatic Reflex tabs with labelled panels in `code/management/management_app/components/control_selection.py` and `code/management/management_app/components/control_styles.py` per data-model.md `Choice set.group name`, `Choice set.keys`, `Choice set.labels`, `Choice set.disabled flags`, `Choice set.selected key`, `Choice set.panels` (FR-008, FR-009).

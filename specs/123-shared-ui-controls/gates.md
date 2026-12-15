@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Gate ledger: 123-shared-ui-controls
@@ -67,3 +67,5 @@ on the human's behalf.
 - 2026-12-14 — resumed: T012 after Phase 3 actions and labels
 - 2026-12-14 — implement session: T012–T017 (Phase 4: User Story 2 — Fields and byte feedback)
 - 2026-12-14 — paused after T017: Phase 4: User Story 2 — Fields and byte feedback done
+- 2026-12-15 — resumed: T018 after Phase 4 fields and byte feedback
+- 2026-12-15 — implement session: T018–T025 (Phase 5: User Story 3 — Keyboard operation)

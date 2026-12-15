@@ -211,3 +211,79 @@ def test_field_label_descriptions_and_owner_error_are_scoped():
     assert "alias-" not in plain
     assert "other-hint" not in plain
     assert "other-note" not in plain
+
+
+@pytest.mark.parametrize("factory", ["segmented", "tabs", "select_trigger"])
+def test_choice_contract(factory):
+    from management_app import components
+    from management_app.components import Choice
+
+    make = getattr(components, factory)
+    choice = Choice("one", "First")
+    extra = {"panels": {"one": rx.el.p("One")}} if factory == "tabs" else {}
+    change = rx.client_state("one").set
+    for name, choices, value in (
+        (" ", [choice], "one"),
+        ("Group", [], "one"),
+        ("Group", [Choice("", "First")], ""),
+        ("Group", [Choice("one", " ")], "one"),
+        ("Group", [choice, Choice("one", "Second")], "one"),
+        ("Group", [choice], "unknown"),
+        ("Group", [Choice("one", "First", disabled=True)], "one"),
+    ):
+        with pytest.raises(ValueError):
+            make(name, choices, value, on_change=change, **extra)
+    if factory == "tabs":
+        with pytest.raises(ValueError):
+            make("Group", [choice], "one", on_change=change, panels={})
+    assert "Group" in str(make("Group", [choice], "one", on_change=change, **extra))
+
+
+def test_switch_contract():
+    from management_app.components import switch
+
+    change = rx.client_state(False).set
+    for name, checked in (("", False), ("Quiet", "false"), ("Quiet", 1)):
+        with pytest.raises(ValueError):
+            switch(name, checked, on_change=change)
+    assert "Quiet" in str(switch("Quiet", True, on_change=change))
+
+
+@pytest.mark.parametrize("factory", ["slider", "stepper"])
+def test_numeric_control_contract(factory):
+    from management_app import components
+
+    make = getattr(components, factory)
+    extra = (
+        {"unit": " s", "spoken_unit": "seconds"}
+        if factory == "slider"
+        else {"decrease": "Less", "increase": "More"}
+    )
+    change = rx.client_state(47).set
+    options = dict(minimum=30, maximum=120, step=5, value=47, name="Time", on_change=change)
+    assert "Time" in str(make(**options, **extra))
+    for invalid in (
+        {"name": " "},
+        {"minimum": 120},
+        {"maximum": 20},
+        {"step": 0},
+        {"step": -1},
+        {"value": 29},
+        {"value": 121},
+        {"step": True},
+        *([{"fill": "blue"}] if factory == "slider" else [{"decrease": ""}, {"increase": " "}]),
+    ):
+        with pytest.raises(ValueError):
+            make(**(options | extra | invalid))
+
+
+def test_key_hint_is_noninteractive_text():
+    from management_app.components import key_hint
+
+    with pytest.raises(ValueError):
+        key_hint(" ")
+    hint = key_hint("Ctrl K")
+    assert hint.tag == "kbd"
+    assert "Ctrl K" in str(hint)
+    assert "tabIndex" not in str(hint)
+    assert not hint.event_triggers
