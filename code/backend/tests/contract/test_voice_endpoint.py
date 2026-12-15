@@ -91,6 +91,7 @@ def endpoint(
     if hasattr(request, "param"):
         from caller_runtime.services.recording import RecordingPolicy
 
+        controls["greeting"] = "Hello"
         recording["recording"] = RecordingPolicy(
             enabled=request.param[0],
             environment=request.param[1],
@@ -187,6 +188,13 @@ def authority_slots(endpoint):
     return asyncio.run(read())
 
 
+def stop_recording_case(endpoint, socket, ready):
+    # An in-flight greeting can legitimately keep the slot pending until it drains.
+    wait_for(lambda: general_commentary(endpoint.provider_sockets[-1]))
+    stop(socket, ready)
+    wait_for(lambda: not authority_slots(endpoint))
+
+
 @pytest.mark.parametrize(
     "endpoint",
     [
@@ -227,9 +235,7 @@ def test_only_an_enabled_test_path_reserves_after_admission(endpoint):
                 assert any(
                     e["event"] == "recording.refused" for e in endpoint.runtime._telemetry.events
                 )
-            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
-            next_event(socket, "ended")
-        assert not authority_slots(endpoint)
+            stop_recording_case(endpoint, socket, ready)
         if endpoint.recorder.reserve.called:
             endpoint.recorder.reserve.return_value.release.assert_called_once()
 
@@ -258,8 +264,7 @@ def test_invalid_recording_extensions_never_invalidate_an_admitted_call(endpoint
             socket.send_json(endpoint.message(number, permit={"recording": claim}))
             ready = socket.receive_json()
             assert ready["type"] == "ready" and ready["recording"] == {"active": False}
-            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
-            next_event(socket, "ended")
+            stop_recording_case(endpoint, socket, ready)
     endpoint.recorder.reserve.assert_not_called()
 
 
@@ -276,8 +281,7 @@ def test_unavailable_recorder_and_rejected_permits_never_allocate_extra_resource
         socket.send_json(message)
         ready = socket.receive_json()
         assert ready["recording"] == {"active": False}
-        socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
-        next_event(socket, "ended")
+        stop_recording_case(endpoint, socket, ready)
     expired = endpoint.message(2, permit=claim)
     for invalid in (message, expired):
         if invalid is expired:
