@@ -24,6 +24,7 @@ from management_app.components.display import (
 from management_app.components.icons import IconName, fallback_icon, icon, icon_tile
 from management_app.components.states import empty_state, error_state, inline_notice, loading_state
 from management_app.components.table import TableColumn, TableRow, data_table
+from management_app.components.time_display import time_display
 
 __all__ = [
     "IconName",
@@ -56,4 +57,5 @@ __all__ = [
     "selectable_row",
     "separator",
     "tile_group",
+    "time_display",
 ]

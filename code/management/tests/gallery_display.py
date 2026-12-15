@@ -32,6 +32,7 @@ from management_app.components import (
     selectable_row,
     separator,
     tile_group,
+    time_display,
 )
 from management_app.components.frame import page_content
 from management_app.components.icons import TileTone
@@ -515,6 +516,34 @@ def _data_states() -> rx.Component:
     )
 
 
+def _browser_time() -> rx.Component:
+    instant = rx.client_state("2026-12-31T23:00:07Z")
+    return card(
+        rx.el.div(
+            rx.input(
+                aria_label="ISO instant",
+                default_value=instant.value,
+                on_change=instant.set,
+                width="100%",
+            ),
+            facts(
+                ("Minute", time_display(instant.value)),
+                ("Second", time_display(instant.value, mode="second")),
+                ("Date", time_display(instant.value, mode="date")),
+                ("Zone", time_display(instant.value, mode="zone")),
+                ("Status", time_display(instant.value, mode="stamp")),
+            ),
+            role="group",
+            aria_label="Browser time",
+            display="grid",
+            grid_template_columns="minmax(0, 1fr)",
+            gap=var("sp-12"),
+        ),
+        title="Browser time",
+        subtext="Enter an ISO instant with an offset. Missing or invalid times show –.",
+    )
+
+
 def display_section() -> rx.Component:
     return rx.el.section(
         rx.heading("Layout and data display", as_="h2", id="display-title", size="4"),
@@ -531,6 +560,7 @@ def display_section() -> rx.Component:
         _lists(),
         _checks_and_facts(),
         _data_states(),
+        _browser_time(),
         _icon_catalogue(),
         aria_labelledby="display-title",
         display="grid",
