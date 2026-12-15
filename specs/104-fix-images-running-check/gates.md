@@ -1,17 +1,17 @@
 ---
 feature: 104-fix-images-running-check
 issue: 104
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -82,3 +82,5 @@ on the human's behalf.
 - 2026-12-15 — T015: ci.py check passed on rerun without concurrent edits (728 passed, 4 opt-in management container tests skipped); verify_docs.py verified 190 documents and rendered 91 Mermaid diagrams.
 - 2026-12-15 — T015 blocked: implement Q1 requests authorized read-only Single-mode trafficWeight evidence. No Azure access or deployment performed. Leave T015 unchecked and do not start convergence until the evidence is verified.
 - 2026-12-15 — T015 Q1 (PR #195 comment 7750973110): serving trafficWeight was present as integer 100 in both stable Single observations. Neither complete 2024-03-01 list returned historical revisions; historical presence and values remain unverified, not zero. Inconclusive: T015 and merge remain blocked pending round 2 evidence.
+- 2026-12-15 — Implementation Q1 round 2 answered by @marvinbuss (PR #195 comment 7751181793). Supersedes the historical evidence block: accept the two serving observations only; historical weights remain unverified. Revising the spec and T015 reopens clarification and all later gates, including fresh approval.
+- 2026-12-15 — Clarify re-scan after the explicit Q1 decision: no new questions after the two prior rounds; 16/16 requirements checklist items still pass. The deployment maintainer owns the pending one-time follow-up, separate from routine verification.

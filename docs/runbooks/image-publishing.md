@@ -116,6 +116,23 @@ revision even when the references are identical.
 If any check fails, do not declare the deployment complete. Investigate the reported app and reason or
 [roll back](#roll-back) if needed.
 
+## One-time follow-up: historical traffic weights
+
+**Pending — owner: deployment maintainer.** Both stable `Single` apps reported integer `100` for the
+serving revision. Neither returned historical revisions, so their weights are unverified, not zero.
+This is separate from routine image verification. Do not deploy, create a revision or change traffic
+for this check.
+
+1. After the next regular authorized deployment stabilizes, identify serving and historical revisions
+   from the app's traffic routing and deployment record, independently of revision age and weight.
+2. Read every page of the unfiltered `2024-03-01` revision list. Check `properties.trafficWeight`
+   for a positive integer on the serving revision and explicit integer `0` on **each** historical
+   revision. Record only field presence and values by role, without identifiers, raw responses,
+   settings or credentials.
+3. If no history is available, leave this pending until a regular deployment provides it. If roles
+   or pages are inconclusive, keep it open. For missing or contradictory weights, investigate,
+   revise and retest. Never interpret a missing field as zero.
+
 ## Roll back
 
 The int deployment maintainer owns the rollback. Use the configuration from the last known-good int deployment

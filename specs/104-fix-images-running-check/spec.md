@@ -20,6 +20,7 @@
 - Q: When the configuration already names the expected reference but an older revision still serves, should `images-running` wait for traffic to move before failing? → A: Yes, within the existing five-minute rollout window only (B). The check waits only while the configured reference is correct and a serving revision does not run it; a wrong configured reference fails immediately (FR-009).
 - Q: Should this change remove the manual post-deployment revision check from the image-publishing runbook, and if so, where should operators take the serving references they record? → A: Remove the redundant manual portal check (A); keep recording each served reference, taken from the `images-running` pass detail (FR-006, FR-008).
 - Q: When `images-running` waits for traffic to move to the expected reference, should it share the five-minute window that `revisions-healthy` already started, or get a five-minute window of its own? → A: Shared (A). A single five-minute rollout window starts when `revisions-healthy` begins (after `apply` in the deployment pipeline); `images-running` gets only the remaining time, and if the deadline has already passed it reads once and decides. A wrong configured reference fails immediately. The window is not a limit on CI or Terraform duration (FR-009, SC-004).
+- Q: Must historical revisions be observed live before merge if neither app returned any? → A: [No](https://github.com/PerfectThymeTech/allegro/pull/195#issuecomment-7751181793). Accept the two serving observations (integer `100` each). Historical weights remain unverified. Keep automated coverage and defer only the live historical observation to the deployment maintainer (FR-007, FR-008).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -141,7 +142,7 @@ check is automatic, but it is not a correctness problem.
 
 **Independent Test**: Read the runbook's *Verify the deployment* section and
 the environment check documentation; they describe the full-reference and
-serving-revision comparison, no longer ask for a manual revision check, and
+serving-revision comparison, no longer ask for routine manual inspection, and
 tell the operator to record the served references from the `images-running`
 pass detail.
 
@@ -159,6 +160,11 @@ pass detail.
    operator records the deployment, **Then** the runbook tells them to copy
    each application's served reference from the `images-running` pass
    detail, which names every serving revision and its full reference.
+4. **Given** neither app returned historical revisions, **When** the next
+   regular authorized deployment stabilizes, **Then** the deployment
+   maintainer checks historical weights once, independently of routine
+   image verification. If there is still no history, the follow-up stays
+   pending. No deployment, revision or traffic change is made for this check.
 
 ---
 
@@ -228,7 +234,9 @@ pass detail.
   or not healthy fails; traffic that moves to the expected reference within
   the window passes; once the window that `revisions-healthy` started has
   ended, the step reads once and decides without waiting; a digest pin
-  passes when correct and fails under another repository. Each regression
+  passes when correct and fails under another repository. Tests MUST
+  distinguish explicit integer zero on a historical revision from a missing,
+  invalid or inconclusive weight, which fails the check. Each regression
   test for a case that passes today but must fail MUST fail against the
   current check.
 - **FR-008**: The image-publishing runbook (`docs/runbooks/image-publishing.md`)
@@ -237,7 +245,10 @@ pass detail.
   post-deployment portal check of the revisions MUST be removed and replaced
   by the requirement that `images-running` passes, and the runbook MUST keep
   the step that records each application's served reference, taken from the
-  `images-running` pass detail.
+  `images-running` pass detail. Separately, the runbook MUST record the
+  one-time read-only follow-up to verify explicit integer zero on every
+  independently identified historical revision. Record only weight presence
+  and values by role. Investigate discrepancies, revise and retest.
 - **FR-009**: When an application's configured image is the expected full
   reference but a serving revision does not run it, `images-running` MUST
   re-read the application's serving revisions until every serving revision
@@ -273,8 +284,8 @@ pass detail.
   check.
 - **SC-002**: A deployment of an environment whose applications run the
   configured references continues to pass the environment check, with no
-  new manual step.
-- **SC-003**: The post-deployment verification in the image-publishing
+  new routine manual step.
+- **SC-003**: Routine post-deployment verification in the image-publishing
   runbook needs zero manual revision inspections, and every served reference
   it asks operators to record appears in the `images-running` pass detail.
 - **SC-004**: In every regression case, `revisions-healthy` and
