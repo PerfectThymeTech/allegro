@@ -34,6 +34,7 @@ WORKLOAD = {"Authorization": "Bearer synthetic-management-workload"}
 @pytest.fixture
 def endpoint(
     request,
+    endpoint_records,
     reviewed_runtime_options,
     signed_test_permit,
     admission_case,
@@ -52,7 +53,7 @@ def endpoint(
     live_service, live_repository, live_clock, template, opened = live_case
     controls["prepare"] = True
     provider_sockets = []
-    records = getattr(request, "param", None)
+    records = endpoint_records(request)
 
     class Credentials:
         async def get_token(self, scope):

@@ -256,6 +256,51 @@ def revision_document(runtime_revision_v2):
     return create
 
 
+def pytest_generate_tests(metafunc):
+    """Keep the original caller contracts identical across observer modes."""
+    if (
+        metafunc.module.__name__
+        in {
+            "tests.contract.test_text_endpoint",
+            "tests.contract.test_voice_endpoint",
+        }
+        and "endpoint" in metafunc.fixturenames
+    ):
+        metafunc.parametrize(
+            "endpoint", [None, "healthy", "delayed", "failed", "recovering"], indirect=True
+        )
+
+
+@pytest.fixture
+def endpoint_records():
+    from tests.record_doubles import RecordStore
+
+    def configure(request):
+        mode = getattr(request, "param", None)
+        if not isinstance(mode, str):
+            return mode
+        store = RecordStore()
+        replica = store.replica("endpoint")
+        if mode == "delayed":
+            import asyncio
+
+            write = replica._write
+
+            async def delayed(*args, **kwargs):
+                await asyncio.sleep(0.1)
+                return await write(*args, **kwargs)
+
+            replica._write = delayed
+        elif mode == "failed":
+            replica.failures.extend([409] * 20)
+        elif mode == "recovering":
+            replica.failures.append(503)
+        store.replica = lambda name: replica
+        return store
+
+    return configure
+
+
 def pytest_collection_modifyitems(items):
     """Mark the fast tiers: everything under unit/ and contract/ that needs no browser."""
     for item in items:

@@ -1,6 +1,7 @@
 """Deterministic Cosmos record writes and session-consistent replica views."""
 
 import asyncio
+import json
 import math
 from collections import deque
 from copy import deepcopy
@@ -8,9 +9,36 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
+import pytest
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
 from tests.doubles import ContainerDouble
+
+
+def assert_content_free(value):
+    encoded = json.dumps(value, default=str).lower()
+    for marker in (
+        "sentinel-private",
+        "synthetic question",
+        "synthetic prompt",
+        "synthetic result",
+        "manager-fixture",
+        "synthetic-management-workload",
+        "the order was found",
+        "203.0.113.44",
+        "+15550100999",
+        '"actorid"',
+        '"tenantid"',
+        '"arguments"',
+        '"transcript"',
+        '"audio"',
+        '"permit"',
+        '"token"',
+        '"prompt"',
+        '"output"',
+    ):
+        if marker in encoded:
+            pytest.fail("Forbidden content in conversation record observation")
 
 
 class RecordClock:
@@ -145,6 +173,7 @@ class RecordReplica:
         return await self._write("replace", item, body, **kwargs)
 
     async def _write(self, operation, item, body, **kwargs):
+        assert_content_free(body)
         clock = self.store.clock
         self.store.attempts.append(WriteAttempt(clock.monotonic(), self.name, operation, item))
         if self.failures:
