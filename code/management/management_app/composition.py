@@ -536,9 +536,7 @@ async def compose_management(
                         "/v1/security/revocations",
                     }
                 )
-                | (
-                    frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset()
-                )
+                | (frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset())
                 | (
                     frozenset({"/v1/recordings"})
                     if resolved.recordings is not None and request.tests is not None
