@@ -725,24 +725,72 @@ def test_container_docs_document_sqlite_upgrade(document: str, fact: str) -> Non
 
 
 @pytest.fixture
-def int_copy_commands() -> list[str]:
+def int_copy_section() -> str:
     runbook = SCRIPTS.parents[2] / "docs/runbooks/image-publishing.md"
     source = runbook.read_text(encoding="utf-8")
-    section = source.split("\n## One-time copy of the int tags\n", 1)[1].split("\n## ", 1)[0]
+    return source.split("\n## One-time copy of the int tags\n", 1)[1].split("\n## ", 1)[0]
+
+
+@pytest.fixture
+def int_copy_commands(int_copy_section: str) -> list[str]:
     return [
         line.strip()
-        for token in MarkdownIt().parse(section)
+        for token in MarkdownIt().parse(int_copy_section)
         if token.type == "fence"
         for line in token.content.splitlines()
     ]
 
 
+COPY_COMMAND = "uv run --project code/tools {} python code/tools/scripts/copy_int_images.py"
+MIRROR_PREVIEW = COPY_COMMAND.format("--no-sync")
+PUBLIC_PREVIEW = COPY_COMMAND.format("--locked")
+
+
 def test_int_copy_prepares_mirror_before_no_sync_preview(int_copy_commands: list[str]) -> None:
     version = (SCRIPTS.parent / ".python-version").read_text(encoding="utf-8").strip()
     prepare = f"uv run --no-project --python {version} python code/tools/scripts/ci.py prepare"
-    preview = "uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py"
-    assert preview in int_copy_commands
-    assert prepare in int_copy_commands[: int_copy_commands.index(preview)]
+    assert MIRROR_PREVIEW in int_copy_commands
+    assert prepare in int_copy_commands[: int_copy_commands.index(MIRROR_PREVIEW)]
+    tools = {
+        line
+        for line in int_copy_commands
+        if line.startswith(("uv ", "pip ", "python -m pip ")) or "copy_int_images.py" in line
+    }
+    assert tools == {
+        prepare,
+        MIRROR_PREVIEW,
+        PUBLIC_PREVIEW,
+        f"{MIRROR_PREVIEW} --apply",
+        f"{PUBLIC_PREVIEW} --apply",
+    }
+    for preview in (MIRROR_PREVIEW, PUBLIC_PREVIEW):
+        assert int_copy_commands.index(preview) < int_copy_commands.index(f"{preview} --apply")
+
+
+def test_int_copy_qualifies_tools_environments(int_copy_section: str) -> None:
+    section = " ".join(int_copy_section.split())
+    before_prepare = section.split("ci.py prepare", 1)[0]
+    assert re.search(r"ignored.{0,40}code/\.local/feeds\.toml", before_prepare)
+    assert "../development-setup.md#public-and-local-feeds" in before_prepare
+    assert "UV_DEFAULT_INDEX" in before_prepare
+    assert re.search(r"CI.{0,20}public (?:index|registry).{0,80}`--locked`", section)
+    assert not re.search(r"--with\b|\b[\w.-]+==\d", section)
+
+
+def test_int_copy_help_matches_runbook() -> None:
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "copy_int_images.py"), "--help"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    usage = " ".join(result.stdout.split())
+    assert "docs/runbooks/image-publishing.md#one-time-copy-of-the-int-tags" in usage
+    assert "ci.py prepare" in usage
+    assert MIRROR_PREVIEW in usage
+    assert PUBLIC_PREVIEW in usage
+    assert "--apply" in usage
 
 
 def test_int_copy_checks_buildx_in_temporary_config_before_preview(
