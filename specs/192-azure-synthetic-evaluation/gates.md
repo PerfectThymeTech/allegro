@@ -1,13 +1,13 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: in-progress
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,4 @@ on the human's behalf.
 - 2026-12-15 — clarify passed after 2 rounds and fresh scan of pass 1 answers; no new requirement questions, 16/16 checklist items. Design feasibility and guard adoption remain open for analysis.
 - 2026-12-15 — plan created or updated: App, Guard assessment and Gap per pass 1. No native hard termination bound or verified ARM correlation mapping found. No guard adopted.
 - 2026-12-15 — tasks created or updated: T001–T030 retained and unchecked. Reworded app, admission, observation, workflow and handoff tasks require fresh analysis and approval.
+- 2026-12-15 — analyze pass 2: 2 findings posted as questions (HIGH U2: one-use authorization and ARM result correlation; HIGH U1: no proven whole-run termination bound even with proposed guard). No risk accepted or implementation approval. T033 blocked.

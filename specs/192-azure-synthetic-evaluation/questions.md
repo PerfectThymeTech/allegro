@@ -1,66 +1,74 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Analysis pass 1: answered
+# Open questions: analysis pass 2
+
+On `9a1c94f`, all 24 requirements and eight success criteria map to the
+30 pending tasks. All 60 constrained fields have implementing-task citations.
+Two HIGH findings still block approval. Neither can be accepted as a risk.
+
+**How to answer:** Comment on [#193](https://github.com/PerfectThymeTech/allegro/pull/193)
+with `@copilot pass 2 Q1: A, Q2: A` for the recommendations, or give your
+alternatives. These choices direct design only. Before approval, map the
+selected operations, permissions and failure cases in the contract, add
+test-first tasks for the Azure side of T014/T023–T024 and repeat analysis.
+
+## Q1: Authorize and identify one run through ARM
+
+**Question:** How should the protected workflow prove via ARM that exactly the approved application run finished? (U2, HIGH)
+
+Why it matters: [App Start](research.md#5-arm-correlation-assessment) returns
+app state, not a receipt for a one-use request. ARM does not forward calls to
+the private listener. The [contract](contracts/evaluation.md#request-admission-and-observation)
+describes requirements, not an available API. A valid image and healthy app
+cannot establish FR-011/014/016/020 or SC-003.
+
+**Recommended:** Option A: Require a documented ARM mapping first. Do not give GitHub resource writes or direct access to the app or control record.
+
+| Option | Description |
+| --- | --- |
+| A | Keep the app host on hold for a platform-owner reference to a supported ARM surface. Verify exact operations, grant issuer, one-use SHA/digest binding, request ID, cancellation and authenticated summary for that ID. Keep template verification in Azure if it needs broader reads. |
+| B | If no existing surface qualifies, return a separate design comparison of the smallest ARM integration versus another Azure host for the same entry point. Include new trust, permissions, state and cost; select neither without review. |
+| Short | Another compliant design direction (10 words or fewer). |
+
+## Q2: Guarantee actual termination
+
+**Question:** Should we rule out the proposed watchdog or hold it for evidence of a hard stop within 30 minutes of the original request? (U1, HIGH)
+
+Why it matters: U1 reappeared after remediation. [Native shutdown](research.md#4-native-termination-assessment)
+only bounds grace after the termination signal. The [candidate guard](contracts/evaluation.md#candidate-guard-protocol--not-adopted)
+adds an independent regional process, app read/stop authority, a private
+conditional record and an authenticated supervisor exchange. It can reject
+late work and quarantine uncertainty, but cannot guarantee when Azure will
+schedule it or complete a stop. A failed verdict is not FR-019/SC-004 proof.
+
+**Recommended:** Option A: Do not adopt the watchdog on current evidence. Compare only execution boundaries with enforceable termination independent of GitHub.
+
+| Option | Description |
+| --- | --- |
+| A | Reject this guard as the sole enforcement mechanism. Keep the app code and reviewed fixtures; assess a host-enforced cutoff for the entire evaluator process tree, with expired starts fenced out and confirmed termination by the original deadline. Bring alternatives back before changing hosts. |
+| B | Hold the app and guard proposal for a platform-owner guarantee covering clock error, scheduling/failover, stop propagation, shutdown and confirmation. Require a positive shutdown reserve and timely proof even on runner or supervisor loss before considering its authority or state. |
+| Short | Another enforceable termination design (10 words or fewer). |
+
+Both decisions must hold together. Neither chooses a job, controller,
+workflow change or relaxed deadline. One run across revisions, no automatic
+retries and refusal before model request 501 remain mandatory. The
+[qualification checklist](quickstart.md#live-qualification-checklist) remains
+entirely open. #183 T033 remains blocked.
+
+## Analysis pass 1: answered
 
 [Maintainer answers on `bf2d2db`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731692895):
 Q1 App, Q2 Guard (assessment only), Q3 Gap. [Q4 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731325949)
 stands. See [clarifications](spec.md#clarifications). No implementation
 approval, guard selection or authorization to publish, provision or execute.
 
-## Q1: Prevent execution overrides
-
-**Question:** Which isolated application execution boundary and T033 prerequisite should be taken forward for design? (I1, HIGH)
-
-Why it matters: FR-014 limits the federated identity to one job, but even
-on that one job [Azure's start API](research.md#4-authorize-only-a-fixed-start)
-allows replacement of the reviewed template. FR-016 requires prevention,
-not detection after launch. T014 and T023 depend on this boundary.
-
-**Recommended:** Assess a synthetic-only application entry point first. Keep T033 before full T046 and before #183 merge.
-
-| Option | Description |
-| --- | --- |
-| App | Assess the isolated app host with the T044 synthetic target only. Require one-use authorization, no work on boot, no override surface and correlated ARM results. Propose runner-wording edits to #183 for its own review. |
-| One-shot | If app hosting cannot prove those properties, assess the same reviewed code on a bounded one-shot host. Require non-overridable admission. No direct Jobs Start grant. |
-| Short | Another preventive design (10 words or fewer). |
-
-## Q2: Enforce the deadline without GitHub
-
-**Question:** How should Azure enforce 30 minutes from the start request even if the runner disappears? (U1, HIGH)
-
-Why it matters: app restart and replica timeout do not enforce a single
-attempt or cover startup delay. T013–T014 and T024 need [Azure-side
-proof](research.md#can-a-synthetic-container-app-replace-a-job) independent
-of runner cleanup.
-
-**Recommended:** Require demonstrable whole-run termination, not just a timeout verdict. Reject any host that cannot prove it.
-
-| Option | Description |
-| --- | --- |
-| Native | Require native Azure absolute expiry covering queue, startup, evaluation and shutdown, together with exclusive admission and no replay. |
-| Guard | Assess a separate Azure expiry/termination safeguard only if native enforcement is insufficient. Review additional authority and state before selection; require delayed-start and runner-loss proof. |
-| Short | Another independent time bound (10 words or fewer). |
-
-## Q3: Deliver the protected workflow
-
-**Question:** Is there a conforming trusted caller to reuse, or should the design specify the minimum missing workflow permissions and job boundaries? (C1, HIGH)
-
-Why it matters: existing deployment and offline checks can be reused, but
-[current workflows](research.md#are-shared-workflow-edits-unavoidable)
-do not supply the reviewed unmerged image and protected run boundary together.
-
-**Recommended:** Verify a named existing caller first. Only if none qualifies, scope the smallest shared change for review.
-
-| Option | Description |
-| --- | --- |
-| Reuse | Name the caller and verify all required protections; remove the assumed workflow split from T025 only if it qualifies. |
-| Gap | Specify only the missing trusted dispatch, build/publish separation and protected ARM run/observe steps. Any `.github/` edit requires separate review under Principle XIII. No issue or workflow is commissioned here. |
-| Short | Another compliant delivery sequence (10 words or fewer). |
+[Previous questions and options](https://github.com/PerfectThymeTech/allegro/blob/c02d4c81b34f4b036fcd6a40eea93c42bbb6be11/specs/192-azure-synthetic-evaluation/questions.md)
+· [Application reuse and workflow gap](research.md#reuse-assessment-for-analysis-pass-1)
 
 ## Answered: Q4 — live proof and handoff (C2, HIGH)
 
