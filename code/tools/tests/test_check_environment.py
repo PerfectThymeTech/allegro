@@ -405,11 +405,16 @@ def test_simulated_traffic_moves_without_changing_revision_images(image_case):
     assert context.clock() == 10 and access.sleeps == [10]
 
 
-def test_images_running_rejects_the_right_tag_under_a_wrong_repository(image_case):
+@pytest.mark.parametrize(
+    "repository",
+    ["ghcr.io/other/runtime", "registry.example.test/x/runtime"],
+    ids=["wrong-repository", "wrong-host"],
+)
+def test_images_running_rejects_the_right_tag_under_a_wrong_repository(image_case, repository):
     module, world, context = image_case
     container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
     expected = container["image"]
-    actual = expected.replace("ghcr.io/x/", "ghcr.io/other/")
+    actual = f"{repository}:{context.manifest['container_apps']['runtime']['image']}"
     container["image"] = actual
 
     result = module.images_running(context)
@@ -418,11 +423,37 @@ def test_images_running_rejects_the_right_tag_under_a_wrong_repository(image_cas
     assert "ca-runtime" in result.detail and expected in result.detail and actual in result.detail
 
 
-def test_images_running_rejects_an_older_serving_image_despite_the_correct_template(image_case):
+@pytest.mark.parametrize("wrong_image", ["template", "serving"])
+def test_images_running_rejects_a_digest_from_another_repository(image_case, wrong_image):
+    module, world, context = image_case
+    digest = "sha256:" + "a" * 64
+    pin = {"repository": "ghcr.io/x/management", "digest": digest}
+    context.files["app_environment"]["container_apps"]["management"]["image"] = pin
+    context.manifest["container_apps"]["management"]["image"] = digest
+    expected = f"ghcr.io/x/management@{digest}"
+    actual = f"ghcr.io/other/management@{digest}"
+    serving = world[f"{MANAGEMENT_ID}/revisions/management--1"]
+    for source, resource in (("template", world[MANAGEMENT_ID]), ("serving", serving)):
+        container = resource["properties"]["template"]["containers"][0]
+        container["image"] = actual if source == wrong_image else expected
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-management" in result.detail
+    assert expected in result.detail and actual in result.detail
+    if wrong_image == "serving":
+        assert "management--1" in result.detail
+
+
+@pytest.mark.parametrize("weight", [100, 1], ids=["all-traffic", "minority-split"])
+def test_images_running_rejects_an_older_serving_image_despite_the_correct_template(
+    image_case, weight
+):
     module, world, context = image_case
     older = world[f"{RUNTIME_ID}/revisions/runtime--0"]
-    older["properties"]["trafficWeight"] = 100
-    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"]["trafficWeight"] = 0
+    older["properties"]["trafficWeight"] = weight
+    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"]["trafficWeight"] = 100 - weight
     actual = "ghcr.io/x/runtime:sha-" + "b" * 40
     older["properties"]["template"]["containers"][0]["image"] = actual
     expected = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"]
@@ -431,6 +462,36 @@ def test_images_running_rejects_an_older_serving_image_despite_the_correct_templ
 
     assert result.status == "fail"
     assert "ca-runtime" in result.detail and expected in result.detail and actual in result.detail
+    assert "runtime--0" in result.detail
+
+
+@pytest.mark.parametrize(
+    "state,reason",
+    [({"active": False}, "inactive"), ({"healthState": "Unhealthy"}, "unhealthy")],
+    ids=["inactive", "unhealthy"],
+)
+def test_images_running_rejects_a_bad_recipient_on_the_expected_image(image_case, state, reason):
+    module, world, context = image_case
+    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"]["trafficWeight"] = 90
+    older = world[f"{RUNTIME_ID}/revisions/runtime--0"]["properties"]
+    older.update(state, trafficWeight=10)
+    expected = older["template"]["containers"][0]["image"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and expected in result.detail
+    assert "runtime--0" in result.detail and reason in result.detail.lower()
+
+
+def test_images_running_rejects_an_app_with_no_traffic(image_case):
+    module, world, context = image_case
+    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"]["trafficWeight"] = 0
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and "no_serving_revision" in result.detail
 
 
 def test_images_running_names_the_application_and_version_on_a_failed_pull(case):
