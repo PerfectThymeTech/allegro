@@ -44,6 +44,26 @@ def identifier(response):
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_routed_answer_and_goodbye_have_distinct_outcomes(endpoint):
+    endpoint.controls["wire_actions"] = [("handover_1", {})]
+    routed = identifier(endpoint.post(1))
+    endpoint.controls["wire_actions"] = [("handover_2", {})]
+    goodbye = identifier(endpoint.post(2))
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    records = endpoint.records._container.records
+    assert records[routed]["firstCommunityId"] == "beta"
+    assert records[routed]["currentAgentId"] == "b-entry"
+    assert [h["path"] for h in records[routed]["handovers"]] == ["lifecycle", "routing"]
+    assert records[routed]["facts"]["last_answer"]
+    assert records[goodbye]["endReason"] == "goodbye"
+    assert records[goodbye]["outcome"] == "ended_at_routing"
+    assert identifier(endpoint.post(3, conversationId=goodbye)) == goodbye
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    assert len(endpoint.records._versions[goodbye]) == 2
+    assert endpoint.runtime.records.counts["late"] == 1
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 def test_effective_ids_and_failures_do_not_change_chat(endpoint):
     store = endpoint.records
     first = identifier(open_conversation(endpoint, 1))

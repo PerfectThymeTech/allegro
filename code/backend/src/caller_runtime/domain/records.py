@@ -35,12 +35,15 @@ class Handover(Metadata):
     offset_ms: Count = Field(alias="offsetMs")
 
 
+ToolOutcome = Literal["ok", "error", "timeout", "denied"]
+
+
 class ToolCall(Metadata):
     tool_id: Identifier = Field(alias="toolId")
     action_name: str = Field(alias="actionName", min_length=1, max_length=128)
     offset_ms: Count = Field(alias="offsetMs")
     duration_ms: Count = Field(alias="durationMs")
-    outcome: Literal["ok", "error", "timeout", "denied"]
+    outcome: ToolOutcome
 
 
 Failure = Literal[

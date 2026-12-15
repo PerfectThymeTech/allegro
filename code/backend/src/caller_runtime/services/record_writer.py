@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from time import monotonic_ns
 from types import TracebackType
 from typing import Concatenate, Literal, Self
 from uuid import uuid4, uuid7
@@ -24,6 +25,7 @@ from caller_runtime.domain.records import (
     Record,
     Revision,
     ToolCall,
+    ToolOutcome,
     milliseconds,
 )
 from caller_runtime.domain.shared_history import Handover as Decision
@@ -70,6 +72,7 @@ class Observer:
         self.writer = writer
         self.delta = record
         self.nonce = uuid7().hex
+        self.started_ns = monotonic_ns()
         self.sequence = 0
         self.evidence = record.started_at
         self.submitted_at = record.started_at
@@ -154,9 +157,24 @@ class Observer:
             self.facts(routed_goodbye=True)
 
     @_isolated
-    def tool(self, row: ToolCall) -> None:
-        self.delta = self.delta.add_tool(row)
-        self.facts(tool_timeout=row.outcome == "timeout")
+    def tool(self, tool_id: str, action: str, started: int, outcome: ToolOutcome) -> None:
+        self.delta = self.delta.add_tool(
+            ToolCall(
+                toolId=tool_id,
+                actionName=action,
+                outcome=outcome,
+                offsetMs=(started - self.started_ns) // 1_000_000,
+                durationMs=(monotonic_ns() - started) // 1_000_000,
+            )
+        )
+        self.facts(tool_timeout=outcome == "timeout")
+
+    def answered(self, *, community: bool) -> None:
+        self.facts(
+            tool_timeout=False,
+            last_answer=community,
+            community_answer=community or self.delta.facts.community_answer,
+        )
 
 
 def _append(record: Record, delta: Record, before: Record) -> Record:

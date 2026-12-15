@@ -24,7 +24,15 @@ from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.configuration import RevisionSnapshot
 from caller_runtime.domain.conversation import AttemptIntent, TestSlot, WorkBudget
 from caller_runtime.domain.ports import CredentialPort
-from caller_runtime.services.admission import SettlementObserver, TestAdmissionService
+from caller_runtime.services.admission import (
+    AdmissionError,
+    SettlementObserver,
+    TestAdmissionService,
+)
+
+
+class CapabilityTimeout(RuntimeError):
+    """Keep the public failure unchanged while distinguishing a tool deadline."""
 
 
 def reject_constant(value: str) -> Any:
@@ -263,5 +271,11 @@ class ConversationCapabilityClient:
                 return dict(result["result"])
         except PermissionError:
             raise
+        except TimeoutError, httpx.TimeoutException:
+            raise CapabilityTimeout("capability_unavailable") from None
+        except AdmissionError as error:
+            if error.code == "work_deadline_exceeded":
+                raise CapabilityTimeout("capability_unavailable") from None
+            raise RuntimeError("capability_unavailable") from None
         except Exception:
             raise RuntimeError("capability_unavailable") from None

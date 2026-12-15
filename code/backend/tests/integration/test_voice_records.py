@@ -70,7 +70,14 @@ def test_refusal_then_ready_and_stop(endpoint):
             executor._handover_event(
                 policy.record(policy.active_agent_id, "peer", reason="refused_graph")
             )
+            client = AsyncMock()
+            client.execute.return_value = {"private": "synthetic result"}
+            await policy.capability(client, "beta-tool", "public-lookup", {}, executor._budget())
+            client.execute.side_effect = PermissionError("capability_not_allowed")
+            with pytest.raises(PermissionError):
+                await policy.capability(client, "unknown", "private", {}, executor._budget())
             for error in (
+                RuntimeError("capability_unavailable"),
                 PermissionError("capability_not_allowed"),
                 TimeoutError("work_deadline_exceeded"),
             ):
@@ -96,7 +103,12 @@ def test_refusal_then_ready_and_stop(endpoint):
     assert final["endReason"] == "stopped" and final["outcome"] == "tool_timeout"
     assert final["interruptCount"] == 1
     assert final["handovers"][-1]["result"] == "refused_graph"
-    assert [row["outcome"] for row in final["toolCalls"]] == ["denied", "timeout"]
+    assert [row["outcome"] for row in final["toolCalls"]] == ["ok", "error", "denied", "timeout"]
+    assert all(
+        row["durationMs"] >= 0 and row["actionName"] == "public-lookup"
+        for row in final["toolCalls"]
+    )
+    assert final["handovers"][0]["result"] == "applied"
     assert "private" not in str(final)
 
 

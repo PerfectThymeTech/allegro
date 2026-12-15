@@ -177,7 +177,10 @@ def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_
 
     import httpx
 
-    from caller_runtime.adapters.capability_client import ConversationCapabilityClient
+    from caller_runtime.adapters.capability_client import (
+        CapabilityTimeout,
+        ConversationCapabilityClient,
+    )
     from caller_runtime.domain.conversation import SessionLimits, WorkBudget
     from caller_runtime.services.cleanup import CleanupObservations
     from caller_runtime.services.conversation_policy import ConversationPolicy
@@ -265,6 +268,9 @@ def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_
             with pytest.raises((PermissionError, RuntimeError)) as failure:
                 await policy.capability(client, "beta-tool", "public-lookup", {}, work)
             assert "synthetic-private-error-payload" not in str(failure.value)
+            if outcome == "late":
+                assert isinstance(failure.value, CapabilityTimeout)
+                assert failure.value.args == ("capability_unavailable",)
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]

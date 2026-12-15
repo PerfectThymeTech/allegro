@@ -1,7 +1,7 @@
 """Worker ordering, pacing, failure isolation and competing finalization."""
 
 import asyncio
-from time import monotonic
+from time import monotonic, monotonic_ns
 
 import pytest
 
@@ -64,6 +64,20 @@ async def test_no_io_per_event_coalesce_only_periodic_and_drain_finals():
     assert len(store._versions["v"]) == 3
     assert store._container.records["v"]["interruptCount"] == 4
     assert not writer.counts["dropped"]
+
+
+async def test_later_community_answer_supersedes_timeout_even_after_truncation():
+    store = RecordStore()
+    async with worker(store) as writer:
+        voice = writer.begin(start(store), new=True)
+        for _ in range(256):
+            voice.interrupt()
+        voice.tool("tool", "lookup", monotonic_ns(), "timeout")
+        voice.answered(community=True)
+        voice.end("stopped")
+    final = store._container.records["v"]
+    assert final["truncated"] and not final["toolCalls"] and final["toolCallCount"] == 1
+    assert final["outcome"] == "resolved"
 
 
 async def test_earliest_evidence_precedes_new_admissions_even_under_pressure():
