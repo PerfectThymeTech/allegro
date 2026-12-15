@@ -46,6 +46,22 @@ RECORD = {
     "outcome": "unresolved",
 }
 PAGE = {"items": [RECORD], "continuationToken": None, "potentiallyIncomplete": True}
+AGGREGATE_QUERY = QUERY | {"bucket": "day", "agentId": "desk"}
+COUNTS = {
+    "total": 2,
+    "byChannel": {"voice": 1, "text": 1},
+    "switches": 0,
+    "byOutcome": {"unresolved": 1},
+    "byFirstCommunity": {"billing": 1},
+    "interrupts": 3,
+}
+BUCKET = {"start": QUERY["from"], "counts": COUNTS}
+AGGREGATES = {
+    "bucket": "day",
+    "buckets": [BUCKET],
+    "totals": COUNTS,
+    "potentiallyIncomplete": True,
+}
 
 
 def client(handler, endpoint=ENDPOINT, credential=None):
@@ -64,6 +80,8 @@ def test_bearer_only_reads_match_published_schema():
 
     def respond(request):
         seen.append(request)
+        if request.url.path == PATH + "/aggregates":
+            return httpx.Response(200, json=AGGREGATES)
         return httpx.Response(200, json=PAGE if request.url.path == PATH else RECORD)
 
     reader = client(respond, credential=credential)
@@ -75,6 +93,7 @@ def test_bearer_only_reads_match_published_schema():
     for name, result, expected in [
         ("Page", asyncio.run(reader.list_records(QUERY)), PAGE),
         ("Record", asyncio.run(reader.detail("c1")), RECORD),
+        ("Aggregates", asyncio.run(reader.aggregates(AGGREGATE_QUERY)), AGGREGATES),
     ]:
         assert result == expected
         Draft202012Validator(
@@ -83,9 +102,10 @@ def test_bearer_only_reads_match_published_schema():
                 "components": contract["components"],
             }
         ).validate(result)
-    assert credential.scopes == [(f"api://{AUDIENCE}/.default",)] * 2
+    assert credential.scopes == [(f"api://{AUDIENCE}/.default",)] * 3
     assert str(seen[0].url) == str(httpx.URL(ENDPOINT + PATH, params=QUERY))
     assert str(seen[1].url) == ENDPOINT + PATH + "/c1"
+    assert seen[2].url == httpx.URL(ENDPOINT + PATH + "/aggregates", params=AGGREGATE_QUERY)
     for request in seen:
         assert request.method == "GET" and not request.content
         assert request.headers["authorization"].split() == ["Bearer", "workload-token"]
@@ -119,6 +139,56 @@ def test_only_list_parameters_can_be_forwarded():
     with pytest.raises(ValueError):
         asyncio.run(client(None, credential=credential).list_records(QUERY | {"prompt": "private"}))
     assert not credential.scopes
+
+
+@pytest.mark.parametrize(
+    "params",
+    [QUERY, AGGREGATE_QUERY | {"pageSize": "10"}, AGGREGATE_QUERY | {"continuationToken": "abc"}],
+)
+def test_aggregates_require_a_bucket_and_do_not_forward_paging(params):
+    credential = Credential()
+    with pytest.raises(ValueError, match="invalid_record_query"):
+        asyncio.run(client(None, credential=credential).aggregates(params))
+    assert not credential.scopes
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {k: v for k, v in AGGREGATES.items() if k != "potentiallyIncomplete"},
+        AGGREGATES | {"potentiallyIncomplete": 1},
+        AGGREGATES | {"bucket": "hour"},
+        AGGREGATES | {"buckets": [BUCKET] * 746},
+        AGGREGATES | {"buckets": [BUCKET | {"start": "not-a-timeZ"}]},
+        AGGREGATES | {"buckets": [BUCKET | {"counts": COUNTS | {"total": False}}]},
+        AGGREGATES | {"totals": COUNTS | {"interrupts": -1}},
+        AGGREGATES | {"totals": COUNTS | {"byOutcome": {"unknown": 1}}},
+        AGGREGATES | {"totals": COUNTS | {"byChannel": {"sms": 1}}},
+        AGGREGATES | {"totals": COUNTS | {"byFirstCommunity": {"bad.id": 1}}},
+        AGGREGATES | {"totals": COUNTS | {"byOutcome": {"resolved": "1"}}},
+        AGGREGATES | {"totals": COUNTS | {"p95": 100}},
+        AGGREGATES | {"items": [RECORD]},
+    ],
+)
+def test_aggregate_responses_are_closed_and_match_the_requested_bucket(body):
+    with pytest.raises(ValueError, match="invalid_record_response"):
+        asyncio.run(client(lambda _: httpx.Response(200, json=body)).aggregates(AGGREGATE_QUERY))
+
+
+@pytest.mark.parametrize(
+    "status,code",
+    [
+        (400, "invalid_request"),
+        (401, "unauthorized"),
+        (403, "forbidden"),
+        (503, "records_unavailable"),
+    ],
+)
+def test_aggregate_errors_are_fixed(status, code):
+    reader = client(lambda _: httpx.Response(status, json={"error": {"code": code}}))
+    with pytest.raises(record_client.RecordReadError) as failure:
+        asyncio.run(reader.aggregates(AGGREGATE_QUERY))
+    assert failure.value.args == (code,)
 
 
 @pytest.mark.parametrize(
