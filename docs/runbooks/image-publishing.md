@@ -54,34 +54,76 @@ once (see [Security](../security.md)).
 
 ## One-time copy of the int tags
 
-int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) that was published before the move, so it exists
-only under the old path. A maintainer copies it once to the new path, with the same digest. Until the copy is done,
-**do not deploy int**. Because the tag stays the same, `images-running` can pass even if the new image fails to
-pull and the previous revision is still serving.
+int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) published before the move. Both images
+have already been copied to the new path with their original digests. For verification, preview only:
+expect `skip` for both images. Investigate any other result; **do not rerun `--apply`** for this check.
+Do not deploy int until both digests are verified. Because the tag stays the same, `images-running` can
+pass even if the new image fails to pull and the previous revision is still serving.
 
-- **Owner and rights**: a maintainer with read access to the old `ghcr.io/marvinbuss/caller-ai` images and
-  write access to both new packages.
+- **Owner and rights**: a maintainer needs read access to the old `ghcr.io/marvinbuss/caller-ai` images and
+  both new packages for preview. Only an actual copy requires write access to both new packages.
 - **Preconditions**: both new packages are public and a new-main-commit publication has passed both anonymous
   checks and reported both digests (see [First publication](#first-publication)). Ensure exclusive control of
   both pinned destination tags throughout the copy and stop other publishers of these tags. Stop the copy if
   exclusivity cannot be ensured: GHCR does not provide an atomic create-if-absent operation.
 - **Inputs**: the script fixes the two image names and the historical int tag above; confirm they match the
-  reviewed `code/infra/environments/int/int.tfvars.json`. Run from the repository root with Docker Buildx and
-  the locked tools environment available.
+  reviewed `code/infra/environments/int/int.tfvars.json`. Run from the repository root with Docker Buildx.
+
+### Choose one tools environment before signing in
+
+**Package mirror (outside CI):** Configure the Git-ignored `code/.local/feeds.toml` as described in
+[Public and Local Feeds](../development-setup.md#public-and-local-feeds). Set `UV_DEFAULT_INDEX` under
+`[environment]` to the approved mirror URL. Shell variables take precedence, but setting `UV_DEFAULT_INDEX`
+alone does not select mirror preparation. The lock names public PyPI, so a direct `--locked` run with a
+mirror can fail with “index … is no longer configured”.
+
+Follow [Locked Python Preparation](../development-setup.md#locked-python-preparation) for this checkout:
+
+```text
+uv run --no-project --python 3.14.10 python code/tools/scripts/ci.py prepare
+```
+
+This installs hash-checked dependencies from the checked-in locks through the mirror. It also prepares
+the applications and Terraform. A fresh Terraform download requires x86-64 Windows or Linux (including
+WSL), not native macOS. **Stop if preparation fails.** Fix the setup on a supported host and repeat
+preparation after checkout or lock changes. Only then use `--no-sync` to reuse the prepared tools
+environment. Never rewrite the locks or install unlocked dependencies to get past an error.
+
+**CI or the public index:** Use `--locked` instead. No mirror preparation is needed.
+
+### Preview and copy
 
 1. Sign Docker in to GHCR using your own short-lived registry credentials and an ephemeral, memory-backed Docker
    configuration or credential helper; do not save credentials in the repository or on disk. Sign out and discard
    the ephemeral configuration after the operation.
-2. Preview first; this performs lookups and prints source digests, destination references and planned copy/skip
-   actions but makes no changes:
+2. Preview first. Run **one** command to print source digests, destination references and planned copy/skip
+   actions without writing anything.
 
-   ```bash
+   Prepared mirror:
+
+   ```text
+   uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py
+   ```
+
+   CI or public index:
+
+   ```text
    uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py
    ```
 
-3. If both preflights succeed, add `--apply` to run the copy:
+3. **Authorized future copy only:** Skip this step for read-only verification. Proceed only after a successful
+   preview of both images, with write access and exclusive control of both destination tags. Use the same
+   environment as the preview.
 
-   ```bash
+   Prepared mirror:
+
+   ```text
+   uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py --apply
+   ```
+
+   CI or public index:
+
+   ```text
    uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py --apply
    ```
 

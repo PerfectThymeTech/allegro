@@ -18,7 +18,7 @@ Start only after recorded approval. Use existing tools tests; never perform a li
 pairs and the CLI help against the contract, without accessing a registry.
 
 - [X] T003 [US1] Extend the `int_copy` tests in `code/tools/tests/test_static_checks.py` for both preview/apply pairs, the ignored feed-file prerequisite, CI/public qualification, no package pins or unlocked alternatives, and matching script usage (FR-001, FR-002, FR-007; SC-002).
-- [ ] T004 [P] [US1] Document `Tools.invocation` from [data-model.md](data-model.md#tools-environment) in `docs/runbooks/image-publishing.md`: link feed setup, give the no-project `ci.py prepare` bootstrap, platform limits and stop conditions, then the two command pairs. Keep real apply gated on preview, rights and exclusive control.
+- [X] T004 [P] [US1] Document `Tools.invocation` from [data-model.md](data-model.md#tools-environment) in `docs/runbooks/image-publishing.md`: link feed setup, give the no-project `ci.py prepare` bootstrap, platform limits and stop conditions, then the two command pairs. Keep real apply gated on preview, rights and exclusive control.
 - [ ] T005 [P] [US1] Update the usage docstring in `code/tools/scripts/copy_int_images.py` with both environments and the canonical runbook reference. Verify `--help` needs no Docker or registry and rerun the US1 tests.
 
 ## Phase 4: US2 — temporary sign-in (P1)
