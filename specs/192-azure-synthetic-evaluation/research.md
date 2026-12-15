@@ -6,12 +6,13 @@ for the checks that precede any resource creation.
 
 ## Pass 4 alternative: observable controls
 
-[Maintainer proposal, 2026-12-15](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7750768140).
-Public documentation for Container Apps API `2026-07-01` only. **Recommendation:
-use these checks together, but do not treat them as equivalent to all four
-[current holds](plan.md#pass-4-evidence-checklist).** This comparison changes
-neither the requirements nor the [contract](contracts/evaluation.md#run-control).
-No second-user review, tenant evidence or live qualification is recorded.
+**Current design.** [Pass 5 answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124)
+adopt the [observable controls](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7750768140)
+with Q4 B. Use public Container Apps API `2026-07-01` documentation to
+design automated tests, not to claim tenant behavior. No separate platform
+certification at any stage. Earlier comparisons below explain alternatives,
+not additional requirements. See the [implementation boundary](plan.md#implementation-and-deployment-boundaries)
+and [contract](contracts/evaluation.md#run-control).
 
 Keep the same path: standard hosted `main` workflow → authenticated HTTPS
 controller → ARM → private manual job. Only the synthetic entry point uses
@@ -25,9 +26,8 @@ Sweden Central, sample content out of logs and only FR-021 fields on GitHub.
 Require a **second authorized user**, independent of the change author, to
 review the controller source, build provenance, pinned digest, effective
 permissions (including inherited access), external exposure and cost before
-separate promotion. A candidate review or an environment name is not that
-review. The platform owner must supply its reference and the effective
-role and ingress inventory. Verify the trusted workflow, tenant, caller,
+separate promotion for deployment. This outstanding review targets real
+artifacts and does not block building them. Verify the trusted workflow, tenant, caller,
 audience, approval, run/attempt and exact promoted SHA/digest at the fixed
 route. Deny additional inputs, other principals and cross-route credentials.
 
@@ -38,8 +38,7 @@ named stop, no job writes, secrets, stop-all or direct runner Start.
 **Residual:** Start permits replacement containers and init containers.
 RBAC does not enforce an empty body. A compromised controller could run
 other code with the job identity before any retrospective check. This is
-why independent promotion and exclusive launch authority remain blockers.
-No relaxation of FR-011/014–018 or SC-003 is needed.
+why deployment checks require independent promotion and exclusive launch authority.
 
 ### U2 — What a receipt establishes
 
@@ -61,15 +60,11 @@ No relaxation of FR-011/014–018 or SC-003 is needed.
    prove continuity with the first claimant, not that it was the right one.
    Another holder of the identity could win first and sign a plausible result.
 
-The maintainer must decide whether to rely on Azure executing the pinned
-template and on exclusive identity use **instead of** measured attestation.
-The platform owner must still substantiate identity isolation, immutable
-promotion and exact correlation, including a wrong-first-claim test. If a
-different process can impersonate the claimant within that trust boundary,
-block. Digest pinning and single use remain mandatory. The measured-key
-test is a plan/T031 condition, not an explicit FR. Revising it changes the
-claim contract and evidence for FR-016/018/020 and SC-003/005; allowing
-unreviewed execution or an unauthenticated result would violate them.
+Q2 A relies on Azure executing the pinned template and the job identity
+not being shared. Test identity assignment, wrong-first-claim rejection,
+exact correlation and signatures. Reject drift or reuse, not absence of
+measured-instance attestation. These checks cannot detect every compromise
+of a trusted principal.
 
 ### U1 — What stops at expiry
 
@@ -94,13 +89,10 @@ scoring, lost runner and confirmation racing expiry.
 **Residual:** aborting a wait cannot recall accepted provider work or its
 bill. A pause after the final check, a stalled supervisor or an unresolved
 Start can delay a transmission, work cessation or named stop. A timeout
-verdict cannot prove otherwise. Ask service owners for cancellation and
-billing semantics and the platform owner for observed timing, clock policy,
-stop margin and negative tests. Observations are not worst-case guarantees.
-An application deadline can govern acceptance and new request admission;
-changing FR-019/SC-004 from actual cessation and timely stop issuance to
-local fencing and recorded stop attempts requires explicit revision. Keep
-FR-020's irreversible failure. Any post-expiry model request remains a
+verdict cannot prove otherwise. Q3 A embeds expiry in the durable reservation
+before launch. Test local cancellation and rechecking on resume at final
+write. Request named stop on expiry or first identification if later. Track
+remote operations without a provider SLA. Any post-expiry model request remains a
 failure, not an allowed grace period.
 
 ### U4 — When to reuse the slot
@@ -125,19 +117,16 @@ failure, inconsistent exit data and alert escalation.
 
 **Residual:** terminal metadata is not an exhaustive process history or
 provider drain certificate. Fixed resources bound a rate, not total spend
-under uncertain cleanup. Require platform-owner evidence for reconciliation,
-prices, residual exposure and escalation. Deciding that corroborated terminal
-evidence suffices changes the plan and LQ6 proof standard; releasing without
-verified termination would contradict FR-019/SC-004 and is not proposed.
-Replacing the hard residual ceiling with monitored exposure would change
-[sizing](data-model.md#capacity-and-cost), T004/T006 and LQ2, not remove
-FR-004/005 or authorize unbounded cost. Retain the ceiling until decided.
+under uncertain cleanup. Q4 B uses [priced exposure](data-model.md#capacity-and-cost)
+and owner-reviewed limits, alerts and escalation before enabling. Reconcile
+outstanding reservations separately from the named exit; uncertainty about
+either prevents slot reuse.
 
 ### Constitutional assessment
 
 The [constitution](../../.specify/memory/constitution.md) does not prescribe
 measured boot, a provider kill SLA or a particular Azure exit signal.
-No amendment is needed to **assess** these controls. Principle II still
+No amendment is needed for the default-off design. Principle II still
 blocks adoption without authenticated, least-privilege isolation; a known
 alternate launcher or indistinguishable unauthorized claimant cannot be
 waived as a documentation gap. VII requires owned alerts, not a claim that
@@ -145,13 +134,13 @@ monitoring enforces a cap. VIII retains reviewed Terraform delivery. IX–XI
 forbid substituting weaker tests for current requirements or accepting HIGH
 findings: revise affected artifacts through human gates first, then reassess.
 XIII–XV retain separate workflow review, independent reviewers and supply
-chain checks. Under XVIII, [LQ1–LQ7](quickstart.md#live-qualification-checklist)
-and smoke cannot replace #183's live privacy and quality suite. T033 remains
-blocked pending qualified prerequisites and must pass before T046 and merge.
+chain checks. Under XVIII, deployment checks and smoke cannot replace #183's
+live privacy and quality suite. T033 remains blocked pending the
+[handoff](quickstart.md#handoff-to-183) and must pass before T046 and merge.
 
 ## Revised pass 3: joint proof and work cutoff
 
-**Decision for analysis only.** [The maintainer](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847)
+**Historical comparison; pass 5 sets the acceptance criteria above.** [The maintainer](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847)
 removed two conditions: ARM need not authenticate a suite result by itself,
 and proof of shutdown may follow the deadline. Neither change authorizes a
 host. Assess one manual Container Apps Job running the isolated entry point,
@@ -161,11 +150,11 @@ without a Batch pool or recovery retries by design. A standing app lacks
 per-execution stop. Direct Jobs Start still accepts overrides; the documented
 Automation relay still exposes excess inputs and output. Neither is proposed.
 
-| Boundary | Documented capability | What still needs proof |
+| Boundary | Documented capability | Configuration and test implications |
 | --- | --- | --- |
 | Hosted workflow → control app | [External HTTPS ingress](https://learn.microsoft.com/en-us/azure/container-apps/ingress-overview) is possible with [current int settings](../../code/infra/environments/int/int.tfvars.json). [Entra token validation](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation) identifies the API audience, tenant and calling principal. | New externally reachable **control only** surface, not a deployment or data endpoint. Review exposure, authorization, rate limits and redaction. Block if inaccessible; never enable broader environment access. |
 | Controller → ARM | Bodyless Start, exact execution GET and named Stop Execution as below. | Controller code, not RBAC, forbids a body. Its identity could otherwise start arbitrary images with evaluator rights. Protect its release and exclude all other launchers. Neither an unresolved 202 nor a list of recent runs establishes identity. |
-| Job → controller | [Managed identity](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity) authenticates a principal. [Same-environment FQDN routing](https://learn.microsoft.com/en-us/azure/container-apps/connect-apps) documents local app traffic. | Verify job routing and tenant token acquisition separately. Job identity and runtime name are not unique process attestation; establish whether only the named, reviewed instance can claim and sign its receipt. No shared principal or trusting names alone. |
+| Job → controller | [Managed identity](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity) authenticates a principal. [Same-environment FQDN routing](https://learn.microsoft.com/en-us/azure/container-apps/connect-apps) documents local app traffic. | Bind the dedicated principal and claim to the exact run. Verify routing and authorization; never trust a name alone. |
 | Controller → state | Strongly consistent [Blob conditional writes](https://learn.microsoft.com/en-us/azure/storage/blobs/concurrency-manage) serialize a versioned record. | An ETag conflict rejects a stale update. It does not atomically start a job, enforce a clock predicate, or retract a provider transmission. Never replay uncertain writes or starts. |
 
 **Grant evidence.** [GitHub OIDC](https://docs.github.com/en/actions/reference/security/oidc)
@@ -192,8 +181,7 @@ No verified bound here: do not enable based on a fail-closed report alone.
 
 Separately, named stop can return 202. Exact GET exposes `endTime` and
 `detailedStatus.replicas[].containers[]` status and exit codes, not a
-guarantee of completeness. Require affirmative evidence
-covering all replicas and descendants and excluding delayed work before reuse.
+guarantee of completeness. Use the corroborated exit and pending-work checks above.
 Missing evidence keeps the slot closed, even indefinitely. Include residual
 compute and outstanding service charges in [sizing](data-model.md#capacity-and-cost).
 The earlier comparisons below preserve the reasons for rejection under their
@@ -304,20 +292,16 @@ late. No direct provider, application or control-store access from GitHub.
 termination by the deadline. See the [reassessment](#revised-pass-3-joint-proof-and-work-cutoff)
 for why a replica timer still cannot establish the work cutoff.
 
-Keep the [fixed constraints](#reuse-assessment-for-analysis-pass-1) and
-[LQ1–LQ7](quickstart.md#live-qualification-checklist) unchanged. Any new
-component would require existing-stack Terraform, renewed FR-004/005
-evidence and cost sizing, separate approval and live qualification. The
-independent smoke cannot replace #183's reviewed live T033 before T046
-and merge. No host, relay, additional authority or workflow is adopted.
+Keep the [fixed constraints](#reuse-assessment-for-analysis-pass-1).
+Independent smoke cannot replace #183's reviewed live T033 before T046
+and merge.
 
 ## Reuse assessment for analysis pass 1
 
 [Pass 1 decisions](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731692895):
 design the synthetic app first, assess a guard only where native enforcement
-falls short and identify the workflow gap. No job, controller or guard has
-been selected. [Live qualification](quickstart.md#live-qualification-checklist)
-remains separately authorized and unverified.
+falls short and identify the workflow gap. Pass 5 selects the job and
+controller for design, not deployment.
 
 **Fixed for every option:** standard GitHub-hosted runners, protected main
 dispatch and `int-evaluation` OIDC approval, existing `app_environment` ARM
@@ -371,7 +355,7 @@ not changes to #183.
 
 ```mermaid
 flowchart LR
-    A["#192 independent substrate and smoke"] --> Q["Owner qualification after merge"]
+    A["#193 implements #192 default-off"] --> Q["Authorized deployment and smoke after merge"]
     B["#183 T028 fixtures + T031 transformation"] --> C["T044 synthetic image target and scans"]
     Q --> H["#183 verifies handoff"]
     H --> S["T033 author suite, review and bind image"]
@@ -386,7 +370,7 @@ flowchart LR
 | --- | --- |
 | #192, before #183 uses it | Keep the existing `int` root, hosted plan/apply and ARM deployment including the dedicated model. Qualify the synthetic host and controls independently with smoke. T046 consumes #192 outputs, never duplicates accounts. |
 | #183 maintainer, only after its own review and reapproval | Replace the VNet-runner wording in the plan, dependencies and open question with protected Azure execution. Bring forward only the synthetic target, dependency/image checks and scan slice of T044 after T031; keep the normal service image checks in T044. No change to T042, application-specific T043 tests, T045 or full T046. |
-| Platform owner then #183 maintainer | After prerequisite merge and separate authorization complete [qualification](quickstart.md#live-qualification-checklist). Record the merged references and evidence in #183 before unblocking work on T033. This permits neither ticking T033 nor skipping its suite. |
+| Platform owner then #183 maintainer | After prerequisite merge and authorization use [ordinary delivery](quickstart.md#protected-deployment-and-operation). Record merged references and actual results in #183 before unblocking work on T033. This permits neither ticking T033 nor skipping its suite. |
 | #183, within T033 | Author `test_release.py` and scorer **before** selecting the target. Freeze and review the resulting head including the test, build and bind it, then run the real suite on that unmerged revision. Keep T033 open until verified; do not silently continue dependent US4/US6 on doubles. |
 | #183, after T033 | Keep T046 dependent on T033 and T042–T045. Leave application storage, signing, internal API, purge, app grants and T048 operational checks later. Recheck the exact final head before merge; new commits, including task edits, invalidate prior revision approval. Record final proof outside the tested tree on the PR to avoid changing its SHA again. |
 
@@ -402,7 +386,7 @@ identifiers, no missing checks or regressions, all designated safe fields,
 correct outcomes and faithful summaries. Dropping everything fails. Record
 content-free results on #183. No automatic fallback or switch.
 
-**Timing:** post-merge qualification means after the **prerequisite** merges,
+**Timing:** post-merge deployment means after the **prerequisite** merges,
 not after #183 merges. Retain T033 as mandatory pre-merge proof and the
 release gate for the first and each changed prompt/model. A main-only
 candidate build or testing only after T046 would change approved sequencing;
@@ -479,7 +463,7 @@ publication and protected run/observation. A thin dispatch-only path with
 separate permissions could extend `images.yml` without changing push/tag
 publication, or live in its own file. Either `.github/` edit needs its own
 Principle XIII review. No issue or workflow is created here. Do not move
-execution into apply, use a workstation or postpone until merge.
+execution into apply, use a workstation or postpone T033 until #183 merges.
 
 ## 1. Reuse the deployed `int` foundation, not the runtime deployment
 
@@ -520,7 +504,7 @@ hosted runner only in separately authorized protected operations.
 | GitHub API, OIDC issuer, Entra | Verify current repository/owner IDs, branch and reviewer protections, latest reviews, workflow identity and token exchange. Derive the subject from the actual repository, not an old owner in a runbook. |
 | Azure Blob over TLS | [State and plans](../../docs/runbooks/terraform-state.md) use authenticated network-reachable Blob, not ARM. Prove backend init, bootstrap read, lock/release, private `tfplans` write/read and exact hash before apply. Never publish bytes, use keys or open additional endpoints. |
 | Tooling and images | Verify pinned setup, provider downloads against locks, base pulls, Trivy and its database, immutable Actions artifact transfer, GHCR push, manifest digest and anonymous pull by digest. Require Azure pull separately. |
-| Existing app checks | [Delivery](../../code/tools/scripts/terraform_delivery.py) deploys existing secrets via [ARM](../../code/infra/terraform/modules/key-vault-secret/main.tf). Preserve deployment-only secret injection, Graph checks and [conditional functional journey](../../code/tools/scripts/check_environment.py) against configured app origins, including WebSocket access. These are not evaluation probes. Failure blocks qualification; never loosen app access. |
+| Existing app checks | [Delivery](../../code/tools/scripts/terraform_delivery.py) deploys existing secrets via [ARM](../../code/infra/terraform/modules/key-vault-secret/main.tf). Preserve deployment-only secret injection, Graph checks and [conditional functional journey](../../code/tools/scripts/check_environment.py) against configured app origins, including WebSocket access. These are not evaluation probes. Failure blocks delivery; never loosen app access. |
 | Proposed control HTTPS | Prove fixed origin, TLS, Entra API audience and separate GitHub grant on hosted `run`; deny other principals and bypass. Verify deployment freeze separately. No direct runner access to private state, evaluator, model or Language. |
 
 Keep the evidence in the existing variable slice: [environment validation](../../code/tools/scripts/validate_environment.py)

@@ -16,7 +16,8 @@ is governed by the rules below.
 `app_environment.synthetic_evaluation` in `int.tfvars.json` is absent/off by
 default. Only `int` in `swedencentral` can opt in. A reviewed `enabled` record
 contains unique account, control app, private state and job names, Language tier, model capacity units,
-the release binding, sizing and evidence below. `retire` is an explicit
+the release binding, sizing and evidence below. `enabled` opts into
+provisioning, not admission: the controller starts frozen. `retire` is an explicit
 delete-only request tied to the last deployment, not an alternate enable mode.
 Do not accept an arbitrary image repository, endpoint, runner or model selector.
 
@@ -37,7 +38,7 @@ Required coverage (all items, for the actual subscription, region and release):
 | Language | Independent English detection and text PII availability, tier, limits on documents, sizes, rates and usable headroom per operation |
 | Network and identity | Both services' private endpoints, approved DNS mapping and tenant permission for distinct managed identities and least-privilege data actions |
 | Handling | Data use, provider access, monitoring, retention and deletion compatible with remaining lifetime, storage and processing geography; global inference only |
-| Sizing | Dated calculation from the above for CI plus the application, workload and price assumptions, input fingerprint and cost ceiling |
+| Sizing | Dated calculation for CI plus the application, workload and price assumptions, input fingerprint and cost controls |
 
 References alone cannot supply numeric inputs to a calculation. Missing,
 superseded or insufficient items block creation and update. Review and bind
@@ -48,7 +49,7 @@ nor supplying `approved: true` constitutes proof of approval.
 
 Per workload: `Sizing.r`, `Sizing.k`, `Sizing.d`, `Sizing.p`, `Sizing.maxima`,
 `Sizing.concurrency`, `Sizing.time_budget`, `Sizing.sources`. Joint calculation:
-`Sizing.reserve`, `Sizing.schedule`, `Sizing.prices`, `Sizing.cost_ceiling`,
+`Sizing.reserve`, `Sizing.schedule`, `Sizing.prices`, `Sizing.cost_controls`,
 `Sizing.fingerprint`.
 
 For each workload `w` record conservative peak requests/minute `r`, maximum
@@ -67,7 +68,7 @@ counts integral, demand nonnegative and nonzero for each required operation.
   and prove both rates fit the selected units, not just subscription quota.
 - For a reviewed suite of `N` model calls (`1..500`), require a feasible
   schedule strictly inside 1,800 seconds including approval, queueing, startup,
-  independent checks, verification and a proven work-stop margin, not cleanup
+  independent checks, verification and a positive local cancellation margin, not cleanup
   confirmation. Recheck remaining time before admission. `500 / 30` is an
   average, **not** a peak rate. Enforce rate
   limits before sending. Record the application backlog drain time from its
@@ -76,9 +77,13 @@ counts integral, demand nonnegative and nonzero for each required operation.
   active replica CPU/memory, control operations and telemetry. Separately
   include residual replica rate × time until actual shutdown, continuing
   controller, storage, endpoint, monitoring and service costs. Never treat
-  1,800 seconds as a billing cap. Require reviewed limits, prices, cleanup
-  exposure and escalation threshold within the cost ceiling; reject unknown
-  or unbounded exposure rather than treating an alert as a spending limit.
+  1,800 seconds as a billing cap. Require finite positive CPU, memory,
+  replica and timeout limits, dated rates, cost estimates for the planned
+  run and residual hourly exposure, positive alert thresholds with currency
+  and period, recipient and escalation route. Bind owner review to this
+  configuration before activation. Missing controls block enablement;
+  threshold breaches freeze new admissions and alert the owner. Reconcile
+  actual charges separately; no guaranteed final bill.
 
 ## Reviewed revision
 
@@ -103,7 +108,7 @@ reference form the audit chain. A changed binding requires new review.
 `Execution.status`, `Execution.requested_at`, `Execution.deadline`,
 `Execution.nonce`, `Execution.fence`, `Execution.model_calls`,
 `Execution.host_id`, `Execution.claim`, `Execution.decided_at`,
-`Execution.cleanup`, `Execution.terminated_at`; `Result.binding`, `Result.fixture_hash`,
+`Execution.cleanup`, `Execution.terminated_at`, `Execution.pending_calls`; `Result.binding`, `Result.fixture_hash`,
 `Result.model_version`, `Result.counts`, `Result.checks`, `Result.complete`,
 `Result.verdict`.
 
@@ -127,22 +132,27 @@ fresh nonce. Consume dispatch and nonce together across revisions; retain
 markers through expiry plus clock uncertainty. The monotonically increasing
 fence identifies one reservation. The ARM host ID is initially absent, then
 write-once from that start. The claim is initially absent, then write-once
-for one authenticated supervisor instance and that host ID and fence.
+for the dedicated principal, challenge-bound process key, host ID and fence.
+Pending calls start empty. Add each unique provider reservation before send;
+remove only on verified non-send, completion or confirmed remote cancellation.
 An atomic model counter starts at zero, reserves before transmission and
 never exceeds 500 or refunds a reservation. No automatic retry.
 
 Original request UTC is the protected `run` dispatch creation time before
-queueing. Deadline is exactly that time + 1,800 s, never reset. `decided_at`
+queueing. Deadline is exactly that time + 1,800 s, never reset. Persist it
+with the fence before launch as the effective expiry of all permissions
+and standing stop request for unfinished work. `decided_at`
 is absent while pending; a pass requires verified joint completion strictly
 before expiry. A prior failure wins. Otherwise any unfinished attempt is
 failed **as of the deadline**, even if persistence is delayed. A late write
 or untrusted timestamp cannot establish a timely decision.
 
 Cleanup is independent of status. Reservation sets `cleanup=held`; completion
-or abort moves it to `stopping`, uncertainty to `quarantined`. Only positive
-proof for the exact execution (or definitive proof it never launched) moves
-either to `confirmed`, permitting release. `terminated_at` is absent unless
-actual exit is proven; record that UTC time even if after the deadline.
+or abort moves it to `stopping`, uncertainty to `quarantined`. Only matching
+terminal status, end time and expected exits for the exact execution (or
+definitive non-launch) with no pending calls or delayed work move either
+to `confirmed`, permitting release. `terminated_at` is absent unless exit
+is corroborated; record the UTC end time even if after the deadline.
 No timeout, lease or restart releases the slot or revises the verdict.
 See [work cutoff and cleanup](contracts/evaluation.md#work-cutoff-and-cleanup).
 

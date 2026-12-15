@@ -5,9 +5,8 @@ Input: [spec](spec.md), [plan](plan.md), [research](research.md),
 [validation guide](quickstart.md). Paths are repository-relative. `[P]`
 marks independent work within a phase. Principle IX requires tests first:
 observe each new failure before implementing its behavior. All tasks are
-pending analysis and subsequent human implementation approval. The
-[pass 4 evidence holds](plan.md#pass-4-evidence-checklist)
-must be resolved first. Job and controller tasks describe a candidate, not adoption.
+subject to human implementation approval and cover only the
+[default-off path](plan.md#implementation-and-deployment-boundaries).
 
 ## Phase 1: Setup
 
@@ -103,8 +102,8 @@ verified wiring under Principle XIII, not `.github/` edits here.
 Deliver a default-off US1 planning MVP first. Integrate the trusted caller
 and worker before any activation. Neither an offline test nor a checked
 documentation task establishes a live success criterion. **Separate, explicit
-authorization required** for hosted publication, provisioning and qualification:
-the platform owner follows [LQ1–LQ6](quickstart.md#live-qualification-checklist)
+authorization required** for hosted publication, provisioning and live execution:
+use [normal delivery](quickstart.md#protected-deployment-and-operation)
 to verify SC-001–SC-007, then #183 records actual merged PRs, evidence and
 review references in its own process for SC-008. No live operations, changes
 to #119, or completion of T033 are authorized by this task list.

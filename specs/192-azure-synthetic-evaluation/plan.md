@@ -2,69 +2,19 @@
 
 **Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Date**: 2026-12-15 | **Spec**: [#192](spec.md)
 
-## Pass 4 evidence checklist
+## Implementation and deployment boundaries
 
-[Q1–Q4: A on `02a9fe0`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7744535296)
-settles the design direction only. **All four HIGH findings remain open.**
-No new evidence was supplied. Each owner must provide dated, non-sensitive
-references for the **same** hosted workflow → HTTPS controller → ARM → private
-job path. Record the applicable release, platform version and limits. A design
-choice, timing sample or test double is not proof.
+[Pass 5 decisions](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124)
+select the protected hosted workflow → authenticated HTTPS controller → ARM
+→ private manual Container Apps Job design. They remove the separate proof
+process, not the [ordinary deployment checks](quickstart.md#protected-deployment-and-operation).
 
-- [ ] **Q1 / U3 — Platform owner, with independent controller reviewer.**
-  Document separate review and promotion of the pinned controller digest,
-  effective permissions and strict caller checks per the [control contract](contracts/evaluation.md#run-control).
-  Show that only the controller can launch, only the fixed bodyless Start
-  is reachable, and cancellation targets the named execution. Account for
-  override-capable ARM authority, external HTTPS exposure, abuse controls and
-  operating cost. Only control is externally reachable; evaluator, providers
-  and state stay private. Assessment grants no authority.
-- [ ] **Q2 / U2 — Azure platform owner.** Supply supported platform
-  documentation and a verification procedure binding a fresh instance key
-  to the exact named execution and measured image matching the reviewed
-  digest, before first claim. Identity, runtime name and key possession alone
-  are insufficient. Until supported, deny claims. Then require T031 to reject
-  a competing claimant and a false receipt.
-- [ ] **Q3 / U1 — Azure platform owner, with model and Language service owners.**
-  Supply worst-case bounds for clock error, scheduling and pauses between
-  reservation and send, outstanding provider work, hung scoring, verdict
-  writes racing expiry, delayed starts and named stop issuance, including
-  runner loss. Derive an early-stop margin `M` from clock uncertainty plus
-  the longest bounded chain needed to fence sends, cease work, decide and
-  issue stop. With `D = original dispatch + 1,800 s`, refuse launch or work
-  if any bound is missing or `now + remaining work budget + M >= D`.
-  Intervene by `D − M`; unfinished at `D` fails permanently. Shutdown
-  confirmation is separate, not part of `M`.
-- [ ] **Q4 / U4 — Azure platform owner.** Document how to reconcile an
-  uncertain Start to the exact execution or definitive non-launch, prove
-  complete exit of all replicas and descendants, and exclude pending or
-  delayed work. Supply a backed upper bound on residual compute, outstanding
-  calls and cleanup charges using [reviewed rates](data-model.md#capacity-and-cost).
-  A stop acknowledgement, missing execution or expired lease never releases
-  the slot. Keep all revisions blocked until positive confirmation, even
-  after success. Escalate missing proof and monitor spend while quarantined.
-
-Keep standard hosted runners, one concurrent run, zero automatic retries,
-refusal before model request 501 and FR-021 reporting. This checklist does
-not replace FR-004/005, [LQ1–LQ7](quickstart.md#live-qualification-checklist)
-or separate implementation approval. #183 T033 stays blocked.
-
-## Pass 3 evidence hold
-
-**Superseded.** [Revised Q1 and Q2](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847)
-replace the [prior hold](https://github.com/PerfectThymeTech/allegro/blob/37181bd/specs/192-azure-synthetic-evaluation/plan.md#pass-3-evidence-hold).
-Assess [one path](research.md#revised-pass-3-joint-proof-and-work-cutoff):
-protected GitHub workflow → authenticated Azure control app → ARM → isolated
-synthetic application in a manual Container Apps Job. The workflow proves
-review and promotion; the application proves completed checks. The control
-app binds them to one execution and enforces admission across releases.
-ARM supplies lifecycle evidence, not the verdict. The Automation relay stays
-excluded. Review the new trust boundary, instance proof, work cutoff and
-positive shutdown evidence before selecting this design.
-
-This is not risk acceptance, host selection or implementation approval.
-The [live qualification checklist](quickstart.md#live-qualification-checklist)
-remains mandatory. #183 T033 stays blocked.
+| Stage | Dependency and outcome |
+| --- | --- |
+| Build and test | #193 is the implementation PR for #192, not a prerequisite PR that must merge first. After explicit implementation approval, build helpers, controller, worker, smoke fixture and disabled Terraform configuration. Test with fixtures, simulated APIs, clocks and mocked providers. No real digest, tenant, platform sign-off, live calls, workflow merge, T033 or T046 needed. |
+| Deliver | Shared workflow wiring needs its own reviewed PR under XIII. Test the caller contract here; do not depend on that PR to finish default-off code. Before use require the merged trusted caller and merged helpers. Before deployment a second authorized user reviews actual controller code, separate pinned promotion, external exposure and effective scoped rights. This review is outstanding. |
+| Deploy and enable | Only separately authorized delivery may publish or provision. Validate FR-004/005 and [#119 FR-023](https://github.com/PerfectThymeTech/allegro/blob/74133b480aa82ab245478714c606bba11c2b0965/specs/119-evaluation-foundation/spec.md#L735-L755) on the normal protected plan/apply. Deploy frozen. Before opening admission require owner-reviewed limits, priced exposure, alerts and escalation. Use normal private connectivity and synthetic smoke checks; record actual outcomes only. |
+| Consume | #183 records merged references and deployment results through its own review. Its live T033 uses its reviewed code, not #192 smoke. It still precedes T046 and #183 merge. |
 
 ## Summary
 
@@ -95,7 +45,7 @@ outputs. Smoke never clears T033.
 | --- | --- |
 | I, II, XV | Azure and managed identity for live work. Reviewed synthetic source, digest, private service calls, no app permissions. External control ingress and controller authority require review. |
 | III–VII, XVII | Document interfaces, ownership, diagrams, recovery and alerts. Bounded Python evaluation, no UI, real-time call path or agent tools. Regional structured telemetry only. |
-| VIII, IX | Existing root, pinned providers, protected saved-plan apply. Test first with doubles; separately authorized hosted and live qualification before claiming success. |
+| VIII, IX | Existing root, pinned providers, protected saved-plan apply. Test first with doubles. Only actual delivery and run results establish live outcomes. |
 | X, XI, XIII, XIV, XVI | One feature directory. Dedicated workflow delivery required; no changes to shared assets here or to #119 artifacts. Independent reviews, fresh post-analysis approval and human merge. |
 | XVIII | Smoke validates plumbing only. Preserve #119 FR-033/SC-014, privacy and release gates. |
 
@@ -121,7 +71,7 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    optional `app_environment.synthetic_evaluation` object in
    `code/infra/environments/int/int.tfvars.json`. Use `validate_environment.py`
    for structural checks and `terraform_delivery.py` for both time-sensitive
-   authorizations, owner proof, fingerprint, scope of changes and retirement.
+   checks, protected approvals, fingerprint, scope of changes and retirement.
    Mirror static invariants in root `variables.tf` and blocking preconditions,
    not advisory Terraform checks. Default off; no placeholder evidence.
 2. **Allocation.** Add `synthetic_evaluation.tf` in
@@ -134,14 +84,14 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    verified inference and Language data actions scoped to their accounts.
    Expose the [outputs](contracts/evaluation.md#plan-apply-and-outputs)
    in `outputs.tf`. Do not repurpose `model_access.tf` or existing app roles.
-3. **Synthetic application (candidate only).** `synthetic_app.tf` would pin
+3. **Synthetic application.** `synthetic_app.tf` pins
    the manual job template on the existing VNet environment: one replica,
-   one completion, zero retries, finite replica timeout, no ingress, mounts,
+   one completion, zero retries, bounded CPU, memory and replica timeout, no ingress, mounts,
    secrets or init containers. Pin digest, supervisor, release, provider
    hostnames and private IPs. Boot can authenticate and await a single claim
    but never initiates evaluation. A replica limit is not a lock.
-4. **Control boundary (requires review).** `synthetic_control.tf` would
-   declare a separate, always-on control app, its identity, roles, federation
+4. **Control boundary.** `synthetic_control.tf` declares a separate,
+   always-on control app with capped replicas, its identity, roles, federation
    and private regional Blob state with DNS. Platform owner maintains
    `code/tools/synthetic_control/` as a separately tested Python artifact
    built and scanned from trusted main, pinned by digest independently of the
@@ -151,10 +101,13 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    with owner, preview and rollback in `docs/runbooks/terraform-delivery.md`;
    no directory provider or Graph writes by run jobs. Follow the
    [contract](contracts/evaluation.md#run-control) for conditional admission,
-   named stop, verification and cleanup. A watchdog alone cannot prove the
-   cutoff. No activation without proven controls on this path.
+   bodyless Start, exact execution/template check, dedicated identity and
+   one authenticated claim. Verify signed receipts against the same binding.
+   Persist revocation at dispatch + 1,800 s before launch. Cancel locally
+   without GitHub; stop by name as soon as identified. Track remote calls
+   separately. Release only on corroborated exit with no pending work.
 5. **Protected control.** Main-only `code/tools/scripts/synthetic_publication.py`
-   verifies review and provenance; `synthetic_control.py` would submit,
+   verifies review and provenance; `synthetic_control.py` will submit,
    observe and cancel through that fixed API, which performs ARM operations.
    Preserve existing `int` Terraform delivery. Only trusted dispatch, isolated
    unmerged build, separate publish/binding and `int-evaluation` control

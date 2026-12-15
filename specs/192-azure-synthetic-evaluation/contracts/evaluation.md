@@ -54,8 +54,17 @@ hosted Terraform caller, normal image publishing or ordinary PR CI.
 ## Plan, apply and outputs
 
 Use existing protected `int` Terraform delivery only. With the feature off,
-leave current resources and deployment behavior unchanged. With it on:
+leave current resources and deployment behavior unchanged. Offline tests use
+synthetic records and mocked APIs, never a live promotion or approval.
+For a deployment:
 
+- Build and scan the controller separately from trusted main. Require a
+  second authorized reviewer independent of the author to review its code,
+  provenance and digest promotion, fixed launch path, exposure and effective
+  rights. Bind that review to the exact deployed configuration. Changes need
+  fresh review. Initial deployment and updates leave admission frozen.
+  Only protected delivery may enable it after checking owner review of
+  the [cost controls](../data-model.md#capacity-and-cost) and alert routing.
 - Validate all [evidence](../data-model.md#evaluation-environment-and-evidence),
   recompute [sizing](../data-model.md#capacity-and-cost) and verify the published
   binding before plan and immediately before applying the same private saved
@@ -82,8 +91,7 @@ leave current resources and deployment behavior unchanged. With it on:
 
 ## Run control
 
-**Proposed v1 HTTPS routes, not Azure APIs.** The [candidate](../research.md#revised-pass-3-joint-proof-and-work-cutoff)
-is blocked pending review and proof. Check the protected
+**Designed v1 HTTPS routes, not Azure APIs.** Check the protected
 `int-evaluation` environment, required independent reviewers, no bypass and
 main-only deployment policy before requesting short-lived OIDC. Reviewers must
 see the exact source SHA, verified digest, model version and linked evidence.
@@ -96,10 +104,10 @@ identity is never a run credential.
 | --- | --- | --- |
 | Federated `int-evaluation` identity | Controller API: submit, observe and cancel only its bound request | No direct ARM roles, writes to infrastructure, exec, IAM, secrets, workspace, control state or provider access |
 | Controller managed identity | [Job-specific actions](https://learn.microsoft.com/en-us/azure/container-apps/jobs#permissions) under `Microsoft.App/jobs/`: `read`, `start/action`, `execution/read` (verify effective named GET permission) and `stop/execution/action`; read and conditionally write the single dedicated private Blob container | No stop-all, template write, list secrets, role grants, store keys, Terraform state, application stores, provider or GitHub access |
-| Synthetic job managed identity | Inference and English detection/PII on the dedicated accounts only; authenticate claim, budget and receipt for its own execution | No control store, job management, deployment, registry write, application identities, vault, Graph or GitHub token |
+| Synthetic job managed identity | Inference and English detection/PII on the dedicated accounts only; authenticate claim, budget, settlement and receipt for its own execution | No control store, job management, deployment, registry write, application identities, vault, Graph or GitHub token |
 
 Use custom role allowlists at the narrowest individual resource scopes, not wildcard roles.
-Check effective inherited access and deny qualification if broader rights are
+Check effective inherited access and deny activation if broader rights are
 required. For each HTTPS call validate Entra signature, issuer, audience,
 tenant, lifetime, app-only caller and pinned principal for that route. No
 redirects, arbitrary destinations, unbounded bodies, unknown fields, payload
@@ -130,7 +138,8 @@ only after verification, never after an uncertain apply or during retirement.
    sidecars, init containers or mounts. No execution options. Use one private
    encrypted Sweden Central control blob, not application or Terraform storage.
    In one `If-Match` update consume dispatch and nonce, reserve the global
-   slot and advance its fence. Reject replay, rivals, expired or insufficient
+   slot, advance its fence and durably schedule unconditional revocation at
+   `D` (including stop intent for unfinished work). Reject replay, rivals, expired or insufficient
    budget and retiring state. Serialize promotion/retirement with this same
    slot via a deployment-only freeze; GitHub concurrency alone is insufficient.
    A missing, rolled-back or uncertain record closes admission across restarts.
@@ -140,16 +149,20 @@ only after verification, never after an uncertain apply or during retirement.
    guessing “latest” or passing request data to the container. An unresolved
    202, lost reply or ambiguous write means failure and quarantine. Check
    the [named execution](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/job-execution/job-execution?view=rest-resource-manager-containerapps-2026-07-01)
-   and actual template against the reservation before authorizing any work.
+   and configured template against the reservation before authorizing any work.
 4. **Claim.** An idle supervisor uses outbound HTTPS `POST /v1/claim` with
-   its execution name and fresh process public key. Require the exact host
-   match, proof of key possession and verified instance origin; conditionally
-   bind one key to that execution and fence. Return the fixed binding and
+   its execution name and fresh process public key. Authenticate the dedicated
+   job-only managed identity, match the exact ARM ID and pinned template and
+   verify possession by signing a fresh controller challenge over the ID,
+   binding, key and fence. Use a conditional write to consume the challenge
+   and register one claimant. Reject wrong principals, competing claims,
+   replay, stale fences and mismatches. Return the fixed binding and
    deadline only to the winner. No second claim, resume or boot-triggered
-   suite. Subsequent budget and receipt messages require that principal and
+   suite. Subsequent budget, settlement and receipt messages require that principal and
    signatures covering operation, binding, fence, sequence and body. The key
-   gives continuity, **not** initial instance proof; identity shared across
-   replicas plus an environment variable is insufficient. Block pending proof.
+   gives continuity, not runtime attestation. Trust Azure to run the pinned
+   configuration. Reject identity reuse by other workloads, template drift
+   or alternate launch rights; a runtime name alone authenticates nothing.
 5. **Observe.** `GET /v1/runs/{ref}` only for the authenticated dispatch.
    The controller joins exact ARM observations to the signed application
    receipt. Bounded polling returns pending status or the allowlisted summary
@@ -170,12 +183,23 @@ only after verification, never after an uncertain apply or during retirement.
   supervisor independently arm conservative monotonic deadlines accounting
   for clock error; refuse unsafe clocks or inadequate margin. Recheck before
   launch, claim, each work unit, send and completion. Expired delivery exits
-  idle. Recovery may reconcile or stop, never resume.
+  idle. Recovery may reconcile or stop, never resume. The stored deadline
+  revokes every grant and reservation at `D` even if a timer or status write
+  is delayed. Apply it on every read, write and recovery. Unavailable state
+  denies work; neither a restart nor a fresh token extends the deadline.
 - The only provider client must obtain a signed-claim-bound reservation via
   `POST /v1/reserve` for each call. The controller checks time, fence, live
   claim, cancellation, rate, token and independent Language limits and
   atomically reserves each model ordinal **before** transmission. No refund
-  on uncertainty; refuse 501 and fail. Recheck locally immediately at send.
+  on uncertainty; refuse 501 and fail. Record the operation as pending
+  before permission to send. At final transport write, after any wait,
+  check cancellation, current fence and remaining time again. No queued
+  writes after expiry. `POST /v1/settle` accepts one signed, content-free
+  outcome per pending operation ID on the same claim and fence: unsent,
+  completed or confirmed remotely cancelled. Reject duplicates, unknown
+  IDs and mismatches. After revocation allow settlement for cleanup only:
+  no refund, work, result or verdict update. Local socket closure is not
+  remote cancellation. Unknown delivery stays pending.
   Disable automatic retries at every layer including SDK and transport.
 - `POST /v1/runs/{ref}/cancel` revokes only the matching dispatch. Serialize
   revocation, claim, reservations and completion by record version. Persist
@@ -184,17 +208,19 @@ only after verification, never after an uncertain apply or during retirement.
   only by its stored job and execution name. If still resolving, deny claim
   and stop that exact execution once identified. Never stop a replacement.
 - On lost observation fail closed; Azure must enforce expiry even without
-  a cancellation message. Stop early enough to cease work and issue termination
-  by `D`. At `now >= D` unfinished means irrevocably failed, even if the
+  a cancellation message. Use the supervisor's independent deadline to
+  interrupt hung scoring, cancel locally and enforce revocation by `D`.
+  Request named stop immediately on cancellation or expiry if identified,
+  otherwise upon identification. At `now >= D` unfinished means irrevocably failed, even if the
   persistence callback has not run. Fence all sends and scoring, cancel
   in-flight waits, discard late responses, never reissue them. Only cleanup
   and reconciliation may continue. Aborting a connection does not prove
-  remote cancellation or avoid charges. A timer, delayed conditional write
-  or ARM acknowledgement is not proof of this cutoff.
-- **Every outcome retains the slot.** Collect named terminal ARM status,
-  end time, complete replica/container exits, corroborating process-group
-  exit and proof no delayed work remains. Without positive coverage of
-  the entire execution, including outstanding work, quarantine across
+  remote cancellation or avoid charges. No provider-side time guarantee.
+- **Every outcome retains the slot.** Require the exact ARM execution GET
+  to show `Succeeded`, `Failed` or `Stopped`, a consistent end time and
+  matching expected replica/container exits. Require no pending launch,
+  delayed work or unresolved provider operations. Only definitive non-launch
+  skips the exit check. Missing or conflicting data means quarantine across
   promotion, restart and teardown. Stop acknowledgement, silence, lease
   expiry or missing records cannot release it. Platform owner reconciles
   exact evidence, residual cost and alerts; no manual unlock by assumption.
