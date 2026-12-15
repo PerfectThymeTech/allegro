@@ -161,6 +161,8 @@ async def end_session(
         session.listening.stop()
         session.listening.producing(True)
     cancelled = session.begin_closing()
+    if session.policy.observer:
+        session.policy.observer.facts(working=cancelled)
     text: str | None = None
     try:
         written = utc(utc_now())

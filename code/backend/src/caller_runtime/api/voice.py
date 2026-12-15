@@ -17,7 +17,7 @@ from array import array
 from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from fastapi import APIRouter, WebSocket
 from pydantic import Field
@@ -42,12 +42,14 @@ from caller_runtime.domain.conversation import (
     StartPermit,
     WorkBudget,
 )
+from caller_runtime.domain.records import EndReason
 from caller_runtime.domain.shared_history import HISTORY_LIMIT
 from caller_runtime.observability import Telemetry, sanitize_correlation_id, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import PROGRESS_STATES, ConversationExecutor
 from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
 from caller_runtime.services.listening import ListeningState
+from caller_runtime.services.record_writer import Observer
 from caller_runtime.services.session_end import Delivery, EndRecord, due, end_session
 from caller_runtime.services.speech_parts import split_reply
 
@@ -706,6 +708,7 @@ def create_router(
     async def voice_session(socket: WebSocket) -> None:
         nonlocal pre_auth
         session: ConversationExecutor | None = None
+        observer: Observer | None = None
         wire = VoiceWire(socket)
         tasks: set[asyncio.Task[Any]] = set()
         # The greeting request ends on its own, so it is kept out of the tasks the handler awaits.
@@ -843,6 +846,10 @@ def create_router(
             )
             async with asyncio.timeout_at(admission_deadline):
                 await wire._outbound.join()
+            if not writer.done():
+                observer = session.policy.observe(
+                    getattr(service, "records", None), slot.session_id, new=True
+                )
             closing = False
             playback = PlaybackQueue(PLAYBACK_QUEUE_BYTES)
             # The newest slot the authority watcher saw, and a server-side end asked for by the
@@ -1192,6 +1199,8 @@ def create_router(
                         )
                         continue
                     if message["type"] == "stop":
+                        if observer:
+                            observer.facts(working=session.working)
                         terminate_local()
                         return
                     if message["type"] == "ping":
@@ -1228,6 +1237,8 @@ def create_router(
                     finished.result()
                 if reader not in completed:
                     raise AdmissionError("terminal")
+            if observer:
+                observer.end(cast(EndReason, ended_code))
             stopped.set()
             background = (tasks | greeters) - {writer, reader}
             for task in background:
@@ -1283,8 +1294,12 @@ def create_router(
                     and error.args[:1] == ("playback_credit_exhausted",)
                     else None,
                 )
+            if observer:
+                observer.end(cast(EndReason, public_error_for(error).code))
             await refuse(error)
         finally:
+            if observer:
+                observer.end("lost_client")
             terminate_local()
             stopped.set()
             release_pre_auth()

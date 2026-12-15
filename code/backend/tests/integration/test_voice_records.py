@@ -33,7 +33,14 @@ from tests.contract.test_voice_endpoint import (
 from tests.contract.test_voice_endpoint import (
     text_execution_case as text_execution_case,
 )
-from tests.integration.test_voice_session_end import settle, start
+from tests.integration.test_voice_session_end import (
+    GOODBYE,
+    said,
+    settle,
+    speak,
+    start,
+    to_idle_limit,
+)
 from tests.record_doubles import RecordStore
 from tests.unit.test_record_model import START
 
@@ -91,6 +98,24 @@ def test_refusal_then_ready_and_stop(endpoint):
     assert final["handovers"][-1]["result"] == "refused_graph"
     assert [row["outcome"] for row in final["toolCalls"]] == ["denied", "timeout"]
     assert "private" not in str(final)
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_server_goodbye_keeps_the_actual_end_code(endpoint, admission_case):
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        endpoint.client.portal.call(endpoint.runtime.records.flush)
+        to_idle_limit(endpoint, admission_case[3])
+        wait_for(lambda: said(provider, GOODBYE))
+        speak(endpoint, GOODBYE)
+        assert browser.until_ended()[-1]["code"] == "inactivity"
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    versions = endpoint.records._versions[browser.ready["sessionId"]]
+    assert [v.document["endReason"] for v in versions if v.document["status"] == "ended"] == [
+        "inactivity"
+    ]
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
