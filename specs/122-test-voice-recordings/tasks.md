@@ -54,7 +54,7 @@ tracks with actual frames, then start again and verify no recording.
 **Independent test:** compare five recorded and five unrecorded synthetic
 sessions with injected faults. Calls and slots must behave identically.
 
-- [ ] T020 [P] [US7] Add delay, outage, encoding fault, saturated queue/pool, cap equality, time limit, cancellation, disconnect and shutdown cases to `code/backend/tests/integration/test_recording_failures.py` (FR-006–008, SC-007).
+- [X] T020 [P] [US7] Add delay, outage, encoding fault, saturated queue/pool, cap equality, time limit, cancellation, disconnect and shutdown cases to `code/backend/tests/integration/test_recording_failures.py` (FR-006–008, SC-007).
 - [ ] T021 [P] [US7] Build five-actor deterministic latency, frame loss, memory/queue, slot and recovery comparison in `code/backend/tests/load/test_recording_capacity.py`, including repeated starts while finalizing (SC-004).
 - [ ] T022 [US7] Complete bounded executors, abort-on-overflow, deadline, prefix sealing, idempotent shutdown and detached finalizer cleanup in `code/backend/src/caller_runtime/services/recording.py` and `code/backend/src/caller_runtime/composition.py`; verify failure evidence and no effect on call health.
 

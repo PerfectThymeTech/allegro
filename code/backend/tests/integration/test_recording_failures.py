@@ -1,0 +1,276 @@
+"""Recorder faults never control the voice wire, admission slots or call cleanup (US7)."""
+
+import asyncio
+import base64
+import json
+import struct
+import zlib
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from caller_runtime.adapters.recording_store import StoreError, Writer
+from caller_runtime.domain.recording import RecordingStart
+from caller_runtime.services import recording, recording_media
+from caller_runtime.services.recording import RecordingPool
+from tests.contract.test_permit_vector import PERMITS
+from tests.contract.test_recording_media import index, window
+from tests.contract.test_voice_endpoint import admission_case as admission_case
+from tests.contract.test_voice_endpoint import (
+    authority_slots,
+    general_commentary,
+    next_event,
+    provider_event,
+    stop,
+    wait_for,
+)
+from tests.contract.test_voice_endpoint import authority_store as authority_store
+from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.contract.test_voice_endpoint import live_case as live_case
+from tests.contract.test_voice_endpoint import reviewed_runtime_options as reviewed_runtime_options
+from tests.contract.test_voice_endpoint import signed_test_permit as signed_test_permit
+from tests.contract.test_voice_endpoint import text_execution_case as text_execution_case
+
+PCM = b"\x07\x10" * 480
+ITEM = RecordingStart(
+    id="t_" + "1" * 32,
+    session_id="one",
+    owner_key="b" * 64,
+    source="test_lab",
+    revision_id="r",
+    revision_number=1,
+)
+
+
+def capture_pool(store, telemetry, clock):
+    pool = RecordingPool(
+        "https://synthetic.blob.core.windows.net", lambda: datetime.now(UTC), clock
+    )
+    pool.open(store, telemetry)
+    return pool
+
+
+def recording_events(endpoint):
+    return [
+        event
+        for event in endpoint.runtime._telemetry.events
+        if event["event"].startswith("recording.")
+    ]
+
+
+@pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)
+@pytest.mark.parametrize("fault", ["storage_timeout", "storage_unavailable", "codec", "disconnect"])
+def test_live_call_exchanges_audio_and_frees_slot_despite_failure(
+    endpoint, fault, monkeypatch, caplog
+):
+    store, blob = AsyncMock(), AsyncMock()
+    pool = capture_pool(store, endpoint.runtime._telemetry, lambda: 0)
+    endpoint.recorder.reserve.side_effect = pool.reserve
+    if fault == "storage_timeout":
+
+        async def stalled(*args, **kwargs):
+            await asyncio.Event().wait()
+
+        blob.append_block.side_effect = stalled
+        store.create.return_value = Writer(blob)
+    elif fault == "storage_unavailable":
+        store.create.side_effect = StoreError(fault)
+    elif fault == "codec":
+        monkeypatch.setattr(
+            recording_media.Encoder, "push", Mock(side_effect=ValueError("synthetic-codec-detail"))
+        )
+
+    try:
+        with endpoint.connect() as socket:
+            socket.send_json(endpoint.message(1, permit=PERMITS["test_lab"]))
+            ready = socket.receive_json()
+            assert ready["recording"]["active"]
+            next_event(socket, "audio.credit")
+            provider = endpoint.provider_sockets[0]
+            wait_for(lambda: general_commentary(provider))
+            socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + PCM)
+            wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
+            if fault in {"codec", "storage_unavailable"}:
+                wait_for(lambda: len(recording_events(endpoint)) == 2)
+            provider_event(
+                endpoint,
+                {"type": "session.output_audio.delta", "delta": base64.b64encode(PCM).decode()},
+            )
+            while not (frame := socket.receive()).get("bytes"):
+                assert json.loads(frame["text"])["type"] in {"agent.changed", "audio.credit"}
+            assert frame["bytes"][9:] == PCM
+            assert len(authority_slots(endpoint)) == 1
+            if fault == "disconnect":
+                socket.close()
+                wait_for(lambda: len(recording_events(endpoint)) == 2)
+            else:
+                stop(socket, ready)
+        wait_for(lambda: not authority_slots(endpoint))
+        if fault == "storage_timeout":
+            wait_for(lambda: blob.append_block.await_count)
+            assert len(recording_events(endpoint)) == 1  # slot released before storage timeout
+        wait_for(lambda: len(recording_events(endpoint)) == 2)
+        started, failure = recording_events(endpoint)
+        assert failure["event"] == "recording.failed" and failure["reason_code"] == fault
+        assert failure["recording_ref"] == started["recording_ref"]
+        logs = caplog.text + json.dumps(recording_events(endpoint))
+        assert "synthetic-codec-detail" not in logs
+        assert ready["recording"]["id"] not in logs and base64.b64encode(PCM).decode() not in logs
+        if fault == "storage_timeout":
+            blob.append_block.assert_awaited_once()
+            assert failure["duration_ms"] == "0"  # no acknowledged media
+        if fault == "disconnect":
+            data, seal = store.create.return_value.append.await_args_list
+            assert window(data.args[0])["assistant"]["pcm"] == PCM
+            assert index(seal.args[0])["state"] == "incomplete"
+    finally:
+        endpoint.client.portal.call(pool.close)
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+async def capture():
+    store, telemetry, clock = AsyncMock(), Mock(), Mock(return_value=0)
+    pool = capture_pool(store, telemetry, clock)
+    worker = pool.reserve(ITEM, metrics=None)
+    worker.start()
+    try:
+        yield pool, worker, clock, store, telemetry
+    finally:
+        await pool.close()
+
+
+def assert_ended(pool, worker, telemetry, reason):
+    assert not pool._workers and worker.task.done()
+    assert not worker._frames and worker._queued == 0
+    started, failed = telemetry.event.call_args_list
+    assert started.args == ("recording.started", "success")
+    assert failed.args == ("recording.failed", "failure") and failed.kwargs["reason"] == reason
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("size,count", [(2, 512), (960, 256 * 1024 // 960)])
+async def test_saturation_seals_only_the_fifo_prefix(capture, size, count):
+    pool, worker, _, store, telemetry = capture
+    for n in range(count + 2):
+        worker.offer("caller", struct.pack("<H", n) * (size // 2))
+    assert len(worker._frames) == count and worker._queued == count * size
+    worker.release()
+    await pool.close()
+    assert_ended(pool, worker, telemetry, "queue_full")
+    *data, seal = store.create.return_value.append.await_args_list
+    assert index(seal.args[0])["state"] == "incomplete"
+    assert b"".join(window(block.args[0])["caller"]["pcm"] for block in data) == b"".join(
+        struct.pack("<H", n) * (size // 2) for n in range(count)
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("reason", ["duration_limit", "size_limit", "cancelled", "model_failure"])
+async def test_bounds_and_abnormal_release_preserve_a_playable_prefix(capture, reason, monkeypatch):
+    pool, worker, clock, store, telemetry = capture
+    worker.offer("caller", PCM)
+    if reason == "duration_limit":
+        clock.return_value = 600 * 10**9
+        worker.offer("assistant", PCM)
+    elif reason == "size_limit":
+        monkeypatch.setattr(recording_media, "TRACK_LIMIT", len(zlib.compress(PCM, 1)))
+    else:
+        worker.release(reason)
+    worker.release()
+    await pool.close()
+    assert_ended(pool, worker, telemetry, reason)
+    *data, seal = store.create.return_value.append.await_args_list
+    assert window(data[0].args[0])["caller"]["pcm"].startswith(PCM)
+    commit = index(seal.args[0])
+    assert commit["state"] == "incomplete"
+    assert commit["samples"] == (14_400_000 if reason == "duration_limit" else 480)
+    assert commit["callerBytes"] <= recording_media.TRACK_LIMIT
+
+
+@pytest.mark.anyio
+async def test_codec_failure_seals_only_the_last_confirmed_window(capture, monkeypatch):
+    pool, worker, clock, store, telemetry = capture
+    worker.offer("caller", PCM)
+    clock.return_value = 5 * 10**9
+    worker.offer("assistant", PCM)
+    append = store.create.return_value.append
+
+    async def after_first(block):
+        if append.await_count == 1:
+            monkeypatch.setattr(recording_media._Track, "encode", Mock(side_effect=ValueError()))
+
+    append.side_effect = after_first
+    worker.release()
+    await pool.close()
+    assert_ended(pool, worker, telemetry, "codec")
+    data, seal = append.await_args_list
+    assert index(seal.args[0]) == index(data.args[0]) | {"state": "incomplete"}
+
+
+@pytest.mark.anyio
+async def test_cancel_before_first_worker_tick_releases_buffers_and_capacity():
+    store, telemetry = AsyncMock(), Mock()
+    pool = capture_pool(store, telemetry, lambda: 0)
+    worker = pool.reserve(ITEM, metrics=None)
+    worker.start()
+    worker.offer("caller", PCM)
+    worker.task.cancel()
+    await pool.close()
+    assert_ended(pool, worker, telemetry, "cancelled")
+    store.create.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_detached_finalizer_deadline_does_not_replay_an_uncertain_append(
+    capture, monkeypatch
+):
+    pool, worker, _, store, telemetry = capture
+    assert recording.DRAIN_SECONDS == 15
+    monkeypatch.setattr(recording, "DRAIN_SECONDS", 0.1)
+    entered = asyncio.Event()
+
+    async def stalled(block):
+        entered.set()
+        await asyncio.Event().wait()
+
+    append = store.create.return_value.append
+    append.side_effect = stalled
+    worker.offer("caller", PCM)
+    worker.release()
+    async with asyncio.timeout(2):
+        await entered.wait()
+        await asyncio.wait({worker.task})
+    assert_ended(pool, worker, telemetry, "drain")
+    append.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_cancelled_shutdown_can_be_rejoined_and_closes_store_once(capture):
+    pool, worker, _, store, telemetry = capture
+    reserved = [pool.reserve(ITEM, metrics=None) for _ in range(4)]
+    assert all(reserved) and pool.reserve(ITEM, metrics=None) is None
+    entered, resume = asyncio.Event(), asyncio.Event()
+
+    async def write(block):
+        entered.set()
+        await resume.wait()
+
+    store.create.return_value.append.side_effect = write
+    worker.offer("caller", PCM)
+    closing = asyncio.create_task(pool.close())
+    async with asyncio.timeout(3):
+        await entered.wait()
+        closing.cancel()
+        await asyncio.gather(closing, return_exceptions=True)
+        resume.set()
+        await asyncio.gather(pool.close(), pool.close())
+    store.close.assert_awaited_once()
+    assert_ended(pool, worker, telemetry, "drain")
+    assert index(store.create.return_value.append.await_args.args[0])["state"] == "incomplete"
+    assert pool.reserve(ITEM, metrics=None) is None
