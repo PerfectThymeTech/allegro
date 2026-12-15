@@ -67,3 +67,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T001: Phase 1: Setup — reproduce both bugs done
 - 2026-12-15 — resumed: T002 (PR #196 comment 7744517164)
 - 2026-12-15 — implement session: T002–T003 (Phase 2: Foundation — test boundaries)
+- 2026-12-15 — T002–T003: offline digest summaries passed for both images. After syncing main, tools: 653 passed, 4 skipped, 25 expected failures (20 strict lookups for T006, 2 role checks and 3 T001 regressions for T012). Ruff, action pins and draft gates passed.
+- 2026-12-15 — paused after T003: Phase 2: Foundation — test boundaries done
