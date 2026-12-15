@@ -1,22 +1,22 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 2
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 3
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 4
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Gate ledger: 119-evaluation-foundation
@@ -86,3 +86,5 @@ on the human's behalf.
 - 2026-12-14 — resumed: T026 (automatic continuation 5, PR #183 comment 7716027570)
 - 2026-12-14 — implement session: T026–T033 (Phase 6: US5 — Personal data, retention and audit)
 - 2026-12-14 — paused after T032: T033 blocked on a separate merged protected CI PR and dated pre-deployment FR-023 evidence, verified sizing and reviewed-revision isolation (implementation Q1). Local checks: 194 evaluation tests, 2,837 quick tests, locked checks and CodeQL passed. Synthetic doubles only; no deployment or live inference.
+- 2026-12-15 — Reopened all gates: #183 comment 7751973267 revises FR-023 and the T033 prerequisite, superseding the prior runner and dated report. Approval of 53de805 does not cover this change. Preserve T001–T032; no proceed or live authorization.
+- 2026-12-15 — clarify round 3: integrated maintainer Q1 (#183, 7751973267) and #193 decision 7751694124 in FR-023 and FR-033. No deferrals; fresh scan clean, checklist 16/16. Clarify passed; plan, tasks, analysis and fresh approval required.

@@ -129,7 +129,7 @@ behavior in its own right and has its own evaluation (FR-033).
   reader role. The rating right gives testers no edit rights on assets.
 - Q: What regional processing may the design target? → A: Analysis pass 1
   Q1 required regional GPT-6.2 (model and inference location superseded
-  by pass 2) and owner evidence before approval (timing superseded by pass 3).
+  by pass 2). The deployment checks below supersede its evidence requirement.
 - Q: When do real inputs expire? → A: Analysis Q2: visibly at day 89 from
   first storage. Start verified deletion then, with independent scheduled
   purge and immediate escalation. Day 90 is the hard removal deadline.
@@ -138,9 +138,9 @@ behavior in its own right and has its own evaluation (FR-033).
   time and classification. Recorded calls always count as real.
 - Q: What metadata survives? → A: Analysis Q4: only approved scenario
   codes and validated agent or community IDs for those fields, not labels.
-- Q: Where is the live evaluation run? → A: Analysis Q5: a separate
-  prerequisite PR provides an isolated protected VNet runner and synthetic
-  model environment before T033. Only reviewed revisions may run.
+- Q: Where is the live evaluation run? → A: Analysis Q5 required a separate
+  protected path for reviewed revisions. The 2026-12-15 decision below
+  supersedes the runner choice.
 - Q: How is audio staged for a new case? → A: Analysis Q6: the service
   allocates a draft case ID once before upload, returning the updated
   draft revision. Publication requires complete input.
@@ -151,8 +151,8 @@ behavior in its own right and has its own evaluation (FR-033).
   version `2026-11-17` only after a representative comparison shows
   insufficient Luna quality (FR-033). Keep independent English Azure AI
   Language PII and local checks. This selects neither the caller-facing
-  runtime model nor the coding agent. Public listings are not owner evidence.
-- Q: When is platform-owner evidence required? → A: [Analysis pass 3 Q1 B](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7711910395):
+  runtime model nor the coding agent. Public listings do not establish quota.
+- Q: When do provider checks apply? → A: [Analysis pass 3 Q1 B](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7711910395):
   before **any deployment**, including protected CI, not before implementation
   approval. The maintainer confirmed Luna availability on 2026-12-14 only,
   not capacity, connectivity or provider handling. FR-023 still blocks
@@ -161,6 +161,16 @@ behavior in its own right and has its own evaluation (FR-033).
   separate UTF-8 limits of 256 bytes for the name and 4,096 bytes for the
   expected result, in addition to the full 64 KiB for turns or transcript.
   Apply on draft writes and publication without truncating or echoing values.
+
+### Session 2026-12-15
+
+- Q: What must precede the protected evaluation? → A: [Implementation Q1](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7751973267)
+  adopts the [#193 decision](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124):
+  a standard GitHub-hosted workflow controls a private Azure workload.
+  Replace the separate dated report and manual certification with normal
+  configuration, automated checks and protected review. This is not permission
+  to proceed. T033 needs the compatible path and must pass live before T046
+  and before #183 merges.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -741,17 +751,18 @@ data datasets are absent, and every write except a rating is refused.
   Azure resources there with private access and managed identities.
   Only model inference may run globally, without a Sweden or EU boundary;
   this does not change storage or permit other uses of the text.
-  Before **any deployment**, including the protected CI environment,
-  the platform owner MUST document dated evidence of eligibility and
+  Before **any deployment**, including the protected synthetic environment,
+  automated configuration checks and normal protected Terraform plan and
+  apply review MUST verify subscription and provider eligibility and
   applicable limits for the selected Global Standard model and version,
   usable TPM/RPM for workload and protected CI, English detection and PII
   headroom, private endpoint and managed identity support for both services,
   processing and storage geography, and monitoring, retention and deletion
   terms compatible with each input's remaining lifetime (FR-017). Recompute
-  sizing from verified capacity before deployment. Missing evidence or sizing
-  MUST block deployment, not implementation approval. Require separate
-  evidence and sizing for Sol before any comparison deployment and the
-  reviewed comparison (FR-033) before switching.
+  joint sizing from verified capacity. Missing, incompatible or insufficient
+  inputs MUST block deployment, not default-off development or offline tests.
+  Repeat these checks and sizing for Sol before any comparison deployment;
+  require the reviewed comparison (FR-033) before switching.
 - **FR-024**: Every log event MUST follow the shared structured schema (UTC
   timestamp, severity, service, environment, event name, outcome,
   correlation id, and trace id where available), use fixed event names and
@@ -820,10 +831,13 @@ data datasets are absent, and every write except a rating is refused.
   every category in FR-031 and instruction-like content, in each language
   the plan names as supported for de-identification (fields of cases in
   other languages count as unverified, FR-031). Require both privacy and
-  useful, faithful output (SC-014). The set runs in isolated protected CI only
-  on reviewed revisions against the prompt and model in a synthetic
-  environment, the results are recorded in the pull request, and a regression
-  blocks release. A switch to Sol requires a reviewed comparison on the
+  useful, faithful output (SC-014). Protected hosted CI MUST control a
+  private, synthetic-only Azure run of the actual transformation with live
+  providers. Bind each run to the exact independently reviewed source and
+  immutable image digest. A changed revision requires fresh review. Record
+  verified content-free results in the pull request. Missing results or
+  regressions block release; neither doubles nor a smoke test qualify.
+  A switch to Sol requires a reviewed comparison on the
   same cases, prompt, output rules and independent checks showing a Luna
   quality shortfall that Sol fixes while passing every criterion. Never
   switch automatically or retry with another model on an outage, throttling,

@@ -2,27 +2,19 @@
 feature: 119-evaluation-foundation
 gate: implement
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation: protected evaluation prerequisite
 
-## Q1: T033 prerequisite
+## Implementation Q1 — revise, do not proceed
 
-**Question:** Which merged PR provides the isolated protected VNet runner
-and synthetic model environment, and where are its pre-deployment FR-023
-evidence, recalculated sizing and reviewed-revision controls recorded?
-
-T026–T032 passed offline with synthetic doubles. No qualifying merged PR
-or evidence references were found at `9a8c1f7`. The separate prerequisite
-must establish [provider eligibility, capacity, private access and handling](research.md#evidence-by-decision-point)
-and [sizing](research.md#sizing-by-model) **before provisioning**. It must
-allow only reviewed revisions to run. Luna availability is not this evidence.
-No live evaluation, deployment or real-data ingestion is authorized here.
-
-Once available, reply on PR #183 with
-`@copilot Q1: proceed — <merged PR>, <dated evidence and sizing references>, <reviewed-revision control>`
-using non-sensitive references only. Until verified, T033 stays open.
+[Maintainer answer](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7751973267):
+use the [#193 protected path](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124)
+and normal FR-023 checks, not a dedicated runner or separate certification.
+T001–T032 remain complete. Their offline tests cannot qualify the live path.
+T033 stays blocked until the compatible handoff and deployment checks exist.
+The full synthetic run still must pass before T046 and merge.
 
 ## Prior approval: analysis pass 4
 
@@ -31,9 +23,8 @@ Q1 B and Q2 A are recorded in [clarifications](spec.md#clarifications).
 Pass 4 found no unresolved findings. No risks were accepted. All 16
 [checklist items](checklists/requirements.md) pass.
 
-- **C1:** Luna availability alone is confirmed. FR-023 blocks every deployment,
-  including protected CI, pending [owner evidence](research.md#evidence-by-decision-point)
-  and sizing recomputed from verified capacity.
+- **C1:** Only Luna availability was confirmed. The new Q1 supersedes the
+  earlier reporting mechanism, not the checks or joint sizing.
 - **U2:** The [contract](contracts/evaluation.md#case-inputs) now specifies
   independent UTF-8 byte limits for case names and expected results at draft
   write and publication, in addition to the full conversation allowance.
@@ -51,4 +42,4 @@ provisioning, deployment, processing real data or release.
 | B | Request changes and describe them. |
 
 **Answer:** A. [@marvinbuss approved implementation](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7713516404)
-on 2026-12-14 against `53de805`. The deployment restrictions remain in force.
+on 2026-12-14 against `53de805` only. This approval does not cover the revision.
