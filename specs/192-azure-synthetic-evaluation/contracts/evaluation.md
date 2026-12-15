@@ -82,9 +82,9 @@ leave current resources and deployment behavior unchanged. With it on:
 
 ## Run control
 
-**Required semantics, not existing ARM endpoints.** Neither the
-[ARM mapping nor the deadline guard](../research.md#4-native-termination-assessment)
-is approved or proven. No execution until both are resolved. Check the protected
+**Required semantics, not existing ARM endpoints.** The [joint comparison](../research.md#pass-2-joint-arm-and-cutoff-comparison)
+found no qualifying host and ARM mapping. The watchdog below is rejected
+as sole enforcement. No execution until both gaps are resolved. Check the protected
 `int-evaluation` environment, required independent reviewers, no bypass and
 main-only deployment policy before requesting short-lived OIDC. Reviewers must
 see the exact source SHA, verified digest, model version and linked evidence.
@@ -128,6 +128,9 @@ required. Do not expose the raw start token to GitHub.
    by the original deadline. A missing terminal response is failure.
 
 ### Candidate guard protocol — not adopted
+
+Historical assessment only. The admission and receipt checks remain necessary;
+the stop procedure cannot replace host-enforced termination and confirmation.
 
 1. One independent, continuously available Azure watchdog in Sweden Central
    owns one private, encrypted, locally redundant synthetic-only control blob,

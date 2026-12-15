@@ -2,18 +2,19 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 2
+# Analysis pass 2: answered
 
 On `9a1c94f`, all 24 requirements and eight success criteria map to the
 30 pending tasks. All 60 constrained fields have implementing-task citations.
 Two HIGH findings still block approval. Neither can be accepted as a risk.
 
-**How to answer:** Comment on [#193](https://github.com/PerfectThymeTech/allegro/pull/193)
-with `@copilot pass 2 Q1: A, Q2: A` for the recommendations, or give your
-alternatives. These choices direct design only. Before approval, map the
+[Maintainer answers on `429c7d2`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7733573817):
+Q1 B (compare only), Q2 A (reject the watchdog as sole enforcement).
+The [joint comparison](research.md#pass-2-joint-arm-and-cutoff-comparison)
+selects neither host. These choices direct design only. Before approval, map the
 selected operations, permissions and failure cases in the contract, add
 test-first tasks for the Azure side of T014/T023–T024 and repeat analysis.
 

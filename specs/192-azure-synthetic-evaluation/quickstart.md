@@ -2,8 +2,9 @@
 
 Future verification procedure, not a deployment authorization or a test report.
 These are required logical flows, not claims of available ARM operations.
-The [guard assessment](research.md#4-native-termination-assessment) and ARM
-binding need review. The [live checklist](#live-qualification-checklist) is blocked.
+The diagrams illustrate the earlier proposal. The [joint comparison](research.md#pass-2-joint-arm-and-cutoff-comparison)
+rules out relying on its watchdog alone. No host has been selected.
+The [live checklist](#live-qualification-checklist) is blocked.
 Start the eventual operator runbook with these two views, updated to match
 the selected execution boundary:
 

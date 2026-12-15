@@ -4,6 +4,127 @@ Design research, 2026-12-15. No tenant, registry, deployment or live service was
 tested. This is **not** platform-owner evidence. See [the contract](contracts/evaluation.md)
 for the checks that precede any resource creation.
 
+## Pass 2: joint ARM and cutoff comparison
+
+[Q1 B and Q2 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7733573817)
+request a comparison, **not a host selection**. Neither path below qualifies.
+The [standing app](#can-a-synthetic-container-app-replace-a-job) fails the
+first screen: adding a per-request ARM interface would fix neither its lack
+of a host timer nor loss of the supervisor. **Reject the watchdog as sole
+enforcement.** Keep the synthetic entry point, not that lifecycle. Compare
+the smallest change with a platform timer in the existing Container Apps
+environment against a Batch job with a job-wide timer. Neither timer is
+evidence of confirmed termination by the original deadline.
+
+### Smallest ARM bridge examined
+
+Direct execution is smaller but insufficient: Container Apps Start permits
+template replacement, Batch task submission isn't ARM, and the [other ARM
+triggers](#5-arm-correlation-assessment) don't establish an application
+receipt. Compare **one fixed Azure Automation runbook** as both request and
+result adapter, not evaluator or timer. This avoids a custom ARM provider
+and a second orchestration service. On the original app it could deliver a
+claim to the private listener and collect its receipt, but could only request
+an asynchronous app stop. The comparison therefore requires a host timer
+in addition to this bridge.
+
+| Documented ARM operation (Automation `2024-10-23`) | Proposed use and limit |
+| --- | --- |
+| [Create](https://learn.microsoft.com/en-us/rest/api/automation/job/create?view=rest-automation-2024-10-23) `PUT …/jobs/{request}` | Preallocate an opaque request name. Bind the returned job ID, not just the HTTP request ID. The body allows runbook, worker group and parameters: **not** a fixed-function grant. |
+| [Get](https://learn.microsoft.com/en-us/rest/api/automation/job/get?view=rest-automation-2024-10-23) and [Get Output](https://learn.microsoft.com/en-us/rest/api/automation/job/get-output?view=rest-automation-2024-10-23) `GET …/jobs/{request}` and `/output` | Entra-authenticated ARM reads identify the relay job and its output, not the evaluator. Get can include parameters and exceptions; output is an arbitrary string, not a typed verdict. Require a trusted projection before anything leaves Azure. |
+| [Stop](https://learn.microsoft.com/en-us/rest/api/automation/job/stop?view=rest-automation-2024-10-23) `POST …/jobs/{request}/stop` | Stops the **runbook**, not its downstream work. Instead require an authenticated cancel-only invocation of the same fixed adapter for the original reference, revocation and host stop below. Never infer child death from relay state. |
+
+For private control state, budget one dedicated account, one extension-based
+[Hybrid Runbook Worker](https://learn.microsoft.com/en-us/azure/automation/automation-hybrid-runbook-worker)
+on an isolated regional Azure VM and a private claim/receipt endpoint there.
+This is Azure compute, **not a GitHub runner**. A cloud sandbox alone has
+no demonstrated path here to private state. Include VM patching, worker
+polling and outages, [run minutes](https://learn.microsoft.com/en-us/azure/automation/overview),
+private DNS, storage, telemetry and retention. Confirm Sweden Central support
+and placement of job history, streams and logs before considering either.
+
+Test whether the protected `int-evaluation` principal can be limited to Automation
+[`jobs/write`, `jobs/read`, `jobs/output/read`](https://learn.microsoft.com/en-us/azure/automation/automation-role-based-access-control)
+on an otherwise empty, single-runbook account, not Operator, streams,
+resume, host control or infrastructure writes. Even these job permissions
+are **not established as conforming**: account-wide reads, caller-controlled
+`runOn` and stored inputs/errors are wider than the [run contract](contracts/evaluation.md#run-control).
+Require proof of request isolation, a single allowed worker identity and
+summary-only access, or reject the bridge. Filtering after download is too
+late. No direct provider, application or control-store access from GitHub.
+
+### What the bridge would have to prove
+
+1. **Grant.** Only the reviewed protected main workflow after approval could
+   issue a verifiable, audience-bound statement over request name, dispatch
+   and attempt, original UTC request time, expiry and [promoted release](data-model.md#reviewed-revision)
+   including SHA, digest, fixture and evidence fingerprint. Pass an opaque
+   reference, never credentials. [Workflow approval history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run)
+   identifies a run and environment, not that statement. Neither job API
+   verifies it. One possibility is to attest the hash of the canonical grant
+   from that workflow and [verify its bundle](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/verify-attestations-offline)
+   in Azure against pinned issuer, repository ID and trusted workflow revision.
+   Signing permissions, publication visibility, fresh review checks, trusted
+   time and secure retrieval by reference need separate proof. A build
+   attestation alone is reusable and cannot authorize a run. No execution
+   parameters, commands or endpoints from the caller.
+2. **Consume once.** The relay alone would conditionally update one private
+   regional [record](https://learn.microsoft.com/en-us/azure/storage/blobs/concurrency-manage)
+   across hosts and revisions. Atomically consume the nonce and reserve the
+   slot before a single submission. Reject overlaps even if delivered later;
+   retain replay and cancellation markers. An [interrupted runbook can restart](https://learn.microsoft.com/en-us/azure/automation/automation-runbook-execution):
+   never resubmit, resume or retry evaluation. An ambiguous write or launch
+   locks the slot for reconciliation. Neither an expired lease nor lost
+   observation releases it.
+3. **Claim and receipt.** Boot only the idle entry point. It must authenticate
+   privately with its isolated managed identity and claim the exact host ID
+   and current fence once, after independent template and deadline checks.
+   Runtime names below are selectors, **not identity proofs**. Require proof
+   that another process sharing that identity cannot claim or forge the
+   result. Reserve model sends atomically before transmission, refuse 501,
+   never refund uncertain sends and disable automatic retries at every layer.
+   No suite on restart or replacement. Only the evaluator uses private model
+   and Language endpoints; no application stores.
+4. **Verify.** Join request → relay job ID → host ID → single claim →
+   authenticated [complete result](contracts/evaluation.md#result-v1) and
+   independent host exit evidence. Match release, checks and counts before
+   projecting only FR-021 fields for that reference via ARM. No logs, raw
+   output, generic success or “latest” lookup. Serialize cancellation with
+   admission and completion; persist revocation even before launch. Missing,
+   late, duplicate or conflicting evidence, cancellation or observation loss
+   fails permanently. Quarantine until all work is confirmed gone.
+
+### Execution boundaries
+
+| Decision | A — Container Apps manual Job, existing environment | B — Azure Batch, one job and one container task |
+| --- | --- | --- |
+| Start and bind | Relay only: [ARM Start](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/jobs/start?view=rest-resource-manager-containerapps-2026-07-01) once, bodyless, against the Terraform-pinned template. Require the returned execution name/ID; a 202 needs a uniquely resolved operation result or no claim. | Relay only: [create an empty job](https://learn.microsoft.com/en-us/rest/api/batchservice/jobs/create-job?view=rest-batchservice-2025-06-01) with a unique ID, verify its clock and constraints, then [create one task](https://learn.microsoft.com/en-us/rest/api/batchservice/tasks/create-task?view=rest-batchservice-2025-06-01) from the locked manifest. These are **Batch data-plane** operations, not ARM. No manager, preparation or release tasks. |
+| Correlate and cancel | Match [execution name](https://learn.microsoft.com/en-us/azure/container-apps/environment-variables#jobs) to [exact GET](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/job-execution/job-execution?view=rest-resource-manager-containerapps-2026-07-01), template, one replica, exit code and end time. [Stop Execution](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/jobs/stop-execution?view=rest-resource-manager-containerapps-2026-07-01) by name can return 202; verify, never stop “latest”. | Match [runtime IDs](https://learn.microsoft.com/en-us/azure/batch/batch-compute-node-environment-variables) to [job](https://learn.microsoft.com/en-us/rest/api/batchservice/jobs/get-job?view=rest-batchservice-2025-06-01) and [task](https://learn.microsoft.com/en-us/rest/api/batchservice/tasks/get-task?view=rest-batchservice-2025-06-01) GET, execution info, exit and end time. [Terminate Job](https://learn.microsoft.com/en-us/rest/api/batchservice/jobs/terminate-job?view=rest-batchservice-2025-06-01) prevents further scheduling. Never use forced completion as proof: nodes may not have processed termination. |
+| Additional trust | Scope relay to one job's [read, start, execution read and named stop](https://learn.microsoft.com/en-us/azure/container-apps/jobs#permissions). Start still permits arbitrary replacement and use of its identity. The fixed relay and its maintainers become trusted code, not an RBAC guarantee of bodyless start. | Relay needs [Entra job data actions](https://learn.microsoft.com/en-us/azure/batch/batch-role-based-access-control) for creation, read and termination in a dedicated account, no keys or pool administration. Task submission can choose code on nodes with the pool identity. Isolate the pool; neither this nor A proves immutable launch by permissions alone. |
+| Host limit and retries | [Replica timeout](https://learn.microsoft.com/en-us/azure/container-apps/jobs#job-settings), retry limit 0, parallelism and completion count 1. Maximum wait for a replica, not a documented absolute kill-and-confirm bound for every descendant or pending launch. | [Job wall clock](https://learn.microsoft.com/en-us/dotnet/api/azure.compute.batch.batchjobconstraints.maxwallclocktime?view=azure-dotnet) runs from job creation through task queueing and terminates running tasks on expiry. Task timeout alone starts too late. [Node recovery can retry even at zero](https://learn.microsoft.com/en-us/python/api/azure-batch/azure.batch.models.batchtask?view=azure-python). Refusing a second claim limits damage, not proof of zero retries. |
+| Incremental cost and operations | Reuse VNet environment and monitoring; [replica CPU and memory time](https://learn.microsoft.com/en-us/azure/container-apps/billing), no extra evaluator pool. Less infrastructure, but unresolved asynchronous start and stop. | Add [container-capable pool](https://learn.microsoft.com/en-us/azure/batch/batch-docker-container-workloads), [subnet](https://learn.microsoft.com/en-us/azure/batch/batch-virtual-network), [private endpoints](https://learn.microsoft.com/en-us/azure/batch/private-connectivity), quotas, node maintenance and cleanup. [VM, disk and network costs](https://learn.microsoft.com/en-us/azure/batch/plan-to-manage-costs) include idle capacity; cold allocation consumes deadline. |
+
+**Joint finding: neither qualifies.** Set `D = t₀ + 1,800 s` at the original
+protected request, before any queue. Require a proven reserve `M > 0` for clock
+uncertainty, host kill, shutdown and independent confirmation. For A, deny
+the claim unless `now + full replica timeout + M ≤ D`; for B, never submit
+the task unless `confirmed job creation + job limit + M ≤ D`. Both must
+fit the reviewed suite in the time left after queueing, image pull and
+startup. Recheck immediately before work, reject expired or cancelled starts and
+require the host to fence delayed delivery even if the entry point dies.
+An empty job created late must never receive work. These checks avoid
+resetting the clock; they **cannot supply** a missing host guarantee.
+Neither source bounds physical termination of the whole evaluator and
+confirmation by `D` under supervisor, relay or runner loss. Even a perfect
+ARM receipt cannot close that gap. Do not select either on timing samples.
+
+Keep the [fixed constraints](#reuse-assessment-for-analysis-pass-1) and
+[LQ1–LQ7](quickstart.md#live-qualification-checklist) unchanged. Any new
+component would require existing-stack Terraform, renewed FR-004/005
+evidence and cost sizing, separate approval and live qualification. The
+independent smoke cannot replace #183's reviewed live T033 before T046
+and merge. No host, relay, additional authority or workflow is adopted.
+
 ## Reuse assessment for analysis pass 1
 
 [Pass 1 decisions](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731692895):
