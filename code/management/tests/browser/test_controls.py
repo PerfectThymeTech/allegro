@@ -1215,6 +1215,8 @@ def test_gallery_library_assets_until_shared_display_components(gallery: Page, a
 def test_gallery_inventory_and_previews(gallery: Page, actions: Locator, fields: Locator):
     section = gallery.get_by_role("region", name="Actions and form controls")
     expect(section.get_by_role("heading", level=3)).to_have_text(FAMILIES + COMPOSITIONS)
+    ending = section.locator(":scope > :nth-last-child(-n+3)")
+    expect(ending.get_by_role("heading", level=3)).to_have_text(COMPOSITIONS)
     for name in FAMILIES + COMPOSITIONS:
         expect(section.get_by_role("group", name=name, exact=True)).to_be_visible()
     ids = section.locator("[id]").evaluate_all("els => els.map(el => el.id)")

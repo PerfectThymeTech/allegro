@@ -523,10 +523,10 @@ def controls_section() -> rx.Component:
         _settings(),
         _fields(),
         _confirmations(),
+        _delayed_edits(),
         _run_setup(),
         _conversation_timing(),
         _agent_editor(),
-        _delayed_edits(),
         aria_labelledby="controls-heading",
         min_width="0",
     )
