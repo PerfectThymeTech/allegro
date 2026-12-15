@@ -71,7 +71,7 @@ Check off each task with its work, not in advance.
 ## Phase 7: US6 — browser-local time and Status (P2)
 
 - [X] T028 [P] [US6] Update `tests/unit/test_status_state.py` first to require unformatted instants, outcome prefixes, missing-history copy, conditional last success and unchanged field allowlisting (FR-028).
-- [ ] T029 [P] [US6] Test fixed clock, Berlin, UTC, fractional offsets, DST, midnight, local year boundaries, 12-hour locale, invalid dates, offset fallback and hydration in `tests/browser/test_display.py` (FR-028, FR-029, FR-033, SC-006).
+- [X] T029 [P] [US6] Test fixed clock, Berlin, UTC, fractional offsets, DST, midnight, local year boundaries, 12-hour locale, invalid dates, offset fallback and hydration in `tests/browser/test_display.py` (FR-028, FR-029, FR-033, SC-006).
 - [ ] T030 [P] [US6] Replace only UTC time expectations and add fixed-zone check, last-success, last-call and refresh cases in `tests/browser/test_status_page.py`, retaining non-time assertions (FR-028, SC-008).
 - [ ] T031 [US6] Implement one browser formatter and zone resolver in `management_app/components/time_display.py` per `data-model.md` `Time.instant`, `Time.mode`. Use stable initial output and recompute on input changes; expose all modes in `tests/gallery_display.py` (FR-028, FR-029, FR-032).
 - [ ] T032 [US6] Separate instants and prefixes in `management_app/state/status.py` and render time fields via the formatter in `management_app/pages/status.py` per `data-model.md` `Field.label`, `Field.value`, `Field.instant`. Preserve layout, copy and service behaviour (FR-027, FR-028, SC-006, SC-008).

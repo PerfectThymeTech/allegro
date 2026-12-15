@@ -646,3 +646,86 @@ def test_independent_data_areas_and_notices(browser: Browser, gallery_host, them
         _check_area_delay(page, area, sibling)
         _check_area_retry(page, area, sibling)
         _check_empty_and_notices(page, area, sibling)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize(
+    ("zone", "clock", "name", "date"),
+    [
+        ("Europe/Berlin", "00:00:07", "CET", "1 Jan"),
+        ("UTC", "23:00:07", "UTC", "31 Dec"),
+        ("Asia/Kathmandu", "04:45:07", "UTC+5:45", "1 Jan"),
+        ("America/New_York", "18:00:07", "UTC-5", "31 Dec"),
+    ],
+)
+def test_browser_local_time_modes_and_hydration(
+    browser: Browser, gallery_host, theme, zone, clock, name, date
+):
+    with browser.new_context(
+        ignore_https_errors=True, timezone_id=zone, locale="en-US", color_scheme=theme
+    ) as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.clock.set_fixed_time("2026-12-31T23:30:00Z")
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+        page.add_init_script("""
+            const observer = new MutationObserver(() => {
+                const stamp = document.querySelector('[aria-label="Browser time"] dd');
+                if (stamp?.textContent) {
+                    window.initialTime = stamp.textContent;
+                    observer.disconnect();
+                }
+            });
+            observer.observe(document, {childList: true, subtree: true});
+        """)
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        expect(page.locator("html")).to_contain_class(theme)
+        examples = page.get_by_role("group", name="Browser time")
+        fields = examples.locator("dd")
+        expect(fields).to_have_text([clock[:5], clock, date, name, f"{date}, {clock} {name}"])
+        assert page.evaluate("window.initialTime") == "–"
+        instant = examples.get_by_label("ISO instant")
+        expect(instant).to_have_value("2026-12-31T23:00:07Z")
+        instant.fill("2026-12-07T12:00:00+01:00")
+        expect(fields.nth(2)).to_have_text("7 Dec 2026" if date == "1 Jan" else "7 Dec")
+        instant.fill("2027-01-02T12:00:00Z")
+        expect(fields.nth(2)).to_have_text("2 Jan" if date == "1 Jan" else "2 Jan 2027")
+        assert not errors
+
+
+def test_browser_time_reacts_to_dst_offsets_and_invalid_instants(browser: Browser, gallery_host):
+    with browser.new_context(ignore_https_errors=True, timezone_id="Europe/Berlin") as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.clock.set_fixed_time("2026-11-11T10:00:00Z")
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        examples = page.get_by_role("group", name="Browser time")
+        instant = examples.get_by_label("ISO instant")
+        fields = examples.locator("dd")
+        for value, stamp in (
+            ("2026-12-31T22:59:59.999999Z", "31 Dec, 23:59:59 CET"),
+            ("2026-12-31T23:00:00Z", "1 Jan 2027, 00:00:00 CET"),
+            ("2026-03-29T00:59:59Z", "29 Mar, 01:59:59 CET"),
+            ("2026-03-29T01:00:00Z", "29 Mar, 03:00:00 CEST"),
+            ("2026-10-25T02:30:00+02:00", "25 Oct, 02:30:00 CEST"),
+            ("2026-10-25T02:30:00+01:00", "25 Oct, 02:30:00 CET"),
+            ("2024-02-29T23:43:02+01:00", "29 Feb 2024, 23:43:02 CET"),
+        ):
+            instant.fill(value)
+            expect(fields.last).to_have_text(stamp)
+        for invalid in (
+            "2026-02-29T10:00:00Z",
+            "2026-04-31T23:59:59Z",
+            "2026-11-11T10:00:00",
+            "2026-11-11",
+            "2026-11-11T24:01:00Z",
+            "2026-11-11T10:00:00+25:00",
+            "not an instant",
+            "",
+        ):
+            instant.fill(invalid)
+            expect(fields).to_have_text(["–"] * 5)
+        instant.fill("2026-11-11T10:00:00Z")
+        expect(fields.last).to_have_text("11 Nov, 11:00:00 CET")
