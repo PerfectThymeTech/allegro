@@ -108,7 +108,11 @@ class RecordReplica:
         if "ORDER BY c.startedAt DESC, c.id DESC" in query:
             values = {p["name"]: p["value"] for p in parameters}
             assert "c.kind = 'record'" in query and kwargs["max_item_count"] <= 100
-            assert "c.startedAt >= @start" in query and "c.startedAt < @end" in query
+            live = "c.dueAt > @at" in query
+            if live:
+                assert "c.status = 'active'" in query and "@start" not in values
+            else:
+                assert "c.startedAt >= @start" in query and "c.startedAt < @end" in query
             assert all(key in query for key in values)
             rows = []
             for item in list(self.store._versions):
@@ -116,10 +120,12 @@ class RecordReplica:
                     row = await self.read_item(item, item)
                 except CosmosHttpResponseError:
                     continue
-                if (
-                    row["kind"] != "record"
-                    or not values["@start"] <= row["startedAt"] < values["@end"]
-                ):
+                if row["kind"] != "record":
+                    continue
+                if live:
+                    if row["status"] != "active" or row["dueAt"] <= values["@at"]:
+                        continue
+                elif not values["@start"] <= row["startedAt"] < values["@end"]:
                     continue
                 if "@before" in values and (row["startedAt"], item) >= (
                     values["@before"],

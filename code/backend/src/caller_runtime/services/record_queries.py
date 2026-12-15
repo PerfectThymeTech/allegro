@@ -15,7 +15,10 @@ from caller_runtime.adapters.record_repository import (
     RecordRepository,
     RecordUnavailable,
 )
-from caller_runtime.domain.records import Channel, Origin, Outcome, Record, RecordSummary
+from caller_runtime.domain.records import Channel, Origin, Outcome, Position, Record, RecordSummary
+
+MAX_BYTES = 4 * 1024 * 1024
+POSITION_FIELDS = set(Position.model_fields)
 
 BUCKETS = {
     "5m": (timedelta(minutes=5), timedelta(days=1)),
@@ -195,12 +198,32 @@ def public_record(record: Record) -> dict[str, Any]:
 
 @dataclass(frozen=True, slots=True)
 class ReadResult:
-    data: dict[str, Any]
+    data: dict[str, Any] | list[dict[str, Any]]
     expires_at: datetime | None
 
     def check_expiry(self, now: datetime) -> None:
         if self.expires_at is not None and now >= self.expires_at:
             raise RecordUnavailable
+
+
+async def live(repository: RecordRepository, utc_now: Callable[[], datetime]) -> ReadResult:
+    at = utc_now()
+    items: list[dict[str, Any]] = []
+    expires = None
+    size = 2
+    async for record, expiry in repository.live_candidates(at):
+        if record.effective(at).status != "active":
+            continue
+        position = record.model_dump(mode="json", by_alias=True, include=POSITION_FIELDS)
+        position["elapsedSeconds"] = record.elapsed_ms(at) / 1000
+        size += len(json.dumps(position, separators=(",", ":"))) + bool(items)
+        if size > MAX_BYTES:
+            raise RecordUnavailable
+        items.append(position)
+        expires = min(expires, expiry) if expires else expiry
+    result = ReadResult(items, expires)
+    result.check_expiry(utc_now())
+    return result
 
 
 async def detail(

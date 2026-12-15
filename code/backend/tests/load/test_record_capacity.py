@@ -198,15 +198,21 @@ async def test_visibility_under_pressure_and_competing_sweeps(virtual, pressure,
         else:
             visibility(store, versions[:2])
         await advance(store, 0.01)
-        a, b, _, _ = await asyncio.gather(
+        a, b, first, second, _, _ = await asyncio.gather(
             live(local, store.clock.utc_now),
             live(other, store.clock.utc_now),
+            local.load("v"),
+            other.load("v"),
             writer.sweep(),
             sweeper.sweep(),
         )
         assert "v" in {r["id"] for r in a.data}
         assert ("v" in {r["id"] for r in b.data}) == (lag < 20)
         if lag < 20:
+            assert all(
+                r.record.effective(store.clock.utc_now()).status == "active"
+                for r in (first, second)
+            )
             assert not writer.counts["dropped"] and not sweeper.counts["sweep"]
         turn.end("stopped")
         await advance(store, 6)

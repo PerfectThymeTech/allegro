@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from pydantic.alias_generators import to_camel
 
 from management_app.adapters.test_session_client import WorkloadCredential
@@ -112,13 +112,23 @@ class _FailedTurn(_Body):
     code: Failure
 
 
-class _Record(_Body):
+class _Position(_Body):
     id: Identifier
-    schema_version: Literal["1.0.0"]
     started_at: Time
     channels: list[Literal["text", "voice"]] = Field(min_length=1, max_length=1)
     current_agent_id: Identifier
     current_community_id: Identifier | None
+
+
+class _Live(_Position):
+    elapsed_seconds: float = Field(ge=0)
+
+
+_LIVE_ROWS = TypeAdapter(list[_Live])
+
+
+class _Record(_Position):
+    schema_version: Literal["1.0.0"]
     status: Literal["active", "ended"]
     origin: Literal["production", "console_test", "simulated_caller", "quality_run"]
     run_id: Identifier | None = None
@@ -221,16 +231,21 @@ class RecordReadError(Exception):
     """Only fixed runtime error codes cross this boundary."""
 
 
-def _checked(status: int, raw: bytearray, key: str | None, bucket: str | None) -> dict[str, Any]:
+def _checked(
+    status: int, raw: bytearray, key: str | None, bucket: str | None
+) -> dict[str, Any] | list[dict[str, Any]]:
     try:
         body = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
         if status != 200:
             code = ERRORS.get(status)
-            if status == 404 and key == "aggregates":
+            if status == 404 and key in {"aggregates", "live"}:
                 raise RecordReadError("records_unavailable")
             if code and body == {"error": {"code": code}}:
                 raise RecordReadError(code)
             raise RecordReadError("records_unavailable")
+        if key == "live":
+            _LIVE_ROWS.validate_python(body, strict=True)
+            return list(body)
         if key == "aggregates":
             if _Aggregates.model_validate(body).bucket != bucket:
                 raise ValueError
@@ -281,7 +296,19 @@ class RecordClient:
             raise ValueError("invalid_record_id")
         return await self._read(key, {})
 
+    async def live(self) -> list[dict[str, Any]]:
+        result = await self._request("live", {})
+        assert isinstance(result, list)
+        return result
+
     async def _read(self, key: str | None, params: dict[str, str]) -> dict[str, Any]:
+        result = await self._request(key, params)
+        assert isinstance(result, dict)
+        return result
+
+    async def _request(
+        self, key: str | None, params: dict[str, str]
+    ) -> dict[str, Any] | list[dict[str, Any]]:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + READ_SECONDS
         try:

@@ -25,6 +25,7 @@ LIVE_ROUTES = {
     ("GET", "/v1/status"),
     ("GET", "/v1/conversation-records"),
     ("GET", "/v1/conversation-records/aggregates"),
+    ("GET", "/v1/conversation-records/live"),
     ("GET", "/v1/conversation-records/{id}"),
 }
 RETIRED_PATHS = (
@@ -113,6 +114,7 @@ def test_retired_routes_are_not_found(path):
 def test_metric_routes_know_only_the_live_paths():
     assert set(ROUTE_PATHS) == {path for _, path in LIVE_ROUTES}
     assert RuntimeMetrics.route_for("/v1/conversation-records/aggregates") == "record_aggregates"
+    assert RuntimeMetrics.route_for("/v1/conversation-records/live") == "record_live"
     assert RuntimeMetrics.route_for("/v1/conversation-records/c1") == "record_detail"
     for path in RETIRED_PATHS:
         assert RuntimeMetrics.route_for(path) == "unmatched"

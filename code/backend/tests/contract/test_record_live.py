@@ -33,8 +33,9 @@ def read(client):
 
 def test_live_has_no_query_parameters_and_requires_the_workload(endpoint):
     client, _, factory = endpoint
-    for headers in ({}, {"Authorization": "******"}):
+    for headers in ({}, {"Authorization": "Bearer " + "other-role"}):
         check_error(client.get(LIVE + "?origin=production", headers=headers), 401, "unauthorized")
+    check_error(client.get("http://runtime.fixture.example" + LIVE, headers=AUTH), 403, "forbidden")
     check_error(client.get(LIVE, params=RANGE, headers=AUTH), 400, "invalid_request")
     factory.assert_not_awaited()
     assert read(client) == []
@@ -121,6 +122,24 @@ def test_short_turn_commits_waiting_idle_and_reopen_across_replicas(endpoint, fa
     assert read(client) == []
     clock.advance(1)
     assert read(client) == [position | {"elapsedSeconds": 3}]
+
+
+def test_restart_reopen_has_no_start_time_cutoff_and_goodbye_is_terminal(endpoint):
+    client, store, factory = endpoint
+    clock = store.clock
+    repo = RecordRepository(container=factory.return_value, utc_now=clock.utc_now)
+    record = start(store, "old", "text").model_copy(update={"origin": "production"})
+    saved = asyncio.run(repo.save(record, mutation_id=uuid4().hex))
+    [initial] = read(client)
+    clock.advance(32 * 86400)
+    assert read(client) == []
+    resumed = record.resume(clock.utc_now(), record.revision, 60)
+    saved = asyncio.run(repo.save(resumed, previous=saved, mutation_id=uuid4().hex))
+    assert read(client) == [initial]
+    clock.advance(2)
+    ended = resumed.finish(clock.utc_now(), "goodbye", Facts())
+    asyncio.run(repo.save(ended, previous=saved, mutation_id=uuid4().hex))
+    assert read(client) == []
 
 
 def test_exact_restart_boundary_matches_detail_and_aggregates_without_sweep(endpoint):

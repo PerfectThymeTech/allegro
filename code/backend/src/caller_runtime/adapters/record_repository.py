@@ -147,7 +147,7 @@ class RecordRepository:
         except Exception:
             raise RecordUnavailable from None
 
-    async def candidates(
+    def candidates(
         self,
         *,
         start: str,
@@ -206,6 +206,21 @@ class RecordRepository:
             values["at"] = (
                 at.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
             )
+        return self._rows(where, values, summary=summary)
+
+    def live_candidates(self, at: datetime) -> AsyncIterator[tuple[RecordSummary, datetime]]:
+        return self._rows(
+            ["c.kind = 'record'", "c.status = 'active'", "c.dueAt > @at", "c._ts + c.ttl > @epoch"],
+            {
+                "at": at.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z"),
+                "epoch": at.timestamp(),
+            },
+            summary=True,
+        )
+
+    async def _rows(
+        self, where: list[str], values: dict[str, object], *, summary: bool
+    ) -> AsyncIterator[tuple[RecordSummary, datetime]]:
         columns = SUMMARY_COLUMNS + ", c._ts, c.ttl" if summary else "VALUE c"
         query = f"SELECT {columns} FROM c WHERE " + " AND ".join(where)
         try:

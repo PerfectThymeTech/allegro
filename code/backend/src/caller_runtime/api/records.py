@@ -11,12 +11,19 @@ from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.api.connection import WorkloadIdentity
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.record_aggregates import aggregates
-from caller_runtime.services.record_queries import InvalidQuery, Query, detail, identifier, page
+from caller_runtime.services.record_queries import (
+    MAX_BYTES,
+    InvalidQuery,
+    Query,
+    detail,
+    identifier,
+    live,
+    page,
+)
 
 PATH = "/v1/conversation-records"
 HEADERS = {"Cache-Control": "no-store"}
 READ_SECONDS = 5
-MAX_BYTES = 4 * 1024 * 1024
 READ_REASONS = {200: "read", 400: "invalid", 401: "denied", 403: "denied", 404: "not_found"}
 
 
@@ -53,14 +60,14 @@ def create_router(
         if len(params.multi_items()) != len(params):
             raise InvalidQuery
         key = request.path_params.get("id")
-        if key is not None:
+        route = request.scope["route"].name
+        if key is not None or route == "record_live":
             if params:
                 raise InvalidQuery
-            identifier(key)
+            if key is not None:
+                identifier(key)
         else:
-            query = Query.parse(
-                params, aggregate=request.scope["route"].name == "record_aggregates"
-            )
+            query = Query.parse(params, aggregate=route == "record_aggregates")
         if repository is None or capacity.locked():
             return _error(503, "records_unavailable")
         async with capacity:
@@ -69,6 +76,8 @@ def create_router(
                 result = await detail(store, key, utc_now)
                 if result is None:
                     return _error(404, "record_not_found")
+            elif route == "record_live":
+                result = await live(store, utc_now)
             elif query.bucket is not None:
                 result = await aggregates(store, query, utc_now)
             else:
@@ -80,6 +89,7 @@ def create_router(
             return response
 
     @router.get(PATH + "/{id}")
+    @router.get(PATH + "/live", name="record_live")
     @router.get(PATH + "/aggregates", name="record_aggregates")
     @router.get(PATH)
     async def records(request: Request) -> JSONResponse:

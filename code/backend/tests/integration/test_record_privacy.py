@@ -50,6 +50,7 @@ def test_no_caller_content_or_credentials_escape_the_record_boundary(endpoint, c
         ("/" + key, {}, 200),
         ("", query, 200),
         ("/aggregates", query | {"bucket": "hour"}, 200),
+        ("/live", {}, 200),
         ("", {"sentinel-private": "private"}, 400),
         ("/unknown", {}, 404),
     ):
@@ -57,11 +58,12 @@ def test_no_caller_content_or_credentials_escape_the_record_boundary(endpoint, c
         assert response.status_code == status
         bodies.append(response.json())
     assert bodies[1]["items"] == [bodies[0]] and bodies[2]["totals"]["total"] == 1
+    assert [row["id"] for row in bodies[3]] == [key]
     telemetry = endpoint.application.state.telemetry
     reads = [e for e in telemetry.events if e["event"] == "conversation_record.read"]
-    assert len(reads) == 5 and {e["correlation_id"] for e in reads} == {"read-test"}
+    assert len(reads) == 6 and {e["correlation_id"] for e in reads} == {"read-test"}
     assert all(e["trace_id"] and e["span_id"] for e in reads)
-    assert [e["outcome"] for e in reads] == ["success"] * 3 + ["failure"] * 2
+    assert [e["outcome"] for e in reads] == ["success"] * 4 + ["failure"] * 2
     for item in (
         bodies,
         endpoint.records._container.records,
