@@ -41,7 +41,7 @@ and a timely move passes. A healthy newest revision cannot hide a bad recipient.
 Every reference requested by the runbook is present without opening the portal.
 
 - [X] T013 [P] [US3] Update both “One-time copy of the int tags” and “Verify the deployment” in `docs/runbooks/image-publishing.md`. Preserve exact pulls, both required checks and rollback; replace the suffix warning and portal inspection with recording every served reference from pass detail (FR-006, FR-008, SC-003).
-- [ ] T014 [P] [US3] Describe both comparisons, activity and health, the shared window, failure handling and the runbook link in `docs/environments.md`. Distinguish rollout waiting from CI and apply duration (FR-008, FR-009, SC-002).
+- [X] T014 [P] [US3] Describe both comparisons, activity and health, the shared window, failure handling and the runbook link in `docs/environments.md`. Distinguish rollout waiting from CI and apply duration (FR-008, FR-009, SC-002).
 
 ## Phase 6: Cross-cutting verification
 

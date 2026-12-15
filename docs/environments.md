@@ -144,6 +144,27 @@ when any check fails. The first deployment is expected to fail once at `signin-r
 the management callback address exists only after the apps exist; the identity script's redirect phase
 registers it and a rerun passes.
 
+### Image rollout checks
+
+After the apply, `revisions-healthy` starts a single five-minute rollout window and checks the health of
+each app's latest revision. A healthy latest revision does not prove that traffic has moved to it.
+
+For both runtime and management, `images-running` compares the full image reference from `<env>.tfvars.json`
+(registry, repository and tag or digest) with the app template and every revision receiving traffic.
+Even a revision serving 1% of traffic must be active, healthy and running the expected image.
+
+If the template matches but traffic still goes to a different image, `images-running` retries that app
+only for the time left in the window. If the window has expired, it checks each app once without waiting.
+This window limits only the rollout wait, not the duration of the Terraform apply or the CI job.
+
+`images-running` fails an app immediately if the template is wrong, it cannot read the app or revision
+data, or no revision receives traffic. It also fails immediately if a revision serving the expected
+image is inactive or unhealthy.
+
+If either check fails, investigate the reported app and reason or roll back. When both pass, record every
+serving revision and full reference from the `images-running` pass detail as described in
+[Verify the deployment](runbooks/image-publishing.md#verify-the-deployment).
+
 ## Conversation tuning
 
 Three runtime settings tune the shared conversation history (feature 007). Each comes from
