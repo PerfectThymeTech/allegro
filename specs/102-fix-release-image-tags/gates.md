@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -84,3 +84,4 @@ on the human's behalf.
 - 2026-12-15 — resumed: T017 (PR #196 comment 7747926191)
 - 2026-12-15 — implement session: T017 (Phase 6: Cross-cutting validation)
 - 2026-12-15 — T017: 188 offline publication tests passed, including paired promotion, blocked writes and moved versions. Checked the runbook against missing sources, displaced waiters, partial and uncertain writes. Action pins passed (23 files); Linux ci.py check passed (818 passed, 4 skipped); 190 documents verified and 91 diagrams rendered. Windows source and tooling checks passed in job 152852178017. Concurrency verified by workflow contracts, not live scheduling. No images published.
+- 2026-12-15 — implementation complete
