@@ -1,13 +1,13 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,4 @@ on the human's behalf.
 - 2026-12-15 — clarify passed after 2 rounds; fresh scan found no remaining questions. Stopped before planning at maintainer request; no approval granted and #183 T033 remains blocked.
 - 2026-12-15 — plan created or updated; the [approve comment](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7728134484) on the spec-only revision preceded design and analysis, not approval of the new plan or tasks
 - 2026-12-15 — tasks created or updated: T001–T030, all unchecked; no live authority
+- 2026-12-15 — analyze pass 1: 4 finding(s) posted as questions (I1, U1, C1, C2; all HIGH). Awaiting human decisions, no accepted risks. #183 T033 remains blocked.
