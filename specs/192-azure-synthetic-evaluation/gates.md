@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 5
 accepted_risks: 0
@@ -75,3 +75,4 @@ on the human's behalf.
 - 2026-12-15 — Reopened clarification and downstream gates for [pass 5 answers on c236f1a](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124): Q1 actual review before deployment, Q2 A, Q3 A, Q4 B; remove separate platform proof. Not implementation or deployment approval.
 - 2026-12-15 — Clarify passed after 2 rounds: fresh scan after integrating all four maintainer answers found no remaining ambiguity; 16/16 requirements checks unchanged. FR-004/005 and #119 FR-023 constrain deployment, not implementation.
 - 2026-12-15 — Plan updated: replaced pass 4 holds and LQ checklist with enforceable default-off controls and ordinary deployment checks. Historical links point to the original revisions. Independent controller review is outstanding, not a build dependency.
+- 2026-12-15 — Tasks updated: retained T001–T032, all unchecked. Automated controls replace platform proof. T025 tests the caller contract independently of shared wiring. Approval still pending.
