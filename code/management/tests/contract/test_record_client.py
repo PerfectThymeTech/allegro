@@ -92,6 +92,35 @@ def test_bearer_only_reads_match_published_schema():
         assert "cookie" not in request.headers and "x-test-permit" not in request.headers
 
 
+def test_active_text_fields_are_required_and_nullable_reply_is_preserved():
+    text = {
+        k: v
+        for k, v in RECORD.items()
+        if k not in {"endedAt", "lengthSeconds", "endReason", "outcome"}
+    }
+    text.update(
+        status="active",
+        channels=["text"],
+        failedTurns=[],
+        reopenOffsetsMs=[],
+        failedTurnCount=0,
+        reopenCount=0,
+        lastReplyAt=None,
+    )
+    reader = client(lambda _: httpx.Response(200, json=text))
+    assert asyncio.run(reader.detail("c1")) == text
+    del text["lastReplyAt"]
+    with pytest.raises(ValueError, match="invalid_record_response"):
+        asyncio.run(reader.detail("c1"))
+
+
+def test_only_list_parameters_can_be_forwarded():
+    credential = Credential()
+    with pytest.raises(ValueError):
+        asyncio.run(client(None, credential=credential).list_records(QUERY | {"prompt": "private"}))
+    assert not credential.scopes
+
+
 @pytest.mark.parametrize(
     "endpoint",
     [
