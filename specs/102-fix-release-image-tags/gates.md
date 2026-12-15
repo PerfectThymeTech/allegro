@@ -65,3 +65,5 @@ on the human's behalf.
 - 2026-12-15 — implement session: T001 (Phase 1: Setup — reproduce both bugs)
 - 2026-12-15 — T001: 13 existing checks passed; three new cases failed as expected on the extra SHA tag for runtime and management and distinct main/release groups for one commit. Keep these tests enabled through T012.
 - 2026-12-15 — paused after T001: Phase 1: Setup — reproduce both bugs done
+- 2026-12-15 — resumed: T002 (PR #196 comment 7744517164)
+- 2026-12-15 — implement session: T002–T003 (Phase 2: Foundation — test boundaries)
