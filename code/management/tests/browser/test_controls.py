@@ -1061,6 +1061,26 @@ FAMILIES = [
 COMPOSITIONS = ["Run setup", "Conversation timing", "Agent editor"]
 
 
+def test_gallery_library_assets_until_shared_display_components(gallery: Page, actions: Locator):
+    # FR-032: the second of #188 and #189 replaces these temporary assets and assertions.
+    section = gallery.get_by_role("region", name="Actions and form controls")
+    for title in COMPOSITIONS:
+        example = section.get_by_role("group", name=title, exact=True)
+        assert example.evaluate("el => el.matches('section > div[role=group]')")
+    run = section.get_by_role("group", name="Run setup")
+    gating = section.get_by_role("group", name="Chips, badges and dots").get_by_text("Gating")
+    for owner, icon in (
+        (gating, "lucide-shield"),
+        (actions.get_by_role("button", name="End", exact=True), "lucide-square"),
+        (actions.get_by_role("button", name="Busy", exact=True), "lucide-loader-circle"),
+        (run.get_by_role("button", name="Start run"), "lucide-play"),
+        (run.get_by_role("combobox", name="Target"), "rt-SelectIcon"),
+    ):
+        graphic = owner.locator(f"svg.{icon}")
+        expect(graphic).to_be_visible()
+        expect(graphic).to_have_attribute("aria-hidden", "true")
+
+
 def test_gallery_inventory_and_previews(gallery: Page, actions: Locator, fields: Locator):
     section = gallery.get_by_role("region", name="Actions and form controls")
     expect(section.get_by_role("heading", level=3)).to_have_text(FAMILIES + COMPOSITIONS)
