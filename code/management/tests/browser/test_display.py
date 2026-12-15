@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import Browser, Locator, Request, expect
 
+from tests.browser.test_configuration_editor import keyboard_reach
 from tests.conftest import configuration_graph_document
 from tests.icon_reference import assert_design_drawings
 
@@ -19,6 +20,103 @@ def gallery_host(editor_host_factory):
         yield host
 
 
+def _check_catalogue(section: Locator):
+    catalogue = {
+        "group": [
+            "KPI cards",
+            "Card layouts",
+            "Persona",
+            "Estimates",
+            "Key values",
+            "Metrics",
+            "Meters",
+            "Browser time",
+            "Filled symbols",
+            "No datasets yet",
+            "No runs yet",
+        ],
+        "grid": ["Queues", "Channels"],
+        "table": ["Queue notes", "Archived queues"],
+        "list": [
+            "Bordered rows",
+            "Divided rows",
+            "Plain rows",
+            "Profiles",
+            "Checks",
+            "Checklist",
+            "Session timeline",
+            "Audit log",
+            "Design symbols",
+            "Icon tiles",
+        ],
+        "note": ["Info", "Warning", "Danger"],
+        "region": ["Datasets · page area", "Runs · card area"],
+        "heading": ["Live now", "Facts", "Sample dataset", "Service health", "Datasets"],
+    }
+    for role, names in catalogue.items():
+        for name in names:
+            expect(section.get_by_role(role, name=name, exact=True)).to_be_visible()
+    expect(section.locator("dl").filter(has_text="Retention")).to_be_visible()
+    expect(section.get_by_role("separator").first).to_be_visible()
+
+
+def _check_compositions(section: Locator):
+    grid = section.get_by_role("grid", name="Datasets", exact=True)
+    expect(grid.get_by_role("columnheader")).to_have_text(
+        ["Dataset", "Source", "Cases", "Version", "Used by", "Updated"]
+    )
+    selected = grid.get_by_role("row", selected=True)
+    expect(selected.get_by_role("gridcell")).to_have_text(
+        ["GPT-Live samples", "Imported", "50", "v4", "Billing", "2 Dec"]
+    )
+    expect(selected.locator("strong")).to_have_text("GPT-Live samples")
+    expect(selected.get_by_role("gridcell").nth(2)).to_have_css("text-align", "end")
+    _expect_token(selected, "background-color", "sel-bg")
+    literal = grid.get_by_text("<em>Draft</em>", exact=True)
+    expect(literal).to_be_visible()
+    expect(grid.locator("em")).to_have_count(0)
+    literal.click()
+    expect(selected).to_contain_text("<em>Draft</em>")
+    grid.get_by_text("GPT-Live samples", exact=True).click()
+
+    health = section.get_by_role("group", name="Service health")
+    expect(health).to_contain_text("Checked 23:43 · times in CET")
+    rows = health.get_by_role("listitem")
+    expect(rows).to_have_count(3)
+    for row, title, status in zip(
+        rows.all(),
+        ["Conversation service", "Text model", "Voice model"],
+        ["Healthy", "Healthy", "Idle 3 days"],
+        strict=True,
+    ):
+        expect(row.locator("strong")).to_have_text(title)
+        expect(row).to_contain_text(status)
+        expect(row.locator("svg")).to_have_attribute("aria-hidden", "true")
+    expect(rows.first).to_contain_text("Reachable")
+    expect(rows.nth(1)).to_contain_text("gpt-6.2-sol · aif-caller-int")
+    expect(rows.last).to_contain_text("last call 7 Dec")
+    expect(rows.first).to_have_css("border-bottom-width", "1px")
+    expect(rows.last).to_have_css("border-bottom-width", "0px")
+    health.get_by_role("button", name="Refresh").click()
+    expect(health).to_contain_text("Checked 23:44 · times in CET")
+    expect(rows.first).to_contain_text("checked 23:44")
+
+    call = section.get_by_role("group", name="Conversation example")
+    expect(call.get_by_role("heading")).to_have_accessible_name("23:41 · 3 min 12 s")
+    for channel in ("Voice", "Text"):
+        expect(call.get_by_text(channel, exact=True)).to_be_visible()
+    tiles = call.get_by_role("group", name="Conversation metrics")
+    expect(tiles.locator(":scope > div")).to_have_text(
+        ["p501.2 s", "p951.6 s", "Interrupts1", "Tools2"]
+    )
+    items = call.locator("ol").get_by_role("listitem")
+    expect(items.first.locator("time")).to_have_text("23:41:02")
+    expect(items.first).to_contain_text("Session started")
+    expect(items.last).to_contain_text("+3:12")
+    expect(items.last).to_contain_text("Goodbye")
+    expect(items.last).to_contain_text("Resolved")
+
+
 def test_gallery_switches_theme_without_fetching_data(browser: Browser, gallery_host):
     requests = []
 
@@ -27,20 +125,82 @@ def test_gallery_switches_theme_without_fetching_data(browser: Browser, gallery_
         if request.resource_type in {"fetch", "xhr"} and path.rstrip("/") != "/_event":
             requests.append(path)
 
-    with browser.new_context(ignore_https_errors=True, color_scheme="light") as context:
+    with browser.new_context(
+        ignore_https_errors=True, color_scheme="light", timezone_id="Europe/Berlin"
+    ) as context:
         context.add_cookies(gallery_host["sessions"]["gallery-user"])
         page = context.new_page()
+        page.clock.set_fixed_time("2026-12-10T22:43:00Z")
         page.on("request", record_request)
         page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
         section = page.get_by_role("region", name="Layout and data display")
         toggle = page.get_by_test_id("theme-toggle")
         for theme, other in (("light", "dark"), ("dark", "light")):
             expect(page.locator("html")).to_contain_class(theme)
-            expect(section).to_be_visible()
+            _check_catalogue(section)
+            _check_compositions(section)
             expect(toggle).to_have_accessible_name(f"Switch to {other} theme")
             toggle.click()
+            if other == "dark":
+                page.reload(wait_until="networkidle")
         expect(page.locator("html")).to_contain_class("light")
         assert not requests
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_gallery_focus_targets_and_system_preferences(browser: Browser, gallery_host, theme):
+    with browser.new_context(
+        ignore_https_errors=True,
+        color_scheme=theme,
+        reduced_motion="reduce",
+        viewport={"width": 320, "height": 720},
+    ) as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        expect(page.locator("html")).to_contain_class(theme)
+        main = page.get_by_role("main")
+        dataset = main.get_by_role("grid", name="Datasets", exact=True)
+        expect(dataset).to_be_visible()
+        assert dataset.locator("..").evaluate("el => el.scrollWidth > el.clientWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        area = main.get_by_role("region", name="Datasets · page area")
+        _area_action(area, "Load")
+        expect(area.get_by_role("status")).to_be_visible()
+        assert main.evaluate("el => el.getAnimations({subtree: true}).length") == 0
+        _area_action(area, "Fail")
+        expect(area.get_by_role("alert")).to_be_visible()
+        targets = main.locator("button, a[href], input, tr[aria-selected]")
+        assert targets.evaluate_all("""elements => {
+            const boxes = elements.map(el => el.getBoundingClientRect());
+            return boxes.every((a, i) => {
+                if (a.width >= 24 && a.height >= 24) return true;
+                const x = a.left + a.width / 2, y = a.top + a.height / 2;
+                return boxes.every((b, j) => {
+                    if (i === j) return true;
+                    if (b.width < 24 || b.height < 24)
+                        return Math.hypot(x-b.left-b.width/2, y-b.top-b.height/2) >= 24;
+                    return Math.hypot(Math.max(b.left-x, 0, x-b.right),
+                                      Math.max(b.top-y, 0, y-b.bottom)) >= 12;
+                });
+            });
+        }""")
+        page.emulate_media(forced_colors="active")
+        for target in targets.all():
+            if target.get_attribute("tabindex") != "-1":
+                keyboard_reach(page, target)
+                expect(target).to_have_css("outline-style", "solid")
+        for selected in main.locator('[aria-selected="true"], [aria-pressed="true"]').all():
+            expect(selected).to_have_css("outline-style", "solid")
+        dot = (
+            main.get_by_role("list", name="Session timeline").locator('[aria-hidden="true"]').first
+        )
+        expect(dot).to_have_css("outline-style", "solid")
+        track = (
+            main.get_by_role("group", name="Meters").locator('[aria-hidden="true"] > span').first
+        )
+        assert track.evaluate("""el => getComputedStyle(el).backgroundColor !==
+            getComputedStyle(el.firstElementChild).backgroundColor""")
 
 
 def _expect_token(element: Locator, prop: str, token: str) -> None:

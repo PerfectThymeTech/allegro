@@ -89,7 +89,7 @@ Check off each task with its work, not in advance.
 
 ## Phase 9: Integration, documentation and verification
 
-- [ ] T037 Extend `tests/browser/test_display.py` with independent expected catalogue and composition coverage in each theme, no component fetches, inert untrusted text, reduced motion, forced colours, visible unobscured focus and WCAG 2.2 AA target sizes/spacing (FR-030, FR-031, FR-032, FR-033, SC-001, SC-007).
+- [X] T037 Extend `tests/browser/test_display.py` with independent expected catalogue and composition coverage in each theme, no component fetches, inert untrusted text, reduced motion, forced colours, visible unobscured focus and WCAG 2.2 AA target sizes/spacing (FR-030, FR-031, FR-032, FR-033, SC-001, SC-007).
 - [ ] T038 Compose the six-column dataset table with GPT-Live samples selected, Service health with Refresh and three divided rows, and conversation card with four metric values in key-value tiles and ordered timeline in `tests/gallery_display.py` using #124's sample copy and formatter (FR-032, SC-001).
 - [ ] T039 Recheck #189 on the latest base. Test the applicable handoff in `tests/browser/test_display.py` first. If second, replace all stand-ins in `tests/gallery_display.py`, `management_app/components/states.py` and #189's control and gallery modules reached from `tests/gallery.py`; check both sections and Retry. If first, test temporary paths and pass the [handoff table](contracts/display.md) to #189. No skipped assertions or runtime import probes (FR-035, FR-036, FR-037, SC-009).
 - [ ] T040 [P] Replace the data-area wrapper bullet with a Components section in `docs/management-frontend.md` covering slots, semantics, keyboard, ownership, local time, safe errors and recovery; update affected Mermaid flows (FR-034).
