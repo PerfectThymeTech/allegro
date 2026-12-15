@@ -85,3 +85,5 @@ on the human's behalf.
 - 2026-12-15 — implement session: T032–T037 (Phase 8: US6 — erase on time)
 - 2026-12-15 — T032–T037: Audited finalized owner and resumable run erasure, hourly expiry, optional private storage, monitoring and drift checks. Passed 2,193 management unit/contract/integration tests, 655 tooling tests (4 skipped), 1 in-process e2e and 79 Terraform tests with configuration scan. Applicable pre-commit checks, four offline locks and draft gates passed; CodeQL reported no alerts. Synthetic data and mock infrastructure only; no environment enabled, deployment or human recording. Azure verification and SC-003/004 remain pending.
 - 2026-12-15 — paused after T037: Phase 8: US6 — erase on time done
+- 2026-12-15 — resumed: T038 (PR comment 7750066002)
+- 2026-12-15 — implement session: T038–T040 (Phase 9: US5 — request per-track peaks)
