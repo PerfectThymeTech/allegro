@@ -4,23 +4,16 @@
 
 ## Pass 3 evidence hold
 
-[Q1 A and Q2 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7736916261)
-leave both HIGH findings unresolved. No platform-owner reference is available.
-Reconsider only when documented guarantees cover **the same execution path**:
-
-- **U2 — Exclude the [Azure Automation relay](research.md#smallest-arm-bridge-examined)**
-  as documented. Its inputs and reads are too broad, and stopping the relay
-  does not cancel the evaluator. Require a supported, narrower ARM interface
-  binding the approved SHA and image digest to one non-replayable request,
-  cancellation of that exact run and authenticated, verified FR-021 summary
-  access only. Do not broaden GitHub permissions.
-- **U1 — Keep Container Apps Jobs and Azure Batch blocked.** Require refusal
-  of expired starts, zero automatic retries including recovery, and host-enforced
-  termination of the entire evaluator with confirmation within 1,800 seconds
-  of the original request, including queueing, startup and shutdown, even
-  after runner, relay or supervisor loss. Recalculate the [shutdown reserve](research.md#execution-boundaries)
-  from documented worst-case bounds before reconsideration. Timings alone
-  do not qualify.
+**Superseded.** [Revised Q1 and Q2](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847)
+replace the [prior hold](https://github.com/PerfectThymeTech/allegro/blob/37181bd/specs/192-azure-synthetic-evaluation/plan.md#pass-3-evidence-hold).
+Assess [one path](research.md#revised-pass-3-joint-proof-and-work-cutoff):
+protected GitHub workflow → authenticated Azure control app → ARM → isolated
+synthetic application in a manual Container Apps Job. The workflow proves
+review and promotion; the application proves completed checks. The control
+app binds them to one execution and enforces admission across releases.
+ARM supplies lifecycle evidence, not the verdict. The Automation relay stays
+excluded. Review the new trust boundary, instance proof, work cutoff and
+positive shutdown evidence before selecting this design.
 
 This is not risk acceptance, host selection or implementation approval.
 The [live qualification checklist](quickstart.md#live-qualification-checklist)
@@ -44,7 +37,8 @@ outputs. Smoke never clears T033.
   base. #183 would package its own locked Python 3.15 transformation and
   reviewed fixtures behind the same synthetic entry contract, not the API.
 - **Bounds:** one authorized execution across revisions, one attempt,
-  1,800 seconds, zero automatic retries and at most 500 model calls. Fixed
+  1,800 seconds to stop work and decide, zero automatic retries and at most
+  500 model calls. Cleanup may cost more and holds the slot. Fixed
   request and token budgets from [sizing](data-model.md#capacity-and-cost).
   No app quota borrowing. No records in application stores.
 
@@ -52,7 +46,7 @@ outputs. Smoke never clears T033.
 
 | Principles | Before research → design check |
 | --- | --- |
-| I, II, XV | Azure and managed identity for live work. Reviewed synthetic source, digest, private service calls, no app permissions. Additional guard authority requires review. |
+| I, II, XV | Azure and managed identity for live work. Reviewed synthetic source, digest, private service calls, no app permissions. External control ingress and controller authority require review. |
 | III–VII, XVII | Document interfaces, ownership, diagrams, recovery and alerts. Bounded Python evaluation, no UI, real-time call path or agent tools. Regional structured telemetry only. |
 | VIII, IX | Existing root, pinned providers, protected saved-plan apply. Test first with doubles; separately authorized hosted and live qualification before claiming success. |
 | X, XI, XIII, XIV, XVI | One feature directory. Dedicated workflow delivery required; no changes to shared assets here or to #119 artifacts. Independent reviews, fresh post-analysis approval and human merge. |
@@ -93,26 +87,30 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    verified inference and Language data actions scoped to their accounts.
    Expose the [outputs](contracts/evaluation.md#plan-apply-and-outputs)
    in `outputs.tf`. Do not repurpose `model_access.tf` or existing app roles.
-3. **Synthetic application (blocked baseline).** `synthetic_app.tf` in that root would use
-   one isolated Container App on the existing VNet-integrated environment,
-   single active revision, no public ingress, application mounts, secrets or
-   init containers. Pin the digest, supervisor, release, provider hostnames
-   and private endpoint IPs. Deployment, restart and scale-out only bring
-   up an idle listener. No evaluation on boot. A replica limit is not a lock.
-4. **Admission and termination — blocked.** [Native assessment](research.md#4-native-termination-assessment)
-   found no hard original-request deadline or per-run ARM result. Reject
-   the [watchdog](contracts/evaluation.md#candidate-guard-protocol--not-adopted)
-   as sole enforcement: neither scheduling nor stop propagation is bounded
-   by the cited guarantees. A Container Apps Job limits replica time; Batch
-   starts its clock at job creation and can retry on recovery. Neither proves
-   timely termination. The [evidence hold](#pass-3-evidence-hold) applies. Do not
-   implement `synthetic_control.tf`, grant rights or enable the path absent
-   a reviewed, enforceable solution. No dedicated job or controller assumed.
+3. **Synthetic application (candidate only).** `synthetic_app.tf` would pin
+   the manual job template on the existing VNet environment: one replica,
+   one completion, zero retries, finite replica timeout, no ingress, mounts,
+   secrets or init containers. Pin digest, supervisor, release, provider
+   hostnames and private IPs. Boot can authenticate and await a single claim
+   but never initiates evaluation. A replica limit is not a lock.
+4. **Control boundary (requires review).** `synthetic_control.tf` would
+   declare a separate, always-on control app, its identity, roles, federation
+   and private regional Blob state with DNS. Platform owner maintains
+   `code/tools/synthetic_control/` as a separately tested Python artifact
+   built and scanned from trusted main, pinned by digest independently of the
+   candidate. Isolate raw ARM launch authority from both caller and candidate.
+   Only its authenticated control API needs external HTTPS. Verify the
+   tenant API registration as a Principle VIII administrative prerequisite
+   with owner, preview and rollback in `docs/runbooks/terraform-delivery.md`;
+   no directory provider or Graph writes by run jobs. Follow the
+   [contract](contracts/evaluation.md#run-control) for conditional admission,
+   named stop, verification and cleanup. A watchdog alone cannot prove the
+   cutoff. No activation without proven controls on this path.
 5. **Protected control.** Main-only `code/tools/scripts/synthetic_publication.py`
    verifies review and provenance; `synthetic_control.py` would submit,
-   observe and cancel through the [ARM contract](contracts/evaluation.md#run-control).
+   observe and cancel through that fixed API, which performs ARM operations.
    Preserve existing `int` Terraform delivery. Only trusted dispatch, isolated
-   unmerged build, separate publish/binding and `int-evaluation` ARM control
+   unmerged build, separate publish/binding and `int-evaluation` control
    are missing. Any `.github/workflows/` wiring needs its own Principle XIII
    review. No new runner, deployment workflow or PR privileges.
 6. **Payloads.** `code/tools/synthetic_evaluation/` owns the independent
@@ -132,8 +130,9 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    regional workspace (UTC, severity, service, environment, event, outcome,
    correlation/trace when available). Use the existing action group for
    execution-filtered alerts on any failure, dependency denial, throttling, missing
-   completion after 30 minutes or duration over 25 minutes. Platform owner
-   stops admission, reconciles executions and follows the new
+   completion at 30 minutes, duration over 25 minutes, any uncertain shutdown
+   or reviewed cost threshold breach. Platform owner keeps admission and
+   rotation closed until positive termination, reconciles spend and follows the new
    `docs/runbooks/synthetic-evaluation.md`. Check schema, retention, redaction
    and alert delivery on synthetic data. Tests live in `code/tools/tests/`
    and the root's `tests/`; update `docs/testing.md` with required checks.

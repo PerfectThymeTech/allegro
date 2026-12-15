@@ -82,9 +82,8 @@ leave current resources and deployment behavior unchanged. With it on:
 
 ## Run control
 
-**Required semantics, not existing ARM endpoints.** The [joint comparison](../research.md#pass-2-joint-arm-and-cutoff-comparison)
-found no qualifying host and ARM mapping. The watchdog below is rejected
-as sole enforcement. No execution until both gaps are resolved. Check the protected
+**Proposed v1 HTTPS routes, not Azure APIs.** The [candidate](../research.md#revised-pass-3-joint-proof-and-work-cutoff)
+is blocked pending review and proof. Check the protected
 `int-evaluation` environment, required independent reviewers, no bypass and
 main-only deployment policy before requesting short-lived OIDC. Reviewers must
 see the exact source SHA, verified digest, model version and linked evidence.
@@ -95,82 +94,111 @@ identity is never a run credential.
 
 | Principal | Allowed scope | Explicit exclusions |
 | --- | --- | --- |
-| Federated `int-evaluation` identity | Only submit, read summary and cancel the exact request for one synthetic application via ARM | No resource writes, raw app/job start, exec, IAM, secrets, workspace, control state or provider access |
-| Candidate watchdog identity, subject to review | Read the one synthetic app, revisions and replicas; stop only that app as last resort. Read and conditionally update only its private admission record. Authenticate to its fixed internal supervisor. | No start/restart, template writes, role grants, store keys, Terraform state, application stores, model, Language or GitHub access |
-| Synthetic app managed identity | Inference and English detection/PII on the dedicated accounts only; authenticate the fixed control exchange | No control store, deployment, registry write, application identities, vault, Graph or GitHub token |
+| Federated `int-evaluation` identity | Controller API: submit, observe and cancel only its bound request | No direct ARM roles, writes to infrastructure, exec, IAM, secrets, workspace, control state or provider access |
+| Controller managed identity | [Job-specific actions](https://learn.microsoft.com/en-us/azure/container-apps/jobs#permissions) under `Microsoft.App/jobs/`: `read`, `start/action`, `execution/read` (verify effective named GET permission) and `stop/execution/action`; read and conditionally write the single dedicated private Blob container | No stop-all, template write, list secrets, role grants, store keys, Terraform state, application stores, provider or GitHub access |
+| Synthetic job managed identity | Inference and English detection/PII on the dedicated accounts only; authenticate claim, budget and receipt for its own execution | No control store, job management, deployment, registry write, application identities, vault, Graph or GitHub token |
 
 Use custom role allowlists at the narrowest individual resource scopes, not wildcard roles.
 Check effective inherited access and deny qualification if broader rights are
-required. Do not expose the raw start token to GitHub.
+required. For each HTTPS call validate Entra signature, issuer, audience,
+tenant, lifetime, app-only caller and pinned principal for that route. No
+redirects, arbitrary destinations, unbounded bodies, unknown fields, payload
+logs or error echoes. Reject cross-route tokens. Only the existing deployment
+principal may freeze or unfreeze admission via `POST /v1/maintenance` for
+its reviewed release. Default frozen; refuse changes while occupied. Unfreeze
+only after verification, never after an uncertain apply or during retirement.
 
 ### Request, admission and observation
 
-1. Serialize with `terraform-int-app_environment` as defense in depth.
-   Immediately before submission verify the current review, exact promoted
-   digest, entry point, fixture, identity, revision, model and limits against
-   the deployed template. Refuse drift, extra containers, commands, mounts,
-   environment changes, reruns, stale refs or retiring state. No promotion or
-   retirement while a request is outstanding, even if GitHub releases its lock.
-2. **Submit once via ARM.** Require an authenticated, tamper-evident grant
-   from the protected approval path covering the release, audience, original
-   request time (before queueing), immutable deadline, dispatch and unique
-   nonce. No caller-defined clock, provider, template or overrides. Require
-   independent validation of issuer, audience, approved tuple and freshness
-   in Azure; an Azure login alone is not this grant. Acknowledge only with
-   a unique opaque execution reference bound to that request. A 202 or lost
-   response cannot authorize a retry. Reconcile by request ID or quarantine.
-3. **Observe and cancel via ARM** by that reference only. Require a one-to-one
-   dispatch → grant → execution → terminal receipt mapping. Authenticate the
-   response and match the projected tuple and reference with the submitted
-   request. Only allowlisted summary fields leave Azure. Unknown, stale,
-   multiple or incomplete matches fail. Never infer a result from “latest”,
-   a generic resource status or a successful HTTP response. Bound read polling
-   by the original deadline. A missing terminal response is failure.
+1. **Grant.** Trusted main reads the original `run` dispatch creation time
+   from GitHub, not runner input. Show the exact promoted release and unique
+   dispatch before review; recheck effective source and environment approvals
+   afterwards. Construct a fixed-order, length-prefixed UTF-8 statement over
+   protocol, controller audience, method, path, repository, control SHA,
+   run ID/attempt, fresh opaque reference and nonce, request body hash, release hash (including
+   target SHA, digest and fixture), evidence fingerprint, request UTC and
+   deadline. For each request require a second GitHub OIDC token with
+   audience `allegro:int-evaluation:v1:` plus SHA-256 of the statement,
+   distinct from Azure token exchange. Verify GitHub signature, issuer,
+   time, exact audience, environment, immutable repository/owner IDs, main
+   ref, trusted workflow path/SHA, dispatch event, run ID and first attempt.
+   Reject reruns. Trust only this pinned workflow for review and original
+   time, not a caller-supplied approval flag or a reusable build attestation.
+2. **Reserve.** `POST /v1/runs` accepts only this binding. Compare to the
+   independently promoted record and ARM job configuration, including digest,
+   command, arguments, environment, identity, fixture, model, limits, no
+   sidecars, init containers or mounts. No execution options. Use one private
+   encrypted Sweden Central control blob, not application or Terraform storage.
+   In one `If-Match` update consume dispatch and nonce, reserve the global
+   slot and advance its fence. Reject replay, rivals, expired or insufficient
+   budget and retiring state. Serialize promotion/retirement with this same
+   slot via a deployment-only freeze; GitHub concurrency alone is insufficient.
+   A missing, rolled-back or uncertain record closes admission across restarts.
+3. **Launch once.** Only the trusted controller calls [ARM Start](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/jobs/start?view=rest-resource-manager-containerapps-2026-07-01)
+   with no body on that fixed job. Bind the returned execution ID once,
+   resolving async responses only through that operation. No retry, restart,
+   guessing “latest” or passing request data to the container. An unresolved
+   202, lost reply or ambiguous write means failure and quarantine. Check
+   the [named execution](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/job-execution/job-execution?view=rest-resource-manager-containerapps-2026-07-01)
+   and actual template against the reservation before authorizing any work.
+4. **Claim.** An idle supervisor uses outbound HTTPS `POST /v1/claim` with
+   its execution name and fresh process public key. Require the exact host
+   match, proof of key possession and verified instance origin; conditionally
+   bind one key to that execution and fence. Return the fixed binding and
+   deadline only to the winner. No second claim, resume or boot-triggered
+   suite. Subsequent budget and receipt messages require that principal and
+   signatures covering operation, binding, fence, sequence and body. The key
+   gives continuity, **not** initial instance proof; identity shared across
+   replicas plus an environment variable is insufficient. Block pending proof.
+5. **Observe.** `GET /v1/runs/{ref}` only for the authenticated dispatch.
+   The controller joins exact ARM observations to the signed application
+   receipt. Bounded polling returns pending status or the allowlisted summary
+   over authenticated TLS with caching disabled. The workflow checks schema,
+   status, reference, SHA, digest, model version and aggregate counts against
+   its own binding. A complete projection is still **pending**, not a pass.
+   Confirm its exact hash once with `POST /v1/runs/{ref}/confirm`. The
+   controller must commit that joint decision before expiry against the
+   unchanged receipt and unrevoked fence. GitHub requires the matching
+   authenticated final summary before expiry too. Unknown, duplicate or
+   inconsistent proof, observation loss or cancellation never yields a
+   passing workflow. A lost final response cannot be recovered as a CI pass.
 
-### Candidate guard protocol — not adopted
+### Work cutoff and cleanup
 
-Historical assessment only. The admission and receipt checks remain necessary;
-the stop procedure cannot replace host-enforced termination and confirmation.
-
-1. One independent, continuously available Azure watchdog in Sweden Central
-   owns one private, encrypted, locally redundant synthetic-only control blob,
-   never application or Terraform storage. Use [conditional writes](https://learn.microsoft.com/en-us/azure/storage/blobs/concurrency-manage)
-   on one version for slot, consumed nonce, deadline and increasing fence.
-   Persist consumption **before** dispatch. A rival write, uncertain commit,
-   queued overlap, expired or previously consumed grant fails without work.
-   Keep replay markers through the full grant validity plus clock uncertainty.
-   Missing or rolled-back state locks admission; do not recreate on restart.
-2. Boot only an idle supervisor. No sweep, pending work replay or provider
-   call. After verifying the exact active revision and arming expiry, the
-   watchdog offers one request to its fixed internal authenticated TLS route.
-   Require a single atomic claim for that fence and process before spawning
-   a single child. No other replica or restarted process may reclaim it.
-   Reject duplicate delivery, old fences and late starts. Never forward
-   caller input into the image, command, fixture or model selection.
-3. Use the original deadline and [shutdown reserve](../research.md#minimum-guard-for-review-only).
-   Map remaining time conservatively to a monotonic cutoff. Check fence,
-   cancellation and remaining budget before admission and each call. Count
-   actual model transmissions at the sole provider boundary, reserving the
-   next ordinal atomically **before** send. Refuse 501; never refund an
-   uncertain send. Disable automatic retries at transport, SDK, suite and
-   dispatch layers. Enforce separate Language, retention, token and rate limits.
-4. Cancellation or lost observation permanently invalidates the GitHub
-   outcome. Serialize cancellation with claim and completion. Persist a
-   cancellation marker even before claim so late delivery cannot run.
-   Revoke the grant and fence further calls; do not depend on a
-   runner cleanup step. Azure watches for loss of liveness and enforces the
-   original cutoff even without a cancellation message. Terminate the child
-   process group, reap and confirm no descendants or outstanding work.
-   If unresponsive, the independent watchdog must intervene early enough
-   to stop the isolated app and verify shutdown across all revisions.
-   Never stop a different run or a shared service.
-5. Require authenticated, timestamped proof of child termination bound to
-   the claim, or confirmed app stop with no live replicas or delayed admission
-   possible. Check against the original deadline. A stop request, expiring
-   lease, missing heartbeat or timeout verdict proves nothing. On uncertainty
-   quarantine the slot across restart, rotation and teardown until owner
-   reconciliation. Late evidence cannot convert failure to success. A
-   watchdog restart may reconcile or stop only, never restart evaluation.
+- `D = original run dispatch UTC + 1,800 s`. Queueing, reviewer wait, pull,
+  startup, work and verification all consume this budget. Controller and
+  supervisor independently arm conservative monotonic deadlines accounting
+  for clock error; refuse unsafe clocks or inadequate margin. Recheck before
+  launch, claim, each work unit, send and completion. Expired delivery exits
+  idle. Recovery may reconcile or stop, never resume.
+- The only provider client must obtain a signed-claim-bound reservation via
+  `POST /v1/reserve` for each call. The controller checks time, fence, live
+  claim, cancellation, rate, token and independent Language limits and
+  atomically reserves each model ordinal **before** transmission. No refund
+  on uncertainty; refuse 501 and fail. Recheck locally immediately at send.
+  Disable automatic retries at every layer including SDK and transport.
+- `POST /v1/runs/{ref}/cancel` revokes only the matching dispatch. Serialize
+  revocation, claim, reservations and completion by record version. Persist
+  cancellation even before claim. Invalidate further work, abort outstanding
+  I/O, terminate the child group and request [Stop Execution](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/jobs/stop-execution?view=rest-resource-manager-containerapps-2026-07-01)
+  only by its stored job and execution name. If still resolving, deny claim
+  and stop that exact execution once identified. Never stop a replacement.
+- On lost observation fail closed; Azure must enforce expiry even without
+  a cancellation message. Stop early enough to cease work and issue termination
+  by `D`. At `now >= D` unfinished means irrevocably failed, even if the
+  persistence callback has not run. Fence all sends and scoring, cancel
+  in-flight waits, discard late responses, never reissue them. Only cleanup
+  and reconciliation may continue. Aborting a connection does not prove
+  remote cancellation or avoid charges. A timer, delayed conditional write
+  or ARM acknowledgement is not proof of this cutoff.
+- **Every outcome retains the slot.** Collect named terminal ARM status,
+  end time, complete replica/container exits, corroborating process-group
+  exit and proof no delayed work remains. Without positive coverage of
+  the entire execution, including outstanding work, quarantine across
+  promotion, restart and teardown. Stop acknowledgement, silence, lease
+  expiry or missing records cannot release it. Platform owner reconciles
+  exact evidence, residual cost and alerts; no manual unlock by assumption.
+  Confirmation may follow `D` and cannot change a verdict.
 
 ## Result v1
 
@@ -180,13 +208,14 @@ version, expected and observed counts, required checks and all-pass verdict.
 Verify the model/deployment mapping and actual response identity; fail if
 unverifiable. No implicit success on an empty stream, early normal exit,
 exception, duplicate, dropped case, truncation or unknown check. Only the
-supervisor can attest completion after validation and process exit. Require
-independent verification of the matching claim, complete receipt, no prior
-failure/cancellation and timely termination before projecting a pass via ARM.
-An idle supervisor may remain; the evaluation process must be gone. Prove
-the mapping with negative image tests and ARM evidence at qualification.
+supervisor can submit `POST /v1/receipt` after validation and cessation of
+evaluation work. The controller checks signature, claim, counts, execution,
+time and absence of cancellation or failure before accepting one receipt.
+Neither ARM start, ID, health nor clean exit substitutes for this proof.
+The protected workflow must verify the projection before `D`; delayed
+reporting cannot create a missing verdict. Shutdown is tracked separately.
 
-GitHub summary fields only: `status` (pass/fail), `commit_sha`, `image_digest`,
+GitHub summary fields only: `status` (pass/fail; pending only during polling), `commit_sha`, `image_digest`,
 `model_version`, `execution_ref` (opaque non-sensitive identifier) and
 `counts` (aggregate passed/failed runs). Derive run counts from verified
 completion, not expected case counts. Omit unknown identifiers on refusal.

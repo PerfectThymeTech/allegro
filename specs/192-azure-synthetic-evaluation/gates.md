@@ -4,7 +4,7 @@ issue: 192
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 3
@@ -66,3 +66,4 @@ on the human's behalf.
 - 2026-12-15 — Pass 3 [evidence hold](plan.md#pass-3-evidence-hold): unchanged task dependencies remain blocked. U2 excludes the documented Automation relay; U1 blocks Container Apps Jobs and Batch. Awaiting platform-owner references for both on one path and recalculation of the shutdown reserve. No references yet, no accepted risk, no approval; #183 T033 blocked.
 - 2026-12-15 — Reopened clarification and downstream gates: [maintainer revisions](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847) supersede the hold on 37181bd with joint proof and a strict work/verdict cutoff separate from shutdown confirmation. No risk acceptance or approval.
 - 2026-12-15 — Clarify passed after 2 rounds: both revised pass 3 answers recorded in spec; fresh scan found no remaining questions (16/16 checklist, no deferrals). Feasibility returns to analysis.
+- 2026-12-15 — Plan updated for joint workflow/application proof and independent cleanup. One control app plus manual Job assessed, not adopted. Trust, enforcement and termination evidence return for analysis; LQ1–7 open.

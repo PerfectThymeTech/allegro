@@ -4,6 +4,57 @@ Design research, 2026-12-15. No tenant, registry, deployment or live service was
 tested. This is **not** platform-owner evidence. See [the contract](contracts/evaluation.md)
 for the checks that precede any resource creation.
 
+## Revised pass 3: joint proof and work cutoff
+
+**Decision for analysis only.** [The maintainer](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847)
+removed two conditions: ARM need not authenticate a suite result by itself,
+and proof of shutdown may follow the deadline. Neither change authorizes a
+host. Assess one manual Container Apps Job running the isolated entry point,
+with one trusted regional control app for both admission and verification.
+This reuses the VNet environment and gives [named ARM operations](#execution-boundaries)
+without a Batch pool or recovery retries by design. A standing app lacks
+per-execution stop. Direct Jobs Start still accepts overrides; the documented
+Automation relay still exposes excess inputs and output. Neither is proposed.
+
+| Boundary | Documented capability | What still needs proof |
+| --- | --- | --- |
+| Hosted workflow → control app | [External HTTPS ingress](https://learn.microsoft.com/en-us/azure/container-apps/ingress-overview) is possible with [current int settings](../../code/infra/environments/int/int.tfvars.json). [Entra token validation](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation) identifies the API audience, tenant and calling principal. | New externally reachable **control only** surface, not a deployment or data endpoint. Review exposure, authorization, rate limits and redaction. Block if inaccessible; never enable broader environment access. |
+| Controller → ARM | Bodyless Start, exact execution GET and named Stop Execution as below. | Controller code, not RBAC, forbids a body. Its identity could otherwise start arbitrary images with evaluator rights. Protect its release and exclude all other launchers. Neither an unresolved 202 nor a list of recent runs establishes identity. |
+| Job → controller | [Managed identity](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity) authenticates a principal. [Same-environment FQDN routing](https://learn.microsoft.com/en-us/azure/container-apps/connect-apps) documents local app traffic. | Verify job routing and tenant token acquisition separately. Job identity and runtime name are not unique process attestation; establish whether only the named, reviewed instance can claim and sign its receipt. No shared principal or trusting names alone. |
+| Controller → state | Strongly consistent [Blob conditional writes](https://learn.microsoft.com/en-us/azure/storage/blobs/concurrency-manage) serialize a versioned record. | An ETag conflict rejects a stale update. It does not atomically start a job, enforce a clock predicate, or retract a provider transmission. Never replay uncertain writes or starts. |
+
+**Grant evidence.** [GitHub OIDC](https://docs.github.com/en/actions/reference/security/oidc)
+supports custom audiences, workflow SHA, environment, repository ID, run ID
+and attempt. The [run and approval APIs](https://docs.github.com/en/rest/actions/workflow-runs)
+provide `created_at` and review history respectively. The JWT does not
+attest the target SHA, dispatch time or approver, and approval history does
+not sign a digest. Therefore trust the protected main job to check those
+facts and bind them to a separate audience hash **after** approval. Reject
+reruns, bypass and any change from the displayed tuple. Qualify audience
+encoding, discovery keys, clock precision and immutable workflow pinning;
+never substitute token issue time or job start for request time.
+
+**Work cutoff versus cleanup.** Use the [contract](contracts/evaluation.md#work-cutoff-and-cleanup)
+on that same path. Refuse admission unless the remaining budget covers
+the suite, clock uncertainty, final verification and stopping **work**.
+Do not reserve time for observing process disappearance. A replica timeout
+is relative, not tied to the original request. Even [Python cancellation](https://docs.python.org/3/library/asyncio-task.html#asyncio.wait_for)
+can exceed a timeout. A paused sender can resume between the last budget
+check and transmission; a hung scorer can outlive a timer. Local abort does
+not prove an accepted provider operation ended. Neither polling nor a
+watchdog proves timely cessation or stop issuance under these conditions.
+No verified bound here: do not enable based on a fail-closed report alone.
+
+Separately, named stop can return 202. Exact GET exposes `endTime` and
+`detailedStatus.replicas[].containers[]` status and exit codes, not a
+guarantee of completeness. Require affirmative evidence
+covering all replicas and descendants and excluding delayed work before reuse.
+Missing evidence keeps the slot closed, even indefinitely. Include residual
+compute and outstanding service charges in [sizing](data-model.md#capacity-and-cost).
+The earlier comparisons below preserve the reasons for rejection under their
+original assumptions; their ARM-only proof and shutdown-by-deadline tests
+are **historical**, not current acceptance criteria.
+
 ## Pass 2: joint ARM and cutoff comparison
 
 [Q1 B and Q2 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7733573817)
@@ -104,19 +155,9 @@ late. No direct provider, application or control-store access from GitHub.
 | Host limit and retries | [Replica timeout](https://learn.microsoft.com/en-us/azure/container-apps/jobs#job-settings), retry limit 0, parallelism and completion count 1. Maximum wait for a replica, not a documented absolute kill-and-confirm bound for every descendant or pending launch. | [Job wall clock](https://learn.microsoft.com/en-us/dotnet/api/azure.compute.batch.batchjobconstraints.maxwallclocktime?view=azure-dotnet) runs from job creation through task queueing and terminates running tasks on expiry. Task timeout alone starts too late. [Node recovery can retry even at zero](https://learn.microsoft.com/en-us/python/api/azure-batch/azure.batch.models.batchtask?view=azure-python). Refusing a second claim limits damage, not proof of zero retries. |
 | Incremental cost and operations | Reuse VNet environment and monitoring; [replica CPU and memory time](https://learn.microsoft.com/en-us/azure/container-apps/billing), no extra evaluator pool. Less infrastructure, but unresolved asynchronous start and stop. | Add [container-capable pool](https://learn.microsoft.com/en-us/azure/batch/batch-docker-container-workloads), [subnet](https://learn.microsoft.com/en-us/azure/batch/batch-virtual-network), [private endpoints](https://learn.microsoft.com/en-us/azure/batch/private-connectivity), quotas, node maintenance and cleanup. [VM, disk and network costs](https://learn.microsoft.com/en-us/azure/batch/plan-to-manage-costs) include idle capacity; cold allocation consumes deadline. |
 
-**Joint finding: neither qualifies.** Set `D = t₀ + 1,800 s` at the original
-protected request, before any queue. Require a proven reserve `M > 0` for clock
-uncertainty, host kill, shutdown and independent confirmation. For A, deny
-the claim unless `now + full replica timeout + M ≤ D`; for B, never submit
-the task unless `confirmed job creation + job limit + M ≤ D`. Both must
-fit the reviewed suite in the time left after queueing, image pull and
-startup. Recheck immediately before work, reject expired or cancelled starts and
-require the host to fence delayed delivery even if the entry point dies.
-An empty job created late must never receive work. These checks avoid
-resetting the clock; they **cannot supply** a missing host guarantee.
-Neither source bounds physical termination of the whole evaluator and
-confirmation by `D` under supervisor, relay or runner loss. Even a perfect
-ARM receipt cannot close that gap. Do not select either on timing samples.
+**Historical finding:** neither met the former requirement for confirmed
+termination by the deadline. See the [reassessment](#revised-pass-3-joint-proof-and-work-cutoff)
+for why a replica timer still cannot establish the work cutoff.
 
 Keep the [fixed constraints](#reuse-assessment-for-analysis-pass-1) and
 [LQ1–LQ7](quickstart.md#live-qualification-checklist) unchanged. Any new
@@ -255,15 +296,9 @@ smoke and suite:
    start. Reserve each model call before transmission; allow 500, fail before
    sending 501. Include SDK retries in the prohibition. Fence old workers and
    block new starts until termination is confirmed, even after lease expiry.
-3. **Request to finish.** Anchor the deadline at the original protected start
-   request, not replica readiness or claim. Azure must enforce `start + 1,800 s`
-   without GitHub. Include queueing, image pull, startup, calls, result and
-   shutdown. Reject late admission; cap each call by remaining time minus
-   a verified shutdown margin. Use a local monotonic cut-off plus independent
-   Azure expiry and termination covering hung or not-yet-started processes.
-   Prove it with delayed startup, runner loss, cancellation and hung-worker
-   trials. Merely failing the report, expiring a lease or requesting stop at
-   minute 30 is not termination proof. If no enforceable bound, **do not run**.
+3. **Request to verdict.** Queueing, image pull, startup, calls and verification
+   share the original 1,800 seconds. Stop work and request termination
+   independently of GitHub. Confirm shutdown separately before reuse.
 4. **Proof and cancellation.** A trusted regional verifier must correlate
    one complete result to that request and tuple and require confirmed timely
    completion. Expose only the FR-021 summary via protected observation.
@@ -341,6 +376,7 @@ hosted runner only in separately authorized protected operations.
 | Azure Blob over TLS | [State and plans](../../docs/runbooks/terraform-state.md) use authenticated network-reachable Blob, not ARM. Prove backend init, bootstrap read, lock/release, private `tfplans` write/read and exact hash before apply. Never publish bytes, use keys or open additional endpoints. |
 | Tooling and images | Verify pinned setup, provider downloads against locks, base pulls, Trivy and its database, immutable Actions artifact transfer, GHCR push, manifest digest and anonymous pull by digest. Require Azure pull separately. |
 | Existing app checks | [Delivery](../../code/tools/scripts/terraform_delivery.py) deploys existing secrets via [ARM](../../code/infra/terraform/modules/key-vault-secret/main.tf). Preserve deployment-only secret injection, Graph checks and [conditional functional journey](../../code/tools/scripts/check_environment.py) against configured app origins, including WebSocket access. These are not evaluation probes. Failure blocks qualification; never loosen app access. |
+| Proposed control HTTPS | Prove fixed origin, TLS, Entra API audience and separate GitHub grant on hosted `run`; deny other principals and bypass. Verify deployment freeze separately. No direct runner access to private state, evaluator, model or Language. |
 
 Keep the evidence in the existing variable slice: [environment validation](../../code/tools/scripts/validate_environment.py)
 rejects extra files. A Terraform precondition alone cannot repeat a clock check
@@ -393,20 +429,13 @@ or control-plane failure remains a risk. Include reserved watchdog compute,
 private state, retention, monitoring and idle app cost in FR-004 sizing.
 No watchdog, new role or store is authorized.
 
-Let `D = original request UTC + 1,800 s`. Latest safe intervention is
-`D − (clock error + watchdog scheduling/failover + stop propagation +
-shutdown grace + verification)`. Require defensible upper bounds for **all**
-terms and refuse admission without enough remaining time. No published
-bound was established for watchdog scheduling or ARM propagation. A
-best-effort stop plus observed percentiles cannot meet FR-019. The guard
-can reduce exposure and prevent a false pass, **not prove a hard deadline**
-on this evidence. Do not adopt or activate it. Require an enforceable
-platform bound or return for another design; failure drills are necessary
-but cannot substitute for that bound.
+No published bound was established for watchdog scheduling or ARM
+propagation. Removing shutdown confirmation from the timed interval does
+not make a watchdog alone sufficient for FR-019.
 
 ## 5. ARM correlation assessment
 
-**Blocking interface gap.** A private [internal app endpoint](https://learn.microsoft.com/en-us/azure/container-apps/connect-apps)
+**ARM alone (historical constraint).** A private [internal app endpoint](https://learn.microsoft.com/en-us/azure/container-apps/connect-apps)
 can serve an authenticated Azure peer, not the hosted caller via ARM. App
 state contains neither a consumed authorization nor a per-suite receipt.
 Do not infer identity from start time, app health, newest revision or
@@ -422,5 +451,5 @@ offer run IDs, but recovery can reuse parameters or skip activities;
 pipeline status alone is not app completion. Adding another orchestrator
 without proving private transport, replay prevention, receipt projection
 and cancellation is not a minimal fix. No such service is selected.
-Require a reviewed ARM operation mapping for the logical contract before
-implementation. No direct runner-to-app request or mutable app configuration.
+The revised proposal supplements ARM with authenticated application proof;
+it still gives the runner no direct route to the evaluator or mutable template.

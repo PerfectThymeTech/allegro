@@ -15,7 +15,7 @@ is governed by the rules below.
 
 `app_environment.synthetic_evaluation` in `int.tfvars.json` is absent/off by
 default. Only `int` in `swedencentral` can opt in. A reviewed `enabled` record
-contains unique account and synthetic app names, Language tier, model capacity units,
+contains unique account, control app, private state and job names, Language tier, model capacity units,
 the release binding, sizing and evidence below. `retire` is an explicit
 delete-only request tied to the last deployment, not an alternate enable mode.
 Do not accept an arbitrary image repository, endpoint, runner or model selector.
@@ -66,16 +66,19 @@ counts integral, demand nonnegative and nonzero for each required operation.
   per-document maxima separately. Round up using the verified SKU conversion
   and prove both rates fit the selected units, not just subscription quota.
 - For a reviewed suite of `N` model calls (`1..500`), require a feasible
-  bounded schedule within 1,800 seconds including startup, independent checks
-  and shutdown. `500 / 30` is an average, **not** a peak rate. Enforce rate
+  schedule strictly inside 1,800 seconds including approval, queueing, startup,
+  independent checks, verification and a proven work-stop margin, not cleanup
+  confirmation. Recheck remaining time before admission. `500 / 30` is an
+  average, **not** a peak rate. Enforce rate
   limits before sending. Record the application backlog drain time from its
   residual capacity using [#119's method](https://github.com/PerfectThymeTech/allegro/blob/177b4eed2327715da713d3336a0c94a0cae5cca9/specs/119-evaluation-foundation/research.md#sizing-by-model).
-- Bound spend by summing worst-case input and output token charges at reviewed
-  prices, capped Language transactions, replica CPU/memory × 1,800 seconds,
-  control operations and bounded telemetry. List idle supervisor, any
-  proposed guard and private state, fixed endpoint, workspace and
-  service costs separately. Reject an unanswered price, limit or affordability
-  check. Live synthetic measurements can tighten, never waive, preflight.
+- Price capped tokens and Language transactions (including abandoned calls),
+  active replica CPU/memory, control operations and telemetry. Separately
+  include residual replica rate × time until actual shutdown, continuing
+  controller, storage, endpoint, monitoring and service costs. Never treat
+  1,800 seconds as a billing cap. Require reviewed limits, prices, cleanup
+  exposure and escalation threshold within the cost ceiling; reject unknown
+  or unbounded exposure rather than treating an alert as a spending limit.
 
 ## Reviewed revision
 
@@ -99,7 +102,8 @@ reference form the audit chain. A changed binding requires new review.
 `Execution.app`, `Execution.name`, `Execution.dispatch`, `Execution.release`,
 `Execution.status`, `Execution.requested_at`, `Execution.deadline`,
 `Execution.nonce`, `Execution.fence`, `Execution.model_calls`,
-`Execution.terminated_at`; `Result.binding`, `Result.fixture_hash`,
+`Execution.host_id`, `Execution.claim`, `Execution.decided_at`,
+`Execution.cleanup`, `Execution.terminated_at`; `Result.binding`, `Result.fixture_hash`,
 `Result.model_version`, `Result.counts`, `Result.checks`, `Result.complete`,
 `Result.verdict`.
 
@@ -107,34 +111,41 @@ reference form the audit chain. A changed binding requires new review.
 stateDiagram-v2
     [*] --> Requested
     Requested --> Refused: any gate fails or busy
-    Requested --> Failed: cancelled before admission
-    Requested --> Claimed: consume grant and reserve slot atomically
-    Claimed --> Running: one process claims current fence
-    Claimed --> Failed: revoked before launch and no work confirmed
-    Running --> Stopping: result, cancellation or cutoff
-    Stopping --> Passed: complete matching receipt and timely termination
-    Stopping --> Failed: stopped but invalid or cancelled
-    Claimed --> Quarantined: uncertain admission
-    Running --> Quarantined: lost control
-    Stopping --> Quarantined: unconfirmed termination
-    Quarantined --> Failed: owner confirms termination
+    Requested --> Reserved: consume grant and acquire slot
+    Reserved --> Running: single authenticated claim
+    Reserved --> Failed: expiry, cancellation or uncertainty
+    Running --> Passed: complete joint proof before deadline
+    Running --> Failed: expiry, cancellation, mismatch or incomplete proof
     Refused --> [*]
     Passed --> [*]
     Failed --> [*]
 ```
 
-One opaque execution name per authenticated request, bound to app revision,
-GitHub run/attempt, exact release and single-use nonce. One slot across
-revisions; its increasing fence identifies the only valid claim. A stale
-fence or consumed nonce cannot authorize work. Preserve consumed markers
-until all corresponding grants are invalid. The original UTC request time
-precedes queueing; deadline equals that time plus 1,800 seconds, never reset.
-Project it onto a monotonic timer. A single atomic counter starts at zero
-and reserves up to 500 calls before transmission. No automatic retry.
-Termination time is absent until confirmed for the exact process and fence;
-missing or late proof never passes. A quarantined run is already a failure;
-only confirmed termination allows the slot to reopen. See the
-[guard candidate](contracts/evaluation.md#candidate-guard-protocol--not-adopted).
+`status` follows the diagram. One opaque name binds the fixed job resource,
+GitHub dispatch (run ID, attempt 1 and control SHA), promoted release and
+fresh nonce. Consume dispatch and nonce together across revisions; retain
+markers through expiry plus clock uncertainty. The monotonically increasing
+fence identifies one reservation. The ARM host ID is initially absent, then
+write-once from that start. The claim is initially absent, then write-once
+for one authenticated supervisor instance and that host ID and fence.
+An atomic model counter starts at zero, reserves before transmission and
+never exceeds 500 or refunds a reservation. No automatic retry.
+
+Original request UTC is the protected `run` dispatch creation time before
+queueing. Deadline is exactly that time + 1,800 s, never reset. `decided_at`
+is absent while pending; a pass requires verified joint completion strictly
+before expiry. A prior failure wins. Otherwise any unfinished attempt is
+failed **as of the deadline**, even if persistence is delayed. A late write
+or untrusted timestamp cannot establish a timely decision.
+
+Cleanup is independent of status. Reservation sets `cleanup=held`; completion
+or abort moves it to `stopping`, uncertainty to `quarantined`. Only positive
+proof for the exact execution (or definitive proof it never launched) moves
+either to `confirmed`, permitting release. `terminated_at` is absent unless
+actual exit is proven; record that UTC time even if after the deadline.
+No timeout, lease or restart releases the slot or revises the verdict.
+See [work cutoff and cleanup](contracts/evaluation.md#work-cutoff-and-cleanup).
+
 The regional result contains the binding (including execution and fence), actual model version, expected and
 observed case/check counts, completion and verdict. No samples. Discard raw
 responses in memory; retain only content-free diagnostics under reviewed
