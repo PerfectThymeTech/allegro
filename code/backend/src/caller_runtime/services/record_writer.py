@@ -321,7 +321,11 @@ def reconcile(current: Record, job: Snapshot) -> Record:
             delta.started_at, delta.revision, delta.idle_seconds, nonce=turn.nonce
         )
     if older:
-        current = current.reconcile_reopen(delta.started_at)
+        current = current.reconcile_reopen(
+            delta.started_at,
+            completed=job.at if job.kind == "waiting" else None,
+            idle_seconds=delta.idle_seconds,
+        )
     updated = _append(current, delta, turn.previous)
     facts = (current.facts if older else delta.facts).model_copy(
         update={"community_answer": current.facts.community_answer or delta.facts.community_answer}

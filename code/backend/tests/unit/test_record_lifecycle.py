@@ -75,3 +75,17 @@ def test_restart_uses_last_evidence_not_sweep_time(channel):
     if channel == "text":
         resumed = expired.resume(at(60), START, 30)
         assert resumed.wait(at(61), Facts()).effective(at(91)).length_seconds == 11
+
+
+def test_late_reply_bridges_only_the_last_idle_gap_and_preserves_an_actual_prior_gap():
+    original = record(idle_seconds=30).wait(at(2), Facts())
+    first = original.resume(at(40), START, 30).wait(at(42), Facts())
+    last = first.resume(at(73), START, 30).wait(at(74), Facts()).effective(at(104))
+    bridged = last.reconcile_reopen(at(70), completed=at(71), idle_seconds=30)
+    assert bridged.reopen_offsets_ms == (40_000,) and bridged.reopen_count == 1
+    assert bridged.active_since == at(40) and bridged.length_seconds == 36
+    assert bridged.ended_at == at(74) and bridged.end_reason == "idle"
+    assert type(last).model_validate_json(bridged.model_dump_json(by_alias=True)) == bridged
+    separate = last.reconcile_reopen(at(42), completed=at(43), idle_seconds=30)
+    assert separate.reopen_offsets_ms == (40_000, 73_000) and separate.length_seconds == 6
+    assert separate.reopen_floor == at(73)

@@ -238,6 +238,12 @@ class RecordSummary(Position):
         return self.finish(self.last_reply_at, "idle", self.facts)
 
 
+class IdleBoundary(Metadata):
+    since: RecordTime
+    reply: RecordTime
+    floor: RecordTime | None
+
+
 class Record(RecordSummary):
     run_id: Identifier | None = Field(default=None, alias="runId", exclude_if=lambda x: x is None)
     item_id: Identifier | None = Field(default=None, alias="itemId", exclude_if=lambda x: x is None)
@@ -273,6 +279,9 @@ class Record(RecordSummary):
     periodic_at: RecordTime | None = Field(default=None, alias="periodicAt")
     reopen_floor: RecordTime | None = Field(
         default=None, alias="reopenFloor", exclude_if=lambda v: v is None
+    )
+    prior_idle: IdleBoundary | None = Field(
+        default=None, alias="priorIdle", exclude_if=lambda v: v is None
     )
     _detail_bytes: int = PrivateAttr(default=0)
 
@@ -313,6 +322,11 @@ class Record(RecordSummary):
                 update={
                     "active_since": at,
                     "reopen_floor": record.due_at,
+                    "prior_idle": IdleBoundary(
+                        since=record.active_since, reply=record.ended_at, floor=record.reopen_floor
+                    )
+                    if record.end_reason == "idle"
+                    else None,
                     "sum_previous_active_ms": record.elapsed_ms(record.ended_at),
                 }
             )
@@ -330,28 +344,70 @@ class Record(RecordSummary):
             }
         ).checkpoint(at)
 
-    def reconcile_reopen(self, admitted: datetime) -> Self:
-        """Only admissions after the preceding close deadline belong to this interval."""
+    def reconcile_reopen(
+        self, admitted: datetime, *, completed: datetime | None = None, idle_seconds: int = 0
+    ) -> Self:
+        """Correct only the most recent split. A delayed reply may invalidate it entirely."""
         if (
             self.reopen_floor is None
-            or not self.reopen_floor <= admitted < self.active_since
+            or admitted >= self.active_since
             or self.end_reason == "goodbye"
         ):
             return self
-        corrected = self.model_copy(update={"active_since": admitted})
+        offsets = self.reopen_offsets_ms
+        retained = bool(offsets) and len(offsets) == self.reopen_count
+        if admitted < self.reopen_floor:
+            prior = self.prior_idle
+            if prior is None or completed is None or not prior.reply <= admitted <= completed:
+                return self
+            due = completed + timedelta(seconds=idle_seconds)
+            previous = self.sum_previous_active_ms - milliseconds(prior.since, prior.reply)
+            if due <= self.active_since:
+                # The gap was real, but the previous active span lasted longer.
+                corrected = self.model_copy(
+                    update={
+                        "prior_idle": prior.model_copy(update={"reply": completed}),
+                        "reopen_floor": due,
+                        "sum_previous_active_ms": previous + milliseconds(prior.since, completed),
+                    }
+                )
+            else:
+                corrected = self.model_copy(
+                    update={
+                        "active_since": prior.since,
+                        "reopen_floor": prior.floor,
+                        "sum_previous_active_ms": previous,
+                        "reopen_count": self.reopen_count - 1,
+                        "prior_idle": None,
+                    }
+                )
+                if retained:
+                    corrected = corrected.model_copy(update={"reopen_offsets_ms": offsets[:-1]})
+                    corrected._detail_bytes -= _row_bytes(offsets[-1]) + (len(offsets) > 1)
+        else:
+            corrected = self.model_copy(update={"active_since": admitted})
+            if retained:
+                offset = milliseconds(self.started_at, admitted)
+                corrected = corrected.model_copy(
+                    update={"reopen_offsets_ms": (*offsets[:-1], offset)}
+                )
+                corrected._detail_bytes += _row_bytes(offset) - _row_bytes(offsets[-1])
         if self.ended_at is not None:
             corrected = corrected.model_copy(
                 update={"length_seconds": corrected.elapsed_ms(self.ended_at) / 1000}
             )
-        offsets = self.reopen_offsets_ms
-        if offsets and len(offsets) == self.reopen_count:
-            offset = milliseconds(self.started_at, admitted)
-            corrected = corrected.model_copy(update={"reopen_offsets_ms": (*offsets[:-1], offset)})
-            corrected._detail_bytes += _row_bytes(offset) - _row_bytes(offsets[-1])
         return corrected
 
     @model_validator(mode="after")
     def validate_details(self) -> Self:
+        prior = self.prior_idle
+        if prior is not None and (
+            self.reopen_floor is None
+            or not self.started_at <= prior.since <= prior.reply < self.reopen_floor
+            or milliseconds(prior.since, prior.reply) > self.sum_previous_active_ms
+            or (prior.floor is not None and not self.started_at <= prior.floor <= prior.since)
+        ):
+            raise ValueError("invalid_idle_boundary")
         if self.reopen_floor is not None and (
             not self.reopen_count or not self.started_at <= self.reopen_floor <= self.active_since
         ):
