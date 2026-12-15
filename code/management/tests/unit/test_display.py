@@ -277,7 +277,7 @@ def test_kpi_judgement_is_independent_of_direction(direction, arrow, judgement, 
     assert "vs. yesterday" in rendered and "Trend" in rendered
     assert any(
         '"aria-hidden":"true"' in span["props"]
-        and {"contents": json.dumps(f"{arrow} 0.2 s")} in span["children"]
+        and {"contents": json.dumps(f"{arrow} 0.2 s, {judgement}")} in span["children"]
         for span in _elements(result.render(), "span")
     )
 

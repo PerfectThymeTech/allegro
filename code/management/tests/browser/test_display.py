@@ -334,14 +334,15 @@ def _check_cards(section: Locator):
     _expect_token(rule, "background-color", "line")
 
 
-def _check_kpis(group: Locator):
+def _check_kpis(group: Locator, *, forced_colors: bool = False):
     cards = group.locator(":scope > div > *")
     expect(cards).to_have_count(4)
     first = cards.first
     expect(first).to_have_css("padding", "16px")
     label = first.get_by_text("Conversations", exact=True)
     expect(label).to_have_css("font-size", "12.5px")
-    _expect_token(label, "color", "fg-muted")
+    if not forced_colors:
+        _expect_token(label, "color", "fg-muted")
     expect(first.locator("svg")).to_have_css("width", "14px")
     value = first.get_by_text("1,284", exact=True)
     expect(value).to_have_css("font-size", "30px")
@@ -350,17 +351,21 @@ def _check_kpis(group: Locator):
     _expect_token(value, "font-family", "font-d")
     comparison = first.get_by_text("vs. yesterday", exact=True)
     expect(comparison).to_have_css("font-size", "12px")
-    _expect_token(comparison, "color", "fg-subtle")
+    if not forced_colors:
+        _expect_token(comparison, "color", "fg-subtle")
     for text, spoken, ink in (
-        ("▲ 8%", "up 8%, better", "ok-ink"),
-        ("▼ 0.2 s", "down 0.2 s, better", "ok-ink"),
-        ("▲ 3%", "up 3%, worse", "danger-ink"),
-        ("▼ 2%", "down 2%, worse", "danger-ink"),
+        ("▲ 8%, better", "up 8%, better", "ok-ink"),
+        ("▼ 0.2 s, better", "down 0.2 s, better", "ok-ink"),
+        ("▲ 3%, worse", "up 3%, worse", "danger-ink"),
+        ("▼ 2%, worse", "down 2%, worse", "danger-ink"),
     ):
         delta = group.get_by_text(text, exact=True)
+        expect(delta).to_be_visible()
+        expect(delta).to_have_css("clip-path", "none")
         expect(delta).to_have_css("font-weight", "700")
         expect(delta).to_have_css("font-size", "12px")
-        _expect_token(delta, "color", ink)
+        if not forced_colors:
+            _expect_token(delta, "color", ink)
         expect(group.get_by_text(spoken, exact=True)).to_have_css("clip-path", "inset(50%)")
         snapshot = delta.locator("..").aria_snapshot()
         assert spoken in snapshot and text not in snapshot
@@ -393,6 +398,8 @@ def test_layout_gallery_and_inclusive_grid_breakpoint(browser: Browser, gallery_
             else:
                 assert wide.bounding_box()["width"] >= 2 * single.bounding_box()["width"]
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.emulate_media(forced_colors="active")
+        _check_kpis(kpis, forced_colors=True)
 
 
 def _check_table_styles(page, grid: Locator):

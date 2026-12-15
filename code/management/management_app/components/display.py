@@ -191,7 +191,7 @@ def _delta_row(delta: KpiDelta) -> rx.Component:
         rx.Component,
         rx.el.div(
             rx.el.span(
-                f"{arrow} {delta.amount}",
+                f"{arrow} {delta.amount}, {delta.judgement}",
                 aria_hidden="true",
                 font_weight=var("fw-700"),
                 color=var(ink),

@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-15
 ---
 
@@ -98,3 +98,4 @@ on the human's behalf.
 - 2026-12-15 — Merge order: main 9a8c1f7 has no #123 controls; #189 still open in draft. Verified temporary buttons, badges, clipboard, card link and area-local Retry. Second merger must follow the [handoff table](contracts/display.md): small Retry with unchanged callback, #124 icons/cards/tiles in #123, real #123 chips, Copy and buttons in #124 facts, actions and all three compositions; check both sections with one switch in both themes (SC-009).
 - 2026-12-15 — implementation complete
 - 2026-12-15 — converged after 1 pass(es); tests green
+- 2026-12-15 — review round 1: 2 applied, 0 rejected, 0 escalated

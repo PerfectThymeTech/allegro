@@ -81,8 +81,9 @@ data or persist state. Pass untrusted strings as text, never as markup.
   icon tile, title (`h2`), subtext and right-hand action. At 1180 px and below `card_grid`
   reduces four columns to two and other multi-column layouts to one.
 - `kpi_card` accepts a sparkline child. In `KpiDelta` specify direction and judgement separately:
-  decreasing latency can mean “down 0.2 s, better”. Use `large_number`, `section_label` and
-  `separator` for standalone values, labels and rules.
+  decreasing latency can mean “down 0.2 s, better”. The card shows the judgement as text, so
+  it stays readable without colour. Use `large_number`, `section_label` and `separator` for
+  standalone values, labels and rules.
 - `tile_group` wraps persona, estimate, key-value and metric tiles. Pair a `meter` with its
   visible value or missing-data text. Its segments and optional target are decorative.
 - `row_group` is a list. Use `list_row` for information and an optional right slot, `check_row`
