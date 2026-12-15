@@ -241,6 +241,37 @@ recovering turn medians exceeded 1 ms. All frame medians passed.
 | Recovering | 1.0068 / 1.3286 | 0.0212 / 0.1061 |
 | Full queue | 0.3864 / 0.3939 | 0.0293 / 0.0060 |
 
+**Isolated Linux requalification (2026-12-15, CPython 3.15.2; Linux only).** The
+current branch passed five paired runs in each mode with the existing limits,
+real text-conversation and audio-frame paths, and no acceptance-criteria
+changes. The earlier Linux failures were not reproduced in this isolated run.
+Paired p95 differences are enabled minus disabled; each cell is median / spread
+(maximum minus minimum), in milliseconds.
+
+| Mode | Turn median / spread | Frame median / spread |
+|---|---:|---:|
+| Healthy | 0.1094 / 0.0202 | 0.0019 / 0.0002 |
+| Delayed 3 s | 0.2883 / 0.0227 | 0.0011 / 0.0004 |
+| Failed | 0.1008 / 0.0185 | 0.0011 / 0.0006 |
+| Recovering | 0.2228 / 0.0161 | 0.0025 / 0.0006 |
+| Overloaded | 0.1028 / 0.0314 | 0.0093 / 0.0004 |
+
+All turn and frame medians were below 1 ms and 0.1 ms respectively. Caller
+events, answers and submissions matched in every paired run; independently
+measured losses matched the metric in every run: 0 healthy, 5 delayed, 4
+failed, 2 recovering and 166 in the separate prefilled-queue case. A delayed
+path profile showed the measured work remained on the event loop's asynchronous
+writer path; it did not identify a reproducible caller-path regression.
+
+The seven-day test passed 100 first-page and 100 aggregate requests over all
+16,800 rows, with all 168 hourly buckets correct. The 100-request p95 / standard
+deviation were **10.6 / 0.7 ms** for the 100-record page and **508.1 / 6.0 ms**
+for hourly aggregates. A diagnostic profile of one aggregate pass retained
+strict row validation and round-trip checks; it took 0.816 s under profiling.
+The earlier aggregate 503 was not reproduced, and the five-second read timeout
+was not changed. The prior Windows latency and aggregate failures remain
+unresolved; Windows has not been requalified.
+
 ### Before production
 
 Review the Terraform plan, privacy and effective grants. Repeat under deployed load,
