@@ -13,6 +13,7 @@ from azure.core import MatchConditions
 from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.exceptions import (
     HttpResponseError,
+    ResourceModifiedError,
     ResourceNotFoundError,
     ServiceRequestError,
     ServiceResponseError,
@@ -35,6 +36,14 @@ class StoreUnavailable(RuntimeError):
 
 
 class CorruptRecording(StoreUnavailable):
+    pass
+
+
+class ScopeMismatch(StoreUnavailable):
+    pass
+
+
+class VersionConflict(StoreUnavailable):
     pass
 
 
@@ -189,7 +198,7 @@ async def _read[T](operation: Callable[[], Awaitable[T]]) -> T:
         try:
             async with asyncio.timeout(2):
                 return await operation()
-        except ResourceNotFoundError:
+        except ResourceNotFoundError, ScopeMismatch:
             raise
         except HttpResponseError as error:
             if error.status_code not in {408, 429, 500, 502, 503, 504}:
@@ -208,16 +217,91 @@ class RecordingStore:
             endpoint, "recordings", credential=credential, retry_total=0
         )
 
-    async def locate(self, identifier: str) -> Location | None:
+    async def locate(self, identifier: str, *, strict: bool = False) -> Location | None:
         if not RECORDING.fullmatch(identifier):
             return None
         blob = self._container.get_blob_client(_path(identifier))
         try:
             props = await _read(blob.get_blob_properties)
             item = _metadata(props.metadata, props.size, props.etag)
-        except ResourceNotFoundError, ValueError, KeyError, TypeError, AttributeError:
+        except ResourceNotFoundError:
             return None
-        return item if item.id == identifier and item.environment == self.environment else None
+        except ValueError, KeyError, TypeError, AttributeError:
+            if strict:
+                raise ScopeMismatch from None
+            return None
+        if item.id == identifier and item.environment == self.environment:
+            return item
+        if strict:
+            raise ScopeMismatch
+        return None
+
+    async def page(
+        self, run_id: str | None, cursor: str | None
+    ) -> tuple[list[Location], str | None]:
+        if run_id is not None and not RUN.fullmatch(run_id):
+            raise ScopeMismatch
+        prefix = f"v1/run/{run_id}/" if run_id else "v1/"
+        limit = 1 if run_id else 256
+
+        async def listing() -> tuple[list[Location], str | None]:
+            pages = self._container.list_blobs(
+                name_starts_with=prefix, results_per_page=limit, include=["metadata"]
+            ).by_page(continuation_token=cursor)
+            entries: list[Location] = []
+            async for entry in await anext(pages):
+                try:
+                    item = _metadata(entry.metadata, entry.size, entry.etag)
+                except ValueError, KeyError, TypeError, AttributeError:
+                    raise ScopeMismatch from None
+                if (
+                    len(entries) >= limit
+                    or item.environment != self.environment
+                    or not entry.name.startswith(prefix)
+                    or entry.name != _path(item.id)
+                ):
+                    raise ScopeMismatch
+                entries.append(item)
+            if not hasattr(pages, "continuation_token"):
+                raise StoreUnavailable
+            token = pages.continuation_token or None
+            if token and (len(token) > 4096 or token == cursor or not entries):
+                raise StoreUnavailable
+            return entries, token
+
+        try:
+            return await _read(listing)
+        except ResourceNotFoundError:
+            raise StoreUnavailable from None
+
+    async def erase(self, item: Location) -> bool:
+        """Confirm absence after ambiguous replies; never repeat an unconditional mutation."""
+        if item.environment != self.environment:
+            raise ScopeMismatch
+        blob = self._container.get_blob_client(_path(item.id))
+        try:
+            async with asyncio.timeout(2):
+                await blob.delete_blob(
+                    etag=item.etag, match_condition=MatchConditions.IfNotModified
+                )
+            return True
+        except ResourceNotFoundError:
+            return True
+        except ResourceModifiedError:
+            raise VersionConflict from None
+        except HttpResponseError as error:
+            if error.status_code == 412:
+                raise VersionConflict from None
+            if error.status_code not in {408, 429, 500, 502, 503, 504}:
+                raise StoreUnavailable from None
+        except TimeoutError, ServiceRequestError, ServiceResponseError:
+            pass
+        current = await self.locate(item.id, strict=True)
+        if current is None:
+            return True
+        if current.etag != item.etag:
+            raise VersionConflict
+        return False
 
     async def first(self, run_id: str) -> Location | None:
         if not RUN.fullmatch(run_id):

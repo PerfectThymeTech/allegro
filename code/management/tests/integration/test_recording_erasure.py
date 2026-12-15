@@ -210,6 +210,26 @@ def test_verify_all_members_before_deleting_and_keep_other_prefixes(erasure):
     assert set(blobs.entries) == {other.name} and last.name in blobs.deleted
 
 
+def test_checkpoint_must_be_confirmed_before_deleting(erasure):
+    erasure.blobs.add(member(1))
+    erasure.container.reject_replace = True
+    remove(erasure, 503)
+    assert not erasure.blobs.deleted
+    erasure.container.reject_replace = False
+    erasure.container.lose_reply = True
+    remove(erasure, 204)
+    (item,) = erasure.container.documents.values()
+    assert item["deletedCount"] == 1 and item["outcome"] == "success"
+
+
+def test_invalid_run_request_and_missing_csrf_do_not_delete(erasure):
+    erasure.blobs.add(member(1))
+    remove(erasure, 404, headers=erasure.headers | {"X-CSRF-Token": ""})
+    remove(erasure, 400, RUN_URL + "?cursor=untrusted")
+    response = erasure.client.request("DELETE", RUN_URL, headers=erasure.headers, content=b"x")
+    assert response.status_code == 400 and not erasure.blobs.deleted
+
+
 def test_resume_both_phases_after_batch_timeout_restart_and_lost_ack(erasure):
     blobs = erasure.blobs
     for i in range(257):
@@ -269,7 +289,7 @@ def test_parallel_owner_retries_never_fork_or_count_twice(erasure):
             results = await asyncio.gather(
                 *(client.delete(RUN_URL, headers=erasure.headers) for _ in range(3))
             )
-            assert all(r.status_code in {202, 204} for r in results)
+            assert all(r.status_code in {202, 204} for r in results), results
 
     asyncio.run(race())
     remove(erasure, 204)

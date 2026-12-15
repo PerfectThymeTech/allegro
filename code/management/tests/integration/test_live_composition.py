@@ -223,9 +223,20 @@ def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monke
                     denied = await http.get(url)
                     private(denied)
                     assert denied.status_code == 404 and "content-range" not in denied.headers
+                    deleted = await http.delete(
+                        f"/v1/recordings/{ID}",
+                        headers={
+                            "Cookie": f"{access.identity.cookie_name}={ticket.cookie}",
+                            "Origin": access.identity.policy.origin,
+                            "X-CSRF-Token": ticket.csrf,
+                        },
+                    )
+                    assert deleted.status_code == 204
+                    blob.delete_blob.assert_awaited_once()
                 assert [d["reason"] for d in Cosmos.shared["call-audit"].documents.values()] == [
                     "play",
                     "not_found",
+                    "delete",
                 ]
             client.return_value.close.assert_awaited_once()
 

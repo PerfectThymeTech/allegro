@@ -189,9 +189,11 @@ class ProtectedReflexBoundary:
             "/v1/runtime/capabilities/execute",
             "/v1/security/revocations",
             "/v1/console/tickets",
+            "/v1/recordings",
         }:
             raise ValueError("unreviewed_business_ingress")
         self.app = app
+        self.recordings = "/v1/recordings" in additional_paths
         self.allowed = {
             "/auth/callback",
             "/auth/logout",
@@ -199,12 +201,17 @@ class ProtectedReflexBoundary:
             "/v2/configuration",
             "/_event",
             "/_event/",
-        } | additional_paths
+        } | (additional_paths - {"/v1/recordings"})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
             # Reflex mounts mutating routes of its own; only reviewed paths may change state.
-            if scope["path"] not in self.allowed:
+            recording = (
+                self.recordings
+                and scope["method"] == "DELETE"
+                and re.fullmatch(r"/v1/recordings/(?:runs/)?[^/]+", scope["path"])
+            )
+            if scope["path"] not in self.allowed and not recording:
                 response = JSONResponse(
                     {"error": "unreviewed_ingress_prohibited"},
                     status_code=403,

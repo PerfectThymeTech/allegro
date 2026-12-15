@@ -1,5 +1,6 @@
 """Authorize a verified actor against this environment before reading any media index."""
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
@@ -7,9 +8,16 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from management_app.adapters.recording_audit import RecordingAudit, Reservation
-from management_app.adapters.recording_store import Location, Media, RecordingStore
+from management_app.adapters.recording_store import (
+    Location,
+    Media,
+    RecordingStore,
+    ScopeMismatch,
+    StoreUnavailable,
+    VersionConflict,
+)
 from management_app.metrics import ManagementMetrics
-from management_app.models.recording import RECORDING, RUN, Action
+from management_app.models.recording import RECORDING, RUN, Action, Checkpoint, PendingDelete
 from management_app.services.recording_playback import Playback
 
 
@@ -20,7 +28,7 @@ class Actor:
     editor: bool
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class Grant:
     audit: Reservation
     media: Media | None
@@ -115,3 +123,84 @@ class Recordings:
             return None
         audit = await self.timed("audit", self.audit.reserve(action, target, actor.key))
         return Grant(audit, media)
+
+    async def delete(self, grant: Grant) -> int:
+        if grant.media is None:
+            return 404
+        try:
+            removed = await self.timed("store", self.store.erase(grant.media.location))
+        except VersionConflict:
+            return 409
+        return 204 if removed else 503
+
+    async def _checkpoint(
+        self, grant: Grant, progress: Checkpoint, *, removed: bool = False
+    ) -> None:
+        count = grant.audit.record.deleted_count or 0
+        grant.audit = await self.timed(
+            "audit",
+            self.audit.complete(
+                grant.audit,
+                "pending",
+                "pending",
+                checkpoint=progress,
+                deleted_count=count + int(removed),
+            ),
+        )
+
+    async def _verify(self, item: Location, run_id: str, owner: str) -> None:
+        if not self._member(item, run_id) or item.owner_key != owner:
+            raise ScopeMismatch
+        media = await self.timed("store", self.store.open(item, self.clock()))
+        if media.state not in {"complete", "failed", "incomplete"}:
+            raise VersionConflict
+
+    async def delete_run(self, grant: Grant, deadline: float) -> int:
+        run_id = grant.audit.record.run_id
+        if not run_id:
+            return 404
+        owner = grant.audit.record.actor
+        try:
+            async with asyncio.timeout_at(deadline):
+                for _ in range(256):
+                    progress = grant.audit.record.checkpoint
+                    if not progress or progress.phase == "done":
+                        return 503
+                    pending = progress.pending
+                    if pending:
+                        item = await self.timed("store", self.store.locate(pending.id, strict=True))
+                        if item is not None:
+                            if item.etag != pending.etag:
+                                raise VersionConflict
+                            await self._verify(item, run_id, owner)
+                    else:
+                        page, cursor = await self.timed(
+                            "store", self.store.page(run_id, progress.cursor)
+                        )
+                        if not page:
+                            return 204
+                        item = page[0]
+                        await self._verify(item, run_id, owner)
+                        if progress.phase == "verify":
+                            await self._checkpoint(
+                                grant,
+                                Checkpoint(phase="verify" if cursor else "delete", cursor=cursor),
+                            )
+                            continue
+                        # Only a durable intent lets a retry count an already absent member.
+                        await self._checkpoint(
+                            grant,
+                            Checkpoint(
+                                phase="delete", pending=PendingDelete(id=item.id, etag=item.etag)
+                            ),
+                        )
+                    if item is not None and not await self.timed("store", self.store.erase(item)):
+                        return 202
+                    await self._checkpoint(grant, Checkpoint(phase="delete"), removed=True)
+        except ScopeMismatch:
+            return 404
+        except VersionConflict:
+            return 409
+        except TimeoutError, StoreUnavailable:
+            return 202
+        return 202

@@ -14,7 +14,15 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 
 from management_app.adapters.audit_repository import AuditContainer
 from management_app.adapters.configuration_repository import COSMOS_METADATA, Document
-from management_app.models.recording import RECORDING, RUN, Action, Audit, Outcome, Reason
+from management_app.models.recording import (
+    RECORDING,
+    RUN,
+    Action,
+    Audit,
+    Checkpoint,
+    Outcome,
+    Reason,
+)
 
 AUDIT_TTL = 86400
 RUN_TTL = 31 * AUDIT_TTL
@@ -40,6 +48,12 @@ class AuditUnavailable(RuntimeError):
 class Reservation:
     record: Audit
     etag: str
+
+
+class Advanced(AuditUnavailable):
+    def __init__(self, saved: Reservation) -> None:
+        super().__init__("checkpoint_advanced")
+        self.saved = saved
 
 
 def _parse(document: Document) -> Reservation:
@@ -114,6 +128,15 @@ class RecordingAudit:
         ):
             raise AuditUnavailable
         if saved.record != record:
+            if (
+                etag
+                and saved.etag != etag
+                and record.checkpoint
+                and saved.record.checkpoint
+                and saved.record.actor == record.actor
+                and saved.record.run_id == record.run_id
+            ):
+                raise Advanced(saved)
             # Only a verified owner's retry can join an earlier logical run operation.
             if not (
                 etag is None
@@ -143,6 +166,7 @@ class RecordingAudit:
             recordingId=target if not run and RECORDING.fullmatch(target) else None,
             runId=target if run and RUN.fullmatch(target) else None,
             deletedCount=0 if run else None,
+            checkpoint=Checkpoint(phase="verify") if owner_run else None,
             correlationId=uuid4().hex,
             ttl=RUN_TTL if owner_run else AUDIT_TTL,
         )
@@ -155,6 +179,7 @@ class RecordingAudit:
         reason: Reason,
         *,
         deleted_count: int | None = None,
+        checkpoint: Checkpoint | None = None,
     ) -> Reservation:
         current = reservation.record
         if current.outcome != "pending":
@@ -167,6 +192,10 @@ class RecordingAudit:
                 raise AuditUnavailable
             outcome = "pending"
         fields = current.model_dump()
+        if current.checkpoint and outcome == "success":
+            fields["checkpoint"] = Checkpoint(phase="done")
+        elif checkpoint is not None:
+            fields["checkpoint"] = checkpoint
         if deleted_count is not None:
             if current.deleted_count is None or deleted_count < current.deleted_count:
                 raise AuditUnavailable

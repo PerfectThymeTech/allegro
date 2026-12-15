@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.types import Message, Receive, Scope, Send
 
-from management_app.adapters.recording_audit import AuditUnavailable, Reservation
+from management_app.adapters.recording_audit import Advanced, AuditUnavailable, Reservation
 from management_app.adapters.recording_store import CorruptRecording
 from management_app.models.recording import RECORDING, RUN, Action, Outcome, Reason
 from management_app.observability import Telemetry
@@ -139,7 +139,10 @@ class RecordingAccess:
                     if action == "delete_run" and reservation.record.outcome == "success":
                         self._event(action, target, action, reservation)
                         return Response(status_code=204, headers=PRIVATE)
-                    response, reason = await self._perform(action, grant, operation)
+                    try:
+                        response, reason = await self._perform(action, grant, operation)
+                    finally:
+                        reservation = grant.audit
                     if isinstance(response, _Audio):
                         # ASGI sends the body only after dispatch has returned.
                         return response
@@ -171,6 +174,10 @@ class RecordingAccess:
             reservation = await self.service.timed(
                 "audit", self.service.audit.complete(reservation, outcome, reason)
             )
+        except Advanced as race:
+            done = race.saved.record.outcome == "success"
+            self._event(action, target, "delete_run" if done else "pending", race.saved)
+            return Response(status_code=204 if done else 202, headers=PRIVATE)
         except AuditUnavailable:
             self._event(action, target, "audit_unavailable", reservation)
             return failure(503)
@@ -307,6 +314,34 @@ class _Audio(Response):
 
 def create_router(access: RecordingAccess) -> APIRouter:
     router = APIRouter()
+
+    @router.delete("/v1/recordings/runs/{target}")
+    async def delete_run(request: Request, target: str) -> Response:
+        deadline = asyncio.get_running_loop().time() + 25
+
+        async def advance(grant: Grant) -> Response:
+            if request.query_params:
+                return failure(400)
+            async with asyncio.timeout_at(deadline):
+                async for part in request.stream():
+                    if part:
+                        return failure(400)
+            return Response(status_code=await access.service.delete_run(grant, deadline))
+
+        try:
+            async with asyncio.timeout(30):
+                return await access.dispatch(request, "delete_run", target, advance)
+        except TimeoutError:
+            return failure(503)
+
+    @router.delete("/v1/recordings/{target}")
+    async def delete(request: Request, target: str) -> Response:
+        async def remove(grant: Grant) -> Response:
+            if request.query_params:
+                return failure(400)
+            return Response(status_code=await access.service.delete(grant))
+
+        return await access.dispatch(request, "delete", target, remove)
 
     @router.get("/v1/recordings/{target:path}/audio")
     async def audio(request: Request, target: str) -> Response:

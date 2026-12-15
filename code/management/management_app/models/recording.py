@@ -33,6 +33,17 @@ type Reason = Literal[
 ]
 
 
+class PendingDelete(TestMetadata):
+    id: RecordingId
+    etag: str = Field(min_length=1, max_length=256, pattern=r"^[!-~]+$")
+
+
+class Checkpoint(TestMetadata):
+    phase: Literal["verify", "delete", "done"]
+    cursor: str | None = Field(default=None, min_length=1, max_length=4096)
+    pending: PendingDelete | None = None
+
+
 class Audit(TestMetadata):
     id: str = Field(pattern=r"^recording-(?:[0-9a-f]{32}|[0-9a-f]{64})$")
     timestamp: AwareTime
@@ -42,6 +53,7 @@ class Audit(TestMetadata):
     recording_id: RecordingId | None = Field(default=None, alias="recordingId")
     run_id: RunId | None = Field(default=None, alias="runId")
     deleted_count: int | None = Field(default=None, alias="deletedCount", ge=0, le=2**31 - 1)
+    checkpoint: Checkpoint | None = None
     outcome: Outcome = "pending"
     reason: Reason = "pending"
     correlation_id: RunId = Field(alias="correlationId")
@@ -50,6 +62,21 @@ class Audit(TestMetadata):
     @model_validator(mode="after")
     def scope(self) -> Self:
         run = self.action == "delete_run"
+        progress = self.checkpoint
+        if self.day_bucket.startswith("run-") != (progress is not None):
+            raise ValueError("invalid_checkpoint")
+        if progress and (
+            (progress.phase == "done") != (self.outcome == "success")
+            or progress.cursor is not None
+            and progress.phase != "verify"
+            or progress.pending is not None
+            and (
+                progress.phase != "delete"
+                or progress.pending.etag == "*"
+                or not progress.pending.id.startswith(f"r_{self.run_id}_")
+            )
+        ):
+            raise ValueError("invalid_checkpoint")
         if (
             (self.recording_id if run else self.run_id) is not None
             or run != (self.deleted_count is not None)
