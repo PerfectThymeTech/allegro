@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import unquote_plus, urlsplit
 
 import httpx
 from ci import ROOT
@@ -29,6 +30,8 @@ ENVIRONMENTS = ROOT / "code/infra/environments"
 ALLOWED_SKIP = "public_access_disabled"
 GRAPH = "https://graph.microsoft.com/v1.0"
 ARM = "https://management.azure.com"
+REVISION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+MAX_REVISION_PAGES = 100
 IMAGE_REPOSITORY = r"[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+"
 IMAGE_REFERENCE = re.compile(
     rf"{IMAGE_REPOSITORY}(?::[A-Za-z0-9_][A-Za-z0-9_.-]{{0,127}})?(?:@{DIGEST.pattern})?"
@@ -290,7 +293,7 @@ def revision_state(
     if properties is None:
         properties = app_properties(context, app["id"])
     latest = properties.get("latestRevisionName")
-    if not isinstance(latest, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", latest):
+    if not isinstance(latest, str) or not REVISION_NAME.fullmatch(latest):
         return False, "no revision"
     revision = fetch_revision(context, app["id"], latest)
     healthy, reason = revision_health(object_at(revision, "properties"))
@@ -352,6 +355,88 @@ def image_matches(expected: str, actual: str) -> bool:
     return registry.lower() == actual_registry.lower() and image == actual_image
 
 
+def revision_continuation(link: str, collection: str, version: str) -> str | None:
+    if not isinstance(link, str) or re.search(r"[\x00-\x20#]|%(?![0-9A-Fa-f]{2})", link):
+        return None
+    url = urlsplit(link)
+    if f"{url.scheme}://{url.netloc.lower()}" != ARM or url.path != collection:
+        return None
+    # Keep opaque continuation tokens intact. CliAccess supplies the API version itself.
+    query = []
+    has_version = False
+    for part in url.query.split("&"):
+        key, _, value = part.partition("=")
+        if not key or not value:
+            return None
+        if unquote_plus(key).lower() == "api-version":
+            if has_version or unquote_plus(value) != version:
+                return None
+            has_version = True
+        else:
+            query.append(part)
+    return f"{collection}?{'&'.join(query)}" if query else None
+
+
+def serving_detail(
+    context: Context, app_id: str, name: str, state: dict[str, Any]
+) -> dict[str, Any]:
+    template = state.get("template", {})
+    containers = object_at(template).get("containers")
+    missing_image = isinstance(template, dict) and "containers" not in template
+    if isinstance(containers, list) and len(containers) == 1 and isinstance(containers[0], dict):
+        missing_image = "image" not in containers[0]
+    if not missing_image and "active" in state and "healthState" in state:
+        return state
+    detail = object_at(fetch_revision(context, app_id, name))
+    if detail.get("name", name) != name:
+        return state
+    # A named read may fill gaps, but must not replace observed failures.
+    fields = object_at(detail, "properties")
+    if missing_image and "template" in fields:
+        state = {**state, "template": fields["template"]}
+    return {**fields, **state}
+
+
+def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]] | None:
+    collection = f"{app_id}/revisions"
+    version = API_VERSIONS["microsoft.app/containerapps"]
+    path = collection
+    pages = set()
+    names = set()
+    serving = {}
+    while path:
+        if path in pages or len(pages) >= MAX_REVISION_PAGES:
+            return None
+        pages.add(path)
+        try:
+            page = object_at(context.access.arm(path, version))
+            rows = page.get("value")
+            if not isinstance(rows, list):
+                return None
+            link = page.get("nextLink")
+            if link is not None:
+                path = revision_continuation(link, collection, version)
+                if not path:
+                    return None
+            else:
+                path = None
+        except LookupError, OSError, ValueError, subprocess.TimeoutExpired:
+            return None
+        for row in rows:
+            name = object_at(row).get("name")
+            state = object_at(row, "properties")
+            weight = state.get("trafficWeight")
+            if not isinstance(name, str) or not REVISION_NAME.fullmatch(name) or name in names:
+                return None
+            names.add(name)
+            if type(weight) is not int or not 0 <= weight <= 100:
+                return None
+            if weight:
+                serving[name] = state
+
+    return {name: serving_detail(context, app_id, name, serving[name]) for name in sorted(serving)}
+
+
 def images_running(context: Context) -> Check:
     problems = []
     for key in ("runtime", "management"):
@@ -382,6 +467,17 @@ def images_running(context: Context) -> Check:
             if not healthy:
                 issue += f"; {reason}"
             problems.append(f"{name}: expected {expected}, {issue}")
+            continue
+        serving = serving_revisions(context, app_id)
+        if serving is None or any(
+            not template_image(state)
+            or not isinstance(state.get("active"), bool)
+            or not isinstance(state.get("healthState"), str)
+            for state in serving.values()
+        ):
+            problems.append(f"{name}: expected {expected}, revisions_unreadable")
+        elif not serving:
+            problems.append(f"{name}: expected {expected}, no_serving_revision")
     if problems:
         return failed("images-running", "container-apps", "; ".join(problems))
     return passed("images-running", "container-apps", "configured images are running")

@@ -705,22 +705,25 @@ def test_images_running_rejects_invalid_traffic_evidence(image_case, weight):
     assert "revisions_unreadable" in result.detail
 
 
-@pytest.mark.parametrize("available", [True, False])
-def test_images_running_completes_only_serving_rows_by_name(image_case, available):
+@pytest.mark.parametrize("missing", ["all", "image", "unavailable", "malformed"])
+def test_images_running_completes_only_serving_rows_by_name(image_case, missing):
     module, world, context = image_case
     world[RUNTIME_REVISIONS]["value"] = [
         {"name": "runtime--0", "properties": {"trafficWeight": 0}},
         {"name": "runtime--1", "properties": {"trafficWeight": 100}},
     ]
     path = f"{RUNTIME_REVISIONS}/runtime--1"
-    if not available:
+    if missing == "unavailable":
         del world[path]
+    elif missing in ("image", "malformed"):
+        state = world[RUNTIME_REVISIONS]["value"][1]["properties"]
+        state["template"] = {"containers": [{} if missing == "image" else {"image": []}]}
 
     result = module.images_running(context)
 
-    assert (path, APP_API) in context.access.requests
     assert (f"{RUNTIME_REVISIONS}/runtime--0", APP_API) not in context.access.requests
-    if available:
+    if missing in ("all", "image"):
+        assert (path, APP_API) in context.access.requests
         assert result.status == "pass"
     else:
         assert result.status == "fail" and "revisions_unreadable" in result.detail
@@ -786,6 +789,21 @@ def test_images_running_never_accepts_a_partial_list(image_case, cycle):
 
     assert result.status == "fail" and "revisions_unreadable" in result.detail
     assert context.access.requests.count((page, APP_API)) == 1
+
+
+def test_images_running_bounds_distinct_pages(image_case, monkeypatch):
+    module, world, context = image_case
+    monkeypatch.setattr(module, "MAX_REVISION_PAGES", 2)
+    page = f"{RUNTIME_REVISIONS}?page=2"
+    world[RUNTIME_REVISIONS]["nextLink"] = module.ARM + page
+    world[page] = {"value": []}
+    assert module.images_running(context).status == "pass"
+    assert (page, APP_API) in context.access.requests
+
+    extra = f"{RUNTIME_REVISIONS}?page=3"
+    world[page]["nextLink"] = module.ARM + extra
+    assert module.images_running(context).status == "fail"
+    assert (extra, APP_API) not in context.access.requests
 
 
 @pytest.mark.parametrize("running", ["Running", "RunningAtMaxScale", "Processing", None])
