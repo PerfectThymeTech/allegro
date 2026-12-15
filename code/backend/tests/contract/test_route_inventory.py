@@ -1,4 +1,4 @@
-"""The runtime serves exactly five routes; every retired call-era route is gone."""
+"""Only declared runtime routes are served; every retired call-era route is gone."""
 
 import time
 from datetime import UTC, datetime
@@ -23,6 +23,8 @@ LIVE_ROUTES = {
     ("POST", "/v1/conversations/text"),
     ("WEBSOCKET", "/v1/conversations/voice"),
     ("GET", "/v1/status"),
+    ("GET", "/v1/conversation-records"),
+    ("GET", "/v1/conversation-records/{id}"),
 }
 RETIRED_PATHS = (
     "/v1/internal/test-sessions",
@@ -71,7 +73,7 @@ def declared(application) -> set[tuple[str, str]]:
     return found
 
 
-def test_composed_runtime_serves_exactly_the_four_live_routes(
+def test_composed_runtime_serves_exactly_the_live_routes(
     reviewed_runtime_options, signed_test_permit
 ):
     application = create_app(runtime=runtime(reviewed_runtime_options, signed_test_permit[0]))
@@ -109,5 +111,6 @@ def test_retired_routes_are_not_found(path):
 
 def test_metric_routes_know_only_the_live_paths():
     assert set(ROUTE_PATHS) == {path for _, path in LIVE_ROUTES}
+    assert RuntimeMetrics.route_for("/v1/conversation-records/c1") == "record_detail"
     for path in RETIRED_PATHS:
         assert RuntimeMetrics.route_for(path) == "unmatched"
