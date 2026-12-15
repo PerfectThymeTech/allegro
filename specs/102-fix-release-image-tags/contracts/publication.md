@@ -1,0 +1,79 @@
+# Publish Images contract
+
+## Dispatch and isolation (FR-004, FR-005, FR-007, FR-010)
+
+Keep `push` to `main`, `v*` tag pushes and `workflow_dispatch`. Ignore
+deletion events. Require repository ID `1430241032`. The workflow and
+`classify` job have only `contents: read`. Add `packages: write` only on
+`publish` and `release`, both gated on repository ID and classifier success.
+
+Read `GITHUB_REF` as data. Emit `mode=release` and `version` only for the
+anchored `refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)` match. Otherwise emit
+`mode=commit` and no version, including for `v1.2`, prereleases and a branch
+named like a version. An absent or invalid classifier output must not select
+either publisher. Never interpolate untrusted refs into a shell program.
+
+- Workflow group `images-commit-${{ github.sha }}` covers all jobs.
+- Release job group `images-version-${{ needs.classify.outputs.version }}`
+  covers both images from first lookup through reporting. Neither group
+  cancels running work. No registry checks in the classifier.
+- Commit mode retains both matrix contexts and `fail-fast: false`. For each
+  image: `tag-free` on `sha-<commit>`, build, pinned local scan, sign in,
+  push only that tag, `anonymous-pull`, `digest` to summary.
+
+## Release coordinator (FR-001–003, FR-006, FR-011–012)
+
+Run `code/tools/scripts/publish_release.py` under the locked tools project.
+Inputs: `GITHUB_SHA`, `GITHUB_REF`, validated classifier version, shared
+workflow `TRIVY` pin and `GITHUB_STEP_SUMMARY`. Enforce exact ref/version
+agreement and the [state invariants](../data-model.md) before any operation.
+Use the job's GHCR Docker login (password via stdin) for writes. Do not
+accept image paths, source digests or shell commands from dispatch inputs.
+
+1. For both images, use the verifier's repository validation and manifest
+   reads. Require a readable public commit manifest and valid digest. Only an
+   explicit 404 `MANIFEST_UNKNOWN` on the version in that readable package
+   means free. A 200 blocks even if equal. Denial, redirect, malformed or
+   ambiguous response, timeout or missing digest fails closed. Collect
+   blockers for both images. On missing source say which commit image is
+   missing and to rerun after `main` publishes it.
+2. If lookups pass, scan both public `IMAGE@DIGEST` references with pinned
+   Trivy (`image`, remote source, `vuln,secret`, ten-minute timeout).
+   Block any secret or HIGH/CRITICAL vulnerability. Require a complete scan
+   of the published application image, not a tag lookup or cached build.
+   Fail on scanner error or incomplete coverage. Capture output privately;
+   report only the image and safe finding category or error code.
+3. Only after both pass, record commit, version and both expected digests.
+   For runtime then management, copy the single preflight digest to its
+   version tag using [Buildx](../research.md), then call the verifier's
+   anonymous pull on the version and digest on **both** tags. Require
+   three-way equality. Never build, write a commit tag or delete a tag.
+4. Exit 0 only on two verified images. Otherwise exit nonzero and append a
+   summary with phase, each affected image and reason. Distinguish preflight
+   failure (no writes), write failure before any confirmed write, uncertain
+   write and partial publication. Never log raw registry, scanner or Docker
+   errors, secret matches or authorization data.
+
+## Partial publication
+
+FR-013 requires a failed result after a write even if only verification
+failed. Stop at the first publication error. Report both images' write and
+verification states, expected and available observed digests; read back a
+possibly committed write before drawing conclusions. Do not retry a write.
+
+The runbook must give the release maintainer these recovery steps:
+
+1. Withhold deployment. Retrieve the original SHA, version and **both**
+   preflight digests from the failed run. Inspect both tags for both images.
+   Stop on unknown state, conflicting digest or a changed source. If neither
+   version exists, use an ordinary rerun after resolving the failure.
+2. If both versions match, repeat public verification only. If exactly one
+   matches, verify it first. It blocks ordinary release attempts under FR-002.
+   Assign one repair owner; never run competing repairs. Recheck the missing
+   image by digest under the same scan policy and reconfirm manifest absence
+   immediately before the single same-repository Buildx copy. Use short-lived
+   package access in an ephemeral Docker configuration, not a workflow bypass.
+3. Verify anonymous pull and both tag digests against the original evidence
+   for each image. Record the results, discard the temporary sign-in and
+   release only after both agree. On any uncertainty return to read-only
+   inspection, never overwrite, delete or blindly retry.
