@@ -788,6 +788,81 @@ def test_images_running_never_accepts_a_partial_list(image_case, cycle):
     assert context.access.requests.count((page, APP_API)) == 1
 
 
+@pytest.mark.parametrize("running", ["Running", "RunningAtMaxScale", "Processing", None])
+def test_images_running_records_all_served_references(image_case, running):
+    module, world, context = image_case
+    digest = "sha256:" + "a" * 64
+    pin = {"repository": "ghcr.io/x/management", "digest": digest}
+    context.files["app_environment"]["container_apps"]["management"]["image"] = pin
+    reference = f"ghcr.io/x/management@{digest}"
+    for path in (MANAGEMENT_ID, f"{MANAGEMENT_REVISIONS}/management--1"):
+        world[path]["properties"]["template"]["containers"][0]["image"] = reference
+    for row in world[RUNTIME_REVISIONS]["value"]:
+        row["properties"].update(trafficWeight=50, runningState=running)
+
+    result = module.images_running(context)
+
+    assert result.status == "pass"
+    assert "ca-management" in result.detail and "management--1" in result.detail
+    assert reference in result.detail and "management--0" not in result.detail
+    assert "ca-runtime" in result.detail and result.detail.count("ghcr.io/x/runtime:sha-") == 2
+    assert "runtime--0" in result.detail and "runtime--1" in result.detail
+    world[RUNTIME_REVISIONS]["value"].reverse()
+    assert module.images_running(context).detail == result.detail
+
+
+def test_images_running_reports_all_failures_and_newest_reason(image_case):
+    module, world, context = image_case
+    latest, older = world[RUNTIME_REVISIONS]["value"]
+    latest["properties"].update(
+        trafficWeight=0, healthState="Unhealthy", runningStateDetails="ImagePullBackOff"
+    )
+    older["properties"].update(trafficWeight=100, active=False, runningState="Stopped")
+    older["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/runtime:v1.0.0"
+    world[MANAGEMENT_REVISIONS]["value"][0]["properties"]["trafficWeight"] = 0
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and "runtime--1" in result.detail
+    assert "ImagePullBackOff" in result.detail and "runtime--0" in result.detail
+    assert "inactive" in result.detail and "Stopped" in result.detail
+    assert "ghcr.io/x/runtime:v1.0.0" in result.detail and "ghcr.io/x/runtime:sha-" in result.detail
+    assert "ca-management" in result.detail and "no_serving_revision" in result.detail
+
+
+@pytest.mark.parametrize("field", ["settings", "image", "name", "detail", "exception"])
+def test_images_running_report_excludes_untrusted_values(image_case, monkeypatch, field):
+    module, world, context = image_case
+    row = world[RUNTIME_REVISIONS]["value"][0]
+    container = row["properties"]["template"]["containers"][0]
+    container["env"].append({"name": "OTHER", "value": SENTINEL})
+    if field == "image":
+        container["image"] = {"bad": SENTINEL}
+    elif field == "name":
+        row["name"] = f"invalid/{SENTINEL}"
+    elif field == "detail":
+        row["properties"].update(healthState="Unhealthy", runningStateDetails=f"error: {SENTINEL}")
+    elif field == "exception":
+        arm = context.access.arm
+
+        def read(path, version):
+            if path == RUNTIME_REVISIONS:
+                raise TimeoutError(SENTINEL)
+            return arm(path, version)
+
+        monkeypatch.setattr(context.access, "arm", read)
+
+    report = module.run_checks(context)
+
+    assert SENTINEL not in json.dumps(report)
+    check = next(item for item in report["checks"] if item["id"] == "images-running")
+    assert check["service"] == "container-apps" and "ca-runtime" in check["detail"]
+    assert check["status"] == report["result"] == ("pass" if field == "settings" else "fail")
+    if field == "detail":
+        assert "Unhealthy" in check["detail"]
+
+
 def test_private_endpoints_report_pending_connections(case):
     module, world, _graph, build = case
     world[ENDPOINT_IDS[2]]["properties"]["privateLinkServiceConnections"][0]["properties"][
