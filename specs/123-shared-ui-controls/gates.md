@@ -72,3 +72,4 @@ on the human's behalf.
 - 2026-12-15 — paused after T025: Phase 5: User Story 3 — Keyboard operation done
 - 2026-12-15 — resumed: T026 after Phase 5 keyboard operation
 - 2026-12-15 — implement session: T026–T029 (Phase 6: User Story 4 — Confirmations)
+- 2026-12-15 — paused after T029: Phase 6: User Story 4 — Confirmations done
