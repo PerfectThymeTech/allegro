@@ -44,8 +44,12 @@ def token(client: httpx.Client, name: str, *, authenticated: bool) -> str:
         auth=auth,
     )
     response.raise_for_status()
-    value = response.json().get("token")
-    if not isinstance(value, str) or not value:
+    try:
+        data = response.json()
+    except ValueError:
+        raise ValueError("published_image_token_invalid") from None
+    value = data.get("token") if isinstance(data, dict) else None
+    if not isinstance(value, str) or not re.fullmatch(r"[!-~]+", value):
         raise ValueError("published_image_token_invalid")
     return value
 
@@ -58,14 +62,64 @@ def manifest(client: httpx.Client, name: str, tag: str, *, authenticated: bool) 
     )
 
 
+class TagExists(ValueError):
+    """The registry already has the requested immutable tag."""
+
+
+def manifest_missing(response: httpx.Response) -> bool:
+    if response.status_code != 404 or "Docker-Content-Digest" in response.headers:
+        return False
+    try:
+        errors = response.json()["errors"]
+    except ValueError, KeyError, TypeError:
+        return False
+    return (
+        isinstance(errors, list)
+        and len(errors) == 1
+        and isinstance(errors[0], dict)
+        and errors[0].get("code") == "MANIFEST_UNKNOWN"
+    )
+
+
+def require_absent(response: httpx.Response) -> None:
+    """Check a destination after proving read access to the same package."""
+    if response.status_code == 200:
+        raise TagExists("published_image_tag_exists")
+    if not manifest_missing(response):
+        raise ValueError("published_image_lookup_failed")
+
+
 def tag_free(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
     name = repository(image, tag)
-    response = manifest(client, name, tag, authenticated=True)
-    if response.status_code == 200:
-        raise ValueError("published_image_tag_exists")
-    if response.status_code not in {401, 404}:
-        raise ValueError("published_image_lookup_failed")
+    value = token(client, name, authenticated=True)
+    headers = {"Authorization": "Bearer " + value, "Accept": ACCEPT}
+    listing = client.get(f"{REGISTRY}/v2/{name}/tags/list", headers=headers)
+    try:
+        data = listing.json()
+        tags = data["tags"]
+        if (
+            listing.status_code != 200
+            or data["name"] != name
+            or not isinstance(tags, list)
+            or not all(
+                isinstance(t, str) and re.fullmatch(r"[A-Za-z0-9_][\w.-]{0,127}", t, re.ASCII)
+                for t in tags
+            )
+        ):
+            raise ValueError
+    except ValueError, KeyError, TypeError:
+        raise ValueError("published_image_lookup_failed") from None
+    if tag in tags:
+        raise TagExists("published_image_tag_exists")
+    require_absent(client.get(f"{REGISTRY}/v2/{name}/manifests/{tag}", headers=headers))
     return {"result": "tag_free", "image": image, "tag": tag}
+
+
+def manifest_digest(response: httpx.Response) -> str:
+    value = response.headers.get("Docker-Content-Digest", "")
+    if response.status_code != 200 or not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
+        raise ValueError("published_image_digest_unavailable")
+    return value
 
 
 def anonymous_pull(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
@@ -79,10 +133,7 @@ def anonymous_pull(client: httpx.Client, image: str, tag: str) -> dict[str, str]
 def digest(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
     name = repository(image, tag)
     response = manifest(client, name, tag, authenticated=False)
-    value = response.headers.get("Docker-Content-Digest", "")
-    if response.status_code != 200 or re.fullmatch(r"sha256:[0-9a-f]{64}", value) is None:
-        raise ValueError("published_image_digest_unavailable")
-    return {"result": "digest", "image": image, "tag": tag, "digest": value}
+    return {"result": "digest", "image": image, "tag": tag, "digest": manifest_digest(response)}
 
 
 OPERATIONS = {"tag-free": tag_free, "anonymous-pull": anonymous_pull, "digest": digest}
@@ -103,7 +154,12 @@ def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> i
             if owned:
                 http.close()
     except (ValueError, httpx.HTTPError) as error:
-        message = str(error) if isinstance(error, ValueError) else "published_image_lookup_failed"
+        message = (
+            str(error)
+            if isinstance(error, ValueError)
+            and re.fullmatch(r"published_image_[a-z_]+", str(error))
+            else "published_image_lookup_failed"
+        )
         print(json.dumps({"result": "published_image_check_failed", "reason": message}))
         return 2
     print(json.dumps(report, sort_keys=True))
