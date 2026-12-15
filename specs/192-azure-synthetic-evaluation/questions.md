@@ -7,77 +7,72 @@ status: open
 
 # Open questions: analysis pass 1
 
-Review [the plan](plan.md), [contract](contracts/evaluation.md) and
-[tasks](tasks.md) at `849fe25`. Answer on [PR #193](https://github.com/PerfectThymeTech/allegro/pull/193)
-in one comment: `@copilot Q1: …, Q2: …, Q3: …, Q4: …`.
-All four findings require resolution. Answers guide revisions and a new
-analysis pass, not implementation approval or permission to deploy.
+[Pass 1 response](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731325949)
+on `01c1487`: **Q1–Q3 open; alternatives requested. Q4 A answered.**
+Review the [application reuse proposal](research.md#reuse-assessment-for-analysis-pass-1)
+before choosing. The original [plan](plan.md), [contract](contracts/evaluation.md)
+and [tasks](tasks.md) are not approved. No job, controller, workflow split,
+change to #183's order or change to pre-merge timing is agreed.
+Reply on [PR #193](https://github.com/PerfectThymeTech/allegro/pull/193):
+`@copilot analysis pass 1 Q1: …, Q2: …, Q3: …`. Answers guide revisions
+and another analysis pass, not implementation, provisioning or deployment.
 
 ## Q1: Prevent execution overrides
 
-**Question:** May GitHub invoke a fixed Azure start operation instead of holding direct job-start permission? (I1, HIGH)
+**Question:** Which isolated application execution boundary and T033 prerequisite should be taken forward for design? (I1, HIGH)
 
 Why it matters: FR-014 limits the federated identity to one job, but even
 on that one job [Azure's start API](research.md#4-authorize-only-a-fixed-start)
 allows replacement of the reviewed template. FR-016 requires prevention,
 not detection after launch. T014 and T023 depend on this boundary.
 
-**Recommended:** Option A: split start authority so the GitHub identity cannot submit a replacement template.
+**Recommended:** Assess a synthetic-only application entry point first. Keep T033 before full T046 and before #183 merge.
 
 | Option | Description |
 | --- | --- |
-| A | Amend FR-014 and the run contract: GitHub invokes one fixed, no-input ARM trigger and reads/stops only that job. Only its Azure mediator can start the job. Require proof of no alternate invocation, replay or overrides, and unique correlation before activation. |
-| B | Keep the literal one-job permission scope and replan around a different workload with a demonstrably non-overridable ARM start. Do not grant direct Container Apps Job start. |
+| App | Assess the isolated app host with the T044 synthetic target only. Require one-use authorization, no work on boot, no override surface and correlated ARM results. Propose runner-wording edits to #183 for its own review. |
+| One-shot | If app hosting cannot prove those properties, assess the same reviewed code on a bounded one-shot host. Require non-overridable admission. No direct Jobs Start grant. |
 | Short | Another preventive design (10 words or fewer). |
 
 ## Q2: Enforce the deadline without GitHub
 
 **Question:** How should Azure enforce 30 minutes from the start request even if the runner disappears? (U1, HIGH)
 
-Why it matters: the [run contract](contracts/evaluation.md#run-control) starts
-the clock at the request. A replica timeout alone does not account for
-startup delay. The proposed start identity cannot stop overdue work.
-T013–T014 and T024 need a testable deadline independent of runner cleanup.
+Why it matters: app restart and replica timeout do not enforce a single
+attempt or cover startup delay. T013–T014 and T024 need [Azure-side
+proof](research.md#can-a-synthetic-container-app-replace-a-job) independent
+of runner cleanup.
 
-**Recommended:** Option A: enforce an absolute deadline in Azure as well as the replica limit.
+**Recommended:** Require demonstrable whole-run termination, not just a timeout verdict. Reject any host that cannot prove it.
 
 | Option | Description |
 | --- | --- |
-| A | Extend the fixed Azure controller's role to stop only this job's execution. Budget startup and shutdown within 1,800 seconds, refuse late work, stop before the deadline and block admission on uncertain termination. Add delayed-start and runner-loss tests to the contract and tasks. |
-| B | Require a workload with a native whole-execution deadline including startup; revise the compute choice and tests before implementation. |
+| Native | Require native Azure absolute expiry covering queue, startup, evaluation and shutdown, together with exclusive admission and no replay. |
+| Guard | Assess a separate Azure expiry/termination safeguard only if native enforcement is insufficient. Review additional authority and state before selection; require delayed-start and runner-loss proof. |
 | Short | Another independent time bound (10 words or fewer). |
 
 ## Q3: Deliver the protected workflow
 
-**Question:** Which dedicated shared-assets PR will supply the protected workflow and checks required by T025? (C1, HIGH)
+**Question:** Is there a conforming trusted caller to reuse, or should the design specify the minimum missing workflow permissions and job boundaries? (C1, HIGH)
 
-Why it matters: Principle XIII reserves `.github/` for its own PR. T025
-verifies the caller but does not deliver it. FR-001, FR-014 and FR-017
-cannot be demonstrated with only local helpers.
+Why it matters: existing deployment and offline checks can be reused, but
+[current workflows](research.md#are-shared-workflow-edits-unavoidable)
+do not supply the reviewed unmerged image and protected run boundary together.
 
-**Recommended:** Option A: track a separate workflow prerequisite, merged disabled before T025.
+**Recommended:** Verify a named existing caller first. Only if none qualifies, scope the smallest shared change for review.
 
 | Option | Description |
 | --- | --- |
-| A | Assign a dedicated workflow issue/PR for dispatch, publication, protected environments, Terraform integration and CI. Require its link in the dependency list and block T025 until merged. Fail closed if trusted main helpers are absent. |
-| B | Identify an existing dedicated workflow PR and bind T025 to verification of its merged contract instead. |
+| Reuse | Name the caller and verify all required protections; remove the assumed workflow split from T025 only if it qualifies. |
+| Gap | Specify only the missing trusted dispatch, build/publish separation and protected ARM run/observe steps. Any `.github/` edit requires separate review under Principle XIII. No issue or workflow is commissioned here. |
 | Short | Another compliant delivery sequence (10 words or fewer). |
 
-## Q4: Own the live proof and handoff
+## Answered: Q4 — live proof and handoff (C2, HIGH)
 
-**Question:** Who will record the live acceptance evidence and post-merge #183 handoff that offline tasks cannot supply? (C2, HIGH)
-
-Why it matters: T029–T030 test the procedure, not hosted reachability, a real
-deployment, network refusal, or a passing smoke run. Main-only delivery and
-the merged reference in SC-008 require follow-up. No provisioning is authorized.
-
-**Recommended:** Option A: assign explicit post-merge qualification to the platform owner and handoff to #183's maintainer.
-
-| Option | Description |
-| --- | --- |
-| A | Add a linked, independently tracked qualification step to the spec and tasks. Require explicit separate authorization, FR-004/005, hosted proof, private and external checks, smoke and cancellation evidence. #183 records the merged references and proof before any T033 unblock. |
-| B | Split live acceptance into a dedicated gated follow-up feature with an explicit dependency from #183, preserving every live success criterion and blocking T033 until verified. |
-| Short | Another accountable verification path (10 words or fewer). |
+**Answer:** A. [Independent qualification checklist](quickstart.md#live-qualification-checklist):
+the platform owner verifies separately authorized live acceptance after
+prerequisite merge. #183's maintainer records merged references and proof
+before unblocking T033. All items remain open. T029–T030 are not live proof.
 
 ## Clarify round 2: answered
 
