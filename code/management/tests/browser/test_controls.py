@@ -178,6 +178,13 @@ def test_icon_tooltip_by_keyboard_and_pointer(gallery: Page, actions: Locator):
 
 def test_enabled_actions_and_link(gallery: Page, actions: Locator):
     count = actions.get_by_test_id("activations")
+    activations = 0
+    for name, key in (("Hover", "Enter"), ("Focus", "Space")):
+        tab_to(gallery, actions.get_by_role("button", name=name, exact=True))
+        gallery.keyboard.press(key)
+        activations += 1
+        expect(count).to_have_text(f"Activations: {activations}")
+
     for i, name in enumerate(
         (
             "Default",
@@ -193,9 +200,11 @@ def test_enabled_actions_and_link(gallery: Page, actions: Locator):
     ):
         action = actions.get_by_role("button", name=name, exact=True)
         action.click()
-        expect(count).to_have_text(f"Activations: {2 * i - 1}")
+        activations += 1
+        expect(count).to_have_text(f"Activations: {activations}")
         action.press("Enter" if i % 2 else "Space")
-        expect(count).to_have_text(f"Activations: {2 * i}")
+        activations += 1
+        expect(count).to_have_text(f"Activations: {activations}")
     link = actions.get_by_role("link", name="Dashboard", exact=True)
     expect(link).to_have_attribute("href", "/")
     tab_to(gallery, link)
