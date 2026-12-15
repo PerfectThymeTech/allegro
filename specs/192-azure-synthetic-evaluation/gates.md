@@ -1,12 +1,12 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -64,3 +64,5 @@ on the human's behalf.
 - 2026-12-15 — analyze pass 3: 2 findings posted as questions (HIGH U2: restricted ARM grant, cancellation and result not proven; HIGH U1: no proven whole-evaluator cutoff and Batch recovery retries). No accepted risks, selection or approval. #183 T033 remains blocked.
 - 2026-12-15 — Reopened downstream gates to record the [pass 3 decisions on ed55682](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7736916261): Q1 A, Q2 A. Evidence hold only, no new pass or approval.
 - 2026-12-15 — Pass 3 [evidence hold](plan.md#pass-3-evidence-hold): unchanged task dependencies remain blocked. U2 excludes the documented Automation relay; U1 blocks Container Apps Jobs and Batch. Awaiting platform-owner references for both on one path and recalculation of the shutdown reserve. No references yet, no accepted risk, no approval; #183 T033 blocked.
+- 2026-12-15 — Reopened clarification and downstream gates: [maintainer revisions](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847) supersede the hold on 37181bd with joint proof and a strict work/verdict cutoff separate from shutdown confirmation. No risk acceptance or approval.
+- 2026-12-15 — Clarify passed after 2 rounds: both revised pass 3 answers recorded in spec; fresh scan found no remaining questions (16/16 checklist, no deferrals). Feasibility returns to analysis.

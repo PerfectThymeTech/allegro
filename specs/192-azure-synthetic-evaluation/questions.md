@@ -2,36 +2,18 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
-# Analysis pass 3: awaiting platform-owner evidence
+# Analysis pass 3: revised requirements
 
 [Maintainer answers on `ed55682`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7736916261):
 **Q1 A** excludes the Azure Automation relay as documented. **Q2 A** keeps
-Container Apps Jobs and Azure Batch blocked. The decisions are answered;
-both HIGH findings remain open under the [joint hold](plan.md#pass-3-evidence-hold).
-No evidence reference is available yet. No risk was accepted or approval granted.
-
-**How to resume:** Only when the platform owner has evidence for **the same
-execution path**, comment on [#193](https://github.com/PerfectThymeTech/allegro/pull/193)
-with `@copilot pass 3 Q1: <ARM reference>, Q2: <host guarantees reference>`.
-Use non-sensitive references only. Repeating A/A does not lift the hold.
-
-## Q1: ARM evidence
-
-**Question:** Which platform-owner reference documents a narrower ARM interface binding the approved SHA and digest to one authorized request, exact cancellation and verified summary-only results without broader GitHub permissions? (U2, HIGH)
-
-Why it matters: a relay job ID or acknowledgement does not prove the approved
-evaluator completed or that cancellation reached it.
-
-## Q2: Host evidence
-
-**Question:** Which platform-owner reference guarantees expired-start refusal, zero retries including recovery, and host-enforced termination and confirmation within 1,800 seconds of the original request despite runner, relay or supervisor loss? (U1, HIGH)
-
-Why it matters: [neither timer](research.md#execution-boundaries) establishes
-the full bound. Recalculate the shutdown reserve from the documented limits
-before reconsideration.
+Container Apps Jobs and Azure Batch blocked under the original requirements.
+[Revisions on `37181bd`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847)
+supersede [both evidence requests](https://github.com/PerfectThymeTech/allegro/blob/37181bd/specs/192-azure-synthetic-evaluation/questions.md):
+Q1 permits joint proof and Q2 separates work and verdict expiry from confirmed
+shutdown. Reassess both on one path. No risk acceptance, approval or host selection.
 
 One concurrent run across revisions and refusal before model request 501
 remain mandatory. [LQ1–LQ7](quickstart.md#live-qualification-checklist) are

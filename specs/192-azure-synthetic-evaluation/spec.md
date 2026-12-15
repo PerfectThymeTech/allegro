@@ -18,8 +18,9 @@ merged prerequisite that provides an isolated, protected evaluation path with a
 synthetic model environment. The approved #119 plan names a VNet-connected CI
 runner as the mechanism. This feature replaces that mechanism: the live
 synthetic evaluation runs **inside Azure**, as an on-demand workload with
-private connectivity, while the GitHub-hosted runner only deploys it and starts
-and observes it through Azure Resource Manager (ARM). No special,
+private connectivity. The GitHub-hosted workflow deploys, starts and observes
+the workload through Azure Resource Manager (ARM) and verifies the run
+together with the isolated application. No special,
 self-hosted or VNet-injected runner is needed.
 
 Deployment and evaluation are different operations. ARM provisions the model
@@ -83,15 +84,24 @@ on `bf2d2db` refine the requirements, not implementation approval.
 
 - Q: What runs? → A: App. Only a synthetic entry point, never the normal API,
   stores or boot path. Reuse #183's actual transformation and reviewed fixtures
-  for T033. One authorization per exact binding; observe one result via ARM.
-- Q: What counts as finished? → A: Guard. Require actual termination within
-  30 minutes of the original request without GitHub. Assess native guarantees
+  for T033. One authorization per exact binding.
+- Q: What safeguard should be assessed? → A: Guard. Assess native guarantees
   first; any additional safeguard needs separate review before adoption.
 - Q: What delivery changes are in scope? → A: Gap. Preserve hosted deployment;
   specify only missing trusted dispatch, build, publication and run boundaries.
 - Q: Who verifies the prerequisite? → A: [Q4 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731325949).
   Platform owner performs separately authorized live qualification; #183's
   maintainer records proof before unblocking T033.
+
+[Revised pass 3 answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7743647847)
+supersede the evidence hold on `37181bd`, not the provisioning gates.
+
+- Q: Who proves the run? → A: The protected workflow and isolated application
+  may jointly prove one reviewed SHA, digest, authorization, execution and
+  verified summary. ARM alone need not supply this proof.
+- Q: What must finish within 30 minutes? → A: Evaluation work and verdict,
+  including queueing and startup in the budget. Request termination on expiry;
+  confirm actual shutdown separately before admitting any subsequent run.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -176,6 +186,15 @@ refused without any Azure execution.
    evaluation workload.
 6. **Given** a reviewed revision, **When** required environment approval is
    missing or the request overrides reviewed inputs, **Then** no run starts.
+7. **Given** a consumed authorization, **When** it is replayed or a cancellation
+   for an older run arrives, **Then** no new evaluation starts and the wrong
+   execution is never stopped.
+8. **Given** a queued start or an outstanding call when time expires, **When**
+   GitHub is unavailable, **Then** Azure refuses the start or stops evaluation,
+   cancels outstanding work, requests shutdown and permanently fails the run.
+9. **Given** a verdict but no proof of shutdown, **When** another revision
+   requests a run, **Then** admission remains closed until termination is
+   confirmed. Confirmation does not change the verdict.
 
 ---
 
@@ -218,17 +237,17 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - A second start while a run is active fails, even for a different revision.
 - Deployment, restart, scaling or replay starts no evaluation. A delayed
   request cannot acquire a fresh time budget or run after cancellation.
-- A run not proven terminated by 30 minutes fails and blocks further
-  admission pending reconciliation. This is not compliance. Request 500 is
-  allowed; attempting request 501 fails the run before sending it.
+- A response arriving at or after expiry cannot be scored. Neither a late
+  result nor cleanup can rescue a timeout. Request 500 is allowed within
+  budget; attempting request 501 fails the run before sending it.
 - The workflow loses contact with Azure while observing a run: the result is
   a failure; a later observation can't turn it into a pass.
 - The image tag is moved to a different digest after review: the run uses
   only the reviewed digest, or refuses.
 - The smoke fixture changes: the changed fixture needs a fresh review like
   any other revision.
-- Teardown is requested while a run is in progress: the run is stopped and
-  reported as cancelled (a failure) before the resources are removed.
+- Teardown during a run requires cancellation (failure) and confirmed
+  termination before removal. Uncertain shutdown blocks removal.
 - When T046 deploys the application, it consumes the existing evaluation
   outputs without duplicating resources or extending CI's data access.
 
@@ -301,7 +320,8 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 
 - **FR-011**: The evaluation MUST run as an on-demand Azure workload with
   private connectivity, started and observed by a protected workflow through
-  ARM. Only the isolated synthetic application entry point in Azure MAY call
+  ARM. Lifecycle observations MAY be supplemented by authenticated application
+  proof (FR-020). Only the isolated synthetic application entry point in Azure MAY call
   the evaluation services for CI. It MUST NOT run the suite on boot or use
   the normal API, store or maintenance paths. The runner MUST NOT call the
   evaluation services.
@@ -320,7 +340,8 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   Run control MUST require reviewer approval in the separate protected
   `int-evaluation` GitHub environment. Under existing Azure OIDC conventions,
   its dedicated federated identity MUST be limited to starting, stopping and
-  reading runs of the one synthetic workload. It MUST NOT change infrastructure,
+  reading runs of the one synthetic workload. Cancellation MUST target only
+  the authorized execution. The identity MUST NOT change infrastructure,
   control other workloads or assume the workload identity (FR-012).
 - **FR-015**: Before building, the workflow MUST verify an approving review
   by someone other than the author for the exact selected SHA, including
@@ -329,25 +350,35 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   digest to that SHA. Execution MUST be refused unless that binding is
   verified. Approval MUST NOT transfer to a changed revision.
 - **FR-016**: The execution MUST use the image by its immutable digest, never
-  by a mutable tag. Authorization MUST be consumed at most once for the
-  reviewed SHA and digest, never replayed. No start may override the
+  by a mutable tag. Before work begins the protected workflow and application
+  MUST establish and consume a single-use authorization bound to the exact
+  reviewed SHA, verified digest and unique run. No start may replay it or override the
   reviewed image, command, arguments, environment or fixture.
 - **FR-017**: Pull requests and their checks MUST NOT receive Azure
   privileges or be able to start, change or read the evaluation workload.
 - **FR-018**: Approvals, evidence references and results MUST be bound to the
-  commit SHA and image digest they apply to.
+  commit SHA and image digest they apply to. Run approval and the result
+  MUST also identify the same unique request.
 
 #### Bounds and outcomes
 
 - **FR-019**: The workload MUST admit at most one run across all revisions,
   allow zero automatic retries and refuse model request 501 before sending.
-  Termination MUST occur within 30 minutes of the original start request,
-  including queueing, delayed startup, evaluation and shutdown, independently
-  of GitHub availability. Exceeding any bound MUST fail the run.
+  The deadline is 1,800 seconds from the original run request, including
+  queueing and startup, independent of GitHub availability. Expired starts
+  MUST be refused. At the deadline any unfinished evaluation MUST fail
+  permanently, stop work, admit no further provider requests, cancel
+  outstanding operations and request termination. Any bound violation
+  MUST fail the run. Track cleanup separately: confirmation may come later,
+  but every subsequent run MUST wait for positive proof of actual termination,
+  even after success. Uncertainty MUST keep admission closed.
 - **FR-020**: Cancellation, timeout, failure, a missing or malformed result,
   and any revision, digest or model version mismatch MUST produce a failing
-  outcome. Only a complete result uniquely correlated via ARM to the
-  authorized request with proven timely termination MAY pass.
+  outcome. Only a complete, authenticated result jointly verified by the
+  protected workflow and isolated application for that authorization and
+  execution before the deadline MAY pass. A start, identifier or healthy
+  workload is insufficient. Late results MUST NOT reverse failure. Expose
+  only the verified content-free summary (FR-021).
 
 #### Reporting and smoke fixture
 
@@ -369,7 +400,7 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   and control actions from private data paths. A top-to-bottom Mermaid
   sequence MUST follow, showing review, run start, observation and reporting
   in that order. The runbook MUST document operation, ownership, evidence,
-  cost, rollback and teardown.
+  cost (including residual compute), uncertain shutdown, rollback and teardown.
 - **FR-024**: The feature MUST provide a handoff for #183: the merged pull
   request, the non-sensitive evidence references, the reviewed-revision
   controls, and the replacement wording for the runner-specific text in
@@ -393,7 +424,8 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - **Reviewed revision**: a commit SHA with an approving review for that SHA,
   and the image digest built from it.
 - **Execution**: one bounded run of the workload for one reviewed revision,
-  with an execution reference, a status and a time limit.
+  with a unique authorization, execution reference, original request time,
+  deadline, verdict and independent shutdown status.
 - **Evaluation result**: the underlying outcome kept in Sweden Central
   (FR-009), distinct from its content-free GitHub summary (FR-021).
 - **Smoke fixture**: the reviewed synthetic case set used to demonstrate the
@@ -417,12 +449,14 @@ reviewed-revision controls, and state the exact wording change #183 needs.
   fresh review, a mismatched digest, missing environment approval or an
   execution override or replay are refused before execution. Zero suite
   invocations occur on boot, deployment or restart.
-- **SC-004**: No two runs overlap. Even with delayed start or runner loss,
-  100 % terminate within 1,800 seconds of the original request, never exceed
-  500 model requests and never retry automatically. A timeout verdict alone
-  is not proof. All limit violations, cancellations,
-  timeouts, failures, missing or malformed results and mismatches fail;
-  0 report a pass.
+- **SC-004**: Even with delayed start or runner loss, at 1,800 seconds from
+  the original request 100 % of unfinished runs have failed permanently and
+  requested termination. Zero expired starts, evaluation work or provider
+  admissions at or after expiry; zero automatic retries or model sends beyond
+  500. No overlap or subsequent admission before confirmed shutdown, including
+  across revisions. Zero wrong-run cancellations and zero passes from start
+  acknowledgements, limit violations, cancellation, failure, missing, malformed,
+  unauthenticated, late or mismatched results.
 - **SC-005**: The smoke fixture passes end to end for a reviewed revision.
   For both successful and failed runs, GitHub receives only FR-021 fields,
   no underlying results or Azure logs leave Sweden Central, and no sample
@@ -444,7 +478,7 @@ reviewed-revision controls, and state the exact wording change #183 needs.
 - This feature doesn't authorize provisioning, deployment, or bypassing
   review. Provisioning happens only after the evidence gate and plan review.
 - Application reuse does not authorize a dedicated job, controller or guard.
-  The mechanism must prove the bounds and ARM correlation before adoption.
+  The same execution path must prove the bounds and joint controls before adoption.
 - Constitution Principle XIII forbids editing #119's feature directory from
   this pull request. #119's artifacts are updated in pull request #183 by its
   own process, using this feature's handoff.
