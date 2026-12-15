@@ -76,6 +76,17 @@ class RecordReplica:
     propagation_delay: float = 0
     failures: deque[int] = field(default_factory=deque)
 
+    async def query_items(self, query, *, parameters, **kwargs):
+        assert "dueAt" in query and "active" in query and "record" in query
+        now = next(p["value"] for p in parameters if p["name"] == "@now")
+        for item in list(self.store._versions):
+            try:
+                row = await self.read_item(item, item)
+            except CosmosHttpResponseError:
+                continue
+            if row["kind"] == "record" and row["status"] == "active" and row["dueAt"] <= now:
+                yield {"id": item}
+
     async def read_item(self, item, partition_key, **kwargs):
         assert item == partition_key
         for version in reversed(self.store._versions.get(item, [])):
