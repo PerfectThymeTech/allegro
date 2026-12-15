@@ -36,6 +36,10 @@ class RecordConflict(Exception):
     """A competing snapshot won. Reconcile rather than replacing its ETag."""
 
 
+class StaleRecordRead(RecordConflict):
+    """The conditional write failed but the winning version is not visible yet."""
+
+
 class RecordExpired(Exception):
     """Positive evidence of expiry, unlike a session-consistent miss."""
 
@@ -433,6 +437,12 @@ class RecordRepository:
                         if current.record != record:
                             raise RecordConflict from None
                         return current
+                    if (
+                        status == 412
+                        and previous
+                        and (not current or current.etag == previous.etag)
+                    ):
+                        raise StaleRecordRead from None
                     if status in (409, 412) or (
                         current and (previous is None or current.etag != previous.etag)
                     ):

@@ -240,6 +240,49 @@ async def test_visibility_under_pressure_and_competing_sweeps(virtual, pressure,
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("lag", [0.25, 3])
+async def test_conditional_retry_waits_for_the_other_replicas_waiting_write(virtual, lag):
+    store = virtual
+    a, _, first = pair(store, "a")
+    b, _, second = pair(store, "b")
+    reads = []
+    read = b.read_item
+
+    async def observed(**kwargs):
+        document = await read(**kwargs)
+        reads.append(document["_etag"])
+        return document
+
+    b.read_item = observed
+    async with running(store, first), running(store, second):
+        turn = first.begin(start(store, "chat", "text"), new=True)
+        await advance(store, 1)
+        a.propagation_delay = lag
+        turn.waiting("lost_client")
+        await advance(store, 0.15)
+        started = store.clock.monotonic()
+        continuation = second.begin(start(store, "chat", "text"), new=False)
+        continuation.waiting("internal_error")
+        await advance(store, 0.2)
+        assert len(reads) >= 2 and len(set(reads)) == 1
+        assert len(store.attempts) == 3  # create, waiting, stale replace (412)
+        await advance(store, 1.85)
+        assert second._empty.is_set()
+        assert all(a.operation == "replace" and a.time - started < 2 for a in store.attempts[2:])
+        versions = store._versions["chat"]
+        if lag > 2:
+            assert second.counts == Counter(failed=1, dropped=1)
+            assert len(versions) == 2 and len(store.attempts) == 3
+        else:
+            assert second.counts == Counter(written=2, running=1, waiting=1, retry=1)
+            assert len(versions) == 4 and len(store.attempts) == 5
+            assert [row["code"] for row in versions[-1].document["failedTurns"]] == [
+                "lost_client",
+                "internal_error",
+            ]
+
+
+@pytest.mark.anyio
 async def test_unresolved_turn_when_one_clock_tick_crosses_the_deadline(virtual):
     _, _, writer = pair(virtual, "a")
     async with running(virtual, writer):

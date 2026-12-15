@@ -20,6 +20,7 @@ from caller_runtime.adapters.record_repository import (
     RecordExpired,
     RecordRepository,
     RecordUnavailable,
+    StaleRecordRead,
 )
 from caller_runtime.domain.records import (
     EndReason,
@@ -658,7 +659,12 @@ class RecordWriter:
         mutation = uuid4().hex
         attempts = 0
         rechecked = False
+        rejected_etag = None
         turn = job.observer
+
+        async def wait_for_visibility() -> None:
+            # Reserve the last half-second for the re-read and paced write.
+            await asyncio.sleep(max(0, deadline - asyncio.get_running_loop().time() - 0.5))
 
         async def pace() -> None:
             nonlocal attempts
@@ -676,12 +682,14 @@ class RecordWriter:
                 current = job.delta
             else:
                 previous = await store.load(job.key, deadline=deadline)
+                if rejected_etag and (previous is None or previous.etag == rejected_etag):
+                    raise RecordConflict
                 if previous is None:
                     if turn is None:
                         return
                     # Another replica's session may lag the create. A second miss
                     # still isn't evidence of expiry and never authorizes a create.
-                    await asyncio.sleep(max(0, deadline - asyncio.get_running_loop().time() - 0.5))
+                    await wait_for_visibility()
                     rechecked = True
                     previous = await store.load(job.key, deadline=deadline)
                     if previous is None:
@@ -721,9 +729,12 @@ class RecordWriter:
                     deadline=deadline,
                     before_attempt=pace,
                 )
-            except RecordConflict:
+            except RecordConflict as conflict:
                 if rechecked or attempts >= 2 or job.kind == "create":
                     raise
+                if isinstance(conflict, StaleRecordRead) and previous:
+                    rejected_etag = previous.etag
+                    await wait_for_visibility()
                 continue
             self._probe_at = None
             self.observe("written", turn, started=job.queued_at)
