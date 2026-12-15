@@ -2,7 +2,8 @@
 
 **Branch**: `copilot/feature-console-v2-conversation-records` | **Date**: 2026-12-14 | **Spec**: [#118](spec.md)
 
-**Input**: Issue #118, three clarification rounds and analysis passes 1–2. Not implementation approval.
+**Input**: Issue #118, clarification rounds 1–5 and analysis decisions.
+Review revision 2026-12-15 requires new implementation approval.
 
 ## Summary
 
@@ -25,7 +26,7 @@ See [decisions](research.md), [state and concurrency](data-model.md),
   rolling second. Seven cycles exercise overload separately (R3). Use
   five matched runs per mode (median paired p95 increase ≤1 ms/turn and
   ≤0.1 ms/frame), list p95 <1 s, seven-day hourly aggregate p95
-  <2 s and zero drops in healthy qualification. No change to admission, load-based
+  <2 s and zero drops in healthy qualification. No change to admission policy, load-based
   scaling, model quotas or the five-slot `int`. No new telephony, model
   calls or tokens.
 - Measure operations, bytes and RU per conversation against SC-010, including
@@ -97,7 +98,50 @@ two-second budget and single retry, not a fresh retry loop. If found,
 apply normal lifecycle rules once. Positive evidence such as observed
 expiry yields only the missing-record metric. Otherwise at deadline
 count one unresolved drop per affected turn and fail healthy qualification.
-Neither case permits a replacement, history import or shared receipt (R3).
+Neither case permits a replacement, history import or shared record receipt (R3).
+
+### Text ordering and qualification after review
+
+Use the [internal order contract](contracts/text-order.md) for saved and
+unsaved predecessors. Carry an opaque, bounded order in the existing
+conditional admission operation and a sticky goodbye in the existing
+conditional history save. Neither waits for a record. The worker verifies
+uncertain history with a primary-replica metadata projection, never a
+second ordinary session read (R7). The Python worker owns every decision;
+Terraform deploys only the read-only Cosmos projection on `text-conversations`.
+Use the isolated recorder connection pool, existing runtime permissions
+and the original dispatch deadline. No new principals, grants or API fields.
+
+```mermaid
+sequenceDiagram
+    accTitle: Cross-replica text ordering
+    accDescr: The caller proceeds without waiting for recording. Workers verify freshness and reconcile predecessors before the only goodbye commit.
+    participant T as Text turn
+    participant A as Admission
+    participant H as History
+    participant W as Record worker
+    participant R as Records
+    T->>A: Existing reservation with bounded order
+    T-)W: Submit running immediately
+    opt Uncertain history
+        W->>H: Primary metadata only
+    end
+    T->>H: Existing successful save with order and sticky goodbye
+    T-)W: Submit result without waiting
+    W->>R: Read retained state and predecessor evidence
+    alt Earlier contributions reconciled
+        W->>R: Conditional terminal commit once
+    else Late, missing or unprovable
+        W->>W: Count once without mutation
+    end
+```
+
+Merge historical community answers independently of last-turn facts and
+correct the current reopened interval even when its first turn commits
+second. In the seven-cycle run drive matched enabled/disabled WebSocket
+handlers with the synthetic provider and test-only admission. Derive lost
+logical work from offered work and observed completions, not from recorder
+counters. Keep four-cycle, burst, saturation, latency and recovery gates.
 
 ### Read path
 
@@ -207,7 +251,7 @@ analysis before approval. These are obligations, not completed tests.
 
 | Principles | Design and verification |
 | --- | --- |
-| I, IV, V, XVI | Existing managed Azure and Python services. Reject new event service (extra failure boundary), history reuse (content) and synchronous writes (latency); alternatives in R1–R6. |
+| I, IV, V, XVI | Existing managed Azure and Python services. Reject new event service (extra failure boundary), history content reuse and synchronous record writes (latency); alternatives in R1–R7. |
 | II, XV | Strict metadata allowlist, container-scoped identity, no owner or secrets. Test hostile filters, forged origins, error leakage and stale writers. CI secret/dependency checks and release triage required. Not a write tool or audit. |
 | III, VII | Publish accessible diagrams, monitoring, cost, privacy, recovery and rollback in maintained docs. Test event correlation and alert logic; prove delivery before production. |
 | VI, VIII | Bounded execution, SC-003–010, mock infrastructure tests, reviewed Terraform plan before apply. Same remote locked state. Require deployed load, failure, quota and cost evidence before production. |

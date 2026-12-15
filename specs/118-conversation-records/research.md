@@ -150,3 +150,24 @@ parse `ContainerAppConsoleLogs_CL` every five minutes over fifteen minutes.
 **Rejected.** Alerting on the in-memory metric alone cannot notify operators;
 adding a synchronous exporter or logging whole snapshots risks latency and
 content exposure.
+
+## R7. Ordering without waiting for record storage
+
+**Decision.** The maintainer chose history metadata, bounded off-path
+freshness verification, short-lived admission ordering for unsaved turns
+and actual WebSocket qualification with test-only admission. See the
+[order contract](contracts/text-order.md). History loads before reservation
+in `TextConversationService.run`; verify only after admission. An existing
+successful ETag-conditioned save proves the loaded version current at save.
+Otherwise a partition-scoped read-only Cosmos stored procedure returns only
+ordering metadata and freshness, never entries. Microsoft documents that
+[stored procedures read strongly on the primary](https://learn.microsoft.com/en-us/azure/cosmos-db/stored-procedures-triggers-udfs).
+This is a database projection, not a second conversation service.
+
+**Rejected.** [Session consistency](https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels)
+cannot prove freshness by repeated reads from a different client. Waiting
+for save alone loses long-running and failed turns. Failed turns never save,
+so a history-only chain cannot account for all predecessors. A fixed grace
+period is not proof. Replacing a goodbye changes `_ts` and expiry even if
+the outcome is identical. A standalone frame parser cannot prove endpoint
+parity; recorder counters cannot independently verify their own accuracy.

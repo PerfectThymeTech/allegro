@@ -82,6 +82,8 @@ UTC `dueAt`, UTC `activeSince`, `sumPreviousActiveMs` (sum of previous
 **active** spans, initially zero), and outcome facts below. Keep one bounded
 per-turn contribution identified by a runtime-generated nonce and sequence
 for each pending turn, never by an actor or provider identifier.
+See [text ordering](contracts/text-order.md) for the private predecessor
+and terminal fields. They are not part of the management projection.
 
 | Input | Transition and effective time |
 | --- | --- |
@@ -126,6 +128,15 @@ ten-second spacing across replicas only to periodic checkpoints, never
 to lifecycle writes. When a close is due before a delayed contribution
 is persisted, reconcile by its event time, not dequeue time. One final
 per transition. Read projections do not write on every request.
+
+Merge `community_answer` by logical OR, preserving the latest turn's other
+facts and position. Recompute an already-ended non-goodbye outcome from
+the combined facts and unchanged reason. Retain the preceding interval's
+close deadline as a lower bound for the current reopen. An earlier admission
+at or beyond that bound can move `activeSince` and the corresponding retained
+offset earlier, never creating an extra row or modifying a previous interval.
+Recalculate ended length from the unchanged previous sum and corrected span,
+even when offsets are truncated. A committed goodbye admits no updates.
 
 ## Outcome and model state
 

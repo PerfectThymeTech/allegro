@@ -4,7 +4,7 @@ issue: 118
 awaiting: agent
 clarify: passed
 clarify_rounds: 5
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 3
@@ -109,3 +109,4 @@ on the human's behalf.
 - 2026-12-15 — clarify passed after 4 rounds; fresh scan found no remaining questions; checklist 16/16 unchanged.
 - 2026-12-15 — Reopened clarify: failed turns do not save history. Maintainer approved bounded opaque per-conversation predecessor ordering in existing conditional admission for unsaved failures, with no receipt or extra write.
 - 2026-12-15 — clarify round 5: 1 answered, 0 deferred. Fresh scan found no remaining questions; 16/16 checklist items still pass.
+- 2026-12-15 — plan updated: admission predecessor window, authoritative history projection, immutable goodbye, interval reconciliation and independent endpoint qualification.

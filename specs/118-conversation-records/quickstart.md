@@ -29,6 +29,14 @@ implementation-owned copy under `code/contracts/`.
    running then waiting on detail/live, including second-replica convergence
    without a periodic checkpoint. Kill the writer after the waiting commit:
    at +30 s expect idle rules, not restart. Repeat with a failed turn.
+   Withhold earlier successful and failed contributions across replicas.
+   Attempt goodbye first, then a stale or fresh post-goodbye turn before
+   its commit. Check the [ordering contract](contracts/text-order.md):
+   earlier evidence in the only goodbye version, one late count, no later
+   mutation or expiry shift, unchanged chat and counted uncertainty on timeout.
+   Repeat the +2 s idle close with +40–41 and +42–43 s turns in both orders:
+   expect reopen at 40,000 ms, total 5 s. Merge an earlier community answer
+   before and after idle close and expect `unresolved`, not `caller_left`.
 2. **Voice.** Compare refused admission, ready, handover refusal then
    application, tool timeout then answer, real interruption, stop and
    lost client. No record before ready. For a running session or turn,
@@ -94,7 +102,11 @@ implementation-owned copy under `code/contracts/`.
    - Overload only: repeat with seven waiting/running cycles (22 writes/s
      nominal). Sustain pressure through saturation. Keep the rolling cap,
      bounded queue, retry and drain limits, count every recording loss and
-     verify unchanged caller events and answers. Never use this run to
+     compare enabled/disabled voice WebSocket events, streamed output,
+     provider submissions and completions with test-only admission. Reconcile
+     independent submitted-work and acknowledged-result totals with exact
+     drops here and under slow/failing storage, excluding superseded periodic
+     checkpoints and duplicate attempts. Never use this run to
      qualify steady state.
    - Liveness: pressure the queue and race reads and sweeps on both
      replicas with a checkpoint due at +10 s. Vary dispatch, commit and
