@@ -543,6 +543,117 @@ def test_collections_and_original_design_symbols(browser: Browser, gallery_host,
         _check_pressed_rows(page)
 
 
+def _check_meters(group: Locator):
+    samples = [
+        ("Agent 60% · target 75%", 6, [("agent", 60)], 75),
+        ("Voice 35% · text 25% · tools 20%", 7, [("voice", 35), ("text", 25), ("tool", 20)], None),
+        ("Muted 40% · warning 80% · target 100%", 8, [("fg-muted", 40), ("warn", 60)], 100),
+        ("0% · target 0%", 6, [], 0),
+        ("No value", 6, [], None),
+    ]
+    for label, height, segments, target in samples:
+        value = group.get_by_text(label, exact=True)
+        expect(value).to_be_visible()
+        assert label in group.aria_snapshot()
+        drawing = value.locator("..").locator('[aria-hidden="true"]')
+        expect(drawing).to_have_css("height", f"{height}px")
+        track = drawing.locator(":scope > span").first
+        _expect_token(track, "background-color", "surface-3")
+        _expect_token(track, "border-radius", "r-pill")
+        bounds = track.bounding_box()
+        assert bounds and bounds["height"] == height
+        previous = None
+        for fill, (tone, percent) in zip(track.locator("span").all(), segments, strict=True):
+            _expect_token(fill, "background-color", tone)
+            expect(fill).to_have_css("opacity", "0.8" if tone == "text" else "1")
+            box = fill.bounding_box()
+            assert box and box["width"] == pytest.approx(bounds["width"] * percent / 100, abs=2)
+            assert box["x"] + box["width"] <= bounds["x"] + bounds["width"] + 0.1
+            if previous is not None:
+                assert box["x"] - previous == pytest.approx(2)
+            previous = box["x"] + box["width"]
+        marker = drawing.locator(":scope > span + span")
+        if target is None:
+            expect(marker).to_have_count(0)
+            continue
+        _expect_token(marker, "background-color", "fg-muted")
+        box = marker.bounding_box()
+        assert box and box["width"] == 2 and box["height"] == height + 6
+        assert box["y"] == bounds["y"] - 3
+        left = min(bounds["width"] - 2, max(0, bounds["width"] * target / 100 - 1))
+        assert box["x"] - bounds["x"] == pytest.approx(left, abs=0.02)
+
+
+def _check_timeline(events: Locator):
+    assert events.evaluate("el => el.tagName") == "OL"
+    expected = [
+        ("23:41:02", "Session started", "Voice · R13", "voice"),
+        ("+0:04", "Message received", "Text · invoice question", "text"),
+        ("+0:05", "Agent replied", "Billing agent", "agent"),
+        ("+0:06", "Tool finished", "lookup_invoice · 380 ms · ok", "tool"),
+        ("+0:07", "Waiting", "Caller paused", "fg-muted"),
+        ("+3:12", "Goodbye", "Resolved", "ok"),
+    ]
+    expect(events.locator("time")).to_have_attribute("datetime", "2026-11-11T22:41:02Z")
+    for row, (clock, title, detail, tone) in zip(
+        events.get_by_role("listitem").all(), expected, strict=True
+    ):
+        snapshot = row.aria_snapshot()
+        assert snapshot.index(clock) < snapshot.index(title) < snapshot.index(detail)
+        stamp = row.locator(":scope > :first-child")
+        expect(stamp).to_have_css("width", "56px")
+        expect(stamp).to_have_css("text-align", "end")
+        expect(stamp).to_have_css("font-variant-numeric", "tabular-nums")
+        dot = row.locator('[aria-hidden="true"]')
+        expect(dot).to_have_css("width", "11px")
+        expect(dot).to_have_css("height", "11px")
+        _expect_token(dot, "background-color", tone)
+        expect(row.get_by_text(title, exact=True)).to_have_css("font-weight", "700")
+        _expect_token(row.get_by_text(detail, exact=True), "color", "fg-subtle")
+
+
+def _check_audit(page):
+    audit = page.get_by_role("list", name="Audit log", exact=True)
+    expect(audit).to_have_css("border-top-width", "1px")
+    _expect_token(audit, "border-top-color", "line-soft")
+    expected = [
+        ("23:43", "i-user", "You changed the voice idle timeout to 45 s."),
+        ("23:41", "i-quality", "The billing agent passed review."),
+    ]
+    for row, (clock, symbol, sentence) in zip(
+        audit.get_by_role("listitem").all(), expected, strict=True
+    ):
+        snapshot = row.aria_snapshot()
+        assert snapshot.index(clock) < snapshot.index(sentence)
+        expect(row.locator("time")).to_have_text(clock)
+        expect(row.locator(":scope > :first-child")).to_have_css("width", "44px")
+        svg = row.locator("svg")
+        expect(svg).to_have_attribute("aria-hidden", "true")
+        expect(svg).to_have_css("width", "14px")
+        _expect_token(svg, "color", "fg-subtle")
+        original = page.get_by_role("list", name="Design symbols").get_by_text(symbol, exact=True)
+        assert svg.inner_html() == original.locator("..").locator("svg").first.inner_html()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_meters_timeline_and_audit(browser: Browser, gallery_host, theme):
+    with browser.new_context(
+        ignore_https_errors=True, color_scheme=theme, timezone_id="Europe/Berlin"
+    ) as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        expect(page.locator("html")).to_contain_class(theme)
+        group = page.get_by_role("group", name="Meters", exact=True)
+        timeline = page.get_by_role("list", name="Session timeline", exact=True)
+        _check_meters(group)
+        _check_timeline(timeline)
+        _check_audit(page)
+        page.set_viewport_size({"width": 320, "height": 800})
+        for block in (group, timeline, page.get_by_role("list", name="Audit log")):
+            assert block.evaluate("el => el.scrollWidth <= el.clientWidth")
+
+
 def _area_action(area: Locator, name: str):
     area.get_by_role("button", name=name, exact=True).press("Enter")
 

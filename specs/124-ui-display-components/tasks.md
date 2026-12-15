@@ -81,7 +81,7 @@ Check off each task with its work, not in advance.
 ## Phase 8: US4 — meters, timelines and audit (P2)
 
 - [X] T033 [P] [US4] Test ordered event content, decorative symbols and relative labels in `tests/unit/test_display.py` (FR-021, FR-022).
-- [ ] T034 [P] [US4] Check meter heights, gaps, tones, opacity, missing and overflow values, target endpoints, visible text, ordered times and named audit list in `tests/browser/test_display.py` (FR-020, FR-021, FR-022, SC-002).
+- [X] T034 [P] [US4] Check meter heights, gaps, tones, opacity, missing and overflow values, target endpoints, visible text, ordered times and named audit list in `tests/browser/test_display.py` (FR-020, FR-021, FR-022, SC-002).
 - [ ] T035 [US4] Compose ordered timeline and named audit list in `management_app/components/display.py` per `data-model.md` `Event.time`, `Event.tone`, using T031 for absolute times and preserving relative labels (FR-021, FR-022).
 - [ ] T036 [US4] Populate meter, timeline and audit variants with accessible sample text in `tests/gallery_display.py` using T007 and T035 (FR-020, FR-032).
 
