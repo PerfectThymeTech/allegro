@@ -24,6 +24,10 @@ _RANGE_CSS = "\n".join(
   background: linear-gradient(to right, currentColor var(--allegro-fill),
     {var("surface-3")} var(--allegro-fill));
 }}
+.allegro-slider:disabled::{engine}-track {{
+  background: {var("surface-3")};
+  outline-color: {var("line")};
+}}
 .allegro-slider::{thumb} {{
   appearance: none;
   box-sizing: border-box;
@@ -49,10 +53,12 @@ CONTROL_CSS = f"""
   color: {var("fg")};
   border: 1px solid {var("control-line")};
 }}
+[data-preview="focus"] .allegro-control,
 .allegro-control:focus-visible {{
   outline: 2px solid {var("focus")};
   outline-offset: {var("sp-2")};
 }}
+[data-preview="focus"] .allegro-button {{ border-radius: {var("r-6")}; }}
 .allegro-button {{
   position: relative;
   display: inline-flex;
@@ -75,6 +81,7 @@ CONTROL_CSS = f"""
 }}
 .allegro-button svg {{ flex: none; color: currentColor; }}
 .allegro-label {{ flex: none; }}
+[data-preview="hover"] .allegro-button-default,
 .allegro-button-default:hover {{ border-color: {var("line-strong")}; }}
 .allegro-button-primary, .allegro-button-ghost {{
   border: none;
@@ -256,6 +263,7 @@ CONTROL_CSS = f"""
   overflow-wrap: anywhere;
 }}
 .allegro-switch-label .allegro-switch {{
+  flex: none;
   width: 34px;
   height: 24px;
   background: none;
@@ -331,6 +339,11 @@ CONTROL_CSS = f"""
   background: {var("hover")};
   color: {var("fg")};
 }}
+.allegro-popup .allegro-option:focus-visible {{
+  outline: 2px solid {var("focus")};
+  outline-offset: -2px;
+}}
+.allegro-popup .allegro-option svg, .allegro-select svg {{ color: inherit; }}
 .allegro-slider-row {{
   width: 100%;
   display: flex;
@@ -486,9 +499,31 @@ textarea.allegro-editor {{
   opacity: 1;
   cursor: not-allowed;
 }}
+.allegro-switch-label:has(:disabled), .allegro-slider-row:has(:disabled),
+.allegro-stepper:has(.allegro-step:disabled):not(:has(.allegro-step:enabled)) {{
+  color: {var("fg-subtle")};
+  cursor: not-allowed;
+}}
+.allegro-select:disabled .allegro-chip {{
+  color: inherit;
+  background: none;
+  border-color: {var("line")};
+}}
 @media (forced-colors: active) {{
-  .allegro-control:focus-visible {{ outline-color: Highlight; }}
+  .allegro-control:focus-visible, .allegro-popup .allegro-option:focus-visible {{
+    outline-color: Highlight;
+  }}
   .allegro-button {{ border: 1px solid ButtonText; }}
+  .allegro-segment[aria-pressed="true"] {{ border: 2px solid Highlight; }}
+  .allegro-tabs .allegro-tab[aria-selected="true"]::after {{
+    border-bottom: 2px solid Highlight;
+  }}
+  .allegro-switch-label .allegro-switch .rt-SwitchThumb {{
+    box-sizing: border-box;
+    border: 7px solid ButtonText;
+  }}
+  .allegro-slider {{ appearance: auto; }}
+  .allegro-toast, .allegro-tooltip {{ border: 1px solid CanvasText; }}
 }}
 """
 

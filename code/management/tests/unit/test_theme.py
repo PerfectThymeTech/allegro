@@ -65,6 +65,7 @@ CONTROL_PAIRS = [
     ("control-line", "surface-3", (), "graphic"),
     ("control-line", "code-bg", (), "graphic"),
     ("danger", "code-bg", (), "graphic"),
+    ("focus", "hover", ("surface",), "graphic"),
     *((fill, "surface-3", (), "graphic") for fill in ("voice", "ok")),
 ]
 for surface in ("surface", "surface-2"):

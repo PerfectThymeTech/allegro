@@ -357,6 +357,17 @@ def _text_pairs() -> tuple[ContrastPair, ...]:
     for foreground in ("fg", "agent-ink", "warn-ink", "danger-ink"):
         pairs += _on(foreground, NODE_FILLS, "text")
     pairs += [ContrastPair("on-btn", "btn"), ContrastPair("toast-fg", "toast-bg")]
+    pairs += [
+        ContrastPair("bg", "fg"),
+        ContrastPair("fg-2", "code-bg"),
+        ContrastPair("fg", "hover", ("surface-2",)),
+    ]
+    for surface in ("surface", "surface-2"):
+        pairs += [
+            ContrastPair("fg-2", "hover", (surface,)),
+            ContrastPair("fg-2", "chip-bg", (surface,)),
+            ContrastPair("fg-muted", "chip-bg", (surface,)),
+        ]
     return tuple(pairs)
 
 
@@ -371,6 +382,18 @@ def _graphic_pairs() -> tuple[ContrastPair, ...]:
     pairs += _on("node-line", CANVAS + (("surface-2", ()), ("surface-3", ())), "graphic")
     for foreground in ("edge", "edge-soft"):
         pairs += _on(foreground, SURFACES + CANVAS[1:], "graphic")
+    pairs += [
+        ContrastPair("fg-subtle", "surface-3", kind="graphic"),
+        ContrastPair("control-line", "code-bg", kind="graphic"),
+        ContrastPair("danger", "code-bg", kind="graphic"),
+        ContrastPair("focus", "hover", ("surface",), "graphic"),
+    ]
+    for surface in ("surface", "surface-2"):
+        pairs += [
+            ContrastPair("agent", "agent-soft", (surface,), "graphic"),
+            ContrastPair("fg", surface, kind="graphic"),
+            ContrastPair("fg", "hover", (surface,), "graphic"),
+        ]
     return tuple(pairs)
 
 
