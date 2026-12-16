@@ -196,8 +196,10 @@ Before proposing an enabled plan, the directory administrator checks an **existi
 dedicated, single-tenant Entra API and enterprise application in the deployment tenant.
 Preview with read-only `az ad app show --id <api-client-id>` and
 `az ad sp show --id <api-client-id>` in that tenant. Check `AzureADMyOrg`,
-`api://<api-client-id>`, v2 access tokens, no delegated access, credentials or
-redirect URIs, and no reuse of runtime or management audiences. Record only the
+`api://<api-client-id>`, v2 access tokens, and an `optionalClaims.accessToken`
+entry with `name: idtyp` on the **API** application (not on the callers).
+Require no delegated access, credentials or redirect URIs, and no reuse of
+runtime or management audiences. Record only the
 client ID in `app_environment.synthetic_controller.api_client_id`. If missing,
 ambiguous or incorrect, stop. Directory creation/repair requires a separately
 reviewed, tested, idempotent administrator script with preview and rollback per
@@ -205,9 +207,12 @@ the checklist above. The existing application registration script does not set
 up this API. Never grant directory writes to delivery or evaluation.
 
 Verify the immutable GitHub owner and repository IDs, `int-evaluation` main-only
-policy, no bypass or self-review, and the exact federated subject. Before activation,
-check app-only tokens (`idtyp=app`) against the tenant, audience and separate principal allowlists
-for dispatch, job and maintenance; reject other callers and cross-route requests.
+policy, no bypass or self-review, and the exact federated subject. Once the caller
+identities exist, verify tokens actually issued for this API to dispatch, job and
+maintenance before signing off delivery or activating admission. Each token must
+have `idtyp=app`, no `scp`, and the expected tenant, audience and route-specific
+principal. Verify that other callers and cross-route requests are rejected. Record
+the check outcomes, not the tokens.
 Verify effective assignments including inherited ones. Only the controller can
 start the job: its role cannot enforce a bodyless Start. Review the actual code,
 digest promotion, ingress, rights and cost separately. Language's `analyze-text`
