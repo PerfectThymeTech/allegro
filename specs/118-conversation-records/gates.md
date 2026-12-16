@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 5
 converge_gap_passes: 2
-review_rounds: 14
+review_rounds: 15
 updated: 2026-12-16
 ---
 
@@ -136,3 +136,4 @@ on the human's behalf.
 - 2026-12-16 — review round 14: 0 applied, 0 rejected, 1 escalated
 - 2026-12-16 — Review r4944002639 (FR-009, T018/T060): retained one private restart boundary, matched the unfinished turn, and checked completion against the original cutoff. Six successor-first failures reproduced. Both orders now yield 32 s and no reopen at +29, or 1 s and a +31 reopen at +30/+31, including truncated detail. Preserved later position, outcomes and once-only loss accounting.
 - 2026-12-16 — Convergence pass 5 after review: 64/64 tasks, no new design changes. 216 focused backend tests passed, including prior idle intervals, legacy records, expiry, goodbye and projections; uncached Ruff lint and format, strict mypy and architecture validation passed. No hosted result claimed for this revision; CI runs on push.
+- 2026-12-16 — review round 15: 1 applied (maintainer-confirmed fix already at head in 75eb8429fe), 0 rejected, 0 escalated
