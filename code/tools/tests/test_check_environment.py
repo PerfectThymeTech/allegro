@@ -895,6 +895,35 @@ def test_images_running_keeps_failures_when_completing_a_split(image_case):
 
 
 @pytest.mark.parametrize(
+    ("field", "value", "detail", "cause", "reason"),
+    [
+        ("active", False, "ImagePullBackOff", "inactive", "ImagePullBackOff"),
+        ("healthState", "Unhealthy", SENTINEL, "unhealthy", "Unhealthy/Running"),
+        ("runningState", "Stopped", None, "unhealthy", "Healthy/Stopped"),
+    ],
+)
+def test_images_running_keeps_named_failures_when_completing_a_row(
+    image_case, field, value, detail, cause, reason
+):
+    module, world, context = image_case
+    latest = copy.deepcopy(world[RUNTIME_REVISIONS]["value"][0])
+    world[RUNTIME_REVISIONS]["value"][0] = latest
+    del latest["properties"]["template"]
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    state = world[path]["properties"]
+    state[field] = value
+    state["runningStateDetails"] = detail
+    image = state["template"]["containers"][0]["image"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert f"runtime--1 served {image}, {cause}, {reason}" in result.detail
+    assert SENTINEL not in result.detail
+    assert (path, APP_API) in context.access.requests
+
+
+@pytest.mark.parametrize(
     ("named_detail", "reason"), [("ImagePullBackOff", "ImagePullBackOff"), (SENTINEL, "Unhealthy")]
 )
 def test_images_running_completes_unhealthy_serving_latest_reason(image_case, named_detail, reason):

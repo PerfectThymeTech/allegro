@@ -14,6 +14,9 @@ For either template, split the image at the first `/`. Fold only the registry
 host's case. Keep port, path, separator and version exact. A repository prefix,
 different path case, or extra `@digest` on a tag is not a match.
 
+When a named revision read completes a partial serving row, an inactive or
+unhealthy state in either response prevents a pass for that observation.
+
 ## One decision per app
 
 Evaluate all recipients in each observation. Keep all applicable reasons;

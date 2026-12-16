@@ -31,6 +31,7 @@ ALLOWED_SKIP = "public_access_disabled"
 GRAPH = "https://graph.microsoft.com/v1.0"
 ARM = "https://management.azure.com"
 REVISION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+READY_REVISION_STATES = ("Running", "RunningAtMaxScale", "Processing")
 MAX_REVISION_PAGES = 100
 IMAGE_REPOSITORY = r"[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+"
 IMAGE_REFERENCE = re.compile(
@@ -270,8 +271,7 @@ def app_properties(context: Context, app_id: str) -> dict[str, Any]:
 
 def revision_health(state: dict[str, Any]) -> tuple[bool, str]:
     health, running = state.get("healthState"), state.get("runningState")
-    ready = ("Running", "RunningAtMaxScale", "Processing")
-    healthy = health == "Healthy" and (running is None or running in ready)
+    healthy = health == "Healthy" and running in (None, *READY_REVISION_STATES)
     detail = state.get("runningStateDetails")
     if detail in (
         "ImagePullBackOff",
@@ -283,7 +283,14 @@ def revision_health(state: dict[str, Any]) -> tuple[bool, str]:
     reasons = []
     if health in ("Healthy", "Unhealthy", "None", "Unknown"):
         reasons.append(health)
-    if running in (*ready, "Stopped", "Failed", "Degraded", "Activating", "ActivationFailed"):
+    if running in (
+        *READY_REVISION_STATES,
+        "Stopped",
+        "Failed",
+        "Degraded",
+        "Activating",
+        "ActivationFailed",
+    ):
         reasons.append(running)
     return healthy, "/".join(reasons) or "unknown"
 
@@ -406,13 +413,20 @@ def serving_detail(
     detail = object_at(fetch_revision(context, app_id, name))
     if detail.get("name", name) != name:
         return state
-    # A named read may fill gaps, but must not replace observed failures.
     fields = object_at(detail, "properties")
+    merged = {**fields, **state}
     if missing_image and "template" in fields:
-        state = {**state, "template": fields["template"]}
-    if state.get("runningStateDetails") is None and "runningStateDetails" in fields:
-        state = {**state, "runningStateDetails": fields["runningStateDetails"]}
-    return {**fields, **state}
+        merged["template"] = fields["template"]
+    # Fill gaps without letting a passing state from either read mask a failure.
+    if state.get("active") is True and "active" in fields:
+        merged["active"] = fields["active"]
+    if state.get("healthState") == "Healthy" and "healthState" in fields:
+        merged["healthState"] = fields["healthState"]
+    if state.get("runningState") in (None, *READY_REVISION_STATES) and "runningState" in fields:
+        merged["runningState"] = fields["runningState"]
+    if not has_failure or state.get("runningStateDetails") is None:
+        merged["runningStateDetails"] = fields.get("runningStateDetails")
+    return merged
 
 
 def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]] | None:
