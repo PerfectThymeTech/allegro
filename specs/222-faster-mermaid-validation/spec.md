@@ -24,6 +24,18 @@ not speed.
 This feature makes the same validation faster on both platforms. It does not change what authors
 must document, remove diagrams, suppress failures or allow network access while diagrams render.
 
+## Clarifications
+
+### Session 2026-12-16
+
+[Round 1 answers](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7778316920)
+
+- Q: Where may contributors limit rendering? → A: Only on explicit request locally. Every CI run performs full validation.
+- Q: How are diagrams isolated? → A: Render one at a time in separate browser processes. Revisit concurrency in a later issue after measuring.
+- Q: When is the old path retired? → A: Separately on each qualifying platform, with no automatic fallback.
+- Q: Do smaller savings qualify? → A: Yes, if results match and both median and p95 duration decrease on that platform.
+- Q: What should the validation diagram show? → A: One top-to-bottom flowchart showing timed phases, cache integrity, network use, offline renders and the local shortcut.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Full validation finishes sooner with identical results (Priority: P1)
@@ -48,6 +60,8 @@ compare counts, per-diagram results and phase timings.
 2. **Given** any validation run, **When** it finishes or fails, **Then** its output and the CI job
    show separate durations for renderer preparation, browser startup, rendering (each diagram and
    the total) and document validation.
+3. **Given** two diagrams, **When** validation renders them, **Then** the first browser process
+   exits before a new browser process starts for the second diagram.
 
 ---
 
@@ -108,7 +122,7 @@ hang into temporary documents and check that each fails as described.
 
 ### User Story 4 - Contributors get quick feedback on the diagrams they changed (Priority: P3)
 
-A contributor who changed one diagram can ask for feedback limited to the diagrams in the
+A contributor working locally can opt in to feedback limited to the diagrams in the
 documents they changed. Title, link and fragment validation still covers every document, and any
 change that can affect all diagrams renders all of them. The output says that the run was limited
 and never reports it as full verification.
@@ -127,8 +141,10 @@ then change the renderer lock or validation tooling and check that all diagrams 
    shared rendering configuration, **When** limited feedback runs, **Then** every diagram renders.
 3. **Given** a change that renames a heading another document links to, **When** limited feedback
    runs, **Then** the broken fragment in the other document is reported.
-4. **Given** a run where limited feedback is not allowed (see FR-013), **When** validation runs,
-   **Then** it performs full validation regardless of any request to limit it.
+4. **Given** any CI run, including a draft pull request, **When** limited feedback is requested,
+   **Then** validation still checks every document, renders every diagram and checks every SVG.
+5. **Given** a local run without an explicit request for limited feedback, **When** validation
+   runs, **Then** it performs the same full checks as CI.
 
 ---
 
@@ -148,8 +164,12 @@ same revisions for both paths, parity of counts and results, median, 95th percen
 1. **Given** benchmark runs of both paths on the same revisions, **When** the maintainer reads the
    comparison, **Then** it lists for each platform the document and diagram counts, per-diagram
    results, median and 95th-percentile durations per phase, and resource cost.
-2. **Given** a parity failure on a platform, **When** the comparison is recorded, **Then** that
-   platform keeps the existing full path (see FR-016).
+2. **Given** only one platform qualifies, **When** the faster path is adopted, **Then** only
+   that platform retires the old path. The other keeps its existing full validation.
+3. **Given** a failure after adoption, **When** preparation or rendering fails, **Then** the
+   run reports the failure without retrying through the old path.
+4. **Given** matching results and a smaller median saving than predicted, **When** p95 also
+   decreases, **Then** the platform qualifies. A tie or regression in either measure does not.
 
 ### Edge Cases
 
@@ -167,8 +187,8 @@ same revisions for both paths, parity of counts and results, median, 95th percen
 - Two documents contain identical diagrams: both are rendered and reported separately.
 - A document gains or loses diagrams between revisions: the counts change, and parity compares
   paths on the same revision only.
-- Limited feedback is requested with no changed documents: no diagram renders, all documents are
-  validated, and the summary says the run was limited.
+- Limited feedback is requested locally with no changes to documents or rendering inputs: no
+  diagram renders, all documents are validated, and the summary says the run was limited.
 - A run is cancelled: every process the validation started is stopped.
 
 ## Requirements *(mandatory)*
@@ -194,9 +214,8 @@ same revisions for both paths, parity of counts and results, median, 95th percen
 - **FR-007**: After preparation, every diagram render MUST run without network access, as today.
 - **FR-008**: Validation MUST prepare the renderer once per run and reuse it for every diagram,
   without resolving packages again per diagram.
-- **FR-009**: Each diagram MUST render in isolation from the others:
-  [NEEDS CLARIFICATION: must every diagram keep its own browser process and render one at a time,
-  or may renders run concurrently or share a browser with an isolated page per diagram?]
+- **FR-009**: Validation MUST render diagrams sequentially in a fresh browser process per diagram.
+  Reusing the prepared launcher MUST NOT share a browser between diagrams.
 - **FR-010**: Each diagram MUST keep a render deadline no longer than today's 300 seconds. A
   diagram that exceeds it MUST be stopped with every process the validation started for it, and
   the run MUST fail with a timeout category.
@@ -205,24 +224,26 @@ same revisions for both paths, parity of counts and results, median, 95th percen
 - **FR-012**: Every rendered diagram MUST pass the existing SVG checks (an SVG root, a positive
   view box and enough elements to be non-empty).
 - **FR-013**: Full validation (every document's title, links and fragments, every diagram and its
-  SVG checks) MUST run on candidate and merge-group CI runs and on pushes to the default branch.
-  Limited feedback MAY run only:
-  [NEEDS CLARIFICATION: on local runs only, also on draft pull request runs, or on every pull
-  request run except merge-group and default-branch runs?]
-- **FR-014**: Limited feedback MUST validate every document's title, links and fragments, MUST
-  render all diagrams when the renderer lock, the validation tooling, the browser version or any
-  shared rendering configuration changed, and MUST mark its summary as limited so it is never
-  reported as full verification.
+  SVG checks) MUST be the local default and run in all CI, including draft and candidate pull
+  requests, merge groups, default-branch pushes and manual runs. Only an explicit local request
+  MAY limit rendering.
+- **FR-014**: Limited feedback MUST validate every document's title, links and fragments and
+  render the diagrams in changed documents and any others affected through dependencies or
+  references. It MUST render all diagrams if the renderer lock, validation tooling, browser
+  version or shared rendering configuration changes, or if the affected set is uncertain.
+  Its summary MUST identify limited feedback, never full verification.
 - **FR-015**: The faster path MUST be benchmarked against the existing path on the same revisions
   on Windows and Ubuntu, comparing document and diagram counts and per-diagram results, and
-  reporting median and 95th-percentile durations per phase and resource cost (runner minutes,
-  peak memory and cache storage).
-- **FR-016**: When parity fails on a platform, that platform MUST keep the existing full path:
-  [NEEDS CLARIFICATION: is the existing path removed once parity holds, kept as an explicit
-  opt-in mode, or kept as an automatic fallback when the faster path cannot prepare?]
-- **FR-017**: Concurrency MAY increase only after the single prepared launcher with isolated
-  per-diagram rendering has been benchmarked, and MUST respect the owned-host constraints in
-  `docs/testing.md` (no documentation rendering while editor-host suites run).
+  reporting median and 95th-percentile (p95) durations for the full run and each phase, plus
+  resource cost (runner minutes, peak memory and cache storage).
+- **FR-016**: Decide independently for Windows and Ubuntu. Each platform MUST keep its existing
+  full path until the comparison demonstrates parity (SC-002) and qualifying time savings
+  (SC-003). On adoption it MUST retire the old path, not retain it as an option or automatically
+  switch back on failure. Cold preparation after a cache miss (FR-006) uses the same pinned
+  toolchain and is not a switch to the old path.
+- **FR-017**: Benchmarks MUST measure a single prepared launcher with sequential, isolated
+  renders. Any increase in concurrency is a separate decision after measuring, outside this
+  issue. Rendering MUST NOT overlap editor-host suites (`docs/testing.md`).
 - **FR-018**: Automated tests MUST cover broken diagram syntax, broken links and fragments, a
   renderer error and a renderer hang, and the cold, warm, unavailable and changed-lock preparation
   paths.
@@ -230,8 +251,13 @@ same revisions for both paths, parity of counts and results, median, 95th percen
   and dependency review, and any new CI action MUST be pinned to a full commit SHA.
 - **FR-020**: Local runs MUST prepare the toolchain through the configured approved registry
   (including package mirrors) with the same integrity checks as CI.
-- **FR-021**: The maintained documentation MUST describe the validation phases, the cache rules,
-  limited feedback and the failure categories, with a Mermaid diagram of the validation run.
+- **FR-021**: `docs/development-setup.md` MUST explain the validation phases, cache rules,
+  limited feedback and failure categories. Add one top-to-bottom Mermaid flowchart beside the
+  validation instructions. Label timed phases: restore and verify downloads, fetch from the
+  approved registry only during preparation on a cache miss or integrity failure and recheck
+  integrity, validate all documents, then start a fresh browser, render offline and check the
+  SVG for each diagram before summarizing. Mark the network boundary and show local opt-in
+  selection as a side branch that narrows only the rendering loop.
 
 ### Key Entities
 
@@ -250,12 +276,13 @@ same revisions for both paths, parity of counts and results, median, 95th percen
 
 ### Measurable Outcomes
 
-- **SC-001**: On the same revisions, the median duration of documentation validation on Windows
-  drops by 2:35 to 4:25 and on Ubuntu by 0:35 to 1:15 against the existing path (the issue's
-  hypothesis, tested and reported either way).
+- **SC-001**: Report the observed median savings per successful full run against the predictions
+  of 2:35–4:25 on Windows and 0:35–1:15 on Ubuntu. These are hypotheses, not adoption thresholds.
 - **SC-002**: On every compared revision and platform, the faster path reports the same document
   and diagram counts and the same per-diagram pass or fail results as the existing path.
-- **SC-003**: The 95th-percentile duration on each platform is not worse than the existing path's.
+- **SC-003**: For each platform, both the median and p95 of end-to-end full validation time,
+  including preparation, must be strictly lower than the existing path's on the same revisions.
+  Any reduction in both qualifies when SC-002 holds, even below the ranges in SC-001.
 - **SC-004**: Each injected failure (broken syntax, broken link, renderer error, hang) fails the
   run in 100% of test runs, names the document (and the diagram's line for diagram failures), and
   leaves no process running.
@@ -269,8 +296,6 @@ same revisions for both paths, parity of counts and results, median, 95th percen
 
 ## Assumptions
 
-- "Candidate" runs are pull request runs that are ready for review (not drafts); FR-013 confirms
-  where limited feedback may run.
 - The baseline is the existing path at the same revision, not the historical run times.
 - The benchmark uses at least 20 paired samples per platform, from runs that perform only
   preparation and documentation validation, so the 95th percentile is meaningful without running

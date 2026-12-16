@@ -1,9 +1,9 @@
 ---
 feature: 222-faster-mermaid-validation
 issue: 222
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-16 — spec created from issue #222; three NEEDS CLARIFICATION markers (FR-009 render isolation, FR-013 where limited feedback may run, FR-016 existing path) go to the clarify loop
 - 2026-12-16 — clarify round 1: 5 question(s) posted
+- 2026-12-16 — clarify round 1: 5 answered, 0 deferred; @marvinbuss chose A for Q1–Q5 in PR #237 comment 7778316920. Clarification only, not implementation approval.
