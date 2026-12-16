@@ -1,13 +1,27 @@
 ---
 feature: 223-browser-test-profiling
-gate: analyze
-round: 2
-status: answered
+gate: implement
+round: 1
+status: open
 ---
 
-# Implementation approval: analysis pass 2
+# Implementation: evidence for T013
 
-## Q1: Approval to implement
+## Q1: Comparable unsplit profiles
+
+**Question:** Where can we retrieve paired Windows and Ubuntu `management-profile-v1.json` artifacts from organic unsplit PR runs with verified dependency and frontend restore results?
+
+**Recommended:** Keep setup unchanged until the dedicated reporting PR coordinated with #236 supplies the artifacts and cache signals. Then reply on #238 with `@copilot proceed` and links to the qualifying runs.
+
+No paired profiles were available after T012. A job summary lacks the full
+manifest, and local or `unknown` timings cannot support a timing decision.
+The [comparison contract](contracts/profile.md) requires ten comparable
+runs per variant and platform for each verified pattern used. Do not
+dispatch extra runs or post raw logs or fixture data.
+
+## Answered questions: implementation approval, analysis pass 2
+
+### Q1: Approval to implement
 
 **Question:** Do you approve the spec, plan and 23 tasks for implementation on #238?
 

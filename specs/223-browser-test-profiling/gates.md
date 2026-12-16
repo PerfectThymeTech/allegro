@@ -1,7 +1,7 @@
 ---
 feature: 223-browser-test-profiling
 issue: 223
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -70,3 +70,4 @@ on the human's behalf.
 - 2026-12-16 — paused after T010: Phase 3: US1 done
 - 2026-12-16 — resumed: T011 (Phase 4: US2)
 - 2026-12-16 — implement session: T011–T015 (Phase 4: US2)
+- 2026-12-16 — paused after T012: T013 blocked on paired organic unsplit profiles with verified restore patterns; no qualifying artifacts available. Keep setup unchanged pending Q1.
