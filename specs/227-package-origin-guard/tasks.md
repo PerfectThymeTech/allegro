@@ -11,7 +11,7 @@ before their fixes; a fixture must never print its origin, even on failure.
 
 ## Phase 2: Shared checks
 
-- [ ] T002 Add failing tests in `code/tools/tests/test_publication.py` for missing objects, shallow boundaries, malformed inputs, timeouts, noisy subprocess failures, binary blobs, unsafe filenames and redacted diagnostics (FR-003, FR-004, FR-011).
+- [X] T002 Add failing tests in `code/tools/tests/test_publication.py` for missing objects, shallow boundaries, malformed inputs, timeouts, noisy subprocess failures, binary blobs, unsafe filenames and redacted diagnostics (FR-003, FR-004, FR-011).
 - [ ] T003 Implement bounded captured Git reads, object validation, shared policy matching and fixed failure handling in `code/tools/scripts/check_publication.py` per [History](data-model.md). Preserve existing all-ref semantics and relocation tests in `code/tools/tests/test_static_checks.py` (FR-003, FR-004, FR-010).
 
 ## Phase 3: US1 — Stop publication before the first push (P1, MVP)

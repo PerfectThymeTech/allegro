@@ -56,3 +56,6 @@ on the human's behalf.
 - 2026-12-16 — approved for implementation by @marvinbuss (Q7, PR #235 comment 7780405372)
 - 2026-12-16 — implement session: T001 (Phase 1: Setup)
 - 2026-12-16 — paused after T001: Phase 1: Setup done
+- 2026-12-16 — resumed: T002 shared publication regression tests
+- 2026-12-16 — implement session: T002–T003 (Phase 2: Shared checks)
+- 2026-12-16 — T002 before T003: 15 new publication regressions failed as expected; 5 existing fixture tests passed
