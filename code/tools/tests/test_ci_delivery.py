@@ -115,6 +115,8 @@ def test_zero_job_cancellation_retains_run_without_inventing_clocks(delivery):
     run = replay(delivery, 105)
     assert (run.id, run.conclusion, run.created_at) == (105, "cancelled", "2026-12-16T13:00:00Z")
     assert run.attempts[1].jobs == {} and run.attempts[1].reason == "not-started"
+    assert run.attempts[1].updated_at == "2026-12-16T13:00:04Z"
+    assert run.attempts[1].started_at is None
     assert run.tested is None and run.candidate_reason == "not-started"
     assert replay(delivery, 105, jobs={}).attempts[1].reason == "unavailable"
 
@@ -153,3 +155,28 @@ def test_manual_run_is_not_a_main_or_known_workflow_cohort(delivery):
     raw = dict(response("runs")["workflow_runs"][3], event="workflow_dispatch")
     run = delivery.normalize_run(raw, {}, repository="example/fixture", workflow_sha="c" * 40)
     assert run.event_class == "manual" and run.required is None and run.tested is None
+
+
+def test_expensive_foundation_steps_have_stable_names(delivery):
+    import yaml
+
+    workflow = Path(__file__).resolve().parents[3] / ".github/workflows/ci.yml"
+    jobs = yaml.load(workflow.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
+    for key, expected in {
+        "native": {"prepare", "check", "frontend", "test", "probe", "docs", "audit"},
+        "images": {"prepare", "frontend", "images", "image-audit"},
+        "terraform": {"prepare", "environment", "structure", "terraform", "pester"},
+        "e2e": {"prepare", "journey"},
+    }.items():
+        assert expected <= {delivery.STEPS.get(s.get("name")) for s in jobs[key]["steps"]}
+
+
+def test_wrong_attempt_and_run_identities_are_rejected(delivery):
+    first = response("run_details")["101/attempts/1"]
+    with pytest.raises(ValueError, match="identity"):
+        replay(delivery, 101, earlier=[first, dict(first, conclusion="success")])
+    with pytest.raises(ValueError, match="identity"):
+        replay(delivery, 101, earlier=[dict(first, id=9)])
+    with pytest.raises(ValueError, match="identity"):
+        raw = dict(response("runs")["workflow_runs"][3], run_attempt=False)
+        delivery.normalize_run(raw, {}, repository="example/fixture")

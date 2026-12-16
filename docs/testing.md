@@ -23,6 +23,18 @@ not fail the cases after it. The speech cases use "Mute input" and "Mute output"
 
 Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-markers` is on.
 
+## Foundation CI history replay
+
+Run `uv run --project code/tools --locked python -m pytest code/tools/tests/test_ci_delivery.py`
+to replay synthetic provider responses offline. `ci_delivery.normalize_run` takes a run,
+job pages keyed by attempt and optional earlier attempt details. It counts each execution ID
+once, even when a retry carries earlier results. Queue time starts at **job** creation, not
+workflow creation. Missing clocks stay unavailable; a cancelled run can have no jobs.
+
+Supply the reviewed workflow blob and event inventory for the tested commit. An unknown
+revision is not evidence of a smaller suite. For a pull request, the source head alone
+does not identify the tested merge commit. These fixtures do not establish a live baseline.
+
 ## Management browser suites
 
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.
