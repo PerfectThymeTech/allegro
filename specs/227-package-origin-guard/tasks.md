@@ -52,7 +52,7 @@ with the introducing SHA. Unrelated contamination fails only the wider scan.
 recovery on an isolated fixture without touching published refs.
 
 - [X] T018 [US4] Add a recovery rehearsal in `code/tools/tests/test_publication.py` comparing recorded head, published SHA inventory, matching and mismatched final trees, head drift and fresh verification against fixture-only histories (FR-014, SC-004).
-- [ ] T019 [P] [US4] Document `Package origin recovery` in `docs/security.md`: stop publication, record exact head and published SHAs, require maintainer coordination, reject drift or tree mismatch and verify from fresh complete history. No automatic rewrite, blanket exception or force push (FR-014, SC-004).
+- [X] T019 [P] [US4] Document `Package origin recovery` in `docs/security.md`: stop publication, record exact head and published SHAs, require maintainer coordination, reject drift or tree mismatch and verify from fresh complete history. No automatic rewrite, blanket exception or force push (FR-014, SC-004).
 - [ ] T020 [P] [US4] Add the [approved flow](plan.md#summary), entry-point matrix and local/shallow/candidate/all-ref limitations to `docs/development-setup.md`; explain separate reporting and link recovery from `docs/testing.md` (FR-013).
 
 ## Phase 7: Cross-cutting verification
