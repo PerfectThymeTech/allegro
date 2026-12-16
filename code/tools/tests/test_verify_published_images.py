@@ -111,22 +111,28 @@ def test_missing_manifest_cannot_override_package_evidence(module, image, case):
 
 
 @pytest.mark.parametrize("image", ["runtime", "management"])
-@pytest.mark.parametrize("case", ["token", "name", "tags", "metadata", "errors", "code"])
-def test_duplicate_registry_fields_never_prove_a_commit_tag_free(module, image, case, capsys):
+@pytest.mark.parametrize(
+    "case", ["token", "name", "tags", "metadata", "errors", "code", "nan", "inf", "negative-inf"]
+)
+def test_invalid_registry_json_never_proves_a_commit_tag_free(module, image, case, capsys):
     name = f"perfectthymetech/allegro/{image}"
     listing = json.dumps({"name": name, "tags": []})
     prefix = {
         "name": '"name":"private",',
         "tags": f'"tags":["{TAG}"],',
         "metadata": '"detail":{"id":"private","id":"other"},',
+        "nan": '"detail":[{"id":NaN}],',
     }.get(case, "")
     body = {
         "errors": '{"errors":[{"code":"DENIED"}],"errors":[{"code":"MANIFEST_UNKNOWN"}]}',
         "code": r'{"errors":[{"code":"DENIED","co\u0064e":"MANIFEST_UNKNOWN"}]}',
+        "inf": '{"errors":[{"code":"MANIFEST_UNKNOWN","detail":[Infinity]}]}',
     }.get(case, MISSING)
     token = None
     if case == "token":
         token = httpx.Response(200, text='{"token":"private","token":"synthetic-token"}')
+    if case == "negative-inf":
+        token = httpx.Response(200, text='{"token":"synthetic-token","ignored":-Infinity}')
     args = ["--operation", "tag-free", "--image", f"ghcr.io/{name}", "--tag", TAG]
     response = httpx.Response(200, text="{" + prefix + listing[1:])
     with registry(404, listing=response, manifest_body=body, token=token) as client:
@@ -136,7 +142,7 @@ def test_duplicate_registry_fields_never_prove_a_commit_tag_free(module, image, 
     assert json.loads(captured.out) == {
         "result": "published_image_check_failed",
         "reason": "published_image_token_invalid"
-        if case == "token"
+        if token is not None
         else "published_image_lookup_failed",
     }
 

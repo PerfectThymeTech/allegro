@@ -59,6 +59,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 - [X] T020 [US1] Reject duplicate JSON members at any depth in Trivy reports. Exercise both local scans and paired releases with synthetic conflicting findings, fixed redacted failures and no release writes (FR-005, FR-008, FR-011–012).
 - [X] T021 [US1] Reject duplicate JSON members in registry evidence, including nested 404 errors and tag lists. Verify offline that neither image can proceed on ambiguous evidence and errors remain redacted (FR-002, FR-005, FR-008, FR-012).
 - [X] T022 [US1] Require a nonempty Alpine package inventory in the pinned scanner report and test incomplete inventories on both publication paths for each image (FR-005, FR-008, FR-011–012).
+- [X] T023 [US1] Use one strict publication JSON decoder for registry evidence and scans. Reject nonstandard numeric constants and duplicate members at any depth with redacted errors on both paths (FR-005, FR-008, FR-011–012).
 
 ## Dependencies and execution order
 

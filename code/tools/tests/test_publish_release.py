@@ -293,10 +293,13 @@ def test_duplicate_blocks_the_pair_even_if_equal(registry, image, same_digest, c
         '{"errors":[{"code":"DENIED"}],"errors":[{"code":"MANIFEST_UNKNOWN"}]}',
         '{"errors":[{"code":"DENIED","code":"MANIFEST_UNKNOWN"}]}',
         '{"errors":[{"code":"MANIFEST_UNKNOWN","detail":{"id":1,"id":1}}]}',
+        '{"errors":[{"code":"MANIFEST_UNKNOWN","detail":[{"value":NaN}]}]}',
+        '{"errors":[{"code":"MANIFEST_UNKNOWN"}],"ignored":Infinity}',
+        '{"errors":[{"code":"MANIFEST_UNKNOWN","detail":-Infinity}]}',
     ],
-    ids=["errors", "code", "nested-detail"],
+    ids=["errors", "code", "nested-detail", "nan", "infinity", "negative-infinity"],
 )
-def test_duplicate_404_fields_never_prove_absence(registry, image, tag, body, capsys):
+def test_invalid_404_json_never_proves_absence(registry, image, tag, body, capsys):
     registry.responses[image, tag] = httpx.Response(
         404, text='{"message":"' + PRIVATE + '",' + body[1:]
     )
@@ -391,6 +394,7 @@ def test_index_blocks_pair_and_missing_tag_repair(registry, image, kind, capsys)
         manifest_response(image_manifest(OCI, "a") | {"config": {}}, OCI),
         manifest_response(image_manifest(OCI, "a") | {"layers": [None]}, OCI),
         manifest_response(b'{"mediaType":"index",' + SOURCES["management"].content[1:], OCI),
+        manifest_response(b'{"ignored":[NaN],' + SOURCES["management"].content[1:], OCI),
         manifest_response(PRIVATE.encode(), OCI),
         httpx.Response(
             200,
@@ -453,10 +457,13 @@ def ambiguous_result(fields):
         ambiguous_result('"Secrets":[{}],"Secrets":[]'),
         ambiguous_result('"Vulnerabilities":[{"Severity":"HIGH"}],"Vulnerabilities":[]'),
         ambiguous_result(r'"Vulnerabilities":[{"Severity":"CRITICAL","Sever\u0069ty":"LOW"}]'),
+        ambiguous_result('"Metadata":[{"value":NaN}]'),
+        ambiguous_result('"Metadata":Infinity'),
+        ambiguous_result('"Metadata":-Infinity'),
     ],
-    ids=["results", "secrets", "vulnerabilities", "nested-severity"],
+    ids=["results", "secrets", "vulnerabilities", "nested-severity", "nan", "inf", "negative-inf"],
 )
-def test_duplicate_scan_fields_block_local_and_paired_publication(registry, image, output, capsys):
+def test_invalid_scan_json_blocks_local_and_paired_publication(registry, image, output, capsys):
     import scan_publication
 
     local = f"{ROOT}/{image}:{TAG}"

@@ -101,3 +101,4 @@ on the human's behalf.
 - 2026-12-16 — review round 5: 0 applied, 0 rejected, 1 escalated; triage round limit reached for Alpine package inventory coverage (FR-005, FR-011)
 - 2026-12-16 — review round 6: 0 applied, 0 rejected, 2 escalated; triage round limit reached for anonymous image pull verification (FR-006, FR-013) and strict registry and scan JSON decoding (FR-005, FR-008, FR-011, FR-012)
 - 2026-12-16 — T022 (4942592088): all six incomplete Alpine inventory regressions initially returned clean. Both publication paths now require a populated package list. 98 focused offline tests passed.
+- 2026-12-16 — T023 (4942664381): 25 new regressions exposed nonstandard numbers in otherwise valid evidence. One strict decoder now rejects them and duplicate keys at every depth; 162 focused offline tests passed.

@@ -28,6 +28,10 @@ either publisher. Never interpolate untrusted refs into a shell program.
 
 ## Shared publication checks
 
+Decode registry evidence and scanner reports with one strict JSON decoder.
+Duplicate keys or nonstandard numbers (`NaN`, `Infinity`, `-Infinity`) at
+any depth invalidate the entire document, even in unused metadata.
+
 **Absence (FR-002, FR-005, FR-012).** Use the same verifier rule for both
 images and tag forms. Require a successful read of the exact package:
 on `main`, a valid `tags/list` response naming the repository; on release,
@@ -37,8 +41,7 @@ containing the target blocks publication; omission alone never proves absence.
 Only a destination manifest 404 with a single `MANIFEST_UNKNOWN` error and
 no contradictory evidence means free. A 200 means taken, even if equal.
 Reject 401/403, bare or ambiguous 404s, unknown repositories, malformed
-responses, redirects, timeouts and other inconclusive results. Duplicate
-JSON members anywhere in a registry response invalidate that evidence.
+responses, redirects, timeouts and other inconclusive results.
 Never interpret an ambiguous 404 as a missing source or a free destination.
 
 Stop the affected commit job before building or the whole release before
@@ -60,7 +63,7 @@ original digest before a missing-tag repair.
 
 Do not apply a global severity cutoff or fail solely on the presence of any
 vulnerability. Require scanner success and a valid, complete report; reject
-duplicate JSON members at any depth, malformed results, missing scan
+malformed results, missing scan
 coverage or execution errors. Request `--list-all-pkgs` and require an
 Alpine OS result with a nonempty inventory of named, versioned packages.
 Evaluate every result in memory: any secret blocks regardless of severity; only

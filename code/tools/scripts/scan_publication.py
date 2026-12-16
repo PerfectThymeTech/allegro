@@ -1,6 +1,5 @@
 """Gate local commit images and public release digests on the same private Trivy report."""
 
-import json
 import os
 import re
 import subprocess
@@ -21,7 +20,7 @@ TARGET = re.compile(
 
 
 def evaluate(output: str) -> str:
-    data = json.loads(output, object_pairs_hook=verifier.unique_fields)
+    data = verifier.strict_json(output)
     if not isinstance(data, dict) or data.get("SchemaVersion") != 2:
         return "incomplete scan"
     results = data.get("Results")

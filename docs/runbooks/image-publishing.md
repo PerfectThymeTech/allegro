@@ -30,7 +30,8 @@ only `MANIFEST_UNKNOWN`. For a commit, `verify_published_images.py --operation t
 package's tag list first. A listed tag blocks the write; omission alone proves nothing. For a release,
 the readable public commit manifest proves package access. Denial, an unreadable package, a bare 404,
 `NAME_UNKNOWN`, conflicting evidence or a timeout means **stop**. A registry response with duplicate
-JSON keys, even in nested details, cannot prove a tag is missing. Restore access or resolve the
+JSON keys or nonstandard numbers such as `NaN`, even in nested details, cannot prove a tag is
+missing. Restore access or resolve the
 registry problem before trying again.
 
 ## The workflow
@@ -58,8 +59,8 @@ publish a new commit with single manifests from `main` and release that commit i
 Both paths use `scan_publication.py` with the same digest-pinned Trivy. **Every secret** blocks,
 including LOW and UNKNOWN. HIGH and CRITICAL vulnerabilities block; MEDIUM alone does not. A failed,
 incomplete or unreadable scan blocks publication. A successful Trivy exit without an Alpine package
-inventory counts as `incomplete scan`, not as a clean image. Duplicate JSON keys anywhere in the report
-produce `scan failed`, even if the last value looks clean. Only redacted results belong in logs and summaries.
+inventory counts as `incomplete scan`, not as a clean image. Duplicate JSON keys and nonstandard
+numbers anywhere in the report produce `scan failed`. Only redacted results belong in logs and summaries.
 The scanner captures the report in memory with Docker container logging disabled. Do not print the
 JSON, matched content or registry credentials. Fix findings in a new commit.
 

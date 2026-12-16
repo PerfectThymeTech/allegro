@@ -38,6 +38,22 @@ def repository(image: str, tag: str) -> str:
     return image.removeprefix("ghcr.io/")
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return fields
+
+
+def _reject_constant(_: str) -> None:
+    raise ValueError("invalid JSON constant")
+
+
+def strict_json(content: str | bytes) -> object:
+    """Reject ambiguous evidence anywhere in a registry response or scan report."""
+    return json.loads(content, object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
+
+
 def token(client: httpx.Client, name: str, *, authenticated: bool) -> str:
     auth = None
     if authenticated and os.environ.get("GITHUB_TOKEN"):
@@ -49,7 +65,7 @@ def token(client: httpx.Client, name: str, *, authenticated: bool) -> str:
     )
     response.raise_for_status()
     try:
-        data = response.json(object_pairs_hook=unique_fields)
+        data = strict_json(response.content)
     except ValueError, RecursionError:
         raise ValueError("published_image_token_invalid") from None
     value = data.get("token") if isinstance(data, dict) else None
@@ -74,9 +90,10 @@ def manifest_missing(response: httpx.Response) -> bool:
     if response.status_code != 404 or "Docker-Content-Digest" in response.headers:
         return False
     try:
-        errors = response.json(object_pairs_hook=unique_fields)["errors"]
-    except ValueError, KeyError, TypeError, RecursionError:
+        data = strict_json(response.content)
+    except ValueError, RecursionError:
         return False
+    errors = data.get("errors") if isinstance(data, dict) else None
     return (
         isinstance(errors, list)
         and len(errors) == 1
@@ -99,11 +116,13 @@ def tag_free(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
     headers = {"Authorization": "Bearer " + value, "Accept": ACCEPT}
     listing = client.get(f"{REGISTRY}/v2/{name}/tags/list", headers=headers)
     try:
-        data = listing.json(object_pairs_hook=unique_fields)
-        tags = data["tags"]
+        data = strict_json(listing.content)
+        if not isinstance(data, dict):
+            raise ValueError
+        tags = data.get("tags")
         if (
             listing.status_code != 200
-            or data["name"] != name
+            or data.get("name") != name
             or not isinstance(tags, list)
             or not all(
                 isinstance(t, str) and re.fullmatch(r"[A-Za-z0-9_][\w.-]{0,127}", t, re.ASCII)
@@ -111,7 +130,7 @@ def tag_free(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
             )
         ):
             raise ValueError
-    except ValueError, KeyError, TypeError, RecursionError:
+    except ValueError, RecursionError:
         raise ValueError("published_image_lookup_failed") from None
     if tag in tags:
         raise TagExists("published_image_tag_exists")
@@ -128,14 +147,6 @@ def manifest_digest(response: httpx.Response) -> str:
 
 class UnsupportedManifest(ValueError):
     """A single remote scan cannot establish coverage of this manifest."""
-
-
-def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    """Reject duplicate JSON keys before one value can hide another."""
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("duplicate JSON field")
-    return fields
 
 
 def _image_blob(value: object, types: tuple[str, ...]) -> bool:
@@ -169,7 +180,7 @@ def release_digest(response: httpx.Response) -> str:
     else:
         raise UnsupportedManifest("published_image_manifest_unsupported")
     try:
-        document = response.json(object_pairs_hook=unique_fields)
+        document = strict_json(response.content)
     except ValueError, RecursionError:
         raise UnsupportedManifest("published_image_manifest_unsupported") from None
     if (
