@@ -2,6 +2,8 @@
 
 `index` checks the active staged snapshot. `outbound` reads Git pre-push updates from stdin
 and checks the complete history to be published, without consulting remote-tracking refs.
+`candidate` verifies the event checkout, checks the introduced range and runs `check`.
+`check --require-complete` also requires complete ancestry for all fetched refs.
 `check` (the default) scans the working files, Git index and locally available history for
 private feed URLs. It reports fixed diagnostics, never matching values. `relocate` rewrites the
 Python and frontend lock files that were resolved through a private mirror so they point at the
@@ -129,29 +131,39 @@ def first_private_blob(root: Path, ids: Sequence[bytes]) -> bytes | None:
     return None
 
 
-def first_introduction(root: Path, tips: Sequence[str], exclude: Sequence[str] = ()) -> str | None:
-    """Find the first introducing commit, never treating an incomplete range as clean."""
-    if not tips:
-        raise PublicationError(INVALID)
-    commits = [object_id(value.encode()) for value in (*tips, *exclude)]
-    object_sizes(root, commits, b"commit")
+def require_complete(root: Path, commits: Sequence[bytes] | None = None) -> None:
+    if commits is not None:
+        object_sizes(root, commits, b"commit")
     shallow = git(root, "rev-parse", "--is-shallow-repository").strip()
     if shallow == b"true":
         raise PublicationError(SHALLOW)
     if shallow != b"false":
         raise PublicationError(UNAVAILABLE)
 
-    # Prove both sides complete before excluding even a single destination ancestor.
     git(
         root,
         "rev-list",
         "--objects",
         "--quiet",
         "--missing=error",
-        "--stdin",
-        data=b"\n".join(commits) + b"\n",
+        "--all" if commits is None else "--stdin",
+        data=b"" if commits is None else b"\n".join(commits) + b"\n",
         failure=INCOMPLETE,
     )
+
+
+def first_introduction(root: Path, tips: Sequence[str], exclude: Sequence[str] = ()) -> str | None:
+    """Find the first introducing commit, never treating an incomplete range as clean."""
+    if not tips:
+        raise PublicationError(INVALID)
+    commits = [object_id(value.encode()) for value in (*tips, *exclude)]
+    # Prove both sides complete before excluding even a single destination ancestor.
+    require_complete(root, commits)
+    return _scan_range(root, tips, exclude)
+
+
+def _scan_range(root: Path, tips: Sequence[str], exclude: Sequence[str]) -> str | None:
+    """Scan validated commits after the caller has proved ancestry is complete."""
     # Compare merges to parent one, but visit all parents. Ignore deletions, not reverts' history.
     revisions = [*tips, *("^" + value for value in exclude)]
     changes = git(
@@ -307,10 +319,56 @@ def check_outbound(root: Path, data: bytes) -> None:
         exclude = [] if old == zero else [commits[old]]
         match = first_introduction(root, [commits[tip] for tip in sorted(tips)], exclude)
         if match:
-            raise PublicationError(
-                f"publication_history_contains_private_origin: {match} "
-                "see docs/security.md#package-origin-recovery"
-            )
+            raise PublicationError(history_diagnostic(match))
+
+
+def history_diagnostic(commit: str) -> str:
+    return (
+        f"publication_history_contains_private_origin: {commit} "
+        "see docs/security.md#package-origin-recovery"
+    )
+
+
+def candidate_introduction(root: Path) -> str | None:
+    def event_id(key: str) -> str:
+        return object_id(os.environ.get(key, "").encode()).decode()
+
+    event = os.environ.get("GITHUB_EVENT_NAME")
+    sha = event_id("GITHUB_SHA")
+    tested = event_id("PUBLICATION_MERGE") if event == "workflow_dispatch" else sha
+    if git(root, "rev-parse", "--verify", "HEAD", failure=INCOMPLETE).strip() != tested.encode():
+        raise PublicationError(INVALID)
+
+    # Never filter or delete unrelated refs to make the all-ref check pass.
+    if event == "push":
+        if os.environ.get("GITHUB_REF") != "refs/heads/main":
+            raise PublicationError(INVALID)
+        allowed = {tested}
+    elif event in ("pull_request", "workflow_dispatch", "merge_group"):
+        base = event_id("PUBLICATION_BASE")
+        head = event_id("PUBLICATION_HEAD")
+        if event != "pull_request" and head != sha:
+            raise PublicationError(INVALID)
+        allowed = {tested, base, head}
+    else:
+        raise PublicationError(INVALID)
+
+    refs = git(root, "for-each-ref", "--format=%(objectname)").splitlines()
+    if any(object_id(ref).decode() not in allowed for ref in refs):
+        raise PublicationError(INVALID)
+
+    if event == "push":
+        return first_introduction(root, [tested])
+    require_complete(root, [value.encode() for value in allowed])
+    if event == "merge_group":
+        git(root, "merge-base", "--is-ancestor", base, tested, failure=INVALID)
+    else:
+        parents = git(root, "show", "-s", "--format=%P", tested, failure=INCOMPLETE).split()
+        if parents != [base.encode(), head.encode()]:
+            raise PublicationError(INVALID)
+    # For a verified two-parent test merge, base..tested is exactly base..head
+    # plus the merge resolution. Parent-first traversal reports the original SHA.
+    return _scan_range(root, [tested], [base])
 
 
 def check_paths(paths: list[Path], root: Path) -> int:
@@ -444,12 +502,22 @@ def execute() -> int:
     parser = PublicationParser(description=__doc__)
     parser.add_argument(
         "command",
-        choices=("check", "index", "outbound", "inventory", "relocate", "frontend"),
+        choices=("check", "index", "outbound", "candidate", "inventory", "relocate", "frontend"),
         nargs="?",
         default="check",
     )
     parser.add_argument("--metadata", type=Path)
+    parser.add_argument("--require-complete", action="store_true")
     options = parser.parse_args()
+    if options.require_complete:
+        if options.command != "check":
+            raise PublicationError(INVALID)
+        require_complete(ROOT)
+    if options.command == "candidate":
+        match = candidate_introduction(ROOT)
+        if match:
+            print(history_diagnostic(match), file=sys.stderr)
+        return max(int(match is not None), check(ROOT))
     if options.command == "index":
         check_index(ROOT)
         return 0
@@ -479,12 +547,16 @@ def execute() -> int:
             return 1
         print("public_lock_origins_verified")
         return 0
-    files = git(ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
-    paths = [ROOT / value.decode("utf-8") for value in nul_records(files)]
+    return check(ROOT)
+
+
+def check(root: Path) -> int:
+    files = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    paths = [root / value.decode("utf-8") for value in nul_records(files)]
     paths = [path for path in paths if path.exists() or path.is_symlink()]
     if not paths:
         raise PublicationError(INVALID)
-    return max(check_paths(paths, ROOT), check_git(ROOT))
+    return max(check_paths(paths, root), check_git(root))
 
 
 if __name__ == "__main__":

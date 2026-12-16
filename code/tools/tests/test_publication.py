@@ -361,7 +361,7 @@ def candidate(work, event, expected=0):
     return run(work, sys.executable, str(GUARD), "candidate", event=event, expected=expected).stderr
 
 
-@pytest.mark.parametrize("case", ["draft", "ready", "dispatch", "side", "merge"])
+@pytest.mark.parametrize("case", ["draft", "ready", "dispatch", "group", "main", "side", "merge"])
 def test_candidate_names_introduction_and_still_runs_full_guard(repository, case):
     base = oid(repository)
     if case in ("side", "merge"):
@@ -380,6 +380,10 @@ def test_candidate_names_introduction_and_still_runs_full_guard(repository, case
                 PUBLICATION_MERGE=event["GITHUB_SHA"],
                 GITHUB_SHA=event["PUBLICATION_HEAD"],
             )
+        elif case == "group":
+            event.update(GITHUB_EVENT_NAME="merge_group", PUBLICATION_HEAD=event["GITHUB_SHA"])
+        elif case == "main":
+            event.update(GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main")
     error = candidate(work, event, 1)
     assert "publication_history_contains_private_origin: " + introduction in error
     assert "docs/security.md#package-origin-recovery" in error
@@ -433,6 +437,21 @@ def test_candidate_binds_event_to_actual_checkout_and_both_parents(repository):
     group = dict(event, GITHUB_EVENT_NAME="merge_group", GITHUB_SHA=merge, PUBLICATION_HEAD=merge)
     candidate(work, group)
     assert "publication_input_invalid" in candidate(work, group | {"PUBLICATION_HEAD": head}, 1)
+    unrelated = run(
+        work,
+        "git",
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit-tree",
+        oid(work, "HEAD^{tree}"),
+        "-m",
+        "Other",
+    ).stdout.strip()
+    assert "publication_input_invalid" in candidate(
+        work, group | {"PUBLICATION_BASE": unrelated}, 1
+    )
     push = {"GITHUB_EVENT_NAME": "push", "GITHUB_SHA": merge, "GITHUB_REF": "refs/heads/main"}
     candidate(work, push)
     assert "publication_input_invalid" in candidate(work, push | {"GITHUB_SHA": head}, 1)
