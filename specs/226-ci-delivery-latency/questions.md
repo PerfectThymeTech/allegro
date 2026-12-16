@@ -1,11 +1,41 @@
 ---
 feature: 226-ci-delivery-latency
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Answered questions: analysis pass 1
+# Open question: analysis pass 2
+
+Reply on [PR #236](https://github.com/PerfectThymeTech/allegro/pull/236)
+with `@copilot Q1: A`, `@copilot Q1: B` or a different resolution.
+This decides the design only, not implementation approval.
+
+## Q1: Protect the newest ready run
+
+**Question:** Should a separate trusted workflow cancel proven older PR runs, or should overlapping runs finish when safe cancellation cannot be guaranteed? (I1, HIGH, reappeared after remediation)
+
+Why it matters: The [agreed policy](spec.md#full-suite-policy-for-merge-candidates)
+requires fresh validation even on the same SHA. The [plan](plan.md#2-candidate-validation-us2)
+and T016/T018 require ordering before cancellation but do not identify a
+mechanism that can enforce it. [GitHub concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+can replace a pending run **before** a job checks freshness, in a different
+order from the original transitions. Cancelling a specific run instead
+requires [`actions: write`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions),
+which neither Foundation CI nor the reporter has.
+
+**Recommended:** Option A: keep both existing permission boundaries and isolate cancellation from PR code. Require proof of ordering before cancelling any run.
+
+| Option | Description |
+| --- | --- |
+| A | Name a separate trusted default-branch controller in the plan and tasks. Give only it cancellation authority, with no PR checkout or artifact execution. Match provider-confirmed Foundation run IDs to the same PR and ordered revision or ready transitions, recheck before targeting an older run, and leave ambiguous cases running. Require tests for stale, repeated, ambiguous and non-PR events. |
+| B | Keep all workflows read-only. Amend FR-009 and T016/T018 to isolate runs and permit older work to finish where safe replacement is not possible, including active same-head drafts. Report the extra runner time. |
+| Short | Your own resolution (10 words or fewer). |
+
+Both options require fresh full validation, never reuse draft results,
+and protect the newest ready run, other PRs, main and merge groups.
+
+## Answered questions: analysis pass 1
 
 **Answers:** [@marvinbuss, 2026-12-16](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780326441)
 on `2054b8b`: Q1: A, Q2: A, Q3: A, Q4: A, Q5: A.
