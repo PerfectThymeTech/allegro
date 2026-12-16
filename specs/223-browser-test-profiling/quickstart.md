@@ -1,0 +1,46 @@
+# Validation guide (after implementation approval)
+
+These commands describe the proposed interface, not functionality in this
+planning change. Follow [development setup](../../docs/development-setup.md)
+for pinned runtimes, feeds and locked environments. From the repository root,
+on a quiet workstation with no concurrent editor host:
+
+```text
+uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
+uv run --project code/tools --locked python code/tools/scripts/ci.py profile
+```
+
+1. Inspect `code/management/test-results/management-profile-v1.json` and
+   `management-profile-v1.md` against the [contract](contracts/profile.md).
+   Expect one production export, one full management invocation, every collected
+   module, nested spans, outcome counts and the same rankings in both outputs.
+   Check the source tree for lock drift. No raw browser diagnostics belong in
+   either file.
+2. Exercise the focused test suites below. Use deterministic fixture failures,
+   not retries or shortened real browser checks. Expect partial results on
+   interruption, distinct error phases, original exit status, removed processes
+   and directories, and no excluded values even in parameterized failures.
+
+   ```text
+   uv run --project code/tools --locked pytest code/tools/tests/test_management_profile.py code/tools/tests/test_smoke.py
+   uv run --directory code/management --locked python -m pytest tests/contract/test_profile_recorder.py
+   ```
+
+3. With matching downloaded profiles and locally prepared observations under
+   ignored `test-results/`, run:
+
+   ```text
+   uv run --project code/tools --locked python code/tools/scripts/management_profile.py compare test-results/windows.json test-results/ubuntu.json
+   uv run --project code/tools --locked python code/tools/scripts/management_profile.py benchmark test-results/observations.json
+   ```
+
+   Expect an exact match or a nonzero result naming safe differences. Try a
+   fixture with a duplicate ID or missing sample. Both must fail closed. Verify
+   the benchmark boundaries against hand-calculated fixtures, then compare
+   only organic baseline and optimized runs. A synthetic pass is not evidence
+   of speedup or authorization to split.
+4. Check the normal `ci.py check` and full native paths on both platforms,
+   existing WCAG journeys and unchanged assertion deadlines. Review artifact
+   retention, failure publication and parity blocking after the dedicated
+   wiring lands. If wiring, cache evidence or sample counts are insufficient,
+   report exactly what is missing. Never dispatch runs to fill the gap.
