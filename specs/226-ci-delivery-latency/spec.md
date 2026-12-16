@@ -1,0 +1,325 @@
+# Feature Specification: CI delivery latency measurement and tiered draft validation
+
+**Feature Branch**: `copilot/ci-measure-delivery-latency`
+
+**Created**: 2026-12-16
+
+**Issue**: #226
+
+**Status**: Draft
+
+**Input**: User description: "Issue #226: CI: measure delivery latency and tier draft validation without weakening merge checks"
+
+## Context
+
+Foundation CI is the repository's required validation workflow. It runs the
+same complete suite (harness, dependency review, native checks on two
+operating systems, image health and browser smoke, Terraform, and the
+in-process journey, aggregated by `Project checks`) on every pull request
+revision, merge-queue commit and push to `main`. A newer revision of the same
+reference cancels the run in progress.
+
+The issue's sample of 15–16 December 2026 (through 00:51 CET) holds 416
+workflow runs: 344 cancelled, 38 successful, 26 failed and 8 unfinished.
+Cancelled runs consumed about 54% of the observed runner time of finished
+runs, although not all of it is recoverable. Across the 38 successes, the
+median time from run creation to the `Project checks` result was 39 min 35 s.
+Nobody can tell today how much of that time is spent waiting for a runner,
+preparing environments, running tests, or recovering from failures, so adding
+runner capacity or cutting work would be guesswork.
+
+This feature first makes the delivery timeline measurable, then defines which
+parts of the suite a change can affect and pilots targeted draft feedback in
+shadow mode, while every merge candidate keeps receiving the complete
+mandatory suite.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - See where CI time goes (Priority: P1)
+
+A maintainer opens the delivery report for a period and sees, separately for
+pull request, merge-queue and `main` runs, how long jobs waited for a runner,
+how long each expensive phase took, how many runs were cancelled or failed or
+retried, and how long it took until the last required result arrived. Each
+number is a median and a 95th percentile, next to the runner minutes spent.
+
+**Why this priority**: The issue asks to distinguish queueing from execution
+before adding capacity. Every later decision (selection, capacity, batching)
+depends on this baseline, and it stays useful even if draft selection is
+deferred.
+
+**Independent Test**: Run the report over at least 30 comparable completed
+runs and check that every figure listed above appears per event class and
+that the totals match the run history.
+
+**Acceptance Scenarios**:
+
+1. **Given** a completed Foundation CI run, **When** its jobs finish, **Then**
+   a sanitized timing record exists for the run with, per job, its creation,
+   start and completion times, each expensive phase's duration, the event,
+   the tested commit, the attempt number, the conclusion, test counts and
+   cache status.
+2. **Given** at least 30 comparable completed runs, **When** a maintainer
+   requests the report, **Then** it shows median and 95th-percentile queue
+   time, execution time, phase durations and time to the last required
+   result, plus runner minutes, separately for pull request, merge-queue and
+   `main` runs, and counts cancelled, failed and retried runs and their
+   runner minutes separately.
+3. **Given** a cancelled run, **When** the report is produced, **Then** the
+   run's consumed runner minutes count as cancelled time and it is excluded
+   from the time-to-required-result figures instead of being dropped
+   silently.
+4. **Given** the instrumentation is active, **When** any job runs, **Then**
+   recording its timings adds less than 10 seconds to that job.
+
+---
+
+### User Story 2 - Merge candidates always get the full suite (Priority: P1)
+
+A reviewer looking at a pull request that is ready for review, a merge-queue
+commit or a `main` commit can trust that the complete mandatory suite ran on
+exactly that commit and passed. A draft's results never stand in for that
+evidence.
+
+**Why this priority**: The issue's central constraint is not to weaken merge
+checks. It must hold before any draft tiering can be piloted.
+
+**Independent Test**: Mark a draft pull request ready for review without
+pushing, and check that a complete suite runs for that head. Simulate a
+missing, skipped, cancelled or older-commit required job and check that the
+aggregated required check fails.
+
+**Acceptance Scenarios**:
+
+1. **Given** a draft pull request whose head has not changed, **When** it is
+   marked ready for review, **Then** the complete mandatory suite runs for
+   that head (see FR-010).
+2. **Given** a ready-for-review pull request, **When** a new revision is
+   pushed, **Then** the complete mandatory suite runs for the new head.
+3. **Given** a merge-queue commit or a push to `main`, **When** Foundation CI
+   runs, **Then** the complete mandatory suite runs.
+4. **Given** any required job is missing, skipped, cancelled, or reports a
+   result for a different commit than the one tested, **When** `Project
+   checks` aggregates, **Then** it fails with a message that names the job
+   and the reason.
+5. **Given** this feature is merged, **When** the required checks are
+   listed, **Then** `Project checks`, `Harness checks`, `SDD gates`,
+   `Dependency review` and the independently required scans still exist and
+   still run on the same events, with no blanket trigger or path skips and no
+   fixed delay before CI starts.
+
+---
+
+### User Story 3 - Know what a change can affect (Priority: P2)
+
+A maintainer can look up, for any changed file, which parts of the suite it
+can affect: the quick tier (`ci.py quick`), the browser fixtures, the
+application contracts, the in-process journey, Terraform, the images, and the
+documentation checks. Anything not clearly mapped selects the full suite.
+
+**Why this priority**: The impact map is the prerequisite for any targeted
+feedback, and it is reviewable on its own.
+
+**Independent Test**: Feed representative change sets (backend-only,
+management-only, Terraform-only, documentation-only, dependency lock,
+workflow, shared tooling, unknown path, mixed) to the selection and compare
+the selected parts with the expected ones.
+
+**Acceptance Scenarios**:
+
+1. **Given** a change set limited to one mapped area, **When** the selection
+   runs, **Then** it selects that area's parts and records why.
+2. **Given** a change set that touches an unknown path, a shared or
+   cross-cutting input, a dependency manifest or lock, a workflow or other
+   CI control-plane file, or more than one area in a way the map doesn't
+   cover, **When** the selection runs, **Then** it selects the full suite and
+   records which input forced it.
+
+---
+
+### User Story 4 - Pilot targeted draft feedback in shadow mode (Priority: P3)
+
+For draft pull requests, the selection is computed and recorded next to the
+full results, without changing what runs or what passes. Over the pilot,
+maintainers compare the selection with the full results to see how much time
+it would save and whether it would have missed any failure.
+
+**Why this priority**: Enforcement is only safe once the comparison shows no
+missed failures; the pilot produces that evidence.
+
+**Independent Test**: For a set of draft runs, check that each has a
+recorded selection, that the full suite still ran, and that the report lists
+every failure that occurred outside the selected parts.
+
+**Acceptance Scenarios**:
+
+1. **Given** a draft pull request revision, **When** Foundation CI runs,
+   **Then** the selection is recorded and the full suite runs and decides
+   the result exactly as before.
+2. **Given** shadow-mode records for a period, **When** the report is
+   produced, **Then** it shows, per run, the selected parts, the estimated
+   runner minutes and time to first failure under the selection, and any
+   failure the selection would have missed.
+
+### Edge Cases
+
+- A job is re-run (a new attempt): each attempt is recorded, the report
+  counts retries, and only the latest attempt decides the run's result.
+- A run is cancelled before some jobs were created or started: the record
+  marks those jobs as not started rather than omitting them, and the run's
+  consumed minutes count as cancelled time.
+- A job fails before its phases emit timings (for example during checkout):
+  the record still carries the job's creation, start and completion times
+  and the phases it reached.
+- The timing record cannot be written or uploaded: the job's own result is
+  unaffected and the report marks the run as incomplete telemetry.
+- A pull request is converted back to draft and later marked ready again
+  with the same head: the ready event runs the complete suite again.
+- A merge-queue group is removed or rebuilt: the superseded group's run is
+  counted as cancelled merge-queue time.
+- A change touches both a mapped area and an unmapped path: the selection is
+  the full suite.
+- Runs from before the instrumentation existed: the report can still compute
+  job-level queue, execution and conclusion figures from the run history, and
+  marks phase, test-count and cache figures as unavailable for them.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+#### Delivery telemetry
+
+- **FR-001**: Every Foundation CI job MUST produce a timing record with the
+  run and job identity, attempt number, event class (pull request draft,
+  pull request ready, merge queue, `main`, manual), tested commit, job
+  creation, start and completion times, conclusion (success, failure,
+  cancelled, skipped), and the duration of each expensive phase.
+- **FR-002**: The expensive phases MUST at least cover environment
+  preparation, source and tooling checks, frontend and browser preparation,
+  application tests, the in-process journey, image build and smoke, image and
+  dependency audits, Terraform checks and documentation checks.
+- **FR-003**: Timing records MUST include the number of tests that passed,
+  failed and were skipped for each test phase, and whether the dependency
+  cache was restored (hit, partial or miss) for each job that uses it.
+- **FR-004**: Timing records MUST be sanitized: they contain only
+  identifiers, commit hashes, event classes, job and phase names, times,
+  durations, counts, conclusions and cache status, and never log text,
+  secrets, tokens, environment values or file contents.
+- **FR-005**: Recording timings MUST add less than 10 seconds of wall-clock
+  time to any job, and a failure to record MUST NOT change the job's result.
+- **FR-006**: The delivery report MUST compute, separately for pull request,
+  merge-queue and `main` runs, the median and 95th percentile of queue time
+  (job creation to start), execution time (start to completion), each phase
+  duration, and time from run creation to the last required result; and the
+  runner minutes of successful, failed and cancelled runs and the number of
+  retried jobs.
+- **FR-007**: The report MUST state the number of runs each figure is based
+  on and flag any figure based on fewer than 30 comparable runs as not yet a
+  baseline.
+- **FR-008**: The report MUST be available to maintainers [NEEDS
+  CLARIFICATION: as an on-demand command, as a scheduled report, or both?].
+
+#### Full-suite policy for merge candidates
+
+- **FR-009**: Foundation CI MUST run the complete mandatory suite for every
+  ready-for-review pull request head, every new revision of a
+  ready-for-review pull request, every merge-queue commit and every push to
+  `main`.
+- **FR-010**: Marking a pull request ready for review MUST trigger the
+  complete mandatory suite for its head even when the head commit is
+  unchanged [NEEDS CLARIFICATION: always re-run, or reuse an existing
+  complete full-suite pass for the identical head?].
+- **FR-011**: `Project checks` MUST fail when any required job is missing,
+  skipped, cancelled, failed, or reports a result for a commit other than the
+  tested one, and MUST name the job and the reason.
+- **FR-012**: No draft-only, partial or shadow result MAY satisfy
+  `Project checks` or any other required check.
+- **FR-013**: `Project checks`, `Harness checks`, `SDD gates`,
+  `Dependency review` and every independently required scan MUST keep their
+  names, triggers and pass conditions; the feature MUST NOT add blanket
+  trigger or path filters or a fixed delay before CI starts, and MUST NOT
+  raise timeouts or remove tests.
+
+#### Impact map and shadow selection
+
+- **FR-014**: The repository MUST define an Allegro impact map that assigns
+  changed paths to the suite parts they can affect: the quick tier, the
+  browser fixtures, the application contracts, the in-process journey,
+  Terraform, the images and the documentation checks.
+- **FR-015**: Unknown paths, shared or cross-cutting inputs, dependency
+  manifests and locks, workflow and other CI control-plane files, and mixed
+  change sets the map does not cover MUST select the full suite, and the
+  selection MUST record which input forced it.
+- **FR-016**: For draft pull request revisions, Foundation CI MUST compute
+  and record the selection in shadow mode: the full suite still runs and
+  alone decides the result [NEEDS CLARIFICATION: does this feature stop at
+  shadow mode, or also ship a switch to enforce the selection on drafts?].
+- **FR-017**: The report MUST compare each shadow selection with the full
+  results: selected parts, estimated runner minutes and time to first
+  failure under the selection, and every failure outside the selected parts
+  (a missed failure).
+
+#### Targets and rollback
+
+- **FR-018**: The report MUST show the cancelled share of runner time and the
+  median time to the last required result per event class, so that the
+  targets in SC-004 and SC-005 can be tracked before and after the upstream
+  checkpoint batching lands.
+- **FR-019**: Maintenance documentation MUST state that any future
+  enforcement of draft selection is rolled back to full execution when a
+  required signal is lost or a missed failure is found.
+
+### Key Entities
+
+- **Timing record**: One per job attempt. Run and job identity, attempt,
+  event class, tested commit, creation, start and completion times,
+  conclusion, phase durations, test counts and cache status.
+- **Phase**: A named expensive step inside a job, with start, end and
+  outcome.
+- **Impact map**: Rules that assign changed paths to suite parts, with the
+  full-suite fallbacks.
+- **Selection**: For one revision, the suite parts the impact map selects
+  and the reason for each, or the input that forced the full suite.
+- **Delivery report**: Aggregates of timing records and selections for a
+  period, per event class.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: A maintainer can tell for any completed run, within 2 minutes,
+  how long its jobs waited for a runner, how long each expensive phase took,
+  and why it ended (success, failure, cancellation or retry).
+- **SC-002**: A baseline of at least 30 comparable runs per event class
+  reports median and 95th-percentile figures and runner minutes as listed in
+  FR-006.
+- **SC-003**: Recording timings adds less than 10 seconds to every job.
+- **SC-004**: After the upstream checkpoint batching, cancelled runs account
+  for less than 15% of runner time (initial target, tracked, not a merge
+  condition).
+- **SC-005**: After the upstream checkpoint batching, the median time to the
+  last required result is below 30 minutes (initial target, tracked, not a
+  merge condition).
+- **SC-006**: In 100% of ready-for-review heads, new ready revisions,
+  merge-queue commits and `main` pushes, the complete mandatory suite ran on
+  the tested commit before its required checks passed.
+- **SC-007**: Across the shadow pilot, the report shows the selection's
+  coverage and time to first failure next to the full results, and lists
+  every missed failure; no selection is enforced while any missed failure
+  is unexplained.
+
+## Assumptions
+
+- The harness-owned checks (`Harness checks`, `Dependency review`,
+  `SDD gates`) and shared SDD defaults stay unchanged except where Foundation
+  CI's trigger events must change to meet FR-009 and FR-010; review and merge
+  authority do not change.
+- Queue, start and completion times of jobs come from the run history that
+  GitHub already keeps; in-job instrumentation adds only phase durations,
+  test counts and cache status.
+- The upstream checkpoint batching and validation work is out of scope; this
+  feature measures demand before and after it lands and only coordinates.
+- Runs on `main` and in the merge queue keep their current cancellation
+  behaviour unless the clarify loop decides otherwise.
+- "Comparable runs" are completed runs of the same event class on the same
+  workflow definition, excluding manual dispatches.
