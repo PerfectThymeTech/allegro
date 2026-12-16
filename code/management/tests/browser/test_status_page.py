@@ -41,10 +41,11 @@ def runtime_up(status_host):
     fixture_call(status_host, "/_test/status/up")
 
 
-def open_status(browser: Browser, host: dict, user: str = "status-one"):
-    context = browser.new_context(ignore_https_errors=True)
+def open_status(browser: Browser, host: dict, user: str = "status-one", *, zone="Europe/Berlin"):
+    context = browser.new_context(ignore_https_errors=True, timezone_id=zone, locale="en-US")
     context.add_cookies(host["sessions"][user])
     page = context.new_page()
+    page.clock.set_fixed_time("2026-11-11T10:10:00Z")
     page.goto(host["ui"] + "/status", wait_until="networkidle")
     expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
     return context, page
@@ -58,15 +59,17 @@ def test_status_shows_the_service_and_model_deployments(browser: Browser, runtim
     context, page = open_status(browser, runtime_up)
     try:
         expect(card(page, "runtime").get_by_test_id("status-state")).to_have_text("● Reachable")
+        expect(card(page, "runtime").locator("dd")).to_have_text(["11 Nov, 11:00:05 CET"])
         text = card(page, "text")
         expect(text).to_contain_text("caller-fixture-foundry.openai.azure.com")
         expect(text).to_contain_text("gpt-fixture-text")
-        expect(text).to_contain_text("2026-11-11 10:00:00 UTC")
-        expect(text).to_contain_text("Succeeded at 2026-11-11 09:58:12 UTC")
+        expect(text).to_contain_text("11 Nov, 11:00:00 CET")
+        expect(text).to_contain_text("Succeeded at 11 Nov, 10:58:12 CET")
         expect(text.get_by_test_id("status-state")).to_have_text("● Reachable")
         voice = card(page, "voice")
         expect(voice).to_contain_text("swedencentral")
         expect(voice).to_contain_text("gpt-live-1")
+        expect(voice).to_contain_text("11 Nov, 11:00:00 CET")
         expect(voice).to_contain_text("No call yet")
         shown = page.get_by_role("main").inner_text().lower()
         for secret in ("token", "secret", "password", "https://", "bearer"):
@@ -75,12 +78,15 @@ def test_status_shows_the_service_and_model_deployments(browser: Browser, runtim
         page.get_by_role("button", name="Refresh", exact=True).click()
         expect(card(page, "voice").get_by_test_id("status-state")).to_have_text("▲ Unreachable")
         expect(card(page, "text").get_by_test_id("status-state")).to_have_text("● Reachable")
+        expect(card(page, "runtime").locator("dd")).to_have_text(["11 Nov, 11:02:05 CET"])
+        expect(text).to_contain_text("11 Nov, 11:02:00 CET")
+        expect(voice).to_contain_text("Failed at 11 Nov, 11:01:42 CET")
     finally:
         context.close()
 
 
 def test_unreachable_runtime_keeps_the_last_success_and_other_pages(browser: Browser, runtime_up):
-    context, page = open_status(browser, runtime_up, "status-two")
+    context, page = open_status(browser, runtime_up, "status-two", zone="Asia/Kathmandu")
     try:
         expect(card(page, "text")).to_be_visible()
         fixture_call(runtime_up, "/_test/status/down")
@@ -89,6 +95,9 @@ def test_unreachable_runtime_keeps_the_last_success_and_other_pages(browser: Bro
         expect(runtime.get_by_test_id("status-state")).to_have_text("▲ Unreachable")
         expect(runtime).to_contain_text("Last success")
         expect(runtime).not_to_contain_text("Never")
+        expect(runtime.locator("dd")).to_have_text(
+            ["11 Nov, 15:47:05 UTC+5:45", "11 Nov, 15:45:05 UTC+5:45"]
+        )
         expect(card(page, "text")).to_have_count(0)
         page.get_by_role("navigation", name="Main").get_by_role(
             "link", name="Community and Agent", exact=True

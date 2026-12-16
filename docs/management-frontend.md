@@ -69,7 +69,74 @@ flowchart LR
   shows a notice.
 - Below 768 px the sidebar collapses behind a **Menu** button. Every interactive element has a
 visible focus outline: 2 px `--focus`, 2 px offset, 6 px radius.
-- Data areas share one wrapper: a loading indicator after 1 second, or an error with **Retry**.
+
+## Components
+
+Import display factories from `management_app.components`. The page owns the data, permissions,
+selection and event handlers. Components render supplied values and children; they do not fetch
+data or persist state. Pass untrusted strings as text, never as markup.
+
+- Use `page_container` (or its flush variant) and one `page_header` (`h1`, regular or compact).
+  Keep inline items and actions outside the heading. A `card` takes body children and optional
+  icon tile, title (`h2`), subtext and right-hand action. At 1180 px and below `card_grid`
+  reduces four columns to two and other multi-column layouts to one.
+- `kpi_card` accepts a sparkline child. In `KpiDelta` specify direction and judgement separately:
+  decreasing latency can mean “down 0.2 s, better”. The card shows the judgement as text, so
+  it stays readable without colour. Use `large_number`, `section_label` and `separator` for
+  standalone values, labels and rules.
+- `tile_group` wraps persona, estimate, key-value and metric tiles. Pair a `meter` with its
+  visible value or missing-data text. Its segments and optional target are decorative.
+- `row_group` is a list. Use `list_row` for information and an optional right slot, `check_row`
+  for a named status, and `selectable_row` for a separately tabbable button with `aria-pressed`.
+  Use `new_row` for creation. Do not nest actions inside buttons. `facts` is a definition list;
+  values can include chips and Copy buttons.
+- Use `icon` and `icon_tile` with design names, not supplied SVG or URLs. Icons are decorative:
+  name the containing control when it has no text. Use `fallback_icon` only for missing drawings.
+
+### Tables and selection
+
+Give `data_table` a name, `TableColumn` headers and `TableRow` values in column order. Mark
+numeric columns for end alignment and allow wrapping where needed. Wide tables scroll locally.
+Without `on_select` this is a native table; the empty message spans all columns.
+
+With `on_select` it is a single-select grid. Supply stable, unique row keys, no interactive
+cells, and the selected key. The owner updates selection on activation and clears it if that
+row disappears. Focus stays in the browser, independent of selection.
+
+| Key | Result |
+| --- | --- |
+| Tab or Shift+Tab | Enter at the selected row or the first row; leave on the next Tab or Shift+Tab. |
+| Up / Down / Home / End | Move focus without wrapping or selecting. |
+| Enter / Space | Request selection once by key, like a row click. The selected row exposes `aria-selected`. |
+
+### Time and events
+
+Pass an offset-bearing ISO instant to `time_display`. The initial `–` stays for missing or
+invalid values. After hydration the browser uses its local zone, 24-hour time (`minute` or
+`second`), short `date` (year only outside the current local year) and short `zone` (otherwise
+the UTC offset at that instant). Status uses `stamp` for every timestamp, for example
+`11 Nov, 11:00:00 CET`. Supply `timeline` events in reading order; mark elapsed labels such
+as `+3:12` as relative so they are not converted. `audit_log` names a list of timed sentences.
+
+### Data areas
+
+Inside the session gate, use `components.frame.page_content` with `loading`, `error`, `on_retry`
+and `content`. Content stays mounted. Each area has its own 1-second delay; `card_sized=True`
+uses the smaller indicator. The owner clears stale errors on retry and maps failures to reviewed
+plain text, never exception details, identifiers or response bodies. Use `empty_state` for a
+successful empty result (optionally with an action) and `inline_notice` for persistent information,
+warnings or danger, not a live failure alert.
+
+```mermaid
+flowchart LR
+    Load[Owner starts load] --> Pending[Pending without indicator]
+    Pending -->|Still pending at 1 s| Loading[Loading status]
+    Pending -->|Early result cancels timer| Result{Outcome}
+    Loading --> Result
+    Result -->|Success| Data[Content or empty state]
+    Result -->|Failure| Error[Safe alert with Retry]
+    Error -->|Retry this area only| Load
+```
 
 ## Design Tokens
 
@@ -239,7 +306,8 @@ within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the Settings page (`test_settings_page.py`) and the two
+the Status page (`test_status_page.py`), the Settings page (`test_settings_page.py`),
+the component gallery (`test_display.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
 a runtime status double and delayed or failing responses. See [testing](testing.md).

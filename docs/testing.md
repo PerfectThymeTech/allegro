@@ -37,7 +37,8 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | `test_frame.py` | Sign-in gating, return paths, roles, navigation, session warning and re-sign-in, profile, responsive frame |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
-| `test_status_page.py` | Status values, runtime down, loading and Retry |
+| `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
+| `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, events, area states, time and sample compositions in both themes |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw (each edge and its arrowhead), graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
 
@@ -56,6 +57,40 @@ URL fragments. Use `theme.var()` instead of literal colours.
 families in Python and embedded CSS/JS.
 It accepts registered typography tokens written as `theme.var("fs-14")`, an imported `var("fs-14")`,
 or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in both themes.
+
+### Display gallery
+
+After [development setup](development-setup.md), prepare the frontend and Chromium once.
+Run these suites serially from the repository root; each builds its own frontend.
+
+```bash
+uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
+uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_display.py tests/browser/test_status_page.py
+```
+
+`gallery_host` uses `editor_host_factory` with a local fixture identity and synthetic data.
+Only `tests/editor_app.py` registers `/gallery`; the product export must not include it.
+The suite checks the catalogue and the dataset, Service health and conversation examples
+against independent expectations. Until the #123 control handoff, verify that chip labels
+are plain text in the facts and all three examples. Switching themes, selecting a dataset and
+refreshing the sample must not fetch data. Compare all 52 symbols at four sizes with the
+[design reference](https://github.com/PerfectThymeTech/allegro/pull/188#issuecomment-7712461953).
+
+- Control the browser clock: a pending area is silent at 999 ms and shows **Loading** at
+  1,000 ms. Complete early, then exercise failure, repeated **Retry**, recovery and empty
+  results. Check for leaked error detail and changes to the other area.
+- Fix the year and browser zone, not the server zone. Check Berlin winter and summer,
+  UTC, Kathmandu and New York, including local midnight, New Year, invalid input and a
+  12-hour locale. Confirm Status shows e.g. `11 Nov, 11:00:00 CET` and updates on refresh.
+- At 1181, 1180 and 320 CSS px, check reflow, local table scrolling, visible unobscured
+  keyboard focus and 24 CSS px targets or equivalent spacing. Repeat with reduced motion
+  and forced colours. Exercise the [grid keys](management-frontend.md#tables-and-selection)
+  and verify focus, selection and removal independently in two grids.
+- For a manual pass, add `--headed -k gallery_switches` to the pytest command and pause
+  in the debugger after navigation, while the fixture host is still running. With a screen
+  reader, verify heading levels, KPI judgement, column names and selection, individual
+  pressed buttons, facts, check states, meter values, timeline order and the Audit log name.
+  Record the browser, screen reader and results; accessibility snapshots alone are not speech.
 
 ## Actual-image smoke scans
 
