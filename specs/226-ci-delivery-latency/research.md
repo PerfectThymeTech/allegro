@@ -29,8 +29,11 @@ capacity, timeouts or dispatch runs to fill gaps.
 
 **Decision.** Distinguish the PR head from the checkout of the
 [synthetic merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
-Keep application-only `needs` and verify distinct checkout receipts from
-both native legs and each other mandatory application job. Require a new
+Verify distinct checkout receipts from both native legs and every other
+mandatory candidate job. [#235's detection plan](https://github.com/PerfectThymeTech/allegro/blob/814c1c293df49e7aec3f9c3fc41c266dcc7a03cf/specs/227-package-origin-guard/plan.md#source-code-repository-root)
+owns the candidate-history job. A fixed five-leg list would miss its
+absence after integration; another origin scan would duplicate its work.
+Keep the separate manual all-ref report outside the candidate verdict. Require a new
 run for every ready event, superseding a same-head draft. A shared PR
 key alone cannot protect newer work from delayed events: GitHub does
 not guarantee concurrency ordering.

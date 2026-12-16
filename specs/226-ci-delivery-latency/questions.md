@@ -2,14 +2,12 @@
 feature: 226-ci-delivery-latency
 gate: analyze
 round: 2
-status: open
+status: superseded
 ---
 
-# Open question: analysis pass 2
+# Analysis pass 2: superseded by the inventory revision
 
-Reply on [PR #236](https://github.com/PerfectThymeTech/allegro/pull/236)
-with `@copilot Q1: A`, `@copilot Q1: B` or a different resolution.
-This decides the design only, not implementation approval.
+The inventory addendum answers pass 1 Q1 only. Pass 2 Q1 remains unanswered.
 
 ## Q1: Protect the newest ready run
 
@@ -41,6 +39,11 @@ and protect the newest ready run, other PRs, main and merge groups.
 on `2054b8b`: Q1: A, Q2: A, Q3: A, Q4: A, Q5: A.
 See [the five integrated decisions](spec.md#clarifications).
 No risk acceptance, dispatch or implementation approval.
+
+**[Q1 addendum](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780424374):**
+Five application legs are today's baseline. On integration, require #235's
+single candidate-history job under `Project checks`, including on drafts.
+Q2–Q5 are unchanged.
 
 ### Q1: Which jobs Project checks verifies
 

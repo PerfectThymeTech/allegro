@@ -16,6 +16,8 @@ flowchart LR
     F --> I[Images / Terraform / journey]
     N --> P[Project checks]
     I --> P
+    F -->|Once integrated| G[Candidate history from PR 235]
+    G --> P
     F --> H[Harness checks and Dependency review]
     N -. existing management run .-> B[Optional browser profile from issue 223]
     F -. clocks and observations .-> R[Read-only delivery report]
@@ -72,7 +74,7 @@ is assumed.
 | `code/tools/scripts/ci_delivery.py` | Normalize attempts, join signals, calculate and render reports. |
 | `code/tools/scripts/ci_observe.py`, `ci.py`, `test_images.py`, `verify_terraform.py`, `run_pester.py` in the same directory | Isolate optional observations from real command exits. |
 | `code/tools/scripts/ci_impact.py` | Pure change classification and retrospective comparison. |
-| `.github/workflows/ci.yml` | Existing producers, summaries, triggers, concurrency and application gate. |
+| `.github/workflows/ci.yml` | Existing producers, summaries, triggers, concurrency and candidate gate. |
 | `.github/workflows/ci-delivery.yml` | Bounded read-only collection and weekly reporting. No browser or validation workload. |
 | `code/tools/tests/` | Fixture-based contracts, workflow structure and negative gate tests alongside `test_static_checks.py`. |
 
@@ -124,22 +126,25 @@ per-PR concurrency key is insufficient: it can evict pending work before
 any step checks freshness. Prove the workflow mechanism against reordered
 events with unchanged permissions before enabling replacement.
 
-Keep `Project checks` on `always()`. Use the reviewed mandatory application
-inventory for that workflow revision, never just the jobs returned. The
-four current application needs expand to five legs. Verify named results
-and one distinct full-run receipt per required leg even on drafts,
+Keep `Project checks` on `always()`. Use the reviewed [candidate inventory](contracts/delivery.md#candidate-inventory)
+for that workflow revision and event, never just the jobs returned. The
+four current application needs expand to five legs. Coordinate with #235
+at integration, whichever PR lands first: preserve those needs and require
+the existing candidate-history job as another direct dependency. Do not
+create or rerun its origin scan. Verify each named result and one distinct
+full-run receipt per required job or leg even on drafts,
 including one output key per native OS, never a last-writer
 matrix value. Derive receipts from checkout's actual commit and the
 terminal required step, not the observer. Validate in the existing
 aggregator without executing upstream strings. Bind to the current
-event, run, attempt and expected checkout SHA. Missing, mismatched,
+event, run, attempt and expected checkout SHA for that job. Missing, mismatched,
 partial, non-success or malformed evidence fails with fixed job/reason;
 if an entire run is cancelled it cannot supply a pass. Require a fresh
 full run rather than accepting carried partial reruns.
 
 `Project checks`, `Harness checks`, `SDD gates` and `Dependency review`
 remain independent. Report the [last applicable result](data-model.md#cohorts-and-calculations)
-by event without adding dependencies. Preserve existing `Dependency review` behavior
+by event without dependencies between top-level checks. Preserve existing `Dependency review` behavior
 on group/main and validated dispatch, all scan steps, names, limits,
 matrix, permissions and required test commands.
 

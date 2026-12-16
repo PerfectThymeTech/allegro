@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -58,3 +58,7 @@ on the human's behalf.
 - 2026-12-16 — plan created or updated: application-only receipts, independent reporting, ordered supersession, bounded reporting slices and separate pre-merge and #232 evidence
 - 2026-12-16 — tasks created or updated: refreshed T001–T030 against all five decisions; no implementation tasks completed
 - 2026-12-16 — analyze pass 2 at 12b8856: 1 HIGH finding posted as Q1 (I1 reappeared: safe targeted cancellation with unchanged Foundation permissions). 19/19 FRs, 5/5 buildable SCs and 6/6 constrained field groups mapped; 0 unmapped tasks, 0 accepted risks. Approval pending.
+- 2026-12-16 — reopened clarify and downstream gates for @marvinbuss’s pass 1 Q1 addendum (PR #236 comment 7780424374): include #235 candidate history upon integration. Pass 2 Q1 (cancellation) is unanswered; no implementation approval.
+- 2026-12-16 — clarify passed after 1 round: fresh scan against the Q1 addendum found no additional requirements questions; 16/16 checklist items still pass
+- 2026-12-16 — plan created or updated: #235 owns one candidate-history job; the integrated inventory requires its result and receipt, not the separate all-ref report
+- 2026-12-16 — tasks created or updated: both inventories covered in T001/T002/T004, T017/T019 and T025/T027. Pass 2 question set superseded by the task revision, not answered.

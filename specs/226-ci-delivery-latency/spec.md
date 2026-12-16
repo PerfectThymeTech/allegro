@@ -14,7 +14,7 @@
 
 Foundation CI runs application checks on every pull request revision,
 merge-queue commit and push to `main`. `Project checks` aggregates the
-application jobs, not the other top-level checks. Before this change, a newer
+mandatory candidate jobs, not the other top-level checks. Before this change, a newer
 run on the same reference cancels the run in progress, even on `main`.
 
 The issue's sample of 15–16 December 2026 (through 00:51 CET) holds 416
@@ -45,7 +45,7 @@ mandatory suite.
 
 [Analysis pass 1 answers](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780326441)
 
-- Q: What does `Project checks` aggregate? → A: Mandatory application jobs and legs only (currently five). The four top-level checks block independently; report the last applicable result by event.
+- Q: What does `Project checks` aggregate? → A: All mandatory candidate jobs and legs. The five application legs are the baseline, not a cap. Once integrated, [#235's candidate-history job](https://github.com/PerfectThymeTech/allegro/pull/235) is also required, including on drafts ([Q1 addendum](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780424374)). The four top-level checks block independently; report the last applicable result by event.
 - Q: Does a ready transition supersede an active same-head draft? → A: Yes. Start fresh full validation and protect the newest ready run from delayed older events.
 - Q: What must be verified before merge? → A: Fixture parity, available organic history, overhead and full-suite evidence. #232 verifies live scheduling, cohorts and rollout comparisons before #241.
 - Q: How should weekly collection stay within quota? → A: Collect bounded slices of short-lived validated, sanitized records, deduplicate, reconcile late retries and recover gaps without more Foundation permissions or test runs.
@@ -110,7 +110,7 @@ checks. It must hold before any draft tiering can be piloted.
 
 **Independent Test**: Mark a draft pull request ready for review without
 pushing, and check that a complete suite runs for that head. Simulate a
-missing, skipped, cancelled or older-commit application leg and check that the
+missing, skipped, cancelled or older-commit mandatory job and check that the
 aggregated required check fails.
 
 **Acceptance Scenarios**:
@@ -123,7 +123,7 @@ aggregated required check fails.
 3. **Given** pending or running checks for `main` or a merge group, **When**
    more pushes or merge groups arrive, **Then** each retains its own full
    run without cancelling or replacing earlier work.
-4. **Given** a mandatory application job or leg is missing, skipped,
+4. **Given** a mandatory candidate job or leg is missing, skipped,
    cancelled or reports a result for a different commit, **When** `Project
    checks` aggregates, **Then** it fails with a message that names the job
    and the reason.
@@ -138,6 +138,10 @@ aggregated required check fails.
 7. **Given** a draft run still in progress, **When** the same head becomes
    ready, **Then** the ready run replaces the draft with a fresh full suite.
    A delayed older event cannot cancel, displace or satisfy the ready run.
+8. **Given** a draft using the integrated #235 workflow, **When** all five
+   application legs pass but candidate history is missing or fails,
+   **Then** `Project checks` fails and names the history job and reason.
+   The report shows the gap or failure even for a docs-only selection.
 
 ---
 
@@ -281,9 +285,11 @@ are listed and incomplete comparisons are excluded, not counted as matches.
   mandatory suite for the current head, even if the commit is unchanged.
   A previous run for that commit MUST NOT substitute for the new run.
 - **FR-011**: `Project checks` MUST require success from every mandatory
-  application job and leg for the candidate, including on drafts. Today
-  these are native Windows, native Ubuntu, images, Terraform and the
-  in-process journey. It MUST fail and name the job and reason for missing,
+  candidate job and leg for the workflow revision and event, including on
+  drafts. The baseline is native Windows, native Ubuntu, images, Terraform
+  and the in-process journey. Once #235 integrates, its candidate-history
+  job MUST also pass, without duplicating the origin check. `Project checks`
+  MUST fail and name the job and reason for missing,
   skipped, cancelled, failed or stale work. It MUST NOT aggregate the
   other independent top-level checks.
 - **FR-012**: No draft-only, partial or shadow result MAY satisfy
@@ -311,7 +317,9 @@ are listed and incomplete comparisons are excluded, not counted as matches.
   results: selected parts, estimated runner minutes and time to first
   failure under the selection, and every failure outside the selected parts
   (a missed failure). Omit unknown comparisons from estimates and parity
-  counts, retaining the run and the reason for exclusion.
+  counts, retaining the run and the reason for exclusion. Where applicable,
+  candidate history MUST remain mandatory in both actual and projected
+  coverage. Its cost is never a potential saving.
 
 #### Targets and rollback
 

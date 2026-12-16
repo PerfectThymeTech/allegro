@@ -21,8 +21,13 @@ and `Shadow.selection`. Each group includes its row's keys and invariants.
 | Shadow | Draft attempt + map version; selected buckets, fixed reason codes, actual and projected observations | Not a validation result. Missing input selects full; missing outcome is indeterminate, not agreement. |
 
 Start with one row per run, even without attempts visible or jobs started.
-Resolve the expected application inventory by workflow version and event,
-not the observed job count. Queued → running → terminal (success, failure, cancellation, skipped,
+Resolve the [candidate inventory](contracts/delivery.md#candidate-inventory)
+by workflow version and event, not the observed job count. For `Job.execution`,
+candidate history is not applicable before #235 and required after integration.
+Keep the two cohorts separate. For `Shadow.selection`, include applicable
+history as fixed coverage; a missing result makes comparison incomplete.
+
+Queued → running → terminal (success, failure, cancellation, skipped,
 timeout or other provider outcome). Cancellation can bypass either earlier
 state. Preserve the raw **enumerated** outcome: timeout is a failure;
 skips and unknowns are not passes. Unfinished work is shown separately.

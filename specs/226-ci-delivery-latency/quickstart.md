@@ -29,18 +29,24 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
   malformed and wrong-origin slices. Verify bounded requests, explicit
   gaps, recovery and exact [weekly parity](contracts/delivery.md#incremental-collection)
   with a complete reference read at the same cutoff.
-- Exercise the actual aggregate step with fixture inputs. Require all
-  mandatory application receipts (currently five) on drafts and ready
-  runs. Remove each leg in turn, change the SHA, replay
+- Exercise the actual aggregate step against both [inventories](contracts/delivery.md#candidate-inventory)
+  on drafts, ready PRs, groups, main and validated dispatch. Remove each
+  mandatory result or receipt in turn, change the SHA, replay
   a draft or prior attempt, skip an audit or cancel a job: each must block
   with a job and reason. Break the observer: the original outcome stays.
+- With #235, leave the five application legs green and fail or omit
+  candidate history. Even a green manual all-ref report cannot rescue it.
+  Verify exactly one history execution and receipt on a successful draft.
+  For a docs-only prediction, retain its time and any failure in both
+  views. Missing history means incomplete coverage, not savings. Before
+  integration, the same five passing legs suffice and history is not applicable.
 - Replay draft → ready → draft → ready on one head, then a new revision,
   unrelated PRs, three overlapping main pushes and rebuilt groups. Expect
   replacement of active drafts and distinct ready validations. Deliver
   older events last, both while the latest ready run is pending and while
   running: it must survive. Protect all non-PR work. Test manual inputs
-  offline only. Delay each independent required result: Project stays
-  application-only and the report waits for the last applicable signal
+  offline only. Delay each independent required result: `Project checks`
+  evaluates only its candidate jobs and the report waits for the last applicable signal
   (including SDD for PR/group, not main).
 - Check each [impact rule](contracts/delivery.md#draft-prediction), rename,
   dependency and unknown fallback. Inject an omitted failure alongside a

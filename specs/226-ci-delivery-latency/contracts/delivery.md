@@ -34,6 +34,26 @@ Exit 0 for valid reports including small samples, 2 for bad arguments,
 1 with a sanitized diagnostic and explicit partial coverage on inaccessible
 history, truncation or rate exhaustion. No validation job depends on it.
 
+## Candidate inventory
+
+Use the reviewed workflow revision and event to determine what `Project
+checks` requires, not a count, observed jobs or a shadow prediction.
+
+| Workflow | Mandatory results and distinct receipts |
+| --- | --- |
+| Before #235 | Native Windows, native Ubuntu, images, Terraform and journey |
+| With #235 | All baseline legs plus the single candidate-history job, including on drafts |
+
+Use #235's candidate checkout: PR test merge (also for validated dispatch),
+or the event commit on main and merge groups. Require its terminal success
+and matching receipt; neither telemetry nor the separate dispatch-only
+all-ref report can substitute. The latter is outside `Project checks`.
+
+Report history queue, execution, phases and outcome once per execution,
+without origin strings or scan output. Show missing required history as
+incomplete coverage, not a smaller inventory. Do not count it as a fifth
+top-level signal or demand it retroactively from pre-integration runs.
+
 ## Incremental collection
 
 Only the reporting workflow collects hourly slices and reduces the
@@ -122,7 +142,8 @@ inputs always force full. Within eligible roots restrict matches to
 recognized source, test and asset types. Quick means the `ci.py quick`
 unit/contract set, **not** a second invocation. Browser means the complete
 owned-host browser tier. Retain fixed setup, source, harness, dependency,
-scan and gating work in every estimate.
+scan and gating work in every estimate. This includes applicable candidate
+history even for docs-only drafts: retain its cost and any first failure.
 
 If the draft producer executes, require its selection even on full fallback.
 If it never executes, report selection unavailable, not a full prediction.
