@@ -567,7 +567,18 @@ def test_missing_blob_is_partial_and_stops_writes(registry, image, missing, caps
     registry.after_copy[image, descriptor["digest"]] = httpx.Response(404, text=PRIVATE)
     summary = assert_stopped(registry, image, capsys)
     assert "partial publication" in summary and "anonymous pull failed" in summary
-    assert f"{image}: write=written, verified=no" in summary
+    assert f"{image}: write=written, verified=no, version=`{DIGESTS[image]}`" in summary
+
+
+def test_failed_pull_reports_the_observed_version_not_the_expected_digest(registry, capsys):
+    changed = manifest_response(image_manifest(OCI, "d"), OCI)
+    observed = changed.headers["Docker-Content-Digest"]
+    registry.after_copy["runtime", VERSION] = changed
+    registry.after_copy["runtime", changed.json()["config"]["digest"]] = httpx.Response(403)
+    summary = assert_stopped(registry, "runtime", capsys)
+    assert f"runtime: scanned `{DIGESTS['runtime']}`" in summary
+    assert f"runtime: write=written, verified=no, version=`{observed}`" in summary
+    assert "partial publication" in summary
 
 
 @pytest.mark.parametrize("image", DIGESTS)

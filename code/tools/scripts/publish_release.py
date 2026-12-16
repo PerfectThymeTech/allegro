@@ -117,9 +117,14 @@ def promote(client, candidate, source, version, outcome, run):
     try:
         outcome.reason = "anonymous pull failed"
         pulled = verifier.anonymous_pull(client, image, version)["digest"]
+        outcome.observed = pulled
         outcome.reason = "digest lookup failed"
         outcome.observed = verifier.digest(client, image, version)["digest"]
         outcome.current = verifier.digest(client, image, source)["digest"]
+    except verifier.AnonymousPullFailed as error:
+        if error.observed is not None:
+            outcome.observed = error.observed
+        return
     except ValueError, httpx.HTTPError:
         return
     outcome.verified = pulled == outcome.observed == outcome.current == candidate.digest

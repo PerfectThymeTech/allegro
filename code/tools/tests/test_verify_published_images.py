@@ -155,9 +155,11 @@ def test_tag_free_fails_on_an_unexpected_registry_answer(module):
 @pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize("missing", [None, 0, 1, 2], ids=["ok", "config", "first", "last"])
 def test_anonymous_pull_checks_every_blob_without_credentials(
-    module, monkeypatch, image, missing, capsys
+    module, monkeypatch, tmp_path, image, missing, capsys
 ):
     monkeypatch.setenv("GITHUB_TOKEN", "synthetic-credential")
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     seen = []
     document = SOURCES[image].json()
     expected = [part["digest"] for part in [document["config"], *document["layers"]]]
@@ -187,6 +189,20 @@ def test_anonymous_pull_checks_every_blob_without_credentials(
         assert seen == expected and json.loads(captured.out)["result"] == "anonymous_pull_ok"
     else:
         assert json.loads(captured.out)["reason"] == "published_image_not_anonymously_pullable"
+        evidence = summary.read_text(encoding="utf-8")
+        assert f"ghcr.io/{name}:{TAG}" in evidence and DIGESTS[image] in evidence
+        assert "verified=no" in evidence and "anonymous pull failed" in evidence
+        assert "private" not in evidence and "synthetic" not in evidence
+
+
+def test_invalid_manifest_does_not_report_unvalidated_digest(module, tmp_path, monkeypatch):
+    summary = tmp_path / "summary"
+    summary.touch()
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    args = ["--operation", "anonymous-pull", "--image", IMAGE, "--tag", TAG]
+    with registry(200) as client:
+        assert module.main(args, client=client) == 2
+    assert DIGEST not in summary.read_text(encoding="utf-8")
 
 
 def test_blob_redirect_only_sends_anonymous_authorization_to_registry(module):

@@ -292,10 +292,19 @@ def _pull_blob(
             return
 
 
+class AnonymousPullFailed(ValueError):
+    """A validated manifest is evidence of the tag, not proof of a complete pull."""
+
+    def __init__(self, observed: str | None):
+        super().__init__("published_image_not_anonymously_pullable")
+        self.observed = observed
+
+
 def anonymous_pull(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
     name = repository(image, tag)
     base = f"{REGISTRY}/v2/{name}"
     deadline = time.monotonic() + PULL_SECONDS
+    observed = None
     try:
         bearer = token(client, name, authenticated=False)
         headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity"}
@@ -330,10 +339,11 @@ def anonymous_pull(client: httpx.Client, image: str, tag: str) -> dict[str, str]
                 raise ValueError("index exceeds pull limits")
         else:
             blobs = _image_blobs(document)
+        observed = digest
         for blob in blobs:
             _pull_blob(client, f"{base}/blobs/{blob['digest']}", headers, blob, deadline)
     except ValueError, httpx.HTTPError, httpx.InvalidURL:
-        raise ValueError("published_image_not_anonymously_pullable") from None
+        raise AnonymousPullFailed(observed) from None
     return {"result": "anonymous_pull_ok", "image": image, "tag": tag, "digest": digest}
 
 
@@ -367,6 +377,7 @@ def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> i
     parser.add_argument("--image", required=True)
     parser.add_argument("--tag", required=True)
     arguments = parser.parse_args(argv)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
     try:
         owned = client is None
         http = client or httpx.Client(timeout=30, follow_redirects=False, trust_env=False)
@@ -376,6 +387,12 @@ def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> i
             if owned:
                 http.close()
     except (ValueError, httpx.HTTPError) as error:
+        if summary and isinstance(error, AnonymousPullFailed) and error.observed:
+            with Path(summary).open("a", encoding="utf-8") as target:
+                target.write(
+                    f"- `{arguments.image}:{arguments.tag}` observed digest `{error.observed}`, "
+                    "verified=no (anonymous pull failed)\n"
+                )
         message = (
             str(error)
             if isinstance(error, ValueError)
@@ -385,7 +402,6 @@ def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> i
         print(json.dumps({"result": "published_image_check_failed", "reason": message}))
         return 2
     print(json.dumps(report, sort_keys=True))
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary and arguments.operation == "digest":
         with Path(summary).open("a", encoding="utf-8") as target:
             target.write(f"- `{report['image']}:{report['tag']}` digest `{report['digest']}`\n")

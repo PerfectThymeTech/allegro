@@ -67,7 +67,9 @@ Each new tag must pass `--operation anonymous-pull` and report its digest in the
 The check streams the public manifest, configuration and every layer without Docker login or
 cached content. It verifies SHA-256 digests and declared sizes without saving the blobs. Allow
 up to five minutes and 4 GiB of blob downloads per image. Missing, corrupt or inaccessible
-content fails verification even if the tag is visible. Do not republish a written tag.
+content fails verification even if the tag is visible. If a blob fails, the summary retains
+the observed manifest digest with `verified=no`. This identifies the tag but does not prove
+pullability. Restore access and verify again; do not republish a written tag.
 For releases, the version and commit must both match the original scanned digest. All actions are
 pinned by commit. The workflow has no delete or prune step.
 

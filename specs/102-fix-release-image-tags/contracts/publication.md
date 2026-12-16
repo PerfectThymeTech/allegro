@@ -79,6 +79,9 @@ one HTTPS blob redirect to `pkg-containers.githubusercontent.com` without
 registry authorization. Bound each image to five minutes, 4 MiB per manifest,
 256 blobs and 4 GiB of blob data. Historical commit indexes may reference
 up to 16 single manifests; release and repair still reject indexes.
+If a blob fails after manifest validation, report the observed tag digest
+with `verified=no` in the job summary on either path. Never substitute the
+expected digest or infer successful verification from a manifest alone.
 On failure after a release write, report partial publication and stop.
 
 ## Release coordinator (FR-001–003, FR-006, FR-011–012)
