@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 0
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-16
 ---
 
@@ -87,3 +87,4 @@ on the human's behalf.
 - 2026-12-15 — converged after 2 pass(es); 14 static runbook checks, 42 mocked CLI tests and focused Ruff checks passed. Static validation covered 190 documents; no Markdown commands executed.
 - 2026-12-15 — review round 2: 1 applied (already fixed by the maintainer in df2fae3aab), 0 rejected, 0 escalated. Acknowledged maintainer decision on already-resolved PR #190 thread 4934230139; no runbook changes in this round.
 - 2026-12-16 — review round 3: 1 applied, 0 rejected, 0 escalated. The PowerShell recipe now preserves named contexts that differ from default only in case (FR-003, FR-006). The regression failed before the fix; all 56 scoped tools tests passed afterward.
+- 2026-12-16 — review round 4: 0 applied, 0 rejected, 1 escalated
