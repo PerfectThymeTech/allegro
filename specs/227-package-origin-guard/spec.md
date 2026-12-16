@@ -54,6 +54,12 @@ clarify the requirements only; they do not approve implementation.
 - Q: Where should frontend generation and management tests run? → A: Both run in ignored, disposable locations so the tracked lock stays byte-identical (Q2: A).
 - Q: Does a reverted private origin block a pull request? → A: Yes. Fail the required history check on drafts and ready PRs alike, naming the commit and linking recovery without printing the origin (Q3: A).
 
+[Round 2 answers from @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7778595432)
+also clarify requirements only, not implementation approval.
+
+- Q: How should readers see the publication boundary? → A: One left-to-right staging-to-review flow with isolated disposable generation alongside it and no write-back to the tracked lock (Q4: A).
+- Q: Should an unrelated branch block a clean PR? → A: No. Run the unchanged guard on complete base, PR head and merge candidate history only. Separately report and fail repository-wide contamination. Missing ancestry never passes (Q5: A).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - The exact commit is checked before it leaves the workspace (Priority: P1)
@@ -154,9 +160,13 @@ and the absence of the synthetic origin and raw settings from all output.
 2. **Given** a pull request whose commits are all clean, **When** CI runs,
    **Then** the candidate-range check passes and the full-history and
    clean-candidate checks run unchanged.
-3. **Given** CI cannot obtain the complete candidate range, **When** the
+3. **Given** CI lacks ancestry for the base, PR head or merge candidate, **When** the
    check runs, **Then** it fails with the fixed "history incomplete"
    diagnostic instead of passing.
+4. **Given** a clean base, PR head and merge candidate and a private origin
+   only on an unrelated branch, **When** both scans run, **Then** the PR
+   check passes and the separate repository-wide scan reports and fails
+   on the contaminated history. Neither scan prints the origin.
 
 ---
 
@@ -185,6 +195,8 @@ recorded.
 2. **Given** the documentation of the guard, **When** a contributor reads it,
    **Then** it explains the difference between the local, shallow,
    candidate-range and all-ref checks and which entry point runs each one.
+   A reader can trace the blocking checks from staging through review and
+   see that private downloads end outside the publication path.
 
 ### Edge Cases
 
@@ -217,7 +229,7 @@ recorded.
 - **FR-002**: The guard MUST check every commit that a push would add to the
   remote (prospective outbound history), including commits whose changes were
   later reverted.
-- **FR-003**: When the history needed for FR-002 or FR-009 is not available
+- **FR-003**: When the history needed for FR-002, FR-009 or FR-010 is not available
   locally, the guard MUST fail with a fixed "history incomplete" diagnostic
   that names the command to complete the history; it MUST NOT pass.
 - **FR-004**: Every guard diagnostic MUST be a fixed code plus, where useful,
@@ -245,9 +257,11 @@ recorded.
   The fixed diagnostic MUST identify the introducing commit by SHA and link
   the manual recovery procedure (FR-014) without disclosing the origin or
   raw settings (FR-004).
-- **FR-010**: The existing full-history (all-ref) guard and the check of the
-  clean merge candidate MUST be retained, and the candidate check MUST run
-  from a checkout that has the history it needs.
+- **FR-010**: CI MUST check the merge candidate with the unchanged all-ref
+  guard in a full-depth checkout containing only the base, PR head and
+  merge candidate and their complete ancestry. Unrelated branches MUST NOT
+  affect this verdict. A separate repository-wide all-ref scan MUST still
+  report and fail on contaminated history, including unrelated branches.
 - **FR-011**: Automated reproductions MUST cover, with synthetic origins in
   isolated fixture repositories: a staged change hidden by a clean working
   copy, a generated lock changed during a test, and an introduction followed
@@ -256,7 +270,10 @@ recorded.
   validated on both supported platforms (Windows and Linux).
 - **FR-013**: The documentation MUST describe the local, shallow,
   candidate-range and all-ref checks, which entry point runs each, and what
-  each can and cannot detect.
+  each can and cannot detect. One left-to-right diagram MUST show staging,
+  the commit hook, outbound commits, the push hook, PR history and candidate
+  checks, then review. Show private downloads and disposable generation
+  alongside this flow, with no write-back to the tracked lock.
 - **FR-014**: The documentation MUST describe a manual recovery procedure:
   record the exact head, compare the repaired branch's final tree with it,
   preserve the published commit identifiers, and verify with a fresh guard
@@ -296,8 +313,8 @@ recorded.
 - **SC-004**: A maintainer can follow the recovery procedure on a fixture
   branch end to end without any step outside the documentation.
 - **SC-005**: No existing guard, check or required job is removed or
-  weakened; the repository check command and the full CI still pass on a
-  clean branch.
+  weakened. Clean controls pass. With contamination confined to an unrelated
+  branch, the clean PR passes and the repository-wide scan fails.
 
 ## Assumptions
 

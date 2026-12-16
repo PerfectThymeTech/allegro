@@ -2,18 +2,17 @@
 feature: 227-package-origin-guard
 gate: clarify
 round: 2
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 2
+# Answered questions: clarify round 2
 
 [Round 1 (Q1–Q3)](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7777615611)
 is [recorded in the spec](spec.md#clarifications). These questions do not
 reopen those decisions or request implementation approval.
 
-Reply on [PR #235](https://github.com/PerfectThymeTech/allegro/pull/235)
-with `@copilot Q4: A, Q5: A` to accept both recommendations, or substitute
-your choices. You can also answer in a live session.
+[Round 2: Q4: A, Q5: A](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7778595432)
+was integrated into FR-013 and FR-010 on 2026-12-16. Approval remains pending.
 
 ## Q4: Reading the publication checks diagram
 
