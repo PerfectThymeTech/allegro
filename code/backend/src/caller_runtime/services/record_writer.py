@@ -305,12 +305,14 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
         raise RecordUnavailable
     if current.end_reason == "goodbye":
         return current
-    if (
-        same
-        and (current.running or current.end_reason == "runtime_restart")
-        and job.at >= current.due_at
-    ):
-        # A sweep only persists the restart already visible to readers at this deadline.
+    # A sweep or successor may have persisted this cutoff before the owner flushed.
+    # Failed waiting snapshots have the same deadline as successful completions.
+    cutoff = None
+    if same and (current.running or current.end_reason == "runtime_restart"):
+        cutoff = current.due_at
+    elif older and current.prior_restart and current.prior_restart.turn_id == turn.nonce:
+        cutoff = current.reopen_floor
+    if cutoff is not None and job.at >= cutoff:
         return None
     if same and current.end_reason == "runtime_restart":
         # A delayed transition admitted before the sweep supersedes its projection.
@@ -325,7 +327,7 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
             }
         )
     if job.kind == "periodic":
-        if not same and not older:
+        if not same and cutoff is None:
             return current
         if current.periodic_at:
             spacing = job.at - current.periodic_at
@@ -340,34 +342,20 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
             ordered=turn.ordered,
         )
     if older:
+        repaired = current.reconcile_reopen(
+            delta.started_at,
+            completed=job.at if job.kind == "waiting" else None,
+            checkpoint=job.at if job.kind == "periodic" else None,
+            idle_seconds=delta.idle_seconds,
+            nonce=turn.nonce,
+        )
         if job.kind == "periodic":
-            repaired = current.reconcile_reopen(
-                delta.started_at, checkpoint=job.at, nonce=turn.nonce
-            )
             if repaired is current:
                 return current
-            current = repaired.model_copy(
+            repaired = repaired.model_copy(
                 update={"periodic_at": max(job.at, current.periodic_at or job.at)}
             )
-        if (
-            current.prior_restart
-            and current.prior_restart.turn_id == turn.nonce
-            and current.reopen_floor is not None
-            and job.at >= current.reopen_floor
-        ):
-            if not job.failure:
-                return None
-            # Keep the historical failure row without importing post-restart facts.
-            return current.add_failure(
-                FailedTurn(offsetMs=milliseconds(current.started_at, job.at), code=job.failure)
-            ).model_copy(update={"recent": (*current.recent[-15:], turn.nonce)})
-        if job.kind != "periodic":
-            current = current.reconcile_reopen(
-                delta.started_at,
-                completed=job.at if job.kind == "waiting" else None,
-                idle_seconds=delta.idle_seconds,
-                nonce=turn.nonce,
-            )
+        current = repaired
     updated = _append(current, delta, turn.previous, turn.nonce if turn.ordered else None)
     facts = (current.facts if older else delta.facts).model_copy(
         update={"community_answer": current.facts.community_answer or delta.facts.community_answer}

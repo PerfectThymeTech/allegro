@@ -232,14 +232,14 @@ async def test_pace_retries_and_recover_without_replaying_discarded_work():
 
 @pytest.mark.parametrize("sweep_first", [False, True])
 @pytest.mark.parametrize("stamp", [29, 30, 31])
-@pytest.mark.parametrize("kind", ["periodic", "waiting", "final"])
+@pytest.mark.parametrize("kind", ["periodic", "waiting", "lost_client", "final"])
 async def test_restart_deadline_uses_snapshot_time_in_either_sweep_order(
     sweep_first, stamp, kind, monkeypatch, measured
 ):
     store = RecordStore()
     now = store.clock.utc_now
     origin = now()
-    channel = "text" if kind == "waiting" else "voice"
+    channel = "text" if kind in ("waiting", "lost_client") else "voice"
     repo = RecordRepository(container=store.replica("a"), utc_now=now)
     metrics, reader = measured
     telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
@@ -262,6 +262,8 @@ async def test_restart_deadline_uses_snapshot_time_in_either_sweep_order(
             patch.setattr(writer, "enqueue", pending.append)
             if kind == "final":
                 turn.end("stopped")
+            elif kind == "lost_client":
+                turn.waiting("lost_client")
             else:
                 turn.submit(kind)
         (job,) = pending
@@ -283,6 +285,7 @@ async def test_restart_deadline_uses_snapshot_time_in_either_sweep_order(
             assert [e["reason_code"] for e in telemetry.events].count("dropped") == 1
             assert row.end_reason == "runtime_restart" and row.outcome == "error"
             assert row.last_checkpoint_at == row.ended_at == origin
+            assert not row.failed_turns and not row.failed_turn_count
             assert row.current_agent_id == "welcome" and len(store._versions["chat"]) == 2
         else:
             writer.enqueue(job)
@@ -291,8 +294,9 @@ async def test_restart_deadline_uses_snapshot_time_in_either_sweep_order(
             assert row.current_agent_id == "desk"
             if kind == "periodic":
                 assert row.running and row.last_checkpoint_at == job.at
-            elif kind == "waiting":
+            elif kind in ("waiting", "lost_client"):
                 assert not row.running and row.status == "active" and row.last_reply_at == job.at
+                assert row.failed_turn_count == int(kind == "lost_client")
             else:
                 assert row.end_reason == "stopped" and row.ended_at == job.at
     telemetry.close()
@@ -318,7 +322,9 @@ async def test_sweep_race_and_stale_checkpoint_cannot_revert_a_new_turn():
         stale.waiting(failure="lost_client")
         await a.flush()
         row = store._container.records["t"]
-        assert not row["running"] and row["failedTurnCount"] == 1
+        assert not row["running"] and row["failedTurnCount"] == 0
+        assert not row["failedTurns"] and stale.nonce not in row["recent"]
+        assert a.counts["dropped"] == 1 and stale.discard
         assert not row["facts"]["community_answer"] and row["reopenOffsetsMs"] == [30_000]
         store.clock.advance(30)
         await asyncio.gather(a.sweep(), b.sweep())

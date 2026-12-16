@@ -349,7 +349,9 @@ outcome at the next close. Length sums active intervals, excluding closed gaps a
 idle wait. A text reopen retains the previous interval's boundary, even when detail rows
 were truncated. A delayed checkpoint from that unfinished turn can extend its own
 restart deadline only if stamped before the previous cutoff. It cannot change the
-successor's live position, reply time or deadline. If the old turn finished in time, a delayed
+successor's live position, reply time or deadline. A failure or disconnect at or after
+the applicable cutoff counts as one dropped turn, not a partial failure row or an
+acknowledged completion. If the old turn finished in time, a delayed
 completion replaces the restart with the reply's idle deadline. When that deadline covers
 the newer admission, the two intervals count as one. The newer turn keeps its position
 and last-turn facts. Turns after goodbye count only in a metric.
