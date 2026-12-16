@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 8
 converge_gap_passes: 0
-review_rounds: 10
+review_rounds: 11
 updated: 2026-12-16
 ---
 
@@ -120,3 +120,4 @@ on the human's behalf.
 - 2026-12-16 — review round 10: 0 applied, 0 rejected, 1 escalated; triage round limit reached for release-wide deadline and partial-publication reporting (FR-013, review 4946821062)
 - 2026-12-16 — T032 (4946821062): all 16 new deadline and workflow regressions failed before the fix. The release clock starts before checkout and reserves two of the existing 45 minutes for reporting and overhead. Fake-clock tests preserve written, verified, unknown and unattempted states on expiry with no later writes. All 385 offline publication and int-copy tests passed. Executed the first step offline on Ubuntu and confirmed the monotonic timestamp across processes.
 - 2026-12-16 — Pass 8: converged after T032. No gaps across 13 requirements, 4 success criteria, 12 scenarios, 7 plan targets and 32 tasks. All 385 offline publication and int-copy tests passed on b0b86a1, as did Windows/Linux script type checks, action pins, documentation links and applicable hooks in a full-depth branch clone. No registry or live release tests. Review disposition and hosted checks are separate.
+- 2026-12-16 — review round 11: 1 applied (maintainer fix already at head), 0 rejected, 0 escalated; confirmed T032 (b0b86a1d7) in the already-resolved spec-conformance thread 4946821062 against the workflow, coordinator, and offline regression assertions
