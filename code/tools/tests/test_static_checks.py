@@ -977,6 +977,40 @@ def test_compiler_artifact_rejects_unapproved_inputs(monkeypatch, tmp_path, reje
     assert not (tmp_path / "code/tools/test-results/diagnostics/editor-build.log").exists()
 
 
+def test_publication_full_guard_remains_unconditional():
+    config = yaml.safe_load((SCRIPTS.parents[1] / ".pre-commit-config.yaml").read_text())
+    hooks = {hook["id"]: hook for hook in config["repos"][0]["hooks"]}
+    guard = hooks["publication-origins"]
+    assert guard["always_run"] is True and guard["pass_filenames"] is False
+    assert shlex.split(guard["entry"])[-2:] == ["code/tools/scripts/check_publication.py", "check"]
+    assert not {"files", "exclude", "stages"} & guard.keys()
+
+
+def test_publication_cloud_setup_and_redirected_session():
+    github = SCRIPTS.parents[2] / ".github"
+    setup = yaml.safe_load((github / "workflows/copilot-setup-steps.yml").read_text())
+    steps = setup["jobs"]["copilot-setup-steps"]["steps"]
+    prepare = next(i for i, step in enumerate(steps) if "ci.py prepare" in step.get("run", ""))
+    script = "code/tools/scripts/publication_hooks.py"
+    installed = next(
+        step for step in steps[prepare + 1 :] if f"{script} install" in step.get("run", "")
+    )
+    assert not installed.get("continue-on-error")
+    assert f"{script} verify" in installed["run"]
+
+    hooks = json.loads((github / "hooks/publication.json").read_text())
+    assert hooks["version"] == 1
+    [start] = hooks["hooks"]["sessionStart"]
+    assert start["type"] == "command"
+    command = start["bash"]
+    assert command.index(f"{script} install") < command.index(f"{script} verify")
+    assert "&&" in command and "|| true" not in command
+    assert "core.hooksPath" not in command and "prepare-commit-msg" not in command
+    existing = json.loads((github / "hooks/speckit.json").read_text())["hooks"]
+    assert any("agentic.budget" in hook["bash"] for hook in existing["postToolUse"])
+    assert any("agentic.context" in hook["bash"] for hook in existing["sessionStart"])
+
+
 def test_whitespace_exception_is_limited_to_framework_manifest() -> None:
     import re
 
