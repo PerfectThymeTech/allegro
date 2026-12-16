@@ -11,10 +11,10 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 1
-converge_gap_passes: 1
+converge_passes: 2
+converge_gap_passes: 2
 review_rounds: 0
 updated: 2026-12-16
 ---
@@ -106,3 +106,4 @@ on the human's behalf.
 - 2026-12-16 — resumed: T033
 - 2026-12-16 — implement session: T033–T040 (Phase 7: Convergence)
 - 2026-12-16 — implementation complete
+- 2026-12-16 — converge pass 2: appended T041–T045 for transport cutoff, pre-admission cancellation, protected enablement, cost exposure and smoke sizing (2 critical, 3 high)
