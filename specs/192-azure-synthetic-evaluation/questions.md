@@ -1,17 +1,33 @@
 ---
 feature: 192-azure-synthetic-evaluation
-gate: analyze
-round: 6
-status: answered
+gate: implement
+round: 1
+status: open
 ---
 
-# Analysis pass 6: implementation approval
+# Implementation: publication history
+
+## Q1: History cleanup
+
+**Question:** Has a maintainer removed the private package index URL from the PR history and verified the unchanged publication guard in a fresh full-history checkout?
+
+The two Dockerfiles introduced the credential-free index URL in `2792cf8`
+and `fa872cd`. `45548e0` removes it from both files, but the guard detects
+both additions and removals in `git log --all`. The current files and index
+are clean. An ordinary follow-up commit cannot clear this failure.
+
+**Recommended:** Keep the draft blocked. Have a maintainer sanitize the affected
+history while retaining the final changes, then run the publication guard
+in a fresh checkout. Do not bypass the guard. Once it passes, comment
+`@copilot proceed` on #193 to resume at T025. This does not authorize live work.
+
+## Analysis pass 6: implementation approval
 
 No unresolved findings or accepted risks. [Spec](spec.md), [plan](plan.md)
 and [32 tasks](tasks.md) at `e25a003` cover 24 requirements, eight success
 criteria and 65 constrained fields. All 16 requirements checklist items pass.
 
-## Q1: Default-off implementation
+### Answered Q1: Default-off implementation
 
 **Question:** Do you approve the revised spec, plan and tasks for building and testing the default-off #192 path in #193?
 
