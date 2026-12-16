@@ -81,6 +81,7 @@ def endpoint(
             "goodbye": doc.get("goodbyeOrder"),
         }
 
+    scripts = SimpleNamespace(execute_stored_procedure=projection)
     options = RuntimeOptions(
         **(
             reviewed_runtime_options
@@ -92,7 +93,7 @@ def endpoint(
         options=options,
         owner_id="runtime-fixture-owner",
         container_factory=containers,
-        history_scripts=lambda: SimpleNamespace(execute_stored_procedure=projection),
+        history_scripts=lambda: scripts,
         credential_factory=AsyncMock(return_value=Credentials()),
         workload_identity=Identity(),
         verification_keys={"manager-fixture-key": public},
@@ -135,6 +136,7 @@ def endpoint(
             post=post,
             body=body,
             history=history,
+            scripts=scripts,
             records=records,
             requests=requests,
             controls=controls,

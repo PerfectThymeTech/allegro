@@ -167,6 +167,59 @@ def test_competing_history_save_cannot_prove_stale_restored_position(endpoint, m
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+@pytest.mark.parametrize("new", [False, True])
+@pytest.mark.parametrize("proof", ["confirmed", "transient", "unavailable"])
+def test_lost_goodbye_save_response_requires_primary_proof(endpoint, monkeypatch, new, proof):
+    portal = endpoint.client.portal
+    writer = endpoint.runtime.records
+    key = None if new else identifier(open_conversation(endpoint, 1))
+    portal.call(writer.flush)
+    endpoint.clock.advance(1)
+    endpoint.controls["wire_actions"] = [("handover_2", {})]
+    operation = "create_item" if new else "replace_item"
+    save = getattr(endpoint.history, operation)
+    scripts = endpoint.scripts
+    project = scripts.execute_stored_procedure
+    calls = []
+    writes = []
+
+    async def lost(*args, **kwargs):
+        await writer.flush()  # The earlier running check cannot prove this later save.
+        writes.append(await save(*args, **kwargs))
+        raise TimeoutError
+
+    async def project_after_loss(*args, **kwargs):
+        if writes:
+            calls.append(kwargs["parameters"][0])
+            if proof == "unavailable" or (proof == "transient" and len(calls) == 1):
+                raise TimeoutError
+        return await project(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(endpoint.history, operation, lost)
+        patch.setattr(scripts, "execute_stored_procedure", project_after_loss)
+        response = endpoint.post(2, **({} if new else {"conversationId": key}))
+        key = identifier(response)
+        assert parse_sse(response.text)[-1][0] == "error"
+        portal.call(writer.flush)
+    assert len(writes) == 1 and writes[0]["goodbyeOrder"] == writes[0]["savedOrder"]
+    assert calls == [key] * (1 if proof == "confirmed" else 2)
+    versions = endpoint.records._versions[key]
+    final = versions[-1].document
+    assert not final["failedTurns"]
+    if proof == "unavailable":
+        assert final["status"] == "active"
+        assert writer.counts["unresolved"] == writer.counts["dropped"] == 1
+    else:
+        assert final["endReason"] == "goodbye" and final["turnId"] == writes[0]["goodbyeOrder"]
+        assert not writer.counts["dropped"]
+        before = deepcopy(versions)
+        assert identifier(endpoint.post(3, conversationId=key)) == key
+        portal.call(writer.flush)
+        assert versions == before and writer.counts["late"] == 1
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 @pytest.mark.parametrize("stage", ["before_reply", "saving", "save_failure"])
 def test_disconnect_and_background_goodbye_share_one_decision(endpoint, monkeypatch, stage):
     portal = endpoint.client.portal

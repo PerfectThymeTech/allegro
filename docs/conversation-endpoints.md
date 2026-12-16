@@ -656,7 +656,11 @@ Delayed evidence from earlier admissions is reconciled **before** the goodbye co
 replacement follows it. A disconnect before the completed goodbye enters the conditional
 history save records `lost_client` and leaves the conversation open. If the stream closes
 while that save is in flight, a successful save confirms the already completed goodbye;
-a failed save keeps the disconnect time and does not fence a later turn.
+a rejected save keeps the disconnect time and does not fence a later turn. If the
+acknowledgment is lost, only a matching first-goodbye marker on the primary permits
+finalization. The worker rechecks within the same two-second budget and counts one
+unresolved loss if the outcome remains uncertain. It never repeats the history write
+or changes the error reported to the caller.
 
 Only ended records include `endedAt`, `lengthSeconds`, `endReason` and one `outcome`.
 The [lifecycle](architecture.md#conversation-records) determines the end reason. The first

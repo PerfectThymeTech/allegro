@@ -92,6 +92,8 @@ class Observer:
         self.ordered = False
         self.predecessors: tuple[str, ...] | None = ()
         self.verify_history: Callable[[], Awaitable[HistoryOrder]] | None = None
+        self.confirm_goodbye: Callable[[], Awaitable[HistoryOrder]] | None = None
+        self.uncertain_goodbye = False
         self._saved: asyncio.Event | None = None
         self.verified = True
         self.late = False
@@ -837,6 +839,27 @@ class RecordWriter:
                     elif turn.nonce not in current.recent:
                         unresolved()
                     return
+                if job.reason == "goodbye" and turn.uncertain_goodbye:
+                    if turn.confirm_goodbye:
+                        try:
+                            async with asyncio.timeout_at(deadline - (0.25 if rechecked else 0.5)):
+                                proof = await turn.confirm_goodbye()
+                        except Exception:
+                            self.observe("failed", turn, started=job.queued_at)
+                        else:
+                            # A later chat save may advance savedOrder, but never goodbyeOrder.
+                            if proof.goodbye == turn.nonce:
+                                turn.uncertain_goodbye = False
+                            elif proof.goodbye and proof.goodbye < turn.nonce:
+                                self._discard(job, "late", origin=current.origin)
+                                return
+                    if turn.uncertain_goodbye:
+                        if rechecked or attempts or not turn.confirm_goodbye:
+                            unresolved()
+                            return
+                        await wait_for_visibility()
+                        rechecked = True
+                        continue
                 if job.reason == "goodbye" and (
                     turn.predecessors is None or not set(turn.predecessors).issubset(current.recent)
                 ):

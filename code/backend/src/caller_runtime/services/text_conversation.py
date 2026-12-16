@@ -81,6 +81,18 @@ class TurnRecording:
             self.disconnect()
 
     def failed(self, error: BaseException) -> None:
+        if (
+            self.saving_goodbye
+            and self.observer
+            and (
+                isinstance(error, asyncio.CancelledError)
+                or (isinstance(error, PermissionError) and error.args == ("history_unavailable",))
+            )
+        ):
+            # Only the primary can distinguish a rejected save from a lost acknowledgment.
+            self.observer.uncertain_goodbye = True
+            self.observer.end("goodbye")
+            return
         self.saving_goodbye = False
         if self.disconnected or isinstance(error, asyncio.CancelledError):
             self.disconnect()
@@ -311,6 +323,14 @@ class TextConversationService:
             and (recording.observer is None or not recording.observer.closed)
         ):
             recording.saving_goodbye = True
+            if recording.observer and self._history_scripts:
+                recording.observer.confirm_goodbye = partial(
+                    check_order,
+                    self._history_scripts,
+                    owner,
+                    identifier,
+                    stored.etag if stored else "",
+                )
             conversation = conversation.model_copy(update={"goodbye_order": order.nonce})
         if stored is None:
             await self._store(self._history().create(conversation, deadline=self._deadline()))
