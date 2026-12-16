@@ -314,6 +314,197 @@ def test_delivery_applies_only_the_saved_checksum_bound_plan(execution_case):
     assert len(blobs) == 3
 
 
+@pytest.fixture
+def evaluation_case(execution_case, monkeypatch):
+    from dataclasses import replace
+
+    from synthetic_evidence import sizing_fingerprint
+    from synthetic_fixtures import fixed_clock, synthetic_environment
+
+    module, inputs, values, commands, _, execute = execution_case
+    env = inputs.variables["environment"]
+    env["name"] = values["TF_DEPLOYMENT_ENVIRONMENT"] = "int"
+    values["GITHUB_REPOSITORY"] = "PerfectThymeTech/allegro"
+    values["GITHUB_REPOSITORY_OWNER_ID"] = "101"
+    values["GITHUB_ACTOR_ID"] = "102"
+    inputs = replace(inputs, environment="int")
+    app = inputs.variables["app_environment"]
+    record = synthetic_environment()
+    record["evidence"][0]["value_or_ref"]["subscription_id"] = env["subscription_id"]
+    record["sizing"]["fingerprint"] = sizing_fingerprint(record, env["subscription_id"])
+    app["synthetic_evaluation"] = record
+    control = {
+        "digest": "sha256:" + "c" * 64,
+        "source_sha": "d" * 40,
+        "owner_id": "101",
+        "api_client_id": "00000000-0000-4000-8000-000000000040",
+        "reviewers": [103],
+    }
+    app["synthetic_controller"] = control
+    address = 'azurerm_cognitive_account.synthetic["model"]'
+    change = {"actions": ["create"], "after": {"name": "fixture-model"}}
+    document = {"resource_changes": [{"address": address, "change": change}]}
+    proof = {
+        "release": record["release"].copy(),
+        "controller_digest": control["digest"],
+        "controller_sha": control["source_sha"],
+        "controller_author": 104,
+        "controller_reviewer": 103,
+        "reviewed_configuration": inputs.fingerprint,
+        "reviewed_permissions": True,
+        "reviewed_exposure": True,
+    }
+    status = {"frozen": True, "idle": True, "consumers": 0, "release": record["release"].copy()}
+    reviews = []
+    monkeypatch.setattr(module, "evaluation_publication", lambda *args: proof, raising=False)
+    monkeypatch.setattr(module, "evaluation_freeze", lambda *args: status, raising=False)
+    monkeypatch.setattr(module, "evaluation_reviews", lambda *args: reviews, raising=False)
+    monkeypatch.setattr(module, "utc_today", lambda: fixed_clock().date(), raising=False)
+
+    def runner(command, **kwargs):
+        result = execute(command, **kwargs)
+        if command[:3] == ["terraform", "show", "-json"]:
+            result.stdout = json.dumps(document)
+        return result
+
+    def deliver(operation="plan", digest="", *, approve=True):
+        if approve:
+            reviews.append(
+                {
+                    "state": "approved",
+                    "user": {"id": 103, "type": "User"},
+                    "environments": [{"name": "int"}],
+                    "comment": f"synthetic-{operation} {inputs.fingerprint} {digest}".strip(),
+                }
+            )
+        return module.deliver(
+            inputs,
+            operation,
+            expected_digest=digest,
+            values=values,
+            runner=runner,
+            protection_checker=lambda *args: None,
+        )
+
+    return module, deliver, commands, record, proof, status, document, app
+
+
+@pytest.mark.parametrize("operation", ["plan", "apply"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "stale",
+        "release",
+        "digest",
+        "code",
+        "self_review",
+        "permissions",
+        "exposure",
+        "active",
+        "not_frozen",
+        "unreviewed",
+        "drift",
+        "mixed_output",
+        "wrong_resource",
+    ],
+)
+def test_evaluation_guard_rechecks_before_each_operation(
+    evaluation_case, monkeypatch, operation, fault
+):
+    from synthetic_fixtures import fixed_clock
+
+    module, deliver, commands, record, proof, status, document, app = evaluation_case
+    digest = deliver()["plan_sha256"] if operation == "apply" else ""
+    commands.clear()
+    if fault == "stale":
+        monkeypatch.setattr(module, "utc_today", lambda: fixed_clock(31 * 86400).date())
+    elif fault == "release":
+        proof["release"]["source_sha"] = "e" * 40
+    elif fault == "digest":
+        proof["controller_digest"] = record["release"]["digest"]
+    elif fault == "code":
+        proof.pop("controller_sha")
+    elif fault == "self_review":
+        proof["controller_author"] = proof["controller_reviewer"]
+    elif fault in ("permissions", "exposure"):
+        proof.pop(f"reviewed_{fault}")
+    elif fault == "active":
+        status["idle"] = False
+    elif fault == "not_frozen":
+        status["frozen"] = False
+    elif fault == "drift":
+        document["resource_changes"][0]["address"] = "module.runtime_app.azurerm_container_app.this"
+    elif fault == "mixed_output":
+        document["output_changes"] = {"environment_manifest": {"actions": ["update"]}}
+    elif fault == "wrong_resource":
+        document["resource_changes"][0]["change"]["after"]["name"] = app["model"]["account_name"]
+    with pytest.raises(ValueError, match="synthetic"):
+        deliver(operation, digest, approve=fault != "unreviewed")
+    assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+    if fault not in {"drift", "mixed_output", "wrong_resource"}:
+        assert not any(c[:2] == ["terraform", "plan"] for c in commands)
+
+
+def test_evaluation_delivery_binds_plan_and_never_activates(evaluation_case):
+    _, deliver, commands, _, _, _, _, _ = evaluation_case
+    digest = deliver()["plan_sha256"]
+    with pytest.raises(ValueError):
+        deliver("apply", "0" * 64)
+    assert deliver("apply", digest)["result"] == "terraform_plan_applied"
+    assert sum(c[:2] == ["terraform", "apply"] for c in commands) == 1
+    assert not any("unfreeze" in str(c) for c in commands)
+
+
+@pytest.mark.parametrize(
+    "fault", ["consumer", "active", "mismatch", "replace", "unrelated", "none"]
+)
+def test_only_idle_owned_deletes_can_retire(evaluation_case, fault):
+    _, deliver, _, record, _, status, document, app = evaluation_case
+    app["synthetic_evaluation"] = {"mode": "retire", "release": record["release"]}
+    resource = document["resource_changes"][0]
+    resource_id = (
+        "/subscriptions/fixture/resourceGroups/test/providers/"
+        "Microsoft.CognitiveServices/accounts/fixture-model"
+    )
+    resource["change"] = {"actions": ["delete"], "before": {"id": resource_id}}
+    status["resources"] = {resource["address"]: resource_id}
+    if fault == "consumer":
+        status["consumers"] = 1
+    elif fault == "active":
+        status["idle"] = False
+    elif fault == "mismatch":
+        status["release"]["digest"] = "sha256:" + "9" * 64
+    elif fault == "replace":
+        resource["change"]["actions"].append("create")
+    elif fault == "unrelated":
+        resource["change"]["before"]["id"] += "-other"
+    if fault == "none":
+        assert deliver("apply", deliver()["plan_sha256"])["result"] == "terraform_plan_applied"
+    else:
+        with pytest.raises(ValueError, match="synthetic"):
+            deliver()
+
+
+def test_evaluation_cannot_activate_through_delivery(evaluation_case):
+    _, deliver, _, _, _, _, _, app = evaluation_case
+    app["synthetic_controller"]["unfreeze"] = True
+    with pytest.raises(ValueError, match="synthetic"):
+        deliver()
+
+
+def test_disabled_delivery_needs_no_evaluation_services(execution_case, monkeypatch):
+    module, inputs, values, _, _, execute = execution_case
+    inputs.variables["app_environment"]["synthetic_evaluation"] = {"mode": "off"}
+    for check in ("evaluation_publication", "evaluation_reviews", "evaluation_freeze"):
+        monkeypatch.setattr(
+            module, check, lambda *args: pytest.fail("unexpected call"), raising=False
+        )
+    result = module.deliver(
+        inputs, "plan", values=values, runner=execute, protection_checker=lambda *args: None
+    )
+    assert result["result"] == "terraform_plan_stored"
+
+
 def test_apply_writes_the_environment_manifest_for_the_environment_check(execution_case, tmp_path):
     module, inputs, values, commands, _blobs, execute = execution_case
     plan = module.deliver(
