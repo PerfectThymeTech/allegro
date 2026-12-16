@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 1
 accepted_risks: 0
@@ -57,3 +57,4 @@ on the human's behalf.
 - 2026-12-16 — analysis pass 1 Q1: maintainer selected A in the project session for #238 only; reopen clarification and downstream gates for the cache eligibility rule
 - 2026-12-16 — A1 resolved by maintainer Q1 A; fresh clarification scan after two rounds found no remaining questions; checklist 16/16
 - 2026-12-16 — plan updated for A1: verified restore patterns, unknowns excluded from timing only, parity before filtering
+- 2026-12-16 — tasks updated: T003, T006 and T019-T021 trace A1; analysis and implementation approval remain pending
