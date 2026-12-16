@@ -108,7 +108,7 @@ access and audit without requesting a playback stream.
 - [X] T044 [P] Document alerts, audit reconciliation, deletion requests, recovery, controlled rollout and rollback in `docs/runbooks/monitoring.md`, `docs/runbooks/recordings.md` and `docs/environments.md`. Include cost/quota checks and drift response (FR-026).
 - [X] T045 Record deterministic results, live protocol, owners and pending post-deployment `int` SC-003/004 measurements in `docs/capacity.md` per `specs/122-test-voice-recordings/quickstart.md`. For SC-003 report first rendered sample within 2 s at silent and audible offsets and audible output within the same 2 s at audible starts; verify gaps preserve session time. Neither first byte nor local results qualify.
 - [X] T046 After controls and docs, set explicit `int` availability and storage binding only in `code/infra/environments/int/int.tfvars.json`; obtain reviewed fingerprint via `code/management/management_app/fingerprint.py`. Verify image compatibility and mocked plan. No apply or live calls.
-- [ ] T047 Run the full local gates in `specs/122-test-voice-recordings/quickstart.md`, including `code/tools/scripts/ci.py` checks, browser, e2e, Terraform, documentation and existing supply-chain checks. Record safe evidence and outstanding live obligations in `specs/122-test-voice-recordings/gates.md` via the ledger tool.
+- [X] T047 Run the full local gates in `specs/122-test-voice-recordings/quickstart.md`, including `code/tools/scripts/ci.py` checks, browser, e2e, Terraform, documentation and existing supply-chain checks. Record safe evidence and outstanding live obligations in `specs/122-test-voice-recordings/gates.md` via the ledger tool.
 
 ## Dependencies and implementation strategy
 
