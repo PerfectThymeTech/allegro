@@ -294,6 +294,7 @@ def test_ambiguous_count_cannot_pass(hosted, capsys):
     "fault",
     [
         "none",
+        "bot_author",
         "multi_page",
         "missing_page",
         "ambiguous",
@@ -330,11 +331,13 @@ def test_configuration_specific_promotion(hosted, fault):
         api["actions/runs/106/attempts/1/jobs?per_page=100"]["jobs"][0]["name"] = "other"
     elif fault == "wrong_author":
         api["commits/" + current["head_sha"]]["author"] = approval["user"]
+    elif fault == "bot_author":
+        api["commits/" + current["head_sha"]]["author"]["type"] = "Bot"
     elif fault == "wrong_workflow":
         current["path"] = "other"
     elif fault == "duplicate":
         others[0] = current
-    if fault in ("none", "multi_page"):
+    if fault in ("none", "bot_author", "multi_page"):
         assert apply(deliver()["plan_sha256"])["result"] == "terraform_plan_applied"
     else:
         with pytest.raises(ValueError, match="synthetic_delivery_denied"):

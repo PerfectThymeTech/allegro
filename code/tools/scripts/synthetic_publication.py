@@ -46,10 +46,18 @@ def pages(fetch: Fetch, path: str) -> list[Any]:
     raise ValueError("incomplete_reviews")
 
 
-def human(user: Record) -> int:
+def account_id(user: Record, *, types: tuple[str, ...]) -> int:
     identity = user["id"]
-    require(user["type"] == "User" and positive_int(identity) and user["login"])
+    require(user["type"] in types and positive_int(identity) and user["login"])
     return int(identity)
+
+
+def human(user: Record) -> int:
+    return account_id(user, types=("User",))
+
+
+def author_id(user: Record) -> int:
+    return account_id(user, types=("User", "Bot"))
 
 
 def review(release: Record, data: Record) -> int:
@@ -59,7 +67,7 @@ def review(release: Record, data: Record) -> int:
         require(repo["id"] == 1430241032 and repo["full_name"] == REPO)
     require(pull["number"] == release["pr"] and pull["base"]["ref"] == "main")
     require(commit["sha"] == pull["head"]["sha"] == release["source_sha"])
-    authors = {human(pull["user"]), human(commit["author"])}
+    authors = {author_id(pull["user"]), author_id(commit["author"])}
     effective: dict[int, Record] = {}
     seen = set()
     for entry in sorted(
@@ -375,7 +383,7 @@ def verify_delivery(variables: Record, fingerprint: str, main: str, token: str) 
         binding = sha(json.dumps(release, sort_keys=True, separators=(",", ":")).encode())[7:]
         publisher(fetch, run, release["control_sha"], release["workflow"], binding)
         registry(client, release["image"], release["digest"])
-        author = human(fetch("commits/" + source)["author"])
+        author = author_id(fetch("commits/" + source)["author"])
         reviewer = promotion_reviewer(fetch, control, fingerprint, author)
         registry(client, CONTROL, digest)
     return {

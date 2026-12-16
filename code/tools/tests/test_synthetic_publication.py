@@ -44,6 +44,20 @@ def test_effective_review_at_exact_head(publication, fault):
             publication.review(release, data)
 
 
+def test_bot_authors_still_need_identifiable_independent_human_review(publication):
+    data = github_responses()
+    release = reviewed_release()
+    for author in (data["pull"]["user"], data["commit"]["author"]):
+        author["type"] = "Bot"
+    assert publication.review(release, data) == release["review_id"]
+    data["commit"]["author"]["id"] = data["permission"]["user"]["id"]
+    with pytest.raises(ValueError):
+        publication.review(release, data)
+    data["commit"]["author"]["id"] = 0
+    with pytest.raises(ValueError):
+        publication.review(release, data)
+
+
 def test_reviews_are_not_truncated_at_first_page(publication):
     calls = []
 
