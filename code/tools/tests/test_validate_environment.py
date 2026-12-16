@@ -363,11 +363,12 @@ def clone(base: Path, name: str) -> None:
         path.write_text(json.dumps(backend))
 
 
-def test_second_environment_with_only_names_changed_is_valid(base):
+def test_second_environment_with_distinct_names_and_capture_off_is_valid(base):
     clone(base, "dev")
     data = read(base, "dev")
     data["environment"]["subscription_id"] = "00000000-0000-4000-8000-0000000000aa"
     data["state"]["storage_account_name"] = "callerdevstate0001"
+    data["app_environment"]["recordings"] = {"account_name": "callerdevrecordings"}
     data["app_environment"]["data_store"]["name"] = "cosmos-caller-dev"
     data["app_environment"]["secret_store"]["name"] = "kv-caller-dev"
     data["app_environment"]["model"]["account_name"] = "aif-caller-dev"
@@ -381,16 +382,22 @@ def test_second_environment_with_only_names_changed_is_valid(base):
 
 
 def test_cross_environment_clashes_are_reported(base):
+    mutate(
+        base, "app_environment.recordings", {"account_name": "callerintrecordings", "enabled": True}
+    )
     clone(base, "dev")
     found = problems(base, None)
     assert ("environment.subscription_id", "duplicate_across_environments") in found
     assert ("state.storage_account_name", "duplicate_across_environments") in found
+    assert ("app_environment.recordings.account_name", "duplicate_across_environments") in found
+    assert ("app_environment.recordings.enabled", "invalid_format") in found
 
 
 def test_other_environment_problems_are_reported_only_for_itself(base):
     clone(base, "dev")
     data = read(base, "dev")
     data["environment"]["subscription_id"] = "00000000-0000-4000-8000-0000000000bb"
+    data["app_environment"].pop("recordings", None)
     data["app_environment"]["data_store"]["name"] = "cosmos-caller-dev"
     data["app_environment"]["secret_store"]["name"] = "kv-caller-dev"
     data["app_environment"]["model"]["account_name"] = "aif-caller-dev"
