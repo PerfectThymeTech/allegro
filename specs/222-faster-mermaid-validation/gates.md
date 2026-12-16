@@ -1,9 +1,9 @@
 ---
 feature: 222-faster-mermaid-validation
 issue: 222
-awaiting: human
-clarify: in-progress
-clarify_rounds: 1
+awaiting: agent
+clarify: passed
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -47,3 +47,5 @@ on the human's behalf.
 - 2026-12-16 — clarify round 1: 5 question(s) posted
 - 2026-12-16 — clarify round 1: 5 answered, 0 deferred; @marvinbuss chose A for Q1–Q5 in PR #237 comment 7778316920. Clarification only, not implementation approval.
 - 2026-12-16 — clarify round 2: 1 question posted on applying SC-003 to cold and warm runs (FR-015–016).
+- 2026-12-16 — clarify round 2: 1 answered, 0 deferred; @marvinbuss chose A in PR #237 comment 7778730362. Both states require parity and lower median and p95 per platform; no pooling. Not implementation approval.
+- 2026-12-16 — clarify passed after 2 rounds; six human answers integrated, 16/16 checklist items pass, fresh scan found no remaining questions

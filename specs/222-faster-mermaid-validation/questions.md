@@ -2,10 +2,10 @@
 feature: 222-faster-mermaid-validation
 gate: clarify
 round: 2
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 2
+# Answered questions: clarify round 2
 
 ## Q1: Cold and warm runs
 
@@ -23,9 +23,9 @@ hide a slowdown on a fresh runner. This requires enough paired samples for both 
 | B | Require lower median and p95 for warm runs only. Report cold performance separately. |
 | C | Require lower median and p95 for a combined sample. Specify the cold-to-warm ratio in your reply. |
 
-All options require matching results in both cache states and separate decisions for Windows
-and Ubuntu. Reply on PR #237 with `@copilot Q1: A` (or `yes`), `@copilot Q1: B` or
-`@copilot Q1: C, ratio 1:4` with your chosen ratio.
+**Answer:** @marvinbuss [chose A](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7778730362)
+on 2026-12-16. Require parity and strictly lower median and p95 separately in each cache
+state on each platform. No pooling. This is clarification only, not implementation approval.
 
 ## Answered questions: clarify round 1
 

@@ -36,6 +36,10 @@ must document, remove diagrams, suppress failures or allow network access while 
 - Q: Do smaller savings qualify? → A: Yes, if results match and both median and p95 duration decrease on that platform.
 - Q: What should the validation diagram show? → A: One top-to-bottom flowchart showing timed phases, cache integrity, network use, offline renders and the local shortcut.
 
+[Round 2 answer](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7778730362)
+
+- Q: Must cold and warm runs qualify separately? → A: Yes. Each platform needs result parity and strictly lower median and p95 in both cache states. Never pool platforms or cache states.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Full validation finishes sooner with identical results (Priority: P1)
@@ -162,14 +166,18 @@ same revisions for both paths, parity of counts and results, median, 95th percen
 **Acceptance Scenarios**:
 
 1. **Given** benchmark runs of both paths on the same revisions, **When** the maintainer reads the
-   comparison, **Then** it lists for each platform the document and diagram counts, per-diagram
-   results, median and 95th-percentile durations per phase, and resource cost.
+   comparison, **Then** it shows Windows cold, Windows warm, Ubuntu cold and Ubuntu warm
+   separately, each with counts, per-diagram results, median and p95 for the full run and
+   each phase, and resource cost.
 2. **Given** only one platform qualifies, **When** the faster path is adopted, **Then** only
    that platform retires the old path. The other keeps its existing full validation.
 3. **Given** a failure after adoption, **When** preparation or rendering fails, **Then** the
    run reports the failure without retrying through the old path.
-4. **Given** matching results and a smaller median saving than predicted, **When** p95 also
-   decreases, **Then** the platform qualifies. A tie or regression in either measure does not.
+4. **Given** matching results and smaller median savings than predicted in both cache states,
+   **When** p95 also decreases in each state, **Then** the platform qualifies.
+5. **Given** faster warm runs, **When** cold p95 ties or regresses, or any cold result differs,
+   **Then** the platform keeps the existing path even if combined figures improve. The same
+   rule applies with cold and warm reversed.
 
 ### Edge Cases
 
@@ -232,14 +240,16 @@ same revisions for both paths, parity of counts and results, median, 95th percen
   references. It MUST render all diagrams if the renderer lock, validation tooling, browser
   version or shared rendering configuration changes, or if the affected set is uncertain.
   Its summary MUST identify limited feedback, never full verification.
-- **FR-015**: The faster path MUST be benchmarked against the existing path on the same revisions
-  on Windows and Ubuntu, comparing document and diagram counts and per-diagram results, and
-  reporting median and 95th-percentile (p95) durations for the full run and each phase, plus
-  resource cost (runner minutes, peak memory and cache storage).
+- **FR-015**: Benchmark both paths on the same revisions separately for each combination of
+  platform (Windows, Ubuntu) and download cache (cold, warm). Each comparison MUST report
+  document and diagram counts, per-diagram results, median and 95th-percentile (p95) durations
+  for the full run and each phase, and resource cost (runner minutes, peak memory and cache
+  storage). Results MUST NOT be pooled across cache states or platforms.
 - **FR-016**: Decide independently for Windows and Ubuntu. Each platform MUST keep its existing
-  full path until the comparison demonstrates parity (SC-002) and qualifying time savings
-  (SC-003). On adoption it MUST retire the old path, not retain it as an option or automatically
-  switch back on failure. Cold preparation after a cache miss (FR-006) uses the same pinned
+  full path until **both** its cold and warm comparisons independently demonstrate parity
+  (SC-002) and qualifying time savings (SC-003). On adoption it MUST retire the old path, not
+  retain it as an option or automatically switch back on failure. Cold preparation after a
+  cache miss (FR-006) uses the same pinned
   toolchain and is not a switch to the old path.
 - **FR-017**: Benchmarks MUST measure a single prepared launcher with sequential, isolated
   renders. Any increase in concurrency is a separate decision after measuring, outside this
@@ -269,20 +279,22 @@ same revisions for both paths, parity of counts and results, median, 95th percen
   total rendering, document validation) and its duration in one run.
 - **Diagram location**: The document path and starting line of a Mermaid block, used in results
   and failures.
-- **Benchmark comparison**: For each platform and revision, both paths' counts, per-diagram results,
-  phase durations (median and 95th percentile) and resource cost.
+- **Benchmark comparison**: Paired runs of both paths on matching revisions for one platform
+  and one cache state, with counts, per-diagram results, timings and resource cost.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: Report the observed median savings per successful full run against the predictions
-  of 2:35–4:25 on Windows and 0:35–1:15 on Ubuntu. These are hypotheses, not adoption thresholds.
-- **SC-002**: On every compared revision and platform, the faster path reports the same document
-  and diagram counts and the same per-diagram pass or fail results as the existing path.
-- **SC-003**: For each platform, both the median and p95 of end-to-end full validation time,
-  including preparation, must be strictly lower than the existing path's on the same revisions.
-  Any reduction in both qualifies when SC-002 holds, even below the ranges in SC-001.
+- **SC-001**: Report cold and warm median savings per successful full run separately against
+  the predictions of 2:35–4:25 on Windows and 0:35–1:15 on Ubuntu. These are hypotheses,
+  not adoption thresholds.
+- **SC-002**: On every paired revision in each platform and cache state, both paths report
+  identical document and diagram counts and matching pass or fail results for every diagram.
+- **SC-003**: On each platform compare end-to-end full validation time, including preparation,
+  against the existing path on the same revisions. Cold median, cold p95, warm median and
+  warm p95 must **each** be strictly lower than their respective baselines. Any tie, regression,
+  missing comparison or parity failure in either state disqualifies that platform.
 - **SC-004**: Each injected failure (broken syntax, broken link, renderer error, hang) fails the
   run in 100% of test runs, names the document (and the diagram's line for diagram failures), and
   leaves no process running.
@@ -297,9 +309,8 @@ same revisions for both paths, parity of counts and results, median, 95th percen
 ## Assumptions
 
 - The baseline is the existing path at the same revision, not the historical run times.
-- The benchmark uses at least 20 paired samples per platform, from runs that perform only
-  preparation and documentation validation, so the 95th percentile is meaningful without running
-  the full suites each time.
+- The benchmark uses at least 20 paired samples per platform **per cache state**. Measure
+  preparation and documentation validation without running the full suites each time.
 - The renderer and its version stay the same (Mermaid CLI 12.0.0 and the prepared Chromium); this
   feature changes how they are prepared and launched, not which versions render.
 - The existing per-run limits stay unchanged: 300 seconds per child process, the 30-second Windows
