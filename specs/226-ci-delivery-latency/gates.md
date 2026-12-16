@@ -1,13 +1,13 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,4 @@ on the human's behalf.
 - 2026-12-16 — resumed: planning, tasks and analysis per PR #236 comment 7778848846; stop before implementation
 - 2026-12-16 — plan created or updated; #238/#242 share one existing management invocation, no extra lane or dispatch; #241 owns enforcement
 - 2026-12-16 — tasks created or updated: 30 unchecked tasks, measurement MVP first
+- 2026-12-16 — analyze pass 1: 5 findings posted as questions (A1, I1, I2, U1 HIGH; A2 MEDIUM). All 19 FRs and 5 buildable SCs mapped to 30 tasks; SC-004/005 tracked outcomes. All 6 model field groups covered. No accepted risks; approval pending.

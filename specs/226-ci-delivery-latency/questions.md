@@ -1,17 +1,96 @@
 ---
 feature: 226-ci-delivery-latency
-gate: clarify
+gate: analyze
 round: 1
-status: answered
+status: open
 ---
 
-# Answered questions: clarify round 1
+# Open questions: analysis pass 1
+
+Reply on [PR #236](https://github.com/PerfectThymeTech/allegro/pull/236)
+in one comment starting with `@copilot`, using `Q1: A, Q2: B, …`.
+`yes` accepts the recommendation for that question. Answers resolve
+findings only. Implementation approval comes separately after a clean pass.
+The [five clarification decisions](spec.md#clarifications) still apply.
+
+## Q1: Which jobs Project checks verifies
+
+**Question:** Should `Project checks` verify the five application jobs while the other required checks continue to block independently? (A1, HIGH)
+
+Why it matters: FR-011 says “any required job,” but [the aggregator](../../.github/workflows/ci.yml) only receives the two native legs, images, Terraform and journey. `SDD gates` can finish independently and does not run on main pushes. Waiting for it everywhere would block valid runs.
+
+**Recommended:** Option A: keep the existing gate boundaries and report the last applicable required result separately.
+
+| Option | Description |
+| --- | --- |
+| A | Clarify FR-011 and US2 scenario 4 in `spec.md` to cover every mandatory application job and leg. Keep T019's five receipts; T009/T020 verify separate event-specific reporting and independent blocking checks. |
+| B | Revise FR-011, `plan.md` and T017–T020 to also require Harness and Dependency review as direct Foundation dependencies of Project. Keep external checks independent and required. |
+| Short | Your own resolution (10 words or fewer). |
+
+## Q2: Same-head runs already in progress
+
+**Question:** When a draft becomes ready while its full run is still active on the same commit, should the new ready run replace that work or run alongside it? (I1, HIGH)
+
+Why it matters: FR-009 allows cancellation only for superseded PR revisions. The per-PR group in `plan.md` can also evict work without a SHA change. The fresh ready run itself is mandatory either way.
+
+**Recommended:** Option A: treat each new ready transition as superseding the previous validation for that PR, never as reusing it.
+
+| Option | Description |
+| --- | --- |
+| A | Define supersession in FR-009 to include a new ready transition. Update the candidate policy and T016/T018 to protect the latest ready run from late, older events and test repeated transitions. |
+| B | Preserve concurrent same-head runs. Revise the policy and T016/T018 to isolate them and cancel only work for verifiably older heads, without widening permissions. |
+| Short | Your own resolution (10 words or fewer). |
+
+## Q3: Evidence that only exists after rollout
+
+**Question:** How should we separate pre-merge acceptance from observations that require the new workflow on `main` and upstream checkpoint batching? (I2, HIGH)
+
+Why it matters: T015 precedes shadow work but requires 30 comparable runs per class. A draft cannot produce those main runs or demonstrate a [default-branch schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). T030 also depends on a future upstream rollout. Fixtures cannot count as real measurements.
+
+**Recommended:** Option A: verify the reporting and shadow logic before merge, then track the real thresholds and rollout comparison explicitly under #232.
+
+| Option | Description |
+| --- | --- |
+| A | Separate release checks from rollout evidence in SC-002, `plan.md`, `quickstart.md` and T015/T026/T029/T030. Require fixture parity, available organic history, overhead and full-suite evidence here. Keep the 30-run threshold for real baselines; require owners to verify weekly execution, cohorts and before/after evidence under #232 before any #241 decision. |
+| B | Split delivery as suggested by #232: narrow this PR to measurement and reporting, then plan the remaining candidate and shadow work in a separate issue after baseline and catalog readiness. Retain all mandatory checks and keep enforcement in #241. |
+| Short | Your own resolution (10 words or fewer). |
+
+## Q4: Weekly reporting at observed volume
+
+**Question:** How should the weekly report collect complete job and phase details without exhausting the repository's API allowance? (U1, HIGH)
+
+Why it matters: At 416 runs, even one jobs request and two annotation reads per run would take 1,248 requests before pagination and retries. GitHub's [standard Actions allowance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) is 1,000 requests per repository per hour (higher on Enterprise Cloud). A bounded one-shot reader can repeatedly return incomplete weeks.
+
+**Recommended:** Option A: collect bounded slices in the reporting workflow and combine validated, sanitized observations weekly. Keep Foundation CI and its permissions unchanged.
+
+| Option | Description |
+| --- | --- |
+| A | Revise `contracts/delivery.md`, `plan.md` and T006/T008–T010/T014 for incremental collection, short-lived reporting-only artifacts, deduplication, late retries, gap recovery and weekly parity under a simulated quota. No extra benchmark or browser runs. |
+| B | Keep a single weekly reader. Require a proven request budget and batched retrieval for the observed volume before enabling the schedule; test explicit incomplete results on exhaustion without new credentials. |
+| Short | Your own resolution (10 words or fewer). |
+
+## Q5: Work cancelled before telemetry can run
+
+**Question:** What evidence should count for a run cancelled before it can emit a summary, test counts or a draft selection? (A2, MEDIUM)
+
+Why it matters: FR-001, FR-008, FR-016 and SC-001 expect evidence for every run, while the [contract](contracts/delivery.md#optional-producer-data) can recover only provider history when no job starts. Missing data must not look like a pass or a successful prediction.
+
+**Recommended:** Option A: require a history entry for every run and explicitly mark unavailable observations without inventing results.
+
+| Option | Description |
+| --- | --- |
+| A | Align those requirements and T002/T007/T015/T025 with the edge cases: reconstruct available clocks and outcome, show not-started or interrupted, and exclude unknown comparisons. Require local summaries and selections when the producing steps execute. |
+| B | Add a retrospective per-run summary to the read-only reporting surface for every interrupted run, separate from local summaries. Keep unavailable counts and predictions explicit and test this in T006/T010. |
+| C | Accept as a known risk with a reason (`accept Q5: <reason>`). |
+| Short | Your own resolution (10 words or fewer). |
+
+## Answered questions: clarify round 1
 
 **Answers:** [@marvinbuss, 2026-12-16](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7778232173):
 Q1: A, Q2: A, Q3: A, Q4: C, Q5: A. See the [clarified requirements](spec.md#clarifications).
 These decisions do not approve implementation or workflow dispatch.
 
-## Q1: Shadow mode or enforcement
+### Q1: Shadow mode or enforcement
 
 **Question:** Should this feature stop at shadow mode for draft pull requests, where the selection is only recorded and the full suite still runs and decides, or should it also enforce the selection on drafts? (FR-016)
 
@@ -26,7 +105,7 @@ Why it matters: Enforcement is the only part that saves draft runner time, but t
 | C | Enforce the selection on drafts now, with the full suite still on ready, merge-queue and `main` runs |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q2: Ready for review with an unchanged head
+### Q2: Ready for review with an unchanged head
 
 **Question:** When a draft pull request is marked ready for review without a new commit, should Foundation CI always run the complete suite again, or may it reuse an existing complete full-suite pass for the identical head commit? (FR-010)
 
@@ -41,7 +120,7 @@ Why it matters: Always re-running is the simplest way to guarantee that no draft
 | C | Always run, but cancel the still-running draft run of the same head when the ready run starts |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q3: Cancelling superseded main and merge-queue runs
+### Q3: Cancelling superseded main and merge-queue runs
 
 **Question:** Should a newer commit on `main` (or a newer merge-queue group) still cancel the run in progress for the previous one, as it does today for every reference? (FR-009, SC-006)
 
@@ -56,7 +135,7 @@ Why it matters: Today every reference shares one cancel-in-progress group, so a 
 | C | Never cancel `main` runs; keep cancelling superseded merge-queue groups and pull request runs |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q4: How the delivery report reaches maintainers
+### Q4: How the delivery report reaches maintainers
 
 **Question:** How should maintainers get the delivery report: by running an on-demand command over a chosen period, from a scheduled workflow that publishes it, or both? (FR-008)
 
@@ -71,7 +150,7 @@ Why it matters: It decides whether the baseline accumulates without anyone actin
 | C | Both A and B |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q5: What the report shows at a glance
+### Q5: What the report shows at a glance
 
 **Question:** Which structure should the delivery report and its documentation follow so that a reader sees where the time goes at a glance?
 
