@@ -1,0 +1,172 @@
+"""Shared, content-free messages and transport for the protected synthetic run."""
+
+import hashlib
+import http.client
+import ipaddress
+import json
+import os
+import re
+import secrets
+import socket
+import ssl
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import urlencode, urlsplit
+
+import httpx
+
+type Record = dict[str, Any]
+type Message = Callable[[str, Record], Record]
+REF = re.compile("[0-9a-f]{32}")
+
+
+def require(ok: object) -> None:
+    if not ok:
+        raise ValueError("synthetic_request_refused")
+
+
+def encoded(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def digest(value: Any) -> str:
+    return hashlib.sha256(encoded(value)).hexdigest()
+
+
+def private_host(url: str, ip: str, kind: str, answers: list[str] | None = None) -> str:
+    suffix = {
+        "model": "openai.azure.com",
+        "language": "cognitiveservices.azure.com",
+        "blob": "blob.core.windows.net",
+    }[kind]
+    require(re.fullmatch(r"https://[a-z0-9][a-z0-9-]{1,62}\." + re.escape(suffix), url))
+    host = url[8:]
+    address = ipaddress.IPv4Address(ip)
+    require(
+        any(
+            address in ipaddress.ip_network(net)
+            for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        )
+    )
+    if answers is None:
+        answers = [str(x[4][0]) for x in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
+    require(set(answers) == {ip})
+    return host
+
+
+def private_request(
+    host: str,
+    ip: str,
+    method: str,
+    path: str,
+    headers: dict[str, str],
+    body: bytes,
+    before_send: Callable[[], None],
+) -> tuple[bytes, str]:
+    # Connect to the reviewed IP, not a second DNS answer; preserve SNI and hostname checks.
+    with socket.create_connection((ip, 443), timeout=5) as raw:
+        with ssl.create_default_context().wrap_socket(raw, server_hostname=host) as tls:
+            connection = http.client.HTTPSConnection(host, timeout=5)
+            connection.sock = tls
+            connection.auto_open = 0
+            try:
+                connection.putrequest(method, path)
+                for key, value in headers.items():
+                    connection.putheader(key, value)
+                connection.putheader("Content-Length", str(len(body)))
+                before_send()
+                connection.endheaders(body)
+                response = connection.getresponse()
+                require(response.status in (200, 201))
+                data = response.read(65537)
+                require(len(data) <= 65536)
+                return data, response.getheader("ETag") or ""
+            finally:
+                connection.close()
+
+
+def identity(resource: str) -> str:
+    endpoint = os.environ["IDENTITY_ENDPOINT"]
+    url = urlsplit(endpoint)
+    require(
+        url.scheme == "http"
+        and url.hostname in ("localhost", "127.0.0.1", "169.254.255.2", "169.254.169.254")
+        and not url.username
+        and not url.query
+    )
+    query = urlencode(
+        {
+            "resource": resource,
+            "client_id": os.environ["AZURE_CLIENT_ID"],
+            "api-version": "2019-08-01",
+        }
+    )
+    with httpx.Client(trust_env=False, timeout=5) as client:
+        response = client.get(
+            endpoint + "?" + query, headers={"X-IDENTITY-HEADER": os.environ["IDENTITY_HEADER"]}
+        )
+        require(response.status_code == 200 and len(response.content) <= 16384)
+        result = response.json()
+        require(
+            result["client_id"].lower() == os.environ["AZURE_CLIENT_ID"].lower()
+            and result["resource"].rstrip("/") == resource.rstrip("/")
+            and result["access_token"]
+        )
+        return "Bearer " + str(result["access_token"])
+
+
+def new_key() -> Any:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    return Ed25519PrivateKey.generate()
+
+
+def verify(key: str, signed: Record) -> Record:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    body = dict(signed)
+    signature = bytes.fromhex(body.pop("signature"))
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)).verify(signature, encoded(body))
+    except InvalidSignature:
+        raise ValueError("synthetic_invalid_signature") from None
+    return body
+
+
+class Signer:
+    """One ephemeral key per process. Never serialize or recover the private half."""
+
+    def __init__(self, name: str):
+        self.key = new_key()
+        self.identity = {"name": name, "key": self.key.public_key().public_bytes_raw().hex()}
+        self.sequence = 0
+        self.challenge: Record = {}
+
+    def sign(self, body: Record) -> Record:
+        return {**body, "signature": self.key.sign(encoded(body)).hex()}
+
+    def prove(self, challenge: Record) -> Record:
+        require(
+            not self.challenge
+            and challenge["identity"] == self.identity
+            and REF.fullmatch(challenge["challenge"])
+        )
+        self.challenge = challenge
+        return self.sign(challenge)
+
+    def message(self, operation: str, body: Record) -> Record:
+        require(self.challenge)
+        self.sequence += 1
+        return self.sign(
+            {
+                "claim": digest(self.challenge),
+                "operation": operation,
+                "sequence": self.sequence,
+                "body": body,
+            }
+        )
+
+
+def reference() -> str:
+    return secrets.token_hex(16)
