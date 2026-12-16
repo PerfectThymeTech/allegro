@@ -3,6 +3,7 @@
 import json
 import socket
 import subprocess
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -152,6 +153,7 @@ def registry(monkeypatch, tmp_path):
     monkeypatch.setenv("GITHUB_SHA", SHA)
     monkeypatch.setenv("GITHUB_REF", f"refs/tags/{VERSION}")
     monkeypatch.setenv("RELEASE_VERSION", VERSION)
+    monkeypatch.setenv("RELEASE_STARTED", str(int(time.monotonic())))
     monkeypatch.setenv("TRIVY", TRIVY)
     with fake.client:
         yield fake
@@ -554,6 +556,122 @@ def assert_stopped(registry, image, capsys):
         else:
             assert "verified=no" in line
     return summary
+
+
+@pytest.fixture
+def release_clock(monkeypatch):
+    import publish_release
+    import scan_publication
+    import verify_published_images
+
+    clock = SimpleNamespace(now=100, cutoff=100 + 43 * 60)
+    clock.monotonic = lambda: clock.now
+    for module in (publish_release, scan_publication, verify_published_images):
+        monkeypatch.setattr(module, "time", clock)
+    monkeypatch.setenv("RELEASE_STARTED", "100")
+    return clock
+
+
+@pytest.mark.parametrize("started", [None, "not-a-time", "101"])
+def test_release_requires_a_valid_job_start(registry, release_clock, monkeypatch, started, capsys):
+    if started is None:
+        monkeypatch.delenv("RELEASE_STARTED")
+    else:
+        monkeypatch.setenv("RELEASE_STARTED", started)
+    assert registry.release() == 2
+    assert not registry.history
+    assert "invalid inputs" in assert_redacted(registry, capsys)
+
+
+@pytest.mark.parametrize("stage", ["setup", "lookup", "scan"])
+def test_setup_and_preflight_consume_release_budget(registry, release_clock, stage, capsys):
+    clock = release_clock
+    clock.now = clock.cutoff if stage == "setup" else clock.cutoff - 8
+    requests = []
+
+    def spend_lookup_time(request):
+        requests.append(request.extensions["timeout"]["read"])
+        if stage == "lookup":
+            clock.now += 4
+
+    registry.client.event_hooks["request"].append(spend_lookup_time)
+    run = registry.run
+
+    def slow_scan(command, **kwargs):
+        assert kwargs["timeout"] == 8
+        assert command[command.index("--timeout") + 1] == "8s"
+        result = run(command, **kwargs)
+        clock.now = clock.cutoff
+        return result
+
+    registry.run = slow_scan
+    assert registry.release() == 2
+    assert not registry.copies
+    if stage == "setup":
+        assert not requests
+    elif stage == "lookup":
+        assert requests == [8, 4]
+    else:
+        assert len(registry.commands) == 1
+    summary = assert_redacted(registry, capsys)
+    assert "deadline" in summary and "no writes" in summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("phase", ["written", "uncertain", "verify", "reconcile"])
+def test_shared_deadline_preserves_both_outcomes_and_stops_writes(
+    registry, release_clock, image, phase, capsys
+):
+    clock = release_clock
+    clock.now = clock.cutoff - 12
+    destination = f"{ROOT}/{image}:{VERSION}"
+    if phase in ("uncertain", "reconcile"):
+        registry.failures[destination] = "timeout"
+    run = registry.run
+
+    def slow_copy(command, **kwargs):
+        if destination not in command:
+            return run(command, **kwargs)
+        assert kwargs["timeout"] == 12
+        clock.now += 12 if phase in ("written", "uncertain") else 9
+        return run(command, **kwargs)
+
+    registry.run = slow_copy
+    reads = []
+
+    def spend_read_time(request):
+        if (image, VERSION) in registry.manifests:
+            reads.append(request.extensions["timeout"]["read"])
+            clock.now += 3
+
+    registry.client.event_hooks["request"].append(spend_read_time)
+    summary = assert_stopped(registry, image, capsys)
+    uncertain = phase in ("uncertain", "reconcile")
+    state = "unknown" if uncertain else "written"
+    status = "uncertain write" if uncertain and image == "runtime" else "partial publication"
+    assert f"{image}: write={state}, verified=no" in summary
+    assert status in summary and "deadline" in summary
+    assert reads == ([] if phase in ("written", "uncertain") else [3])
+
+
+def test_expiry_between_verified_runtime_and_management_copy(
+    registry, release_clock, monkeypatch, capsys
+):
+    import publish_release
+
+    promote = publish_release.promote
+
+    def finish_first(*args, **kwargs):
+        promote(*args, **kwargs)
+        release_clock.now = release_clock.cutoff
+
+    monkeypatch.setattr(publish_release, "promote", finish_first)
+    assert registry.release() == 2
+    assert len(registry.copies) == 1
+    summary = assert_redacted(registry, capsys)
+    assert "runtime: write=written, verified=yes" in summary
+    assert "management: write=not attempted, verified=no" in summary
+    assert "partial publication" in summary and "deadline" in summary
 
 
 @pytest.mark.parametrize("image", DIGESTS)

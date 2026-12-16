@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,8 @@ import verify_published_images as verifier
 
 IMAGES = ("runtime", "management")
 ROOT = "ghcr.io/perfectthymetech/allegro"
+JOB_SECONDS = 45 * 60
+REPORT_RESERVE_SECONDS = 120
 
 
 @dataclass(frozen=True)
@@ -39,14 +42,26 @@ class Outcome:
     reason: str = "not attempted"
 
 
-def resolve(client, source, version):
+def resolve(client, source, version, *, deadline):
+    def lookup(name, tag):
+        return verifier.manifest(
+            client,
+            name,
+            tag,
+            authenticated=False,
+            deadline=min(deadline, verifier.manifest_deadline()),
+        )
+
     candidates = []
     blockers = []
     missing_source = False
     for image in IMAGES:
+        if time.monotonic() >= deadline:
+            blockers.append(f"{image}: release deadline reached before lookup")
+            continue
         name = verifier.repository(f"{ROOT}/{image}", source)
         try:
-            response = verifier.manifest(client, name, source, authenticated=False)
+            response = lookup(name, source)
             if verifier.manifest_missing(response):
                 missing_source = True
                 blockers.append(f"{image}: missing commit image")
@@ -59,7 +74,7 @@ def resolve(client, source, version):
             blockers.append(f"{image}: commit image unavailable")
             continue
         try:
-            verifier.require_absent(verifier.manifest(client, name, version, authenticated=False))
+            verifier.require_absent(lookup(name, version))
         except verifier.TagExists:
             blockers.append(f"{image}: version already exists")
         except ValueError, httpx.HTTPError:
@@ -74,11 +89,18 @@ def resolve(client, source, version):
     return candidates, blockers
 
 
-def reconcile(client, candidate, version, outcome):
+def reconcile(client, candidate, version, outcome, deadline):
     """A failed Buildx invocation can still have committed the manifest."""
     outcome.write = "unknown"
+    if time.monotonic() >= deadline:
+        return
     try:
-        observed = verifier.release_readback(client, candidate.repository, version)
+        observed = verifier.release_readback(
+            client,
+            candidate.repository,
+            version,
+            deadline=min(deadline, verifier.manifest_deadline()),
+        )
     except ValueError, httpx.HTTPError, httpx.InvalidURL:
         # An unreadable response is not evidence that the write failed.
         return
@@ -90,8 +112,12 @@ def reconcile(client, candidate, version, outcome):
             outcome.write = "written"
 
 
-def promote(client, candidate, source, version, outcome, run):
+def promote(client, candidate, source, version, outcome, run, deadline):
     image = candidate.repository
+    remaining = deadline - time.monotonic()
+    if remaining < 1:
+        outcome.reason = "release deadline reached"
+        return
     try:
         run(
             [
@@ -105,16 +131,19 @@ def promote(client, candidate, source, version, outcome, run):
                 candidate.reference,
             ],
             capture_output=True,
-            timeout=300,
+            timeout=min(300, remaining),
             check=True,
         )
     except OSError, subprocess.SubprocessError:
         outcome.reason = "copy failed"
-        reconcile(client, candidate, version, outcome)
+        reconcile(client, candidate, version, outcome, deadline)
         return
 
     outcome.write = "written"
-    deadline = verifier.pull_deadline()
+    if time.monotonic() >= deadline:
+        outcome.reason = "release deadline reached"
+        return
+    deadline = min(deadline, verifier.pull_deadline())
     try:
         outcome.reason = "anonymous pull failed"
         pulled = verifier.anonymous_pull(client, image, version, deadline=deadline)["digest"]
@@ -126,13 +155,13 @@ def promote(client, candidate, source, version, outcome, run):
         if error.observed is not None:
             outcome.observed = error.observed
         return
-    except ValueError, httpx.HTTPError:
+    except ValueError, httpx.HTTPError, httpx.InvalidURL:
         return
     outcome.verified = pulled == outcome.observed == outcome.current == candidate.digest
     outcome.reason = "verified" if outcome.verified else "digest mismatch"
 
 
-def publish(client, candidates, source, version, report, run):
+def publish(client, candidates, source, version, report, run, deadline):
     print(f"### Release `{version}` from `{source}`\n", file=report)
     for candidate in candidates:
         print(f"- {candidate.name}: scanned `{candidate.digest}`", file=report)
@@ -141,7 +170,7 @@ def publish(client, candidates, source, version, report, run):
     outcomes = {candidate.name: Outcome() for candidate in candidates}
     for candidate in candidates:
         outcome = outcomes[candidate.name]
-        promote(client, candidate, source, version, outcome, run)
+        promote(client, candidate, source, version, outcome, run, deadline)
         if not outcome.verified:
             break
 
@@ -152,9 +181,13 @@ def publish(client, candidates, source, version, report, run):
         status = "partial publication"
     elif any(outcome.write == "unknown" for outcome in outcomes.values()):
         status = "uncertain write"
+    elif all(outcome.write == "not attempted" for outcome in outcomes.values()):
+        status = "no writes"
     else:
         status = "write failed"
     print(f"\nRelease: **{status}**\n", file=report)
+    if not success and time.monotonic() >= deadline:
+        print("Release deadline reached; no further writes.\n", file=report)
     for name, outcome in outcomes.items():
         print(
             f"- {name}: write={outcome.write}, verified={'yes' if outcome.verified else 'no'}, "
@@ -167,6 +200,7 @@ def publish(client, candidates, source, version, report, run):
 def main(*, client=None, run=subprocess.run):
     sha = os.environ.get("GITHUB_SHA", "")
     version = os.environ.get("RELEASE_VERSION", "")
+    started = os.environ.get("RELEASE_STARTED", "")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary:
         print("Missing job summary", file=sys.stderr)
@@ -178,26 +212,32 @@ def main(*, client=None, run=subprocess.run):
             or len(version) > 128
             or os.environ.get("GITHUB_REF") != f"refs/tags/{version}"
             or os.environ.get("TRIVY") != scan_publication.SCANNER
+            or not re.fullmatch(r"[0-9]{1,12}", started)
+            or int(started) > time.monotonic()
         ):
             print("Release preflight failed: invalid inputs", file=report)
             return 2
         source = f"sha-{sha}"
+        deadline = int(started) + JOB_SECONDS - REPORT_RESERVE_SECONDS
         http = (
             nullcontext(client)
             if client is not None
             else httpx.Client(timeout=15, follow_redirects=False, trust_env=False)
         )
         with http as registry:
-            candidates, blockers = resolve(registry, source, version)
+            candidates, blockers = resolve(registry, source, version, deadline=deadline)
             if not blockers:
                 for candidate in candidates:
-                    status = scan_publication.scan(candidate.reference, run)
+                    status = scan_publication.scan(candidate.reference, run, deadline=deadline)
                     if status != "clean":
                         blockers.append(f"{candidate.name}: {status}")
+                    if time.monotonic() >= deadline:
+                        blockers.append("Release deadline reached")
+                        break
             if blockers:
                 print("Release preflight failed; no writes", *blockers, sep="\n\n", file=report)
                 return 2
-            return publish(registry, candidates, source, version, report, run)
+            return publish(registry, candidates, source, version, report, run, deadline)
 
 
 if __name__ == "__main__":

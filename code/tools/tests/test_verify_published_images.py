@@ -519,7 +519,9 @@ def test_release_requires_only_the_version_tag_to_be_free(images_workflow, image
         return httpx.Response(404, json=MISSING)
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-        pair, blockers = publish_release.resolve(client, TAG, selected["version"])
+        pair, blockers = publish_release.resolve(
+            client, TAG, selected["version"], deadline=time.monotonic() + 60
+        )
     repository = f"ghcr.io/perfectthymetech/allegro/{image}"
     assert not blockers and repository in {candidate.repository for candidate in pair}
     assert f"/v2/perfectthymetech/allegro/{image}/manifests/v1.2.3" in requests
@@ -569,6 +571,21 @@ def test_only_release_coordinates_the_pair(images_workflow):
         "docker build" not in s.get("run", "") and "docker push" not in s.get("run", "")
         for s in release
     )
+
+
+def test_release_budget_starts_before_checkout_and_login(images_workflow, module):
+    import publish_release
+
+    job = images_workflow["jobs"]["release"]
+    first, *setup, coordinator = job["steps"]
+    assert "time.monotonic()" in first["run"] and '"$GITHUB_OUTPUT"' in first["run"]
+    assert "started=" in first["run"]
+    assert (
+        coordinator["env"]["RELEASE_STARTED"] == "${{ steps." + first["id"] + ".outputs.started }}"
+    )
+    assert any(step.get("uses", "").startswith("actions/checkout@") for step in setup)
+    assert any("docker login" in step.get("run", "") for step in setup)
+    assert publish_release.JOB_SECONDS == int(job["timeout-minutes"]) * 60
 
 
 @pytest.mark.parametrize("image", ["runtime", "management"])

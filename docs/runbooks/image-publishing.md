@@ -151,6 +151,13 @@ registry problem before deciding that an image is missing.
 **Withhold deployment.** The two registry writes are not atomic. A preflight failure wrote nothing.
 A failed copy can leave a tag even after a timeout. A partial publication includes a successful write
 followed by a verification failure, even when both versions exist. Do not retry a copy based on its exit code.
+
+The 45-minute release job starts its clock before checkout. Setup and login count toward the
+43-minute work budget. The last two minutes are for reporting and runner overhead. If the release
+deadline stops publication, check **both** outcomes in the summary. A confirmed write remains
+`written` even if verification ran out of time. A copy that timed out without conclusive readback
+is `unknown`, not safe to repeat. No further copy starts after expiry.
+
 After a copy error, the coordinator spends at most 30 seconds checking the destination, including
 anonymous authorization. An expired, oversized, invalid or conflicting response leaves the write
 `unknown`. Inspect both tags before taking any action; `unknown` does not mean absent.

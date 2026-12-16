@@ -67,6 +67,10 @@ def pull_deadline() -> float:
     return time.monotonic() + PULL_SECONDS
 
 
+def manifest_deadline() -> float:
+    return time.monotonic() + MANIFEST_SECONDS
+
+
 def _remaining(deadline: float) -> float:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
@@ -153,7 +157,7 @@ def manifest(
     deadline: float | None = None,
 ) -> httpx.Response:
     if deadline is None:
-        deadline = time.monotonic() + MANIFEST_SECONDS
+        deadline = manifest_deadline()
     bearer = token(client, name, authenticated=authenticated, deadline=deadline)
     headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity", "Accept": ACCEPT}
     response = _registry_document(
@@ -193,7 +197,7 @@ def require_absent(response: httpx.Response) -> None:
 
 def tag_free(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
     name = repository(image, tag)
-    deadline = time.monotonic() + MANIFEST_SECONDS
+    deadline = manifest_deadline()
     value = token(client, name, authenticated=True, deadline=deadline)
     headers = {"Authorization": f"Bearer {value}", "Accept-Encoding": "identity", "Accept": ACCEPT}
     base = f"{REGISTRY}/v2/{name}"
@@ -441,7 +445,7 @@ def release_readback(
 ) -> str | None:
     """Return None only for confirmed absence, leaving time for the failure summary."""
     if deadline is None:
-        deadline = time.monotonic() + MANIFEST_SECONDS
+        deadline = manifest_deadline()
     response = manifest(client, repository(image, tag), tag, authenticated=False, deadline=deadline)
     value = None if manifest_missing(response) else release_digest(response)
     _remaining(deadline)

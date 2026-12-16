@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -60,10 +61,13 @@ def evaluate(output: str) -> str:
     return "clean" if alpine else "incomplete scan"
 
 
-def scan(target: str, run=subprocess.run) -> str:
+def scan(target: str, run=subprocess.run, *, deadline: float | None = None) -> str:
     if not TARGET.fullmatch(target) or os.environ.get("TRIVY") != SCANNER:
         return "invalid scan inputs"
     remote = "@" in target
+    timeout = 660 if deadline is None else min(660, int(deadline - time.monotonic()))
+    if timeout < 1:
+        return "release deadline reached"
     command = ["docker", "run", "--rm", "--log-driver=none"]
     if not remote:
         command.extend(["--volume", "/var/run/docker.sock:/var/run/docker.sock"])
@@ -80,14 +84,14 @@ def scan(target: str, run=subprocess.run) -> str:
             "vuln,secret",
             "--list-all-pkgs",
             "--timeout",
-            "10m",
+            "10m" if timeout >= 600 else f"{timeout}s",
             "--format",
             "json",
             target,
         ]
     )
     try:
-        result = run(command, capture_output=True, timeout=660, check=True, encoding="utf-8")
+        result = run(command, capture_output=True, timeout=timeout, check=True, encoding="utf-8")
         return evaluate(result.stdout)
     except OSError, subprocess.SubprocessError, ValueError, RecursionError:
         return "scan failed"

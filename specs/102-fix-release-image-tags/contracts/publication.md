@@ -97,11 +97,20 @@ On failure after a release write, report partial publication and stop.
 ## Release coordinator (FR-001–003, FR-006, FR-011–012)
 
 Run `code/tools/scripts/publish_release.py` under the locked tools project.
-Inputs: `GITHUB_SHA`, `GITHUB_REF`, validated classifier version, shared
+Inputs: `GITHUB_SHA`, `GITHUB_REF`, `RELEASE_STARTED`, validated classifier version, shared
 workflow `TRIVY` pin and `GITHUB_STEP_SUMMARY`. Enforce exact ref/version
 agreement and the [state invariants](../data-model.md) before any operation.
 Use the job's GHCR Docker login (password via stdin) for writes. Do not
 accept image paths, source digests or shell commands from dispatch inputs.
+
+The first release step records whole monotonic seconds on the same runner,
+before checkout, tool setup and login. Reject missing, malformed or future
+start values. Within the 45-minute job, stop publication at minute 43 to
+reserve two minutes for reporting and runner overhead. Each lookup, scan,
+copy, verification and readback uses the lesser of its own limit and the
+remaining work budget. Do not start a copy with less than one second left.
+On expiry, stop without retries and report any confirmed, uncertain and
+unattempted writes for both images. Do not use the reserve for readback.
 
 1. For both images, use the verifier's repository validation and manifest
    reads. Require a readable public commit manifest and valid digest, then
@@ -130,7 +139,7 @@ FR-013 requires a failed result after a write even if only verification
 failed. Stop at the first publication error. Report both images' write and
 verification states, expected and available observed digests; read back a
 possibly committed write before drawing conclusions. Reserve time for
-reporting by limiting this readback to 30 seconds total, including anonymous
+reporting by limiting this readback to at most 30 seconds, including anonymous
 authorization (64 KiB) and the manifest or error response (4 MiB). Only a
 validated matching manifest confirms the write. Only explicit absence
 confirms a missing tag. On timeout, oversize, malformed or conflicting

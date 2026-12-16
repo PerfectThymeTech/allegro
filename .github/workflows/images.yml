@@ -128,6 +128,10 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.classify.outputs.version }}
     steps:
+      - name: Start the release budget before setup
+        id: budget
+        shell: bash
+        run: python3 -I -c 'import time; print(f"started={int(time.monotonic())}")' >> "$GITHUB_OUTPUT"
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,4 +150,6 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
       - name: Preflight, promote and verify both images
+        env:
+          RELEASE_STARTED: ${{ steps.budget.outputs.started }}
         run: uv run --project code/tools --locked python code/tools/scripts/publish_release.py
