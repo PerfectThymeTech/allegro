@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 4
 converge_gap_passes: 1
-review_rounds: 11
+review_rounds: 12
 updated: 2026-12-16
 ---
 
@@ -114,3 +114,4 @@ on the human's behalf.
 - 2026-12-15 — review round 11: 2 applied, 0 rejected, 1 escalated; acknowledged existing T042 and T043 fixes (456dc0c, 53509e4); short nested scrollport focus follow-up awaits a maintainer decision
 - 2026-12-16 — T042 follow-up: both light and dark at 320 px verified the entire control and outline above the hovered toast and inside an 80 px panel near the viewport bottom. Outer scrolling moved the panel, not focus. All 16 affected Chromium cases passed with the standard fixture and teardown; 989 unit cases, Ruff and mypy passed. The status checks do not establish new speech evidence.
 - 2026-12-16 — Converged on pass 4: 43/43 tasks; no remaining implementation gaps across 32 requirements, 8 success criteria and 38 scenarios. Normal [CI on 53509e4](https://github.com/PerfectThymeTech/allegro/actions/runs/49667924950) passed 1,089 backend and 2,433 management tests plus 190 documents and 94 diagrams on both platforms before the short-panel follow-up. Dependency audits failed separately; this is not a green CI or merge claim.
+- 2026-12-16 — review round 12: 1 applied, 0 rejected, 0 escalated; acknowledged the short-panel toast focus fix already at ee65a82 (FR-023/T042) after the maintainer confirmed the resolved thread
