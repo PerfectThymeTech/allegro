@@ -1,7 +1,7 @@
 ---
 feature: 227-package-origin-guard
 issue: 227
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -53,3 +53,4 @@ on the human's behalf.
 - 2026-12-16 — analyze pass 1: 1 finding posted as Q6 (I1 HIGH: destination baseline versus missing ancestry); 20/20 requirements and criteria mapped, 0 accepted risks
 - 2026-12-16 — analyze pass 1: I1 resolved by Q6 A (PR #235 comment 7779161768); FR-002 and T004/T006 aligned with the existing push contract. No implementation approval.
 - 2026-12-16 — analyze passed after 2 passes; I1 resolved, 20/20 requirements and criteria covered, 0 accepted risks; waiting for approval
+- 2026-12-16 — approved for implementation by @marvinbuss (Q7, PR #235 comment 7780405372)
