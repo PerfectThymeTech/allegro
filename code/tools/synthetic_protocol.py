@@ -64,8 +64,10 @@ def private_request(
     before_send: Callable[[], None],
 ) -> tuple[bytes, str]:
     # Connect to the reviewed IP, not a second DNS answer; preserve SNI and hostname checks.
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     with socket.create_connection((ip, 443), timeout=5) as raw:
-        with ssl.create_default_context().wrap_socket(raw, server_hostname=host) as tls:
+        with context.wrap_socket(raw, server_hostname=host) as tls:
             connection = http.client.HTTPSConnection(host, timeout=5)
             connection.sock = tls
             connection.auto_open = 0
