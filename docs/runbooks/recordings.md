@@ -66,8 +66,10 @@ On audit outage, check Cosmos availability, throttling, identity and latency. Us
 before the one-day TTL. A reserved attempt does not prove playback completed. Compare stream
 interruption events, deletion diagnostics and object existence; keep unconfirmed outcomes
 pending and escalate rather than fabricating success. Never replay a mutation just to repair
-audit. For run deletion only, the same authorized request reconciles the pending ID and ETag
-against storage and advances the count once. Never clear a checkpoint by hand. Pending run
+audit. Recording audit reads use the account's Session consistency. A resumed run checks
+the pending ID and Blob ETag against storage and conditionally confirms the audit ETag
+before retrying removal. A competing writer stops the batch; an unconfirmed checkpoint
+returns `503`. Retry as the same owner; never clear a checkpoint by hand. Pending run
 state expires at most 31 days after the first request, not 31 days after the last retry.
 
 ## Failure and rollback

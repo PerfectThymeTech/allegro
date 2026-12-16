@@ -224,6 +224,33 @@ def test_checkpoint_must_be_confirmed_before_deleting(erasure):
     assert item["deletedCount"] == 1 and item["outcome"] == "success"
 
 
+@pytest.mark.parametrize("fault", ["stale_read", "lost_ack"])
+def test_pending_retry_must_confirm_etag_before_erasing(erasure, monkeypatch, fault):
+    blobs = erasure.blobs
+    blobs.add(member(1))
+    blobs.fault = "timeout"
+    remove(erasure, 202)
+    (stale,) = erasure.container.documents.values()
+    assert stale["checkpoint"]["pending"]["id"] == member(1)
+    remove(erasure, 202)
+    (current,) = erasure.container.documents.values()
+    assert current["_etag"] != stale["_etag"]
+    blobs.fault = None
+    restart(erasure)
+    with monkeypatch.context() as patcher:
+        if fault == "stale_read":
+            patcher.setattr(erasure.container, "read_item", AsyncMock(return_value=stale))
+        else:
+            patcher.setattr(erasure.container, "lose_reply", True)
+        remove(erasure, 503)
+    (saved,) = erasure.container.documents.values()
+    assert not blobs.deleted and saved["checkpoint"] == current["checkpoint"]
+    assert saved["deletedCount"] == 0 and saved["outcome"] == "pending"
+    remove(erasure, 204)
+    (completed,) = erasure.container.documents.values()
+    assert completed["deletedCount"] == len(blobs.deleted) == 1
+
+
 def test_invalid_run_request_and_missing_csrf_do_not_delete(erasure):
     erasure.blobs.add(member(1))
     remove(erasure, 404, headers=erasure.headers | {"X-CSRF-Token": ""})

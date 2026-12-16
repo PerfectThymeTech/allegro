@@ -192,6 +192,8 @@ class Recordings:
                             if item.etag != pending.etag:
                                 raise VersionConflict
                             await self._verify(item, run_id, owner)
+                            # The resumed intent may come from another replica's stale read.
+                            await self._checkpoint(grant, progress)
                     else:
                         page = await self.timed("store", self.store.page(run_id, progress.cursor))
                         if not page.items:

@@ -56,6 +56,19 @@ class Advanced(AuditUnavailable):
         self.saved = saved
 
 
+def _competing_checkpoint(prior: Audit, saved: Audit) -> bool:
+    return (
+        prior.checkpoint is not None
+        and saved.checkpoint is not None
+        and saved.actor == prior.actor
+        and saved.run_id == prior.run_id
+        and saved.correlation_id == prior.correlation_id
+        and saved.timestamp == prior.timestamp
+        and (saved.deleted_count or 0) >= (prior.deleted_count or 0)
+        and not (prior.checkpoint.phase == "delete" and saved.checkpoint.phase == "verify")
+    )
+
+
 def _parse(document: Document) -> Reservation:
     etag = document["_etag"]
     if not isinstance(etag, str) or not etag or etag == "*":
@@ -84,7 +97,7 @@ class RecordingAudit:
                 document = await self.container.read_item(
                     item=identifier,
                     partition_key=bucket,
-                    initial_headers={"x-ms-consistency-level": "Strong"},
+                    initial_headers={"x-ms-consistency-level": "Session"},
                 )
             saved = _parse(document)
             if saved.record.id != identifier or saved.record.day_bucket != bucket:
@@ -119,55 +132,55 @@ class RecordingAudit:
         )
         return await self._write(record)
 
-    async def _write(self, record: Audit, etag: str | None = None) -> Reservation:
+    async def _write(self, record: Audit, previous: Reservation | None = None) -> Reservation:
         body = record.model_dump(mode="json", by_alias=True, exclude_none=True)
         saved: Reservation | None
         try:
             async with asyncio.timeout(2):
-                if etag is None:
+                if previous is None:
                     result = await self.container.create_item(body=body, retry_write=0)
                 else:
                     result = await self.container.replace_item(
                         item=record.id,
                         body=body,
-                        etag=etag,
+                        etag=previous.etag,
                         match_condition=MatchConditions.IfNotModified,
                         retry_write=0,
                     )
             saved = _parse(result)
-        except Exception:
+        except Exception as error:
+            status = error.status_code if isinstance(error, CosmosHttpResponseError) else None
             saved = await self._read(record.id, record.day_bucket)
-        if (
-            saved is None
-            or saved.record.id != record.id
-            or saved.record.day_bucket != record.day_bucket
-        ):
-            raise AuditUnavailable
-        if saved.record != record:
-            if (
-                etag is None
-                and record.actor == saved.record.actor == "system"
-                and record.action == saved.record.action == "delete"
-                and record.recording_id == saved.record.recording_id
-            ):
+            if saved is None or (previous and saved.etag == previous.etag):
+                raise AuditUnavailable from None
+            if previous is None and status == 409:
+                # Only the same owner or expiry worker may join a deterministic create.
+                if (
+                    record.checkpoint
+                    and saved.record.actor == record.actor
+                    and saved.record.run_id == record.run_id
+                ) or (
+                    record.actor == saved.record.actor == "system"
+                    and record.action == saved.record.action == "delete"
+                    and record.recording_id == saved.record.recording_id
+                ):
+                    return saved
+            if previous and previous.record.checkpoint:
+                if status == 412:
+                    # A competing writer won. Never execute from a Session read-back.
+                    if _competing_checkpoint(previous.record, saved.record):
+                        raise Advanced(saved) from None
+                    raise AuditUnavailable from None
+                prior = previous.record.checkpoint
+                if prior.pending and record.checkpoint == prior:
+                    # Reasserting a pending intent needs a fresh conditional acknowledgement:
+                    # an identical older payload cannot prove this writer still owns the ETag.
+                    raise AuditUnavailable from None
+            if saved.record == record:
                 return saved
-            if (
-                etag
-                and saved.etag != etag
-                and record.checkpoint
-                and saved.record.checkpoint
-                and saved.record.actor == record.actor
-                and saved.record.run_id == record.run_id
-            ):
-                raise Advanced(saved)
-            # Only a verified owner's retry can join an earlier logical run operation.
-            if not (
-                etag is None
-                and record.day_bucket.startswith("run-")
-                and saved.record.actor == record.actor
-                and saved.record.run_id == record.run_id
-            ):
-                raise AuditUnavailable
+            raise AuditUnavailable from None
+        if saved.record != record or (previous and saved.etag == previous.etag):
+            raise AuditUnavailable
         return saved
 
     async def reserve(
@@ -224,4 +237,4 @@ class RecordingAudit:
                 raise AuditUnavailable
             fields["deleted_count"] = deleted_count
         updated = Audit.model_validate(fields | {"outcome": outcome, "reason": reason, "ttl": ttl})
-        return await self._write(updated, reservation.etag)
+        return await self._write(updated, reservation)

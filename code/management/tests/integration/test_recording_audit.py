@@ -24,7 +24,7 @@ class Container:
         self.writes = 0
 
     async def read_item(self, *, item, partition_key, initial_headers):
-        assert initial_headers == {"x-ms-consistency-level": "Strong"}
+        assert initial_headers == {"x-ms-consistency-level": "Session"}
         if self.offline:
             raise TimeoutError("private-store-detail")
         if (partition_key, item) not in self.documents:
@@ -107,6 +107,38 @@ def test_run_retries_across_midnight_keep_one_owner_count_and_absolute_ttl(audit
     (item,) = container.documents.values()
     assert item["actor"] == OWNER and item["ttl"] == 86400
     assert item["runId"] == RUN and item["deletedCount"] == 4
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_checkpoint_cannot_reconcile_to_an_older_session_read(audit, conflict):
+    from management_app.adapters.recording_audit import Advanced, AuditUnavailable
+    from management_app.models.recording import Checkpoint
+
+    repository, container, _ = audit
+
+    async def scenario():
+        first = await repository.reserve("delete_run", RUN, OWNER, owner_run=True)
+        (stale,) = container.documents.values()
+        current = await repository.complete(
+            first, "pending", "pending", checkpoint=Checkpoint(phase="delete"), deleted_count=1
+        )
+        if conflict:
+            await repository.complete(current, "pending", "pending", deleted_count=2)
+        else:
+            container.reject_replace = True
+
+        async def stale_read(**kwargs):
+            return stale
+
+        container.read_item = stale_read
+        with pytest.raises(AuditUnavailable) as error:
+            await repository.complete(current, "pending", "pending", deleted_count=2)
+        assert not isinstance(error.value, Advanced)
+        (saved,) = container.documents.values()
+        assert saved["deletedCount"] == (2 if conflict else 1)
+        assert saved["checkpoint"] == {"phase": "delete"}
+
+    asyncio.run(scenario())
 
 
 def test_every_attempt_including_each_seek_and_denial_is_audited(access, audit):
