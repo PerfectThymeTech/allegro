@@ -339,7 +339,8 @@ stateDiagram-v2
 
 Reads and same-turn updates apply the same deadlines as the background sweep, even before
 a closing write commits. Evidence stamped before the 30-second deadline can arrive late;
-evidence stamped at or beyond it cannot revive that running turn or session.
+evidence stamped at or beyond it cannot revive that running turn or session. The writer
+retires that observer and counts one loss. An acknowledged duplicate is not a loss.
 Restart ends at the last checkpoint; idle ends at the last reply, not when the idle timeout
 is detected. A waiting text conversation uses its revision's idle timeout, not the 30-second
 restart rule. A failed text turn retains its public code but does not end the conversation.

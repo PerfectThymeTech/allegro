@@ -289,8 +289,8 @@ def _append(record: Record, delta: Record, before: Record) -> Record:
     return record.model_copy(update={**counts, "truncated": record.truncated or delta.truncated})
 
 
-def reconcile(current: Record, job: Snapshot) -> Record:
-    """Reconcile by admission and event time, never by dequeue time."""
+def reconcile(current: Record, job: Snapshot) -> Record | None:
+    """Return unchanged state for duplicates, None for work rejected by a restart."""
     turn, delta = job.observer, job.delta
     assert turn is not None and delta is not None
     same = current.turn_id == turn.nonce
@@ -308,7 +308,7 @@ def reconcile(current: Record, job: Snapshot) -> Record:
         and job.at >= current.due_at
     ):
         # A sweep only persists the restart already visible to readers at this deadline.
-        return current
+        return None
     if same and current.end_reason == "runtime_restart":
         # A delayed transition admitted before the sweep supersedes its projection.
         current = current.model_copy(
@@ -876,6 +876,9 @@ class RecordWriter:
                     rechecked = True
                     continue
             result = current.effective(self.utc_now()) if turn is None else reconcile(current, job)
+            if result is None:
+                self._discard(job, "dropped", discard_turn=True)
+                return
             if result == current:
                 return
             prior_ambiguity = turn.unconfirmed_etag if turn else None

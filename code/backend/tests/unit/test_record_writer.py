@@ -8,8 +8,11 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.domain.records import Record
+from caller_runtime.observability import Telemetry
 from caller_runtime.services.record_writer import RecordWriter
 from tests.record_doubles import RecordStore
+from tests.unit.test_metrics import measured as measured
+from tests.unit.test_metrics import points
 from tests.unit.test_record_model import START, handover
 
 pytestmark = pytest.mark.anyio
@@ -231,14 +234,20 @@ async def test_pace_retries_and_recover_without_replaying_discarded_work():
 @pytest.mark.parametrize("stamp", [29, 30, 31])
 @pytest.mark.parametrize("kind", ["periodic", "waiting", "final"])
 async def test_restart_deadline_uses_snapshot_time_in_either_sweep_order(
-    sweep_first, stamp, kind, monkeypatch
+    sweep_first, stamp, kind, monkeypatch, measured
 ):
     store = RecordStore()
     now = store.clock.utc_now
     origin = now()
     channel = "text" if kind == "waiting" else "voice"
     repo = RecordRepository(container=store.replica("a"), utc_now=now)
-    async with RecordWriter(repo, utc_now=now) as writer, worker(store, "b") as sweeper:
+    metrics, reader = measured
+    telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
+
+    def metric_counts():
+        return {p.attributes["result"]: p.value for p in points(reader)["caller.records"]}
+
+    async with RecordWriter(repo, utc_now=now, telemetry=telemetry) as writer, worker(store, "b") as sweeper:
         turn = writer.begin(start(store, "chat", channel), new=True)
         await writer.flush()
         # No checkpoint has committed since admission. Queue evidence without yielding
@@ -264,10 +273,18 @@ async def test_restart_deadline_uses_snapshot_time_in_either_sweep_order(
             await sweeper.flush()
         row = (await repo.load("chat")).record
         if stamp >= 30:
+            assert turn.discard and turn not in writer.active
+            turn.end("stopped")
+            await writer.flush()
+            assert metric_counts() == {"written": 1, "dropped": 1}
+            assert [e["reason_code"] for e in telemetry.events].count("dropped") == 1
             assert row.end_reason == "runtime_restart" and row.outcome == "error"
             assert row.last_checkpoint_at == row.ended_at == origin
             assert row.current_agent_id == "welcome" and len(store._versions["chat"]) == 2
         else:
+            writer.enqueue(job)
+            await writer.flush()
+            assert metric_counts() == {"written": 2}
             assert row.current_agent_id == "desk"
             if kind == "periodic":
                 assert row.running and row.last_checkpoint_at == job.at
@@ -275,6 +292,7 @@ async def test_restart_deadline_uses_snapshot_time_in_either_sweep_order(
                 assert not row.running and row.status == "active" and row.last_reply_at == job.at
             else:
                 assert row.end_reason == "stopped" and row.ended_at == job.at
+    telemetry.close()
 
 
 async def test_sweep_race_and_stale_checkpoint_cannot_revert_a_new_turn():
