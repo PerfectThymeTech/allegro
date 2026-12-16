@@ -303,6 +303,22 @@ all 698 due checkpoints committed. All 17 competing sweeps were no-ops.
 The short two-reopen fixture now used 12,627 cumulative bytes over nine
 commits, including the bounded prior idle interval for delayed corrections.
 
+**Hosted read requalification.** The same two hosted backend runs passed
+`test_seven_day_read_latency`: 100 successful 100-item pages and 100
+successful hourly aggregates over 16,800 rows, with 100 conversations
+in each hourly bucket. That establishes p95 below 1 s and 2 s respectively;
+the logs do not retain the exact passing quantiles. No timeout, workload,
+validation or result check was relaxed.
+
+On the local Windows machine the full run still returned a 503 on an
+aggregate; page p95 was 220.2 ms (37.2 ms standard deviation). A separate
+diagnostic passed all 16,800 rows through the actual summary validation
+and aggregate reducer in 3.87 s within the five-second budget, with all
+168 bucket counts correct. Profiling 2,000 synthetic summary rows attributed
+0.372 of 0.422 s to strict validation and round-trip checks. This makes a
+deadline miss plausible under load, but the fixed 503 alone does not prove
+its cause. Keep the local failure separate from the hosted CI result.
+
 ### Before production
 
 Review the Terraform plan, privacy and effective grants. Repeat under deployed load,
