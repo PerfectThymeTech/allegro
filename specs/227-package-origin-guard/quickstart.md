@@ -16,7 +16,9 @@ uv run --project code/tools --no-sync python code/tools/scripts/check_publicatio
    normal and redirected hooks. Verify clean commit and local push, previous
    hook behavior and rejection of a contaminated index behind clean or
    deleted files. Repeat after a successful source check. The rejected
-   operation must not change the commit or receiving ref.
+   operation must not change the commit or receiving ref. For a first push
+   to an empty destination, verify that a clean history passes but a reverted
+   origin fails even if stale tracking refs or another remote contain it.
 2. Build synthetic commits **only in fixtures**: introduction, revert, merge
    resolution and missing ancestry. Check the [failure contract](contracts/publication.md)
    on push and simulated draft and ready events, including absence of raw

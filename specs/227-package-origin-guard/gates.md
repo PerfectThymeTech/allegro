@@ -1,7 +1,7 @@
 ---
 feature: 227-package-origin-guard
 issue: 227
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -51,3 +51,4 @@ on the human's behalf.
 - 2026-12-16 — plan created or updated
 - 2026-12-16 — tasks created or updated
 - 2026-12-16 — analyze pass 1: 1 finding posted as Q6 (I1 HIGH: destination baseline versus missing ancestry); 20/20 requirements and criteria mapped, 0 accepted risks
+- 2026-12-16 — analyze pass 1: I1 resolved by Q6 A (PR #235 comment 7779161768); FR-002 and T004/T006 aligned with the existing push contract. No implementation approval.

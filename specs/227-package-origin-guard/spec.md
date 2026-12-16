@@ -59,6 +59,7 @@ also clarify requirements only, not implementation approval.
 
 - Q: How should readers see the publication boundary? → A: One left-to-right staging-to-review flow with isolated disposable generation alongside it and no write-back to the tracked lock (Q4: A).
 - Q: Should an unrelated branch block a clean PR? → A: No. Run the unchanged guard on complete base, PR head and merge candidate history only. Separately report and fail repository-wide contamination. Missing ancestry never passes (Q5: A).
+- Q: What should the guard scan on a first push without a verified destination baseline? → A: Scan every commit reachable from the new tip. Missing required ancestry still blocks the push ([Q6: A, analysis finding I1](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7779161768)).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -97,6 +98,10 @@ before the receiving repository changes. Clean controls must succeed.
 4. **Given** a cloud agent with redirected Git hooks, **When** the agent
    creates a checkpoint, **Then** the guard runs through the active hook
    chain before commit and before push, just as for a contributor.
+5. **Given** a new branch with complete local history and no verified
+   destination baseline, **When** it is pushed, **Then** the guard scans
+   the entire reachable history. A clean branch passes; an introduction
+   followed by a revert blocks the push, even to an empty destination.
 
 ---
 
@@ -205,8 +210,8 @@ recorded.
 - A binary or very large staged file: the check treats unreadable content as
   a fixed "input invalid" failure, not as clean.
 - A rename or mode change only: no false positive.
-- A new branch with no remote-tracking reference: the outbound range is every
-  commit not already on any remote reference.
+- A stale tracking ref or a ref on another remote points to the introducing
+  commit: neither proves the destination has it, so neither excludes it.
 - A push that deletes a remote branch: nothing is published, so the outbound
   check passes.
 - A repository check that cannot run (missing Git, timeout): a fixed
@@ -228,7 +233,9 @@ recorded.
   file to be committed, independent of the working copy.
 - **FR-002**: The guard MUST check every commit that a push would add to the
   remote (prospective outbound history), including commits whose changes were
-  later reverted.
+  later reverted. It MAY exclude only commits verified as already present
+  at that destination. For a new branch without a verified baseline it
+  MUST scan every commit reachable from the proposed tip.
 - **FR-003**: When the history needed for FR-002, FR-009 or FR-010 is not available
   locally, the guard MUST fail with a fixed "history incomplete" diagnostic
   that names the command to complete the history; it MUST NOT pass.
@@ -289,8 +296,8 @@ recorded.
   local downloads only and must never appear in publishable content.
 - **Staged content**: the exact file content recorded in the index for the
   next commit.
-- **Outbound history**: the commits a push would add to the remote, from the
-  newest remote-known ancestor to the pushed head.
+- **Outbound history**: commits reachable from the proposed tips, excluding
+  only history verified as already present at the push destination.
 - **Candidate range**: the commits a pull request adds, from the merge base
   with the target branch to the pull request head.
 - **Tool-owned output**: a file that a repository tool generates or restores
@@ -323,9 +330,8 @@ recorded.
   guard runs, not what it matches.
 - Synthetic origins in tests are built at run time from fragments (as the
   existing tests do) so the test sources never trip the guard.
-- The remote-tracking references available in a workspace (including a
-  cloud agent's shallow clone) are the boundary of "already published"
-  history; when they are missing, FR-003 applies.
+- An unknown destination baseline widens the scan (FR-002). Missing local
+  ancestry needed to perform that scan blocks publication (FR-003).
 - Existing pull request history (#193, #194) is not altered, and no images
   are republished.
 - Changing the cloud-agent setup, the CI workflow and the development tools
