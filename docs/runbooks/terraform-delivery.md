@@ -99,6 +99,10 @@ is verified by the offline tests.
    is the digest without `sha256:`; for the evaluator it is SHA-256 of the
    sorted, compact release JSON. Missing jobs, expired artifacts or unavailable
    authenticated metadata block delivery. The workflow wiring is separate.
+   Both builds use `code/` as context with Dockerfile-specific allowlists.
+   Pass only a credential-free package index via BuildKit's `package_index`
+   mount for hash-checked installs, never an authenticated URL or access token.
+   Do not embed private feed settings in source, build arguments or images.
 2. Obtain the configuration SHA-256 with the existing `--operation check` on the
    exact checkout, root, environment and plan container. On the first attempt
    only, approve the protected plan job with the environment review comment

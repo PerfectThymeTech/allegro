@@ -3,7 +3,8 @@ FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv export --frozen --no-dev --no-emit-project --prune fastapi --prune openai-agents \
+RUN --mount=type=secret,id=package_index,env=UV_DEFAULT_INDEX,required=true \
+    uv export --frozen --no-dev --no-emit-project --prune fastapi --prune openai-agents \
     --prune openai --prune azure-identity --prune azure-cosmos --prune jsonschema \
     --prune opentelemetry-api --prune opentelemetry-sdk --prune aiohttp --prune pydantic-settings \
     --prune uvicorn --prune websockets -o requirements.txt && \
