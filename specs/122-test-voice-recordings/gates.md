@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-16
 ---
 
@@ -113,3 +113,4 @@ on the human's behalf.
 - 2026-12-16 — Spec review 6370233523 finding 2 (FR-016/018): reproduced a false 503 during an append. Conditional index version conflicts at individual authorization now return an audited missing-equivalent 404 with no erase or outage signal. Verified typed and HTTP 412 responses, real outages, deletion conflicts and audit retries (179 synthetic tests, Ruff and mypy passed).
 - 2026-12-16 — Spec review 6370233523 finding 3 (FR-018/019, SC-002): bound recording DELETE routes validate the full decoded locator. Composed tests verify private audited 404s for malformed recording/run IDs without Blob operations or raw IDs, audit outage and unrelated ingress denial. Combined management checks: 272 tests passed with one blocked-socket warning, Ruff and mypy passed. Deployment remains blocked on a separately authorized, verified image pair and reviewed pins.
 - 2026-12-16 — Review 4950075601 (T037, FR-020/022): reproduced a missing alert on first-attempt 503. Mark durable pending owner work separately from request outcome, preserve checkpoint/count progress, exclude independent refusals and clear on completion. Passed 209 synthetic management tests (one blocked-socket warning), Ruff, mypy, Terraform 1.17.2 fmt/validate and 15 mocked app tests. Offline SQL equivalent over synthetic telemetry verified the 299/300-second boundary, progress reset, stalled retry and completion. No live alert or image qualification; reviewed publication and pins still required.
+- 2026-12-16 — review round 4: 0 applied, 0 rejected, 1 escalated; triage round limit reached. The T037 first-failure alert fix is present in d2e1143, but review thread 4950075601 has no pending maintainer triage decision. No code or deployment changes.
