@@ -130,10 +130,11 @@ class UnsupportedManifest(ValueError):
     """A single remote scan cannot establish coverage of this manifest."""
 
 
-def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject duplicate JSON keys before one value can hide another."""
     fields = dict(pairs)
     if len(fields) != len(pairs):
-        raise ValueError("duplicate manifest field")
+        raise ValueError("duplicate JSON field")
     return fields
 
 
@@ -168,7 +169,7 @@ def release_digest(response: httpx.Response) -> str:
     else:
         raise UnsupportedManifest("published_image_manifest_unsupported")
     try:
-        document = response.json(object_pairs_hook=_unique_fields)
+        document = response.json(object_pairs_hook=unique_fields)
     except ValueError, RecursionError:
         raise UnsupportedManifest("published_image_manifest_unsupported") from None
     if (

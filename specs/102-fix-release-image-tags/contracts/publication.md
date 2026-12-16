@@ -58,7 +58,8 @@ original digest before a missing-tag repair.
 
 Do not apply a global severity cutoff or fail solely on the presence of any
 vulnerability. Require scanner success and a valid, complete report; reject
-malformed results, missing scan coverage or execution errors. Evaluate
+duplicate JSON members at any depth, malformed results, missing scan
+coverage or execution errors. Evaluate
 every result in memory: any secret blocks regardless of severity; only
 HIGH or CRITICAL vulnerabilities block. Return nonzero on a blocked or
 incomplete scan. Keep stdout and stderr private, including on timeout.

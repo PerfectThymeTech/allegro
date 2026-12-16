@@ -411,6 +411,35 @@ def report(**findings):
     return json.dumps(data)
 
 
+def ambiguous_result(fields):
+    return CLEAN[:-2] + ',{"Target":"' + PRIVATE + '",' + fields + "}]}"
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize(
+    "output",
+    [
+        '{"Results":[{"Secrets":[{"Match":"' + PRIVATE + '"}]}],' + CLEAN[1:],
+        ambiguous_result('"Secrets":[{}],"Secrets":[]'),
+        ambiguous_result('"Vulnerabilities":[{"Severity":"HIGH"}],"Vulnerabilities":[]'),
+        ambiguous_result(r'"Vulnerabilities":[{"Severity":"CRITICAL","Sever\u0069ty":"LOW"}]'),
+    ],
+    ids=["results", "secrets", "vulnerabilities", "nested-severity"],
+)
+def test_duplicate_scan_fields_block_local_and_paired_publication(registry, image, output, capsys):
+    import scan_publication
+
+    local = f"{ROOT}/{image}:{TAG}"
+    registry.reports[local] = registry.reports[f"{ROOT}/{image}@{DIGESTS[image]}"] = output
+    assert scan_publication.main([local], run=registry.run) == 2
+    assert f"`{local}`: scan failed" in assert_redacted(registry, capsys)
+
+    assert registry.release() == 2
+    assert not registry.copies
+    summary = assert_redacted(registry, capsys)
+    assert "preflight failed; no writes" in summary and f"{image}: scan failed" in summary
+
+
 @pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize("remote", [True, False], ids=["release", "local"])
 @pytest.mark.parametrize(

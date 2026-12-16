@@ -56,6 +56,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 
 - [X] T018 [US1] Enforce complete scan coverage in release preflight and missing-tag repair: accept only verifiable single image manifests, fail closed on indexes, lists and ambiguous responses for either image, and cover both paths offline (FR-008, FR-011–013).
 - [X] T019 [US3] Test the 128/129-character registry tag boundary and reject overlength versions in the read-only classifier before either output, retaining coordinator validation (FR-008, FR-010).
+- [X] T020 [US1] Reject duplicate JSON members at any depth in Trivy reports. Exercise both local scans and paired releases with synthetic conflicting findings, fixed redacted failures and no release writes (FR-005, FR-008, FR-011–012).
 
 ## Dependencies and execution order
 

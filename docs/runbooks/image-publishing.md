@@ -56,7 +56,8 @@ publish a new commit with single manifests from `main` and release that commit i
 
 Both paths use `scan_publication.py` with the same digest-pinned Trivy. **Every secret** blocks,
 including LOW and UNKNOWN. HIGH and CRITICAL vulnerabilities block; MEDIUM alone does not. A failed,
-incomplete or unreadable scan blocks publication. Only redacted results belong in logs and summaries.
+incomplete or unreadable scan blocks publication. Duplicate JSON keys anywhere in the report
+produce `scan failed`, even if the last value looks clean. Only redacted results belong in logs and summaries.
 The scanner captures the report in memory with Docker container logging disabled. Do not print the
 JSON, matched content or registry credentials. Fix findings in a new commit.
 

@@ -21,7 +21,7 @@ TARGET = re.compile(
 
 
 def evaluate(output: str) -> str:
-    data = json.loads(output)
+    data = json.loads(output, object_pairs_hook=verifier.unique_fields)
     if not isinstance(data, dict) or data.get("SchemaVersion") != 2:
         return "incomplete scan"
     results = data.get("Results")
