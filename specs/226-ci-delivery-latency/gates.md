@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -68,3 +68,4 @@ on the human's behalf.
 - 2026-12-16 — plan created or updated: only the trusted default-branch controller can target a reverified older Foundation PR run; no changes to Foundation or reporting permissions
 - 2026-12-16 — tasks created or updated: T016, T018 and T020 cover offline proof and race tests, isolated cancellation and safe fallback; all 30 tasks remain unchecked
 - 2026-12-16 — analyze passed after 4 passes at 95d7d07: I1 resolved by the pass 3 human answer. No unresolved findings or accepted risks; 19/19 FRs, 5/5 buildable SCs, 6/6 field groups covered. 16/16 checklist items pass. Waiting for explicit implementation approval.
+- 2026-12-16 — approved for implementation by @marvinbuss (PR #236 comment 7787889209, Q2 at ced6128; 16/16 checklist items passing)
