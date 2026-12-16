@@ -35,7 +35,8 @@ flowchart TD
   the run, the inputs and a one-day window. The workflow prints the hash and the number of changes, never the plan.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`. The one exception is the replacement of the text model deployment
+  `destroy` or the [narrow evaluation retirement](#protected-evaluation-delivery).
+  The one replacement exception is the text model deployment
   (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
   replace a deployment to rename it.
 - **Failure.** A failed step prints `terraform_delivery_failed` with a fixed `reason` code, for example
@@ -75,6 +76,45 @@ run changes nothing, and periodically to find drift.
 
 `destroy: true` plans the removal of `app_environment` or `bootstrap` and still needs the protected apply. It is
 refused for `state`. Remove `app_environment` before `bootstrap`.
+
+## Protected evaluation delivery
+
+Keep the [optional inputs](../environments.md) absent until separately authorized.
+The existing hosted application workflow is the only delivery path. It refuses
+evaluation changes without the trusted publication verifier, protected approvals
+and a healthy existing foundation. No controller, promotion or live behavior
+is verified by the offline tests.
+
+1. Verify the [tenant prerequisite](#synthetic-control-api-prerequisite). Use
+   `int` with required individual platform-owner reviewers, self-review and
+   admin bypass disabled. Missing protection metadata blocks delivery. Review
+   both image bindings, the controller's code, permissions and exposure, and
+   the dated evidence and recalculated sizing on main. The controller reviewer
+   must be independent of its author. The shared publication verifier must
+   authenticate this review and both promotions; input fields cannot certify them.
+2. Obtain the configuration SHA-256 with the existing `--operation check` on the
+   exact checkout, root, environment and plan container. On the first attempt
+   only, approve the protected plan job with the environment review comment
+   `synthetic-plan <configuration_sha256>`. Review the private plan. Confirm
+   evidence and sizing at apply with `synthetic-apply <configuration_sha256> <plan_sha256>`.
+   These are authenticated **environment reviews**, not PR comments. Restart
+   from a fresh dispatch if inputs, evidence or approvals change.
+3. Both operations check the current release and freeze the prior controller
+   at its state-derived HTTPS origin. Initial creation needs an existing
+   application environment and no prior allocation. An occupied, incomplete
+   or ambiguous state stops delivery. Reject mixed drift or unrelated changes.
+   Recheck the saved plan before apply. Leave admission frozen even on success.
+   Neither job unfreezes it. A later protected enablement must independently
+   confirm the same applied binding, verified alert routing and reviewed cost
+   controls with `synthetic-unfreeze <configuration_sha256> <plan_sha256>`;
+   this is not a dispatch option or an instruction to enable now.
+4. To retire, retain the controller binding and supply `retire` with the exact
+   prior release. Require positive idle confirmation and zero dependent consumers.
+   Review only deletion of the exact evaluation inventory from remote state
+   and removal of its service output. A changed ID, unknown consumer count,
+   new write or replacement blocks retirement. Never use omission, `off`,
+   a whole-root destroy or direct state edits to bypass retirement. After
+   verified retirement remove both optional inputs.
 
 ## Administrative steps
 

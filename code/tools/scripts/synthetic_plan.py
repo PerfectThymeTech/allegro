@@ -1,0 +1,236 @@
+"""Ownership and frozen-state checks for the synthetic slice of the shared Terraform root."""
+
+import json
+import re
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+
+type Record = dict[str, Any]
+
+CONTROLLER = "azurerm_container_app.synthetic[0]"
+JOB = "azurerm_container_app_job.synthetic[0]"
+ENVIRONMENT = "module.container_app_environment.azurerm_container_app_environment.this"
+ALERTS = ("failure", "latency", "dependency", "saturation", "cost", "quarantine", "missing")
+
+
+def owned_names(names: dict[str, str]) -> dict[str, str | None]:
+    """Only unconditional, exact addresses. Generated assignment and check IDs come from state."""
+    job = names["job"]
+    owned: dict[str, str | None] = {
+        CONTROLLER: names["controller"],
+        JOB: job,
+        "terraform_data.synthetic[0]": None,
+        "azurerm_cognitive_deployment.synthetic[0]": "gpt-6-luna",
+        "azapi_resource.synthetic_storage[0]": names["storage"],
+        "azapi_resource.synthetic_container[0]": "admission",
+        "module.synthetic_blob_endpoint[0].azurerm_private_endpoint.this": "pe-" + names["storage"],
+        "azurerm_federated_identity_credential.synthetic[0]": "evaluation-dispatch",
+    }
+    for key in ("model", "language"):
+        owned[f'azurerm_cognitive_account.synthetic["{key}"]'] = names[key]
+        owned[f'module.synthetic_endpoint["{key}"].azurerm_private_endpoint.this'] = (
+            "pe-" + names[key]
+        )
+    for key in ("controller", "job", "dispatch"):
+        owned[f'module.synthetic_identity["{key}"].azurerm_user_assigned_identity.this'] = (
+            f"id-{job}-{key}"
+        )
+    for key in ("job", "state", "model", "language"):
+        owned[f'azurerm_role_definition.synthetic["{key}"]'] = f"{job}-{key}"
+        owned[f'azurerm_role_assignment.synthetic["{key}"]'] = None
+    for key in ALERTS:
+        owned[f'azurerm_monitor_scheduled_query_rules_alert_v2.synthetic["{key}"]'] = (
+            f"alert-{job}-{key}"
+        )
+    return owned
+
+
+def _synthetic(address: str) -> bool:
+    return address.startswith(("module.synthetic_", "azapi_resource.synthetic_")) or (
+        ".synthetic[" in address
+    )
+
+
+def check_changes(document: Record, app: Record, status: Record, destroy: bool) -> None:
+    """Never use a whole-root destroy to retire. Check both plan and saved-plan JSON."""
+    record = app.get("synthetic_evaluation", {"mode": "off"})
+    mode = record["mode"]
+    retiring = mode == "retire"
+    prior = status.get("resources", {})
+    allowed = owned_names(status["names"] if retiring else record["names"]) if mode != "off" else {}
+    seen: set[str] = set()
+    if mode != "off" and (
+        destroy or document.get("resource_drift") or document.get("deferred_changes")
+    ):
+        raise ValueError("synthetic_mixed_plan")
+    for item in document.get("resource_changes", []):
+        address = item.get("address", "")
+        change = item["change"]
+        actions = change["actions"]
+        if mode == "off":
+            if _synthetic(address):
+                raise ValueError("synthetic_retirement_required")
+            continue
+        if item.get("previous_address") or item.get("deposed") or change.get("importing"):
+            raise ValueError("synthetic_unowned_change")
+        if actions == ["no-op"] or (actions == ["read"] and item.get("mode") == "data"):
+            continue
+        if address not in allowed or address in seen:
+            raise ValueError("synthetic_unowned_change")
+        seen.add(address)
+        if actions == ["create"] and not retiring:
+            if address in prior:
+                raise ValueError("synthetic_existing_resource")
+        elif actions == (["delete"] if retiring else ["update"]):
+            if not prior.get(address) or change["before"]["id"] != prior[address]:
+                raise ValueError("synthetic_resource_mismatch")
+        else:
+            raise ValueError("synthetic_unsafe_change")
+        if not retiring:
+            after = change["after"]
+            if allowed[address] is not None and after.get("name") != allowed[address]:
+                raise ValueError("synthetic_name_mismatch")
+            if after.get("id") and after["id"] != prior.get(address):
+                raise ValueError("synthetic_resource_mismatch")
+            if address in (CONTROLLER, JOB):
+                image = (
+                    "ghcr.io/perfectthymetech/allegro/synthetic-control@"
+                    + app["synthetic_controller"]["digest"]
+                    if address == CONTROLLER
+                    else f"{record['release']['image']}@{record['release']['digest']}"
+                )
+                containers = after.get("template", [{}])[0].get("container", [])
+                if len(containers) != 1 or containers[0].get("image") != image:
+                    raise ValueError("synthetic_plan_image_mismatch")
+    if retiring and (not seen or seen != prior.keys()):
+        raise ValueError("synthetic_incomplete_retirement")
+    for name, output in document.get("output_changes", {}).items():
+        if output["actions"] == ["no-op"]:
+            continue
+        if mode == "off":
+            if name == "evaluation_services":
+                raise ValueError("synthetic_retirement_required")
+        elif name != "evaluation_services" or output["actions"] not in (
+            (["delete"],) if retiring else (["create"], ["update"])
+        ):
+            raise ValueError("synthetic_unowned_output")
+
+
+def _resources(module: Record) -> dict[str, Record]:
+    resources = {
+        item["address"]: item["values"]
+        for item in module.get("resources", [])
+        if item["mode"] == "managed"
+    }
+    for child in module.get("child_modules", []):
+        resources.update(_resources(child))
+    return resources
+
+
+def freeze(variables: Record, command: Callable[..., str], binary: str) -> Record:
+    """Use the existing backend, never a proposed controller URL or candidate-supplied inventory."""
+    state = json.loads(command([binary, "show", "-json"]))["values"]
+    resources = _resources(state["root_module"])
+    app = variables["app_environment"]
+    record = app["synthetic_evaluation"]
+    env = resources[ENVIRONMENT]
+    manifest = state["outputs"]["environment_manifest"]["value"]
+    if (
+        manifest["environment"] != "int"
+        or env["id"] != manifest["services"]["container_environment"]
+        or env["name"] != app["container_apps"]["environment_name"]
+        or env["public_network_access"] != "Enabled"
+    ):
+        raise ValueError("synthetic_foundation_required")
+    inventory = {addr: res["id"] for addr, res in resources.items() if _synthetic(addr)}
+    if not inventory:
+        if record["mode"] != "enabled" or "evaluation_services" in state["outputs"]:
+            raise ValueError("synthetic_missing_state")
+        return {"frozen": True, "idle": True, "resources": {}}
+
+    controller = resources[CONTROLLER]
+    job = resources[JOB]
+    names = {
+        "controller": controller["name"],
+        "job": job["name"],
+        "storage": resources["azapi_resource.synthetic_storage[0]"]["name"],
+        **{
+            key: resources[f'azurerm_cognitive_account.synthetic["{key}"]']["name"]
+            for key in ("model", "language")
+        },
+    }
+    owned = owned_names(names)
+    if (
+        inventory.keys() != owned.keys()
+        or record.get("names", names) != names
+        or any(name and resources[addr]["name"] != name for addr, name in owned.items())
+    ):
+        raise ValueError("synthetic_inventory_mismatch")
+    if record["mode"] == "retire":
+        scopes = tuple(
+            inventory[f'azurerm_cognitive_account.synthetic["{key}"]'].lower() + "/"
+            for key in ("model", "language")
+        )
+        if any(
+            (str(value.get("scope", "")).lower() + "/").startswith(scopes)
+            for address, value in resources.items()
+            if address not in inventory
+        ):
+            raise ValueError("synthetic_dependent_consumer")
+    container = controller["template"][0]["container"][0]
+    settings = {item["name"]: item["value"] for item in container["env"]}
+    release = json.loads(settings["RELEASE"])
+    audience = app["synthetic_controller"]["api_client_id"]
+    host = f"{controller['name']}.{env['default_domain']}"
+    if (
+        not re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.swedencentral\.azurecontainerapps\.io", host)
+        or controller["ingress"][0]["fqdn"] != host
+        or controller["container_app_environment_id"] != env["id"]
+        or settings["CONTROL_AUDIENCE"] != audience
+        or settings["JOB_ID"] != job["id"]
+        or job["template"][0]["container"][0]["image"] != f"{release['image']}@{release['digest']}"
+    ):
+        raise ValueError("synthetic_control_mismatch")
+    access = command(
+        [
+            "az",
+            "account",
+            "get-access-token",
+            "--scope",
+            f"api://{audience}/.default",
+            "--query",
+            "accessToken",
+            "--output",
+            "tsv",
+            "--only-show-errors",
+        ]
+    ).strip()
+    if not access:
+        raise ValueError("synthetic_maintenance_denied")
+    with httpx.Client(timeout=30, trust_env=False, follow_redirects=False) as client:
+        response = client.post(
+            f"https://{host}/v1/maintenance",
+            headers={"Authorization": "Bearer " + access},
+            json={"operation": "freeze", "release": release},
+        )
+        if response.status_code != 200 or len(response.content) > 16384:
+            raise ValueError("synthetic_maintenance_denied")
+        status: Record = response.json()
+    if (
+        status.keys()
+        - {
+            "release",
+            "job_id",
+            "frozen",
+            "idle",
+            "consumers",
+            "sizing_fingerprint",
+            "alerts_verified",
+        }
+        or status["release"] != release
+        or status["job_id"] != job["id"]
+    ):
+        raise ValueError("synthetic_maintenance_mismatch")
+    return {**status, "resources": inventory, "names": names}

@@ -3,12 +3,13 @@
 The stage name and state key come from the backend and variable files, and the protected
 deployment environment comes from the workflow input, so no stage list exists here. A plan is saved
 privately and bound to the exact source, workflow run and inputs for one day; apply refuses a
-tampered, expired or cross-run plan and any plan that deletes a resource, except the replacement of
-the text model deployment. Output is fixed metadata only and plan bytes are never published.
+tampered, expired or cross-run plan. Only reviewed root destroy, text deployment replacement or
+isolated retirement can delete resources. Plan bytes are never published.
 """
 
 import argparse
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -18,12 +19,16 @@ import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Never
 from uuid import UUID
 
 import httpx
 from ci import ROOT
+from synthetic_evidence import controller_errors, evidence_errors, positive_int, structure_errors
+from synthetic_plan import check_changes
+from synthetic_plan import freeze as evaluation_freeze
 from validate_environment import validate as validate_environment_files
 from verify_terraform import require_toolchain
 
@@ -126,11 +131,17 @@ def load_inputs(
             or "--" in plan_container
         ):
             raise ValueError("invalid_selector")
-        if validate_environment_files(environment, base=directory).errors:
-            raise ValueError("environment_files_invalid")
         folder = directory / environment
         backend_path = folder / f"{stack}.azurerm.tfbackend.json"
         variable_path = folder / f"{environment}.tfvars.json"
+        if validate_environment_files(environment, base=directory).errors:
+            # Generic validator paths may include user-supplied keys. Only report closed fields.
+            app = read_json(variable_path).get("app_environment")
+            if isinstance(app, dict) and "synthetic_evaluation" in app:
+                errors = structure_errors(app["synthetic_evaluation"])
+                if errors:
+                    raise EvidenceError(errors)
+            raise ValueError("environment_files_invalid")
         backend, document = read_json(backend_path), read_json(variable_path)
         variables: dict[str, Any] = {"environment": document["environment"], stack: document[stack]}
         if stack == "app_environment":
@@ -203,6 +214,8 @@ def load_inputs(
             variables,
             plan_container,
         )
+    except EvidenceError:
+        raise
     except OSError, ValueError, TypeError, KeyError, AttributeError:
         raise ValueError("terraform_delivery_inputs_invalid") from None
 
@@ -402,6 +415,25 @@ def verify_environment_protection(
             document = response.json()
         if document.get("deployment_branch_policy", {}).get("protected_branches") is not True:
             raise ValueError("unprotected_branch_policy")
+        app = inputs.variables.get("app_environment", {})
+        if app.get("synthetic_evaluation", {}).get("mode", "off") != "off":
+            owners = app["synthetic_controller"]["reviewers"]
+            rules = [
+                entry
+                for entry in document["protection_rules"]
+                if entry["type"] == "required_reviewers"
+            ]
+            if (
+                document.get("can_admins_bypass") is not False
+                or len(rules) != 1
+                or rules[0].get("prevent_self_review") is not True
+                or not rules[0]["reviewers"]
+                or not all(
+                    reviewer["type"] == "User" and reviewer["reviewer"]["id"] in owners
+                    for reviewer in rules[0]["reviewers"]
+                )
+            ):
+                raise ValueError("synthetic_owner_protection_required")
         if operation == "apply" and not any(
             rule.get("type") == "required_reviewers"
             and rule.get("reviewers")
@@ -411,6 +443,144 @@ def verify_environment_protection(
             raise ValueError("review_required")
     except Exception:
         raise ValueError("terraform_environment_unprotected") from None
+
+
+class EvidenceError(ValueError):
+    """Only the closed schema's field names and fixed problem codes are reportable."""
+
+    def __init__(self, errors: set[tuple[str, str]]):
+        super().__init__("synthetic_evidence_invalid")
+        self.findings = [{"field": field, "problem": code} for field, code in sorted(errors)]
+
+
+def utc_today() -> date:
+    return datetime.now(UTC).date()
+
+
+def evaluation_reviews(values: dict[str, str]) -> list[dict[str, Any]]:
+    """Only GitHub's authenticated environment review history, never PR text or input flags."""
+    api = "https://api.github.com/repos/" + repository(values)
+    with httpx.Client(timeout=30, trust_env=False, follow_redirects=False) as client:
+        response = client.get(
+            f"{api}/actions/runs/{values['GITHUB_RUN_ID']}/approvals",
+            headers={
+                "Authorization": "Bearer " + values["GITHUB_TOKEN"],
+                "Accept": "application/vnd.github+json",
+            },
+        )
+        response.raise_for_status()
+        if len(response.content) > 65536 or "next" in response.links:
+            raise ValueError("synthetic_review_incomplete")
+        history: list[dict[str, Any]] = response.json()
+        return history
+
+
+def evaluation_publication(inputs: DeliveryInputs, values: dict[str, str]) -> dict[str, Any]:
+    """Use only the trusted checkout's shared publication verifier, never candidate metadata."""
+    path = Path(__file__).with_name("synthetic_publication.py")
+    if not path.is_file() or path.is_symlink():
+        raise ValueError("synthetic_publication_unavailable")
+    publication = importlib.import_module("synthetic_publication")
+    if not publication.__file__ or not path.samefile(publication.__file__):
+        raise ValueError("synthetic_publication_untrusted")
+    proof: dict[str, Any] = publication.verify_delivery(
+        inputs.variables, inputs.fingerprint, values["GITHUB_SHA"], values["GITHUB_TOKEN"]
+    )
+    return proof
+
+
+def evaluation_guard(
+    inputs: DeliveryInputs,
+    values: dict[str, str],
+    operation: str,
+    digest: str,
+    command: Callable[..., str],
+    binary: str,
+    destroy: bool,
+) -> dict[str, Any]:
+    """Repeat the same guard before planning and immediately before consuming the saved plan."""
+    app = inputs.variables["app_environment"]
+    record = app["synthetic_evaluation"]
+    control = app.get("synthetic_controller")
+    if (
+        destroy
+        or inputs.environment != "int"
+        or inputs.stack != "app_environment"
+        or repository(values) != "PerfectThymeTech/allegro"
+        or values["RUNNER_ENVIRONMENT"] != "github-hosted"
+        or values["GITHUB_WORKFLOW_REF"]
+        != (
+            "PerfectThymeTech/allegro/.github/workflows/terraform-app-environment.yml@refs/heads/main"
+        )
+        or values["GITHUB_RUN_ATTEMPT"] != "1"
+        or controller_errors(control, inputs.variables)
+        or control["owner_id"] != values["GITHUB_REPOSITORY_OWNER_ID"]
+    ):
+        raise ValueError("synthetic_configuration_invalid")
+    retiring = record["mode"] == "retire"
+    errors = (
+        structure_errors(record)
+        if retiring
+        else evidence_errors(
+            record, inputs.variables["environment"]["subscription_id"], today=utc_today()
+        )
+    )
+    if errors:
+        raise EvidenceError(errors)
+    configuration = inputs.fingerprint
+    comment = f"synthetic-{operation} {configuration} {digest}".strip()
+    history = [
+        review
+        for review in evaluation_reviews(values)
+        if any(env["name"] == inputs.environment for env in review["environments"])
+    ]
+    approvals = [review for review in history if review["comment"] == comment]
+    if (
+        len(approvals) != 1
+        or any(review["state"] != "approved" for review in history)
+        or approvals[0]["user"]["type"] != "User"
+        or not positive_int(approvals[0]["user"]["id"])
+        or approvals[0]["user"]["id"] not in control["reviewers"]
+        or str(approvals[0]["user"]["id"]) == values["GITHUB_ACTOR_ID"]
+    ):
+        raise ValueError("synthetic_owner_confirmation_required")
+    if not retiring:
+        proof = evaluation_publication(inputs, values)
+        if (
+            not proof
+            or proof["release"] != record["release"]
+            or proof["controller_digest"] != control["digest"]
+            or proof["controller_sha"] != control["source_sha"]
+            or proof["reviewed_configuration"] != configuration
+            or not positive_int(proof["controller_author"])
+            or not positive_int(proof["controller_reviewer"])
+            or proof["controller_reviewer"] not in control["reviewers"]
+            or proof["controller_reviewer"] == proof["controller_author"]
+            or proof["reviewed_permissions"] is not True
+            or proof["reviewed_exposure"] is not True
+        ):
+            raise ValueError("synthetic_promotion_invalid")
+    status = evaluation_freeze(inputs.variables, command, binary)
+    if status["frozen"] is not True or status["idle"] is not True:
+        raise ValueError("synthetic_cleanup_unconfirmed")
+    if operation == "unfreeze":
+        # A saved-plan approval is never an activation approval.
+        if (
+            retiring
+            or not status.get("resources")
+            or status["release"] != record["release"]
+            or status["sizing_fingerprint"] != record["sizing"]["fingerprint"]
+            or status["alerts_verified"] is not True
+            or re.fullmatch(r"[a-f0-9]{64}", digest) is None
+        ):
+            raise ValueError("synthetic_cost_review_required")
+    if retiring and (
+        status["release"] != record["release"]
+        or type(status["consumers"]) is not int
+        or status["consumers"] != 0
+    ):
+        raise ValueError("synthetic_retirement_blocked")
+    return status
 
 
 def delivery_environment(values: dict[str, str], stack: str = "") -> dict[str, str]:
@@ -459,12 +629,36 @@ def deliver(
     environment = delivery_environment(original, inputs.stack)
     fingerprint = inputs.fingerprint
     binary = str(require_toolchain())
+    evaluation = inputs.variables.get("app_environment", {}).get(
+        "synthetic_evaluation", {"mode": "off"}
+    )
 
     def command(arguments: list[str], *, timeout: int = 300, codes: tuple[int, ...] = (0,)) -> str:
         result = runner(arguments, directory=inputs.root, values=environment, timeout=timeout)
         if result.returncode not in codes:
             raise ValueError("terraform_delivery_command_failed")
         return result.stdout
+
+    def guard(destructive: bool) -> dict[str, Any]:
+        if evaluation["mode"] == "off":
+            return {}
+        try:
+            return evaluation_guard(
+                inputs, original, operation, expected_digest, command, binary, destructive
+            )
+        except EvidenceError:
+            raise
+        except Exception:
+            # Provider and API exceptions may contain private state or response bodies.
+            raise ValueError("synthetic_delivery_denied") from None
+
+    def inspect_plan(path: Path, status: dict[str, Any], destructive: bool) -> int:
+        document = json.loads(
+            command([binary, "show", "-json", str(path)]), object_pairs_hook=unique_object
+        )
+        if inputs.stack == "app_environment":
+            check_changes(document, inputs.variables["app_environment"], status, destructive)
+        return plan_changes(document, allow_delete=destructive or evaluation["mode"] == "retire")
 
     if command(["git", "rev-parse", "HEAD"]).strip() != binding["source_sha"]:
         raise ValueError("terraform_source_mismatch")
@@ -591,6 +785,7 @@ def deliver(
             if operation == "plan":
                 command(initialization)
                 command([binary, "validate", "-no-color"])
+                status = guard(destroy)
                 command(
                     [
                         binary,
@@ -608,10 +803,7 @@ def deliver(
                 )
                 if not plan.is_file() or not 0 < plan.stat().st_size <= 64 * 1024 * 1024:
                     raise ValueError("terraform_plan_invalid")
-                changes = plan_changes(
-                    json.loads(command([binary, "show", "-json", str(plan)])),
-                    allow_delete=destroy,
-                )
+                changes = inspect_plan(plan, status, destroy)
                 if expect_no_changes and changes:
                     raise ValueError("terraform_unexpected_changes")
                 review.write_text(
@@ -643,12 +835,12 @@ def deliver(
             manifest = read_json(manifest_path)
             verify_plan(inputs, binding, manifest, plan.read_bytes(), expected_digest)
             command(initialization)
-            plan_changes(
-                json.loads(command([binary, "show", "-json", str(plan)])),
-                allow_delete=manifest["destroy"] is True,
-            )
+            destructive = manifest["destroy"] is True
+            inspect_plan(plan, guard(destructive), destructive)
             if inputs.fingerprint != fingerprint:
                 raise ValueError("terraform_configuration_changed")
+            if evaluation["mode"] != "off":
+                verify_plan(inputs, binding, manifest, plan.read_bytes(), expected_digest)
             command(
                 [binary, "apply", "-input=false", "-no-color", "-lock-timeout=300s", str(plan)],
                 timeout=5400,
@@ -841,6 +1033,7 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "result": "terraform_delivery_failed",
                     "reason": reason,
+                    **({"findings": error.findings} if isinstance(error, EvidenceError) else {}),
                     "raw_output_suppressed": True,
                 }
             )

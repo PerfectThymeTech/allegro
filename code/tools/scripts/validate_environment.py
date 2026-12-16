@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from synthetic_evidence import REGION, structure_errors
+from synthetic_evidence import REGION, controller_errors, structure_errors
 
 ROOT = Path(__file__).resolve().parents[3]
 ENVIRONMENTS = ROOT / "code/infra/environments"
@@ -146,7 +146,10 @@ def secret_like(value: str) -> bool:
 def scan_secrets(value: Any, path: str, report: Report, file: str) -> None:
     if isinstance(value, dict):
         for key, child in value.items():
-            if path == "app_environment" and key == "synthetic_evaluation":
+            if path == "app_environment" and key in {
+                "synthetic_evaluation",
+                "synthetic_controller",
+            }:
                 # Closed schema below checks every field, including hashes and token counts.
                 continue
             child_path = f"{path}.{key}" if path else key
@@ -338,6 +341,10 @@ def check_app_environment(data: dict[str, Any], report: Report, file: str) -> No
         report.error(file, "app_environment.signing_key.key_id", "invalid_format")
     get(data, "app_environment.monitoring.workspace_name", report, file)
     app = data.get("app_environment")
+    if isinstance(app, dict) and "synthetic_controller" in app:
+        for field, code in sorted(controller_errors(app["synthetic_controller"], data)):
+            path = "app_environment.synthetic_controller"
+            report.error(file, f"{path}.{field}" if field else path, code)
     if not isinstance(app, dict) or "synthetic_evaluation" not in app:
         return
     record = app["synthetic_evaluation"]

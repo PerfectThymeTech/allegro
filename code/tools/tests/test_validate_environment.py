@@ -430,6 +430,31 @@ def test_synthetic_structure_is_not_a_deployment_decision(base, mode):
     assert not problems(base)
 
 
+def test_controller_is_closed_separate_and_inert_without_a_release(base):
+    path = "app_environment.synthetic_controller"
+    control = {
+        "digest": "sha256:" + "c" * 64,
+        "source_sha": "d" * 40,
+        "api_client_id": "00000000-0000-4000-8000-000000000040",
+        "owner_id": "101",
+        "reviewers": [103],
+    }
+    mutate(base, path, control)
+    assert problems(base)
+    record = synthetic_environment()
+    mutate(base, EVALUATION, record)
+    assert not problems(base)
+    for changes in (
+        {"digest": record["release"]["digest"]},
+        {"reviewers": [True]},
+        {"api_client_id": read(base)["environment"]["client_id"]},
+        {"untrusted-key": "not-echoed"},
+    ):
+        mutate(base, path, {**control, **changes})
+        assert problems(base)
+        assert "untrusted-key" not in str(problems(base))
+
+
 def test_duplicate_synthetic_field_is_rejected_at_load(base):
     mutate(base, EVALUATION, {"mode": "off"})
     path = base / "int/int.tfvars.json"

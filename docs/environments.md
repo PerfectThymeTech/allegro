@@ -54,6 +54,13 @@ workflow and image, first build attempt, artifact and review IDs, successful sca
 hash, expected counts and model version. The archive checksum and registry manifest digest
 are distinct `sha256:` values. A valid shape proves neither provenance nor review.
 
+Protected delivery of either shape also needs the separate, closed
+`app_environment.synthetic_controller` object: `source_sha` (trusted main),
+`digest` (the independent `synthetic-control` image), `api_client_id`
+(dedicated tenant API), `owner_id` (immutable GitHub owner ID as decimal text)
+and `reviewers` (positive numeric platform-owner user IDs). Omit it when off.
+These are bindings, not permissions. See the [delivery checks](runbooks/terraform-delivery.md#protected-evaluation-delivery).
+
 `synthetic_evidence.evidence_errors` checks an enabled record against the target subscription
 and the current UTC date. The sizing fingerprint is SHA-256 of the compact, sorted JSON object
 `{"record": …, "subscription_id": …}` excluding only `record.sizing.fingerprint`.

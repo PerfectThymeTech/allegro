@@ -207,6 +207,45 @@ def _items(record: Record, errors: Errors) -> Iterator[tuple[str, Record]]:
             errors.add(("evidence", "invalid_category"))
 
 
+def controller_errors(control: Any, variables: Record) -> Errors:
+    """Check the separate main promotion without treating it as review evidence."""
+    errors: Errors = set()
+    _check(
+        control,
+        {
+            "digest": DIGEST,
+            "source_sha": COMMIT,
+            "api_client_id": SUBSCRIPTION,
+            "owner_id": re.compile("[1-9][0-9]{0,19}"),
+            "reviewers": [positive_int],
+        },
+        "",
+        errors,
+    )
+    if errors:
+        return errors
+    app = variables["app_environment"]
+    record = app.get("synthetic_evaluation")
+    if not isinstance(record, dict) or record.get("mode") not in ("enabled", "retire"):
+        errors.add(("", "unexpected_controller"))
+    elif (
+        isinstance(release := record.get("release"), dict)
+        and release.get("digest") == control["digest"]
+    ):
+        errors.add(("digest", "must_differ"))
+    identity = app.get("identity")
+    if isinstance(identity, dict) and control["api_client_id"].lower() in {
+        str(value).lower()
+        for value in (
+            identity.get("management_app_client_id"),
+            identity.get("runtime_app_client_id"),
+            variables["environment"].get("client_id"),
+        )
+    }:
+        errors.add(("api_client_id", "must_differ"))
+    return errors
+
+
 def structure_errors(record: Any) -> Errors:
     """Validate the closed file format without consulting the clock or authorizing delivery."""
     errors: Errors = set()

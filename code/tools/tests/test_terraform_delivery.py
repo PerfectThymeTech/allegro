@@ -327,6 +327,10 @@ def evaluation_case(execution_case, monkeypatch):
     values["GITHUB_REPOSITORY"] = "PerfectThymeTech/allegro"
     values["GITHUB_REPOSITORY_OWNER_ID"] = "101"
     values["GITHUB_ACTOR_ID"] = "102"
+    values["RUNNER_ENVIRONMENT"] = "github-hosted"
+    values["GITHUB_WORKFLOW_REF"] = (
+        "PerfectThymeTech/allegro/.github/workflows/terraform-app-environment.yml@refs/heads/main"
+    )
     inputs = replace(inputs, environment="int")
     app = inputs.variables["app_environment"]
     record = synthetic_environment()
@@ -354,7 +358,13 @@ def evaluation_case(execution_case, monkeypatch):
         "reviewed_permissions": True,
         "reviewed_exposure": True,
     }
-    status = {"frozen": True, "idle": True, "consumers": 0, "release": record["release"].copy()}
+    status = {
+        "frozen": True,
+        "idle": True,
+        "consumers": 0,
+        "release": record["release"].copy(),
+        "names": record["names"],
+    }
     reviews = []
     monkeypatch.setattr(module, "evaluation_publication", lambda *args: proof, raising=False)
     monkeypatch.setattr(module, "evaluation_freeze", lambda *args: status, raising=False)
@@ -376,6 +386,10 @@ def evaluation_case(execution_case, monkeypatch):
                     "environments": [{"name": "int"}],
                     "comment": f"synthetic-{operation} {inputs.fingerprint} {digest}".strip(),
                 }
+            )
+        if operation == "unfreeze":
+            return module.evaluation_guard(
+                inputs, values, operation, digest, runner, "terraform", False
             )
         return module.deliver(
             inputs,
@@ -455,6 +469,36 @@ def test_evaluation_delivery_binds_plan_and_never_activates(evaluation_case):
     assert not any("unfreeze" in str(c) for c in commands)
 
 
+@pytest.mark.parametrize("component", ["job", "controller"])
+def test_plan_cannot_substitute_either_promoted_image(evaluation_case, component):
+    import synthetic_plan
+
+    _, deliver, _, record, _, _, document, app = evaluation_case
+    image = (
+        "ghcr.io/perfectthymetech/allegro/synthetic-control@"
+        + app["synthetic_controller"]["digest"]
+        if component == "controller"
+        else f"{record['release']['image']}@{record['release']['digest']}"
+    )
+    container = {"image": image}
+    document["resource_changes"].append(
+        {
+            "address": synthetic_plan.JOB if component == "job" else synthetic_plan.CONTROLLER,
+            "change": {
+                "actions": ["create"],
+                "after": {
+                    "name": record["names"][component],
+                    "template": [{"container": [container]}],
+                },
+            },
+        }
+    )
+    digest = deliver()["plan_sha256"]
+    container["image"] = "other:latest"
+    with pytest.raises(ValueError, match="synthetic_plan_image_mismatch"):
+        deliver("apply", digest)
+
+
 @pytest.mark.parametrize(
     "fault", ["consumer", "active", "mismatch", "replace", "unrelated", "none"]
 )
@@ -490,6 +534,237 @@ def test_evaluation_cannot_activate_through_delivery(evaluation_case):
     app["synthetic_controller"]["unfreeze"] = True
     with pytest.raises(ValueError, match="synthetic"):
         deliver()
+
+
+@pytest.mark.parametrize("mode", ["off", "missing"])
+def test_omission_cannot_destroy_prior_evaluation_even_with_root_destroy(execution_case, mode):
+    module, inputs, values, _, _, execute = execution_case
+    if mode == "off":
+        inputs.variables["app_environment"]["synthetic_evaluation"] = {"mode": "off"}
+
+    def runner(command, **kwargs):
+        result = execute(command, **kwargs)
+        if command[:3] == ["terraform", "show", "-json"]:
+            result.stdout = json.dumps(
+                {
+                    "resource_changes": [
+                        {
+                            "address": "azurerm_container_app_job.synthetic[0]",
+                            "change": {"actions": ["delete"]},
+                        }
+                    ]
+                }
+            )
+        return result
+
+    with pytest.raises(ValueError, match="synthetic"):
+        module.deliver(
+            inputs,
+            "plan",
+            destroy=True,
+            values=values,
+            runner=runner,
+            protection_checker=lambda *args: None,
+        )
+
+
+def test_retirement_rejects_unowned_address_even_if_id_is_known(evaluation_case):
+    _, deliver, _, record, _, status, document, app = evaluation_case
+    app["synthetic_evaluation"] = {"mode": "retire", "release": record["release"]}
+    address = 'module.synthetic_identity["job"].azurerm_role_assignment.this["writer"]'
+    status["resources"] = {address: "app-role"}
+    document["resource_changes"] = [
+        {"address": address, "change": {"actions": ["delete"], "before": {"id": "app-role"}}}
+    ]
+    with pytest.raises(ValueError, match="synthetic"):
+        deliver()
+
+
+def test_unverified_publication_cannot_reach_terraform(evaluation_case, monkeypatch):
+    module, deliver, commands, *_ = evaluation_case
+    monkeypatch.setattr(module, "evaluation_publication", lambda *args: None)
+    with pytest.raises(ValueError, match="synthetic"):
+        deliver()
+    assert not any(c[:2] == ["terraform", "plan"] for c in commands)
+
+
+def test_evidence_refusal_reports_all_fixed_fields(evaluation_case, monkeypatch):
+    from synthetic_fixtures import fixed_clock
+
+    module, deliver, _, record, *_ = evaluation_case
+    monkeypatch.setattr(module, "utc_today", lambda: fixed_clock(31 * 86400).date())
+    with pytest.raises(module.EvidenceError) as failure:
+        deliver()
+    fields = {finding["field"] for finding in failure.value.findings}
+    assert all(f"evidence.{item['category']}.observed" in fields for item in record["evidence"])
+    assert "fixture-platform" not in str(failure.value.findings)
+
+
+@pytest.mark.parametrize("fault", ["missing", "wrong_release", "routing", "changed_cost", "none"])
+def test_apply_never_substitutes_for_cost_review(evaluation_case, fault):
+    module, deliver, _, record, _, status, _, _ = evaluation_case
+    digest = deliver()["plan_sha256"]
+    deliver("apply", digest)
+    status.update(
+        resources={"controller": "existing"},
+        alerts_verified=fault != "routing",
+        sizing_fingerprint=record["sizing"]["fingerprint"] if fault != "changed_cost" else "",
+    )
+    if fault == "wrong_release":
+        status["release"]["digest"] = "sha256:" + "f" * 64
+    if fault == "none":
+        assert deliver("unfreeze", digest)["frozen"]
+    else:
+        with pytest.raises(ValueError, match="synthetic"):
+            deliver("unfreeze", digest, approve=fault != "missing")
+
+
+def test_protected_history_reads_only_current_run(execution_case, monkeypatch):
+    import httpx
+
+    module, _, values, *_ = execution_case
+    original = httpx.Client
+
+    def respond(request):
+        assert request.url.path == "/repos/marvinbuss/caller-ai/actions/runs/123/approvals"
+        assert request.headers["Authorization"] == "Bearer " + values["GITHUB_TOKEN"]
+        return httpx.Response(200, json=[{"state": "approved"}])
+
+    monkeypatch.setattr(
+        module.httpx, "Client", lambda **kwargs: original(transport=httpx.MockTransport(respond))
+    )
+    assert module.evaluation_reviews(values) == [{"state": "approved"}]
+
+
+@pytest.mark.parametrize("fault", ["bypass", "other", "self", "none"])
+def test_evaluation_environment_requires_owner_only_reviews(execution_case, monkeypatch, fault):
+    import httpx
+
+    module, inputs, values, *_ = execution_case
+    app = inputs.variables["app_environment"]
+    app["synthetic_evaluation"] = {"mode": "enabled"}
+    app["synthetic_controller"] = {"reviewers": [103]}
+    original = httpx.Client
+    policy = {
+        "deployment_branch_policy": {"protected_branches": True},
+        "can_admins_bypass": fault == "bypass",
+        "protection_rules": [
+            {
+                "type": "required_reviewers",
+                "prevent_self_review": fault != "self",
+                "reviewers": [
+                    {"type": "User", "reviewer": {"id": 104 if fault == "other" else 103}}
+                ],
+            }
+        ],
+    }
+
+    def respond(request):
+        if request.url.path.endswith("/branches/main"):
+            return httpx.Response(200, json={"protected": True})
+        return httpx.Response(200, json=policy)
+
+    monkeypatch.setattr(
+        module.httpx, "Client", lambda **kwargs: original(transport=httpx.MockTransport(respond))
+    )
+    for operation in ("plan", "apply"):
+        if fault == "none":
+            module.verify_environment_protection(inputs, operation, values)
+        else:
+            with pytest.raises(ValueError, match="terraform_environment_unprotected"):
+                module.verify_environment_protection(inputs, operation, values)
+
+
+@pytest.mark.parametrize(
+    "fault", ["first", "lost_state", "wrong_host", "uncertain", "dependent", "none"]
+)
+def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatch, fault):
+    import httpx
+    import synthetic_plan
+    from synthetic_fixtures import synthetic_environment
+
+    _, inputs, *_ = execution_case
+    app = inputs.variables["app_environment"]
+    record = synthetic_environment()
+    app["synthetic_evaluation"] = record
+    audience = "00000000-0000-4000-8000-000000000040"
+    app["synthetic_controller"] = {"api_client_id": audience}
+    env = {
+        "id": "environment",
+        "name": app["container_apps"]["environment_name"],
+        "public_network_access": "Enabled",
+        "default_domain": "test.swedencentral.azurecontainerapps.io",
+    }
+    manifest = {"environment": "int", "services": {"container_environment": env["id"]}}
+    outputs = {"environment_manifest": {"value": manifest}}
+    resources = {synthetic_plan.ENVIRONMENT: env}
+    host = "fixture-control." + env["default_domain"]
+    release = {**record["release"], "digest": "sha256:" + "8" * 64}
+    if fault != "first":
+        outputs["evaluation_services"] = {"value": {}}
+    if fault not in {"first", "lost_state"}:
+        for addr, name in synthetic_plan.owned_names(record["names"]).items():
+            resources[addr] = {"name": name, "id": addr}
+        settings = {
+            "RELEASE": json.dumps(release),
+            "JOB_ID": synthetic_plan.JOB,
+            "CONTROL_AUDIENCE": audience,
+        }
+        resources[synthetic_plan.CONTROLLER].update(
+            template=[
+                {"container": [{"env": [{"name": k, "value": v} for k, v in settings.items()]}]}
+            ],
+            ingress=[{"fqdn": "elsewhere.invalid" if fault == "wrong_host" else host}],
+            container_app_environment_id=env["id"],
+        )
+        image = f"{release['image']}@{release['digest']}"
+        resources[synthetic_plan.JOB]["template"] = [{"container": [{"image": image}]}]
+        if fault == "dependent":
+            record["mode"] = "retire"
+            resources["azurerm_role_assignment.application"] = {
+                "scope": 'azurerm_cognitive_account.synthetic["model"]'
+            }
+    state = {
+        "outputs": outputs,
+        "root_module": {
+            "resources": [
+                {"mode": "managed", "address": address, "values": values}
+                for address, values in resources.items()
+            ]
+        },
+    }
+    calls = []
+
+    def command(args):
+        if args == ["terraform", "show", "-json"]:
+            return json.dumps({"values": state})
+        assert args[:3] == ["az", "account", "get-access-token"]
+        assert f"api://{audience}/.default" in args
+        return "fixture"
+
+    def respond(request):
+        assert str(request.url) == f"https://{host}/v1/maintenance"
+        assert json.loads(request.content) == {"operation": "freeze", "release": release}
+        calls.append(request.method)
+        return httpx.Response(
+            202 if fault == "uncertain" else 200,
+            json={"release": release, "job_id": synthetic_plan.JOB, "idle": True, "frozen": True},
+        )
+
+    original = httpx.Client
+    monkeypatch.setattr(
+        synthetic_plan.httpx,
+        "Client",
+        lambda **kwargs: original(transport=httpx.MockTransport(respond)),
+    )
+    if fault in {"first", "none"}:
+        status = synthetic_plan.freeze(inputs.variables, command, "terraform")
+        assert status["frozen"] and status["idle"]
+        assert bool(status["resources"]) == (fault == "none")
+    else:
+        with pytest.raises(ValueError, match="synthetic"):
+            synthetic_plan.freeze(inputs.variables, command, "terraform")
+    assert calls == (["POST"] if fault in {"none", "uncertain"} else [])
 
 
 def test_disabled_delivery_needs_no_evaluation_services(execution_case, monkeypatch):
