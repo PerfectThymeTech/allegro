@@ -223,7 +223,27 @@ conditional writes and 24 Strong reads fell from 1.6527 ms (interquartile
 range 1.1483–2.3786 ms) to 0.9525 ms (0.2932–1.3676 ms) when reusing
 the validated release window. This isolates one cost, **not** a passing
 turn. Changed responses still require validation and all releases retain
-their original lifetime. No Linux result for this revision is available.
+their original lifetime.
+
+**Local Linux paired diagnostic (2026-12-16, after admission snapshot reuse; not qualified).**
+The existing paired test passed caller parity and exact loss reconciliation,
+but failed all five turn-median assertions. All frame medians met the
+0.1 ms target. The wide turn spreads and negative individual deltas show
+substantial local scheduling noise; these measurements are diagnostic, not
+platform qualification. No samples were excluded.
+
+| Mode / path | Paired differences (ms) | Median (ms) | Spread (ms) |
+|---|---|---:|---:|
+| Healthy / turn | -1.480197, 14.467276, 2.042738, 2.340007, 1.310741 | 2.042738 | 15.947473 |
+| Healthy / frame | 0.001603, 0.002353, 0.003705, 0.004477, 0.001522 | 0.002353 | 0.002955 |
+| Delayed 3 s / turn | 2.225055, 4.654868, 2.307710, 11.127525, 1.402560 | 2.307710 | 9.724965 |
+| Delayed 3 s / frame | 0.001642, 0.000290, 0.000802, 0.001602, -0.001282 | 0.000802 | 0.002924 |
+| Failed / turn | 1.698928, 8.322226, 2.480650, 3.392237, 4.781297 | 3.392237 | 6.623298 |
+| Failed / frame | 0.000390, 0.002282, 0.000290, 0.000730, 0.000450 | 0.000450 | 0.001992 |
+| Recovering / turn | 4.769008, 2.356011, 1.437102, 2.533054, 1.518717 | 2.356011 | 3.331906 |
+| Recovering / frame | 0.003976, 0.003054, 0.002434, 0.002524, 0.003076 | 0.003054 | 0.001542 |
+| Full queue / turn | 3.311819, 2.944580, 1.047573, 1.788438, 4.339742 | 2.944580 | 3.292169 |
+| Full queue / frame | 0.005388, 0.003116, 0.008052, 0.003565, 0.005979 | 0.005388 | 0.004936 |
 
 **Seven-day read requalification (Windows, 2026-12-16, T066): passed locally.**
 The synthetic index contained 16,800 rows. All 100 first-page requests
