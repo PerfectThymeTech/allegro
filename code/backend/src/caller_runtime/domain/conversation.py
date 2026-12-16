@@ -508,6 +508,8 @@ class TestAuthority(Metadata):
         gap = previous.order_gap_until
         if len(recent) > 100:
             gap = recent[-101].until
+        if not recent and not gap and not self.released_turns and self.order_gap_until is None:
+            return self
         return self.model_copy(
             update={
                 "released_turns": tuple(recent[-100:]),

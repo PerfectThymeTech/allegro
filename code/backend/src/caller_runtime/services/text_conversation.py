@@ -305,12 +305,14 @@ class TextConversationService:
         recording: TurnRecording | None = None,
     ) -> None:
         conversation = self._document(controller, owner, identifier, stored)
-        if self._size(conversation) > MAX_DOCUMENT_BYTES and emit is not None:
+        if self._size(conversation) > MAX_DOCUMENT_BYTES:
+            if emit is None:
+                raise PermissionError("conversation_context_limit")
             # Condensing runs first; if the document is still too large, the conversation ends.
             await controller.condense(emit)
             conversation = self._document(controller, owner, identifier, stored)
-        if self._size(conversation) > MAX_DOCUMENT_BYTES:
-            raise PermissionError("conversation_context_limit")
+            if self._size(conversation) > MAX_DOCUMENT_BYTES:
+                raise PermissionError("conversation_context_limit")
         # Only a completed, connected reply can begin a goodbye commit. Once the save
         # starts, its outcome decides both the marker and the record, not stream cleanup.
         order = controller.policy.slot.text_order

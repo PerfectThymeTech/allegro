@@ -1,6 +1,7 @@
 """Local qualification: actual writer, reconciliation and reads against synthetic Cosmos."""
 
 import asyncio
+import gc
 import json
 import random
 import statistics
@@ -1122,9 +1123,13 @@ async def test_paired_latency_and_caller_parity(virtual, mode, measured, timed_t
     telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
     try:
         for seed in range(5):
+            # Collect cycles left by earlier runtimes before *each* side. GC
+            # remains enabled throughout all measured turns and frames.
+            gc.collect()
             baseline, disabled = await traffic(
                 RecordStore(clock=virtual.clock), None, seed, telemetry, reader, timed_text
             )
+            gc.collect()
             observed, enabled = await traffic(
                 RecordStore(clock=virtual.clock), mode, seed, telemetry, reader, timed_text
             )

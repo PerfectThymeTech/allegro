@@ -179,6 +179,52 @@ write per model per replica per minute. Recording adds no model dispatch or toke
 
 ### Caller and read latency
 
+**Phase 14 caller requalification (Windows, 2026-12-16, T065): not qualified.**
+The latest run kept all 25 real-path pairs described below on the first
+12 logical processors of a shared host. The five values in each row are
+enabled minus disabled p95, in seed order. All frame
+medians passed 0.1 ms; **every turn median exceeded 1 ms**. No failed pair
+was replaced or excluded.
+
+| Mode / path | Paired differences (ms) | Median (ms) | Spread (ms) |
+|---|---|---:|---:|
+| Healthy / turn | 8.4819, 4.4850, -0.8474, 2.9521, 7.1586 | 4.4850 | 9.3293 |
+| Healthy / frame | 0.0040, 0.0098, -0.0083, 0.0038, 0.0104 | 0.0040 | 0.0187 |
+| Delayed 3 s / turn | 0.8400, 5.2909, 0.8572, 7.3096, 5.9257 | 5.2909 | 6.4696 |
+| Delayed 3 s / frame | -0.0003, -0.0062, -0.0073, 0.0067, 0.0005 | -0.0003 | 0.0140 |
+| Failed / turn | -2.7099, 7.5720, 4.2852, 0.0921, 7.5036 | 4.2852 | 10.2819 |
+| Failed / frame | 0.0009, -0.0067, 0.0020, -0.0111, 0.0029 | 0.0009 | 0.0140 |
+| Recovering / turn | 12.7135, 1.6507, -5.6621, 2.8772, -3.3016 | 1.6507 | 18.3756 |
+| Recovering / frame | 0.0146, 0.0197, -0.0046, 0.0059, 0.0020 | 0.0059 | 0.0243 |
+| Full queue / turn | 3.3072, -6.9236, 11.1310, -0.8494, 11.2294 | 3.3072 | 18.1530 |
+| Full queue / frame | 0.0211, -0.0034, 0.0309, 0.0180, 0.0141 | 0.0180 | 0.0343 |
+
+Caller parity and independently derived losses matched in every pair:
+0 healthy, 12 delayed, 4 failed, 1 recovering and 169 with a full queue.
+The separate seven-cycle case matched 2,400 text answers and 15,000
+frames across 300 voice sessions, with 111 counted losses and 702 of
+702 due checkpoints persisted. Four cycles committed 1,920 writes with
+zero losses. Peaks were 20 and 16 attempts/s respectively.
+
+Profiling 24 turns per side found 685 Strong reads and 252 conditional
+authority writes on each side. History saves averaged 0.69 ms disabled
+and 0.73 ms enabled in a separate diagnostic. The enabled writer spent
+0.31 s across its workers under profiling, not necessarily within caller
+timers. One full garbage collection took 109.8 ms during a turn. The
+benchmark now collects prior runtimes before each side, leaving collection
+enabled during all measurements. Earlier Phase 14 turn medians in table
+order were 4.2966, 15.7626, 15.9085, 12.9973, -3.9429 ms after eliminating
+duplicate save and authority work, then -1.8402, 8.4867, 24.5060, 4.7485,
+16.0119 ms after typed slot updates and collection between runs.
+
+In 60 alternating diagnostic pairs, 23 retained releases added 3,008
+bytes to the same authority item. The median additional time for 12
+conditional writes and 24 Strong reads fell from 1.6527 ms (interquartile
+range 1.1483–2.3786 ms) to 0.9525 ms (0.2932–1.3676 ms) when reusing
+the validated release window. This isolates one cost, **not** a passing
+turn. Changed responses still require validation and all releases retain
+their original lifetime. No Linux result for this revision is available.
+
 **Seven-day read requalification (Windows, 2026-12-16, T066): passed locally.**
 The synthetic index contained 16,800 rows. All 100 first-page requests
 returned 100 records and all 100 hourly aggregates returned 168 buckets of

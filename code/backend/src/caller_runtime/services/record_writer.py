@@ -80,7 +80,13 @@ def _isolated[**P](
 class Observer:
     """Only metadata enters here. Frozen cumulative snapshots make coalescing lossless."""
 
-    def __init__(self, writer: RecordWriter, record: Record, correlation_id: str | None) -> None:
+    def __init__(
+        self,
+        writer: RecordWriter,
+        record: Record,
+        correlation_id: str | None,
+        order: TextOrder | None = None,
+    ) -> None:
         self.writer = writer
         self.correlation_id = sanitize_correlation_id(correlation_id)
         self.traceparent = ""
@@ -88,9 +94,9 @@ class Observer:
             with suppress(Exception):
                 self.traceparent = writer.telemetry.headers().get("traceparent", "")
         self.delta = record
-        self.nonce = uuid7().hex
-        self.ordered = False
-        self.predecessors: tuple[str, ...] | None = ()
+        self.nonce = order.nonce if order else uuid7().hex
+        self.ordered = order is not None
+        self.predecessors = order.predecessors if order else ()
         self.verify_history: Callable[[], Awaitable[HistoryOrder]] | None = None
         self.confirm_goodbye: Callable[[], Awaitable[HistoryOrder]] | None = None
         self.uncertain_goodbye = False
@@ -572,11 +578,7 @@ class RecordWriter:
         restoring: bool = False,
         order: TextOrder | None = None,
     ) -> Observer:
-        turn = Observer(self, record, correlation_id)
-        if order:
-            turn.ordered = True
-            turn.nonce = order.nonce
-            turn.predecessors = order.predecessors
+        turn = Observer(self, record, correlation_id, order)
         if not restoring:
             self.active.add(turn)
             turn.submit("create" if new else "running")

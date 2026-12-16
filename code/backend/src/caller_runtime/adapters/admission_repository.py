@@ -9,6 +9,7 @@ without storage detail.
 """
 
 import asyncio
+import json
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -18,7 +19,7 @@ from typing import Any, Final
 from azure.core import MatchConditions
 from azure.core.exceptions import HttpResponseError
 
-from caller_runtime.domain.configuration import ETAG, encoded
+from caller_runtime.domain.configuration import ETAG
 from caller_runtime.domain.conversation import TestAuthority, TestSlot
 from caller_runtime.domain.ports import ContainerPort
 
@@ -49,22 +50,64 @@ class AuthorityConflict(RuntimeError):
         super().__init__("test_authority_conflict")
 
 
+def _encode(value: object) -> bytes:
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _AuthorityBody:
+    model: TestAuthority
+    core: bytes
+    releases: list[dict[str, str]]
+    release_bytes: int
+
+    @classmethod
+    def prepare(
+        cls, model: TestAuthority, previous: _AuthorityBody | None = None
+    ) -> _AuthorityBody:
+        core = model.model_dump_json(by_alias=True, exclude={"released_turns"}).encode()
+        if previous and previous.model.released_turns == model.released_turns:
+            rows, size = previous.releases, previous.release_bytes
+        else:
+            rows = [turn.model_dump(mode="json") for turn in model.released_turns]
+            size = len(b',"releasedTurns":') + len(_encode(rows)) if rows else 0
+        if len(core) + size > 128 * 1024:
+            raise AuthorityUnavailable()
+        return cls(model, core, rows, size)
+
+    def document(self) -> dict[str, Any]:
+        body = self.model.model_dump(mode="json", by_alias=True, exclude={"released_turns"})
+        if self.releases:
+            body["releasedTurns"] = [row.copy() for row in self.releases]
+        return body
+
+    def matches(self, document: dict[str, Any]) -> bool:
+        # Only releases have exclusively string leaves. Compare the rest as
+        # bytes so that e.g. JSON true can never match generation 1.
+        if self.releases:
+            if document.get("releasedTurns") != self.releases:
+                return False
+            document = document.copy()
+            del document["releasedTurns"]
+        return _encode(document) == self.core
+
+
 @dataclass(frozen=True, slots=True)
 class AuthoritySnapshot:
     etag: str
-    _content: bytes = field(repr=False)
-    _model: TestAuthority = field(repr=False)
+    _body: _AuthorityBody = field(repr=False)
 
     @property
     def high_water(self) -> datetime:
-        return self._model.utc_high_water
+        return self._body.model.utc_high_water
 
     @property
     def authority(self) -> TestAuthority:
         # Validate once per store result, not on each output frame. Detach the mutable
         # collections; the rest (including the ordered predecessor tuple) is frozen.
         slots = []
-        for slot in self._model.slots:
+        model = self._body.model
+        for slot in model.slots:
             cleanup = slot.cleanup_evidence
             if cleanup and cleanup.unconfirmed:
                 cleanup = cleanup.model_copy(update={"unconfirmed": cleanup.unconfirmed.copy()})
@@ -73,35 +116,39 @@ class AuthoritySnapshot:
                     update={"resources": slot.resources.copy(), "cleanup_evidence": cleanup}
                 )
             )
-        return self._model.model_copy(
+        return model.model_copy(
             update={
                 "slots": slots,
-                "owners": self._model.owners.copy(),
-                "consumed_nonces": self._model.consumed_nonces.copy(),
+                "owners": model.owners.copy(),
+                "consumed_nonces": model.consumed_nonces.copy(),
             }
         )
 
 
 def snapshot(
-    document: Mapping[str, Any], previous: AuthoritySnapshot | None = None
+    document: Mapping[str, Any],
+    previous: AuthoritySnapshot | None = None,
+    *,
+    written: _AuthorityBody | None = None,
 ) -> AuthoritySnapshot:
     etag = document.get("_etag")
     if not isinstance(etag, str) or not ETAG.fullmatch(etag) or document.get("ttl") != -1:
         # An item that could expire would silently free slots, so any other ttl is unavailable.
         raise AuthorityUnavailable()
     clean = {key: value for key, value in document.items() if key not in COSMOS_METADATA}
-    content = encoded(clean)
+    if previous and previous.etag == etag and previous._body.matches(clean):
+        return previous
+    if written and written.matches(clean):
+        return AuthoritySnapshot(etag, written)
+    content = _encode(clean)
     if len(content) > 128 * 1024:
         raise AuthorityUnavailable()
-    # Every read still goes to the Strong store. Reuse validation only for identical bytes.
-    if previous and previous.etag == etag and previous._content == content:
-        return previous
     model = (
         TestAuthority.model_validate_json(content)
         if clean.get("schemaVersion") == "1.1.0"
         else TestAuthority.load(content)
     )
-    return AuthoritySnapshot(etag, content, model)
+    return AuthoritySnapshot(etag, _AuthorityBody.prepare(model))
 
 
 def unbound_live_only(slot: TestSlot) -> bool:
@@ -250,8 +297,10 @@ class TestAdmissionRepository:
         self._container = container
         self._last: AuthoritySnapshot | None = None
 
-    def _snapshot(self, document: Mapping[str, Any]) -> AuthoritySnapshot:
-        self._last = snapshot(document, self._last)
+    def _snapshot(
+        self, document: Mapping[str, Any], *, written: _AuthorityBody | None = None
+    ) -> AuthoritySnapshot:
+        self._last = snapshot(document, self._last, written=written)
         return self._last
 
     @staticmethod
@@ -311,19 +360,24 @@ class TestAdmissionRepository:
     ) -> AuthoritySnapshot:
         try:
             self._budget(deadline)
-            previous = current.authority
-            candidate = candidate.with_releases(previous)
-            checked = TestAuthority.model_validate_json(candidate.model_dump_json(by_alias=True))
+            previous = current._body.model
+            # Release history is derived exclusively from the validated prior
+            # snapshot. Don't reparse up to 100 frozen entries on every attempt.
+            changes = candidate.model_dump_json(
+                by_alias=True, exclude={"released_turns", "order_gap_until"}, warnings="error"
+            )
+            checked = TestAuthority.model_validate_json(changes).with_releases(previous)
+            body = _AuthorityBody.prepare(checked, current._body)
             verify_transition(previous, checked, released=released, writer=writer)
             async with asyncio.timeout_at(deadline):
                 document = await self._container.replace_item(
                     item=AUTHORITY_ID,
-                    body=checked.model_dump(mode="json", by_alias=True),
+                    body=body.document(),
                     etag=current.etag,
                     match_condition=MatchConditions.IfNotModified,
                     retry_write=0,
                 )
-                return self._snapshot(document)
+                return self._snapshot(document, written=body)
         except AuthorityConflict:
             raise
         except HttpResponseError as error:
