@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: in-progress
-converge_passes: 3
+converge: converged
+converge_passes: 4
 converge_gap_passes: 2
 review_rounds: 12
 updated: 2026-12-16
@@ -131,3 +131,4 @@ on the human's behalf.
 - 2026-12-16 — review round 10: 0 applied, 0 rejected, 2 escalated
 - 2026-12-16 — review round 11: 1 applied (already fixed at head in 0e28373), 0 rejected, 0 escalated
 - 2026-12-16 — review round 12: 1 applied (already fixed at head in ab9bfd3), 0 rejected, 0 escalated
+- 2026-12-16 — converged after 4 passes; FR-009/027 restart and expiry fixes bafe38b, 84ab2c0 and f3919b5, first-community order 0e28373 and overlapping goodbye ab9bfd3 verified. 804 local cases, uncached Ruff and strict types passed. CI run 49760651910 at ledger-only descendant 56333ec: 1,693 backend and 2,266 management tests passed on each OS including SC-003/004; Ubuntu, Terraform, images, e2e and harness passed. Windows timed out later rendering docs; overall project CI is not green.
