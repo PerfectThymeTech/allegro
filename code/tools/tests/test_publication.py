@@ -33,9 +33,16 @@ def fixture_env(root: Path) -> dict[str, str]:
 
 
 def run(
-    root: Path, *args: str, expected: int = 0, stdin: str = "", index: Path | None = None
+    root: Path,
+    *args: str,
+    expected: int = 0,
+    stdin: str = "",
+    index: Path | None = None,
+    event: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = fixture_env(root)
+    if event:
+        env.update(event)
     if index:
         env["GIT_INDEX_FILE"] = str(index)
     raw = subprocess.run(
@@ -330,6 +337,123 @@ def reverted(repository):
     introduction = oid(repository)
     run(repository, "git", "revert", "--no-edit", "HEAD")
     return introduction
+
+
+def candidate_checkout(repository, base, head, tree="HEAD^{tree}"):
+    merge = run(
+        repository, "git", "commit-tree", oid(repository, tree), "-p", base, "-p", head, "-m", "PR"
+    ).stdout.strip()
+    run(repository, "git", "update-ref", "refs/heads/test-merge", merge)
+    work = repository.parent / "candidate"
+    work.mkdir()
+    run(work, "git", "init", "--template=")
+    run(work, "git", "fetch", "--depth=2147483647", "--no-tags", str(repository), merge)
+    run(work, "git", "checkout", "--detach", merge)
+    return work, {
+        "GITHUB_EVENT_NAME": "pull_request",
+        "GITHUB_SHA": merge,
+        "PUBLICATION_BASE": base,
+        "PUBLICATION_HEAD": head,
+    }
+
+
+def candidate(work, event, expected=0):
+    return run(work, sys.executable, str(GUARD), "candidate", event=event, expected=expected).stderr
+
+
+@pytest.mark.parametrize("case", ["draft", "ready", "dispatch", "side", "merge"])
+def test_candidate_names_introduction_and_still_runs_full_guard(repository, case):
+    base = oid(repository)
+    if case in ("side", "merge"):
+        merge, introduction = merge_history(repository, case == "side")
+        base, head = oid(repository, merge + "^1"), oid(repository, merge + "^2")
+        work, event = candidate_checkout(repository, base, head, merge + "^{tree}")
+        if case == "merge":
+            introduction = event["GITHUB_SHA"]
+    else:
+        introduction = reverted(repository)
+        work, event = candidate_checkout(repository, base, oid(repository))
+        event["GITHUB_DRAFT"] = str(case == "draft").lower()
+        if case == "dispatch":
+            event.update(
+                GITHUB_EVENT_NAME="workflow_dispatch",
+                PUBLICATION_MERGE=event["GITHUB_SHA"],
+                GITHUB_SHA=event["PUBLICATION_HEAD"],
+            )
+    error = candidate(work, event, 1)
+    assert "publication_history_contains_private_origin: " + introduction in error
+    assert "docs/security.md#package-origin-recovery" in error
+    if case == "draft":
+        (work / "extra").write_text(PRIVATE)
+        assert "extra: private_package_origin" in candidate(work, event, 1)
+
+
+def test_candidate_isolated_from_unrelated_history_but_report_fails(repository):
+    base = oid(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    head = oid(repository)
+    run(repository, "git", "checkout", "-b", "other")
+    reverted(repository)
+    run(repository, "git", "tag", "unrelated")
+    work, event = candidate_checkout(repository, base, head)
+    candidate(work, event)
+    result = run(repository, sys.executable, str(GUARD), "check", "--require-complete", expected=1)
+    assert result.stderr.strip() == "publication_history_contains_private_origin"
+    run(work, "git", "fetch", str(repository), "other:refs/remotes/origin/other")
+    assert "publication_input_invalid" in candidate(work, event, 1)
+
+
+def test_candidate_checks_base_history_outside_pr_range(repository):
+    reverted(repository)
+    base = oid(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    work, event = candidate_checkout(repository, base, oid(repository))
+    assert candidate(work, event, 1).strip() == "publication_history_contains_private_origin"
+
+
+def test_candidate_binds_event_to_actual_checkout_and_both_parents(repository):
+    base = oid(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    head = oid(repository)
+    work, event = candidate_checkout(repository, base, head)
+    candidate(work, event)
+    for change in (
+        {"PUBLICATION_BASE": head},
+        {"PUBLICATION_HEAD": base},
+        {"PUBLICATION_HEAD": ""},
+        {"PUBLICATION_BASE": "registry=hidden"},
+        {"GITHUB_SHA": head},
+        {"GITHUB_EVENT_NAME": "unknown"},
+    ):
+        assert "publication_input_invalid" in candidate(work, event | change, 1)
+    merge = event["GITHUB_SHA"]
+    event.update(GITHUB_EVENT_NAME="workflow_dispatch", PUBLICATION_MERGE=merge, GITHUB_SHA=head)
+    candidate(work, event)
+    assert "publication_input_invalid" in candidate(work, event | {"GITHUB_SHA": base}, 1)
+    group = dict(event, GITHUB_EVENT_NAME="merge_group", GITHUB_SHA=merge, PUBLICATION_HEAD=merge)
+    candidate(work, group)
+    assert "publication_input_invalid" in candidate(work, group | {"PUBLICATION_HEAD": head}, 1)
+    push = {"GITHUB_EVENT_NAME": "push", "GITHUB_SHA": merge, "GITHUB_REF": "refs/heads/main"}
+    candidate(work, push)
+    assert "publication_input_invalid" in candidate(work, push | {"GITHUB_SHA": head}, 1)
+
+
+@pytest.mark.parametrize("missing", ["shallow", "ancestor", "blob"])
+def test_candidate_and_repository_report_require_complete_objects(repository, missing):
+    base = oid(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    work, event = candidate_checkout(repository, base, oid(repository))
+    run(work, sys.executable, str(GUARD), "check", "--require-complete")
+    if missing == "shallow":
+        (work / ".git/shallow").write_bytes((base + "\n").encode())
+    else:
+        obj = base if missing == "ancestor" else oid(work, f"HEAD:{LOCK.as_posix()}")
+        loose = work / ".git/objects" / obj[:2] / obj[2:]
+        loose.chmod(0o600)
+        loose.unlink()
+    report = run(work, sys.executable, str(GUARD), "check", "--require-complete", expected=1)
+    for error in (candidate(work, event, 1), report.stderr):
+        assert "publication_history_incomplete" in error and "git fetch" in error
 
 
 @pytest.mark.parametrize("case", ["empty", "stale", "tag", "merge", "existing"])
