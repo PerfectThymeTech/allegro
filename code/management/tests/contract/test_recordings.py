@@ -503,6 +503,37 @@ def stream_request(audio, send, receive, headers=None):
     )
 
 
+@pytest.mark.parametrize("audit_fails", [False, True])
+def test_saturated_playback_confirms_audit_before_sending_overload(audio, audit_fails):
+    pool = audio.gate.service.playback
+    assert all(pool.acquire() for _ in range(5))
+    audio.container.reject_replace = audit_fails
+    audio.container.replace_item = AsyncMock(wraps=audio.container.replace_item)
+    try:
+        result = audio.client.get(AUDIO, headers=audio.headers | {"Range": "bytes=44-45"})
+        assert not pool.acquire()
+    finally:
+        for _ in range(5):
+            pool.release()
+
+    private(result)
+    assert result.status_code == (503 if audit_fails else 429)
+    assert result.json() == {"code": "storage_unavailable" if audit_fails else "overload"}
+    assert "content-range" not in result.headers
+    audio.store.read_window.assert_not_awaited()
+    audio.container.replace_item.assert_awaited_once()
+    (item,) = audio.container.documents.values()
+    assert item["outcome"] == ("pending" if audit_fails else "failure")
+    assert item["reason"] == ("pending" if audit_fails else "overload")
+    audio.telemetry.event.assert_called_once_with(
+        "recording.played",
+        "failure",
+        reason="audit_unavailable" if audit_fails else "overload",
+        fields={"recording_id": LAB},
+        correlation_id=item["correlationId"],
+    )
+
+
 def test_five_slow_streams_refuse_only_authorized_overload_and_release_on_disconnect(audio):
     async def run():
         full, disconnect = asyncio.Event(), asyncio.Event()
@@ -611,7 +642,10 @@ def test_stream_cleanup_after_first_window_never_substitutes_content(audio, monk
 
 
 def test_stream_completion_outage_leaves_reserved_audit_and_reports_failure(audio):
+    messages = []
+
     async def send(message):
+        messages.append(message)
         if message["type"] == "http.response.body":
             audio.container.offline = True
 
@@ -619,6 +653,9 @@ def test_stream_completion_outage_leaves_reserved_audit_and_reports_failure(audi
         await asyncio.Event().wait()
 
     asyncio.run(stream_request(audio, send, receive))
+    start, body = messages
+    assert start["status"] == 200 and body["body"].startswith(b"RIFF") and not body["more_body"]
     (item,) = audio.container.documents.values()
     assert item["outcome"] == "pending"
+    audio.telemetry.event.assert_called_once()
     assert audio.telemetry.event.call_args.kwargs["reason"] == "audit_unavailable"

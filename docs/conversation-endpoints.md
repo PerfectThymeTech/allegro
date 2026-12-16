@@ -609,6 +609,8 @@ the request also returns an audited `404` without deleting anything. Malformed r
 and run IDs, including extra or encoded slashes, get the same private `404`; the audit
 omits the invalid ID. Invalid, repeated or unknown parameters return `400`;
 conflicting versions or undrained runs `409`; overload `429`; storage or audit outage `503`.
+If playback is full, management returns `429` only after confirming the refusal audit.
+An unconfirmed audit returns `503` before playback starts and never replaces audio already sent.
 Do not infer that a timed-out mutation had no effect. See the
 [full management contract](../specs/122-test-voice-recordings/contracts/management.md).
 

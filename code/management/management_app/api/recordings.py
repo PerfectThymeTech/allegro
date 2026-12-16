@@ -222,7 +222,7 @@ class RecordingAccess:
         response.headers.update(PRIVATE)
         return response
 
-    async def finish_stream(self, reservation: Reservation, reason: Reason) -> None:
+    async def finish_stream(self, reservation: Reservation, reason: Reason) -> Reason:
         try:
             await self.service.timed(
                 "audit",
@@ -233,6 +233,7 @@ class RecordingAccess:
         except AuditUnavailable:
             reason = "audit_unavailable"
         self._event("play", reservation.record.recording_id or "", reason, reservation)
+        return reason
 
 
 def _decimal(value: str) -> int:
@@ -329,8 +330,8 @@ class _Audio(Response):
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         service = self.access.service
         if not service.playback.acquire():
-            await self.access.finish_stream(self.reservation, "overload")
-            await failure(429)(scope, receive, send)
+            reason = await self.access.finish_stream(self.reservation, "overload")
+            await failure(429 if reason == "overload" else 503)(scope, receive, send)
             return
         try:
             writer = asyncio.create_task(self._write(scope, receive, send))
