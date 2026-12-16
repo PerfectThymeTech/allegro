@@ -196,7 +196,7 @@ identities or remove Terraform-managed bindings in the directory.
 The controller reads one private `admission/slot.json` record and updates it
 only by ETag. It never creates or resets a missing record. A separately authorized
 first deployment needs a private initialization procedure for the new, unused
-container: frozen, fence and exposure zero, empty used markers, no run, verified
+container: frozen, fence and exposure zero, empty `charges` and used markers, no run, verified
 consumer count, and alerts unverified. Before activation, verify routing and
 bind the review to the hash of the deployed controller's release and sizing
 projection. Missing initialization, uncertain history or a changed projection
@@ -213,6 +213,16 @@ content. An admission without completion after 30 minutes alerts independently
 of the verdict. Before enabling, verify ingestion and the existing action group's
 recipient and escalation routing. Alert delays or missing telemetry must never
 extend the deadline or release the slot. Cost alerts are not billing caps.
+
+The slot retains timestamped planned charges across releases. Count admissions
+strictly newer than `now - period_hours` plus the proposed run. Keep an outstanding
+reservation even past that boundary and accrue its reviewed residual hourly rate
+after the dispatch deadline until corroborated shutdown. A projected threshold
+hit freezes admission; a declined run incurs no reservation. Escalate to the
+reviewed owner and backup, reconcile actual Azure charges, and obtain a fresh
+protected unfreeze. Time alone never clears a freeze. A currency change, missing
+history or widening the period into discarded history blocks use; do not reset
+the slot to work around it.
 
 ## Renaming the repository
 

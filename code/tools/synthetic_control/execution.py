@@ -3,7 +3,7 @@
 import time
 from datetime import datetime
 
-from synthetic_control.admission import Controller, idle, signal
+from synthetic_control.admission import Controller, account, idle, signal
 from synthetic_protocol import Record, Throttled, Usage, digest, emit, encoded, require, summary
 
 TERMINAL = ("Succeeded", "Failed", "Stopped")
@@ -164,22 +164,36 @@ def reconcile(control: Controller) -> None:
         state, tag = control.read()
         run = state["run"]
         require(run["binding"] == binding and run["status"] == "fail")
+    limits = control.sizing["cost_controls"]
+
+    def outstanding(*, quarantine: bool = False) -> None:
+        changed = quarantine and run["cleanup"] != "quarantined"
+        if changed:
+            run["cleanup"] = "quarantined"
+        breach = not state["frozen"] and not account(state, limits, control.now())
+        if breach or changed:
+            control.store.write(state, tag)
+            signal(run, "quarantine", period_exposure=state["exposure"])
+
     if not run["host_id"] or run["pending_calls"]:
+        outstanding()
         return
     try:
         props = control.named(run)
-        if props["status"] not in TERMINAL:
-            if control.now() >= run["stop_at"] and not run.get("stop_requested"):
-                revoke(control, binding)
-            return
-        end = termination(run, props, control.now())
-    except ValueError, KeyError, TypeError, IndexError:
-        if run["cleanup"] != "quarantined":
-            run["cleanup"] = "quarantined"
-            control.store.write(state, tag)
-        signal(run, "quarantine")
+        end = termination(run, props, control.now()) if props["status"] in TERMINAL else None
+    except Exception as error:
+        outstanding(quarantine=True)
+        signal(run, "throttled" if isinstance(error, Throttled) else "dependency_failure")
+        return
+    if end is None:
+        if control.now() >= run["stop_at"] and not run.get("stop_requested"):
+            revoke(control, binding)
+        else:
+            outstanding()
         return
     run.update(cleanup="confirmed", terminated_at=end)
+    if not account(state, limits, control.now()):
+        signal(run, "failure", period_exposure=state["exposure"])
     control.store.write(state, tag)
 
 
@@ -198,6 +212,8 @@ def monitor(control: Controller) -> None:
                 if not idle(state):
                     binding = state["run"]["binding"]
                     ref = binding["execution_ref"]
+                    account(state, control.sizing["cost_controls"], control.now())
+                    metrics["period_exposure"] = state["exposure"]
                     if state["run"]["status"] == "pending":
                         metrics["elapsed_seconds"] = control.now() - binding["requested_at"]
                 emit("controller", "health", ref, **metrics)

@@ -116,6 +116,64 @@ def test_no_launch_overrides_or_replay(control):
     assert control.store.value["run"]["stop_at"] == control.binding["deadline"]
 
 
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_rolling_cost_survives_restart_and_rotation(control, offset, capsys):
+    from synthetic_control.admission import Controller
+    from synthetic_protocol import digest
+
+    limits = control.sizing["cost_controls"]
+    limits.update(period_hours=2, alert_threshold=0.64)
+    control.store.value["reviewed"] = digest(control.record)
+    control.start(control.binding)
+    control.cancel(control.binding)
+    control.clock[0] += 7200 + offset
+    control.reconcile()
+    assert control.store.value["run"]["cleanup"] == "confirmed"
+
+    record = deepcopy(control.record)
+    record["release"]["source_sha"] = "d" * 40
+    control.store.value["reviewed"] = digest(record)
+    restarted = Controller(control.store, control.arm, control.job, record, control.now)
+    restarted.expected = control.expected
+    now = int(control.now())
+    binding = {
+        **control.binding,
+        "release": record["release"],
+        "run_id": 106,
+        "nonce": "c" * 32,
+        "execution_ref": "d" * 32,
+        "requested_at": now,
+        "deadline": now + 1800,
+    }
+    if offset < 0:
+        with pytest.raises(ValueError, match="synthetic_cost_freeze"):
+            restarted.start(binding)
+        event = json.loads(capsys.readouterr().out.splitlines()[-1])
+        assert event["period_exposure"] == 0.64
+        assert control.store.value["frozen"]
+        control.clock[0] += 2
+        with pytest.raises(ValueError):
+            restarted.start(binding)
+    else:
+        restarted.start(binding)
+        assert control.store.value["exposure"] == 0.32
+        assert len(control.store.value["charges"]) == 1
+
+
+def test_unsettled_cost_never_ages_out(control, capsys):
+    control.start(control.binding)
+    control.responses["execution"]["properties"]["status"] = "Running"
+    control.clock[0] += 25 * 3600
+    control.reconcile()
+    state = control.store.value
+    assert state["frozen"] and state["run"]["cleanup"] == "quarantined"
+    assert state["exposure"] >= 0.32 + 24 * 5.9
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert any(e.get("period_exposure", 0) >= 10 for e in events)
+    with pytest.raises(ValueError):
+        control.maintenance("unfreeze")
+
+
 @pytest.mark.parametrize(
     "fault", ["stale", "lost", "async", "wrong_id", "digest", "sidecar", "cost"]
 )

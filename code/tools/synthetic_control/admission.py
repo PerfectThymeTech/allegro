@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Callable, Mapping
+from fractions import Fraction
 from typing import Any
 
 import synthetic_protocol as protocol
@@ -32,6 +33,49 @@ def signal(run: Record, event: str, **metrics: float) -> None:
 
 def idle(state: Record) -> bool:
     return state["run"] is None or state["run"]["cleanup"] == "confirmed"
+
+
+def account(state: Record, limits: Record, now: float, *, admitting: bool = False) -> bool:
+    """Keep the current reservation until settlement, even outside the rolling window."""
+    cutoff = now - 3600 * limits["period_hours"]
+    charges = state.setdefault("charges", [])
+    if (
+        (
+            not charges
+            and (state["exposure"] or (state["fence"] and "discarded_through" not in state))
+        )
+        or state.setdefault("currency", limits["currency"]) != limits["currency"]
+        or state.get("discarded_through", cutoff) > cutoff
+    ):
+        state["frozen"] = True
+        return False
+    retained = []
+    for index, (at, amount) in enumerate(charges):
+        require(0 < at <= now and amount > 0)
+        if at > cutoff or (not idle(state) and index == len(charges) - 1):
+            retained.append([at, amount])
+        else:
+            state["discarded_through"] = at
+    total = sum((Fraction(str(value)) for _, value in retained), Fraction())
+    if admitting:
+        total += Fraction(str(limits["planned_run"]))
+        retained.append([now, limits["planned_run"]])
+    else:
+        run = state["run"]
+        end = run.get("terminated_at", now)
+        elapsed = max(0, end - run["stop_at"])
+        if elapsed and end > cutoff:
+            residual = Fraction(str(elapsed)) * Fraction(str(run["residual_per_hour"])) / 3600
+            total += residual
+            if idle(state):
+                retained.append([end, float(residual)])
+    state["exposure"] = float(total)
+    breach = total >= Fraction(str(limits["alert_threshold"]))
+    if not (admitting and breach):
+        state["charges"] = retained
+    if breach:
+        state["frozen"] = True
+    return not breach
 
 
 def normalize(template: Record) -> Record:
@@ -174,14 +218,14 @@ class Controller:
         state["used"] = {key: end for key, end in state["used"].items() if end + 60 >= now}
         require(not set(keys).intersection(state["used"]))
         limits = self.sizing["cost_controls"]
-        exposure = state["exposure"] + limits["planned_run"]
-        if exposure >= limits["alert_threshold"]:
-            state["frozen"] = True
+        previous = state["exposure"]
+        if not account(state, limits, now, admitting=True):
+            projected = state["exposure"]
+            state["exposure"] = previous
             self.store.write(state, tag)
-            signal({"binding": binding}, "failure", period_exposure=exposure)
+            signal({"binding": binding}, "failure", period_exposure=projected)
             raise ValueError("synthetic_cost_freeze")
         verify_job(self.arm("GET", self.job), self.expected)
-        state["exposure"] = exposure
         state["used"].update(dict.fromkeys(keys, binding["deadline"]))
         state["fence"] += 1
         run = {
@@ -190,6 +234,7 @@ class Controller:
             "status": "pending",
             "cleanup": "held",
             "stop_at": binding["deadline"],
+            "residual_per_hour": limits["residual_per_hour"],
             "host_id": None,
             "claim": None,
             "challenge": None,
@@ -203,7 +248,10 @@ class Controller:
         self.live(run)
         self.store.write(state, tag)
         signal(
-            run, "admitted", period_exposure=exposure, residual_per_hour=limits["residual_per_hour"]
+            run,
+            "admitted",
+            period_exposure=state["exposure"],
+            residual_per_hour=limits["residual_per_hour"],
         )
         return run
 
