@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,4 @@ on the human's behalf.
 - 2026-12-16 — tasks updated: T003, T006 and T019-T021 trace A1; analysis and implementation approval remain pending
 - 2026-12-16 — analyze passed after 2 passes; A1 resolved by the human answer, no remaining findings or accepted risks; waiting for explicit implementation approval
 - 2026-12-16 — approved for implementation by @marvinbuss (#238 comment 7786607303)
+- 2026-12-16 — implement session: T001–T001 (Phase 1: Setup)

@@ -7,7 +7,7 @@ assets, dispatches a workflow, buys capacity or enables a lane.
 
 ## Phase 1: Setup
 
-- [ ] T001 Establish deterministic fake-clock and paired synthetic run fixtures in `code/tools/tests/test_management_profile.py` for both hosted platforms, warm and cold runs, nested spans and interrupted work. Keep sample data synthetic and separate from benchmark evidence.
+- [X] T001 Establish deterministic fake-clock and paired synthetic run fixtures in `code/tools/tests/test_management_profile.py` for both hosted platforms, warm and cold runs, nested spans and interrupted work. Keep sample data synthetic and separate from benchmark evidence.
 
 ## Phase 2: Foundational
 
