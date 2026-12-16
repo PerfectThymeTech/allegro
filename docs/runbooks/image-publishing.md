@@ -133,6 +133,10 @@ The commit group prevents overlap but does not guarantee that `main` runs first.
 wrote neither version tag. A denied or inconclusive lookup is different: restore access or resolve the
 registry problem before deciding that an image is missing.
 
+The summary can also report **version already exists** for the same image. Publishing the missing
+commit will not free that version. [Inspect the pair](#recover-a-failed-release) rather than
+rerunning a duplicate. Without a verified source, even a destination 404 is inconclusive.
+
 1. In **Actions → Publish Images**, find the `main` push for that exact SHA. Let it finish. If there
    is no such run, have the maintainer arrange publication of that commit through `main`; do not
    substitute a newer branch tip or build from the release.

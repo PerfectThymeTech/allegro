@@ -60,31 +60,33 @@ def resolve(client, source, version, *, deadline):
             blockers.append(f"{image}: release deadline reached before lookup")
             continue
         name = verifier.repository(f"{ROOT}/{image}", source)
+        digest = None
         try:
             response = lookup(name, source)
             if verifier.manifest_missing(response):
                 missing_source = True
                 blockers.append(f"{image}: missing commit image")
-                continue
-            digest = verifier.release_digest(response)
+            else:
+                digest = verifier.release_digest(response)
         except verifier.UnsupportedManifest:
             blockers.append(f"{image}: unsupported or ambiguous commit manifest")
-            continue
-        except ValueError, httpx.HTTPError:
+        except ValueError, httpx.HTTPError, httpx.InvalidURL:
             blockers.append(f"{image}: commit image unavailable")
-            continue
+
         try:
-            verifier.require_absent(lookup(name, version))
+            verifier.require_absent(lookup(name, version), package_readable=digest is not None)
         except verifier.TagExists:
             blockers.append(f"{image}: version already exists")
-        except ValueError, httpx.HTTPError:
+        except ValueError, httpx.HTTPError, httpx.InvalidURL:
             blockers.append(f"{image}: version lookup inconclusive")
         else:
-            candidates.append(Candidate(image, digest))
+            if digest is not None:
+                candidates.append(Candidate(image, digest))
     if missing_source:
         blockers.append(
             f"Wait for `main` to publish `{source}` for both images, "
-            "then resolve any other blockers and rerun this release."
+            "then rerun this release only if both version tags are free and all other blockers "
+            "are resolved. Inspect any existing version before recovery."
         )
     return candidates, blockers
 

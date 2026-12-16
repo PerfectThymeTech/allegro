@@ -281,6 +281,54 @@ def test_duplicate_blocks_the_pair_even_if_equal(registry, image, same_digest, c
 
 
 @pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("duplicate", [True, False], ids=["taken", "unproven-absence"])
+@pytest.mark.parametrize(
+    "problem,source_reason",
+    [
+        ("missing", "missing commit image"),
+        ("denied", "commit image unavailable"),
+        ("timeout", "commit image unavailable"),
+        ("malformed", "unsupported or ambiguous commit manifest"),
+    ],
+)
+def test_failed_source_still_checks_destination_under_release_deadline(
+    registry, release_clock, image, duplicate, problem, source_reason, capsys
+):
+    if problem == "missing":
+        del registry.manifests[image, TAG]
+    elif problem == "denied":
+        registry.responses[image, TAG] = httpx.Response(403, text=PRIVATE)
+    elif problem == "timeout":
+        registry.responses[image, TAG] = httpx.ReadTimeout(PRIVATE)
+    else:
+        registry.responses[image, TAG] = manifest_response(PRIVATE.encode(), OCI)
+    if duplicate:
+        registry.manifests[image, VERSION] = DIGESTS[image]
+    before = registry.manifests.copy()
+    release_clock.now = release_clock.cutoff - 9
+    timeouts = []
+
+    def spend_time(request):
+        if f"/{image}/manifests/" in request.url.path:
+            timeouts.append(request.extensions["timeout"]["read"])
+            release_clock.now += 4
+
+    registry.client.event_hooks["request"].append(spend_time)
+    assert registry.release() == 2
+    assert not registry.commands and registry.manifests == before
+    summary = assert_redacted(registry, capsys)
+    destination_reason = "version already exists" if duplicate else "version lookup inconclusive"
+    assert f"{image}: {source_reason}" in summary
+    assert f"{image}: {destination_reason}" in summary
+    assert "preflight failed; no writes" in summary
+    assert ("`main`" in summary) == (problem == "missing")
+    if problem == "missing":
+        assert TAG in summary and "rerun" in summary
+    assert timeouts == [9, 5]
+    assert registry.history.count(("read", image, VERSION)) == 1
+
+
+@pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize("tag", [TAG, VERSION])
 @pytest.mark.parametrize(
     "body",

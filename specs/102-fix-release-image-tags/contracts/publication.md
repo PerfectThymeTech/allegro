@@ -112,11 +112,13 @@ remaining work budget. Do not start a copy with less than one second left.
 On expiry, stop without retries and report any confirmed, uncertain and
 unattempted writes for both images. Do not use the reserve for readback.
 
-1. For both images, use the verifier's repository validation and manifest
-   reads. Require a readable public commit manifest and valid digest, then
-   apply the shared absence check to the version. Collect blockers for both
-   images. On confirmed missing source say which commit image is
-   missing and to rerun after `main` publishes it.
+1. Check each source and destination independently within the same release
+   deadline. Report an existing version even if the source is missing,
+   unreadable or invalid. Without a verified public source manifest and
+   digest, a destination 404 is inconclusive, never permission to write.
+   Collect both images' blockers. On confirmed missing source name the
+   commit image and explain that a rerun after `main` publishes it still
+   requires both versions to be free.
 2. If lookups pass, apply the shared scan to both public `IMAGE@DIGEST`
    references, never a mutable tag or cached build. Collect redacted results.
 3. Only after both pass, record commit, version and both expected digests.

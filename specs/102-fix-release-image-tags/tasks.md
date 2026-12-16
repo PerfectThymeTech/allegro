@@ -69,6 +69,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 - [X] T030 [US1] Report the exact digest from the successful anonymous commit pull without another tag lookup. Verify both matrix images against a changed tag and preserve failed-pull evidence (FR-005, FR-006, FR-008).
 - [X] T031 [US1] Stream and bound commit package and destination reads under one deadline from authorization. Test expiry and oversized responses for each image, with redacted inconclusive failures before build or write (FR-005, FR-008, SC-004).
 - [X] T032 [US1] Charge setup and every publication phase to one release-job deadline, reserving time for the redacted summary. Exercise expiry before and after writes offline, preserving both outcomes and stopping further writes without retries (FR-008, FR-013).
+- [X] T033 [US1] Check each version destination even after its source fails. Report confirmed duplicates alongside source blockers, never infer absence without a verified source, and test both packages with the existing release deadline and zero writes (FR-002, FR-003, FR-008, FR-012).
 
 ## Dependencies and execution order
 

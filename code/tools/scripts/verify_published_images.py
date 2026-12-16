@@ -187,11 +187,11 @@ def manifest_missing(response: httpx.Response) -> bool:
     )
 
 
-def require_absent(response: httpx.Response) -> None:
-    """Check a destination after proving read access to the same package."""
+def require_absent(response: httpx.Response, *, package_readable: bool) -> None:
+    """A destination can prove presence alone, but absence requires package evidence."""
     if response.status_code == 200:
         raise TagExists("published_image_tag_exists")
-    if not manifest_missing(response):
+    if not package_readable or not manifest_missing(response):
         raise ValueError("published_image_lookup_failed")
 
 
@@ -220,7 +220,7 @@ def tag_free(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
         if tag in tags:
             raise TagExists("published_image_tag_exists")
         response = _registry_document(client, f"{base}/manifests/{tag}", headers, deadline)
-        require_absent(response)
+        require_absent(response, package_readable=True)
         _remaining(deadline)
     except TagExists:
         raise
