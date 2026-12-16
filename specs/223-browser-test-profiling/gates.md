@@ -1,13 +1,13 @@
 ---
 feature: 223-browser-test-profiling
 issue: 223
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,4 @@ on the human's behalf.
 - 2026-12-16 — resumed: planning on #238 after exact tree transfer b98db4c9; answers #238 comment 7778368235 and #242 comment 7778750375
 - 2026-12-16 — plan created or updated: existing Foundation CI producer, offline parity and organic comparison; shared wiring and conditional pilot separate
 - 2026-12-16 — tasks created or updated: T001-T023; pilot and shared workflow changes excluded
+- 2026-12-16 — analyze pass 1: 1 finding posted as a question (A1 HIGH: partial or unknown cache restores and benchmark eligibility); no implementation approval

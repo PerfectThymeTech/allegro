@@ -1,17 +1,63 @@
 ---
 feature: 223-browser-test-profiling
-gate: clarify
-round: 2
-status: answered
+gate: analyze
+round: 1
+status: open
 ---
 
-# Answered questions: clarify round 2
+# Open questions: analysis pass 1
+
+## Q1: Cache evidence for comparable runs
+
+**Question:** When only one cache was restored, or restore evidence is missing, how should the profile label the run and should it count toward the ten comparable runs? (A1, HIGH; FR-003, FR-010, SC-001, SC-003)
+
+Why it matters: [FR-003](spec.md#functional-requirements) requires cold or
+warm. The [assumptions](spec.md#assumptions) and [data model](data-model.md#identity-and-lifecycle)
+define neither restored as cold and both restored as warm.
+[Foundation CI](../../.github/workflows/ci.yml#L170-L188) enables uv caching,
+disables setup-node package caching and passes no paired restore signals.
+A dependency-only hit could therefore be neither cold nor warm. Excluding
+all such observations could prevent an organic benchmark; guessing could
+misrepresent a speedup. An unknown cache state is not a failed test.
+
+**Recommended:** Option A: record `mixed` separately for a verified single-cache hit, compare only identical restore patterns, and exclude `unknown` from performance decisions. Preserve every run for test parity and report actual counts.
+
+| Option | Resolution |
+| --- | --- |
+| A | Amend FR-003, FR-010 and the assumptions to allow mixed and unknown labels. Count verified mixed runs only within like-for-like cohorts of at least ten per variant and platform. Never pool different restore patterns or count unknowns. |
+| B | Keep only fully cold or fully warm runs eligible. Mark mixed or unknown evidence unclassified, show it separately and leave the benchmark incomplete until enough qualifying organic runs exist. |
+| Short | Supply another classification and eligibility rule. |
+
+Apply the decision to the profile contract, `Run.kind` and T003, T006,
+T019-T021. Neither choice changes cache policy, authorizes dispatches,
+changes shared YAML here or grants implementation approval.
+
+## Pass 1 coverage
+
+All 21 requirements and seven success criteria map to the 23 unchecked tasks.
+One ambiguity (A1), no duplicates, no critical or constitutional conflicts,
+no unmapped tasks and no accepted risks. Coverage means a planned check, not
+proof of implementation.
+
+| Scope | Tasks | Notes |
+| --- | --- | --- |
+| FR-001 to FR-005, FR-019; SC-001, SC-002 | T001-T010 | Collection, timing, safe local and CI output; A1 affects run kind. |
+| FR-006 to FR-010; SC-003, SC-007 | T011-T015, T019-T021 | Isolation and performance; A1 affects eligible cohorts. |
+| FR-011 to FR-015, FR-018; SC-004, SC-005 | T016-T018, T020, T023 | Parity here; live partition checks only in a separately authorized pilot. |
+| FR-016, FR-017; SC-006 | T019-T021, T023 | Cost, queue and threshold tests; separate publication wiring. |
+| FR-020, FR-021 | T010, T022-T023 | Documentation and coordinated integration evidence. |
+
+T003 cites all 19 named fields across Run, Module, Test and Phase in
+[data-model.md](data-model.md); no unresolved citations. T017 derives the
+manifest. T020 applies the benchmark observation and decision contract.
+
+## Answered questions: clarify round 2
 
 Answered by @marvinbuss in [PR #242](https://github.com/PerfectThymeTech/allegro/pull/242#issuecomment-7778750375): Q1 A, with the additional constraints recorded in the specification's Clarifications section.
 
 Round 1 was answered by @marvinbuss in [PR #238](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7778368235). The complete answers are recorded in the specification's Clarifications section.
 
-## Q1: Compliant delivery of reporting workflow changes
+### Q1: Compliant delivery of reporting workflow changes
 
 **Question:** How should the reporting workflow changes be delivered given that the constitution requires shared `.github/` assets to change only in dedicated pull requests? (FR-021)
 
