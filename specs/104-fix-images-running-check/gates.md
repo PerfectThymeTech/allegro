@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 3
+converge_passes: 4
 converge_gap_passes: 0
 review_rounds: 10
 updated: 2026-12-16
@@ -110,3 +110,5 @@ on the human's behalf.
 - 2026-12-16 — Converged after 3 passes; no new tasks. All 220 checker/delivery tests passed. Offline tools: 757 passed, 5 Docker-dependent skips, one unrelated failure-gate timeout passed in isolation. Ruff, strict modules, secret and whitespace hooks, and headings and links in 190 documents passed. No live Azure operations.
 - 2026-12-16 — review round 9: 2 applied, 0 rejected, 0 escalated; acknowledged maintainer fixes d542632ba and 52d79bf70 already at the PR head for both resolved FR-004 threads
 - 2026-12-16 — review round 10: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
+- 2026-12-16 — FR-004 review root 4946403651 (af7f20a): stale and matching named-image cases failed before the fix. With a malformed list template all three cases fail immediately with revisions_unreadable, one named GET and no sleep. Only the stale reference adds image_mismatch; an invalid named reference is redacted and falls back to configured.
+- 2026-12-16 — Converged after 4 passes; no new tasks. All 223 checker and delivery tests passed. Offline tools: 760 passed, 5 Docker-dependent skips, one management timeout passed in isolation. Ruff, strict modules, offline secrets and headings and links in 190 documents passed.
