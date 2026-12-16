@@ -140,6 +140,15 @@ retire through protected delivery before the directory administrator removes
 dedicated access or registration via its owning procedure. Never delete shared
 identities or remove Terraform-managed bindings in the directory.
 
+The regional workspace watches controller events keyed by opaque `execution_ref`.
+Emit `admitted`, `completed`, `failure`, `dependency_failure` and `quarantine`;
+report numeric `elapsed_seconds`, `cpu_percent`, `memory_percent`, `period_exposure`
+(the reviewed currency and rolling period) and `residual_per_hour`, never sample
+content. An admission without completion after 30 minutes alerts independently
+of the verdict. Before enabling, verify ingestion and the existing action group's
+recipient and escalation routing. Alert delays or missing telemetry must never
+extend the deadline or release the slot. Cost alerts are not billing caps.
+
 ## Renaming the repository
 
 The product is called Allegro; the repository moves from `marvinbuss/caller-ai` to `marvinbuss/allegro`. The

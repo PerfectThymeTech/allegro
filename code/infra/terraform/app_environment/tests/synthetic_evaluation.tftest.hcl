@@ -319,8 +319,13 @@ run "isolated_allocation" {
       toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.synthetic)) == toset(["failure", "latency", "dependency", "saturation", "cost", "quarantine", "missing"]) &&
       alltrue([for rule in azurerm_monitor_scheduled_query_rules_alert_v2.synthetic :
         rule.location == "swedencentral" && one(rule.action[0].action_groups) == module.monitoring.action_group_id &&
-        strcontains(rule.criteria[0].query, "execution_ref")
-      ])
+        one(rule.scopes) == module.monitoring.workspace_id &&
+        strcontains(rule.criteria[0].query, "execution_ref") &&
+        strcontains(rule.criteria[0].query, "ContainerAppName_s == 'fixture-control'") &&
+        endswith(trimspace(rule.criteria[0].query), "summarize Count = count() by execution_ref")
+      ]) &&
+      strcontains(local.synthetic_signals.cost, ">= 10") &&
+      strcontains(local.synthetic_signals.missing, "completed == 0")
     )
     error_message = "Regional execution-correlated telemetry must alert the existing action group."
   }
@@ -333,4 +338,37 @@ run "reject_reused_controller_image" {
     app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = merge(var.control, { digest = var.evaluation.release.digest }) })
   }
   expect_failures = [var.app_environment]
+}
+
+run "reject_expired_evidence" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, {
+        evidence = [for item in var.evaluation.evidence : merge(item, { observed = "2020-01-01" })]
+      })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "retired_has_no_evaluation_resources" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = { mode = "retire", release = var.evaluation.release }
+    })
+  }
+  assert {
+    condition = (
+      output.evaluation_services == null && length(azurerm_container_app_job.synthetic) == 0 &&
+      length(azurerm_container_app.synthetic) == 0 && length(azapi_resource.synthetic_storage) == 0 &&
+      length(azurerm_monitor_scheduled_query_rules_alert_v2.synthetic) == 0 &&
+      length(module.synthetic_identity) == 0 && length(azurerm_federated_identity_credential.synthetic) == 0
+    )
+    error_message = "Retirement must not plan any evaluation resources."
+  }
 }

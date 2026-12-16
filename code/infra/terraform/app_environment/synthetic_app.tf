@@ -57,3 +57,54 @@ resource "azurerm_container_app_job" "synthetic" {
     }
   }
 }
+
+locals {
+  synthetic_signals = local.evaluating ? {
+    failure    = "where event == 'failure'"
+    latency    = "where todouble(signal.elapsed_seconds) > ${local.schedule.evaluation_seconds}"
+    dependency = "where event == 'dependency_failure'"
+    saturation = "where todouble(signal.cpu_percent) >= ${var.app_environment.monitoring.alerts.cpu_percent} or todouble(signal.memory_percent) >= ${var.app_environment.monitoring.alerts.memory_percent}"
+    cost       = "where todouble(signal.period_exposure) >= ${local.limits.alert_threshold} or todouble(signal.residual_per_hour) > ${local.limits.residual_per_hour}"
+    quarantine = "where event == 'quarantine'"
+    missing    = "summarize started = minif(TimeGenerated, event == 'admitted'), completed = countif(event == 'completed') by execution_ref | where started <= ago(30m) and completed == 0"
+  } : {}
+}
+
+resource "azurerm_monitor_scheduled_query_rules_alert_v2" "synthetic" {
+  for_each = local.synthetic_signals
+
+  name                  = "alert-${local.evaluation.names.job}-${each.key}"
+  resource_group_name   = azurerm_resource_group.apps.name
+  location              = var.environment.location
+  scopes                = [module.monitoring.workspace_id]
+  severity              = 2
+  evaluation_frequency  = "PT5M"
+  window_duration       = "PT1H"
+  skip_query_validation = true
+  tags                  = local.tags
+
+  criteria {
+    query                   = <<-KQL
+      ContainerAppConsoleLogs_CL
+      | where ContainerAppName_s == '${local.evaluation.names.controller}'
+      | extend signal = parse_json(Log_s)
+      | extend execution_ref = tostring(signal.execution_ref), event = tostring(signal.event)
+      | where execution_ref matches regex '^[a-zA-Z0-9_-]{1,128}$'
+      | ${each.value}
+      | summarize Count = count() by execution_ref
+    KQL
+    time_aggregation_method = "Total"
+    metric_measure_column   = "Count"
+    operator                = "GreaterThan"
+    threshold               = 0
+    dimension {
+      name     = "execution_ref"
+      operator = "Include"
+      values   = ["*"]
+    }
+  }
+
+  action {
+    action_groups = [module.monitoring.action_group_id]
+  }
+}
