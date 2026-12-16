@@ -11,7 +11,7 @@ assets, dispatches a workflow, buys capacity or enables a lane.
 
 ## Phase 2: Foundational
 
-- [ ] T002 Write failing schema and disclosure tests in `code/tools/tests/test_management_profile.py` for duplicate or malformed fields, invalid times, unsafe IDs, hostile Markdown, parameterized payloads, paths, URLs, ports, certificates, tokens and credentials in every output (FR-004, SC-002).
+- [X] T002 Write failing schema and disclosure tests in `code/tools/tests/test_management_profile.py` for duplicate or malformed fields, invalid times, unsafe IDs, hostile Markdown, parameterized payloads, paths, URLs, ports, certificates, tokens and credentials in every output (FR-004, SC-002).
 - [ ] T003 Implement the closed v1 schema, deterministic safe IDs, validation and atomic checkpoint writer in `code/tools/scripts/management_profile.py` per [data-model.md](data-model.md): `Run.run_id`, `Run.attempt`, `Run.platform`, `Run.kind` (use the dependency/frontend restore table), `Run.outcome`, `Run.suite_seconds`, `Run.phases`, `Run.modules`, `Module.module`, `Module.seconds`, `Module.tests`, `Module.phases`, `Test.id`, `Test.seconds`, `Test.outcome`, `Test.phases`, `Phase.name`, `Phase.seconds`, `Phase.outcome`. Prove T002 passes.
 
 ## Phase 3: US1 - See where time goes (P1, MVP)

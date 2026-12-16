@@ -1,5 +1,9 @@
 """Synthetic management profiles for contract tests, never benchmark evidence."""
 
+import json
+import re
+from pathlib import Path
+
 import pytest
 
 
@@ -114,3 +118,212 @@ def test_interruption_preserves_completed_setup_only(interrupted_run):
         "readiness",
         "browser_startup",
     ]
+
+
+@pytest.fixture
+def profile(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import management_profile
+
+    return management_profile
+
+
+@pytest.fixture
+def run(clock):
+    return _profile(clock, "windows", "warm")
+
+
+@pytest.mark.parametrize(
+    ("dependency", "frontend", "expected"),
+    [
+        (True, True, "warm"),
+        (False, False, "cold"),
+        (True, False, "mixed-dependency-only"),
+        (False, True, "mixed-frontend-only"),
+        (None, True, "unknown"),
+        (False, None, "unknown"),
+        ("false", True, "unknown"),
+        (1, 0, "unknown"),
+    ],
+)
+def test_only_verified_cache_signals_count(profile, dependency, frontend, expected):
+    assert profile.run_kind(dependency, frontend) == expected
+
+
+def test_checkpoints_round_trip_without_losing_repeated_spans(
+    profile, paired_runs, interrupted_run, tmp_path
+):
+    path = tmp_path / "results" / "profile.json"
+    for run in (interrupted_run, *paired_runs):
+        run["modules"][0]["phases"].append(_phase("compile", 0))
+        profile.write_checkpoint(path, run)
+        assert profile.read_profile(path) == run
+        assert list(path.parent.iterdir()) == [path]
+
+
+def test_failed_and_unstarted_work_is_representable(profile, run):
+    run.update(
+        outcome="failed", suite_seconds=None, modules=[], phases=[_phase("export", 2, "error")]
+    )
+    profile.validate(run)
+    run.update(outcome="incomplete", phases=[_phase("export", None, "incomplete")])
+    profile.validate(run)
+
+
+def test_failed_setup_does_not_invent_a_call(profile, run):
+    run["outcome"] = "failed"
+    module = run["modules"][0]
+    module["phases"][1]["outcome"] = "timeout"
+    test = module["tests"][0]
+    test["outcome"] = "error"
+    test["phases"][0]["outcome"] = "error"
+    test["phases"][1] = _phase("call", None, "not_run")
+    test["phases"][2]["outcome"] = "error"
+    profile.validate(run)
+
+
+@pytest.mark.parametrize("level", ["run", "module", "test", "phase"])
+@pytest.mark.parametrize("bad", [-1, True, "0", None, float("inf"), float("nan"), 10**400])
+def test_every_elapsed_time_requires_a_finite_nonnegative_number(profile, run, level, bad):
+    module = run["modules"][0]
+    test = module["tests"][0]
+    record = {"run": run, "module": module, "test": test, "phase": test["phases"][0]}[level]
+    record["suite_seconds" if level == "run" else "seconds"] = bad
+    with pytest.raises(profile.ProfileError):
+        profile.validate(run)
+
+
+@pytest.mark.parametrize("mutation", ["extra", "missing"])
+def test_schema_is_closed_at_every_level(profile, run, mutation, tmp_path, capsys):
+    module = run["modules"][0]
+    test = module["tests"][0]
+    for record in (run, module, test, *run["phases"], *module["phases"], *test["phases"]):
+        original = record.copy()
+        if mutation == "extra":
+            record["fixture"] = "private sample"
+        else:
+            record.pop(next(iter(record)))
+        with pytest.raises(profile.ProfileError, match="^invalid_profile$"):
+            profile.write_checkpoint(tmp_path / "profile.json", run)
+        record.clear()
+        record.update(original)
+    assert not list(tmp_path.iterdir())
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize(
+    ("location", "value"),
+    [
+        (("run_id",), "job|[link](https://example.invalid)"),
+        (("attempt",), True),
+        (("attempt",), 0),
+        (("platform",), "windows\n## injected"),
+        (("kind",), "mixed"),
+        (("outcome",), "skipped"),
+        (("modules",), {}),
+        (("modules",), []),
+        (("phases",), []),
+        (("phases", 0, "name"), "cleanup"),
+        (("modules", 0, "module"), "../test_private.py"),
+        (("modules", 0, "tests"), []),
+        (("modules", 0, "phases", 0, "name"), "export"),
+        (("modules", 0, "tests", 0, "id"), "code/management/tests/unit/test_other.py::test_x"),
+        (("modules", 0, "tests", 0, "outcome"), ["passed"]),
+        (("modules", 0, "tests", 0, "phases", 1, "name"), "setup"),
+        (("modules", 0, "tests", 0, "phases", 1, "outcome"), "not_run"),
+    ],
+)
+def test_reject_malformed_or_misplaced_fields(profile, run, location, value):
+    record = run
+    for key in location[:-1]:
+        record = record[key]
+    record[location[-1]] = value
+    with pytest.raises(profile.ProfileError):
+        profile.validate(run)
+
+
+def test_duplicate_keys_and_records_are_not_collapsed(profile, run, tmp_path):
+    path = tmp_path / "profile.json"
+    text = json.dumps(run)
+    for key in ("attempt", "seconds"):
+        path.write_text(text.replace(f'"{key}":', f'"{key}": 1, "{key}":', 1), encoding="utf-8")
+        with pytest.raises(profile.ProfileError):
+            profile.read_profile(path)
+    for records in (run["modules"], run["phases"], run["modules"][0]["tests"]):
+        records.append(records[0])
+        with pytest.raises(profile.ProfileError):
+            profile.validate(run)
+        records.pop()
+
+
+def test_malformed_and_mismatched_checkpoints_fail_closed(profile, run, tmp_path):
+    path = tmp_path / "profile.json"
+    for data in (b'{"private":', b"\xff", b"null", b"[]"):
+        path.write_bytes(data)
+        with pytest.raises(profile.ProfileError, match="^invalid_profile$"):
+            profile.read_profile(path)
+    profile.write_checkpoint(path, run)
+    assert profile.read_profile(path, expected=("1", 1, "windows")) == run
+    for key in (("2", 1, "windows"), ("1", 2, "windows"), ("1", 1, "ubuntu")):
+        with pytest.raises(profile.ProfileError, match="^profile_mismatch$"):
+            profile.read_profile(path, expected=key)
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        "/tmp/tests/test_private.py::test_x",
+        r"C:\private\tests\test_private.py::test_x",
+        "tests/../test_private.py::test_x",
+        "tests/unit/test_x.py::test_x|`hidden`",
+        "tests/unit/test_x.py::test_x\n<!-- hidden -->",
+        "tests/unit/test_x.py::test_x[unclosed",
+    ],
+)
+def test_unsafe_node_ids_are_never_echoed(profile, node):
+    with pytest.raises(profile.ProfileError, match="^invalid_profile$"):
+        profile.safe_test_id(node)
+
+
+def test_parameters_are_opaque_stable_and_distinct(profile, run, tmp_path, capsys):
+    module = run["modules"][0]
+    test = module["tests"][0]
+    base = "tests/browser/test_synthetic.py::TestPage::test_open"
+    canonical = module["module"] + "::TestPage::test_open"
+    assert profile.safe_test_id(base) == canonical
+    payload = (
+        "[caller sample|`fixture` <img> https://example.invalid:49151 "
+        "/tmp/private.pem -----BEGIN CERTIFICATE----- sample-token sample-credentials]"
+    )
+    safe = profile.safe_test_id(base + payload)
+    assert re.fullmatch(re.escape(canonical) + r"#[0-9a-f]{64}", safe)
+    assert safe == profile.safe_test_id(base.replace("/", "\\") + payload)
+    assert safe != profile.safe_test_id(base + "[other]")
+    assert safe.split("#")[1] != profile.safe_test_id(base + "_other" + payload).split("#")[1]
+    path = tmp_path / "profile.json"
+    test["id"] = safe
+    profile.write_checkpoint(path, run)
+    assert json.loads(path.read_text(encoding="utf-8")) == run
+    test["id"] = canonical + payload
+    with pytest.raises(profile.ProfileError, match="^invalid_profile$"):
+        profile.write_checkpoint(path, run)
+    assert profile.read_profile(path)["modules"][0]["tests"][0]["id"] == safe
+    assert capsys.readouterr() == ("", "")
+
+
+def test_failed_replace_preserves_last_checkpoint(profile, interrupted_run, tmp_path, monkeypatch):
+    path = tmp_path / "profile.json"
+    profile.write_checkpoint(path, interrupted_run)
+
+    def fail_replace(source, target):
+        assert source.parent == target.parent == tmp_path
+        assert source != target == path
+        assert profile.read_profile(source)["suite_seconds"] == 10
+        raise OSError("private path")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+    interrupted_run["suite_seconds"] = 10
+    with pytest.raises(profile.ProfileError, match="^profile_write_failed$"):
+        profile.write_checkpoint(path, interrupted_run)
+    assert profile.read_profile(path)["suite_seconds"] != 10
+    assert list(tmp_path.iterdir()) == [path]
