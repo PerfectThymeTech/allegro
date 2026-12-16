@@ -239,7 +239,7 @@ def test_invalid_source_inspection_blocks_writes(registry):
 def test_verifier_failure_stops_copy_and_reports_no_sensitive_data(
     registry, monkeypatch, capsys, operation
 ):
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise httpx.ConnectError("synthetic-secret")
 
     monkeypatch.setattr(registry.module.verifier, operation, fail)

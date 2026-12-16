@@ -73,6 +73,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 - [X] T034 [US1] Run every ambiguous-source regression for runtime and management with image-specific media and digest mismatches. Require a named blocker, no scan and zero writes for each case (FR-008, FR-012, T018).
 - [X] T035 [US1] Stop and wait for the owned copy process group before reconciling a timeout. Test a launcher with a late-writing child and retain uncertainty when termination or the remote write cannot be confirmed (FR-008, FR-013).
 - [X] T036 [US1] Require an unambiguous JSON error envelope before accepting a missing manifest. Cover contradictory media types and manifest fields on both commit checks, release preflight and failed-copy readback (FR-005, FR-008, FR-012, FR-013).
+- [X] T037 [US1] Export and publish a single linux/amd64 manifest for each commit image, verify it against the scanned local build, and retain minimal Buildx provenance separately per image under Actions retention. Reject missing or mismatched evidence; preserve historical int-copy index support and existing scan, audit and permission gates (FR-001, FR-005–008, FR-010).
 
 ## Dependencies and execution order
 

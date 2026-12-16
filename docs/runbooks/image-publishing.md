@@ -46,8 +46,9 @@ starts. Use a shorter version; the workflow does not fall back to a commit build
 Other eligible refs, including `v1.2`, prereleases and branches named like versions, select commit
 publication. Deleting a ref publishes nothing.
 
-- **Commit:** each image independently needs a free commit tag before building. Scan the local build,
-  then push only that tag. A failure stops that image, not its sibling.
+- **Commit:** each image independently needs a free commit tag before building. Export one
+  `linux/amd64` image to the Docker store, check its build evidence, scan it locally and push
+  only the platform manifest to the commit tag. A failure stops that image, not its sibling.
 - **Release:** `publish_release.py` resolves **both** public commit digests, checks both version tags
   are free and rescans each `image@digest`. A blocker on either image stops both writes. The summary
   names the blocker. The coordinator never rebuilds or writes the commit tag. It records both scanned
@@ -81,6 +82,22 @@ For releases, the coordinator validates the single manifest and hashes the bytes
 the version and commit tags. Both must match the original scanned digest. An invalid recheck
 leaves the last validated observation in the summary and stops the release. All actions are
 pinned by commit. The workflow has no delete or prune step.
+
+## Commit provenance
+
+An inline attestation would require an index. Instead, Buildx writes minimal build provenance
+separately. The workflow checks the local configuration, platform and commit/run labels before
+scanning. After the single-platform push it verifies the actual manifest, configuration and layers
+anonymously. A missing or inconsistent build record, unexpected index, digest mismatch or failed
+artifact upload fails that matrix job. Do not overwrite a tag if the push already succeeded.
+
+In the **Publish Images** run, download `provenance-<image>-<commit>-<run ID>-<attempt>`.
+Each image has its own `provenance.json`, retained under the repository's existing Actions
+artifact retention policy. Compare the commit, run, attempt, image and verified manifest digest
+to the job summary. The file records the configuration digest, BuildKit build type, platform and
+input material digests. It is not a signed registry attestation. Raw metadata, source URLs,
+arguments, environment values and scanner reports are not uploaded. If evidence is missing or
+expired, withhold release pending maintainer review; do not recreate the tag.
 
 ## Concurrent publications and displaced runs
 
@@ -243,7 +260,8 @@ pull and the previous revision is still serving.
    uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py --apply
    ```
 
-   The script copies missing tags by source digest without wrapping single manifests in a new index. It skips
+   Only this historical copy can verify an existing index and its child manifests. The script
+   copies missing tags by source digest without wrapping single manifests in a new index. It skips
    matching tags, checks both destination digests and performs anonymous registry checks. Record its verified
    references and digests. A conflict or inconclusive lookup stops preflight without writing either image.
    If a copy or verification fails partway, do not deploy: investigate access, availability or the conflicting

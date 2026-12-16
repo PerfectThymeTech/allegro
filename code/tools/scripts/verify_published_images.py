@@ -407,7 +407,12 @@ class AnonymousPullFailed(ValueError):
 
 
 def anonymous_pull(
-    client: httpx.Client, image: str, tag: str, *, deadline: float | None = None
+    client: httpx.Client,
+    image: str,
+    tag: str,
+    *,
+    deadline: float | None = None,
+    historical_copy: bool = False,
 ) -> dict[str, str]:
     name = repository(image, tag)
     base = f"{REGISTRY}/v2/{name}"
@@ -420,7 +425,7 @@ def anonymous_pull(
         manifest_headers = {**headers, "Accept": ACCEPT}
         response = _registry_document(client, f"{base}/manifests/{tag}", manifest_headers, deadline)
         digest, document = _manifest_document(response)
-        if tag.startswith("sha-") and document["mediaType"] in INDEX_TYPES:
+        if historical_copy and tag.startswith("sha-") and document["mediaType"] in INDEX_TYPES:
             # Historical int copies may be indexes. Release versions remain single-manifest only.
             children = document.get("manifests")
             if (
@@ -454,7 +459,10 @@ def anonymous_pull(
         _remaining(deadline)
     except ValueError, httpx.HTTPError, httpx.InvalidURL:
         raise AnonymousPullFailed(observed) from None
-    return {"result": "anonymous_pull_ok", "image": image, "tag": tag, "digest": digest}
+    report = {"result": "anonymous_pull_ok", "image": image, "tag": tag, "digest": digest}
+    if not historical_copy:
+        report["config"] = blobs[0]["digest"]
+    return report
 
 
 def digest(
@@ -531,6 +539,9 @@ def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> i
         print(json.dumps({"result": "published_image_check_failed", "reason": message}))
         return 2
     print(json.dumps(report, sort_keys=True))
+    if arguments.operation == "anonymous-pull" and (output := os.environ.get("GITHUB_OUTPUT")):
+        with Path(output).open("a", encoding="utf-8") as target:
+            target.write(f"digest={report['digest']}\nconfig={report['config']}\n")
     if summary and arguments.operation in ("anonymous-pull", "digest"):
         verification = ", verified=yes" if arguments.operation == "anonymous-pull" else ""
         with Path(summary).open("a", encoding="utf-8") as target:

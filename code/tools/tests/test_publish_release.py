@@ -55,6 +55,7 @@ def offline(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", forbidden)
     monkeypatch.setattr(subprocess, "Popen", forbidden)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     monkeypatch.syspath_prepend(str(SCRIPTS))
 
 
@@ -160,6 +161,119 @@ def registry(monkeypatch, tmp_path):
     monkeypatch.setenv("TRIVY", TRIVY)
     with fake.client:
         yield fake
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("store", ["classic", "containerd"])
+def test_commit_provenance_uses_the_verified_manifest_and_config(
+    registry, image, store, monkeypatch, capsys
+):
+    import commit_provenance
+    import verify_published_images as verifier
+
+    directory = registry.summary.parent
+    metadata, inspect = build_evidence(image, monkeypatch, directory, store=store)
+    assert commit_provenance.main(["--check"], run=inspect) == 0
+    assert not (directory / "provenance.json").exists()
+    output = directory / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    args = ["--operation", "anonymous-pull", "--image", f"{ROOT}/{image}", "--tag", TAG]
+    assert verifier.main(args, client=registry.client) == 0
+    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    monkeypatch.setenv("VERIFIED_DIGEST", values["digest"])
+    monkeypatch.setenv("VERIFIED_CONFIG", values["config"])
+    assert commit_provenance.main(["--record"], run=inspect) == 0
+    raw = (directory / "provenance.json").read_text(encoding="utf-8")
+    assert PRIVATE not in raw + assert_redacted(registry, capsys)
+    proof = json.loads(raw)
+    assert proof["digest"] == DIGESTS[image] and proof["image"] == f"{ROOT}/{image}"
+    assert proof["config"] == SOURCES[image].json()["config"]["digest"]
+    assert proof["commit"] == SHA and proof["run_id"] == "123" and proof["run_attempt"] == "2"
+    assert proof["provenance"]["materials"] == ["sha256:" + "e" * 64]
+    assert proof["provenance"]["buildType"] == metadata["buildx.build.provenance"]["buildType"]
+
+
+def build_evidence(image, monkeypatch, directory, *, store="docker", revision=SHA):
+    repository = f"{ROOT}/{image}"
+    config = SOURCES[image].json()["config"]["digest"]
+    monkeypatch.setenv("RUNNER_TEMP", str(directory))
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    monkeypatch.setenv("IMAGE", repository)
+    metadata = {
+        "containerimage.config.digest": config,
+        "containerimage.digest": DIGESTS[image],
+        "containerimage.descriptor": {
+            "mediaType": SOURCES[image].headers["Content-Type"],
+            "digest": DIGESTS[image],
+        },
+        "buildx.build.provenance": {
+            "buildType": "https://mobyproject.org/buildkit@v1",
+            "invocation": {"environment": {"platform": "linux/amd64"}, "parameters": PRIVATE},
+            "materials": [{"digest": {"sha256": "e" * 64}, "uri": PRIVATE}],
+        },
+    }
+    if store == "classic":
+        del metadata["containerimage.descriptor"]
+        metadata["containerimage.digest"] = config
+    if store == "containerd":
+        del metadata["containerimage.config.digest"]
+    (directory / "buildx.json").write_text(json.dumps(metadata), encoding="utf-8")
+
+    def inspect(command, **kwargs):
+        assert command[:3] == ["docker", "image", "inspect"]
+        assert command[-1] == f"{repository}:{TAG}"
+        assert kwargs["check"] and kwargs["capture_output"] and 0 < kwargs["timeout"] <= 30
+        labels = {
+            "org.opencontainers.image.revision": revision,
+            "io.allegro.build": f"{repository}:123:2",
+        }
+        data = {"Id": config, "Os": "linux", "Architecture": "amd64", "Config": {"Labels": labels}}
+        if store == "containerd":
+            data["Descriptor"] = metadata["containerimage.descriptor"]
+        return subprocess.CompletedProcess(command, 0, json.dumps(data), PRIVATE)
+
+    return metadata, inspect
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize(
+    "problem", ["missing", "index", "config", "run", "commit", "source", "digest", "remote-config"]
+)
+def test_commit_provenance_rejects_missing_or_mismatched_evidence(
+    registry, image, problem, monkeypatch, capsys
+):
+    import commit_provenance
+
+    directory = registry.summary.parent
+    metadata, inspect = build_evidence(
+        image, monkeypatch, directory, revision="f" * 40 if problem == "commit" else SHA
+    )
+    monkeypatch.setenv("VERIFIED_DIGEST", DIGESTS[image])
+    monkeypatch.setenv("VERIFIED_CONFIG", metadata["containerimage.config.digest"])
+    if problem == "missing":
+        del metadata["buildx.build.provenance"]
+    elif problem == "index":
+        metadata["containerimage.descriptor"]["mediaType"] = INDEX
+    elif problem == "config":
+        metadata["containerimage.config.digest"] = "sha256:" + "d" * 64
+    elif problem == "run":
+        monkeypatch.setenv("GITHUB_RUN_ID", "456")
+    elif problem == "source":
+        metadata["buildx.build.provenance"]["invocation"]["configSource"] = {
+            "digest": {"sha1": "f" * 40}
+        }
+    elif problem == "digest":
+        monkeypatch.setenv("VERIFIED_DIGEST", "sha256:" + "f" * 64)
+    elif problem == "remote-config":
+        monkeypatch.setenv("VERIFIED_CONFIG", "sha256:" + "f" * 64)
+    (directory / "buildx.json").write_text(json.dumps(metadata), encoding="utf-8")
+    if problem not in ("digest", "remote-config"):
+        assert commit_provenance.main(["--check"], run=inspect) == 2
+    assert commit_provenance.main(["--record"], run=inspect) == 2
+    captured = capsys.readouterr()
+    assert PRIVATE not in captured.out + captured.err
+    assert not (directory / "provenance.json").exists()
 
 
 @pytest.mark.parametrize("image", DIGESTS)

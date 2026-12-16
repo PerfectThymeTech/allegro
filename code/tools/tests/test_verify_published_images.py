@@ -12,7 +12,16 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from publication_fixtures import BLOBS, DIGESTS, OCI, SOURCES, image_manifest, manifest_response
+from publication_fixtures import (
+    BLOBS,
+    DIGESTS,
+    INDEX,
+    OCI,
+    SOURCES,
+    descriptor,
+    image_manifest,
+    manifest_response,
+)
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 WORKFLOW = SCRIPTS.parents[2] / ".github/workflows/images.yml"
@@ -27,6 +36,7 @@ MISSING = {"errors": [{"code": "MANIFEST_UNKNOWN"}]}
 @pytest.fixture
 def module(monkeypatch):
     monkeypatch.syspath_prepend(str(SCRIPTS))
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     import verify_published_images
 
     return verify_published_images
@@ -263,6 +273,26 @@ def test_invalid_manifest_does_not_report_unvalidated_digest(module, tmp_path, m
     with registry(200) as client:
         assert module.main(args, client=client) == 2
     assert DIGEST not in summary.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+def test_commit_pull_refuses_even_a_readable_one_platform_index(module, image):
+    source = SOURCES[image]
+    child = descriptor(source.headers["Content-Type"], source.content)
+    index = manifest_response({"schemaVersion": 2, "mediaType": INDEX, "manifests": [child]}, INDEX)
+
+    def respond(request):
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "synthetic-token"})
+        if request.url.path.endswith(f"/manifests/{TAG}"):
+            return index
+        if request.url.path.endswith(f"/manifests/{DIGESTS[image]}"):
+            return source
+        return httpx.Response(200, content=BLOBS[request.url.path.split("/")[-1]])
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        with pytest.raises(module.AnonymousPullFailed):
+            module.anonymous_pull(client, f"ghcr.io/perfectthymetech/allegro/{image}", TAG)
 
 
 def test_blob_redirect_only_sends_anonymous_authorization_to_registry(module):
@@ -611,7 +641,7 @@ def test_local_scan_blocks_low_secret_before_push(
         "uv run --project code/tools --locked python code/tools/scripts/scan_publication.py "
         '"$IMAGE:sha-${GITHUB_SHA}"'
     )
-    assert 'docker push "$IMAGE:sha-${GITHUB_SHA}"' in commands
+    assert 'docker push --platform linux/amd64 "$IMAGE:sha-${GITHUB_SHA}"' in commands
     assert "--severity" not in WORKFLOW.read_text(encoding="utf-8")
     target = publish["env"]["IMAGE"].replace("${{ matrix.image }}", image) + ":" + TAG
     private = "synthetic-private-match"
@@ -707,7 +737,34 @@ def test_commit_jobs_stop_before_build_on_failed_tag_check(images_workflow):
     login = required_step("docker login")
     push = required_step("docker push")
     pull = required_step("--operation anonymous-pull")
-    assert check < build < scan < login < push < pull
+    proof = required_step("commit_provenance.py --check")
+    record = required_step("commit_provenance.py --record")
+    assert check < build < proof < scan < login < push < pull < record
+    assert "docker buildx build --platform linux/amd64 --output type=docker" in steps[build]["run"]
+    assert '--metadata-file "$RUNNER_TEMP/buildx.json"' in steps[build]["run"]
+    assert '--label "org.opencontainers.image.revision=$GITHUB_SHA"' in steps[build]["run"]
+    assert (
+        '--label "io.allegro.build=$IMAGE:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT"'
+        in steps[build]["run"]
+    )
+    assert steps[build]["env"]["BUILDX_METADATA_PROVENANCE"] == "min"
+    assert steps[build]["env"]["BUILDX_NO_DEFAULT_ATTESTATIONS"] == "true"
+    assert "--push" not in steps[build]["run"]
+    assert steps[record]["env"] == {
+        "VERIFIED_DIGEST": "${{ steps." + steps[pull]["id"] + ".outputs.digest }}",
+        "VERIFIED_CONFIG": "${{ steps." + steps[pull]["id"] + ".outputs.config }}",
+    }
+    [upload] = [
+        step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert steps.index(upload) > record and upload.get("if", "success()") == "success()"
+    assert upload.get("continue-on-error", "false") == "false"
+    assert upload["with"] == {
+        "path": "${{ runner.temp }}/provenance.json",
+        "name": "provenance-${{ matrix.image }}-${{ github.sha }}-"
+        "${{ github.run_id }}-${{ github.run_attempt }}",
+        "if-no-files-found": "error",
+    }
     assert not any("--operation digest" in step.get("run", "") for step in steps)
     for index in (check, pull):
         command = steps[index]["run"]
@@ -717,7 +774,7 @@ def test_commit_jobs_stop_before_build_on_failed_tag_check(images_workflow):
     assert "$IMAGE:sha-${GITHUB_SHA}" in steps[build]["run"]
     assert "${{ matrix.context }}" in steps[build]["run"]
     assert "--password-stdin" in steps[login]["run"]
-    assert 'docker push "$IMAGE:' in steps[push]["run"]
+    assert 'docker push --platform linux/amd64 "$IMAGE:' in steps[push]["run"]
 
 
 @pytest.mark.parametrize("image", ["runtime", "management"])

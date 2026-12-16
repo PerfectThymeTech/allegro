@@ -23,10 +23,19 @@ either publisher. Never interpolate untrusted refs into a shell program.
   covers both images from first lookup through reporting. Neither group
   cancels running work. No registry checks in the classifier.
 - Commit mode retains both matrix contexts and `fail-fast: false`. For each
-  image: `tag-free` on `sha-<commit>`, build, pinned local scan, sign in,
+  image: `tag-free` on `sha-<commit>`, build, verify provenance, pinned local scan, sign in,
   push only that tag, then `anonymous-pull`. Write the digest returned by
   that complete pull to the summary with `verified=yes`. Do not resolve
   the tag a second time for reporting.
+
+**Commit export and proof.** Export `linux/amd64` with the Docker exporter
+and push only that platform. Keep Buildx minimal provenance separate from
+the image rather than adding an inline attestation index. Before login
+require provenance and a local configuration bound to the image, commit,
+run and attempt. Match the verified configuration and manifest digest to
+the build before uploading a separate, filtered Actions artifact per image.
+Use the repository retention default and fail on missing or mismatched
+evidence. Do not upload raw metadata or widen permissions.
 
 ## Shared publication checks
 
@@ -90,8 +99,9 @@ registry authorization. Start one five-minute deadline before anonymous
 authorization. It covers token reads, manifests, redirects, every blob and
 both release digest rechecks. Never reset it between requests. Bound the
 authorization response to 64 KiB, each manifest to 4 MiB and each image to
-256 blobs and 4 GiB of blob data. Historical commit indexes may reference
-up to 16 single manifests; release and repair still reject indexes.
+256 blobs and 4 GiB of blob data. Only historical int-copy verification
+may read an index with up to 16 single manifests; new commit publication,
+release and repair reject indexes.
 If a blob fails after manifest validation, report the observed tag digest
 with `verified=no` in the job summary on either path. Never substitute the
 expected digest or infer successful verification from a manifest alone.

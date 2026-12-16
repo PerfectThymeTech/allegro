@@ -161,7 +161,7 @@ def main(argv=None, *, client=None, run=subprocess.run):
                     )
                     if result.returncode:
                         raise ValueError(f"copy_failed: {destination}:{TAG}")
-            verifier.anonymous_pull(client, destination, TAG)
+            verifier.anonymous_pull(client, destination, TAG, historical_copy=True)
             actual = verifier.digest(client, destination, TAG)["digest"]
             if actual != digest:
                 raise ValueError(f"destination_digest_mismatch: {destination}:{TAG}")
