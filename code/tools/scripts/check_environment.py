@@ -269,16 +269,22 @@ def app_properties(context: Context, app_id: str) -> dict[str, Any]:
         return {}
 
 
-def revision_health(state: dict[str, Any]) -> tuple[bool, str]:
-    health, running = state.get("healthState"), state.get("runningState")
-    healthy = health == "Healthy" and running in (None, *READY_REVISION_STATES)
+def revision_reason(state: dict[str, Any]) -> str | None:
     detail = state.get("runningStateDetails")
-    if detail in (
+    if isinstance(detail, str) and detail in (
         "ImagePullBackOff",
         "ErrImagePull",
         "CrashLoopBackOff",
         "start_reason_settings_missing",
     ):
+        return detail
+    return None
+
+
+def revision_health(state: dict[str, Any]) -> tuple[bool, str]:
+    health, running = state.get("healthState"), state.get("runningState")
+    healthy = health == "Healthy" and running in (None, *READY_REVISION_STATES)
+    if detail := revision_reason(state):
         return healthy, detail
     reasons = []
     if health in ("Healthy", "Unhealthy", "None", "Unknown"):
@@ -405,9 +411,8 @@ def serving_detail(
     if isinstance(containers, list) and len(containers) == 1 and isinstance(containers[0], dict):
         missing_image = "image" not in containers[0]
     has_failure = state.get("active") is False or not revision_health(state)[0]
-    missing_diagnostics = has_failure and (
-        "runningState" not in state or state.get("runningStateDetails") is None
-    )
+    listed_reason = revision_reason(state)
+    missing_diagnostics = has_failure and ("runningState" not in state or listed_reason is None)
     if not (missing_image or missing_diagnostics) and "active" in state and "healthState" in state:
         return state, None
     detail = object_at(fetch_revision(context, app_id, name))
@@ -430,8 +435,8 @@ def serving_detail(
         merged["healthState"] = fields["healthState"]
     if state.get("runningState") in (None, *READY_REVISION_STATES) and "runningState" in fields:
         merged["runningState"] = fields["runningState"]
-    if not has_failure or state.get("runningStateDetails") is None:
-        merged["runningStateDetails"] = fields.get("runningStateDetails")
+    if not has_failure or listed_reason is None:
+        merged["runningStateDetails"] = revision_reason(fields)
     return merged, conflicting_image
 
 

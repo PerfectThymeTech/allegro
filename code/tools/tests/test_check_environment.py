@@ -957,22 +957,35 @@ def test_images_running_reconciles_images_when_completing_a_row(image_case, diff
 
 
 @pytest.mark.parametrize(
-    ("named_detail", "reason"), [("ImagePullBackOff", "ImagePullBackOff"), (SENTINEL, "Unhealthy")]
+    ("listed_detail", "named_detail", "reason", "reads"),
+    [
+        (None, "ImagePullBackOff", "ImagePullBackOff", 1),
+        ("", "ImagePullBackOff", "ImagePullBackOff", 1),
+        (SENTINEL, "ImagePullBackOff", "ImagePullBackOff", 1),
+        (SENTINEL, SENTINEL, "Unhealthy/Running", 1),
+        ("ErrImagePull", "ImagePullBackOff", "ErrImagePull", 0),
+    ],
 )
-def test_images_running_completes_unhealthy_serving_latest_reason(image_case, named_detail, reason):
+def test_images_running_completes_unhealthy_serving_latest_reason(
+    image_case, listed_detail, named_detail, reason, reads
+):
     module, world, context = image_case
     latest, older = copy.deepcopy(world[RUNTIME_REVISIONS]["value"])
     world[RUNTIME_REVISIONS]["value"] = [latest, older]
     latest["properties"]["healthState"] = "Unhealthy"
+    if listed_detail is not None:
+        latest["properties"]["runningStateDetails"] = listed_detail
     path = f"{RUNTIME_REVISIONS}/runtime--1"
     world[path]["properties"]["runningStateDetails"] = named_detail
+    context.rollout_deadline = context.clock() + 30
 
     result = module.images_running(context)
 
     assert result.status == "fail"
     assert "runtime--1" in result.detail and "unhealthy" in result.detail
     assert reason in result.detail and SENTINEL not in result.detail
-    assert context.access.requests.count((path, APP_API)) == 1
+    assert context.access.requests.count((path, APP_API)) == reads
+    assert context.access.sleeps == []
 
 
 def test_images_running_reports_all_failures_and_newest_reason(image_case):

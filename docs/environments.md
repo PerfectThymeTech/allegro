@@ -163,6 +163,8 @@ This window limits only the rollout wait, not the duration of the Terraform appl
 data, or no revision receives traffic. If a revision list and a follow-up read report different images
 for the same revision, the check reports both references and fails without retrying. It also fails
 immediately if a revision serving the expected image is inactive or unhealthy.
+If the list lacks a recognized failure reason, the check looks up that serving revision by name.
+It reports a known code such as `ImagePullBackOff`, or falls back to known states or `unknown`.
 
 If either check fails, investigate the reported app and reason or roll back. When both pass, record every
 serving revision and full reference from the `images-running` pass detail as described in
