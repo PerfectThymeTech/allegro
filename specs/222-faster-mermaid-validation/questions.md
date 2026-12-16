@@ -1,0 +1,104 @@
+---
+feature: 222-faster-mermaid-validation
+gate: clarify
+round: 1
+status: open
+---
+
+# Open questions: clarify round 1
+
+The agent paused because these decisions need a human. Answer them from any
+device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
+
+- **On the pull request**, add one comment that starts with `@copilot`, for
+  example: `@copilot Q1: A, Q2: yes, Q3: B, Q4: A, Q5: yes`.
+- **In a live agent session**, answer in chat when the agent asks.
+
+`yes` or `recommended` accepts the recommended option. You can also answer in
+your own words in five words or fewer for short-answer questions. Write
+`defer Qn: <reason>` to defer a low-impact clarify question.
+
+## Q1: Where limited diagram feedback may run
+
+**Question:** Where may validation render only the diagrams of changed documents instead of every diagram? (FR-013)
+
+Why it matters: A limited run on a pull request could turn the required check green without rendering every diagram, so this decides which runs reviewers can trust as full verification.
+
+**Recommended:** Option A: Contributors get the quick feedback where they need it (their own machine), and every CI run stays a full, comparable verification. The faster full path makes full CI runs affordable, and CI needs no new trigger for drafts that become ready for review.
+
+| Option | Description |
+| --- | --- |
+| A | Local runs only, on request; every CI run validates all documents and renders all diagrams |
+| B | Local runs and draft pull request runs; CI re-runs in full when a draft becomes ready for review, and merge-group and default-branch runs are always full |
+| C | Local runs and every pull request run; only merge-group and default-branch runs are full |
+| Short | Provide a different short answer (<=5 words) |
+
+You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
+
+## Q2: How isolated each diagram render must be
+
+**Question:** Must every diagram keep its own browser process and render one at a time, or may renders run concurrently or share one browser? (FR-009, FR-017)
+
+Why it matters: Sharing a browser or rendering in parallel saves more time but weakens today's isolation and timeout behavior and uses more memory on the hosted runners.
+
+**Recommended:** Option A: Preparing the renderer once and starting it directly, without the package launcher per diagram, likely reaches the issue's savings on its own. It keeps today's isolation, deadlines and failure reporting unchanged, and the benchmark shows whether concurrency is worth a later issue.
+
+| Option | Description |
+| --- | --- |
+| A | Own browser process per diagram, one diagram at a time; concurrency is left to a later issue if the benchmark misses the target |
+| B | Own browser process per diagram, up to two at a time in CI, adopted only when the benchmark shows parity and a further gain |
+| C | One browser per run with a fresh isolated page per diagram, one diagram at a time |
+| Short | Provide a different short answer (<=5 words) |
+
+You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
+
+## Q3: What happens to the current renderer path
+
+**Question:** What should happen to today's path, which resolves the renderer package on every run and for every diagram, once the faster path is adopted? (FR-016)
+
+Why it matters: An automatic fallback needs registry access and can hide a broken toolchain lock, while a kept opt-in mode is extra code to maintain and test.
+
+**Recommended:** Option A: It is the simplest design (constitution Principle XVI), every failure stays visible, and a platform where parity fails simply keeps today's path.
+
+| Option | Description |
+| --- | --- |
+| A | Remove it on a platform once parity holds there; a platform without parity keeps it as its only path; no automatic fallback |
+| B | Keep it as an explicit opt-in mode after the switch, for diagnosis and comparison |
+| C | Fall back to it automatically whenever the faster path cannot prepare |
+| Short | Provide a different short answer (<=5 words) |
+
+You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
+
+## Q4: Adopting a smaller saving than expected
+
+**Question:** If parity holds but the measured median saving is below the issue's range (under 2:35 on Windows or 0:35 on Ubuntu), should the faster path still be adopted? (SC-001, SC-003)
+
+Why it matters: This decides whether a real but smaller improvement merges or the work stops at the benchmark.
+
+**Recommended:** Option A: The savings are a hypothesis to test, and any parity-preserving improvement in both the median and the 95th percentile helps every pull request; the comparison records whether the hypothesis held.
+
+| Option | Description |
+| --- | --- |
+| A | Adopt on a platform when parity holds and both its median and 95th percentile improve, even below the range; record the hypothesis result |
+| B | Adopt on a platform only when its median saving reaches the lower bound (Windows 2:35, Ubuntu 0:35) |
+| C | Adopt only when both platforms reach their lower bounds |
+| Short | Provide a different short answer (<=5 words) |
+
+You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
+
+## Q5: The diagram that explains a validation run
+
+**Question:** Which diagram should the maintained documentation add to explain a validation run, and what should a reader see in it at a glance? (FR-021)
+
+Why it matters: Principle III requires a Mermaid diagram of the changed flow, and its structure decides whether readers can see where time goes, where network access is allowed and what limited feedback skips.
+
+**Recommended:** Option A: One top-to-bottom flowchart in `docs/development-setup.md`, next to the existing validation text, answers all three at a glance with the fewest parts.
+
+| Option | Description |
+| --- | --- |
+| A | One top-to-bottom flowchart in `docs/development-setup.md`: restore cache, verify integrity (on a miss or failure, cold download from the approved registry), validate all documents, start the browser, render each diagram offline, check each SVG, summary. Each timed phase is labelled, the only network step is marked, and limited feedback is a side branch that narrows only the rendering |
+| B | One sequence diagram between the CI job, cache, registry, validator, renderer and browser, showing the calls for one diagram in order |
+| C | Both: the flowchart of option A and the sequence diagram of option B in `docs/development-setup.md` |
+| Short | Provide a different short answer (<=5 words) |
+
+You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
