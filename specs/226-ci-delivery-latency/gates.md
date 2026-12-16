@@ -1,13 +1,13 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -62,3 +62,4 @@ on the human's behalf.
 - 2026-12-16 — clarify passed after 1 round: fresh scan against the Q1 addendum found no additional requirements questions; 16/16 checklist items still pass
 - 2026-12-16 — plan created or updated: #235 owns one candidate-history job; the integrated inventory requires its result and receipt, not the separate all-ref report
 - 2026-12-16 — tasks created or updated: both inventories covered in T001/T002/T004, T017/T019 and T025/T027. Pass 2 question set superseded by the task revision, not answered.
+- 2026-12-16 — analyze pass 3 at 40f1b3e: #235 addendum reconciled; 1 HIGH question carried forward unchanged (I1, safe PR cancellation). All 19 FRs, 5 buildable SCs and 6 field groups mapped to 30 unchecked tasks. No accepted risks; approval pending.

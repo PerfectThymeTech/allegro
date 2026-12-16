@@ -1,13 +1,18 @@
 ---
 feature: 226-ci-delivery-latency
 gate: analyze
-round: 2
-status: superseded
+round: 3
+status: open
 ---
 
-# Analysis pass 2: superseded by the inventory revision
+# Open question: analysis pass 3
 
-The inventory addendum answers pass 1 Q1 only. Pass 2 Q1 remains unanswered.
+Carried forward from pass 2. The #235 inventory addendum resolves only
+pass 1 Q1, not this cancellation decision.
+
+Reply on [PR #236](https://github.com/PerfectThymeTech/allegro/pull/236)
+with `@copilot Q1: A`, `@copilot Q1: B` or a different resolution.
+This decides the design only, not implementation approval.
 
 ## Q1: Protect the newest ready run
 
