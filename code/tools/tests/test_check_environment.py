@@ -690,6 +690,23 @@ def test_images_running_checks_recipients_across_pages(image_case):
     assert (page, APP_API) in context.access.requests
 
 
+def test_images_running_follows_case_variant_of_same_collection(image_case):
+    module, world, context = image_case
+    first = world[RUNTIME_REVISIONS]
+    older = first["value"].pop()
+    older["properties"]["trafficWeight"] = 1
+    first["value"][0]["properties"]["trafficWeight"] = 99
+    page = f"{RUNTIME_REVISIONS}?$skipToken=next"
+    first["nextLink"] = module.ARM + page.replace("rg-app", "RG-App")
+    world[page] = {"value": [older]}
+
+    result = module.images_running(context)
+
+    assert result.status == "pass"
+    assert "ca-runtime runtime--0" in result.detail and "ca-runtime runtime--1" in result.detail
+    assert (page, APP_API) in context.access.requests
+
+
 @pytest.mark.parametrize(("first_weight", "second_weight"), [(100, 100), (50, 40)])
 def test_images_running_rejects_an_inconsistent_traffic_total_across_pages(
     image_case, first_weight, second_weight

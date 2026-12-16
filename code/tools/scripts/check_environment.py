@@ -371,7 +371,7 @@ def revision_continuation(link: str, collection: str, version: str) -> str | Non
     if not isinstance(link, str) or re.search(r"[\x00-\x20#]|%(?![0-9A-Fa-f]{2})", link):
         return None
     url = urlsplit(link)
-    if f"{url.scheme}://{url.netloc.lower()}" != ARM or url.path != collection:
+    if f"{url.scheme}://{url.netloc.lower()}" != ARM or url.path.lower() != collection.lower():
         return None
     # Keep opaque continuation tokens intact. CliAccess supplies the API version itself.
     query = []

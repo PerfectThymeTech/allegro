@@ -16,7 +16,8 @@ Apps API version `2024-03-01`. No additional writes or registry calls.
 | `{appId}/revisions/{name}` | Complete missing serving details by validated name; obtain the newest reason on failure when needed. Reuse the app read, not a second template observation. |
 
 For `nextLink`, accept only the same HTTPS ARM origin and app collection.
-Pass the validated path and continuation query to `Access.arm`, accounting
+Compare the ARM collection path case-insensitively and use the original
+collection path with the validated continuation query in `Access.arm`, accounting
 for its automatic `api-version` parameter. Reject unexpected versions,
 malformed, cyclic or excessive paging with a fixed failure; bound page
 reads even if every continuation is different. A failed page, timeout,
