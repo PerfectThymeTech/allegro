@@ -1099,7 +1099,8 @@ def test_candidate_history_is_required_even_for_drafts_and_dispatch():
     aggregate = project["steps"][0]
     assert "needs.*.result" in aggregate["env"]["RESULTS"]
     # Require a positive success for every job, not just the absence of failures.
-    assert "for result in ${RESULTS}" in aggregate["run"]
+    assert f"${{#outcomes[@]}} != {len(project['needs'])}" in aggregate["run"]
+    assert 'for result in "${outcomes[@]}"' in aggregate["run"]
     assert 'if [ "${result}" != "success" ]' in aggregate["run"]
     assert "exit 1" in aggregate["run"]
 
