@@ -53,7 +53,7 @@ class _HostTiming:
         if not self.name:
             return
         outcome = "passed"
-        if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)) or (
+        if isinstance(error, (TimeoutError, subprocess.TimeoutExpired, psutil.TimeoutExpired)) or (
             isinstance(error, RuntimeError)
             and error.args == ("editor_readiness_deadline_exceeded",)
         ):

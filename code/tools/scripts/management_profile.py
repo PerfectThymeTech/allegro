@@ -164,12 +164,16 @@ def read_profile(path: Path, *, expected: tuple[str, int, str] | None = None) ->
 def write_checkpoint(path: Path, run: dict) -> None:
     """Replace only after validation and a complete write in the destination directory."""
     validate(run)
+    _replace(path, json.dumps(run, allow_nan=False, separators=(",", ":")))
+
+
+def _replace(path: Path, text: str) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=path.parent, delete_on_close=False
         ) as stream:
-            json.dump(run, stream, allow_nan=False, separators=(",", ":"))
+            stream.write(text)
             stream.close()
             Path(stream.name).replace(path)
     except OSError:
@@ -224,3 +228,17 @@ def render(run: dict) -> str:
     if not measured:
         lines.append("No measured tests.")
     return "\n".join(lines) + "\n"
+
+
+def publish(path: Path, run: dict, summary: str | None) -> None:
+    validate(run)
+    run["modules"] = ranked_modules(run)
+    write_checkpoint(path, run)
+    text = render(run)
+    _replace(path.with_suffix(".md"), text)
+    if summary:
+        try:
+            with Path(summary).open("a", encoding="utf-8") as stream:
+                stream.write(text)
+        except OSError:
+            raise ProfileError("profile_summary_failed") from None

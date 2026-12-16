@@ -2,6 +2,7 @@
 
 import json
 import re
+import runpy
 import subprocess
 import sys
 from copy import deepcopy
@@ -357,6 +358,7 @@ def native(profile, tmp_path, monkeypatch):
 
     monkeypatch.setattr(ci, "ROOT", tmp_path)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_JOB", "native")
     monkeypatch.setenv("GITHUB_RUN_ID", "42")
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
     monkeypatch.setenv("RUNNER_OS", "Windows")
@@ -436,6 +438,70 @@ def test_native_rejects_another_attempt_before_use(native, monkeypatch, profile)
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "3")
     with pytest.raises(profile.ProfileError, match="profile_mismatch"):
         invoke("test")
+
+
+def test_other_frontend_jobs_leave_management_evidence_alone(native, monkeypatch):
+    _, invoke, path, commands = native
+    monkeypatch.setenv("GITHUB_JOB", "images")
+    invoke("frontend")
+    assert len(commands) == 3 and not path.exists()
+
+
+def test_no_reuse_of_completed_invocation(native, profile):
+    _, invoke, _, _ = native
+    invoke("frontend")
+    invoke("test")
+    with pytest.raises(profile.ProfileError, match="profile_mismatch"):
+        invoke("test")
+
+
+@pytest.mark.parametrize("timeout", [False, True])
+def test_missing_recorder_or_timeout_keeps_partial_run(native, profile, monkeypatch, timeout):
+    ci, invoke, path, _ = native
+    invoke("frontend")
+
+    def execute(*args, **kwargs):
+        if timeout and "code/management" in args:
+            raise subprocess.TimeoutExpired(args, 1800)
+
+    monkeypatch.setattr(ci, "run", execute)
+    with pytest.raises(subprocess.TimeoutExpired if timeout else profile.ProfileError):
+        invoke("test")
+    partial = profile.read_profile(path)
+    assert partial["outcome"] == "incomplete" and partial["suite_seconds"] is not None
+    assert path.with_suffix(".md").read_text(encoding="utf-8") == profile.render(partial)
+
+
+def test_profile_key_is_child_scoped(profile, monkeypatch, tmp_path):
+    import ci
+
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", "stale")
+    keys = []
+
+    def execute(args, *, env, check, cwd, timeout):
+        assert check and cwd == tmp_path and timeout == 1800
+        keys.append(env.get("ALLEGRO_MANAGEMENT_PROFILE"))
+
+    monkeypatch.setattr(subprocess, "run", execute)
+    ci.run("code/management", "pytest", profile_key=("42", 2, "ubuntu"))
+    ci.run("code/backend", "pytest")
+    ci.run("code/management", "pytest", "-m", "quick")
+    assert keys == ["42:2:ubuntu", None, None]
+
+
+def test_native_cli_propagates_child_exit_status(profile, monkeypatch):
+    import ci
+
+    def fail(args, **kwargs):
+        raise subprocess.CalledProcessError(7, args)
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
+    monkeypatch.setattr(subprocess, "run", fail)
+    with pytest.raises(SystemExit) as caught:
+        runpy.run_path(ci.__file__, run_name="__main__")
+    assert caught.value.code == 7
 
 
 @pytest.mark.parametrize("failed", ["export", "pytest"])

@@ -16,6 +16,14 @@ is not shared between hosts). The editor-host cases are timing-sensitive: do not
 commands (the documentation render, another suite) at the same time, because a build or startup
 that exceeds its deadline fails the test.
 
+After setup, run `uv run --project code/tools --locked python code/tools/scripts/ci.py profile`
+from the repository root on a quiet machine. It runs `frontend` then `test` once, without
+splitting either suite. Open `code/management/test-results/management-profile-v1.md` for
+ranked modules and the ten slowest tests; the adjacent `.json` includes all collected tests.
+Export is separate from management elapsed time. Host timings overlap pytest phases.
+Missing cache signals mean `unknown`, not cold. Interrupted runs can leave partial results.
+Share only validated reports, never the whole directory: browser artifacts and logs are separate.
+
 Browser assertions wait 5 s on a workstation and 15 s when `CI` is set, because CI runners are
 slower; the assertions themselves are the same. Each console case (text and speech) runs as its own
 manager identity, so a test session left in `cleanup pending` holds only that case's slot and does

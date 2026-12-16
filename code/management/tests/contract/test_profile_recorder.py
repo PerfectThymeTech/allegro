@@ -2,9 +2,17 @@
 
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+
+def test_playwright_cleanup_does_not_own_profile_directory(pytestconfig):
+    from tests.profile_recorder import CHECKPOINT
+
+    output = Path(pytestconfig.getoption("--output")).resolve()
+    assert not CHECKPOINT.is_relative_to(output)
 
 
 @pytest.fixture

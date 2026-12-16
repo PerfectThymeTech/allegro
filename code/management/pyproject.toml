@@ -44,7 +44,7 @@ packages = ["management_app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --disable-socket --allow-hosts=127.0.0.1,::1 --allow-unix-socket"
+addopts = "-ra --strict-markers --disable-socket --allow-hosts=127.0.0.1,::1 --allow-unix-socket --output=test-results/playwright"
 markers = [
   "browser: requires prepared Chromium and local application processes",
   "quick: fast unit and contract tests with no process, browser or build setup",

@@ -342,6 +342,7 @@ def test_image_command_decodes_utf8_explicitly(images, monkeypatch: pytest.Monke
     [
         ("", "", ["passed", "passed", "passed"]),
         ("compile", "editor_frontend_build_failed", ["failed", "passed"]),
+        ("compile_timeout", "timeout", ["timeout", "passed"]),
         ("timeout", "editor_readiness_deadline_exceeded", ["passed", "timeout", "passed"]),
         ("exit", "editor_process_exited_before_ready", ["passed", "error", "passed"]),
         ("foreign", "editor_response_from_unowned_process", ["passed", "error", "passed"]),
@@ -364,6 +365,8 @@ def test_editor_spans_cover_owned_work(monkeypatch, tmp_path, failure, message, 
 
         def wait(*, timeout):
             assert timeout == 300
+            if failure == "compile_timeout":
+                raise SMOKE.psutil.TimeoutExpired(timeout)
             return int(failure == "compile")
 
         child = SimpleNamespace(wait=wait, poll=lambda: 1 if failure == "exit" else None)
@@ -394,13 +397,16 @@ def test_editor_spans_cover_owned_work(monkeypatch, tmp_path, failure, message, 
     monkeypatch.setattr(SMOKE.ssl, "create_default_context", lambda **kwargs: object())
     client = SimpleNamespace(get=lambda url: response)
     monkeypatch.setattr(SMOKE.httpx, "Client", lambda **kwargs: nullcontext(client))
-    with pytest.raises(RuntimeError, match=message) if failure else nullcontext():
+    error = SMOKE.psutil.TimeoutExpired if failure == "compile_timeout" else RuntimeError
+    with pytest.raises(error, match=message) if failure else nullcontext():
         with SMOKE.running_configuration_editor(
             graph={}, identities=("one",), mode="local", phase=record
         ):
             if failure == "body":
                 raise RuntimeError("body failed")
-    names = ["compile", "cleanup"] if failure == "compile" else ["compile", "readiness", "cleanup"]
+    names = ["compile", "cleanup"]
+    if not failure.startswith("compile"):
+        names.insert(1, "readiness")
     assert events == [(n, s, n != "cleanup") for n, s in zip(names, expected, strict=True)]
     assert stopped == children and restored == [True]
 

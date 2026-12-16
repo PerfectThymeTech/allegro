@@ -1272,6 +1272,7 @@ def test_the_repository_holds_the_old_product_name_only_in_historical_records(pr
 
 def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch):
     monkeypatch.syspath_prepend(str(SCRIPTS))
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     import ci
 
     commands = []

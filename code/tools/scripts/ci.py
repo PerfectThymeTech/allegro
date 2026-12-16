@@ -1,4 +1,4 @@
-"""The commands CI and developers run: prepare, check, frontend, test, quick and diagnostics.
+"""CI and development commands: prepare, check, frontend, test, profile, quick and diagnostics.
 
 Each command runs its child processes in order and stops at the first failure with a non-zero exit.
 `prepare` builds the three locked environments, `check` runs lint, types, module reachability,
@@ -15,9 +15,12 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
+from time import monotonic
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[3]
+ProfileKey = tuple[str, int, str]
 
 
 def build_failure_metadata(log: Path) -> dict[str, int | str | bool]:
@@ -158,8 +161,11 @@ def environment() -> dict[str, str]:
     return values
 
 
-def run(*arguments: str) -> None:
+def run(*arguments: str, profile_key: ProfileKey | None = None) -> None:
     values = environment()
+    values.pop("ALLEGRO_MANAGEMENT_PROFILE", None)
+    if profile_key:
+        values["ALLEGRO_MANAGEMENT_PROFILE"] = ":".join(map(str, profile_key))
     if arguments[:2] in (("uv", "export"), ("uv", "lock")):
         values["UV_DEFAULT_INDEX"] = "https://pypi.org/simple"
     # Reflex rewrites its saved lock when it installs; falling back to npm it loosens the pins and
@@ -378,10 +384,131 @@ def check() -> None:
     run("uv", "run", "--locked", "--project", "code/tools", "pytest", "code/tools/tests", "-q")
 
 
+def _profile_key(command: str) -> ProfileKey | None:
+    if command == "profile":
+        return f"local-{uuid4().hex}", 1, "local"
+    if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("GITHUB_JOB") != "native":
+        return None
+    import management_profile as profile
+
+    try:
+        platform = {"Linux": "ubuntu", "Windows": "windows"}[os.environ["RUNNER_OS"]]
+        return os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"]), platform
+    except KeyError, ValueError:
+        raise profile.ProfileError("profile_identity_invalid") from None
+
+
+def _frontend(checkpoint: Path, key: ProfileKey | None) -> None:
+    import management_profile as profile
+
+    base = ("uv", "run", "--directory", "code/management", "--locked")
+    export: dict[str, str | float | None] = {
+        "name": "export",
+        "seconds": None,
+        "outcome": "not_run",
+    }
+    if key:
+        signals = {"true": True, "false": False}
+        snapshot = {
+            "run_id": key[0],
+            "attempt": key[1],
+            "platform": key[2],
+            "kind": profile.run_kind(
+                signals.get(os.getenv("ALLEGRO_DEPENDENCY_CACHE_HIT", "")),
+                signals.get(os.getenv("ALLEGRO_FRONTEND_CACHE_HIT", "")),
+            ),
+            "outcome": "incomplete",
+            "suite_seconds": None,
+            "phases": [export],
+            "modules": [],
+        }
+        try:
+            checkpoint.with_suffix(".md").unlink(missing_ok=True)
+        except OSError:
+            raise profile.ProfileError("profile_write_failed") from None
+        profile.write_checkpoint(checkpoint, snapshot)
+    run(*base, "reflex", "init", "--no-agents")
+    if key:
+        export["outcome"] = "incomplete"
+        profile.write_checkpoint(checkpoint, snapshot)
+    start = monotonic()
+    try:
+        run(*base, "reflex", "export", "--frontend-only", "--no-zip")
+    except BaseException as error:
+        if key:
+            outcome = "failed" if isinstance(error, Exception) else "incomplete"
+            if isinstance(error, subprocess.TimeoutExpired):
+                outcome = "timeout"
+            export.update(seconds=monotonic() - start, outcome=outcome)
+            try:
+                profile.write_checkpoint(checkpoint, snapshot)
+            except profile.ProfileError:
+                print("profile_checkpoint_failed", file=sys.stderr)
+        raise
+    if key:
+        export.update(seconds=monotonic() - start, outcome="passed")
+        profile.write_checkpoint(checkpoint, snapshot)
+    run(*base, "playwright", "install", "chromium")
+
+
+def _native(command: str) -> None:
+    import management_profile as profile
+
+    key = _profile_key(command)
+    path = ROOT / "code/management/test-results/management-profile-v1.json"
+    elapsed = None
+    try:
+        if command != "test":
+            _frontend(path, key)
+            if command == "frontend":
+                return
+        if key:
+            initial = profile.read_profile(path, expected=key)
+            if (
+                initial["outcome"] != "incomplete"
+                or initial["modules"]
+                or initial["suite_seconds"] is not None
+                or initial["phases"][0]["outcome"] != "passed"
+            ):
+                raise profile.ProfileError("profile_mismatch")
+        args = ("--locked", "python", "-m", "pytest", "-q", "--tb=short")
+        run("uv", "run", "--directory", "code/backend", *args)
+        management = ("uv", "run", "--directory", "code/management", *args)
+        if not key:
+            run(*management)
+            return
+        start = monotonic()
+        try:
+            run(*management, profile_key=key)
+        finally:
+            elapsed = monotonic() - start
+    except profile.ProfileError:
+        raise
+    except BaseException:
+        if key:
+            try:
+                partial = profile.read_profile(path, expected=key)
+                partial["suite_seconds"] = elapsed
+                if partial["outcome"] == "passed":
+                    partial["outcome"] = "failed"
+                profile.publish(path, partial, os.getenv("GITHUB_STEP_SUMMARY"))
+            except profile.ProfileError:
+                print("profile_publication_failed", file=sys.stderr)
+        raise
+    final = profile.read_profile(path, expected=key)
+    if final["phases"] != initial["phases"] or final["kind"] != initial["kind"]:
+        raise profile.ProfileError("profile_mismatch")
+    final["suite_seconds"] = elapsed
+    profile.publish(path, final, os.getenv("GITHUB_STEP_SUMMARY"))
+    if final["outcome"] != "passed":
+        raise profile.ProfileError("profile_not_passed")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "command", choices=("prepare", "check", "frontend", "test", "e2e", "quick", "diagnostics")
+        "command",
+        choices=("prepare", "check", "frontend", "test", "profile", "e2e", "quick", "diagnostics"),
     )
     arguments = parser.parse_args()
     if arguments.command == "prepare":
@@ -417,55 +544,16 @@ def main() -> None:
             "-q",
             "--tb=short",
         )
-    elif arguments.command == "frontend":
-        run(
-            "uv",
-            "run",
-            "--directory",
-            "code/management",
-            "--locked",
-            "reflex",
-            "init",
-            "--no-agents",
-        )
-        run(
-            "uv",
-            "run",
-            "--directory",
-            "code/management",
-            "--locked",
-            "reflex",
-            "export",
-            "--frontend-only",
-            "--no-zip",
-        )
-        run(
-            "uv",
-            "run",
-            "--directory",
-            "code/management",
-            "--locked",
-            "playwright",
-            "install",
-            "chromium",
-        )
-    elif arguments.command == "test":
-        for project in ("backend", "management"):
-            run(
-                "uv",
-                "run",
-                "--directory",
-                f"code/{project}",
-                "--locked",
-                "python",
-                "-m",
-                "pytest",
-                "-q",
-                "--tb=short",
-            )
+    elif arguments.command in ("frontend", "test", "profile"):
+        _native(arguments.command)
     else:
         check()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        if sys.argv[1:] not in (["test"], ["frontend"], ["profile"]):
+            raise
+        raise SystemExit(error.returncode) from None
