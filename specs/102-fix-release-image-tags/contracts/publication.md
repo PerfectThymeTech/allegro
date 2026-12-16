@@ -76,7 +76,10 @@ and summaries. Never persist raw reports or expose matches or credentials.
 manifest, configuration and all layers using anonymous registry access.
 Verify digests and sizes while streaming, without caching content. Allow
 one HTTPS blob redirect to `pkg-containers.githubusercontent.com` without
-registry authorization. Bound each image to five minutes, 4 MiB per manifest,
+registry authorization. Start one five-minute deadline before anonymous
+authorization. It covers token reads, manifests, redirects, every blob and
+both release digest rechecks. Never reset it between requests. Bound the
+authorization response to 64 KiB, each manifest to 4 MiB and each image to
 256 blobs and 4 GiB of blob data. Historical commit indexes may reference
 up to 16 single manifests; release and repair still reject indexes.
 If a blob fails after manifest validation, report the observed tag digest

@@ -4,6 +4,7 @@ import json
 import socket
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -579,6 +580,32 @@ def test_failed_pull_reports_the_observed_version_not_the_expected_digest(regist
     assert f"runtime: scanned `{DIGESTS['runtime']}`" in summary
     assert f"runtime: write=written, verified=no, version=`{observed}`" in summary
     assert "partial publication" in summary
+
+
+@pytest.mark.parametrize("expired_request", [1, 2, 3], ids=["pull", "version", "commit"])
+def test_release_authorization_shares_one_verification_deadline(
+    registry, monkeypatch, capsys, expired_request
+):
+    import verify_published_images as verifier
+
+    now = 0
+    monkeypatch.setattr(verifier, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(verifier, "PULL_SECONDS", 10)
+    timeouts = []
+
+    def advance(request):
+        nonlocal now
+        if registry.copies and request.url.path == "/token":
+            timeouts.append(request.extensions["timeout"]["read"])
+            now += 10 if len(timeouts) == expired_request else 2
+
+    registry.client.event_hooks["request"].append(advance)
+    summary = assert_stopped(registry, "runtime", capsys)
+    assert "partial publication" in summary
+    assert timeouts == [10, 8, 6][:expired_request]
+    expected = "unknown" if expired_request == 1 else DIGESTS["runtime"]
+    assert f"runtime: write=written, verified=no, version=`{expected}`" in summary
+    assert "management: write=not attempted" in summary
 
 
 @pytest.mark.parametrize("image", DIGESTS)

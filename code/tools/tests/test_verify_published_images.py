@@ -5,7 +5,10 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -260,6 +263,77 @@ def test_anonymous_pull_fails_closed_on_unverifiable_content(module, problem):
 def test_anonymous_pull_requires_a_readable_manifest(module):
     with pytest.raises(ValueError, match="published_image_not_anonymously_pullable"):
         module.anonymous_pull(registry(404), IMAGE, TAG)
+
+
+def test_pull_stops_reading_anonymous_authorization_at_deadline(module, monkeypatch, capsys):
+    now = 0
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(module, "PULL_SECONDS", 3)
+    reads = []
+
+    class SlowAuthorization(httpx.SyncByteStream):
+        def __iter__(self):
+            nonlocal now
+            for chunk in (b'{"token":"private', b'-value"', b"}"):
+                now += 2
+                reads.append(now)
+                yield chunk
+
+    def respond(request):
+        assert request.url.path == "/token" and "authorization" not in request.headers
+        assert request.extensions["timeout"]["read"] <= 3
+        return httpx.Response(200, stream=SlowAuthorization())
+
+    args = ["--operation", "anonymous-pull", "--image", IMAGE, "--tag", TAG]
+    with httpx.Client(transport=httpx.MockTransport(respond), timeout=30) as client:
+        assert module.main(args, client=client) == 2
+    assert reads == [2, 4]
+    captured = capsys.readouterr()
+    assert not captured.err and "private" not in captured.out
+    assert json.loads(captured.out)["reason"] == "published_image_not_anonymously_pullable"
+
+
+def test_pull_bounds_authorization_before_the_first_body_chunk(module, monkeypatch):
+    monkeypatch.setattr(module, "PULL_SECONDS", 0.1)
+
+    def stalled(request):
+        assert request.url.path == "/token"
+        assert 0 < request.extensions["timeout"]["read"] <= 0.1
+        if sys.platform == "linux":
+            time.sleep(2)
+            pytest.fail("Ubuntu publication must interrupt a stalled authorization request")
+        raise httpx.ReadTimeout("no response")
+
+    with httpx.Client(transport=httpx.MockTransport(stalled)) as client:
+        with pytest.raises(module.AnonymousPullFailed) as failure:
+            module.anonymous_pull(client, IMAGE, TAG)
+    assert failure.value.observed is None
+
+
+def test_pull_rejects_expiry_while_finishing_the_last_layer(module, monkeypatch):
+    now = 0
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: now))
+    last = SOURCES["runtime"].json()["layers"][-1]["digest"]
+
+    class LateEnd(httpx.SyncByteStream):
+        def __iter__(self):
+            nonlocal now
+            yield BLOBS[last]
+            now = module.PULL_SECONDS
+
+    def respond(request):
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "synthetic-token"})
+        if "/manifests/" in request.url.path:
+            return SOURCES["runtime"]
+        digest = request.url.path.split("/")[-1]
+        if digest == last:
+            return httpx.Response(200, stream=LateEnd())
+        return httpx.Response(200, content=BLOBS[digest])
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        with pytest.raises(ValueError, match="published_image_not_anonymously_pullable"):
+            module.anonymous_pull(client, IMAGE, TAG)
 
 
 def test_digest_returns_the_manifest_digest(module):

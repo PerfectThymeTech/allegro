@@ -11,9 +11,13 @@ import hashlib
 import json
 import os
 import re
+import signal
 import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from threading import current_thread, main_thread
 from typing import TypedDict, TypeGuard
 
 import httpx
@@ -29,6 +33,7 @@ INDEX_TYPES = (
 )
 ACCEPT = ", ".join((INDEX_TYPES[0], OCI_MANIFEST, INDEX_TYPES[1], DOCKER_MANIFEST))
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
+MAX_TOKEN_BYTES = 64 * 1024
 MAX_PULL_BYTES = 4 * 1024**3
 MAX_BLOBS = 256
 PULL_SECONDS = 300
@@ -57,18 +62,79 @@ def strict_json(content: str | bytes) -> object:
     return json.loads(content, object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
 
 
-def token(client: httpx.Client, name: str, *, authenticated: bool) -> str:
+def pull_deadline() -> float:
+    return time.monotonic() + PULL_SECONDS
+
+
+def _remaining(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ValueError("pull deadline exceeded")
+    return remaining
+
+
+@contextmanager
+def _read_window(deadline: float) -> Iterator[float]:
+    # HTTPX timeouts bound inactivity, not a slow stream of headers. On the Ubuntu
+    # publisher, interrupt even a read that never yields a chunk to our deadline checks.
+    remaining = _remaining(deadline)
+    timeout = min(remaining, 15)
+    if (
+        sys.platform != "linux"
+        or current_thread() is not main_thread()
+        or signal.getitimer(signal.ITIMER_REAL)[0]
+    ):
+        yield timeout
+        return
+
+    def expired(*_: object) -> None:
+        raise ValueError("pull deadline exceeded")
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, remaining)
+        yield timeout
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def _read_document(response: httpx.Response, limit: int, deadline: float) -> bytes:
+    if response.headers.get("Content-Encoding", "identity") != "identity":
+        raise ValueError("unexpected content encoding")
+    body = bytearray()
+    _remaining(deadline)
+    for chunk in response.iter_bytes():
+        if len(body) + len(chunk) > limit or time.monotonic() >= deadline:
+            raise ValueError("document exceeds pull limits")
+        body.extend(chunk)
+    _remaining(deadline)
+    return bytes(body)
+
+
+def token(
+    client: httpx.Client, name: str, *, authenticated: bool, deadline: float | None = None
+) -> str:
     auth = None
     if authenticated and os.environ.get("GITHUB_TOKEN"):
         auth = (os.environ.get("GITHUB_ACTOR", "github-actions"), os.environ["GITHUB_TOKEN"])
-    response = client.get(
-        f"{REGISTRY}/token",
-        params={"service": "ghcr.io", "scope": f"repository:{name}:pull"},
-        auth=auth,
-    )
-    response.raise_for_status()
+    if deadline is None:
+        deadline = pull_deadline()
     try:
-        data = strict_json(response.content)
+        with (
+            _read_window(deadline) as timeout,
+            client.stream(
+                "GET",
+                f"{REGISTRY}/token",
+                params={"service": "ghcr.io", "scope": f"repository:{name}:pull"},
+                headers={"Accept-Encoding": "identity"},
+                auth=auth,
+                follow_redirects=False,
+                timeout=timeout,
+            ) as response,
+        ):
+            response.raise_for_status()
+            data = strict_json(_read_document(response, MAX_TOKEN_BYTES, deadline))
     except ValueError, RecursionError:
         raise ValueError("published_image_token_invalid") from None
     value = data.get("token") if isinstance(data, dict) else None
@@ -229,39 +295,31 @@ def release_digest(response: httpx.Response) -> str:
     return digest
 
 
-def _pull_timeout(deadline: float) -> float:
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        raise ValueError("pull deadline exceeded")
-    return min(remaining, 15)
-
-
 def _pull_manifest(
     client: httpx.Client, url: str, headers: dict[str, str], deadline: float
 ) -> httpx.Response:
-    with client.stream(
-        "GET", url, headers=headers, follow_redirects=False, timeout=_pull_timeout(deadline)
-    ) as response:
-        if (
-            response.status_code != 200
-            or response.headers.get("Content-Encoding", "identity") != "identity"
-        ):
-            raise ValueError("manifest unavailable")
-        body = bytearray()
-        for chunk in response.iter_bytes():
-            if len(body) + len(chunk) > MAX_MANIFEST_BYTES or time.monotonic() >= deadline:
-                raise ValueError("manifest exceeds pull limits")
-            body.extend(chunk)
-        return httpx.Response(200, headers=response.headers, content=bytes(body))
+    with (
+        _read_window(deadline) as timeout,
+        client.stream(
+            "GET", url, headers=headers, follow_redirects=False, timeout=timeout
+        ) as response,
+    ):
+        if response.status_code != 200:
+            raise ValueError("published_image_digest_unavailable")
+        body = _read_document(response, MAX_MANIFEST_BYTES, deadline)
+        return httpx.Response(200, headers=response.headers, content=body)
 
 
 def _pull_blob(
     client: httpx.Client, url: str, headers: dict[str, str], blob: Descriptor, deadline: float
 ) -> None:
     for attempt in range(2):
-        with client.stream(
-            "GET", url, headers=headers, follow_redirects=False, timeout=_pull_timeout(deadline)
-        ) as response:
+        with (
+            _read_window(deadline) as timeout,
+            client.stream(
+                "GET", url, headers=headers, follow_redirects=False, timeout=timeout
+            ) as response,
+        ):
             if attempt == 0 and response.status_code in (302, 307):
                 # GHCR serves blobs from a separate host. Never forward registry authorization.
                 location = httpx.URL(response.headers.get("Location", ""))
@@ -282,11 +340,13 @@ def _pull_blob(
                 raise ValueError("blob unavailable")
             digest = hashlib.sha256()
             size = 0
+            _remaining(deadline)
             for chunk in response.iter_bytes():
                 size += len(chunk)
                 if size > blob["size"] or time.monotonic() >= deadline:
                     raise ValueError("blob exceeds pull limits")
                 digest.update(chunk)
+            _remaining(deadline)
             if size != blob["size"] or "sha256:" + digest.hexdigest() != blob["digest"]:
                 raise ValueError("blob mismatch")
             return
@@ -300,13 +360,16 @@ class AnonymousPullFailed(ValueError):
         self.observed = observed
 
 
-def anonymous_pull(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
+def anonymous_pull(
+    client: httpx.Client, image: str, tag: str, *, deadline: float | None = None
+) -> dict[str, str]:
     name = repository(image, tag)
     base = f"{REGISTRY}/v2/{name}"
-    deadline = time.monotonic() + PULL_SECONDS
+    if deadline is None:
+        deadline = pull_deadline()
     observed = None
     try:
-        bearer = token(client, name, authenticated=False)
+        bearer = token(client, name, authenticated=False, deadline=deadline)
         headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity"}
         manifest_headers = {**headers, "Accept": ACCEPT}
         response = _pull_manifest(client, f"{base}/manifests/{tag}", manifest_headers, deadline)
@@ -342,14 +405,22 @@ def anonymous_pull(client: httpx.Client, image: str, tag: str) -> dict[str, str]
         observed = digest
         for blob in blobs:
             _pull_blob(client, f"{base}/blobs/{blob['digest']}", headers, blob, deadline)
+        _remaining(deadline)
     except ValueError, httpx.HTTPError, httpx.InvalidURL:
         raise AnonymousPullFailed(observed) from None
     return {"result": "anonymous_pull_ok", "image": image, "tag": tag, "digest": digest}
 
 
-def digest(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
+def digest(
+    client: httpx.Client, image: str, tag: str, *, deadline: float | None = None
+) -> dict[str, str]:
     name = repository(image, tag)
-    response = manifest(client, name, tag, authenticated=False)
+    if deadline is None:
+        deadline = pull_deadline()
+    bearer = token(client, name, authenticated=False, deadline=deadline)
+    headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity", "Accept": ACCEPT}
+    response = _pull_manifest(client, f"{REGISTRY}/v2/{name}/manifests/{tag}", headers, deadline)
+    _remaining(deadline)
     return {"result": "digest", "image": image, "tag": tag, "digest": manifest_digest(response)}
 
 

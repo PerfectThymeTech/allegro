@@ -114,13 +114,14 @@ def promote(client, candidate, source, version, outcome, run):
         return
 
     outcome.write = "written"
+    deadline = verifier.pull_deadline()
     try:
         outcome.reason = "anonymous pull failed"
-        pulled = verifier.anonymous_pull(client, image, version)["digest"]
+        pulled = verifier.anonymous_pull(client, image, version, deadline=deadline)["digest"]
         outcome.observed = pulled
         outcome.reason = "digest lookup failed"
-        outcome.observed = verifier.digest(client, image, version)["digest"]
-        outcome.current = verifier.digest(client, image, source)["digest"]
+        outcome.observed = verifier.digest(client, image, version, deadline=deadline)["digest"]
+        outcome.current = verifier.digest(client, image, source, deadline=deadline)["digest"]
     except verifier.AnonymousPullFailed as error:
         if error.observed is not None:
             outcome.observed = error.observed
