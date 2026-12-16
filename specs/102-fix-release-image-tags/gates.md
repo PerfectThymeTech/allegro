@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 4
 converge_gap_passes: 0
-review_rounds: 6
+review_rounds: 7
 updated: 2026-12-16
 ---
 
@@ -104,3 +104,4 @@ on the human's behalf.
 - 2026-12-16 — T023 (4942664381): 25 new regressions exposed nonstandard numbers in otherwise valid evidence. One strict decoder now rejects them and duplicate keys at every depth; 162 focused offline tests passed.
 - 2026-12-16 — T024 (4942664373): 21 regressions initially failed on manifest-only checks. Anonymous reads now verify config and all layer bytes within limits. Missing config, first or last layer on either release image reports partial publication and stops writes. All 325 offline publication and int-copy tests, Ruff and publication script types passed.
 - 2026-12-16 — Pass 4: converged after T022–T024. No gaps across 13 requirements, 4 success criteria, 12 scenarios, 7 plan targets and 24 tasks. All 325 offline publication and int-copy tests passed; Ruff, mypy on the three publication scripts, action pins and documentation links passed. The Windows source and tooling check passed on 14a5e58 (job 153338983456). Local broad checks encountered missing backend packages, a management subprocess timeout and an all-refs origin check matching unrelated history only. No live registry operations.
+- 2026-12-16 — review round 7: 3 applied (maintainer fixes already at head), 0 rejected, 0 escalated; confirmed T022 (380ff045), T023 (8a6d2f25) and T024 (14a5e582) in the three already-resolved threads
