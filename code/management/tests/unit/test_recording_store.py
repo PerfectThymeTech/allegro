@@ -186,7 +186,7 @@ def test_reject_inconsistent_lengths_before_window_read(storage, change):
 
 
 def test_bounded_tail_one_transient_retry_and_stale_etag(storage):
-    from management_app.adapters.recording_store import StoreUnavailable
+    from management_app.adapters.recording_store import VersionConflict
 
     store, _, blob, props, _ = storage
     props.size = 20_000
@@ -194,7 +194,7 @@ def test_bounded_tail_one_transient_retry_and_stale_etag(storage):
     location = asyncio.run(store.locate(ID))
     assert blob.get_blob_properties.await_count == 2
     blob.download_blob.side_effect = ResourceModifiedError("private")
-    with pytest.raises(StoreUnavailable) as error:
+    with pytest.raises(VersionConflict) as error:
         asyncio.run(store.open(location, NOW))
     assert "private" not in str(error.value)
     blob.download_blob.assert_awaited_once_with(

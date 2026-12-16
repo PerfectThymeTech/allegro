@@ -81,6 +81,8 @@ class Recordings:
         start = time.monotonic()
         try:
             return await operation
+        except VersionConflict:
+            raise
         except Exception:
             if self.metrics:
                 with suppress(Exception):
@@ -150,7 +152,11 @@ class Recordings:
         now = self.clock()
         if not timedelta(0) <= now - item.started_at < timedelta(days=30):
             return None
-        media = await self.timed("store", self.store.open(item, now))
+        try:
+            media = await self.timed("store", self.store.open(item, now))
+        except VersionConflict:
+            # A writer can append between reading properties and checking finalization.
+            return None
         if media.state not in {"complete", "incomplete", "failed"}:
             return None
         audit = await self.timed("audit", self.audit.reserve(action, target, actor.key))

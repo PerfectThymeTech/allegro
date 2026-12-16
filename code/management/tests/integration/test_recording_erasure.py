@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from azure.core import MatchConditions
-from azure.core.exceptions import ResourceModifiedError, ResourceNotFoundError
+from azure.core.exceptions import HttpResponseError, ResourceModifiedError, ResourceNotFoundError
 
 from management_app.adapters.recording_audit import RecordingAudit
 from management_app.adapters.recording_store import RecordingStore
@@ -99,6 +99,10 @@ class Blobs:
         async def download(*, offset, length, etag, match_condition):
             item = await properties()
             assert etag == item.etag and match_condition == MatchConditions.IfNotModified
+            if self.fault == "append":
+                item.data = VECTOR["COMPLETE"]
+                item.size, item.etag = len(item.data), '"v2"'
+                raise HttpResponseError(response=Mock(status_code=412))
             return SimpleNamespace(
                 readall=AsyncMock(return_value=item.data[offset : offset + length])
             )
@@ -185,6 +189,30 @@ def test_owner_only_after_finalization(erasure, state):
         "not_found",
         "not_found",
     ]
+
+
+@pytest.mark.parametrize(
+    "method,suffix,action",
+    [
+        ("DELETE", "", "delete"),
+        ("GET", "/audio", "play"),
+        ("GET", "/peaks?track=caller&fromMs=0&toMs=20", "peaks"),
+    ],
+)
+def test_append_during_authorization_is_audited_as_missing(erasure, method, suffix, action):
+    url = BASE + LAB + suffix
+    absent = missing(erasure.client.request(method, url, headers=erasure.headers))
+    item = erasure.blobs.add(LAB, VECTOR["OPEN_PREFIX"])
+    erasure.blobs.fault = "append"
+    metrics = erasure.gate.service.metrics = Mock()
+    response = erasure.client.request(method, url, headers=erasure.headers)
+    private(response)
+    assert missing(response) == absent
+    assert item.etag == '"v2"' and not erasure.blobs.deleted
+    metrics.dependency_failure.assert_not_called()
+    _, refused = erasure.container.documents.values()
+    assert refused["action"] == action and refused["recordingId"] == LAB
+    assert refused["reason"] == "not_found" and refused["outcome"] == "failure"
 
 
 def test_audit_outage_and_individual_version_race_never_delete_replacement(erasure):

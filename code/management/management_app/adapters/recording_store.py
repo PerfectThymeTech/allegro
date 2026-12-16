@@ -213,6 +213,8 @@ async def _read[T](operation: Callable[[], Awaitable[T]]) -> T:
         except ResourceNotFoundError, ScopeMismatch:
             raise
         except HttpResponseError as error:
+            if isinstance(error, ResourceModifiedError) or error.status_code == 412:
+                raise VersionConflict from None
             if attempt and error.status_code in {408, 504}:
                 raise StoreTimeout from None
             if error.status_code not in {408, 429, 500, 502, 503, 504}:
