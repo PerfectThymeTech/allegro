@@ -219,6 +219,9 @@ Never select the latest execution or stop all jobs. On failure close admission.
 If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
 deadline revokes authority independently; stop local work and sends by expiry, discard
 late results and request named stop as soon as the exact execution is known.
+The supervisor rechecks time and the controller fence after writing HTTP headers,
+immediately before sending the payload. A failed check or lost response never
+triggers another reservation, retry or assumed settlement.
 
 **Every verdict retains the slot until cleanup is confirmed.** Require matching ARM
 terminal state, consistent end time, expected exits and no pending calls, uncertain

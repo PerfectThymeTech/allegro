@@ -122,6 +122,66 @@ def test_final_send_checks_deadline_fence_and_never_retries(worker, fault):
         assert "settle" not in events
 
 
+@pytest.mark.parametrize("pause", ["expiry", "revoked", "alarm", "lost_response"])
+def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pause):
+    import signal
+    from unittest.mock import MagicMock
+
+    import synthetic_protocol as protocol
+
+    events = []
+    clock = [100]
+    monkeypatch.setenv("WORKLOAD_LIMITS", '{"time_budget":20,"maxima":{"seconds_per_case":10}}')
+    monkeypatch.setenv("SCHEDULE", '{"evaluation_seconds":20,"cancellation_margin_seconds":1}')
+    monkeypatch.setenv("MODEL_PRIVATE_IP", "10.0.0.1")
+    monkeypatch.setenv("MODEL_ENDPOINT", "https://fixture.openai.azure.com")
+    monkeypatch.setattr(worker, "smoke_limit", lambda *_: None)
+    monkeypatch.setattr(worker, "private_host", lambda *_: "fixture.openai.azure.com")
+    monkeypatch.setattr(worker, "identity", lambda *_: "fixture")
+    monkeypatch.setattr(supervisor, "time", MagicMock())
+    supervisor.time.time.side_effect = supervisor.time.monotonic.side_effect = lambda: clock[0]
+
+    def write(data):
+        if data.startswith(b"POST "):
+            assert data.endswith(b"\r\n\r\n")
+            events.append("headers")
+            if pause == "expiry":
+                clock[0] += 10
+            if pause == "alarm":
+                signal.raise_signal(signal.SIGALRM)
+        else:
+            assert data == worker.encoded(worker.payloads()["model"])
+            events.append("payload")
+
+    tls = MagicMock()
+    tls.sendall.side_effect = write
+    tls.makefile.return_value.readline.side_effect = TimeoutError
+    context = MagicMock()
+    context.wrap_socket.return_value.__enter__.return_value = tls
+    monkeypatch.setattr(protocol.ssl, "create_default_context", lambda: context)
+    monkeypatch.setattr(protocol.socket, "create_connection", MagicMock())
+
+    def message(operation, body):
+        events.append(operation)
+        if operation == "reserve":
+            return {"operation_id": "a" * 32, "ordinal": 1}
+        return {"ok": not (pause == "revoked" and "headers" in events)}
+
+    handlers = {sig: signal.getsignal(sig) for sig in (signal.SIGALRM, signal.SIGTERM)}
+    try:
+        with pytest.raises((ValueError, TimeoutError)):
+            supervisor.smoke({"deadline": 200, "release": {}, "execution_ref": "a" * 32}, message)
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+    expected = ["reserve", "headers"]
+    if pause in ("revoked", "lost_response"):
+        expected.append("check")
+    if pause == "lost_response":
+        expected.append("payload")
+    assert events == expected
+
+
 def test_refuse_501_before_transport(worker):
     client = worker.Client(
         lambda *_: {"ordinal": 501, "operation_id": "a" * 32},

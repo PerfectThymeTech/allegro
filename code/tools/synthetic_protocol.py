@@ -141,8 +141,13 @@ def private_request(
                 for key, value in headers.items():
                     connection.putheader(key, value)
                 connection.putheader("Content-Length", str(len(body)))
-                before_send()
-                connection.endheaders(body)
+                if not body:
+                    before_send()
+                connection.endheaders()
+                if body:
+                    # Header transmission can block. Consume the fence only at the payload write.
+                    before_send()
+                    connection.send(body)
                 response = connection.getresponse()
                 if response.status == 429:
                     raise Throttled()

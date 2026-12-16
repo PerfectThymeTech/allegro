@@ -108,3 +108,5 @@ on the human's behalf.
 - 2026-12-16 — implementation complete
 - 2026-12-16 — converge pass 2: appended T041–T045 for transport cutoff, pre-admission cancellation, protected enablement, cost exposure and smoke sizing (2 critical, 3 high)
 - 2026-12-16 — paused in converge after pass 2: Phase 7 done; Phase 8 tasks T041–T045 require a fresh session
+- 2026-12-16 — resumed: T041
+- 2026-12-16 — implement session: T041–T045 (Phase 8: Convergence)
