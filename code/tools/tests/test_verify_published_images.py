@@ -52,7 +52,11 @@ def registry(manifest_status=200, seen=None, *, listing=None, manifest_body=None
             if manifest_status == 200:
                 return httpx.Response(200, headers={"Docker-Content-Digest": DIGEST})
             if isinstance(manifest_body, str):
-                return httpx.Response(manifest_status, text=manifest_body)
+                return httpx.Response(
+                    manifest_status,
+                    headers={"Content-Type": "application/json"},
+                    text=manifest_body,
+                )
             return httpx.Response(manifest_status, json=manifest_body)
         return httpx.Response(404)
 

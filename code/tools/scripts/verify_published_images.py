@@ -171,19 +171,43 @@ class TagExists(ValueError):
     """The registry already has the requested immutable tag."""
 
 
+def _manifest_fields(value: object) -> bool:
+    if isinstance(value, dict):
+        return any(
+            key.lower()
+            in {"schemaversion", "mediatype", "config", "layers", "manifests", "fslayers"}
+            or _manifest_fields(item)
+            for key, item in value.items()
+        )
+    return isinstance(value, list) and any(_manifest_fields(item) for item in value)
+
+
 def manifest_missing(response: httpx.Response) -> bool:
     if response.status_code != 404 or "Docker-Content-Digest" in response.headers:
         return False
+    if not re.fullmatch(
+        r'application/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?',
+        response.headers.get("Content-Type", "").strip(),
+        re.IGNORECASE,
+    ):
+        return False
     try:
         data = strict_json(response.content)
+        if _manifest_fields(data):
+            return False
     except ValueError, RecursionError:
         return False
-    errors = data.get("errors") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or set(data) != {"errors"}:
+        return False
+    errors = data["errors"]
+    if not isinstance(errors, list) or len(errors) != 1:
+        return False
+    error = errors[0]
     return (
-        isinstance(errors, list)
-        and len(errors) == 1
-        and isinstance(errors[0], dict)
-        and errors[0].get("code") == "MANIFEST_UNKNOWN"
+        isinstance(error, dict)
+        and set(error) <= {"code", "message", "detail"}
+        and error.get("code") == "MANIFEST_UNKNOWN"
+        and isinstance(error.get("message", ""), str)
     )
 
 

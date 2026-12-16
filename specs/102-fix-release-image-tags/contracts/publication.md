@@ -43,8 +43,11 @@ containing the target blocks publication; omission alone never proves absence.
 For `tag-free`, use one 30-second deadline for authorization, listing and
 manifest lookup. Stream the token response (64 KiB maximum) and each
 registry document (4 MiB maximum). An exceeded limit is inconclusive.
-Only a destination manifest 404 with a single `MANIFEST_UNKNOWN` error and
-no contradictory evidence means free. A 200 means taken, even if equal.
+Only a destination manifest 404 with one `application/json` content type,
+no digest header and just an `errors` array containing one `MANIFEST_UNKNOWN`
+error (optional string message and detail) means free. Manifest fields or
+conflicting types make the response inconclusive, including on readback.
+A 200 means taken, even if equal.
 Reject 401/403, bare or ambiguous 404s, unknown repositories, malformed
 responses, redirects, timeouts and other inconclusive results.
 Never interpret an ambiguous 404 as a missing source or a free destination.

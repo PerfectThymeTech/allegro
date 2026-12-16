@@ -26,7 +26,9 @@ at the corresponding commit digest. Several versions can name the same commit. A
 always blocks publication, even if it has the expected digest. Never overwrite or delete it.
 
 Absence requires **both** read access to the exact package and a manifest lookup returning HTTP 404 with
-only `MANIFEST_UNKNOWN`. For a commit, `verify_published_images.py --operation tag-free` checks the
+only `MANIFEST_UNKNOWN` in a JSON error envelope. A manifest media type, digest header or
+manifest fields contradict that error and cannot prove absence. For a commit,
+`verify_published_images.py --operation tag-free` checks the
 package's tag list first. Authorization and both reads share 30 seconds; a listing or manifest
 response larger than 4 MiB stops the job before build. A listed tag blocks the write; omission
 alone proves nothing. For a release,

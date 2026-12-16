@@ -332,6 +332,63 @@ def test_failed_source_still_checks_destination_under_release_deadline(
 
 
 @pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize(
+    "case", ["media", "index", "fields", "error-field", "detail", "mixed-type", "no-type"]
+)
+def test_contradictory_404_is_never_absence(registry, image, case, capsys):
+    import verify_published_images as verifier
+
+    media = SOURCES[image].headers["Content-Type"]
+    kind = {
+        "media": media,
+        "index": LIST if media == DOCKER else INDEX,
+        "mixed-type": f"application/json, {media}",
+        "no-type": None,
+    }.get(case, "application/json")
+    error = {"code": "MANIFEST_UNKNOWN", "message": PRIVATE}
+    body = {"errors": [error]}
+    if case == "fields":
+        body.update(SOURCES[image].json())
+    if case == "error-field":
+        error["mediaType"] = media
+    if case == "detail":
+        error["detail"] = [SOURCES[image].json()]
+
+    def contradiction():
+        headers = {"Content-Type": kind} if kind else {}
+        return httpx.Response(404, headers=headers, content=json.dumps(body).encode())
+
+    def respond(request):
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": TOKEN})
+        if request.url.path.endswith("/tags/list"):
+            return httpx.Response(
+                200, json={"name": f"perfectthymetech/allegro/{image}", "tags": []}
+            )
+        assert request.url.path.endswith(f"/manifests/{TAG}")
+        return contradiction()
+
+    args = ["--operation", "tag-free", "--image", f"{ROOT}/{image}", "--tag", TAG]
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        assert verifier.main(args, client=client) == 2
+    captured = capsys.readouterr()
+    assert not captured.err and json.loads(captured.out) == {
+        "result": "published_image_check_failed",
+        "reason": "published_image_lookup_failed",
+    }
+
+    registry.responses[image, VERSION] = contradiction()
+    assert registry.release() == 2
+    assert not registry.commands
+    assert f"{image}: version lookup inconclusive" in assert_redacted(registry, capsys)
+    del registry.responses[image, VERSION]
+    registry.failures[f"{ROOT}/{image}:{VERSION}"] = "after-write"
+    registry.after_copy[image, VERSION] = contradiction()
+    summary = assert_stopped(registry, image, capsys)
+    assert f"{image}: write=unknown, verified=no" in summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize("tag", [TAG, VERSION])
 @pytest.mark.parametrize(
     "body",
@@ -347,7 +404,7 @@ def test_failed_source_still_checks_destination_under_release_deadline(
 )
 def test_invalid_404_json_never_proves_absence(registry, image, tag, body, capsys):
     registry.responses[image, tag] = httpx.Response(
-        404, text='{"message":"' + PRIVATE + '",' + body[1:]
+        404, headers={"Content-Type": "application/json"}, text=body
     )
     assert registry.release() == 2
     assert not registry.commands
