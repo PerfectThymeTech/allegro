@@ -1,7 +1,7 @@
 """Checks published application images in GitHub Container Registry (FR-036, FR-037).
 
 Operations: `tag-free` fails when the tag already exists (tags are never overwritten),
-`anonymous-pull` proves the manifest can be fetched without credentials, and `digest` prints the
+`anonymous-pull` verifies the manifest and its content without credentials, and `digest` prints the
 manifest digest. `release-digest` additionally requires a single image manifest for repair.
 The registry is only read; nothing is deleted or modified.
 """
@@ -12,7 +12,9 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
+from typing import TypedDict, TypeGuard
 
 import httpx
 
@@ -21,14 +23,15 @@ IMAGE = re.compile(r"ghcr\.io/perfectthymetech/allegro/(runtime|management)")
 TAG = re.compile(r"sha-[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+")
 OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
-ACCEPT = ", ".join(
-    (
-        "application/vnd.oci.image.index.v1+json",
-        OCI_MANIFEST,
-        "application/vnd.docker.distribution.manifest.list.v2+json",
-        DOCKER_MANIFEST,
-    )
+INDEX_TYPES = (
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
 )
+ACCEPT = ", ".join((INDEX_TYPES[0], OCI_MANIFEST, INDEX_TYPES[1], DOCKER_MANIFEST))
+MAX_MANIFEST_BYTES = 4 * 1024 * 1024
+MAX_PULL_BYTES = 4 * 1024**3
+MAX_BLOBS = 256
+PULL_SECONDS = 300
 
 
 def repository(image: str, tag: str) -> str:
@@ -149,7 +152,13 @@ class UnsupportedManifest(ValueError):
     """A single remote scan cannot establish coverage of this manifest."""
 
 
-def _image_blob(value: object, types: tuple[str, ...]) -> bool:
+class Descriptor(TypedDict):
+    mediaType: str
+    digest: str
+    size: int
+
+
+def _descriptor(value: object, types: tuple[str, ...]) -> TypeGuard[Descriptor]:
     return (
         isinstance(value, dict)
         and value.get("mediaType") in types
@@ -160,13 +169,31 @@ def _image_blob(value: object, types: tuple[str, ...]) -> bool:
     )
 
 
-def release_digest(response: httpx.Response) -> str:
-    """Bind a single image manifest to the exact bytes Trivy and Buildx will use."""
+def _manifest_document(response: httpx.Response) -> tuple[str, dict[str, object]]:
     digest = manifest_digest(response)
     types = response.headers.get_list("Content-Type")
-    if len(types) != 1 or "," in types[0]:
+    if len(types) != 1 or "," in types[0] or len(response.content) > MAX_MANIFEST_BYTES:
         raise UnsupportedManifest("published_image_manifest_unsupported")
     media_type = types[0].partition(";")[0].strip().lower()
+    try:
+        document = strict_json(response.content)
+    except ValueError, RecursionError:
+        raise UnsupportedManifest("published_image_manifest_unsupported") from None
+    if (
+        digest != "sha256:" + hashlib.sha256(response.content).hexdigest()
+        or not isinstance(document, dict)
+        or type(document.get("schemaVersion")) is not int
+        or document.get("schemaVersion") != 2
+        or document.get("mediaType") != media_type
+        or any(key.lower() == "artifacttype" for key in document)
+    ):
+        raise UnsupportedManifest("published_image_manifest_unsupported")
+    return digest, document
+
+
+def _image_blobs(document: dict[str, object]) -> list[Descriptor]:
+    media_type = document["mediaType"]
+    layers: tuple[str, ...]
     if media_type == DOCKER_MANIFEST:
         config = "application/vnd.docker.container.image.v1+json"
         layers = ("application/vnd.docker.image.rootfs.diff.tar.gzip",)
@@ -179,32 +206,135 @@ def release_digest(response: httpx.Response) -> str:
         )
     else:
         raise UnsupportedManifest("published_image_manifest_unsupported")
-    try:
-        document = strict_json(response.content)
-    except ValueError, RecursionError:
-        raise UnsupportedManifest("published_image_manifest_unsupported") from None
+    configuration = document.get("config")
+    entries = document.get("layers")
     if (
-        digest != "sha256:" + hashlib.sha256(response.content).hexdigest()
-        or not isinstance(document, dict)
-        or type(document.get("schemaVersion")) is not int
-        or document.get("schemaVersion") != 2
-        or document.get("mediaType") != media_type
-        or any(key.lower() in ("manifests", "artifacttype") for key in document)
-        or not _image_blob(document.get("config"), (config,))
-        or not isinstance(document.get("layers"), list)
-        or not document["layers"]
-        or not all(_image_blob(layer, layers) for layer in document["layers"])
+        any(key.lower() == "manifests" for key in document)
+        or not _descriptor(configuration, (config,))
+        or not isinstance(entries, list)
+        or not 1 <= len(entries) < MAX_BLOBS
+        or not all(_descriptor(layer, layers) for layer in entries)
     ):
         raise UnsupportedManifest("published_image_manifest_unsupported")
+    blobs = [configuration, *entries]
+    if sum(blob["size"] for blob in blobs) > MAX_PULL_BYTES:
+        raise UnsupportedManifest("published_image_manifest_unsupported")
+    return blobs
+
+
+def release_digest(response: httpx.Response) -> str:
+    """Bind a single image manifest to the exact bytes Trivy and Buildx will use."""
+    digest, document = _manifest_document(response)
+    _image_blobs(document)
     return digest
+
+
+def _pull_timeout(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ValueError("pull deadline exceeded")
+    return min(remaining, 15)
+
+
+def _pull_manifest(
+    client: httpx.Client, url: str, headers: dict[str, str], deadline: float
+) -> httpx.Response:
+    with client.stream(
+        "GET", url, headers=headers, follow_redirects=False, timeout=_pull_timeout(deadline)
+    ) as response:
+        if (
+            response.status_code != 200
+            or response.headers.get("Content-Encoding", "identity") != "identity"
+        ):
+            raise ValueError("manifest unavailable")
+        body = bytearray()
+        for chunk in response.iter_bytes():
+            if len(body) + len(chunk) > MAX_MANIFEST_BYTES or time.monotonic() >= deadline:
+                raise ValueError("manifest exceeds pull limits")
+            body.extend(chunk)
+        return httpx.Response(200, headers=response.headers, content=bytes(body))
+
+
+def _pull_blob(
+    client: httpx.Client, url: str, headers: dict[str, str], blob: Descriptor, deadline: float
+) -> None:
+    for attempt in range(2):
+        with client.stream(
+            "GET", url, headers=headers, follow_redirects=False, timeout=_pull_timeout(deadline)
+        ) as response:
+            if attempt == 0 and response.status_code in (302, 307):
+                # GHCR serves blobs from a separate host. Never forward registry authorization.
+                location = httpx.URL(response.headers.get("Location", ""))
+                if (
+                    location.scheme != "https"
+                    or location.host != "pkg-containers.githubusercontent.com"
+                    or location.port is not None
+                    or location.userinfo
+                ):
+                    raise ValueError("unexpected blob redirect")
+                url = str(location)
+                headers = {"Accept-Encoding": "identity"}
+                continue
+            if (
+                response.status_code != 200
+                or response.headers.get("Content-Encoding", "identity") != "identity"
+            ):
+                raise ValueError("blob unavailable")
+            digest = hashlib.sha256()
+            size = 0
+            for chunk in response.iter_bytes():
+                size += len(chunk)
+                if size > blob["size"] or time.monotonic() >= deadline:
+                    raise ValueError("blob exceeds pull limits")
+                digest.update(chunk)
+            if size != blob["size"] or "sha256:" + digest.hexdigest() != blob["digest"]:
+                raise ValueError("blob mismatch")
+            return
 
 
 def anonymous_pull(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
     name = repository(image, tag)
-    response = manifest(client, name, tag, authenticated=False)
-    if response.status_code != 200:
-        raise ValueError("published_image_not_anonymously_pullable")
-    return {"result": "anonymous_pull_ok", "image": image, "tag": tag}
+    base = f"{REGISTRY}/v2/{name}"
+    deadline = time.monotonic() + PULL_SECONDS
+    try:
+        bearer = token(client, name, authenticated=False)
+        headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity"}
+        manifest_headers = {**headers, "Accept": ACCEPT}
+        response = _pull_manifest(client, f"{base}/manifests/{tag}", manifest_headers, deadline)
+        digest, document = _manifest_document(response)
+        if tag.startswith("sha-") and document["mediaType"] in INDEX_TYPES:
+            # Historical int copies may be indexes. Release versions remain single-manifest only.
+            children = document.get("manifests")
+            if (
+                not isinstance(children, list)
+                or not 1 <= len(children) <= 16
+                or "config" in document
+                or "layers" in document
+            ):
+                raise ValueError("invalid index")
+            blobs = []
+            for child in children:
+                if not _descriptor(child, (OCI_MANIFEST, DOCKER_MANIFEST)):
+                    raise ValueError("invalid child descriptor")
+                url = f"{base}/manifests/{child['digest']}"
+                response = _pull_manifest(client, url, manifest_headers, deadline)
+                actual, manifest_data = _manifest_document(response)
+                if (
+                    actual != child["digest"]
+                    or len(response.content) != child["size"]
+                    or manifest_data["mediaType"] != child["mediaType"]
+                ):
+                    raise ValueError("child manifest mismatch")
+                blobs.extend(_image_blobs(manifest_data))
+            if len(blobs) > MAX_BLOBS or sum(blob["size"] for blob in blobs) > MAX_PULL_BYTES:
+                raise ValueError("index exceeds pull limits")
+        else:
+            blobs = _image_blobs(document)
+        for blob in blobs:
+            _pull_blob(client, f"{base}/blobs/{blob['digest']}", headers, blob, deadline)
+    except ValueError, httpx.HTTPError, httpx.InvalidURL:
+        raise ValueError("published_image_not_anonymously_pullable") from None
+    return {"result": "anonymous_pull_ok", "image": image, "tag": tag, "digest": digest}
 
 
 def digest(client: httpx.Client, image: str, tag: str) -> dict[str, str]:

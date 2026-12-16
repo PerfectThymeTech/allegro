@@ -31,8 +31,7 @@ package's tag list first. A listed tag blocks the write; omission alone proves n
 the readable public commit manifest proves package access. Denial, an unreadable package, a bare 404,
 `NAME_UNKNOWN`, conflicting evidence or a timeout means **stop**. A registry response with duplicate
 JSON keys or nonstandard numbers such as `NaN`, even in nested details, cannot prove a tag is
-missing. Restore access or resolve the
-registry problem before trying again.
+missing. Restore access or resolve the registry problem before trying again.
 
 ## The workflow
 
@@ -65,6 +64,10 @@ The scanner captures the report in memory with Docker container logging disabled
 JSON, matched content or registry credentials. Fix findings in a new commit.
 
 Each new tag must pass `--operation anonymous-pull` and report its digest in the job summary.
+The check streams the public manifest, configuration and every layer without Docker login or
+cached content. It verifies SHA-256 digests and declared sizes without saving the blobs. Allow
+up to five minutes and 4 GiB of blob downloads per image. Missing, corrupt or inaccessible
+content fails verification even if the tag is visible. Do not republish a written tag.
 For releases, the version and commit must both match the original scanned digest. All actions are
 pinned by commit. The workflow has no delete or prune step.
 

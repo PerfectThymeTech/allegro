@@ -60,6 +60,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 - [X] T021 [US1] Reject duplicate JSON members in registry evidence, including nested 404 errors and tag lists. Verify offline that neither image can proceed on ambiguous evidence and errors remain redacted (FR-002, FR-005, FR-008, FR-012).
 - [X] T022 [US1] Require a nonempty Alpine package inventory in the pinned scanner report and test incomplete inventories on both publication paths for each image (FR-005, FR-008, FR-011–012).
 - [X] T023 [US1] Use one strict publication JSON decoder for registry evidence and scans. Reject nonstandard numeric constants and duplicate members at any depth with redacted errors on both paths (FR-005, FR-008, FR-011–012).
+- [X] T024 [US1] Verify anonymous access to the manifest, configuration and every layer with bounded reads. Test unavailable content on both images and paths, partial release reporting and no further writes, preserving historical int-copy verification (FR-006, FR-008, FR-013).
 
 ## Dependencies and execution order
 

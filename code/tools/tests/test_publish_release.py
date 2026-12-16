@@ -1,6 +1,5 @@
 """Offline registry and Docker boundaries for paired image releases."""
 
-import hashlib
 import json
 import socket
 import subprocess
@@ -8,6 +7,17 @@ from pathlib import Path
 
 import httpx
 import pytest
+from publication_fixtures import (
+    BLOBS,
+    DIGESTS,
+    DOCKER,
+    INDEX,
+    LIST,
+    OCI,
+    SOURCES,
+    image_manifest,
+    manifest_response,
+)
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 ROOT = "ghcr.io/perfectthymetech/allegro"
@@ -18,49 +28,6 @@ TRIVY = (
     "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
 )
 PRIVATE = "synthetic-private-diagnostic"
-DOCKER = "application/vnd.docker.distribution.manifest.v2+json"
-OCI = "application/vnd.oci.image.manifest.v1+json"
-INDEX = "application/vnd.oci.image.index.v1+json"
-LIST = "application/vnd.docker.distribution.manifest.list.v2+json"
-
-
-def image_manifest(media_type, digit):
-    docker = media_type == DOCKER
-    return {
-        "schemaVersion": 2,
-        "mediaType": media_type,
-        "config": {
-            "mediaType": "application/vnd.docker.container.image.v1+json"
-            if docker
-            else "application/vnd.oci.image.config.v1+json",
-            "digest": "sha256:" + digit * 64,
-            "size": 123,
-        },
-        "layers": [
-            {
-                "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip"
-                if docker
-                else "application/vnd.oci.image.layer.v1.tar+gzip",
-                "digest": "sha256:" + "a" * 64,
-                "size": 456,
-            }
-        ],
-    }
-
-
-def manifest_response(document, media_type):
-    body = document if isinstance(document, bytes) else json.dumps(document).encode()
-    headers = {"Docker-Content-Digest": "sha256:" + hashlib.sha256(body).hexdigest()}
-    if media_type:
-        headers["Content-Type"] = media_type
-    return httpx.Response(200, headers=headers, content=body)
-
-
-SOURCES = {
-    "runtime": manifest_response(image_manifest(DOCKER, "b"), DOCKER),
-    "management": manifest_response(image_manifest(OCI, "c"), OCI),
-}
-DIGESTS = {image: response.headers["Docker-Content-Digest"] for image, response in SOURCES.items()}
 TOKEN = "synthetic-token"
 CLEAN = json.dumps(
     {
@@ -107,12 +74,15 @@ class ReleaseRegistry:
             assert "authorization" not in request.headers
             return httpx.Response(200, json={"token": TOKEN})
         assert request.headers["authorization"].split() == ["Bearer", TOKEN]
-        package, tag = request.url.path.removeprefix("/v2/").split("/manifests/")
+        package, kind, tag = request.url.path.removeprefix("/v2/").rsplit("/", 2)
         image = package.split("/")[-1]
         assert image in DIGESTS and f"ghcr.io/{package}" == f"{ROOT}/{image}"
+        assert kind in ("blobs", "manifests")
         self.history.append(("read", image, tag))
         if (image, VERSION) in self.manifests and (image, tag) in self.after_copy:
             return self.after_copy[image, tag]
+        if kind == "blobs":
+            return httpx.Response(200, content=BLOBS[tag])
         if (image, tag) in self.responses:
             response = self.responses[image, tag]
             if isinstance(response, httpx.RequestError):
@@ -123,6 +93,8 @@ class ReleaseRegistry:
         digest = self.manifests.get((image, tag))
         if digest is None:
             return httpx.Response(404, json={"errors": [{"code": "MANIFEST_UNKNOWN"}]})
+        if digest == DIGESTS[image]:
+            return SOURCES[image]
         return httpx.Response(200, headers={"Docker-Content-Digest": digest})
 
     def run(self, args, **kwargs):
@@ -588,10 +560,21 @@ def test_lost_response_with_unreadable_destination_is_unknown(registry, capsys):
 
 
 @pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("missing", [0, 1, 2], ids=["config", "first-layer", "last-layer"])
+def test_missing_blob_is_partial_and_stops_writes(registry, image, missing, capsys):
+    source = SOURCES[image].json()
+    descriptor = [source["config"], *source["layers"]][missing]
+    registry.after_copy[image, descriptor["digest"]] = httpx.Response(404, text=PRIVATE)
+    summary = assert_stopped(registry, image, capsys)
+    assert "partial publication" in summary and "anonymous pull failed" in summary
+    assert f"{image}: write=written, verified=no" in summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize("problem", ["anonymous", "commit", "version", "both"])
 def test_failed_public_verification_is_partial(registry, image, problem, capsys):
-    other = "sha256:" + "d" * 64
-    changed = httpx.Response(200, headers={"Docker-Content-Digest": other})
+    changed = manifest_response(image_manifest(OCI, "d"), OCI)
+    other = changed.headers["Docker-Content-Digest"]
     if problem == "anonymous":
         registry.after_copy[image, VERSION] = httpx.Response(401, text=PRIVATE)
     if problem in ("version", "both"):

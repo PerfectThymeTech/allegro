@@ -63,14 +63,23 @@ original digest before a missing-tag repair.
 
 Do not apply a global severity cutoff or fail solely on the presence of any
 vulnerability. Require scanner success and a valid, complete report; reject
-malformed results, missing scan
-coverage or execution errors. Request `--list-all-pkgs` and require an
+malformed results, missing scan coverage or execution errors. Request
+`--list-all-pkgs` and require an
 Alpine OS result with a nonempty inventory of named, versioned packages.
 Evaluate every result in memory: any secret blocks regardless of severity; only
 HIGH or CRITICAL vulnerabilities block. Return nonzero on a blocked or
 incomplete scan. Keep stdout and stderr private, including on timeout.
 Emit only validated image identifiers and fixed result categories to logs
 and summaries. Never persist raw reports or expose matches or credentials.
+
+**Anonymous pull (FR-006, FR-013).** On both paths, fetch the public
+manifest, configuration and all layers using anonymous registry access.
+Verify digests and sizes while streaming, without caching content. Allow
+one HTTPS blob redirect to `pkg-containers.githubusercontent.com` without
+registry authorization. Bound each image to five minutes, 4 MiB per manifest,
+256 blobs and 4 GiB of blob data. Historical commit indexes may reference
+up to 16 single manifests; release and repair still reject indexes.
+On failure after a release write, report partial publication and stop.
 
 ## Release coordinator (FR-001–003, FR-006, FR-011–012)
 

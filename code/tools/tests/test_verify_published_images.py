@@ -1,6 +1,5 @@
 """Contracts for the published-image checks, using a fake registry."""
 
-import hashlib
 import json
 import os
 import re
@@ -10,6 +9,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from publication_fixtures import BLOBS, DIGESTS, OCI, SOURCES, image_manifest, manifest_response
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 WORKFLOW = SCRIPTS.parents[2] / ".github/workflows/images.yml"
@@ -152,12 +152,96 @@ def test_tag_free_fails_on_an_unexpected_registry_answer(module):
         module.tag_free(registry(500), IMAGE, TAG)
 
 
-def test_anonymous_pull_sends_no_credentials(module, monkeypatch):
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("missing", [None, 0, 1, 2], ids=["ok", "config", "first", "last"])
+def test_anonymous_pull_checks_every_blob_without_credentials(
+    module, monkeypatch, image, missing, capsys
+):
     monkeypatch.setenv("GITHUB_TOKEN", "synthetic-credential")
     seen = []
-    assert module.anonymous_pull(registry(200, seen), IMAGE, TAG)["result"] == "anonymous_pull_ok"
-    token_request = next(request for request in seen if request.url.path == "/token")
-    assert "authorization" not in token_request.headers
+    document = SOURCES[image].json()
+    expected = [part["digest"] for part in [document["config"], *document["layers"]]]
+    name = f"perfectthymetech/allegro/{image}"
+
+    def respond(request):
+        assert request.url.host == "ghcr.io" and request.method == "GET"
+        if request.url.path == "/token":
+            assert "authorization" not in request.headers
+            return httpx.Response(200, json={"token": "synthetic-token"})
+        assert request.headers["authorization"] == "Bearer synthetic-token"
+        if request.url.path == f"/v2/{name}/manifests/{TAG}":
+            return SOURCES[image]
+        assert request.url.path.startswith(f"/v2/{name}/blobs/")
+        digest = request.url.path.split("/")[-1]
+        seen.append(digest)
+        if missing is not None and digest == expected[missing]:
+            return httpx.Response(403, text="private diagnostic")
+        return httpx.Response(200, content=BLOBS[digest])
+
+    args = ["--operation", "anonymous-pull", "--image", f"ghcr.io/{name}", "--tag", TAG]
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        assert module.main(args, client=client) == (0 if missing is None else 2)
+    captured = capsys.readouterr()
+    assert not captured.err and "private" not in captured.out
+    if missing is None:
+        assert seen == expected and json.loads(captured.out)["result"] == "anonymous_pull_ok"
+    else:
+        assert json.loads(captured.out)["reason"] == "published_image_not_anonymously_pullable"
+
+
+def test_blob_redirect_only_sends_anonymous_authorization_to_registry(module):
+    transfers = []
+
+    def respond(request):
+        if request.url.host == "pkg-containers.githubusercontent.com":
+            assert "authorization" not in request.headers
+            digest = request.url.path.removeprefix("/")
+            transfers.append(digest)
+            return httpx.Response(200, content=BLOBS[digest])
+        assert request.url.host == "ghcr.io"
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "synthetic-token"})
+        if "/manifests/" in request.url.path:
+            return SOURCES["runtime"]
+        digest = request.url.path.split("/")[-1]
+        return httpx.Response(
+            307, headers={"Location": f"https://pkg-containers.githubusercontent.com/{digest}"}
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        result = module.anonymous_pull(client, IMAGE, TAG)
+    assert result["digest"] == DIGESTS["runtime"] and len(transfers) == 3
+
+
+@pytest.mark.parametrize(
+    "problem", ["corrupt", "truncated", "timeout", "redirect", "too-many", "too-large"]
+)
+def test_anonymous_pull_fails_closed_on_unverifiable_content(module, problem):
+    def respond(request):
+        assert request.url.host == "ghcr.io"
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "synthetic-token"})
+        if "/manifests/" in request.url.path:
+            document = image_manifest(OCI, "a")
+            if problem == "too-many":
+                document["layers"] *= 256
+            if problem == "too-large":
+                document["layers"][0]["size"] = module.MAX_PULL_BYTES
+            return manifest_response(document, OCI)
+        assert problem not in ("too-many", "too-large")
+        if problem == "timeout":
+            raise httpx.ReadTimeout("private")
+        if problem == "redirect":
+            return httpx.Response(307, headers={"Location": "https://untrusted.invalid/blob"})
+        body = BLOBS[request.url.path.split("/")[-1]]
+        return httpx.Response(200, content=body[:-1] + (b"x" if problem == "corrupt" else b""))
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        with pytest.raises(ValueError, match="published_image_not_anonymously_pullable"):
+            module.anonymous_pull(client, IMAGE, TAG)
+
+
+def test_anonymous_pull_requires_a_readable_manifest(module):
     with pytest.raises(ValueError, match="published_image_not_anonymously_pullable"):
         module.anonymous_pull(registry(404), IMAGE, TAG)
 
@@ -288,27 +372,7 @@ def test_release_requires_only_the_version_tag_to_be_free(images_workflow, image
             return httpx.Response(200, json={"token": "synthetic-token"})
         requests.append(request.url.path)
         if request.url.path.endswith(f"/manifests/{TAG}"):
-            media_type = "application/vnd.docker.distribution.manifest.v2+json"
-            blob = {"digest": DIGEST, "size": 123}
-            response = httpx.Response(
-                200,
-                headers={"Content-Type": media_type},
-                json={
-                    "schemaVersion": 2,
-                    "mediaType": media_type,
-                    "config": {
-                        **blob,
-                        "mediaType": "application/vnd.docker.container.image.v1+json",
-                    },
-                    "layers": [
-                        {**blob, "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip"}
-                    ],
-                },
-            )
-            response.headers["Docker-Content-Digest"] = (
-                "sha256:" + hashlib.sha256(response.content).hexdigest()
-            )
-            return response
+            return SOURCES[request.url.path.split("/")[-3]]
         return httpx.Response(404, json=MISSING)
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
