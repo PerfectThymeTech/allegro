@@ -60,12 +60,20 @@ def score(data: Record) -> dict[str, bool]:
         if kind == "detection":
             require(document["detectedLanguage"]["iso6391Name"] == "en")
         else:
-            require(
-                any(
-                    entity["category"] == "Email" and entity["text"] == "fixture@example.invalid"
-                    for entity in document["entities"]
+            entities = document.get("entities")
+            require(isinstance(entities, list))
+            matched = False
+            for entity in entities:
+                require(
+                    isinstance(entity, dict)
+                    and isinstance(entity.get("category"), str)
+                    and entity["category"].strip()
+                    and isinstance(entity.get("text"), str)
+                    and entity["text"].strip()
                 )
-            )
+                if entity["category"] == "Email" and entity["text"] == "fixture@example.invalid":
+                    matched = True
+            require(matched)
     return {kind: True for kind in data}
 
 

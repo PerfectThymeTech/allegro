@@ -93,6 +93,34 @@ def test_only_complete_smoke_passes(worker, fault):
             worker.score(data)
 
 
+@pytest.mark.parametrize("position", [0, 1], ids=["before", "after"])
+@pytest.mark.parametrize(
+    "entity",
+    [
+        None,
+        "sentinel",
+        {"text": "sentinel"},
+        {"category": "Email"},
+        {"category": 1, "text": "sentinel"},
+        {"category": "Email", "text": []},
+        {"category": " ", "text": "sentinel"},
+        {"category": "Email", "text": ""},
+    ],
+)
+def test_malformed_pii_invalidates_the_entire_match(worker, position, entity):
+    data = responses()
+    data["pii"]["results"]["documents"][0]["entities"].insert(position, entity)
+    with pytest.raises(ValueError, match="synthetic_request_refused"):
+        worker.score(data)
+
+
+def test_valid_pii_match_with_other_entities(worker):
+    data = responses()
+    entities = data["pii"]["results"]["documents"][0]["entities"]
+    entities.insert(0, {"category": "DateTime", "text": "Monday"})
+    assert worker.score(data) == {"model": True, "detection": True, "pii": True}
+
+
 @pytest.mark.parametrize("fault", ["startup", "paused", "cancel", "lost", "outstanding", "none"])
 def test_final_send_checks_deadline_fence_and_never_retries(worker, fault):
     now = [1800 if fault == "startup" else 1799]

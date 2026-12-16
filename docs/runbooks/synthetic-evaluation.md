@@ -204,7 +204,9 @@ authorization and a request-specific GitHub OIDC grant to the controller, never 
 - Only the job may call providers after one authenticated claim. Check private DNS
   against both endpoint addresses and require the fixed synthetic fixture to complete
   one private inference, English detection and PII check. Verify the response model,
-  expected counts and signed receipt. Only inference may process globally. Check
+  expected counts and signed receipt. The planted email must match and every PII
+  entity must have a nonblank string category and text, even after a match.
+  Only inference may process globally. Check
   diagnostics, underlying results, retention and deletion in Sweden Central.
 - Require the caller to verify and confirm the matching projection and receive final
   status before expiry. Start, health, an execution ID or a clean exit is not proof.

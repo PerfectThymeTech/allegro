@@ -28,6 +28,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
         "large_identity",
         "large_check",
         "model",
+        "pii",
         "receipt",
         "claim",
         None,
@@ -197,7 +198,10 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         providers.append(kind)
         if fault == kind == "model":
             return b'{"model":"sentinel",' + protocol.encoded(responses()[kind])[1:], ""
-        return protocol.encoded(responses()[kind]), ""
+        response = responses()[kind]
+        if fault == kind == "pii":
+            response["results"]["documents"][0]["entities"].append({"text": "sentinel"})
+        return protocol.encoded(response), ""
 
     monkeypatch.setattr(azure, "private_request", private)
     monkeypatch.setattr(worker, "private_request", private)
@@ -418,10 +422,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
             assert not providers and state["run"]["pending_calls"]
             assert "sentinel" not in str(capsys.readouterr())
             return
-        assert (
-            providers
-            == {"claim": [], "model": ["model"], "receipt": ["model", "detection", "pii"]}[fault]
-        )
+        expected = {"claim": [], "model": ["model"]}.get(fault, ["model", "detection", "pii"])
+        assert providers == expected
         assert "sentinel" not in str(capsys.readouterr())
         return
     assert outcome == 0
