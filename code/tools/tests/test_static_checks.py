@@ -846,6 +846,17 @@ def test_int_copy_only_named_contexts_require_a_profile(int_copy_section: str, s
         assert named.index("[[ -d $original/contexts ]] || exit 1") < named.index("ln -s")
 
 
+def test_int_copy_bash_matches_context_and_endpoint_exactly(int_copy_section: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, "bash").strip()
+    assert recipe.startswith("int_docker() (\n") and recipe.endswith("\n)")
+    setup, checks = recipe.split("[[", 1)
+    assert "shopt -u nocasematch" in {line.strip() for line in setup.splitlines()}, (
+        "A caller with nocasematch enabled must still link the named context 'Default'"
+    )
+    assert "nocasematch" not in checks
+    assert '[[ $actual == "$context" && $address == "$endpoint" ]] || exit 1' in checks
+
+
 @pytest.mark.parametrize("shell", ["powershell", "bash"])
 def test_int_copy_temporary_sign_in(int_copy_section: str, shell: str) -> None:
     recipe = int_copy_recipe(int_copy_section, shell)

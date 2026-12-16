@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 2
+converge_passes: 3
 converge_gap_passes: 0
 review_rounds: 4
 updated: 2026-12-16
@@ -88,3 +88,5 @@ on the human's behalf.
 - 2026-12-15 — review round 2: 1 applied (already fixed by the maintainer in df2fae3aab), 0 rejected, 0 escalated. Acknowledged maintainer decision on already-resolved PR #190 thread 4934230139; no runbook changes in this round.
 - 2026-12-16 — review round 3: 1 applied, 0 rejected, 0 escalated. The PowerShell recipe now preserves named contexts that differ from default only in case (FR-003, FR-006). The regression failed before the fix; all 56 scoped tools tests passed afterward.
 - 2026-12-16 — review round 4: 0 applied, 0 rejected, 1 escalated
+- 2026-12-16 — Maintainer-directed follow-up to review round 4 (PR #190 thread 4939093246, FR-003/006): disable nocasematch only inside the Bash subshell. Default stays a named context and endpoint comparisons remain exact. Static regression failed before the fix; an independent Bash fixture confirmed caller settings survive.
+- 2026-12-16 — Converged after 3 passes; 15 static runbook checks, 42 mocked CLI tests, Ruff and static checks for 190 documents passed on the synchronized branch. No live registry exercise.

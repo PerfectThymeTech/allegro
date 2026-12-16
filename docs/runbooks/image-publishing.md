@@ -222,12 +222,14 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
 Use Bash with Python 3. For signed sessions on Linux/WSL, stop if `/dev/shm` isn't tmpfs; don't
 substitute `/tmp`. Use a host with swap disabled or encrypted so credentials cannot spill to disk.
 On macOS signed mode uses the system Keychain helper. Run the function directly, not in a conditional or `&&`
-list (which can disable Bash's error handling). The subshell restores the parent environment.
+list (which can disable Bash's error handling). The subshell disables `nocasematch` so `Default`
+remains a named context and endpoint comparisons are exact, without changing the caller's settings.
 
 ```bash
 int_docker() (
     set +x
     set -eu
+    shopt -u nocasematch
     umask 077
     mode=signed
     if [[ ${1-} == --anonymous ]]; then mode=anonymous; shift; fi
