@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,9 +31,7 @@
 
 ## Notes
 
-- Three `[NEEDS CLARIFICATION]` markers remain (guard enforcement for
-  checkpoints, isolation versus verified restore for generation, blocking
-  versus warning for contaminated intermediate commits). They become the
-  first questions of the clarify loop (`/speckit-clarify`).
+- [Round 1](../spec.md#clarifications) resolved the three original markers
+  on hook enforcement, lock isolation and blocking PR history checks.
 - The feature is developer tooling, so Git concepts (index, commit, push,
   history) are the domain vocabulary rather than implementation details.

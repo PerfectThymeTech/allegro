@@ -2,21 +2,14 @@
 feature: 227-package-origin-guard
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 1
+# Answered questions: clarify round 1
 
-The agent paused because these decisions need a human. Answer them from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
-
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: yes, Q3: B`.
-- **In a live agent session**, answer in chat when the agent asks.
-
-`yes` or `recommended` accepts the recommended option. You can also answer in
-your own words in five words or fewer for short-answer questions. Write
-`defer Qn: <reason>` to defer a low-impact clarify question.
+[Q1: A, Q2: A, Q3: A](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7777615611)
+were integrated into the [spec](spec.md#clarifications) on 2026-12-16.
+These answers do not grant implementation approval.
 
 Background for all three questions is in the [spec's Context](spec.md#context).
 One finding matters for Q1: a cloud agent's Git configuration redirects hooks
