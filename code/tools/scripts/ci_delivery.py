@@ -6,17 +6,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-JOBS = {
-    "Native checks (ubuntu-24.04)": ("native", "ubuntu-24.04"),
-    "Native checks (windows-2022)": ("native", "windows-2022"),
-    "Linux image health and browser smoke": ("images", "ubuntu-24.04"),
-    "Terraform tests, structure and security scan": ("terraform", "ubuntu-24.04"),
-    "In-process end-to-end journey": ("e2e", "ubuntu-24.04"),
-    "Candidate history": ("history", "ubuntu-24.04"),
-    "Project checks": ("project", "ubuntu-24.04"),
-    "Harness checks": ("harness", "ubuntu-latest"),
-    "Dependency review": ("dependency-review", "ubuntu-latest"),
-}
+from ci_observe import JOBS, decode
+
 BASELINE = ("native:ubuntu-24.04", "native:windows-2022", "images", "terraform", "e2e")
 STEPS = {
     "Set up uv": "uv",
@@ -261,6 +252,55 @@ def _executions(run: Run, pages: Mapping[int, list[dict]]) -> dict[int, dict]:
     return unique
 
 
+def _join(run: Run, rows: dict[int, dict], annotations: Mapping[int, list[dict]]) -> None:
+    """Bind via provider check IDs, never fetch a supplied URL or trust a job title alone."""
+    prefix = f"https://api.github.com/repos/{run.repository}/check-runs/"
+    references = Counter(
+        row["check_run_url"] for row in rows.values() if isinstance(row.get("check_run_url"), str)
+    )
+    matched = []
+    for row in rows.values():
+        url = row.get("check_run_url")
+        if not isinstance(url, str) or not url.startswith(prefix):
+            continue
+        suffix = url[len(prefix) :]
+        if not re.fullmatch("[1-9][0-9]{0,18}", suffix):
+            continue
+        notices = annotations.get(int(suffix))
+        if not notices:
+            continue
+        job = run.attempts[row["run_attempt"]].jobs[row["id"]]
+        notice = decode(notices) if references[url] == 1 else None
+        if (
+            not notice
+            or not job.started_at
+            or job.reason == "invalid"
+            or notice["run"] != run.id
+            or notice["attempt"] != row["run_attempt"]
+            or (notice["job"], notice["os"]) != (job.name, job.os)
+            or notice["event"] != run.event
+            or notice["head"] != run.head
+            or notice.get("base") != run.base
+            or (run.tested and notice["tested"] != run.tested)
+        ):
+            job.observation_reason = "invalid"
+            continue
+        matched.append((job, notice))
+    if not matched:
+        return
+    identities = {(p["tested"], p["action"], p.get("draft")) for _, p in matched}
+    if len(identities) != 1:
+        run.candidate_reason = "invalid"
+        for job, _ in matched:
+            job.observation_reason = "invalid"
+        return
+    run.tested, run.action, run.draft = identities.pop()
+    for job, notice in matched:
+        job.cache = notice["cache"]
+        job.phases = notice["phases"]
+        job.observation_reason = None
+
+
 def normalize_run(
     raw: dict,
     jobs: Mapping[int, list[dict]],
@@ -270,6 +310,7 @@ def normalize_run(
     inventories: Mapping[tuple[str, str], bool] | None = None,
     tested: str | None = None,
     earlier: Sequence[dict] = (),
+    annotations: Mapping[int, list[dict]] | None = None,
 ) -> Run:
     """Read one run, including unavailable pages and partial retries.
 
@@ -291,11 +332,6 @@ def normalize_run(
     pr = pulls[0] if len(pulls) == 1 and event == "pull_request" else {}
     if event in ("push", "merge_group"):
         tested = head
-    blob = _sha(workflow_sha) if _sha(tested) else None
-    history = (inventories or {}).get((blob, event)) if blob else None
-    required = None
-    if type(history) is bool:
-        required = BASELINE + (("history",) if history else ())
     details = {latest: raw}
     for detail in earlier:
         n = detail.get("run_attempt")
@@ -330,12 +366,20 @@ def normalize_run(
         pr.get("number") if _positive(pr.get("number")) else None,
         _sha((pr.get("base") or {}).get("sha")),
         _sha(tested),
-        blob,
-        required,
+        None,
+        None,
         attempts,
     )
-    for job_id, row in _executions(run, jobs).items():
+    rows = _executions(run, jobs)
+    for job_id, row in rows.items():
         attempts[row["run_attempt"]].jobs[job_id] = _job(row, run.created_at)
+    if annotations:
+        _join(run, rows, annotations)
+    if run.tested:
+        run.workflow_sha = _sha(workflow_sha)
+        history = (inventories or {}).get((run.workflow_sha, event))
+        if run.workflow_sha and type(history) is bool:
+            run.required = BASELINE + (("history",) if history else ())
     for n, attempt in attempts.items():
         legs = [job.leg for job in attempt.jobs.values() if job.name != "unknown"]
         if len(set(legs)) != len(legs):
@@ -344,9 +388,9 @@ def normalize_run(
             attempt.reason = attempt.reason or "unavailable"
         elif not attempt.jobs:
             attempt.reason = attempt.reason or "not-started"
-        for leg in required or ():
+        for leg in run.required or ():
             if leg not in legs:
                 attempt.missing[leg] = "unavailable" if n not in jobs else "not-started"
-    if not run.tested:
+    if not run.tested and not run.candidate_reason:
         run.candidate_reason = attempts[latest].reason or "unavailable"
     return run

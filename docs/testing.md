@@ -35,6 +35,14 @@ Supply the reviewed workflow blob and event inventory for the tested commit. An 
 revision is not evidence of a smaller suite. For a pull request, the source head alone
 does not identify the tested merge commit. These fixtures do not establish a live baseline.
 
+Use `code/tools/tests/test_ci_observe.py` with the same pytest command to exercise
+`ci_observe.Recorder` and the `delivery-v1` notice format. The recorder uses monotonic
+milliseconds and accepts aggregate passed, failed and skipped counts. It never needs
+test names or output. A notice is limited to 4,096 ASCII bytes and 32 phases. The
+reader joins it by check ID and validates the run, attempt, job, OS and candidate.
+Missing or invalid notices leave provider timings intact, not a zero count or a cache
+miss. A recording or write error must not change the measured command's exit status.
+
 ## Management browser suites
 
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.

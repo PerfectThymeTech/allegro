@@ -80,6 +80,7 @@ def test_rejects_wire_only_violations(observe, notice):
         ("action", "ready_for_review"),
         ("draft", 1),
         ("tested", "xyz"),
+        ("tested", "3" * 40),
         ("head", "g" * 40),
         ("base", "1" * 39),
         ("cache", "hit\n"),
@@ -159,11 +160,33 @@ def test_clock_and_write_failures_do_not_change_work_or_leak_input(observe, noti
     assert capsys.readouterr() == ("", "")
 
 
+def test_failed_final_clock_and_invalid_counts_are_discarded(observe):
+    times = iter([1, 2, 3])
+    recorder = observe.Recorder(clock=lambda: next(times))
+    with recorder.phase("test") as counts:
+        counts.update(passed=2, failed=0, skipped=-1)
+    with pytest.raises(RuntimeError, match="original"), recorder.phase("test"):
+        raise RuntimeError("original")
+    assert recorder.phases == []
+
+
+def test_oversized_encoding_and_incompatible_phase_do_not_emit(observe, notice):
+    payload = json.loads(notice["message"])
+    phase = payload["phases"][0]
+    payload["phases"] = [
+        dict(phase, ordinal=i + 1, passed=10**9, skipped=10**9, failed=10**9, outcome="failure")
+        for i in range(observe.MAX_PHASES)
+    ]
+    with pytest.raises(ValueError, match="Oversized"):
+        observe.encode(payload)
+    assert not observe.emit(dict(payload, phases=[dict(phase, id="terraform")]))
+
+
 def joined(number, annotations, **options):
     import ci_delivery
 
     raw = next(r for r in response("runs")["workflow_runs"] if r["id"] == number)
-    jobs = response("jobs_by_attempt")[f"{number}/1"]["jobs"]
+    jobs = options.pop("jobs", response("jobs_by_attempt")[f"{number}/1"]["jobs"])
     return ci_delivery.normalize_run(
         raw, {1: jobs}, repository="example/fixture", annotations=annotations, **options
     )
@@ -212,3 +235,26 @@ def test_wrong_check_id_and_duplicate_notices_cannot_supply_candidate(observe, n
         run = joined(103, annotations)
         assert run.tested is None and run.draft is None
         assert run.attempts[1].jobs[3011].phases == []
+
+
+@pytest.mark.parametrize("duplicate_check", [True, False])
+def test_conflicting_check_or_candidate_identity_rejects_both(observe, notice, duplicate_check):
+    jobs = response("jobs_by_attempt")["103/1"]["jobs"]
+    url = jobs[0]["check_run_url"]
+    jobs[1]["check_run_url"] = url if duplicate_check else url.replace("3011", "3012")
+    other = dict(json.loads(notice["message"]), os="windows-2022", tested="9" * 40)
+    annotations = {3011: [notice], 3012: [dict(notice, message=json.dumps(other))]}
+    run = joined(103, annotations, jobs=jobs)
+    assert run.tested is None and run.draft is None
+    for job_id in (3011, 3012):
+        job = run.attempts[1].jobs[job_id]
+        assert job.observation_reason == "invalid" and job.cache == "unknown"
+        assert job.execution_s == 60
+
+
+def test_check_id_is_not_the_job_id_and_foreign_urls_are_ignored(observe, notice):
+    jobs = response("jobs_by_attempt")["103/1"]["jobs"]
+    jobs[0]["check_run_url"] = "https://api.github.com/repos/example/fixture/check-runs/600"
+    assert joined(103, {600: [notice]}, jobs=jobs).draft is True
+    jobs[0]["check_run_url"] = "https://api.github.com/repos/other/fixture/check-runs/600"
+    assert joined(103, {600: [notice]}, jobs=jobs).draft is None
