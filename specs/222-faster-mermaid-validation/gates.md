@@ -1,13 +1,13 @@
 ---
 feature: 222-faster-mermaid-validation
 issue: 222
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,4 @@ on the human's behalf.
 - 2026-12-16 — analyze pass 1: 1 finding posted as a question (I1 HIGH: pre-adoption cache-transfer measurement). All 28 requirements and success criteria and 8 model fields mapped to 24 tasks; no risks accepted; approval pending.
 - 2026-12-16 — analyze pass 1: @marvinbuss chose A for I1 at 8e2153a (PR #237 comment 7780365913). Updated the plan, contract and quickstart for the temporary manual job; reopened tasks and analysis. No implementation or dispatch authorized.
 - 2026-12-16 — tasks T012 and T017–T019 reconciled with the benchmark design; all 24 remain unchecked. Repeat analysis before requesting approval.
+- 2026-12-16 — analyze passed after 2 passes; I1 resolved by ca314a3. No open findings or accepted risks; 28/28 requirements and criteria, 8/8 constrained fields covered, 16/16 checklist items complete. Waiting for implementation approval; benchmark dispatch remains separate.

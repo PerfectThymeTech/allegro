@@ -1,13 +1,30 @@
 ---
 feature: 222-faster-mermaid-validation
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Analysis questions: pass 1
+# Implementation approval
 
-## Q1: Measuring cache costs before adoption
+## Q1: Approve implementation
+
+**Question:** Do you approve the spec, plan, and tasks for implementation?
+
+Why it matters: Analysis pass 2 found no unresolved findings. Approving the [spec](spec.md),
+[plan](plan.md) and [tasks](tasks.md) starts implementation automatically. It does **not**
+authorize benchmark dispatch. T018 requires separate authorization.
+
+| Option | Description |
+| --- | --- |
+| A | Approve: start implementation. |
+| B | Request changes and describe them. |
+
+Reply on PR #237 with `@copilot approve` or `@copilot Q1: B` followed by the requested changes.
+
+## Answered questions: analysis pass 1
+
+### Q1: Measuring cache costs before adoption
 
 **Question:** How should we measure actual cache restore and save time on both hosted platforms before either platform switches to the new renderer? (I1, HIGH)
 
