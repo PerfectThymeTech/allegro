@@ -33,7 +33,7 @@ from synthetic_evidence import (
     profile_errors,
     structure_errors,
 )
-from synthetic_plan import check_changes, state_digest
+from synthetic_plan import check_changes, require_activation_ready, state_digest
 from synthetic_plan import freeze as evaluation_freeze
 from validate_environment import validate as validate_environment_files
 from verify_terraform import require_toolchain
@@ -666,10 +666,10 @@ def deliver(
     evaluation = inputs.variables.get("app_environment", {}).get(
         "synthetic_evaluation", {"mode": "off"}
     )
-    if operation == "unfreeze" and (
-        evaluation["mode"] != "enabled" or destroy or expect_no_changes
-    ):
-        raise ValueError("synthetic_enablement_denied")
+    if operation == "unfreeze":
+        if evaluation["mode"] != "enabled" or destroy or expect_no_changes:
+            raise ValueError("synthetic_enablement_denied")
+        require_activation_ready()
 
     def command(arguments: list[str], *, timeout: int = 300, codes: tuple[int, ...] = (0,)) -> str:
         result = runner(arguments, directory=inputs.root, values=environment, timeout=timeout)

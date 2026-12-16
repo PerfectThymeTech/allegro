@@ -22,6 +22,14 @@ type Record = dict[str, Any]
 type Message = Callable[[str, Record], Record]
 REF = re.compile("[0-9a-f]{32}")
 
+# Remove each hold only with its reviewed implementation and evidence (#250, #251).
+ACTIVATION_BLOCKERS: tuple[str, ...] = ("async_start_binding", "preservation_plan")
+
+
+def require_activation_ready() -> None:
+    if ACTIVATION_BLOCKERS:
+        raise ValueError("synthetic_activation_blocked")
+
 
 def require(ok: object) -> None:
     if not ok:

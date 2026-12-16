@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import httpx
@@ -73,7 +74,7 @@ def check_changes(document: Record, app: Record, status: Record, destroy: bool) 
         change = item["change"]
         actions = change["actions"]
         if mode == "off":
-            if _synthetic(address):
+            if _synthetic(address) or _synthetic(item.get("previous_address", "")):
                 raise ValueError("synthetic_retirement_required")
             continue
         if item.get("previous_address") or item.get("deposed") or change.get("importing"):
@@ -184,7 +185,7 @@ def verify_routes(
         raise ValueError("synthetic_alert_delivery_unconfirmed")
 
 
-def _maintenance_status(client: httpx.Client, request: httpx.Request) -> Record:
+def _protocol() -> ModuleType:
     # Delivery runs as a script; the shared protocol lives in the parent directory.
     source = Path(__file__).resolve().parents[1] / "synthetic_protocol.py"
     spec = spec_from_file_location("synthetic_protocol", source)
@@ -192,6 +193,15 @@ def _maintenance_status(client: httpx.Client, request: httpx.Request) -> Record:
         raise ValueError("synthetic_protocol_unavailable")
     protocol = module_from_spec(spec)
     spec.loader.exec_module(protocol)
+    return protocol
+
+
+def require_activation_ready() -> None:
+    _protocol().require_activation_ready()
+
+
+def _maintenance_status(client: httpx.Client, request: httpx.Request) -> Record:
+    protocol = _protocol()
     response, body = protocol.bounded_response(client, request, 16384)
     if response.status_code != 200:
         raise ValueError("synthetic_maintenance_denied")

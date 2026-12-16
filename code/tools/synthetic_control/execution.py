@@ -273,18 +273,19 @@ def reconcile(control: Controller) -> None:
     if not run["host_id"] or run["pending_calls"]:
         outstanding()
         return
+    uncertain = False
     try:
         props = control.named(run)
         end = termination(run, props, control.now()) if props["status"] in TERMINAL else None
     except Exception as error:
-        outstanding(quarantine=True)
         signal(run, "throttled" if isinstance(error, Throttled) else "dependency_failure")
-        return
+        uncertain = True
+        end = None
     if end is None:
         if control.now() >= run["stop_at"] and not run.get("stop_requested"):
             revoke(control, binding, fence=run["fence"])
         else:
-            outstanding()
+            outstanding(quarantine=uncertain)
         return
     run.update(cleanup="confirmed", terminated_at=end)
     if not account(state, limits, control.now()):

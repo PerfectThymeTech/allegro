@@ -154,6 +154,16 @@ for the exact environment review comments, fingerprints and build inputs.
 
 ## Check isolation and authorize activation
 
+**Stop before activation.** This revision refuses unfreeze and new admissions,
+even with a previously open slot. Freeze, cancellation and reconciliation remain
+available. Removing the holds requires reviewed code and evidence for both
+[#250](https://github.com/PerfectThymeTech/allegro/issues/250) (authenticated
+Start resolution and minimum effective permission) and
+[#251](https://github.com/PerfectThymeTech/allegro/issues/251) (a protected
+saved plan proving the allocation, outputs and protective dependencies remain
+unchanged and drift-free). Issue closure, a mock or a configuration flag is
+not evidence. Keep rejecting unreviewed changes and consumer grants.
+
 1. Verify Azure image pulls by digest, fixed job template, no ingress, no work on boot
    and dedicated identities. Verify the controller's fixed HTTPS origin, TLS, app-only
    audience and route-specific permissions. Reject wrong principals and cross-route
@@ -271,6 +281,10 @@ The supervisor still submits the signed claim only once; it never restarts the j
 If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
 deadline revokes authority independently; stop local work and sends by expiry, discard
 late results and request named stop as soon as the exact execution is known.
+If the name arrives after expiry, request Stop before another observation.
+Even after a timely pass, missing or conflicting exit evidence at the deadline
+requires named Stop and quarantine. This does not reverse the verdict or
+release the slot.
 Timer setup and scoring process startup consume the same budget. The supervisor
 withholds input until it can stop and reap the child, which checks the deadline
 again before scoring. Signing and acknowledging the receipt use only the time

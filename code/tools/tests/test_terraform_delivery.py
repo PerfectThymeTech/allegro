@@ -743,8 +743,27 @@ def test_evaluation_cannot_activate_through_delivery(evaluation_case):
         deliver()
 
 
+def test_activation_hold_precedes_approval_consumption(evaluation_case, execution_case):
+    _, deliver, commands, record, _, status, *_ = evaluation_case
+    digest = deliver()["plan_sha256"]
+    deliver("apply", digest)
+    status.update(
+        resources={"controller": "existing"},
+        alerts_verified=True,
+        sizing_fingerprint=record["sizing"]["fingerprint"],
+    )
+    commands.clear()
+    with pytest.raises(ValueError, match="synthetic_activation_blocked"):
+        deliver("unfreeze", digest)
+    assert not commands
+    assert not any(name.endswith("/activation.json") for name in execution_case[4])
+
+
 @pytest.mark.parametrize("mode", ["off", "missing"])
-def test_omission_cannot_destroy_prior_evaluation_even_with_root_destroy(execution_case, mode):
+@pytest.mark.parametrize("moved", [False, True])
+def test_omission_cannot_destroy_prior_evaluation_even_with_root_destroy(
+    execution_case, mode, moved
+):
     module, inputs, values, _, _, execute = execution_case
     if mode == "off":
         inputs.variables["app_environment"]["synthetic_evaluation"] = {"mode": "off"}
@@ -752,16 +771,11 @@ def test_omission_cannot_destroy_prior_evaluation_even_with_root_destroy(executi
     def runner(command, **kwargs):
         result = execute(command, **kwargs)
         if command[:3] == ["terraform", "show", "-json"]:
-            result.stdout = json.dumps(
-                {
-                    "resource_changes": [
-                        {
-                            "address": "azurerm_container_app_job.synthetic[0]",
-                            "change": {"actions": ["delete"]},
-                        }
-                    ]
-                }
-            )
+            address = "azurerm_container_app_job.synthetic[0]"
+            change = {"address": address, "change": {"actions": ["delete"]}}
+            if moved:
+                change.update(previous_address=address, address="azurerm_container_app_job.app")
+            result.stdout = json.dumps({"resource_changes": [change]})
         return result
 
     with pytest.raises(ValueError, match="synthetic"):
@@ -860,6 +874,8 @@ def test_only_applied_and_separately_reviewed_state_can_enable(
     import synthetic_plan
 
     module, deliver, commands, record, _, status, document, app = evaluation_case
+    # Exercise the remaining protected checks after both release holds are satisfied.
+    monkeypatch.setattr(module, "require_activation_ready", lambda: None)
     blobs = execution_case[4]
     sizing = record["sizing"]
     release = record["release"]

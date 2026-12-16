@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 @pytest.mark.parametrize(
     "fault",
     [
+        "activation_hold",
         "expiry",
         "cancel",
         "connect",
@@ -361,6 +362,20 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
                 headers={"Authorization": "Bearer " + principal(name), "X-Run-Grant": grant},
             )
 
+    if fault == "activation_hold":
+        assert dispatch("/v1/runs", binding).status_code == 403
+        assert not state["used"] and not posts
+        state.update(frozen=True, consumers=0)
+        with monkeypatch.context() as control_env:
+            control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
+            with pytest.raises(ValueError, match="synthetic_activation_blocked"):
+                ctl.maintenance("unfreeze")
+            assert ctl.maintenance("freeze")["frozen"]
+        assert state["frozen"] and not posts
+        return
+
+    # Exercise the post-qualification path only against the offline adapters.
+    monkeypatch.setattr(protocol, "ACTIVATION_BLOCKERS", ())
     with monkeypatch.context() as control_env, pytest.raises(ValueError, match="stale"):
         control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
         assert ctl.store.read()[2] == now

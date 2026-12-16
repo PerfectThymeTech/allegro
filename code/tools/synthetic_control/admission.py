@@ -205,6 +205,7 @@ class Controller:
         require(idle(state) and operation in ("freeze", "unfreeze"))
         release = self.record["release"]
         if operation == "unfreeze":
+            protocol.require_activation_ready()
             require(
                 state["frozen"] is True
                 and state["alerts_verified"] is True
@@ -272,6 +273,7 @@ class Controller:
         raise ValueError("synthetic_cancellation_conflict")
 
     def reserve_slot(self, binding: Record) -> Record:
+        protocol.require_activation_ready()
         state, tag = self.read()
         require(idle(state) and state["frozen"] is False)
         require(state["reviewed"] == digest(self.record) and state["alerts_verified"] is True)
@@ -373,6 +375,7 @@ class Controller:
             host = started["id"]
             state["run"]["host_id"] = host
             self.write_run(state, tag, previous)
+            self.live(state["run"])
             self.named(state["run"])
             self.live(state["run"])
             return {"status": "pending", "execution_ref": binding["execution_ref"]}

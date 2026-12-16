@@ -134,7 +134,15 @@ is verified by the offline tests.
    application environment and no prior allocation. An occupied, incomplete
    or ambiguous state stops delivery. Reject mixed drift or unrelated changes.
    Recheck the saved plan before apply. Leave admission frozen even on success.
-   Neither job unfreezes it. A later protected enablement must independently
+   Neither job unfreezes it. **Activation is blocked in code** pending
+   [#250](https://github.com/PerfectThymeTech/allegro/issues/250) (one Start
+   bound to one execution under verified permissions) and
+   [#251](https://github.com/PerfectThymeTech/allegro/issues/251) (reviewed
+   preservation-only saved plans). `unfreeze` stops before consuming approval;
+   no input or approval can lift these holds. Reject unrelated application
+   changes while enabled. Do not disable evaluation to bypass retirement or
+   move a protected resource to another address. After both changes are
+   implemented, evidenced and independently reviewed, protected enablement must
    confirm the same applied binding, verified alert routing and reviewed cost
    controls with `synthetic-unfreeze <configuration_sha256> <plan_sha256>`;
    this is not a dispatch option or an instruction to enable now. A separately

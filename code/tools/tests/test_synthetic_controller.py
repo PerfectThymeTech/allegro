@@ -44,6 +44,7 @@ def control(monkeypatch):
     from synthetic_control import admission
     from synthetic_evaluation import supervisor
 
+    monkeypatch.setattr(protocol, "ACTIVATION_BLOCKERS", ())
     if not hasattr(supervisor.signal, "setitimer"):
         portable_timer(supervisor, monkeypatch)
 
@@ -789,13 +790,65 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
         control.start(binding)
 
 
-def test_cancel_while_start_is_in_flight_stops_only_the_returned_name(control):
+def test_unresolved_start_keeps_the_slot_across_restart(control):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+
+    control.responses["start"] = {"status": 202}
+    with pytest.raises(ValueError, match="synthetic_launch_uncertain"):
+        control.start(control.binding)
+    recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+    recovered.expected = control.expected
+    control.clock[0] = control.binding["deadline"] + 1
+    reconcile(recovered)
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and run["cleanup"] == "quarantined"
+    assert run["host_id"] is None
+    with pytest.raises(ValueError):
+        recovered.challenge({"name": "guess", "key": "a" * 64})
+    fresh = {
+        **control.binding,
+        "run_id": 106,
+        "nonce": "e" * 32,
+        "execution_ref": "f" * 32,
+        "requested_at": int(control.now()),
+        "deadline": int(control.now()) + 1800,
+    }
+    with pytest.raises(ValueError):
+        recovered.start(fresh)
+    assert [path for _, path, _ in control.calls] == [control.job, control.job + "/start"]
+
+
+def test_missing_exit_at_deadline_stops_named_job_without_reversing_pass(control):
+    control.start(control.binding)
+    run = control.store.value["run"]
+    run.update(status="pass", decided_at=control.now(), cleanup="stopping")
+    props = control.responses["execution"]["properties"]
+    exits = props.pop("detailedStatus")
+    control.clock[0] = control.binding["deadline"]
+    control.reconcile()
+    control.reconcile()
+    assert [path for _, path, _ in control.calls if path.endswith("/stop")] == [
+        control.responses["start"]["id"] + "/stop"
+    ]
+    assert control.store.value["run"]["cleanup"] == "quarantined"
+    props["detailedStatus"] = exits
+    control.reconcile()
+    assert control.store.value["run"]["cleanup"] == "confirmed"
+    assert control.store.value["run"]["status"] == "pass"
+
+
+@pytest.mark.parametrize("reason", ["cancel", "expiry"])
+def test_revoked_start_stops_only_the_returned_name_before_observation(control, reason):
     arm = control.arm
 
     def racing(method, path, **kwargs):
         response = arm(method, path, **kwargs)
         if path.endswith("/start"):
-            control.cancel(control.binding)
+            if reason == "cancel":
+                control.cancel(control.binding)
+            else:
+                control.clock[0] = control.binding["deadline"]
         return response
 
     control.arm = racing
@@ -803,4 +856,5 @@ def test_cancel_while_start_is_in_flight_stops_only_the_returned_name(control):
         control.start(control.binding)
     stops = [path for _, path, _ in control.calls if path.endswith("/stop")]
     assert stops == [control.responses["start"]["id"] + "/stop"]
+    assert control.calls[-2][1] == control.job + "/start"
     assert control.store.value["run"]["status"] == "fail"
