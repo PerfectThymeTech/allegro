@@ -8,7 +8,7 @@ Start only after approval. Tests are required by FR-018 and constitution IX.
 
 **Checkpoint:** Reproducible starting point without changing required validation.
 
-- [ ] T001 Record the pre-switch revision, versions, discovery counts and current focused test results for `code/tools/scripts/verify_docs.py` in `specs/222-faster-mermaid-validation/research.md`. Distinguish local evidence from hosted results.
+- [X] T001 Record the pre-switch revision, versions, discovery counts and current focused test results for `code/tools/scripts/verify_docs.py` in `specs/222-faster-mermaid-validation/research.md`. Distinguish local evidence from hosted results.
 
 ## Phase 2: Foundational prerequisites
 

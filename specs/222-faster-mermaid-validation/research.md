@@ -8,6 +8,25 @@ and 2:10 on [Ubuntu](https://github.com/PerfectThymeTech/allegro/actions/runs/49
 Both succeeded. This single pair and the historical medians in [#222](https://github.com/PerfectThymeTech/allegro/issues/222)
 motivate the experiment; neither measures a candidate or establishes adoption.
 
+### Pre-switch baseline (T001, 2026-12-16)
+
+**Local, `4c59fdb` (Linux x86-64).** The unchanged [validator](../../code/tools/scripts/verify_docs.py)
+discovered and checked 210 documents, including titles, links and fragments. It found
+100 Mermaid blocks in 61 documents. These are discovery counts, not a local render result.
+The tools environment used Python 3.14.10, pytest 9.2.0, markdown-it-py 4.3.0 and psutil
+7.2.2. Node 24.22.3, npm 11.19.1 and Chrome 158.0.8127.88 were available; the validator
+pins Mermaid CLI 12.0.0. With the prepared tools environment, **40 passed, 111 deselected**:
+
+```text
+uv run --offline --project code/tools --no-sync pytest -q code/tools/tests/test_static_checks.py -k 'test_documentation_structure or test_root_document or test_diagram_ or test_renderer_ or test_native_ci_collects'
+```
+
+**Hosted, `4022d7b` (before the approval record).** Foundation CI's full documentation
+step passed in [7:43 on Windows](https://github.com/PerfectThymeTech/allegro/actions/runs/49865797839/job/153666670207)
+and [2:22 on Ubuntu](https://github.com/PerfectThymeTech/allegro/actions/runs/49865797839/job/153666670615).
+Both jobs subsequently failed the frontend dependency audit. These single observations
+have no candidate or verified cache state and do not count toward platform qualification.
+
 ## Preparation and trust
 
 **Decision:** Give Mermaid CLI 12.0.0 its own npm manifest and lock. Use a clean, job-local
