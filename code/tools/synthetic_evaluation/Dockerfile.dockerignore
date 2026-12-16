@@ -1,0 +1,7 @@
+**
+!backend/pyproject.toml
+!backend/uv.lock
+!tools/synthetic_protocol.py
+!tools/synthetic_evaluation/worker.py
+!tools/synthetic_evaluation/supervisor.py
+!tools/synthetic_evaluation/fixture.json

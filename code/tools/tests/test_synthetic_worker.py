@@ -133,6 +133,9 @@ def test_refuse_501_before_transport(worker):
 
 
 def test_restart_or_missing_identity_never_runs(supervisor, monkeypatch, capsys):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(supervisor, "Signer", Mock())
     monkeypatch.delenv("CONTAINER_APP_JOB_EXECUTION_NAME", raising=False)
     assert supervisor.main() != 0
     calls = []
@@ -151,6 +154,14 @@ def test_hung_scoring_is_terminated(supervisor):
 
     with pytest.raises(TimeoutError):
         supervisor.bounded_score(time.sleep, 30, 0.1)
+
+
+def test_complete_scoring_returns_exactly_once(supervisor, worker):
+    assert supervisor.bounded_score(worker.score, responses(), 5) == {
+        "model": True,
+        "detection": True,
+        "pii": True,
+    }
 
 
 def test_no_partial_receipt_or_sample_telemetry(supervisor, capsys):
