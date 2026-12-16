@@ -617,14 +617,31 @@ def test_images_running_rejects_a_bad_recipient_on_the_expected_image(image_case
     assert "runtime--0" in result.detail and reason in result.detail.lower()
 
 
-def test_images_running_rejects_an_app_with_no_traffic(image_case):
+@pytest.mark.parametrize("reason", ["revisions_unreadable", "no_serving_revision"])
+def test_images_running_reports_configured_image_without_serving_evidence(image_case, reason):
     module, world, context = image_case
-    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"]["trafficWeight"] = 0
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = container["image"]
+    configured = expected.replace("ghcr.io", "GHCR.IO")
+    container["image"] = configured
+    if reason == "revisions_unreadable":
+        del world[RUNTIME_REVISIONS]
+    else:
+        world[RUNTIME_REVISIONS]["value"][0]["properties"]["trafficWeight"] = 0
+    context.rollout_deadline = context.clock() + 30
 
     result = module.images_running(context)
 
     assert result.status == "fail"
-    assert "ca-runtime" in result.detail and "no_serving_revision" in result.detail
+    assert f"ca-runtime: expected {expected}, configured {configured}, {reason}" in result.detail
+    assert context.access.requests == [
+        (RUNTIME_ID, APP_API),
+        (RUNTIME_REVISIONS, APP_API),
+        (f"{RUNTIME_REVISIONS}/runtime--1", APP_API),
+        (MANAGEMENT_ID, APP_API),
+        (MANAGEMENT_REVISIONS, APP_API),
+    ]
+    assert context.access.sleeps == []
 
 
 def test_images_running_names_the_application_and_version_on_a_failed_pull(case):

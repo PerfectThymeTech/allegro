@@ -560,10 +560,9 @@ def observe_image(context: Context, key: str) -> ImageObservation:
         )
     else:
         serving = serving_revisions(context, app_id)
-        if serving is None:
-            problems.append("revisions_unreadable")
-        elif not serving:
-            problems.append("no_serving_revision")
+        if not serving:
+            reason = "revisions_unreadable" if serving is None else "no_serving_revision"
+            problems.append(f"configured {image}, {reason}")
 
     terminal = bool(problems)
     for revision, state in (serving or {}).items():
