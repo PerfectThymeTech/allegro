@@ -2,8 +2,18 @@
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import Mock
 
 import httpx
+
+
+def portable_timer(supervisor, monkeypatch):
+    handlers = {}
+    double = Mock(SIGALRM=14, SIGTERM=15, ITIMER_REAL=0)
+    double.signal.side_effect = handlers.__setitem__
+    double.raise_signal.side_effect = lambda sig: handlers[sig](sig, None)
+    monkeypatch.setattr(supervisor, "signal", double)
+    return double
 
 
 class OversizedResponse(httpx.SyncByteStream):

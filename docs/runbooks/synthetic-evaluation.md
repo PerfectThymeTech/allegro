@@ -249,7 +249,11 @@ deadline revokes authority independently; stop local work and sends by expiry, d
 late results and request named stop as soon as the exact execution is known.
 Timer setup and scoring process startup consume the same budget. The supervisor
 withholds input until it can stop and reap the child, which checks the deadline
-again before scoring.
+again before scoring. Signing and acknowledging the receipt use only the time
+left before the original dispatch deadline. The supervisor checks the cutoff
+after identity lookup, at both HTTP writes and after acknowledgement. If the
+reply blocks or arrives at or after expiry, the job fails without retrying,
+even if the controller already stored the receipt. Reconcile independently.
 The supervisor rechecks time and the controller fence after writing HTTP headers,
 immediately before sending the payload. A failed check or lost response never
 triggers another reservation, retry or assumed settlement.

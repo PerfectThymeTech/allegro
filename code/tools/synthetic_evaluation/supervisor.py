@@ -7,6 +7,7 @@ import signal
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from multiprocessing.connection import Connection
 from typing import Any
 
@@ -27,6 +28,8 @@ from synthetic_protocol import (
     identity,
     require,
 )
+
+receipt_guard = ContextVar[Callable[[], None]]("receipt_guard")
 
 
 def event(binding: Record, name: str) -> None:
@@ -49,6 +52,18 @@ def post(operation: str, body: Record) -> Record:
         request = client.build_request(
             "POST", origin + "/v1/" + operation, headers=headers, content=encoded(body)
         )
+        if operation == "receipt":
+            check = receipt_guard.get()
+            check()
+
+            def trace(name: str, _: Record) -> None:
+                if name in (
+                    "http11.send_request_headers.started",
+                    "http11.send_request_body.started",
+                ):
+                    check()
+
+            request.extensions["trace"] = trace
         response, data = bounded_response(client, request)
         require(response.status_code == 200)
         return decoded(data)
@@ -137,31 +152,48 @@ def interrupt(*_: Any) -> None:
     raise TimeoutError()
 
 
+def conservative_clock() -> Callable[[], float]:
+    start, monotonic = time.time(), time.monotonic()
+
+    def clock() -> float:
+        wall, elapsed = time.time(), start + (time.monotonic() - monotonic)
+        require(abs(wall - elapsed) < 1)
+        return max(wall, elapsed)
+
+    return clock
+
+
+@contextmanager
+def alarm(deadline: float, clock: Callable[[], float]) -> Iterator[None]:
+    # Linux job only: interrupt socket waits even when GitHub or the controller goes away.
+    previous = signal.signal(signal.SIGALRM, interrupt)
+    terminate = signal.signal(signal.SIGTERM, interrupt)
+    try:
+        remaining = deadline - clock()
+        require(remaining > 0)
+        signal.setitimer(signal.ITIMER_REAL, remaining)
+        try:
+            yield
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+    finally:
+        signal.signal(signal.SIGALRM, previous)
+        signal.signal(signal.SIGTERM, terminate)
+
+
 def smoke(binding: Record, message: Message) -> Record:
     limits = decoded(os.environ["WORKLOAD_LIMITS"])
     schedule = decoded(os.environ["SCHEDULE"])
     worker.smoke_limit(binding["release"], limits, schedule)
-    start, monotonic = time.time(), time.monotonic()
+    clock = conservative_clock()
+    start = clock()
     deadline = min(
         binding["deadline"] - schedule["cancellation_margin_seconds"],
         start + schedule["evaluation_seconds"],
         start + limits["time_budget"],
         start + limits["maxima"]["seconds_per_case"],
     )
-    require(deadline > start)
-
-    def clock() -> float:
-        wall, elapsed = time.time(), start + time.monotonic() - monotonic
-        require(abs(wall - elapsed) < 1)
-        return max(wall, elapsed)
-
-    # Linux job only: interrupt socket waits even when GitHub or the controller goes away.
-    signal.signal(signal.SIGALRM, interrupt)
-    signal.signal(signal.SIGTERM, interrupt)
-    remaining = deadline - clock()
-    require(remaining > 0)
-    try:
-        signal.setitimer(signal.ITIMER_REAL, remaining)
+    with alarm(deadline, clock):
         usage = Usage()
         ref = binding["execution_ref"]
         emit("supervisor", "health", ref, **usage.read(time.monotonic()))
@@ -185,13 +217,12 @@ def smoke(binding: Record, message: Message) -> Record:
         checks = bounded_score(worker.score, data, deadline - clock())
         client.check()
         return checks
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
 
 
 def run(name: str, request: Message, evaluate: Callable[[Record, Message], Record]) -> int:
     binding = None
     try:
+        clock = conservative_clock()
         require(re.fullmatch("[a-z0-9-]{1,128}", name))
         signer = Signer(name)
         challenge = request("claim", signer.identity)
@@ -202,16 +233,25 @@ def run(name: str, request: Message, evaluate: Callable[[Record, Message], Recor
         require(
             binding["release"] == decoded(os.environ["RELEASE"])
             and binding["fingerprint"] == os.environ["SIZING_FINGERPRINT"]
-            and binding["requested_at"] <= time.time() < binding["deadline"]
+            and binding["requested_at"] <= clock() < binding["deadline"]
             and binding["deadline"] == binding["requested_at"] + 1800
         )
 
         def message(operation: str, body: Record) -> Record:
             return request(operation, signer.message(operation, body))
 
+        deadline = binding["deadline"]
+
+        def check() -> None:
+            require(clock() < deadline)
+
         checks = evaluate(binding, message)
-        receipt = result(binding, confirmed["fence"], checks)
-        require(time.time() < binding["deadline"] and message("receipt", receipt) == {"ok": True})
+        with alarm(deadline, clock), receipt_guard.set(check):
+            receipt = result(binding, confirmed["fence"], checks)
+            signed = signer.message("receipt", receipt)
+            check()
+            require(request("receipt", signed) == {"ok": True})
+        check()
         event(binding, "completed")
         return 0
     except Exception:

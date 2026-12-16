@@ -3,11 +3,15 @@
 import json
 import signal
 from datetime import UTC, datetime
+from functools import partial
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 
+import httpx
 import pytest
-from synthetic_fixtures import redaction_sentinels, reviewed_release
+from synthetic_fixtures import portable_timer, redaction_sentinels, reviewed_release
+from test_synthetic_controller import control as control
 
 
 @pytest.fixture
@@ -127,14 +131,7 @@ def test_final_send_checks_deadline_fence_and_never_retries(worker, fault):
 @pytest.fixture(params=["portable", "native"] if hasattr(signal, "setitimer") else ["portable"])
 def timer(request, supervisor, monkeypatch):
     if request.param == "portable":
-        from unittest.mock import Mock
-
-        handlers = {}
-        double = Mock(SIGALRM=14, SIGTERM=15, ITIMER_REAL=0)
-        double.signal.side_effect = handlers.__setitem__
-        double.raise_signal.side_effect = lambda sig: handlers[sig](sig, None)
-        monkeypatch.setattr(supervisor, "signal", double)
-        yield double
+        yield portable_timer(supervisor, monkeypatch)
         return
 
     handlers = {sig: signal.getsignal(sig) for sig in (signal.SIGALRM, signal.SIGTERM)}
@@ -369,6 +366,91 @@ def test_restart_or_missing_identity_never_runs(supervisor, monkeypatch, capsys)
     assert supervisor.run("fixture-job-1", refused, lambda *_: pytest.fail("not claimed")) != 0
     assert len(calls) == 1
     assert redaction_sentinels()["exception"] not in str(capsys.readouterr())
+
+
+@pytest.mark.parametrize(
+    "pause",
+    ["expired", "identity", "connect", "headers", "blocked", "before", "at", "after", "rollback"],
+)
+def test_signed_receipt_cutoff(control, supervisor, timer, monkeypatch, capsys, pause):
+    import synthetic_protocol as protocol
+
+    binding = control.binding
+    deadline = binding["deadline"]
+    clock = [deadline - 5]
+    monkeypatch.setattr(
+        supervisor, "time", SimpleNamespace(time=lambda: clock[0], monotonic=lambda: clock[0])
+    )
+    monkeypatch.setenv("RELEASE", json.dumps(binding["release"]))
+    monkeypatch.setenv("SIZING_FINGERPRINT", binding["fingerprint"])
+    monkeypatch.setenv("CONTROL_ORIGIN", "https://job.test.swedencentral.azurecontainerapps.io")
+    monkeypatch.setenv("CONTROL_AUDIENCE", "fixture")
+    control.start(binding)
+    control.responses["execution"]["properties"]["status"] = "Running"
+    events = []
+    verified = []
+
+    def identity(_):
+        events.append("identity")
+        if pause == "identity":
+            clock[0] = deadline
+        return "fixture"
+
+    def transport(request):
+        events.append("connect")
+        for phase in ("headers", "body"):
+            if pause == events[-1]:
+                clock[0] = deadline
+            if trace := request.extensions.get("trace"):
+                trace(f"http11.send_request_{phase}.started", {})
+            events.append(phase)
+        key = control.store.value["run"]["claim"]["key"]
+        signed = protocol.verify(key, json.loads(request.content))
+        verified.append((signed["operation"], signed["body"]["binding"]))
+        if pause == "blocked":
+            if timer is signal:
+                if timer.getitimer(timer.ITIMER_REAL)[0] <= 0:
+                    pytest.fail("receipt wait not armed")
+            else:
+                if timer.setitimer.call_args.args != (timer.ITIMER_REAL, 3):
+                    pytest.fail("receipt timer did not account for scoring")
+            timer.raise_signal(timer.SIGALRM)
+            pytest.fail("receipt wait not interrupted")
+        if pause == "rollback":
+            supervisor.time.time = lambda: deadline - 0.5
+        clock[0] = deadline + {"before": -0.01, "after": 1}.get(pause, 0)
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(supervisor, "identity", identity)
+    monkeypatch.setattr(
+        httpx, "Client", partial(httpx.Client, transport=httpx.MockTransport(transport))
+    )
+
+    def request(operation, body):
+        if operation == "claim":
+            return control.claim(body) if "signature" in body else control.challenge(body)
+        return supervisor.post(operation, body)
+
+    def evaluate(*_):
+        clock[0] += 5 if pause == "expired" else 2
+        return {"model": True, "detection": True, "pii": True}
+
+    status = supervisor.run(control.responses["start"]["name"], request, evaluate)
+    expected = ["identity", "connect", "headers", "body"]
+    assert (
+        events
+        == expected[: {"expired": 0, "identity": 1, "connect": 2, "headers": 3}.get(pause, 4)]
+    )
+    assert verified == ([("receipt", binding)] if "body" in events else [])
+    assert status == int(pause != "before")
+    event = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert event["event"] == ("completed" if pause == "before" else "failure")
+    if timer is signal:
+        assert timer.getitimer(timer.ITIMER_REAL)[0] == 0
+    elif pause == "expired":
+        timer.setitimer.assert_not_called()
+    else:
+        timer.setitimer.assert_called_with(timer.ITIMER_REAL, 0)
 
 
 @pytest.mark.parametrize("delay", [6, 10, 11])

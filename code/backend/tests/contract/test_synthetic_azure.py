@@ -40,7 +40,12 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     import synthetic_protocol as protocol
     from synthetic_control import azure
     from synthetic_evaluation import supervisor, worker
-    from synthetic_fixtures import OversizedResponse, arm_responses, synthetic_environment
+    from synthetic_fixtures import (
+        OversizedResponse,
+        arm_responses,
+        portable_timer,
+        synthetic_environment,
+    )
     from test_synthetic_worker import responses
 
     record = synthetic_environment()
@@ -403,6 +408,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         client = worker.Client(message, worker.send, time.time, data["deadline"])
         return worker.score({k: client.call(k, v) for k, v in worker.payloads().items()})
 
+    if not hasattr(supervisor.signal, "setitimer"):
+        portable_timer(supervisor, monkeypatch)
     outcome = supervisor.run(started["name"], supervisor.post, evaluate)
     if fault:
         assert outcome == 1 and state["run"]["receipt"] is None

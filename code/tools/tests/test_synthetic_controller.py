@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from synthetic_fixtures import arm_responses, fixed_clock, synthetic_environment
+from synthetic_fixtures import arm_responses, fixed_clock, portable_timer, synthetic_environment
 
 
 class Store:
@@ -35,6 +35,10 @@ def control(monkeypatch):
     monkeypatch.syspath_prepend(str(tools))
     import synthetic_protocol as protocol
     from synthetic_control import admission
+    from synthetic_evaluation import supervisor
+
+    if not hasattr(supervisor.signal, "setitimer"):
+        portable_timer(supervisor, monkeypatch)
 
     if not find_spec("cryptography"):
         # The tools project exercises the protocol with a signature oracle; the
