@@ -361,6 +361,65 @@ def candidate(work, event, expected=0):
     return run(work, sys.executable, str(GUARD), "candidate", event=event, expected=expected).stderr
 
 
+def test_package_origin_recovery(repository, tmp_path):
+    base = oid(repository)
+    introduction = reverted(repository)
+    removal = oid(repository)
+    (repository / "feature").write_bytes(b"reviewed change\n")
+    run(repository, "git", "add", "feature")
+    run(repository, "git", "commit", "-m", "Keep this change")
+
+    # Only the local bare fixture represents published history.
+    receiver = tmp_path / "receiver.git"
+    ref = "refs/heads/main"
+    run(receiver, "git", "fetch", str(repository), f"{ref}:{ref}")
+    recorded = oid(receiver, ref)
+    tree = oid(receiver, f"{recorded}^{{tree}}")
+    published = run(receiver, "git", "rev-list", "--reverse", f"{base}..{recorded}").stdout
+    assert published.splitlines() == [introduction, removal, recorded]
+    original = run(
+        repository, sys.executable, str(GUARD), "check", "--require-complete", expected=1
+    )
+    assert original.stderr.strip() == "publication_history_contains_private_origin"
+
+    # Build a separate clean line without moving the original ref.
+    run(repository, "git", "checkout", "-b", "replacement", base)
+    assert oid(repository, "HEAD^{tree}") != tree  # Dropping the reviewed change is not a repair.
+    run(repository, "git", "restore", "--source", recorded, "--staged", "--worktree", "feature")
+    run(repository, "git", "commit", "-m", "Reviewed replacement")
+    replacement = oid(repository)
+    assert replacement != recorded and oid(repository, "HEAD^{tree}") == tree
+    assert oid(receiver, ref) == recorded
+
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    run(fresh, "git", "init", "--template=")
+    run(fresh, "git", "fetch", "--no-tags", str(repository), replacement)
+    run(fresh, "git", "checkout", "--detach", replacement)
+    assert oid(fresh) == replacement and oid(fresh, "HEAD^{tree}") == tree
+    assert run(fresh, "git", "rev-list", f"{base}..HEAD").stdout.strip() == replacement
+    run(fresh, sys.executable, str(GUARD), "index")
+    run(fresh, sys.executable, str(GUARD), "check", "--require-complete")
+    update = f"HEAD {replacement} refs/heads/replacement {'0' * len(replacement)}\n"
+    run(fresh, sys.executable, str(GUARD), "outbound", stdin=update)
+    work, event = candidate_checkout(repository, base, replacement)
+    candidate(work, event)
+
+    # Even an empty follow-up invalidates approval of the recorded head.
+    run(repository, "git", "checkout", "main")
+    run(repository, "git", "commit", "--allow-empty", "-m", "Concurrent update")
+    run(receiver, "git", "fetch", str(repository), f"{ref}:{ref}")
+    assert oid(receiver, ref) != recorded and oid(receiver, f"{ref}^{{tree}}") == tree
+    assert run(receiver, "git", "rev-list", "--reverse", f"{base}..{recorded}").stdout == published
+
+
+def test_package_origin_recovery_link(guard):
+    from verify_docs import heading_fragments
+
+    path, fragment = guard.history_diagnostic("a" * 40).split()[-1].split("#")
+    assert fragment in heading_fragments(guard.ROOT / path)
+
+
 @pytest.mark.parametrize("case", ["draft", "ready", "dispatch", "group", "main", "side", "merge"])
 def test_candidate_names_introduction_and_still_runs_full_guard(repository, case):
     base = oid(repository)

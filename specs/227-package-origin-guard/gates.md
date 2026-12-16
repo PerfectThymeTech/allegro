@@ -77,3 +77,5 @@ on the human's behalf.
 - 2026-12-16 — Project checks requires candidate-history in addition to all four application jobs. Preserved the four independent required contexts and native renderer steps for #236/#237. Offline dispatch and aggregation exercises rejected stale, ambiguous, missing and non-success outcomes. No dependency or benchmark changes.
 - 2026-12-16 — Hosted evidence: SDD gates passed for 14cd7f4. Verify the latest draft candidate and aggregate, Windows, dispatch and independent all-ref report, ready, merge-group, main and actual agent checkpoint execution at T021. Prior run 49891569831 failed the independent frontend dependency audit.
 - 2026-12-16 — paused after T017: Phase 5: US3 — Require complete candidate history done
+- 2026-12-16 — resumed: T018 fixture-only recovery rehearsal
+- 2026-12-16 — implement session: T018–T020 (Phase 6: US4 — Explain checks and recovery)
