@@ -67,3 +67,4 @@ on the human's behalf.
 - 2026-12-16 — paused after T003: Phase 2: Foundational done
 - 2026-12-16 — resumed: T004 (Phase 3: US1)
 - 2026-12-16 — implement session: T004–T010 (Phase 3: US1)
+- 2026-12-16 — paused after T010: Phase 3: US1 done
