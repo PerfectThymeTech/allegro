@@ -6,6 +6,10 @@ the observation cutoff. Retention gaps are reported, never interpolated.
 
 ## Identity and lifecycle
 
+The constrained field groups in row order are `Run.candidate`,
+`Attempt.number`, `Job.execution`, `Phase.observation`, `Signal.result`
+and `Shadow.selection`. Each group includes its row's keys and invariants.
+
 | Record | Key and fields | Invariants |
 | --- | --- | --- |
 | Run | Repository, workflow ID, run ID; creation, event/action, draft at event, PR number when applicable, source head, base, tested SHA, workflow content digest, latest conclusion | Draft and ready remain distinct even on the same SHA. PR head is not proof of the tested merge commit. Never infer historical draft state from the current PR. |
