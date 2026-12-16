@@ -1,8 +1,10 @@
 """Owned-process and readiness-identity regressions for the local smoke harness."""
 
 import importlib.util
+import json
 import socket
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -333,3 +335,101 @@ def test_image_command_decodes_utf8_explicitly(images, monkeypatch: pytest.Monke
 
     monkeypatch.setattr(images.subprocess, "run", execute)
     assert images.docker("version") == "docker-result"
+
+
+@pytest.mark.parametrize(
+    ("failure", "message", "expected"),
+    [
+        ("", "", ["passed", "passed", "passed"]),
+        ("compile", "editor_frontend_build_failed", ["failed", "passed"]),
+        ("timeout", "editor_readiness_deadline_exceeded", ["passed", "timeout", "passed"]),
+        ("exit", "editor_process_exited_before_ready", ["passed", "error", "passed"]),
+        ("foreign", "editor_response_from_unowned_process", ["passed", "error", "passed"]),
+        ("cleanup", "cleanup failed", ["passed", "passed", "error"]),
+        ("body", "body failed", ["passed", "passed", "passed"]),
+    ],
+)
+def test_editor_spans_cover_owned_work(monkeypatch, tmp_path, failure, message, expected):
+    events, children, stopped, roots, restored = [], [], [], [], []
+    now = [10]
+
+    def spawn(command, **options):
+        fixture = Path(options["env"]["CALLER_EDITOR_TEST_FIXTURE"])
+        roots.append(fixture.parent)
+        if children:
+            assert json.loads(fixture.read_text())["readiness_deadline"] == 130
+            (fixture.parent / "sessions.json").write_text("{}")
+            if failure == "timeout":
+                now[0] += 121
+
+        def wait(*, timeout):
+            assert timeout == 300
+            return int(failure == "compile")
+
+        child = SimpleNamespace(wait=wait, poll=lambda: 1 if failure == "exit" else None)
+        children.append(child)
+        return child
+
+    def restore():
+        restored.append(True)
+        if failure == "cleanup":
+            raise RuntimeError("cleanup failed")
+
+    def record(name, seconds, outcome):
+        if outcome != "incomplete":
+            assert seconds >= 0
+            events.append((name, outcome, roots[0].exists()))
+
+    response = SimpleNamespace(
+        headers={"X-Caller-Instance": "other" if failure == "foreign" else "owned"},
+        raise_for_status=lambda: None,
+    )
+    monkeypatch.setattr(SMOKE, "ROOT", tmp_path)
+    monkeypatch.setattr(SMOKE, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(SMOKE, "uuid4", lambda: SimpleNamespace(hex="owned"))
+    monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
+    monkeypatch.setattr(SMOKE, "stop", lambda processes: stopped.extend(processes))
+    monkeypatch.setattr(SMOKE, "restore_frontend_lock", restore)
+    monkeypatch.setattr(SMOKE, "owns_port", lambda processes, port: processes == children)
+    monkeypatch.setattr(SMOKE.ssl, "create_default_context", lambda **kwargs: object())
+    client = SimpleNamespace(get=lambda url: response)
+    monkeypatch.setattr(SMOKE.httpx, "Client", lambda **kwargs: nullcontext(client))
+    with pytest.raises(RuntimeError, match=message) if failure else nullcontext():
+        with SMOKE.running_configuration_editor(
+            graph={}, identities=("one",), mode="local", phase=record
+        ):
+            if failure == "body":
+                raise RuntimeError("body failed")
+    names = ["compile", "cleanup"] if failure == "compile" else ["compile", "readiness", "cleanup"]
+    assert events == [(n, s, n != "cleanup") for n, s in zip(names, expected, strict=True)]
+    assert stopped == children and restored == [True]
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_shell_spans_follow_each_host_through_cleanup(monkeypatch, failure):
+    cleaned, roots = [], []
+
+    def ready(urls, instance, processes):
+        assert instance and len(processes) == 2
+        if failure:
+            raise TimeoutError("smoke_readiness_deadline_exceeded")
+
+    def spawn(command, **options):
+        roots.append(Path(options["stdout"].name).parent)
+        return object()
+
+    monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
+    monkeypatch.setattr(SMOKE, "wait_ready", ready)
+    monkeypatch.setattr(SMOKE, "stop", lambda processes: cleaned.extend(processes))
+    monkeypatch.setattr(SMOKE, "restore_frontend_lock", lambda: None)
+    for _ in range(2):
+        events = []
+        with pytest.raises(TimeoutError, match="smoke_readiness") if failure else nullcontext():
+            with SMOKE.running_apps(phase=lambda *args, log=events: log.append(args)):
+                assert roots[-1].exists()
+        assert [(name, status) for name, _, status in events if status != "incomplete"] == [
+            ("readiness", "timeout" if failure else "passed"),
+            ("cleanup", "passed"),
+        ]
+        assert not roots[-1].exists()
+    assert len(cleaned) == 4
