@@ -1196,6 +1196,7 @@ async def test_seven_day_read_latency():
                     assert len(data["items"]) == 100
                 else:
                     assert data["totals"]["total"] == 16800
+                    assert len(data["buckets"]) == 168
                     assert all(b["counts"]["total"] == 100 for b in data["buckets"])
             print(
                 path,

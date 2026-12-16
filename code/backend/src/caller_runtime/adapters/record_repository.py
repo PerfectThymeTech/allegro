@@ -26,6 +26,8 @@ WRITE_BUDGET = 2.0
 SUMMARY_COLUMNS = ", ".join(
     f"c.{field.alias or name}" for name, field in RecordSummary.model_fields.items()
 )
+SUMMARY_TIMES = ("startedAt", "lastCheckpointAt", "lastReplyAt", "dueAt", "activeSince", "endedAt")
+STORED_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z")
 
 
 class RecordUnavailable(Exception):
@@ -98,6 +100,26 @@ def _encoded(body: Mapping[str, Any]) -> bytes:
 def _validated[T: Metadata](model: type[T], body: Mapping[str, Any]) -> T:
     record = model.model_validate_json(_encoded(body), by_name=False)
     if body != record.model_dump(mode="json", by_alias=True):
+        raise RecordUnavailable
+    return record
+
+
+def _summary(body: dict[str, Any]) -> RecordSummary:
+    """Validate a private projection copy without serializing every timestamp twice."""
+    _encoded(body)
+    # Only these two JSON types differ from their strict Python representations.
+    # Check the wire spelling before parsing so offsets and rounded fractions fail.
+    if not isinstance(body["channels"], list):
+        raise RecordUnavailable
+    body["channels"] = tuple(body["channels"])
+    for key in SUMMARY_TIMES:
+        value = body.get(key)
+        if value is not None:
+            if not STORED_TIME.fullmatch(value):
+                raise RecordUnavailable
+            body[key] = datetime.fromisoformat(value)
+    record = RecordSummary.model_validate(body, by_name=False)
+    if body != record.model_dump(by_alias=True):
         raise RecordUnavailable
     return record
 
@@ -318,7 +340,7 @@ class RecordRepository:
                     body = dict(row)
                     expires = _expiry(body.pop("_ts"), body.pop("ttl"))
                     if self._utc_now() < expires:
-                        yield _validated(RecordSummary, body), expires
+                        yield _summary(body), expires
                     continue
                 try:
                     stored = self._stored(row["id"], row)

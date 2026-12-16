@@ -32,7 +32,8 @@ class _Counts:
 
     def add(self, record: RecordSummary) -> None:
         self.total += 1
-        self.channels.update(record.channels)
+        for channel in record.channels:
+            self.channels[channel] += 1
         self.switches += record.switch_count
         self.interrupts += record.interrupt_count
         if record.outcome is not None:

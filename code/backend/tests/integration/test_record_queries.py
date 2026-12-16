@@ -100,6 +100,27 @@ async def test_aggregates_use_effective_idle_outcome_and_retained_evidence(store
         assert result["buckets"][0]["counts"] == result["totals"]
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"startedAt": "2026-12-01T00:00:00Z"},
+        {"activeSince": "2026-12-01T00:00:00.000000+00:00"},
+        {"lastCheckpointAt": "2026-12-01T00:00:00.0000001Z"},
+        {"endedAt": None},
+        {"dueAt": "2026-12-01T00:00:31.000000Z"},
+        {"facts": {"failed": False}},
+        {"switchCount": False},
+        {"channels": "voice"},
+    ],
+)
+async def test_aggregate_rejects_a_noncanonical_late_projection(store, change):
+    await seed(store, start(store, "b"), start(store, "a"))
+    store._container.records["a"].update(change)
+    query = Query.parse(RANGE | {"bucket": "hour"}, aggregate=True)
+    with pytest.raises(RecordUnavailable):
+        await aggregates(repository(store), query, store.clock.utc_now)
+
+
 async def test_keyset_ties_exact_range_and_query_binding(store):
     await seed(
         store,

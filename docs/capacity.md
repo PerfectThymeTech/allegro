@@ -179,6 +179,23 @@ write per model per replica per minute. Recording adds no model dispatch or toke
 
 ### Caller and read latency
 
+**Seven-day read requalification (Windows, 2026-12-16, T066): passed locally.**
+The synthetic index contained 16,800 rows. All 100 first-page requests
+returned 100 records and all 100 hourly aggregates returned 168 buckets of
+100 records each. Page p95 was **32.08 ms** (standard deviation 7.56 ms);
+aggregate p95 was **1,878.61 ms** (standard deviation 562.44 ms). This leaves
+little margin below 2 s. The five-second request timeout was unchanged.
+The run used the first 12 logical processors on a shared Windows host; the
+other eight reported 100% utilization before the run.
+
+Before the change, projected-row validation took 1.521 s of a 2.073 s
+profiled reduction. The runtime now checks canonical UTC text before
+parsing and compares the strict model's Python representation against the
+normalized projection instead of reformatting every timestamp. The byte
+limit, lifecycle validation, whole-row comparison and expiry checks still
+apply. This result supersedes the local aggregate failure below, not the
+separate caller timing result.
+
 **Corrected caller boundaries (Windows, 2026-12-16): not qualified.** Earlier
 paired runs below timed a stub text executor and no-op save, and parsed audio
 without delivering it. They do not establish SC-003 for the real paths.
