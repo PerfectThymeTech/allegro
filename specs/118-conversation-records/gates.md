@@ -15,8 +15,8 @@ implement: in-progress
 converge: in-progress
 converge_passes: 3
 converge_gap_passes: 2
-review_rounds: 5
-updated: 2026-12-15
+review_rounds: 6
+updated: 2026-12-16
 ---
 
 # Gate ledger: 118-conversation-records
@@ -122,3 +122,4 @@ on the human's behalf.
 - 2026-12-16 — resumed: T063–T064 Windows requalification and five review corrections restoring FR-001/004/009/031; cloud writer paused at 28a6390.
 - 2026-12-16 — implement session: T063–T064 (Phase 13: Convergence); review fixes use T019, T035, T058 and T060.
 - 2026-12-15 — review round 5: 4 applied, 0 rejected, 2 escalated
+- 2026-12-16 — review round 6: 3 applied (already fixed at head), 0 rejected, 3 escalated
