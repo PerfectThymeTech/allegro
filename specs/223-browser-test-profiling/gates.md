@@ -1,8 +1,8 @@
 ---
 feature: 223-browser-test-profiling
 issue: 223
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-16 — spec created from issue #223; 2 NEEDS CLARIFICATION markers (FR-017 keep-or-revert rule, FR-021 CI workflow delivery) carried into clarify
+- 2026-12-16 — clarify round 1: 5 question(s) posted
