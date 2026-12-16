@@ -1,7 +1,7 @@
 ---
 feature: 227-package-origin-guard
 issue: 227
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-16 — clarify round 1: 3 question(s) posted
 - 2026-12-16 — clarify round 1: 3 answered, 0 deferred (PR #235 comment 7777615611; clarification only)
+- 2026-12-16 — clarify round 2: 2 question(s) posted (Q4 diagram, Q5 unrelated branch history)
