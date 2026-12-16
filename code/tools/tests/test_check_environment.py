@@ -1032,6 +1032,40 @@ def test_images_running_rejects_malformed_named_images(image_case, named):
     assert context.access.sleeps == []
 
 
+@pytest.mark.parametrize("named", ["stale", "matching", "malformed"])
+def test_images_running_keeps_named_evidence_for_malformed_list_template(image_case, named):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    del listed["active"]
+    listed["template"] = None
+    configured = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"]
+    image = {
+        "stale": "ghcr.io/x/runtime:old",
+        "matching": configured.replace("ghcr.io", "GHCR.IO"),
+        "malformed": f"invalid {SENTINEL}",
+    }[named]
+    world[path] = {"properties": {"active": True, "template": {"containers": [{"image": image}]}}}
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert f"ca-runtime: expected {configured}" in result.detail
+    assert "revisions_unreadable" in result.detail and "served" not in result.detail
+    assert ("image_mismatch" in result.detail) == (named == "stale")
+    if named == "malformed":
+        assert f"runtime--1 configured {configured}" in result.detail
+        assert "named image" not in result.detail
+    else:
+        assert f"runtime--1 named image {image}" in result.detail
+        assert "configured" not in result.detail
+    assert SENTINEL not in result.detail
+    for request in (RUNTIME_ID, RUNTIME_REVISIONS, path):
+        assert context.access.requests.count((request, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
 @pytest.mark.parametrize("named", [{}, {"template": {}}, {"template": {"containers": [{}]}}])
 def test_images_running_accepts_omitted_named_image_fields(image_case, named):
     module, world, context = image_case

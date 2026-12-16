@@ -523,7 +523,8 @@ def observe_recipient(
         causes.append("unhealthy")
     if active is False or not healthy:
         causes.append(reason)
-    mismatch = conflict or (actual is not None and not image_matches(expected, actual))
+    observed = actual or named_image
+    mismatch = conflict or (observed is not None and not image_matches(expected, observed))
     if mismatch:
         causes.append("image_mismatch")
     if not causes:
@@ -532,6 +533,8 @@ def observe_recipient(
         reference = f"list image {actual}, named image {named_image}"
     elif malformed and actual:
         reference = f"list image {actual}"
+    elif actual is None and named_image is not None:
+        reference = f"named image {named_image}"
     else:
         reference = f"served {actual}" if actual else f"configured {configured}"
     return ImageObservation(

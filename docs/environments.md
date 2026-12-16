@@ -166,7 +166,9 @@ not `served`, alongside the expected reference.
 If a revision list and a follow-up read report different images for the same revision, the check
 reports both references and fails without retrying. A follow-up can omit fields the list supplied,
 but an explicitly malformed template or image (including `null`) fails with `revisions_unreadable`.
-The report retains the valid list reference for diagnosis. The check also fails
+If only one read supplies a valid image and the other is malformed, the report labels the valid
+reference `list image` or `named image` and adds `image_mismatch` if it differs from the expected
+pin. The check still fails without retrying. It also fails
 immediately if a revision serving the expected image is inactive or unhealthy.
 If a failed revision lacks a recognized reason in the list, the check looks it up by name.
 If the named read reveals a failure but supplies no recognized reason, the check keeps a known
