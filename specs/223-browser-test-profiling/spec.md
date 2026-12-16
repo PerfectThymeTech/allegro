@@ -30,6 +30,17 @@ everything afterwards. A frontend compiled for one origin is never served by
 another, and heavy work must not run alongside an editor host, because a build
 or startup that exceeds its deadline fails the test (`docs/testing.md`).
 
+## Clarifications
+
+### Session 2026-12-16
+
+- Q: Where should the CI workflow changes land? → A: Deliver reporting in this PR; if the optimized Windows native p95 remains above 35 minutes, use a separate dedicated PR for the extra lane. Coordinate with #236 and preserve required job names and coverage.
+- Q: What determines whether the pilot lane is kept? → A: Use #232's criteria: at least three minutes' improvement in median time to `Project checks`, no worse `Project checks` p95, at most 10% more total runner cost per comparable green run, and no new flaky failures. Include queueing; otherwise revert. No new paid runner capacity.
+- Q: How should the report and lane diagram be structured? → A: A header, module table ranked by elapsed time with phase breakdown, ten slowest tests, a matching machine-readable report, and a job flowchart into `Project checks`.
+- Q: Where should reports be kept? → A: CI artifacts with default retention and run summaries; commit only non-sensitive module durations needed for balancing and the final benchmark summary.
+- Q: How should benchmark runs be obtained? → A: Organic runs only: historical baseline and at least 10 comparable PR runs per variant and platform. Report naturally cold cases and sample sizes separately and honestly; no extra dispatches.
+- Q: How should reporting workflow changes be delivered under the constitution's shared-asset rule? → A: Reuse the existing Foundation CI workflow and management test run. Keep profiling, report generation and optimization outside shared workflow files in this PR; make only necessary wiring changes, such as attaching reports, to the existing `ci.yml` in a dedicated PR coordinated with #236. No standalone browser workflow or extra benchmark runs. The conditional Windows lane remains a separate decision and PR.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See where management test time goes (Priority: P1)
@@ -104,19 +115,20 @@ guarantees.
 
 ---
 
-### User Story 3 - Pilot a balanced extra Windows lane only if still needed (Priority: P2)
+### User Story 3 - Inform a separate Windows lane pilot if still needed (Priority: P2)
 
 If, after the optimization, the Windows native job's p95 still exceeds 35
-minutes, a maintainer pilots one extra Windows lane: the management test modules
-are split into two partitions of whole modules, balanced by their measured
-durations. Ubuntu stays a single lane. The pilot is compared with the existing
-single lane on queue-adjusted time and runner cost, and the unsplit path is
-retained if contention, flakiness or cost offsets the gain.
+minutes, the decision to pilot one extra Windows lane is made separately and any
+pilot is delivered in a separate dedicated PR: the management test modules are
+split into two partitions of whole modules, balanced by their measured durations.
+Ubuntu stays a single lane. The pilot is compared with the existing single lane
+on end-to-end time including queueing and runner cost; the unsplit path is
+retained unless all keep criteria are met.
 
 **Why this priority**: The split is conditional and costs runner minutes; it is
 only worth doing when the cheaper optimization is not enough.
 
-**Independent Test**: With the pilot enabled, confirm that both partitions
+**Independent Test**: In the separate pilot, confirm that both partitions
 together collect exactly the unsplit test set, that each partition is non-empty
 and duplicate-free, that a failure or unexpected skip in either partition fails
 the required `Project checks`, and that the benchmark report compares the pilot
@@ -141,10 +153,11 @@ with the single lane.
 
 ### User Story 4 - Evidence-based keep-or-revert decision (Priority: P2)
 
-A maintainer reads one benchmark summary that reports, for each compared
-variant (baseline, optimized single lane, and the pilot if run), the median and
-p95 job time, queue delay and runner-minutes for comparable workloads, plus test
-parity between platforms, and decides whether to keep the pilot.
+A maintainer reads a benchmark summary that reports, for each compared variant
+(baseline, optimized single lane, and the pilot if later run), median and p95
+job and end-to-end `Project checks` time, queue delay and runner-minutes for
+comparable workloads, plus test parity between platforms, and decides whether
+to keep the pilot.
 
 **Why this priority**: The issue requires that the split be kept only when its
 benefit outweighs contention, flakiness and cost; a person makes that call from
@@ -156,10 +169,10 @@ contains each metric for each variant, the sample sizes, and the parity result.
 **Acceptance Scenarios**:
 
 1. **Given** recorded runs for each variant, **When** the summary is produced,
-   **Then** it shows median and p95 job time, queue delay and runner-minutes,
-   and the number of runs behind each figure.
-2. **Given** the summary, **When** the pilot's queue-adjusted gain is offset by
-   contention, flakiness or cost, **Then** the unsplit path is retained.
+   **Then** it shows median and p95 job and end-to-end `Project checks` time,
+   queue delay, runner-minutes and the number of runs behind each figure.
+2. **Given** the summary, **When** the pilot misses any keep criterion,
+   **Then** the unsplit path is retained.
 3. **Given** the summary, **When** it reports the 20-minute Windows and
    10-minute Ubuntu native medians, **Then** they are shown as longer-term goals
    to evaluate, not as pass or fail gates.
@@ -196,7 +209,10 @@ contains each metric for each variant, the sample sizes, and the parity result.
   module that caused them.
 - **FR-003**: The run MUST produce a per-platform timing report that ranks
   modules by elapsed time and labels the run as cold or warm; cold and warm
-  rankings MUST be comparable for the same platform.
+  rankings MUST be comparable for the same platform. The run summary MUST show
+  a header with platform, run kind, total suite time and outcome counts, a ranked
+  module table with phase breakdown, and the ten slowest tests. A matching
+  machine-readable report MUST be attached.
 - **FR-004**: Timing reports MUST contain only test IDs, module names, phase
   names, durations, outcomes, platform, run kind and run identifiers. They MUST
   NOT contain caller data, fixture payloads, host URLs, origins or ports,
@@ -218,11 +234,16 @@ contains each metric for each variant, the sample sizes, and the parity result.
   MUST stay as they are.
 - **FR-010**: A benchmark MUST compare the management suite time of the baseline
   and the optimized suite on comparable workloads for both platforms, with a
-  target reduction of 15–25% and a minimum of 15% on Windows.
+  target reduction of 15–25% and a minimum of 15% on Windows. It MUST use
+  organic runs only: the historical baseline and at least 10 comparable PR
+  runs per variant and platform, without extra workflow dispatches. Naturally
+  cold cases and their actual sample sizes MUST be reported separately; missing
+  or insufficient evidence MUST NOT be presented as a completed benchmark.
 - **FR-011**: If the Windows native job's p95 exceeds 35 minutes after the
-  optimization, the project MUST pilot exactly one extra Windows lane that splits
-  the management modules into two partitions of whole modules balanced by
-  measured duration; Ubuntu MUST stay a single lane.
+  optimization, a separate decision may authorize a pilot of exactly one extra
+  Windows lane in a dedicated PR, splitting management modules into two
+  partitions of whole modules balanced by measured duration; Ubuntu MUST stay a
+  single lane.
 - **FR-012**: When partitioned, the union of the partitions' collected test IDs
   MUST equal the unpartitioned collection exactly, with no duplicates, no missing
   tests and no empty partition; any violation MUST fail the run.
@@ -234,27 +255,36 @@ contains each metric for each variant, the sample sizes, and the parity result.
   management suite has no expected skips, so any skip is unexpected.
 - **FR-015**: The blocking behavior MUST be demonstrated for startup failure,
   timeout, teardown failure and test failure cases in each partition.
-- **FR-016**: The benchmark summary MUST report median and p95 job time, queue
-  delay and runner-minutes for each variant on comparable workloads, with the
-  number of runs behind each figure, and MUST show the 20-minute Windows and
-  10-minute Ubuntu native medians as longer-term goals, not gates.
-- **FR-017**: The pilot MUST be retained only if its gain is not offset by
-  contention, flakiness or cost under the decision rule
-  [NEEDS CLARIFICATION: what measurable rule decides keep or revert — for
-  example the minimum queue-adjusted Windows p95 improvement, the maximum extra
-  runner-minutes, and the flakiness threshold?]; otherwise the unsplit single
-  Windows lane MUST be restored.
+- **FR-016**: The benchmark summary MUST report median and p95 job and
+  end-to-end `Project checks` time including queueing, queue delay and
+  runner-minutes for each variant on comparable workloads, with the number of
+  runs behind each figure. It MUST show the 20-minute Windows and 10-minute
+  Ubuntu native medians as longer-term goals, not gates. Per-run reports MUST be
+  CI artifacts with default retention and have run summaries; only non-sensitive
+  module durations needed for balancing and the final benchmark summary are
+  committed.
+- **FR-017**: The separate pilot MUST be retained only if, compared with the
+  unsplit lane on comparable green runs, median end-to-end time to `Project
+  checks` improves by at least three minutes, its p95 is no worse, total runner
+  cost per comparable green run increases by at most 10%, and there are no new
+  flaky failures. Queueing MUST be included. Otherwise the unsplit single Windows
+  lane MUST be restored.
 - **FR-018**: The change MUST NOT add paid runner capacity.
 - **FR-019**: Developers MUST be able to produce the same timing report locally
   with one documented command.
 - **FR-020**: The testing documentation MUST describe the instrumentation, the
   report and its exclusions, the optimization's isolation rules, and (if
-  piloted) the partitioning, parity checks and the CI lane layout with a Mermaid
-  diagram.
-- **FR-021**: Changes to the CI workflow definition needed for reporting and the
-  pilot lane MUST be delivered [NEEDS CLARIFICATION: in this feature's pull
-  request, or in a separate dedicated pull request, given that `.github/` is a
-  shared asset that changes only in its own pull request (Constitution XIII)?].
+  piloted separately) the partitioning and parity checks. A Mermaid flowchart
+  MUST show Ubuntu native, Windows lane or lanes and other jobs feeding `Project
+  checks`, with partition modules labelled when applicable.
+- **FR-021**: Profiling, report generation and optimization MUST be delivered
+  outside shared workflow files in this feature's PR. They MUST reuse the
+  existing Foundation CI workflow and management test run, without a new
+  standalone browser workflow or extra benchmark runs. Necessary changes to
+  the existing `ci.yml`, such as attaching reports, MUST be delivered in a
+  separate dedicated PR coordinated with #236, preserving required job names
+  and coverage. The conditional Windows lane remains a separate decision and
+  dedicated PR.
 
 ### Key Entities
 
@@ -268,7 +298,8 @@ contains each metric for each variant, the sample sizes, and the parity result.
 - **Collection manifest**: the collected test IDs, counts and outcomes of one
   run or partition, used for coverage and platform parity checks.
 - **Benchmark summary**: per variant, the median and p95 job time, queue delay,
-  runner-minutes and sample size, plus the parity result.
+  end-to-end `Project checks` time, runner-minutes and sample size, plus the
+  parity result.
 
 ## Success Criteria *(mandatory)*
 
@@ -287,23 +318,27 @@ contains each metric for each variant, the sample sizes, and the parity result.
 - **SC-005**: When partitioned, 100% of collected tests run exactly once across
   partitions, no partition is empty, and every injected failure kind (startup,
   timeout, teardown, test failure, skip) in each partition fails `Project checks`.
-- **SC-006**: The benchmark summary states median, p95, queue delay and
-  runner-minutes for every compared variant, with sample sizes.
+- **SC-006**: The benchmark summary states median and p95 job and end-to-end
+  `Project checks` time, queue delay and runner-minutes for every compared
+  variant, with sample sizes.
 - **SC-007**: No test is retried, skipped or removed, and no assertion timeout is
   changed.
 
 ## Assumptions
 
 - Comparable workloads are runs of the same commit or of commits that do not
-  change the management suite, on the same hosted runner images; each median and
-  p95 uses at least 10 runs per variant and platform.
+  change the management suite, on the same hosted runner images; the benchmark
+  uses at least 10 comparable organic PR runs per variant and platform, with the
+  historical baseline included and incomplete samples identified.
 - A cold run is one without restored dependency and frontend caches; a warm run
-  restores them. Both kinds are measured on both platforms.
+  restores them. Cold cases are observed only when caches miss naturally and
+  are reported separately, including when none are available.
 - Queue delay is the time between a job's creation and its start; runner-minutes
   are the billed job minutes for the variant, with Windows minutes counted at
   their billing multiplier.
 - Timing reports are attached to the CI run (and written locally to the ignored
-  test-results directory), and kept for the default retention of CI artifacts.
+  test-results directory), summarized on the run page, and kept for the default
+  retention of CI artifacts.
 - The existing hosted runners (`windows-2022`, `ubuntu-24.04`) are used; no
   larger or self-hosted runners.
 - Optimizations concern test setup only; product code and the production
