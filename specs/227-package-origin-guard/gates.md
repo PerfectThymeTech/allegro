@@ -73,3 +73,7 @@ on the human's behalf.
 - 2026-12-16 — paused after T013: Phase 4: US2 — Isolate lock writers done
 - 2026-12-16 — resumed: T014 complete candidate history regressions
 - 2026-12-16 — implement session: T014–T017 (Phase 5: US3 — Require complete candidate history)
+- 2026-12-16 — T014–T017: 11 Git and 3 workflow cases failed before implementation. After integration, 225 focused tests passed; Linux tools: 720 passed, 4 opt-in image skips. Complete local refs, index, outbound ranges, pinned actionlint, ShellCheck, pins and draft gates passed. CodeQL: no Python or Actions alerts.
+- 2026-12-16 — Project checks requires candidate-history in addition to all four application jobs. Preserved the four independent required contexts and native renderer steps for #236/#237. Offline dispatch and aggregation exercises rejected stale, ambiguous, missing and non-success outcomes. No dependency or benchmark changes.
+- 2026-12-16 — Hosted evidence: SDD gates passed for 14cd7f4. Verify the latest draft candidate and aggregate, Windows, dispatch and independent all-ref report, ready, merge-group, main and actual agent checkpoint execution at T021. Prior run 49891569831 failed the independent frontend dependency audit.
+- 2026-12-16 — paused after T017: Phase 5: US3 — Require complete candidate history done
