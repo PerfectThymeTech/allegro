@@ -369,8 +369,10 @@ preserved. The actual cleanup helper passed against the current lock without met
 no manual post-build lock repair is required. The publication guard remains a final independent
 check and still rejects private values if someone stages a local settings file forcibly.
 
-The publication guard scans tracked and untracked nonignored files and reports filenames,
-not matching endpoint values:
+The publication guard scans tracked and untracked nonignored files, the index and all
+locally available Git refs. A pass in a shallow checkout covers only the available history.
+Diagnostics omit unsafe filenames, matching values and Git error output. If Git is unavailable
+or times out, restore it and retry; a failed check is not a clean result.
 
 ```text
 uv run --project code/tools --no-sync python code/tools/scripts/check_publication.py check

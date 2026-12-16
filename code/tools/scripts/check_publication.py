@@ -1,7 +1,7 @@
 """Reject private feed URLs and relocate unchanged locks against verified public metadata.
 
-`check` (the default) scans the given files, the git index and all history for URLs that point at
-a private package feed and prints only a fixed code, never the URL. `relocate` rewrites the
+`check` (the default) scans the working files, Git index and locally available history for
+private feed URLs. It reports fixed diagnostics, never matching values. `relocate` rewrites the
 Python and frontend lock files that were resolved through a private mirror so they point at the
 public registries, but only when every artifact hash and size matches the public metadata; a
 mismatch stops the run instead of editing the lock. `frontend` restores just the frontend lock,
@@ -11,11 +11,14 @@ and `inventory` lists the registry packages that the locks name. Public origins 
 
 import argparse
 import base64
+import io
 import json
+import os
 import re
 import subprocess
 import sys
 import tomllib
+from collections.abc import Sequence
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -23,7 +26,167 @@ import json5
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECTS = ("backend", "management", "tools")
-URLS = re.compile(r"https?://[^\s\"'<>`]+", re.IGNORECASE)
+URLS = re.compile(r"https?://[^\s\x00\"'<>`]+", re.IGNORECASE)
+OBJECT_ID = re.compile(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+MAX_BATCH_BYTES = 16 * 1024 * 1024
+INVALID = "publication_input_invalid: correct the input and retry"
+UNAVAILABLE = "publication_git_check_unavailable: restore Git and retry"
+INCOMPLETE = "publication_history_incomplete: run git fetch --refetch --no-filter origin and retry"
+SHALLOW = "publication_history_incomplete: run git fetch --unshallow origin and retry"
+
+
+class PublicationError(Exception):
+    """A fixed diagnostic safe to report at the CLI boundary."""
+
+
+class PublicationParser(argparse.ArgumentParser):
+    def error(self, message: str):
+        raise PublicationError(INVALID)
+
+
+def git(root: Path, *args: str, data: bytes = b"", failure: str = UNAVAILABLE) -> bytes:
+    """Read local objects only, including when invoked in a partial clone or Git hook."""
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=root,
+            env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_NO_REPLACE_OBJECTS": "1"},
+            input=data,
+            capture_output=True,
+            check=True,
+            timeout=30,
+        )
+    except subprocess.CalledProcessError as exc:
+        if args[0] == "grep" and exc.returncode == 1:
+            return b""
+        raise PublicationError(failure) from None
+    except OSError, subprocess.TimeoutExpired:
+        raise PublicationError(UNAVAILABLE) from None
+    return result.stdout
+
+
+def object_id(value: bytes) -> bytes:
+    if not OBJECT_ID.fullmatch(value) or not value.strip(b"0"):
+        raise PublicationError(INVALID)
+    return value
+
+
+def nul_records(output: bytes) -> list[bytes]:
+    records = output.split(b"\0")
+    if records.pop():
+        raise PublicationError(INVALID)
+    return records
+
+
+def object_sizes(root: Path, ids: Sequence[bytes], kind: bytes) -> list[int]:
+    if not ids:
+        return []
+    request = b"".join(object_id(oid) + b"\n" for oid in ids)
+    lines = git(root, "cat-file", "--batch-check", data=request).splitlines()
+    if len(lines) != len(ids):
+        raise PublicationError(INVALID)
+    sizes = []
+    for oid, line in zip(ids, lines, strict=True):
+        if line == oid + b" missing":
+            raise PublicationError(INCOMPLETE)
+        fields = line.split()
+        if len(fields) != 3 or fields[:2] != [oid, kind] or not fields[2].isdigit():
+            raise PublicationError(INVALID)
+        sizes.append(int(fields[2]))
+    return sizes
+
+
+def first_private_blob(root: Path, ids: Sequence[bytes]) -> bytes | None:
+    """Bound each batch before requesting content, and frame binary blobs by byte count."""
+    sizes = object_sizes(root, ids, b"blob")
+    start = 0
+    while start < len(ids):
+        end = start
+        remaining = MAX_BATCH_BYTES
+        while end < len(ids) and sizes[end] + 96 <= remaining:
+            # Include the object ID, type, size and delimiters even for empty blobs.
+            remaining -= sizes[end] + 96
+            end += 1
+        if end == start:
+            raise PublicationError(INVALID)
+        request = b"\n".join(ids[start:end]) + b"\n"
+        stream = io.BytesIO(git(root, "cat-file", "--batch", data=request, failure=INCOMPLETE))
+        for i in range(start, end):
+            header = ids[i] + b" blob " + str(sizes[i]).encode() + b"\n"
+            if stream.readline() != header:
+                raise PublicationError(INCOMPLETE)
+            content = stream.read(sizes[i])
+            if stream.read(1) != b"\n":
+                raise PublicationError(INCOMPLETE)
+            if has_private_origin(content):
+                return ids[i]
+        if stream.read(1):
+            raise PublicationError(INVALID)
+        start = end
+    return None
+
+
+def first_introduction(root: Path, tips: Sequence[str], exclude: Sequence[str] = ()) -> str | None:
+    """Find the first introducing commit, never treating an incomplete range as clean."""
+    if not tips:
+        raise PublicationError(INVALID)
+    commits = [object_id(value.encode()) for value in (*tips, *exclude)]
+    object_sizes(root, commits, b"commit")
+    shallow = git(root, "rev-parse", "--is-shallow-repository").strip()
+    if shallow == b"true":
+        raise PublicationError(SHALLOW)
+    if shallow != b"false":
+        raise PublicationError(UNAVAILABLE)
+
+    # Prove both sides complete before excluding even a single destination ancestor.
+    git(
+        root,
+        "rev-list",
+        "--objects",
+        "--quiet",
+        "--missing=error",
+        "--stdin",
+        data=b"\n".join(commits) + b"\n",
+        failure=INCOMPLETE,
+    )
+    # Compare merges to parent one, but visit all parents. Ignore deletions, not reverts' history.
+    revisions = [*tips, *("^" + value for value in exclude)]
+    changes = git(
+        root,
+        "log",
+        "--format=%H",
+        "--raw",
+        "--no-abbrev",
+        "--no-renames",
+        "--root",
+        "--topo-order",
+        "--reverse",
+        "--diff-merges=first-parent",
+        "--diff-filter=AMT",
+        "--no-color",
+        "--no-notes",
+        "--no-show-signature",
+        "-r",
+        "-z",
+        "--stdin",
+        data=("\n".join(revisions) + "\n").encode(),
+        failure=INCOMPLETE,
+    )
+    introductions: dict[bytes, bytes] = {}
+    commit = None
+    records = iter(nul_records(changes))
+    for record in records:
+        if not record.lstrip(b"\r\n").startswith(b":"):
+            commit = object_id(record)
+            continue
+        fields = record.split()
+        if commit is None or len(fields) != 5 or not next(records, None):
+            raise PublicationError(INVALID)
+        if fields[1] not in (b"100644", b"100755", b"120000"):
+            raise PublicationError(INVALID)
+        introductions.setdefault(object_id(fields[3]), commit)
+    match = first_private_blob(root, list(introductions))
+    return introductions[match].decode() if match is not None else None
 
 
 def public_url(value: str, host: str) -> str:
@@ -41,6 +204,19 @@ def public_url(value: str, host: str) -> str:
     return value
 
 
+def has_private_origin(content: bytes) -> bool:
+    for match in URLS.finditer(content.decode("utf-8", errors="replace")):
+        value = match.group()
+        try:
+            host = (urlsplit(value).hostname or "").lower()
+        except ValueError:
+            # A malformed URL must not hide a private feed: fall back to the raw authority.
+            host = value.partition("://")[2].split("/", 1)[0].lower()
+        if "feedproxy" in host or ".pkgs." in host:
+            return True
+    return False
+
+
 def check_paths(paths: list[Path], root: Path) -> int:
     failed = False
     for path in paths:
@@ -49,21 +225,16 @@ def check_paths(paths: list[Path], root: Path) -> int:
             or path.is_symlink()
             or not path.resolve().is_relative_to(root.resolve())
         ):
-            print("publication_input_invalid", file=sys.stderr)
+            print(INVALID, file=sys.stderr)
             failed = True
             continue
-        content = path.read_bytes().decode("utf-8", errors="replace")
-        private = False
-        for value in URLS.findall(content):
-            try:
-                host = (urlsplit(value).hostname or "").lower()
-                private |= "feedproxy" in host or ".pkgs." in host
-            except ValueError:
-                # A malformed URL must not hide a private feed: fall back to the raw authority.
-                authority = value.partition("://")[2].split("/", 1)[0].lower()
-                private |= "feedproxy" in authority or ".pkgs." in authority
-        if private:
-            print(f"{path.relative_to(root)}: private_package_origin", file=sys.stderr)
+        if has_private_origin(path.read_bytes()):
+            name = path.relative_to(root).as_posix()
+            safe = re.fullmatch(r"[A-Za-z0-9._/-]+", name) and not re.search(
+                r"feedproxy|\.pkgs\.", name, re.IGNORECASE
+            )
+            prefix = f"{name}: " if safe else ""
+            print(f"{prefix}private_package_origin: correct the file and retry", file=sys.stderr)
             failed = True
     return int(failed)
 
@@ -71,20 +242,15 @@ def check_paths(paths: list[Path], root: Path) -> int:
 def check_git(root: Path) -> int:
     pattern = r"""https?://[^[:space:]"'<>]*(feedproxy|[.]pkgs[.])"""
     commands = (
-        ["git", "grep", "--cached", "-l", "-I", "-i", "-E", pattern, "--", "."],
-        ["git", "log", "--all", "--format=%H", "--regexp-ignore-case", "-G" + pattern, "--", "."],
+        ["grep", "--cached", "-l", "-I", "-i", "-E", pattern, "--", "."],
+        ["log", "--all", "--format=%H", "--regexp-ignore-case", "-G" + pattern, "--", "."],
     )
     failed = False
     for command in commands:
-        result = subprocess.run(command, cwd=root, capture_output=True, timeout=30, check=False)
-        # `git grep` exits 1 for no match; any other failure means the check could not run, and
-        # an unrun check must not read as a pass.
-        if result.returncode not in (0, 1) or (command[1] == "log" and result.returncode != 0):
-            raise RuntimeError("publication_git_check_unavailable")
-        if result.stdout:
+        if git(root, *command):
             print(
                 "publication_"
-                + ("history" if command[1] == "log" else "index")
+                + ("history" if command[0] == "log" else "index")
                 + "_contains_private_origin",
                 file=sys.stderr,
             )
@@ -173,7 +339,17 @@ def relocate(root: Path, metadata: dict) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    try:
+        return execute()
+    except PublicationError as exc:
+        print(exc, file=sys.stderr)
+    except OSError, ValueError:
+        print(INVALID, file=sys.stderr)
+    return 1
+
+
+def execute() -> int:
+    parser = PublicationParser(description=__doc__)
     parser.add_argument(
         "command",
         choices=("check", "inventory", "relocate", "frontend"),
@@ -205,17 +381,11 @@ def main() -> int:
             return 1
         print("public_lock_origins_verified")
         return 0
-    result = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        cwd=ROOT,
-        capture_output=True,
-        check=True,
-        timeout=30,
-    )
-    paths = [ROOT / value for value in result.stdout.decode("utf-8").split("\0") if value]
+    files = git(ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    paths = [ROOT / value.decode("utf-8") for value in nul_records(files)]
     paths = [path for path in paths if path.exists() or path.is_symlink()]
     if not paths:
-        return 1
+        raise PublicationError(INVALID)
     return max(check_paths(paths, ROOT), check_git(ROOT))
 
 

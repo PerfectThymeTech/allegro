@@ -139,6 +139,68 @@ def test_history_reads_binary_blobs_in_parent_order(repository, guard):
     assert guard.first_introduction(repository, [tip], [introduction]) is None
 
 
+def test_clean_range_does_not_narrow_local_all_ref_check(repository, guard):
+    head = oid(repository)
+    (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
+    run(repository, "git", "add", str(LOCK))
+    tree = run(repository, "git", "write-tree").stdout.strip()
+    other = run(repository, "git", "commit-tree", tree, "-m", "Unrelated").stdout.strip()
+    run(repository, "git", "tag", "unrelated", other)
+    run(repository, "git", "restore", "--staged", "--worktree", str(LOCK))
+    assert guard.first_introduction(repository, [head]) is None
+    assert guard.first_introduction(repository, [other]) == other
+    result = run(repository, sys.executable, str(GUARD), "check", expected=1)
+    assert result.stderr.strip() == "publication_history_contains_private_origin"
+
+
+@pytest.mark.parametrize("side_change", [True, False])
+def test_history_visits_side_parents_and_merge_resolutions(repository, guard, side_change):
+    def commit(message, tree, *parents):
+        args = [arg for parent in parents for arg in ("-p", parent)]
+        return run(repository, "git", "commit-tree", tree, *args, "-m", message).stdout.strip()
+
+    base = oid(repository)
+    clean = oid(repository, "HEAD^{tree}")
+    (repository / LOCK).write_bytes(PUBLIC.strip().encode() + b"\0" + PRIVATE.encode())
+    run(repository, "git", "add", str(LOCK))
+    changed = run(repository, "git", "write-tree").stdout.strip()
+    left = commit("Main", clean, base)
+    right = commit("Side", changed if side_change else clean, base)
+    merge = commit("Merge", clean if side_change else changed, left, right)
+    assert guard.first_introduction(repository, [merge], [base]) == (
+        right if side_change else merge
+    )
+
+
+def test_blob_limit_rejects_oversize_without_reading_contents(repository, guard, monkeypatch):
+    monkeypatch.setattr(guard, "MAX_BATCH_BYTES", 1)
+    blob = oid(repository, f"HEAD:{LOCK.as_posix()}").encode()
+    with pytest.raises(guard.PublicationError, match="^publication_input_invalid"):
+        guard.first_private_blob(repository, [blob])
+
+
+def test_truncated_blob_batch_is_not_clean(guard, monkeypatch, tmp_path):
+    blob = b"a" * 40
+    header = blob + b" blob 10\n"
+    replies = iter([header, header + b"short\n"])
+    monkeypatch.setattr(guard, "git", lambda *args, **kwargs: next(replies))
+    with pytest.raises(guard.PublicationError, match="^publication_history_incomplete"):
+        guard.first_private_blob(tmp_path, [blob])
+
+
+def test_truncated_history_is_not_clean(repository, guard, monkeypatch):
+    head = oid(repository)
+    original = guard.git
+
+    def truncated(root, *args, **kwargs):
+        result = original(root, *args, **kwargs)
+        return result[:-1] if args[0] == "log" else result
+
+    monkeypatch.setattr(guard, "git", truncated)
+    with pytest.raises(guard.PublicationError, match="^publication_input_invalid"):
+        guard.first_introduction(repository, [head])
+
+
 @pytest.mark.parametrize("missing", ["commit", "blob", "shallow"])
 def test_required_history_must_be_complete_before_exclusion(repository, guard, missing):
     head = oid(repository)
