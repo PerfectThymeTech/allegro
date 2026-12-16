@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-16 — spec created from issue #226; sample of 416 Foundation CI runs (15–16 Dec) and current ci.yml triggers (no ready_for_review, ref-wide cancel-in-progress) reviewed
+- 2026-12-16 — clarify round 1: 5 question(s) posted
