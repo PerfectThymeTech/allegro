@@ -1059,12 +1059,12 @@ def test_evaluation_environment_requires_owner_only_reviews(execution_case, monk
 
 
 @pytest.mark.parametrize(
-    "fault", ["first", "lost_state", "wrong_host", "uncertain", "dependent", "none"]
+    "fault", ["first", "lost_state", "wrong_host", "uncertain", "dependent", "oversized", "none"]
 )
 def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatch, fault):
     import httpx
     import synthetic_plan
-    from synthetic_fixtures import synthetic_environment
+    from synthetic_fixtures import OversizedResponse, synthetic_environment
 
     _, inputs, *_ = execution_case
     app = inputs.variables["app_environment"]
@@ -1117,6 +1117,7 @@ def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatc
         },
     }
     calls = []
+    stream = OversizedResponse(16384)
 
     def command(args):
         if args == ["terraform", "show", "-json"]:
@@ -1129,6 +1130,8 @@ def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatc
         assert str(request.url) == f"https://{host}/v1/maintenance"
         assert json.loads(request.content) == {"operation": "freeze", "release": release}
         calls.append(request.method)
+        if fault == "oversized":
+            return httpx.Response(200, stream=stream, headers={"Transfer-Encoding": "chunked"})
         return httpx.Response(
             202 if fault == "uncertain" else 200,
             json={"release": release, "job_id": synthetic_plan.JOB, "idle": True, "frozen": True},
@@ -1147,7 +1150,9 @@ def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatc
     else:
         with pytest.raises(ValueError, match="synthetic"):
             synthetic_plan.freeze(inputs.variables, command, "terraform")
-    assert calls == (["POST"] if fault in {"none", "uncertain"} else [])
+    assert calls == (["POST"] if fault in {"none", "uncertain", "oversized"} else [])
+    if fault == "oversized":
+        assert stream.events == ["limit", "overflow", "closed"]
 
 
 def test_disabled_delivery_needs_no_evaluation_services(execution_case, monkeypatch):

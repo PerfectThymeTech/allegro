@@ -4,10 +4,11 @@ import hashlib
 import json
 import re
 from collections.abc import Callable
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 from typing import Any
 
 import httpx
-from validate_environment import strict_object
 
 type Record = dict[str, Any]
 
@@ -183,6 +184,21 @@ def verify_routes(
         raise ValueError("synthetic_alert_delivery_unconfirmed")
 
 
+def _maintenance_status(client: httpx.Client, request: httpx.Request) -> Record:
+    # Delivery runs as a script; the shared protocol lives in the parent directory.
+    source = Path(__file__).resolve().parents[1] / "synthetic_protocol.py"
+    spec = spec_from_file_location("synthetic_protocol", source)
+    if spec is None or spec.loader is None:
+        raise ValueError("synthetic_protocol_unavailable")
+    protocol = module_from_spec(spec)
+    spec.loader.exec_module(protocol)
+    response, body = protocol.bounded_response(client, request, 16384)
+    if response.status_code != 200:
+        raise ValueError("synthetic_maintenance_denied")
+    status: Record = protocol.decoded(body)
+    return status
+
+
 def freeze(
     variables: Record, command: Callable[..., str], binary: str, *, applied_state: str | None = None
 ) -> Record:
@@ -299,14 +315,13 @@ def freeze(
     if not access:
         raise ValueError("synthetic_maintenance_denied")
     with httpx.Client(timeout=30, trust_env=False, follow_redirects=False) as client:
-        response = client.post(
+        request = client.build_request(
+            "POST",
             f"https://{host}/v1/maintenance",
             headers={"Authorization": "Bearer " + access},
             json={"operation": "unfreeze" if enabling else "freeze", "release": release},
         )
-        if response.status_code != 200 or len(response.content) > 16384:
-            raise ValueError("synthetic_maintenance_denied")
-        status: Record = response.json(object_pairs_hook=strict_object)
+        status = _maintenance_status(client, request)
     if (
         status.keys()
         - {

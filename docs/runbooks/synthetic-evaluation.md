@@ -188,6 +188,9 @@ for the exact environment review comments, fingerprints and build inputs.
    apply nor a run approval enables it. If initialization, routing or review cannot be
    confirmed, keep admission closed.
 
+Protected delivery streams freeze and unfreeze replies with a 16 KiB limit before
+decoding them. An oversized or compressed reply is not confirmation of the operation.
+
 Both services log UTC `timestamp`, `severity`, `service`, `environment`, `event`,
 `outcome`, `correlation_id` (the opaque `execution_ref`) and empty `trace_id` and
 `span_id` when no trace exists. `control` and `job` identify unbound events only.
