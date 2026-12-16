@@ -1,22 +1,31 @@
 ---
 feature: 227-package-origin-guard
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Analysis pass 1: first push to a new branch
+# Implementation approval after analysis pass 2
 
-[Q1–Q3](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7777615611)
-and [Q4–Q5](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7778595432)
-are [recorded in the spec](spec.md#clarifications). All 15 requirements and
-five success criteria map to [tasks](tasks.md).
+[Q6: A](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7779161768)
+resolved I1. Without a verified destination baseline, the guard must scan
+the entire new branch. Missing required ancestry still blocks the push.
+All [six decisions](spec.md#clarifications) are recorded.
 
-## Q6: First push without a verified starting point
+Pass 2 found no unresolved findings or accepted risks. The 21 [tasks](tasks.md)
+cover all 15 requirements and five success criteria. All 16 items in the
+[requirements checklist](checklists/requirements.md) are complete.
 
-**Question:** When pushing a new branch with complete local history but no verified record of which commits the destination already has, should the guard scan the entire branch or stop until that record is available? (I1, HIGH)
+## Q7: Implementation approval
 
-**Answer:** [Q6: A](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7779161768).
-Scan all commits reachable from the new tip without a verified destination
-baseline. Missing required ancestry still blocks the push. FR-002, T004 and
-T006 now follow the [push contract](contracts/publication.md#git-boundaries).
+**Question:** Do you approve the spec, plan, and tasks for implementation?
+
+Why it matters: Approval starts implementation with T001. No task has started.
+
+Review the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md), then
+comment on [PR #235](https://github.com/PerfectThymeTech/allegro/pull/235).
+
+| Option | Reply |
+| --- | --- |
+| A | `@copilot approve` to start implementation. |
+| B | `@copilot` followed by the changes you want before implementation. |
