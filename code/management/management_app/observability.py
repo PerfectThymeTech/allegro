@@ -183,7 +183,7 @@ def _recording_fields(name: str, outcome: str, fields: Mapping[str, str | int]) 
         if not isinstance(identifier, str) or not re.fullmatch(pattern, identifier):
             raise ValueError("unsafe_recording_field")
         safe[f"{target}_ref"] = hashlib.sha256(identifier.encode()).hexdigest()
-    limits = {"deleted_count": 2**31 - 1, "progress": 1} if run else {}
+    limits = {"deleted_count": 2**31 - 1, "owner_pending": 1, "progress": 1} if run else {}
     if name == "recording.played":
         limits = {"duration_ms": 600_000, "size_bytes": 96 * 1024**2}
     for field, item in fields.items():

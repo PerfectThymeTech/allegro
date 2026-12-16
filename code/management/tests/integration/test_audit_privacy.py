@@ -52,6 +52,9 @@ def test_recording_action_events_exclude_raw_targets_content_and_errors(caplog):
             {"deleted_count": -1},
             {"deleted_count": True},
             {"deleted_count": 2**63},
+            {"owner_pending": "private"},
+            {"owner_pending": 2},
+            {"progress": -1},
             {"audio": b"synthetic-private-pcm"},
             {"error": RuntimeError(PRIVATE_VALUE)},
         ):

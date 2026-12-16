@@ -164,6 +164,19 @@ run "private_recordings_survive_disabled_capture" {
 
   assert {
     condition = (
+      azurerm_monitor_scheduled_query_rules_alert_v2.recordings["pending"].window_duration == "PT1H" &&
+      alltrue([for clause in [
+        "toint(entry.owner_pending) == 1",
+        "progressed = maxif(TimeGenerated, toint(entry.progress) == 1)",
+        "finished = countif(reason == 'delete_run') by tostring(entry.run_ref)",
+        "finished == 0 and coalesce(progressed, firstSeen) <= ago(5m)"
+      ] : strcontains(one(azurerm_monitor_scheduled_query_rules_alert_v2.recordings["pending"].criteria).query, clause)])
+    )
+    error_message = "Include failed pending owner attempts, alert five minutes after first sight or last progress, and clear on completion."
+  }
+
+  assert {
+    condition = (
       azapi_resource.recordings[0].location == var.environment.location &&
       azapi_resource.recordings[0].body.sku.name == "Standard_LRS" &&
       azapi_resource.recordings[0].body.kind == "StorageV2" &&

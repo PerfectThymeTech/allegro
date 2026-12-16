@@ -48,7 +48,7 @@ locals {
     pending = {
       window = "PT1H"
       query  = <<-KQL
-          | where eventName == 'recording.run_deleted' and reason in ('pending', 'delete_run')
+          | where eventName == 'recording.run_deleted' and (toint(entry.owner_pending) == 1 or reason in ('pending', 'delete_run'))
           | summarize firstSeen = min(TimeGenerated), progressed = maxif(TimeGenerated, toint(entry.progress) == 1), finished = countif(reason == 'delete_run') by tostring(entry.run_ref)
           | where finished == 0 and coalesce(progressed, firstSeen) <= ago(5m)
           | summarize Count = count()

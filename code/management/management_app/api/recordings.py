@@ -97,7 +97,12 @@ class RecordingAccess:
             fields["run_id" if run else "recording_id"] = target
         if run and reservation:
             fields["deleted_count"] = reservation.record.deleted_count or 0
-            if reason == "pending":
+            # The request can fail while the owner's durable operation remains pending.
+            if (
+                reservation.record.checkpoint is not None
+                and reservation.record.outcome == "pending"
+            ):
+                fields["owner_pending"] = 1
                 fields["progress"] = int(progressed)
         with suppress(Exception):
             self.telemetry.event(
@@ -177,9 +182,13 @@ class RecordingAccess:
                             self.service.audit.complete(reservation, "failure", "interrupted"),
                         )
                     except AuditUnavailable:
-                        self._event(action, target, "audit_unavailable", reservation)
+                        self._event(
+                            action, target, "audit_unavailable", reservation, progressed=progressed
+                        )
                     else:
-                        self._event(action, target, "interrupted", reservation)
+                        self._event(
+                            action, target, "interrupted", reservation, progressed=progressed
+                        )
                 raise
             except Exception as error:
                 reason = "corrupt" if isinstance(error, CorruptRecording) else "storage_unavailable"
@@ -198,10 +207,16 @@ class RecordingAccess:
                 )
         except Advanced as race:
             done = race.saved.record.outcome == "success"
-            self._event(action, target, "delete_run" if done else "pending", race.saved)
+            self._event(
+                action,
+                target,
+                "delete_run" if done else "pending",
+                race.saved,
+                progressed=progressed,
+            )
             return Response(status_code=204 if done else 202, headers=PRIVATE)
         except AuditUnavailable:
-            self._event(action, target, "audit_unavailable", reservation)
+            self._event(action, target, "audit_unavailable", reservation, progressed=progressed)
             return failure(503)
         self._event(action, target, reason, reservation, progressed=progressed)
         response.headers.update(PRIVATE)

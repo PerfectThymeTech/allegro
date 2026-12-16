@@ -117,6 +117,8 @@ class Blobs:
                 raise ResourceModifiedError(status_code=412)
             if self.fault == "timeout":
                 raise TimeoutError
+            if self.fault == "erase_unavailable":
+                raise HttpResponseError(response=Mock(status_code=403))
             self.deleted.append(name)
             del self.entries[name]
             if self.fault == "lost":
@@ -335,6 +337,42 @@ def test_unavailable_store_is_not_a_batch_timeout(erasure):
     remove(erasure, 204)
     (item,) = erasure.container.documents.values()
     assert item["outcome"] == "success" and item["deletedCount"] == 1
+
+
+def test_failed_first_attempt_signals_only_durable_owner_work(erasure):
+    from management_app.observability import Telemetry
+
+    erasure.blobs.add(member(1))
+    telemetry = erasure.gate.telemetry = Telemetry("management", "local")
+    try:
+        erasure.blobs.fault = "unavailable"
+        remove(erasure, 503)
+        (owner,) = erasure.container.documents.values()
+        assert owner["outcome"] == "pending" and owner["checkpoint"] == {"phase": "verify"}
+        (first,) = telemetry.events
+        assert first["reason_code"] == "storage_unavailable" and first["outcome"] == "failure"
+        assert first["owner_pending"] == "1" and first["progress"] == "0"
+
+        remove(erasure, 404, headers=browser(erasure.identity, "foreign"))
+        remove(erasure, 400, RUN_URL + "?invalid=1")
+        for refusal in telemetry.events[-2:]:
+            assert "owner_pending" not in refusal and "progress" not in refusal
+
+        erasure.blobs.fault = "erase_unavailable"
+        remove(erasure, 503)
+        remove(erasure, 503)
+        advanced, stalled = telemetry.events[-2:]
+        assert advanced["progress"] == "1" and stalled["progress"] == "0"
+        assert advanced["owner_pending"] == stalled["owner_pending"] == "1"
+        erasure.blobs.fault = None
+        remove(erasure, 204)
+        done = telemetry.events[-1]
+        assert done["reason_code"] == "delete_run" and done["deleted_count"] == "1"
+        assert "owner_pending" not in done and "progress" not in done
+        assert {event["run_ref"] for event in telemetry.events} == {first["run_ref"]}
+        assert RUN not in str(telemetry.events) and "cursor" not in str(telemetry.events)
+    finally:
+        telemetry.close()
 
 
 def test_completed_run_cannot_mask_invalid_retry_audit_outage(erasure):

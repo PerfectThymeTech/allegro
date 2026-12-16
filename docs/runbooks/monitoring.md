@@ -311,7 +311,12 @@ Compare `recording.started`, `recording.refused`, `recording.finished` and `reco
 by outcome and fixed reason. Check `caller.recording.workers`, recording queue saturation and
 `caller.recording.store.duration`. `recording.played` covers audio ranges and peaks (reason
 `peaks` on success); `recording.deleted` covers individual and system expiry actions;
-`recording.run_deleted` reports counts and pending progress. Compare stream saturation,
+`recording.run_deleted` reports counts and marks a pending owner checkpoint with
+`owner_pending=1`, even on a first `503` without a prior `202`. The five-minute clock
+starts at the first pending event and resets only on `progress=1` (a checkpoint or count
+advanced), not on repeated failures. Separate denials and invalid retries do not mark
+pending work. A `delete_run` completion clears the alert for that run reference.
+Compare stream saturation,
 `caller.recording.duration` by operation and `caller.recording.sweep.lag`. First byte is not
 proof of rendered audio. Correlate by opaque references, never by exporting raw paths, text,
 waveforms or credentials. A quiet alert window does not prove erasure or audit completion.
