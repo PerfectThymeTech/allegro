@@ -124,7 +124,12 @@ accept image paths, source digests or shell commands from dispatch inputs.
 FR-013 requires a failed result after a write even if only verification
 failed. Stop at the first publication error. Report both images' write and
 verification states, expected and available observed digests; read back a
-possibly committed write before drawing conclusions. Do not retry a write.
+possibly committed write before drawing conclusions. Reserve time for
+reporting by limiting this readback to 30 seconds total, including anonymous
+authorization (64 KiB) and the manifest or error response (4 MiB). Only a
+validated matching manifest confirms the write. Only explicit absence
+confirms a missing tag. On timeout, oversize, malformed or conflicting
+evidence keep the write `unknown`. Do not retry a write.
 
 The runbook must give the release maintainer these recovery steps:
 

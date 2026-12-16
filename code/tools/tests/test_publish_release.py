@@ -564,6 +564,60 @@ def test_lost_response_with_unreadable_destination_is_unknown(registry, capsys):
 
 
 @pytest.mark.parametrize("image", DIGESTS)
+def test_conflicting_readback_keeps_the_observation_but_not_write_confirmation(
+    registry, image, capsys
+):
+    registry.failures[f"{ROOT}/{image}:{VERSION}"] = "timeout"
+    different = manifest_response(image_manifest(OCI, "e"), OCI)
+    registry.after_copy[image, VERSION] = different
+    summary = assert_stopped(registry, image, capsys)
+    observed = different.headers["Docker-Content-Digest"]
+    assert f"{image}: write=unknown, verified=no, version=`{observed}`" in summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("status", [200, 404])
+@pytest.mark.parametrize("problem", ["expired", "oversized", "malformed"])
+def test_failed_copy_readback_is_bounded_and_inconclusive(
+    registry, monkeypatch, capsys, image, status, problem
+):
+    import verify_published_images as verifier
+
+    now = 0
+    monkeypatch.setattr(verifier, "time", SimpleNamespace(monotonic=lambda: now))
+    registry.failures[f"{ROOT}/{image}:{VERSION}"] = "timeout"
+    source = SOURCES[image]
+    headers = source.headers if status == 200 else {}
+    body = source.content if status == 200 else b'{"errors":[{"code":"MANIFEST_UNKNOWN"}]}'
+
+    class Readback(httpx.SyncByteStream):
+        def __iter__(self):
+            nonlocal now
+            if problem == "malformed":
+                yield PRIVATE.encode()
+                return
+            yield body
+            if problem == "expired":
+                now += 20
+                yield b" "
+            else:
+                yield b" " * (verifier.MAX_MANIFEST_BYTES + 1)
+            pytest.fail("reconciliation kept reading past its budget")
+
+    def spend_authorization_time(request):
+        nonlocal now
+        if request.url.path == "/token" and (image, VERSION) in registry.manifests:
+            now += 11
+
+    registry.client.event_hooks["request"].append(spend_authorization_time)
+    registry.after_copy[image, VERSION] = httpx.Response(status, headers=headers, stream=Readback())
+    summary = assert_stopped(registry, image, capsys)
+    assert f"{image}: write=unknown, verified=no, version=`unknown`" in summary
+    assert ("uncertain write" if image == "runtime" else "partial publication") in summary
+    assert registry.history[-1] == ("read", image, VERSION)
+
+
+@pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize("missing", [0, 1, 2], ids=["config", "first-layer", "last-layer"])
 def test_missing_blob_is_partial_and_stops_writes(registry, image, missing, capsys):
     source = SOURCES[image].json()

@@ -77,17 +77,17 @@ def resolve(client, source, version):
 def reconcile(client, candidate, version, outcome):
     """A failed Buildx invocation can still have committed the manifest."""
     outcome.write = "unknown"
-    name = verifier.repository(candidate.repository, version)
     try:
-        response = verifier.manifest(client, name, version, authenticated=False)
-        if verifier.manifest_missing(response):
-            outcome.write = "absent"
-        elif response.status_code == 200:
-            outcome.write = "written"
-            outcome.observed = verifier.manifest_digest(response)
-    except ValueError, httpx.HTTPError:
+        observed = verifier.release_readback(client, candidate.repository, version)
+    except ValueError, httpx.HTTPError, httpx.InvalidURL:
         # An unreadable response is not evidence that the write failed.
         return
+    if observed is None:
+        outcome.write = "absent"
+    else:
+        outcome.observed = observed
+        if observed == candidate.digest:
+            outcome.write = "written"
 
 
 def promote(client, candidate, source, version, outcome, run):

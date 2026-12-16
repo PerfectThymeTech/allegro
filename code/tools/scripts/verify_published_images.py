@@ -37,6 +37,7 @@ MAX_TOKEN_BYTES = 64 * 1024
 MAX_PULL_BYTES = 4 * 1024**3
 MAX_BLOBS = 256
 PULL_SECONDS = 300
+MANIFEST_SECONDS = 30
 
 
 def repository(image: str, tag: str) -> str:
@@ -143,12 +144,21 @@ def token(
     return value
 
 
-def manifest(client: httpx.Client, name: str, tag: str, *, authenticated: bool) -> httpx.Response:
-    bearer = token(client, name, authenticated=authenticated)
-    return client.get(
-        f"{REGISTRY}/v2/{name}/manifests/{tag}",
-        headers={"Authorization": f"Bearer {bearer}", "Accept": ACCEPT},
-    )
+def manifest(
+    client: httpx.Client,
+    name: str,
+    tag: str,
+    *,
+    authenticated: bool,
+    deadline: float | None = None,
+) -> httpx.Response:
+    if deadline is None:
+        deadline = time.monotonic() + MANIFEST_SECONDS
+    bearer = token(client, name, authenticated=authenticated, deadline=deadline)
+    headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity", "Accept": ACCEPT}
+    response = _pull_manifest(client, f"{REGISTRY}/v2/{name}/manifests/{tag}", headers, deadline)
+    _remaining(deadline)
+    return response
 
 
 class TagExists(ValueError):
@@ -304,10 +314,10 @@ def _pull_manifest(
             "GET", url, headers=headers, follow_redirects=False, timeout=timeout
         ) as response,
     ):
-        if response.status_code != 200:
+        if response.status_code not in (200, 404):
             raise ValueError("published_image_digest_unavailable")
         body = _read_document(response, MAX_MANIFEST_BYTES, deadline)
-        return httpx.Response(200, headers=response.headers, content=body)
+        return httpx.Response(response.status_code, headers=response.headers, content=body)
 
 
 def _pull_blob(
@@ -411,25 +421,29 @@ def anonymous_pull(
     return {"result": "anonymous_pull_ok", "image": image, "tag": tag, "digest": digest}
 
 
-def _tag_manifest(client: httpx.Client, image: str, tag: str, deadline: float) -> httpx.Response:
-    name = repository(image, tag)
-    bearer = token(client, name, authenticated=False, deadline=deadline)
-    headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity", "Accept": ACCEPT}
-    response = _pull_manifest(client, f"{REGISTRY}/v2/{name}/manifests/{tag}", headers, deadline)
-    _remaining(deadline)
-    return response
-
-
 def digest(
     client: httpx.Client, image: str, tag: str, *, deadline: float | None = None
 ) -> dict[str, str]:
-    response = _tag_manifest(client, image, tag, pull_deadline() if deadline is None else deadline)
+    response = manifest(client, repository(image, tag), tag, authenticated=False, deadline=deadline)
     return {"result": "digest", "image": image, "tag": tag, "digest": manifest_digest(response)}
 
 
-def release_tag_digest(client: httpx.Client, image: str, tag: str, *, deadline: float) -> str:
-    value = release_digest(_tag_manifest(client, image, tag, deadline))
+def release_readback(
+    client: httpx.Client, image: str, tag: str, *, deadline: float | None = None
+) -> str | None:
+    """Return None only for confirmed absence, leaving time for the failure summary."""
+    if deadline is None:
+        deadline = time.monotonic() + MANIFEST_SECONDS
+    response = manifest(client, repository(image, tag), tag, authenticated=False, deadline=deadline)
+    value = None if manifest_missing(response) else release_digest(response)
     _remaining(deadline)
+    return value
+
+
+def release_tag_digest(client: httpx.Client, image: str, tag: str, *, deadline: float) -> str:
+    value = release_readback(client, image, tag, deadline=deadline)
+    if value is None:
+        raise ValueError("published_image_digest_unavailable")
     return value
 
 

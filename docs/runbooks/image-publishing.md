@@ -147,6 +147,9 @@ registry problem before deciding that an image is missing.
 **Withhold deployment.** The two registry writes are not atomic. A preflight failure wrote nothing.
 A failed copy can leave a tag even after a timeout. A partial publication includes a successful write
 followed by a verification failure, even when both versions exist. Do not retry a copy based on its exit code.
+After a copy error, the coordinator spends at most 30 seconds checking the destination, including
+anonymous authorization. An expired, oversized, invalid or conflicting response leaves the write
+`unknown`. Inspect both tags before taking any action; `unknown` does not mean absent.
 
 1. Take the original commit, version and **both** scanned digests from the failed job summary, not the
    current Git tag. Stop if evidence is missing. From a reviewed checkout with the locked tools environment,
@@ -156,7 +159,7 @@ followed by a verification failure, even when both versions exist. Do not retry 
    ```bash
    verify=(uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py)
    "${verify[@]}" --image "$image" --operation release-digest --tag "sha-$commit"
-   "${verify[@]}" --image "$image" --operation digest --tag "$version"
+   "${verify[@]}" --image "$image" --operation release-digest --tag "$version"
    ```
 
    Require `release-digest` to confirm a single manifest for **both** sources before any repair.

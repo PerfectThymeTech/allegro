@@ -65,6 +65,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 - [X] T026 [US1] Apply one five-minute verification deadline from anonymous authorization through content reads and release digest rechecks. Test slow authorization and late reads offline, including redacted partial reporting and stopped writes (FR-006, FR-008, FR-013).
 - [X] T027 [US1] Require the pinned Trivy scanner to keep cached findings in memory. Check both local and remote invocations for each image without exposing reports (FR-005, FR-008, FR-011).
 - [X] T028 [US1] Validate both post-copy tag manifests against their bytes and the single-manifest policy under the existing verification deadline. Preserve validated evidence and stop on either invalid recheck (FR-001, FR-006, FR-008, FR-013).
+- [X] T029 [US1] Bound failed-copy readback time and body size separately from verification, preserving summary time. For either image, leave inconclusive writes unknown, redact failures and never retry or continue writing (FR-008, FR-013).
 
 ## Dependencies and execution order
 
