@@ -3,6 +3,7 @@
 import json
 import signal
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -196,6 +197,150 @@ def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pa
     if pause == "lost_response":
         expected.append("payload")
     assert events == expected
+
+
+@pytest.fixture
+def private_reply(worker, monkeypatch):
+    from unittest.mock import MagicMock
+
+    import synthetic_protocol as protocol
+
+    context = MagicMock()
+    tls = context.wrap_socket.return_value.__enter__.return_value
+    monkeypatch.setattr(protocol.ssl, "create_default_context", lambda: context)
+    monkeypatch.setattr(protocol.socket, "create_connection", MagicMock())
+
+    def reply(headers, data):
+        tls.makefile.return_value = BytesIO(
+            b'HTTP/1.1 200 OK\r\nETag: "1"\r\n' + headers + b"\r\n" + data
+        )
+        return tls
+
+    return reply
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "short",
+        "oversized",
+        "missing",
+        "invalid",
+        "duplicate",
+        "conflicting",
+        "both",
+        "unsupported",
+        "duplicate_encoding",
+        "bad_separator",
+        "no_terminator",
+        "short_trailer",
+        "conflicting_trailer",
+        "oversized_chunk",
+    ],
+)
+def test_incomplete_private_response_never_settles(
+    worker, supervisor, private_reply, monkeypatch, capsys, fault
+):
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("MODEL_PRIVATE_IP", "10.0.0.1")
+    monkeypatch.setenv("MODEL_ENDPOINT", "https://fixture.openai.azure.com")
+    monkeypatch.setattr(worker, "private_host", lambda *_: "fixture.openai.azure.com")
+    monkeypatch.setattr(worker, "identity", lambda *_: "fixture")
+    data = worker.encoded({**responses()["model"], "diagnostic": "sentinel"})
+    length = b"Content-Length: %d\r\n" % len(data)
+    chunked = b"Transfer-Encoding: chunked\r\n"
+    chunk = b"%x\r\n" % len(data) + data
+    complete = chunk + b"\r\n0\r\n\r\n"
+    headers, body = {
+        "short": (b"Content-Length: %d\r\n" % (len(data) + 1), data),
+        "oversized": (b"Content-Length: 999999\r\n", data),
+        "missing": (b"", data),
+        "invalid": (b"Content-Length: +%d\r\n" % len(data), data),
+        "duplicate": (length * 2, data),
+        "conflicting": (length + b"Content-Length: 1\r\n", data),
+        "both": (length + chunked, complete),
+        "unsupported": (b"Transfer-Encoding: gzip\r\n", data),
+        "duplicate_encoding": (chunked * 2, complete),
+        "bad_separator": (chunked, chunk + b"xx0\r\n\r\n"),
+        "no_terminator": (chunked, chunk + b"\r\n"),
+        "short_trailer": (chunked, chunk + b"\r\n0\r\n"),
+        "conflicting_trailer": (chunked, chunk + b"\r\n0\r\n" + length + b"\r\n"),
+        "oversized_chunk": (chunked, b"10001\r\n"),
+    }[fault]
+    tls = private_reply(headers, body)
+    release = reviewed_release()
+    binding = {
+        "release": release,
+        "execution_ref": "a" * 32,
+        "fingerprint": "fixture",
+        "requested_at": 100,
+        "deadline": 1900,
+    }
+    monkeypatch.setenv("RELEASE", json.dumps(release))
+    monkeypatch.setenv("SIZING_FINGERPRINT", "fixture")
+    monkeypatch.setattr(supervisor, "Signer", Mock())
+    monkeypatch.setattr(supervisor.time, "time", lambda: 120)
+    confirmed = {"binding": binding, "fence": 1}
+    request = Mock(
+        side_effect=[
+            {**confirmed, "host_id": "/executions/job"},
+            confirmed,
+            {"operation_id": "a" * 32, "ordinal": 1},
+            {"ok": True},
+            {"ok": True},
+        ]
+    )
+    score = Mock()
+
+    def evaluate(_, message):
+        client = worker.Client(message, worker.send, lambda: 100, 200)
+        return score(client.call("model", worker.payloads()["model"]))
+
+    assert supervisor.run("job", request, evaluate) == 1
+    assert [call.args[0] for call in request.call_args_list] == [
+        "claim",
+        "claim",
+        "reserve",
+        "check",
+    ]
+    score.assert_not_called()
+    assert tls.sendall.call_count == 2
+    assert tls.makefile.return_value.closed
+    assert "sentinel" not in str(capsys.readouterr())
+
+
+@pytest.mark.parametrize(
+    ("method", "headers", "body", "expected"),
+    [
+        ("HEAD", b"Content-Length: 999999\r\n", b"", b""),
+        ("HEAD", b"", b"", b""),
+        ("PUT", b"Content-Length: 0\r\n", b"", b""),
+        ("GET", b"Content-Length: 65536\r\n", b"x" * 65536, b"x" * 65536),
+        (
+            "GET",
+            b"Transfer-Encoding: chunked\r\n",
+            b"1;a=b\r\n{\r\n1\r\n}\r\n0\r\nX-Test: ok\r\n\r\n",
+            b"{}",
+        ),
+    ],
+    ids=["head-length", "head", "empty", "limit", "chunked"],
+)
+def test_complete_private_response(worker, private_reply, method, headers, body, expected):
+    private_reply(headers, body)
+    assert worker.private_request(
+        "fixture.invalid", "10.0.0.1", method, "/", {}, b"", lambda: None
+    ) == (expected, '"1"')
+
+
+def test_short_blob_never_returns_decision_metadata(worker, private_reply):
+    private_reply(b"Content-Length: 3\r\nLast-Modified: Thu, 15 Oct 2026 12:00:00 GMT\r\n", b"{}")
+    metadata = {}
+    with pytest.raises(ValueError, match="synthetic_request_refused"):
+        worker.private_request(
+            "fixture.invalid", "10.0.0.1", "GET", "/", {}, b"", lambda: None, metadata=metadata
+        )
+    assert not metadata
 
 
 def test_refuse_501_before_transport(worker):

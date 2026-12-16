@@ -137,6 +137,56 @@ def private_host(url: str, ip: str, kind: str, answers: list[str] | None = None)
     return host
 
 
+def private_body(response: http.client.HTTPResponse, method: str) -> bytes:
+    limit = 65536
+    length = response.getheader("Content-Length")
+    transfer = response.getheader("Transfer-Encoding")
+    require(not response.headers.defects)
+    if length is not None:
+        require(transfer is None and re.fullmatch("[0-9]+", length))
+    if transfer is not None:
+        require(response.version == 11 and transfer.lower() == "chunked")
+    if method == "HEAD":
+        return b""
+    if length is not None:
+        # read(n) alone can return a valid JSON prefix on premature EOF.
+        size = int(length)
+        require(size <= limit)
+        data = response.read(size)
+        require(len(data) == size)
+        return data
+
+    # HTTPResponse tolerates missing chunk delimiters and EOF in place of the
+    # final trailer terminator. Require both before accepting a private reply.
+    require(response.chunked)
+    stream = response.fp
+    body = bytearray()
+    framing = limit
+    while True:
+        line = stream.readline(8193)
+        framing -= len(line) + 2
+        require(
+            framing >= 0
+            and len(line) <= 8192
+            and re.fullmatch(rb"[0-9a-fA-F]+(?:;[ -~]+)?\r\n", line)
+        )
+        size = int(line.split(b";", 1)[0], 16)
+        require(size <= limit - len(body))
+        if not size:
+            break
+        chunk = stream.read(size)
+        require(len(chunk) == size and stream.read(2) == b"\r\n")
+        body.extend(chunk)
+    while True:
+        line = stream.readline(8193)
+        framing -= len(line)
+        require(framing >= 0)
+        if line == b"\r\n":
+            return bytes(body)
+        require(len(line) <= 8192 and re.fullmatch(rb"[\w-]+:[\t -~]*\r\n", line))
+        require(line.split(b":", 1)[0].lower() not in (b"content-length", b"transfer-encoding"))
+
+
 def private_request(
     host: str,
     ip: str,
@@ -168,17 +218,16 @@ def private_request(
                     # Header transmission can block. Consume the fence only at the payload write.
                     before_send()
                     connection.send(body)
-                response = connection.getresponse()
-                if response.status == 412 and "If-Match" in headers:
-                    raise PreconditionFailed()
-                if response.status == 429:
-                    raise Throttled()
-                require(response.status in (200, 201))
-                data = response.read(65537)
-                require(len(data) <= 65536)
-                if metadata is not None:
-                    metadata["modified"] = response.getheader("Last-Modified") or ""
-                return data, response.getheader("ETag") or ""
+                with connection.getresponse() as response:
+                    if response.status == 412 and "If-Match" in headers:
+                        raise PreconditionFailed()
+                    if response.status == 429:
+                        raise Throttled()
+                    require(response.status in (200, 201))
+                    data = private_body(response, method)
+                    if metadata is not None:
+                        metadata["modified"] = response.getheader("Last-Modified") or ""
+                    return data, response.getheader("ETag") or ""
             finally:
                 connection.close()
 

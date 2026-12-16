@@ -253,6 +253,10 @@ again before scoring.
 The supervisor rechecks time and the controller fence after writing HTTP headers,
 immediately before sending the payload. A failed check or lost response never
 triggers another reservation, retry or assumed settlement.
+Private provider and Blob replies must fit within 64 KiB and match a single
+declared length or a complete chunked response. HEAD returns metadata only.
+Truncated or ambiguous replies cannot settle a call or establish a decision,
+even if the bytes received form valid JSON.
 Control and identity responses (including token exchange) are limited to 16 KiB,
 ARM to 64 KiB and GitHub review metadata to 4 MiB per response. Clients request
 uncompressed bytes and close oversized streams without logging their contents.
