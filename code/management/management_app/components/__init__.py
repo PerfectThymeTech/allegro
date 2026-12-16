@@ -1,22 +1,97 @@
 """Shared Console component factories for use by page owners."""
 
-from .control_fields import byte_counter, field, text_input, textarea
-from .control_selection import Choice, segmented, select_trigger, slider, stepper, switch, tabs
-from .control_styles import control_styles as shared_control_styles
-from .control_toast import toast_region
-from .controls import button, chip, count_badge, icon_button, key_hint, status_dot
+from management_app.components.control_fields import byte_counter, field, text_input, textarea
+from management_app.components.control_selection import (
+    Choice,
+    segmented,
+    select_trigger,
+    slider,
+    stepper,
+    switch,
+    tabs,
+)
+from management_app.components.control_styles import control_styles as shared_control_styles
+from management_app.components.control_toast import toast_region
+from management_app.components.controls import (
+    button,
+    chip,
+    count_badge,
+    icon_button,
+    key_hint,
+    status_dot,
+)
+from management_app.components.display import (
+    KpiDelta,
+    MeterSegment,
+    audit_log,
+    audit_row,
+    card,
+    card_grid,
+    check_row,
+    facts,
+    kpi_card,
+    large_number,
+    list_row,
+    meter,
+    metric_value,
+    new_row,
+    page_container,
+    page_header,
+    row_group,
+    section_label,
+    selectable_row,
+    separator,
+    tile_group,
+    timeline,
+    timeline_event,
+)
+from management_app.components.icons import IconName, fallback_icon, icon, icon_tile
+from management_app.components.states import empty_state, error_state, inline_notice, loading_state
+from management_app.components.table import TableColumn, TableRow, data_table
+from management_app.components.time_display import time_display
 
 __all__ = [
     "Choice",
+    "IconName",
+    "KpiDelta",
+    "MeterSegment",
+    "TableColumn",
+    "TableRow",
+    "audit_log",
+    "audit_row",
     "button",
     "byte_counter",
+    "card",
+    "card_grid",
+    "check_row",
     "chip",
     "count_badge",
+    "data_table",
+    "empty_state",
+    "error_state",
+    "facts",
+    "fallback_icon",
     "field",
+    "icon",
     "icon_button",
+    "icon_tile",
+    "inline_notice",
     "key_hint",
+    "kpi_card",
+    "large_number",
+    "list_row",
+    "loading_state",
+    "meter",
+    "metric_value",
+    "new_row",
+    "page_container",
+    "page_header",
+    "row_group",
+    "section_label",
     "segmented",
     "select_trigger",
+    "selectable_row",
+    "separator",
     "shared_control_styles",
     "slider",
     "status_dot",
@@ -25,5 +100,9 @@ __all__ = [
     "tabs",
     "text_input",
     "textarea",
+    "tile_group",
+    "time_display",
+    "timeline",
+    "timeline_event",
     "toast_region",
 ]

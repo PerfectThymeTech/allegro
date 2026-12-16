@@ -4,16 +4,18 @@ import reflex as rx
 
 from management_app.components import (
     Choice,
+    IconName,
     button,
     byte_counter,
+    card,
     chip,
     count_badge,
     field,
     icon_button,
+    icon_tile,
     key_hint,
     segmented,
     select_trigger,
-    shared_control_styles,
     slider,
     status_dot,
     stepper,
@@ -21,6 +23,7 @@ from management_app.components import (
     tabs,
     text_input,
     textarea,
+    tile_group,
     toast_region,
 )
 from management_app.services.default_prompts import ADDITION_LIMIT, TEXT_LIMITS
@@ -44,6 +47,25 @@ def _group(title: str, *examples: rx.Component) -> rx.Component:
     )
 
 
+def _composition(title: str, symbol: IconName, *examples: rx.Component) -> rx.Component:
+    return rx.el.div(
+        card(
+            rx.el.div(
+                *examples,
+                display="flex",
+                flex_wrap="wrap",
+                align_items="center",
+                gap=var("sp-12"),
+            ),
+            title=title,
+            tile=icon_tile(symbol),
+        ),
+        role="group",
+        aria_label=title,
+        margin_top=var("sp-20"),
+    )
+
+
 def _buttons() -> rx.Component:
     count = rx.client_state(0)
     busy = rx.client_state(False)
@@ -60,15 +82,15 @@ def _buttons() -> rx.Component:
         button("Primary", variant="primary", on_click=activate),
         button("Ghost", variant="ghost", on_click=activate),
         button("Small", size="sm", on_click=activate),
-        button("End", variant="danger", icon="square", on_click=activate),
-        icon_button("Copy conversation id", "copy", on_click=activate),
-        icon_button("Mute replies", "volume-x", size="sm", on_click=activate),
+        button("End", variant="danger", icon="i-stop", on_click=activate),
+        icon_button("Copy conversation id", "i-copy", on_click=activate),
+        icon_button("Mute replies", "i-mic-off", size="sm", on_click=activate),
         button("Dashboard", href="/"),
         rx.el.div(button("Wide", variant="primary", size="wide", on_click=activate), width="100%"),
-        button("Disabled", variant="primary", icon="save", disabled=True, on_click=activate),
+        button("Disabled", variant="primary", icon="i-lock", disabled=True, on_click=activate),
         button("Disabled link", href="/", disabled=True),
-        button("Busy", icon="play", busy=True, on_click=activate),
-        button("Run checks", icon="play", variant="primary", busy=busy.value, on_click=run),
+        button("Busy", icon="i-play", busy=True, on_click=activate),
+        button("Run checks", icon="i-play", variant="primary", busy=busy.value, on_click=run),
         rx.el.span("Activations: ", count.value, data_testid="activations"),
         button("Preview the full prompt and all handover instructions", on_click=activate),
     )
@@ -78,7 +100,7 @@ def _indicators() -> rx.Component:
     return _group(
         "Chips, badges and dots",
         chip("Default"),
-        chip("Voice", variant="voice", icon="mic"),
+        chip("Voice", variant="voice", icon="i-mic"),
         chip("Text", variant="text"),
         chip("Agent", variant="agent"),
         chip("Warn", variant="warn"),
@@ -114,7 +136,7 @@ def _choices() -> rx.Component:
         segmented(
             "Time range",
             [
-                Choice("day", "Day", icon="calendar"),
+                Choice("day", "Day", icon="i-clock"),
                 Choice("month", "Month", disabled=True),
                 Choice("week", "Week"),
                 Choice("all", "All conversations since the previous release"),
@@ -231,11 +253,11 @@ def _fields() -> rx.Component:
         field(
             "alias",
             "Display name",
-            text_input("Editor", icon="user"),
+            text_input("Editor", icon="i-user"),
             chip=chip("Default", size="sm"),
             note="Optional",
             hint="Shown to editors",
-            hint_icon="info",
+            hint_icon="i-help",
         ),
         field(
             "prompt",
@@ -389,8 +411,9 @@ def _run_setup() -> rx.Component:
     count = rx.client_state(4)
     vary = rx.client_state(True)
     runs = rx.client_state(0)
-    return _group(
+    return _composition(
         "Run setup",
+        "i-sim",
         rx.el.span("Target"),
         select_trigger(
             "Target",
@@ -409,11 +432,21 @@ def _run_setup() -> rx.Component:
             on_change=count.set,
         ),
         switch("Vary voice, accent and noise", vary.value, on_change=vary.set),
+        rx.el.div(
+            tile_group(
+                "Run estimates",
+                "estimate",
+                ("Callers", "3"),
+                ("Conversations", count.value * 3),
+                ("Per caller", count.value),
+            ),
+            width="100%",
+        ),
         button(
             "Start run",
             size="wide",
             variant="primary",
-            icon="play",
+            icon="i-play",
             on_click=rx.call_function(runs.set(runs.value + 1)),
         ),
         rx.el.span("Sample runs started: ", runs.value),
@@ -423,8 +456,9 @@ def _run_setup() -> rx.Component:
 def _conversation_timing() -> rx.Component:
     seconds = rx.client_state(45)
     quiet = rx.client_state(True)
-    return _group(
+    return _composition(
         "Conversation timing",
+        "i-clock",
         chip("30 s → 45 s", variant="draft", size="sm"),
         slider(
             "Idle timeout",
@@ -455,7 +489,7 @@ def _agent_editor() -> rx.Component:
     instructions = rx.el.div(
         segmented(
             "Show the stack for",
-            [Choice("voice", "Voice", icon="mic"), Choice("text", "Text", icon="message-square")],
+            [Choice("voice", "Voice", icon="i-mic"), Choice("text", "Text", icon="i-chat")],
             stack.value,
             on_change=stack.set,
         ),
@@ -482,8 +516,9 @@ def _agent_editor() -> rx.Component:
         gap=var("sp-12"),
         padding_top=var("sp-12"),
     )
-    return _group(
+    return _composition(
         "Agent editor",
+        "i-bot",
         chip("Changed in draft", variant="text", dot=True),
         chip("2 tools", variant="tool"),
         chip("2 handovers", variant="agent"),
@@ -510,7 +545,6 @@ def _agent_editor() -> rx.Component:
 
 def controls_section() -> rx.Component:
     return rx.el.section(
-        shared_control_styles(),
         rx.el.h2(
             "Actions and form controls",
             id="controls-heading",
@@ -529,4 +563,6 @@ def controls_section() -> rx.Component:
         _agent_editor(),
         aria_labelledby="controls-heading",
         min_width="0",
+        color=var("fg"),
+        margin_bottom=var("sp-24"),
     )

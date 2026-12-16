@@ -6,6 +6,9 @@ import reflex as rx
 from reflex_base.event import EventHandler, EventSpec
 from reflex_base.utils.imports import ImportDict, ImportVar
 
+from .icons import IconName, fallback_icon
+from .icons import icon as design_icon
+
 type Activation = EventHandler | EventSpec
 type Flag = bool | rx.Var[bool]
 type EditId = int | rx.Var[int]
@@ -102,17 +105,20 @@ def button(
     href: str | None = None,
     variant: ButtonVariant = "default",
     size: ButtonSize = "default",
-    icon: str | None = None,
+    icon: IconName | None = None,
     disabled: Flag = False,
     busy: Flag = False,
+    pressed: Flag | None = None,
 ) -> rx.Component:
     """Render a non-submit action or a link to an owner-provided local path."""
-    return _action(label, on_click, href, variant, size, icon, disabled, busy, icon_only=False)
+    return _action(
+        label, on_click, href, variant, size, icon, disabled, busy, icon_only=False, pressed=pressed
+    )
 
 
 def icon_button(
     name: str,
-    icon: str,
+    icon: IconName,
     *,
     on_click: Activation | None = None,
     href: str | None = None,
@@ -131,15 +137,18 @@ def _action(
     href: str | None,
     variant: ButtonVariant,
     size: ButtonSize,
-    icon: str | None,
+    icon: IconName | None,
     disabled: Flag,
     busy: Flag,
     *,
     icon_only: bool,
+    pressed: Flag | None = None,
 ) -> rx.Component:
     _require_text(name)
     if (on_click is None) == (href is None):
         raise ValueError("Supply exactly one of on_click and href")
+    if href is not None and pressed is not None:
+        raise ValueError("Only buttons can be pressed")
     if variant not in get_args(ButtonVariant) or size not in get_args(ButtonSize):
         raise ValueError("Unknown button variant or size")
     if icon_only and (size == "wide" or icon is None):
@@ -148,13 +157,13 @@ def _action(
     children = []
     if icon is not None:
         _require_text(icon)
-        children.append(rx.icon(icon, size=14, aria_hidden="true"))
+        children.append(design_icon(icon, size=14))
     if icon_only:
         classes += " allegro-icon-button"
     else:
         children.append(rx.el.span(name, class_name="allegro-label"))
     if busy is not False:
-        spinner = rx.icon("loader-circle", size=14, aria_hidden="true", class_name="allegro-spin")
+        spinner = rx.el.span(fallback_icon("loader-circle", size=14), class_name="allegro-spin")
         if icon is not None:
             children[0] = rx.cond(busy, spinner, children[0])
         else:
@@ -186,10 +195,15 @@ def _action(
             **props,
         )
     else:
-        # Native disabled would drop focus when the action becomes busy.
-        handler = on_click if busy is False else rx.cond(busy, rx.noop(), on_click)
+        # A busy or newly unavailable action must not drop the user's current focus.
+        handler = on_click if unavailable is False else rx.cond(unavailable, rx.noop(), on_click)
         control = rx.el.button(
-            *children, type="button", disabled=disabled, on_click=handler, **props
+            *children,
+            type="button",
+            disabled=disabled is True,
+            aria_pressed=pressed,
+            on_click=handler,
+            **props,
         )
     if icon_only:
         control = rx.tooltip(control, content=name, class_name="allegro-tooltip")
@@ -213,7 +227,7 @@ def chip(
     *,
     variant: ChipVariant = "default",
     size: CompactSize = "default",
-    icon: str | None = None,
+    icon: IconName | None = None,
     dot: bool = False,
 ) -> rx.Component:
     """Pair a label with at most one decorative mark. Gating owns its shield."""
@@ -223,13 +237,13 @@ def chip(
     if variant == "gating":
         if icon is not None:
             raise ValueError("Gating already has a shield")
-        icon = "shield"
+        icon = "i-shield"
     marks = []
     if icon is not None:
         _require_text(icon)
         if dot:
             raise ValueError("Choose either a chip icon or a dot")
-        marks.append(rx.icon(icon, size=12, aria_hidden="true"))
+        marks.append(design_icon(icon, size=14))
     elif dot:
         marks.append(_dot())
     family = "ok" if variant == "gating" else variant

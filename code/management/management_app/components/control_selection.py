@@ -9,6 +9,7 @@ from reflex_base.event import EventType, passthrough_event_spec
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from .controls import _DRAFT_CODE, ChipVariant, EditId, Flag, _require_text, _validate_order, chip
+from .icons import IconName, icon
 
 type Selection = str | rx.Var[str]
 
@@ -18,7 +19,7 @@ class Choice:
     key: str
     label: str
     disabled: bool = False
-    icon: str | None = None
+    icon: IconName | None = None
     chip_variant: ChipVariant | None = None
 
 
@@ -44,7 +45,7 @@ def segmented(
     _validate_choices(name, choices, value)
     buttons = []
     for choice in choices:
-        icons = [rx.icon(choice.icon, size=13, aria_hidden="true")] if choice.icon else []
+        icons = [icon(choice.icon, size=14)] if choice.icon else []
         buttons.append(
             rx.el.button(
                 *icons,
@@ -178,9 +179,9 @@ function AllegroStepper(props) {
     return createElement("div", {
         className: "allegro-control allegro-stepper", role: "group", "aria-label": label
     },
-        action(less, decrease, "−", value <= minimum, -stepSize),
+        action(less, decrease, props.children[0], value <= minimum, -stepSize),
         createElement("span", {"aria-live": "polite", "aria-atomic": true}, value),
-        action(more, increase, "+", value >= maximum, stepSize)
+        action(more, increase, props.children[1], value >= maximum, stepSize)
     );
 }
 """
@@ -299,6 +300,8 @@ def stepper(
     _require_text(decrease)
     _require_text(increase)
     return _Stepper.create(
+        icon("i-minus", size=14),
+        icon("i-plus", size=14),
         label=name,
         minimum=minimum,
         maximum=maximum,
@@ -356,13 +359,19 @@ def select_trigger(
         options.append(
             rx.select.item(
                 choice.label,
+                rx.cond(value == choice.key, icon("i-check", size=14)),
                 value=choice.key,
                 disabled=choice.disabled,
                 class_name="allegro-control allegro-option",
             )
         )
     root = rx.select.root(
-        rx.select.trigger(*selected, aria_label=name, class_name="allegro-control allegro-select"),
+        rx.select.trigger(
+            *selected,
+            icon("i-chev-d", size=14),
+            aria_label=name,
+            class_name="allegro-control allegro-select",
+        ),
         rx.select.content(*options, position="popper", align="start", class_name="allegro-popup"),
         value=value,
         on_change=on_change,

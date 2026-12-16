@@ -8,6 +8,7 @@ from reflex_base.event import EventType, passthrough_event_spec
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from .controls import _DRAFT_CODE, EditId, Flag, _validate_order
+from .icons import IconName, icon
 
 type Text = str | rx.Var[str]
 
@@ -138,7 +139,7 @@ class TextControl:
     disabled: Flag
     read_only: Flag
     mode: Literal["input", "mono", "prose"]
-    icon: str | None = None
+    icon: IconName | None = None
     max_height: int = 240
     edit_id: EditId = 0
     reset_id: EditId = 0
@@ -150,7 +151,7 @@ class TextControl:
 def text_input(
     value: Text = "",
     *,
-    icon: str | None = None,
+    icon: IconName | None = None,
     on_change: EventType[str, int, int] | None = None,
     edit_id: EditId = 0,
     reset_id: EditId = 0,
@@ -202,7 +203,7 @@ def field(
     chip: rx.Component | None = None,
     note: str = "",
     hint: str = "",
-    hint_icon: str | None = None,
+    hint_icon: IconName | None = None,
     error: Text = "",
     byte_limit: int | None = None,
 ) -> rx.Component:
@@ -219,9 +220,9 @@ def field(
     below = []
     if hint:
         descriptions.append(f"{control_id}-hint")
-        icons = [rx.icon(hint_icon, size=14, aria_hidden="true")] if hint_icon else []
+        icons = [icon(hint_icon, size=14)] if hint_icon else []
         below.append(rx.el.span(*icons, hint, id=descriptions[-1], class_name="allegro-hint"))
-    leading = [rx.icon(control.icon, size=14, aria_hidden="true")] if control.icon else []
+    leading = [icon(control.icon, size=14)] if control.icon else []
     editor = _TextEditor.create(
         *leading,
         control_id=control_id,

@@ -20,8 +20,10 @@ Repeat in light and dark using the existing theme button:
 
 1. Check all six families and labelled states, then the run setup, timeout
    and agent editor against US5. Verify that switching does not reset values.
-   Check both temporary and final asset expectations against FR-032 for
-   the current merge order. No gallery should appear in the product build.
+   Confirm the three cards use shared tiles and design icons. In **Layout
+   and data display**, check chips, Copy, Refresh, View metrics and the
+   small Retry button in each area. Both sections share a single header
+   and theme toggle. No gallery should appear in the product build.
 2. Tab to the icon button. Verify its name and tooltip, Escape, hover and
    focus. Activate the sample busy action twice: expect one action, stable
    width, retained focus and “Working”. Disabled examples must not activate.

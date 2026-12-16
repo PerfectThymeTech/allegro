@@ -86,7 +86,7 @@ def test_action_names_and_icons_are_required(name):
     with pytest.raises(ValueError):
         button(name, on_click=rx.noop())
     with pytest.raises(ValueError):
-        icon_button(name, "copy", on_click=rx.noop())
+        icon_button(name, "i-copy", on_click=rx.noop())
     with pytest.raises(ValueError):
         icon_button("Copy", name, on_click=rx.noop())
 
@@ -99,7 +99,9 @@ def test_action_choices_are_closed():
     with pytest.raises(ValueError):
         button("Save", size="huge", on_click=rx.noop())
     with pytest.raises(ValueError):
-        icon_button("Copy", "copy", size="wide", on_click=rx.noop())
+        icon_button("Copy", "i-copy", size="wide", on_click=rx.noop())
+    with pytest.raises(ValueError):
+        button("Dashboard", href="/", pressed=True)
 
 
 @pytest.mark.parametrize("text", [None, "", " \n"])
@@ -119,7 +121,7 @@ def test_indicator_choices_are_closed():
     with pytest.raises(ValueError):
         chip("Voice", size="wide")
     with pytest.raises(ValueError):
-        chip("Voice", icon="mic", dot=True)
+        chip("Voice", icon="i-mic", dot=True)
     with pytest.raises(ValueError):
         count_badge("3", variant="voice")
     with pytest.raises(ValueError):

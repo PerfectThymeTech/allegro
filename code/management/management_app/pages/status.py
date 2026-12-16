@@ -9,6 +9,7 @@ from typing import Any, cast
 import reflex as rx
 
 from management_app.components.frame import frame, page_content
+from management_app.components.time_display import time_display
 from management_app.state.status import StatusState
 from management_app.theme import var
 
@@ -36,7 +37,14 @@ def _card(card: Any) -> rx.Component:
                         card["fields"].to(list[dict[str, str]]),
                         lambda field: rx.fragment(
                             rx.el.dt(field["label"], color=var("fg-muted")),
-                            rx.el.dd(field["value"], margin="0 0 8px 0"),
+                            rx.el.dd(
+                                field["value"],
+                                rx.cond(
+                                    field["instant"] != "",
+                                    time_display(field["instant"], mode="stamp"),
+                                ),
+                                margin="0 0 8px 0",
+                            ),
                         ),
                     ),
                     margin="0",

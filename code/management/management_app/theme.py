@@ -121,7 +121,7 @@ THEME_TOKENS: Final[dict[Theme, dict[str, str]]] = {
         **_family("agent", "#34D399", "#6EE7B7", soft=0.13, line=0.38, ghost=0.05),
         **_family("tool", "#60A5FA", "#93C5FD", soft=0.14),
         **_family("warn", "#FBBF24", "#FCD34D", soft=0.13, line=0.48, ghost=0.05),
-        **_family("danger", "#F87171", "#FCA5A5", soft=0.14, line=0.42),
+        **_family("danger", "#F87171", "#FCA5A5", soft=0.14, line=0.42, ghost=0.05),
         **_family("ok", "#4ADE80", "#86EFAC", soft=0.12, line=0.38),
         "focus": "#7DD3FC",
         "shadow": "inset 0 1px 0 rgba(255,255,255,.03), 0 10px 30px rgba(2,6,23,.32)",
@@ -167,7 +167,7 @@ THEME_TOKENS: Final[dict[Theme, dict[str, str]]] = {
         **_family("agent", "#059669", "#047051", soft=0.10, line=0.34, ghost=0.04),
         **_family("tool", "#2563EB", "#1D4ED8", soft=0.09),
         **_family("warn", "#C96E06", "#9F4908", soft=0.10, line=0.46, ghost=0.045),
-        **_family("danger", "#DC2626", "#B91C1C", soft=0.09, line=0.38),
+        **_family("danger", "#DC2626", "#B91C1C", soft=0.09, line=0.38, ghost=0.04),
         **_family("ok", "#159946", "#137136", soft=0.10, line=0.36),
         "focus": "#0891B2",
         "shadow": "0 1px 2px rgba(16,24,40,.05), 0 6px 18px rgba(16,24,40,.06)",
@@ -336,20 +336,41 @@ NODE_FILLS: Final[tuple[Place, ...]] = (
     ("grp-def", ("grp-def", "canvas-bg")),
 )
 _FAMILIES = ("voice", "text", "agent", "tool", "warn", "danger", "ok")
+_ROW_STATES: Final[tuple[Place, ...]] = (("hover", ("surface",)), ("sel-bg", ("surface",)))
+
+# Minimum segment opacity against the surface-3 track and marker surround in both themes.
+METER_MIN_OPACITY: Final[dict[str, float]] = {
+    "agent": 0.96,
+    "voice": 0.98,
+    "text": 0.75,
+    "tool": 0.8,
+    "fg-muted": 0.75,
+    "warn": 0.98,
+}
 
 
 def _on(foreground: str, places: tuple[Place, ...], kind: Kind) -> list[ContrastPair]:
     return [ContrastPair(foreground, background, over, kind) for background, over in places]
 
 
+def _notice_pairs(kind: Kind) -> list[ContrastPair]:
+    return [
+        ContrastPair(f"{family}-ink", f"{family}-ghost", (base,), kind)
+        for family in ("voice", "warn", "danger")
+        for base in ("surface", "bg")
+    ]
+
+
 def _text_pairs() -> tuple[ContrastPair, ...]:
-    pairs: list[ContrastPair] = []
+    pairs = _notice_pairs("text")
     for foreground in ("fg", "fg-2", "fg-muted", "fg-subtle"):
-        pairs += _on(foreground, SURFACES, "text")
+        pairs += _on(foreground, SURFACES + _ROW_STATES, "text")
     for background in ("code-bg", "bubble", "bubble-voice", "bubble-text"):
         pairs.append(ContrastPair("fg", background, ("surface",)))
-    for background in ("chip-bg", "hover", "active-bg", "sel-bg"):
+    for background in ("chip-bg", "active-bg"):
         pairs.append(ContrastPair("fg", background, ("surface",)))
+    for layer, under in _ROW_STATES:
+        pairs.append(ContrastPair("fg-2", "chip-bg", (layer, *under)))
     for family in _FAMILIES:
         for surface, over in SURFACES:
             pairs.append(ContrastPair(f"{family}-ink", f"{family}-soft", (surface, *over)))
@@ -374,11 +395,19 @@ def _text_pairs() -> tuple[ContrastPair, ...]:
 def _graphic_pairs() -> tuple[ContrastPair, ...]:
     # `line`, `line-soft` and `line-strong` are decorative dividers, never the only cue for a
     # control, so they are not graphic pairs; control borders use `control-line`.
-    pairs: list[ContrastPair] = []
+    pairs = _notice_pairs("graphic")
     for foreground in ("control-line", "focus"):
+        pairs += _on(foreground, SURFACES, "graphic")
+    for foreground in ("focus", "voice", "voice-ink"):
+        pairs += _on(foreground, _ROW_STATES, "graphic")
+    for foreground in ("fg-2", "fg-muted", "fg-subtle", "ok-ink", "warn-ink"):
         pairs += _on(foreground, SURFACES, "graphic")
     for family in _FAMILIES:
         pairs += _on(family, SURFACES + CANVAS[1:], "graphic")
+        for surface, over in SURFACES + _ROW_STATES:
+            pairs.append(
+                ContrastPair(f"{family}-ink", f"{family}-soft", (surface, *over), "graphic")
+            )
     pairs += _on("node-line", CANVAS + (("surface-2", ()), ("surface-3", ())), "graphic")
     for foreground in ("edge", "edge-soft"):
         pairs += _on(foreground, SURFACES + CANVAS[1:], "graphic")

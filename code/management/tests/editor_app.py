@@ -358,7 +358,8 @@ STATUS_VOICES = [
 async def fixture_status():
     if status_double["mode"] == "down":
         raise PermissionError("runtime_status_unavailable")
-    checked = "2026-11-11T10:00:00Z"
+    voice_down = status_double["mode"] == "voice-down"
+    checked = "2026-11-11T10:02:00Z" if voice_down else "2026-11-11T10:00:00Z"
     return {
         "text": {
             "endpointHost": "caller-fixture-foundry.openai.azure.com",
@@ -372,10 +373,10 @@ async def fixture_status():
             "endpointHost": "caller-fixture-foundry.openai.azure.com",
             "region": "swedencentral",
             "model": "gpt-live-1",
-            "reachable": status_double["mode"] != "voice-down",
+            "reachable": not voice_down,
             "checkedAt": checked,
-            "lastCallOutcome": None,
-            "lastCallAt": None,
+            "lastCallOutcome": "failure" if voice_down else None,
+            "lastCallAt": "2026-11-11T10:01:42Z" if voice_down else None,
         },
         "supportedVoices": STATUS_VOICES,
         "defaults": {"voice": "marin", "maxOutputTokens": 1024, "idleTimeoutSeconds": 120},
@@ -390,6 +391,9 @@ api.include_router(
         test_role=test_role,
         telemetry=test_telemetry,
         monotonic=lambda: time.monotonic() + status_double["offset"],
+        utc_now=lambda: datetime(
+            2026, 11, 11, 10, 0 if status_double["mode"] == "up" else 2, 5, tzinfo=UTC
+        ),
         on_status=validator.remember_status,
     )
 )

@@ -96,6 +96,10 @@ CONTROL_CSS = f"""
 .allegro-label {{ flex: none; }}
 [data-preview="hover"] .allegro-button-default,
 .allegro-button-default:hover {{ border-color: {var("line-strong")}; }}
+/* The translucent alert alone gives the light focus ring less than 3:1 contrast. */
+[role="alert"] .allegro-button:focus-visible {{
+  box-shadow: 0 0 0 {var("sp-4")} {var("surface")};
+}}
 .allegro-button-primary, .allegro-button-ghost {{
   border: none;
   padding-inline: 14px;
@@ -126,7 +130,7 @@ CONTROL_CSS = f"""
 .allegro-icon-button.allegro-size-sm {{ width: 28px; }}
 .allegro-text-button[aria-busy="true"] .allegro-label {{ visibility: hidden; }}
 .allegro-text-button .allegro-spin {{ position: absolute; }}
-.allegro-spin {{ animation: allegro-spin 1s linear infinite; }}
+.allegro-spin {{ display: inline-flex; animation: allegro-spin 1s linear infinite; }}
 @keyframes allegro-spin {{ to {{ transform: rotate(1turn); }} }}
 .allegro-sr-only {{
   position: absolute;
@@ -161,7 +165,7 @@ CONTROL_CSS = f"""
   color: {var("fg-2")};
   border: 1px solid {var("line")};
 }}
-.allegro-chip svg {{ flex: none; color: currentColor; }}
+.allegro-chip svg {{ flex: none; width: 12px; height: 12px; color: currentColor; }}
 .allegro-chip-sm {{ height: 18px; font-size: {var("fs-10-5")}; }}
 .allegro-badge {{
   overflow-x: auto;
@@ -232,7 +236,7 @@ CONTROL_CSS = f"""
   overflow-wrap: anywhere;
   cursor: pointer;
 }}
-.allegro-segment svg {{ flex: none; }}
+.allegro-segment svg {{ flex: none; width: 13px; height: 13px; }}
 .allegro-segment[aria-pressed="true"] {{
   background: {var("surface")};
   color: {var("fg")};
@@ -330,7 +334,16 @@ CONTROL_CSS = f"""
   font: {var("fs-13")}/1.4 {var("font")};
   cursor: pointer;
 }}
-.allegro-select .rt-SelectTriggerInner {{ white-space: normal; overflow-wrap: anywhere; }}
+.allegro-select .rt-SelectTriggerInner {{
+  display: flex;
+  align-items: center;
+  gap: {var("sp-8")};
+  white-space: normal;
+  overflow-wrap: anywhere;
+}}
+.allegro-select .rt-SelectIcon, .allegro-popup .rt-SelectItemIndicator {{ display: none; }}
+.allegro-select .rt-SelectTriggerInner > svg {{ flex: none; margin-left: auto; }}
+.allegro-option svg {{ display: inline; margin-left: {var("sp-8")}; }}
 .allegro-popup.rt-SelectContent {{
   animation: none;
   max-width: var(--radix-select-content-available-width);
@@ -393,6 +406,8 @@ CONTROL_CSS = f"""
   font-variant-numeric: tabular-nums;
 }}
 .allegro-step {{
+  display: inline-grid;
+  place-items: center;
   width: 28px;
   height: 28px;
   padding: 0;

@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 4
+converge_passes: 5
 converge_gap_passes: 1
 review_rounds: 12
 updated: 2026-12-16
@@ -115,3 +115,6 @@ on the human's behalf.
 - 2026-12-16 — T042 follow-up: both light and dark at 320 px verified the entire control and outline above the hovered toast and inside an 80 px panel near the viewport bottom. Outer scrolling moved the panel, not focus. All 16 affected Chromium cases passed with the standard fixture and teardown; 989 unit cases, Ruff and mypy passed. The status checks do not establish new speech evidence.
 - 2026-12-16 — Converged on pass 4: 43/43 tasks; no remaining implementation gaps across 32 requirements, 8 success criteria and 38 scenarios. Normal [CI on 53509e4](https://github.com/PerfectThymeTech/allegro/actions/runs/49667924950) passed 1,089 backend and 2,433 management tests plus 190 documents and 94 diagrams on both platforms before the short-panel follow-up. Dependency audits failed separately; this is not a green CI or merge claim.
 - 2026-12-16 — review round 12: 1 applied, 0 rejected, 0 escalated; acknowledged the short-panel toast focus fix already at ee65a82 (FR-023/T042) after the maintainer confirmed the resolved thread
+- 2026-12-16 — T044: #188 merged at ae4363a. Complete the approved second-merger handoff (FR-032, #124 FR-035–037) and recheck both sections; previous Narrator observations remain specific to 07a98f6.
+- 2026-12-16 — T044: one fixture route, heading, style mount and theme toggle now serve both sections. Verified shared design symbols, card and estimate tiles, chips, clipboard Copy, card actions and area-local small Retry. Of 105 initial controls, display and Status Chromium cases, four exceeded the old 80-Tab traversal limit. Reused real keyboard navigation; all four and 15 related cases passed on rerun. Also passed 1,046 unit checks, strict mypy, Ruff and 200-document link validation. No new screen-reader results claimed.
+- 2026-12-16 — Converged on pass 5: all 44 tasks complete. Rechecked both sides of FR-032 and the #124 handoff table after merging ae4363a. No remaining stand-ins or implementation gaps. The fixture registration, display icon catalogue, reviewed designs, dependencies and #124 artifacts match main; remote CI is separate.

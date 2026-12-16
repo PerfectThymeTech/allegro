@@ -42,7 +42,7 @@ separate sequence per control; see the [state model](../data-model.md).
 
 | Factory and inputs | Observable contract |
 | --- | --- |
-| `button` — label, variant, size, optional icon, busy/disabled, activation or trusted internal destination | Native non-submit button or styled anchor, never nested. Disabled links have no live destination. Guard busy activation without dropping focus. Reserve the label width under the spinner; announce “Working” once on entry. |
+| `button` — label, variant, size, optional design icon, busy/disabled, optional pressed state, activation or trusted internal destination | Native non-submit button or styled anchor, never nested. Expose pressed state only for toggle buttons. Disabled links have no live destination. Guard busy activation without dropping focus. Reserve the label width under the spinner; announce “Working” once on entry. |
 | `icon_button` — required name, icon, size and button options | Same name for `aria-label` and hover/focus tooltip. Hoverable, persistent while hovered or focused, dismissible with Escape. Hide decorative icons from assistive technology. |
 | `chip`, `count_badge`, `status_dot` — text, variant, size or adornment as applicable | Text required for chips and badges. Expose the dot only with adjacent state text; hide the graphic. Support all US1 examples including live, draft and gating. |
 | `key_hint` — displayed key sequence | `kbd` text, not a new shortcut or focus target. |
@@ -99,4 +99,9 @@ family groups and all three US5 compositions, each with distinct IDs.
 Label state examples, including hover and focus previews using the same
 style rules as real interactions. Browser checks must exercise actual
 hover and focus, not just previews. Use fixture data only. Keep the gallery
-off product routes and follow FR-032 when either PR lands first.
+off product routes. The shared page header and theme switch serve both
+sections. Use #124's design icons, cards and tiles; only the missing loader
+uses the explicit icon fallback. The display section uses shared chips and
+actions, including the facts Copy button and card actions. The small Retry
+button preserves the data area's original callback (FR-032 and the
+[display handoff](../../124-ui-display-components/contracts/display.md)).

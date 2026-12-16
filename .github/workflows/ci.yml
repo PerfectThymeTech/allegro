@@ -157,7 +157,7 @@ jobs:
   native:
     name: Native checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.os == 'windows-2022' && 55 || 45 }}
     strategy:
       fail-fast: false
       matrix:

@@ -128,3 +128,7 @@ tasks in order. Do not change other features' specs or migrate product pages.
 - [X] T041 In `code/management/tests/browser/test_controls.py`, operate the long time range, rejection, clearing, paired confirmation, failure and overflow recovery examples by keyboard and assert their outcomes in both themes (FR-030, SC-002). DOM checks do not complete T027 or T037.
 - [X] T042 In `code/management/tests/browser/test_controls.py`, reproduce keyboard focus hidden behind a hovered toast at 320 px in both themes. In `code/management/management_app/components/control_toast.py`, expose the focused control and ring in the owning scrollport without changing focus, toast placement, lifetime or announcements (FR-021, FR-023, SC-006).
 - [X] T043 In the both-theme overflow test in `code/management/tests/browser/test_controls.py`, reach **Reset prompt** with Tab, activate it by keyboard and verify restored content, byte feedback, cleared errors and independent field state (FR-030, SC-002).
+
+## Phase 10: Shared display integration
+
+- [X] T044 Complete T034 now that #188 has merged. In `code/management`, compose both gallery sections under one header, use shared icons, cards and tiles in controls, and replace display stand-ins with shared chips, Copy, card actions and small Retry. Exercise both handoffs, keyboard operation, focus, clipboard, area-local retry and narrow layouts in both themes. Recheck the guides and convergence (FR-032 and #124 FR-035–037, SC-009).

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
+from tests.browser.test_configuration_editor import keyboard_reach
 from tests.browser.test_theme import MOTION, expect_ring, tab_to, token
 
 pytestmark = pytest.mark.browser
@@ -62,6 +63,9 @@ def test_signed_in_fixture_switches_theme(controls_page: Page, scheme):
 def test_gallery_switches_theme_without_reloading(gallery: Page, scheme):
     title = "Actions and form controls"
     section = gallery.get_by_role("region", name=title, exact=True)
+    display = gallery.get_by_role("region", name="Layout and data display", exact=True)
+    expect(display).to_be_visible()
+    expect(gallery.get_by_role("heading", level=1)).to_have_count(1)
     expect(section.get_by_role("heading", name=title, level=2)).to_be_visible()
     expect(section).to_have_css("color", token(gallery, "fg"))
     expect(gallery.get_by_test_id("control-styles")).to_have_count(1)
@@ -77,6 +81,7 @@ def test_gallery_switches_theme_without_reloading(gallery: Page, scheme):
     gallery.evaluate("window.__galleryLoaded = true")
     gallery.keyboard.press("Enter")
     expect(root).to_have_css("color-scheme", other)
+    expect(display).to_have_css("color-scheme", other)
     expect(toggle).to_have_accessible_name(f"Switch to {scheme} theme")
     expect(toggle).to_be_focused()
     expect_ring(gallery)
@@ -249,7 +254,7 @@ def test_unavailable_actions(gallery: Page, actions: Locator):
                 gallery.keyboard.press(key)
         expect(actions.get_by_test_id("activations")).to_have_text("Activations: 0")
         assert gallery.url == original_url
-    tab_to(gallery, actions.get_by_role("button", name="Wide", exact=True), limit=80)
+    keyboard_reach(gallery, actions.get_by_role("button", name="Wide", exact=True))
     gallery.keyboard.press("Tab")
     expect(actions.get_by_role("button", name="Run checks")).to_be_focused()
 
@@ -311,7 +316,7 @@ def test_busy_guards_activation_without_moving_focus(gallery: Page, actions: Loc
         expect(count).to_have_text(f"Activations: {attempt}")
         expect(run).to_be_enabled()
         expect(run).to_be_focused()
-        expect(run.locator("svg.lucide-play")).to_be_visible()
+        expect(run.locator('svg[viewBox="0 0 24 24"] path[fill="currentColor"]')).to_be_visible()
         assert run.evaluate("el => el.getBoundingClientRect().width") == width
         assert gallery.evaluate("window.workingUpdates") == ["Working"] * attempt
 
@@ -353,7 +358,7 @@ def test_chips_badges_and_status(gallery: Page):
             expect_styles(
                 chip, border_color=border, border_style="dashed" if family == "draft" else "solid"
             )
-    shield = group.get_by_text("Gating", exact=True).locator("svg.lucide-shield")
+    shield = group.get_by_text("Gating", exact=True).locator("svg")
     expect_styles(shield, width="12px", height="12px")
     expect(shield).to_have_attribute("aria-hidden", "true")
     expect_styles(group.get_by_text("Small chip"), height="18px", font_size="10.5px")
@@ -686,7 +691,7 @@ def test_delayed_owner_replies_and_explicit_resets(gallery: Page):
         gallery.keyboard.press("Enter")
 
     def edit(key):
-        tab_to(gallery, prompt, limit=80)
+        keyboard_reach(gallery, prompt)
         gallery.keyboard.press("End")
         gallery.keyboard.press(key)
         tab_to(gallery, slider)
@@ -763,7 +768,7 @@ def test_segmented_single_pressed(gallery: Page):
         font_weight="600",
         color=token(gallery, "fg-muted"),
     )
-    expect(day.locator("svg")).to_have_attribute("width", "13")
+    expect_styles(day.locator("svg"), width="13px", height="13px")
     expect(group.get_by_role("button", name="Month")).to_be_disabled()
     tab_to(gallery, day)
     for key, target, value in (
@@ -879,7 +884,7 @@ def test_switch_keyboard_and_pointer(gallery: Page, settings: Locator):
 def test_select_trigger_commit_cancel(gallery: Page, fields: Locator):
     trigger = fields.get_by_role("combobox", name="Target", exact=True)
     expect(trigger.locator(".allegro-chip")).to_have_text("Draft R14")
-    expect(trigger.locator("svg")).to_have_count(1)
+    expect(trigger.locator("svg:visible")).to_have_count(1)
     expect_styles(
         trigger,
         border_radius="8px",
@@ -902,7 +907,7 @@ def test_select_trigger_commit_cancel(gallery: Page, fields: Locator):
         live = popup.get_by_role("option", name="Live R13")
         expect(draft).to_be_focused()
         expect(draft).to_have_attribute("aria-selected", "true")
-        expect(draft.locator("svg")).to_be_visible()
+        expect(draft.locator("svg:visible")).to_have_count(1)
         expect(popup.get_by_role("option", name="Archived")).to_be_disabled()
         assert draft.bounding_box()["height"] >= 34
         for key, target in (("ArrowDown", live), ("ArrowUp", draft), ("ArrowDown", live)):
@@ -1271,31 +1276,44 @@ FAMILIES = [
 COMPOSITIONS = ["Run setup", "Conversation timing", "Agent editor"]
 
 
-def test_gallery_library_assets_until_shared_display_components(gallery: Page, actions: Locator):
-    # FR-032: the second of #188 and #189 replaces these temporary assets and assertions.
+def test_gallery_uses_shared_cards_tiles_and_icons(gallery: Page, actions: Locator):
     section = gallery.get_by_role("region", name="Actions and form controls")
+    catalogue = gallery.get_by_role("list", name="Design symbols")
     for title in COMPOSITIONS:
         example = section.get_by_role("group", name=title, exact=True)
-        assert example.evaluate("el => el.matches('section > div[role=group]')")
+        card = example.locator(":scope > div")
+        expect_styles(card, border_radius="14px", background_color=token(gallery, "surface"))
+        expect(card.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        expect(card.locator(":scope > div").first.locator("svg")).to_be_visible()
     run = section.get_by_role("group", name="Run setup")
+    estimates = run.get_by_role("group", name="Run estimates")
+    expect(estimates.locator(":scope > div")).to_have_count(3)
     gating = section.get_by_role("group", name="Chips, badges and dots").get_by_text("Gating")
+    fields = section.get_by_role("group", name="Fields, inputs, select trigger and textareas")
     for owner, icon in (
-        (gating, "lucide-shield"),
-        (actions.get_by_role("button", name="End", exact=True), "lucide-square"),
-        (actions.get_by_role("button", name="Busy", exact=True), "lucide-loader-circle"),
-        (run.get_by_role("button", name="Start run"), "lucide-play"),
-        (run.get_by_role("combobox", name="Target"), "rt-SelectIcon"),
+        (gating, "i-shield"),
+        (actions.get_by_role("button", name="End", exact=True), "i-stop"),
+        (actions.get_by_role("button", name="Copy conversation id"), "i-copy"),
+        (run.get_by_role("button", name="Start run"), "i-play"),
+        (run.get_by_role("combobox", name="Target"), "i-chev-d"),
+        (run.get_by_role("button", name="Fewer conversations"), "i-minus"),
+        (run.get_by_role("button", name="More conversations"), "i-plus"),
+        (fields.locator("#alias").locator(".."), "i-user"),
     ):
-        graphic = owner.locator(f"svg.{icon}")
+        graphic = owner.locator("svg:visible")
         expect(graphic).to_be_visible()
         expect(graphic).to_have_attribute("aria-hidden", "true")
+        reference = catalogue.get_by_text(icon, exact=True).locator("..").locator("svg").first
+        assert graphic.inner_html() == reference.inner_html()
+    busy = actions.get_by_role("button", name="Busy", exact=True)
+    expect(busy.locator("svg.lucide-loader-circle")).to_have_attribute("stroke-width", "1.75")
 
 
 def test_gallery_inventory_and_previews(gallery: Page, actions: Locator, fields: Locator):
     section = gallery.get_by_role("region", name="Actions and form controls")
-    expect(section.get_by_role("heading", level=3)).to_have_text(FAMILIES + COMPOSITIONS)
+    expect(section.get_by_role("heading", level=3)).to_have_text(FAMILIES)
     ending = section.locator(":scope > :nth-last-child(-n+3)")
-    expect(ending.get_by_role("heading", level=3)).to_have_text(COMPOSITIONS)
+    expect(ending.get_by_role("heading", level=2)).to_have_text(COMPOSITIONS)
     for name in FAMILIES + COMPOSITIONS:
         expect(section.get_by_role("group", name=name, exact=True)).to_be_visible()
     ids = section.locator("[id]").evaluate_all("els => els.map(el => el.id)")
@@ -1380,6 +1398,10 @@ def test_gallery_compositions_operate_by_keyboard(gallery: Page):
         tab_to(gallery, count.get_by_role("button", name=button))
         gallery.keyboard.press(key)
         expect(count.locator('[aria-live="polite"]')).to_have_text(value)
+        estimates = run.get_by_role("group", name="Run estimates")
+        expect(estimates.get_by_text("Conversations", exact=True).locator("..")).to_have_text(
+            f"Conversations{int(value) * 3}"
+        )
     vary = run.get_by_role("switch", name="Vary voice, accent and noise")
     tab_to(gallery, vary)
     gallery.keyboard.press("Space")
@@ -1455,7 +1477,7 @@ def test_gallery_keyboard_route_and_targets(gallery: Page):
     gallery.keyboard.press("Tab")
     expect(toggle).to_be_focused()
     gallery.evaluate("window.visitedControls = new Set()")
-    for _ in range(controls.count() + 15):
+    for _ in range(gallery.locator("button, a, input, textarea, [tabindex], summary").count() + 2):
         gallery.keyboard.press("Tab")
         if toggle.evaluate("el => el === document.activeElement"):
             break
@@ -1642,5 +1664,5 @@ def test_gallery_forced_colours(gallery: Page, fields: Locator, settings: Locato
     gallery.keyboard.press("Enter")
     option = gallery.get_by_role("option", name="Draft R14")
     expect(option).to_be_focused()
-    expect(option.locator("svg")).to_be_visible()
+    expect(option.locator("svg:visible")).to_have_count(1)
     expect(option).to_have_css("outline-style", "solid")
