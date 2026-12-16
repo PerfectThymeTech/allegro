@@ -11,10 +11,10 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: in-progress
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-16
 ---
@@ -101,3 +101,4 @@ on the human's behalf.
 - 2026-12-16 — resumed: T029
 - 2026-12-16 — implement session: T029–T030 (Phase 6: Polish and cross-cutting validation)
 - 2026-12-16 — implementation complete
+- 2026-12-16 — converge pass 1: appended T033–T040 for telemetry, adapter coverage, packaging, sizing chronology, cost periods, final-write expiry and repeat promotions
