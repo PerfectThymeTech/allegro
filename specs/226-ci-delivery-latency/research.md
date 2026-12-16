@@ -1,0 +1,92 @@
+# Foundation CI delivery research
+
+Decisions for [#226](https://github.com/PerfectThymeTech/allegro/issues/226),
+based on the [clarified scope](spec.md#clarifications). These are design
+inputs, not a measured baseline or authorization to change CI.
+
+## Measure the wait separately
+
+**Decision.** Use [Actions run history](https://docs.github.com/en/rest/actions/workflow-runs)
+and [jobs by attempt](https://docs.github.com/en/rest/actions/workflow-jobs)
+for the outer clocks and existing step boundaries. Add only missing facts
+at the source. [The cited Ubuntu job](https://github.com/PerfectThymeTech/allegro/actions/runs/49665112582/job/152974710742)
+was created at 22:38:40 UTC, started at 23:01:07 and ended at 23:18:23 on
+December 15: **22:27 waiting vs 17:16 running**, with the dependency audit
+failing after the tests passed.
+
+**Rationale.** A job cannot time its own queue or final cleanup. History
+survives early failure and cancellation. The issue's 38 successful runs
+measure time to `Project checks`, not time to the last required signal or
+30 comparable observations in each class. Cancellation cost is observed
+work, not guaranteed savings.
+
+**Rejected.** Workflow `updated_at` includes unrelated activity. Summing
+parallel jobs estimates demand, not elapsed latency. Log scraping exposes
+unbounded text and cannot reconstruct missing attempts. Do not increase
+capacity, timeouts or dispatch runs to fill gaps.
+
+## Preserve job and candidate identity
+
+**Decision.** Distinguish the PR head from the checkout of the
+[synthetic merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
+Keep `needs` and verify distinct checkout receipts from both native legs
+and each other application job. Require a new run for every ready event.
+Use unique groups outside PRs: merely turning off `cancel-in-progress`
+can still [replace pending runs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+
+**Rationale.** The [current reducer](../../.github/workflows/ci.yml) loops
+over an anonymous list. An empty list passes and the matrix collapses to
+one result. [Reruns](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+can carry forward outputs. Old evidence must not silently become new.
+
+**Rejected.** Looking for a green name anywhere on a SHA confuses draft
+and ready runs. Replacing an independent check with telemetry changes
+merge authority. [Setup](../../docs/setup.md) and [SDD gates](../../.github/workflows/sdd-gates.yml)
+show different event sets: SDD runs for PRs and groups, not main pushes.
+Its completion can change after Foundation CI finishes.
+
+## Keep reporting independent of validation
+
+**Decision.** Use local numeric counters, a short job summary and a
+bounded, versioned job notice for details not in Actions steps. Test
+[check-run annotation](https://docs.github.com/en/rest/checks/runs#list-check-run-annotations)
+round-trip on organic runs before relying on this transport. Consume only
+the known schema; no check writes or job log downloads. The pinned
+[setup-uv restore implementation](https://github.com/astral-sh/setup-uv/blob/36300bab3f61b84e19f32b6bd26b7897f3c7e951/src/cache/restore-cache.ts)
+uses one key and returns false on no restore **or** error. Do not label a
+cold run from a missing output or manufacture partial hits.
+
+**Rationale.** [Static tests](../../code/tools/tests/test_static_checks.py)
+protect the native commands, prohibit diagnostic uploads and require
+read-only defaults. Notices avoid archive downloads and additional work
+on the critical path. They are untrusted, can be missing or duplicated,
+and never prove a gate. The weekly reader runs trusted default-branch
+code, not code or executables obtained from reported runs.
+
+**Rejected.** A required collector risks failing otherwise healthy jobs.
+A privileged completion workflow per revision adds demand and trust
+boundaries; a schedule in Foundation CI would start validation itself.
+Summary Markdown alone is not a structured history interface.
+
+## Coordinate one management run
+
+**Decision.** Follow [#238 round 1](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7778368235)
+and [#242 round 2](https://github.com/PerfectThymeTech/allegro/pull/242#issuecomment-7778750375)
+as successive decisions for **one** #223 producer. Use the existing
+`native` → `ci.py test` management invocation on each OS. Agree the
+[join contract](contracts/delivery.md) before wiring. #223 owns profiling,
+isolation, optimization, ranked details and its benchmark; its necessary
+attachment wiring belongs in a coordinated dedicated change to existing
+CI, not a second workflow or a second producer in #226.
+
+**Rationale.** The [testing guide](../../docs/testing.md) requires isolated
+origins and forbids overlapping heavy host work. Compare organic runs;
+#223's ten per platform/variant and naturally cold samples do not replace
+#226's 30-run threshold. Serialize shared edits with the CI integration
+owner per [#232](https://github.com/PerfectThymeTech/allegro/issues/232).
+
+**Rejected.** No separate browser run, lane pilot, duplicated setup,
+paid capacity or benchmark dispatch. Timing works without profiling.
+Only compare shadow predictions after baseline and catalog alignment
+with #230; [#241](https://github.com/PerfectThymeTech/allegro/issues/241)
+alone tracks later enforcement.

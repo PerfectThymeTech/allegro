@@ -4,7 +4,7 @@ issue: 226
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,5 @@ on the human's behalf.
 - 2026-12-16 — clarify round 1: 5 answered, 0 deferred by @marvinbuss (PR #236 comment 7778232173: A, A, A, C, A); no implementation or dispatch approval
 - 2026-12-16 — clarify passed after 1 round; fresh scan found no remaining questions (16/16 checklist items passing)
 - 2026-12-16 — paused after clarification at maintainer request; planning is next, implementation and workflow dispatch are not approved
+- 2026-12-16 — resumed: planning, tasks and analysis per PR #236 comment 7778848846; stop before implementation
+- 2026-12-16 — plan created or updated; #238/#242 share one existing management invocation, no extra lane or dispatch; #241 owns enforcement
