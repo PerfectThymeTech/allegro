@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 0
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-16
 ---
 
@@ -97,3 +97,4 @@ on the human's behalf.
 - 2026-12-16 — T020 (review 4938981551): eight synthetic duplicate-field cases previously reported clean. Local and pair scans now fail with a fixed redacted message, no version writes. All 154 offline release tests passed.
 - 2026-12-16 — T021 (review 4938981560): 24 offline registry regressions failed before the fix. Duplicate keys in registry JSON now block commit checks and pair preflight with fixed errors, never proving absence. Both publication suites passed (240 tests).
 - 2026-12-16 — Pass 3: converged after the duplicate-key fixes (21/21 tasks). All 240 locked offline publication tests, Ruff and action pins passed. Foundation CI 49691348020 passed on 87fcd21. Review decisions for 4938981551 and 4938981560 remain outside this pass.
+- 2026-12-16 — review round 4: 2 applied (maintainer fixes already at head), 0 rejected, 0 escalated; confirmed T020 (36493e44c) and T021 (87fcd212b) in the two already-resolved spec-conformance threads
