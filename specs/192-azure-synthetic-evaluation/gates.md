@@ -85,3 +85,5 @@ on the human's behalf.
 - 2026-12-15 — paused after T007: Phase 2: Foundational contracts done
 - 2026-12-16 — resumed: T008
 - 2026-12-16 — implement session: T008–T016 (Phase 3: User Story 1 – Review and deploy the isolated environment)
+- 2026-12-16 — T008–T016: default-off allocation, supervisor job, frozen controller, alerts and protected delivery guards. Offline: 81 native Terraform, 358 targeted Python and 25 documentation tests passed. Enabled delivery refuses missing T020 publication verification. No independent controller review, publication, provisioning, activation or live evaluation.
+- 2026-12-16 — paused after T016: Phase 3: User Story 1 – Review and deploy the isolated environment (P1, MVP) done
