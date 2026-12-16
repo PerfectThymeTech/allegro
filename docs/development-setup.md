@@ -441,9 +441,40 @@ interactive elevation prompt. Browser tests may not silently skip missing prereq
 
 ## Static Checks and Tooling Tests
 
+### Install publication hooks
+
+After preparing the environments, run these commands from the repository root on Windows
+or Linux, **before the first commit**. Install the full contributor checks first, then wrap
+them with the publication guard. On repeat installs run only the last two commands.
+
+```text
+uv run --project code/tools --no-sync pre-commit install --config code/.pre-commit-config.yaml
+uv run --project code/tools --no-sync python code/tools/scripts/publication_hooks.py install
+uv run --project code/tools --no-sync python code/tools/scripts/publication_hooks.py verify
+```
+
+The installer uses the prepared tools interpreter without downloading packages. It preserves
+existing listeners beside the hooks as `*.before-publication`. The commit guard reads the
+final Git index after earlier checks, not the working files. If blocked, correct the file and
+re-stage it. The push guard checks every outgoing update, including reverted changes, before
+passing the original arguments and input to an existing push listener. It scans the full
+history on first push. For missing history, run the indicated fetch command and retry.
+Listener output is suppressed to protect settings; run the relevant checks separately to
+diagnose a listener failure.
+
+Cloud setup installs only the guard pair. Session start repeats installation and verification
+in Git's active hook directory after any agent redirection. It leaves the commit-message
+trailer and Spec Kit hooks alone. On `publication_hooks_unavailable`, **stop checkpointing**.
+Check `git rev-parse --git-path hooks`: use a writable, private hooks directory directly
+under this checkout's `.git`, not a shared directory or linked worktree. Restore missing
+listeners and the prepared environment, then repeat `install` and `verify`. Do not discard
+backups, bypass hooks or change global Git settings. Verify again after any hook-path change.
+If a hosted checkpoint skips the hooks, report the integration gap rather than publishing.
+
+### Run checks
+
 ```text
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
-uv run --project code/tools --locked pre-commit install --config code/.pre-commit-config.yaml
 uv run --project code/tools --locked pre-commit run --config code/.pre-commit-config.yaml --all-files
 uv run --project code/tools --locked pytest code/tools/tests -q
 ```
