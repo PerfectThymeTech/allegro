@@ -158,6 +158,26 @@ def registry(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("image", DIGESTS)
+def test_commit_summary_uses_only_the_fully_pulled_digest(registry, image):
+    import verify_published_images
+
+    moved = manifest_response(image_manifest(OCI, "d"), OCI)
+
+    def move_tag_during_pull(request):
+        if "/blobs/" in request.url.path:
+            registry.responses[image, TAG] = moved
+
+    registry.client.event_hooks["request"].append(move_tag_during_pull)
+    repository = f"{ROOT}/{image}"
+    args = ["--operation", "anonymous-pull", "--image", repository, "--tag", TAG]
+    assert verify_published_images.main(args, client=registry.client) == 0
+    assert registry.history.count(("read", image, TAG)) == 1
+    summary = registry.summary.read_text(encoding="utf-8")
+    assert f"{repository}:{TAG}" in summary and DIGESTS[image] in summary
+    assert "verified=yes" in summary and moved.headers["Docker-Content-Digest"] not in summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
 def test_commit_digest_is_reported_to_the_job_summary(registry, image):
     import verify_published_images
 

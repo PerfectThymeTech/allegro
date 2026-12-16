@@ -64,6 +64,8 @@ Both paths keep Trivy's scan cache and report in memory and disable Docker conta
 Do not print the JSON, matched content or registry credentials. Fix findings in a new commit.
 
 Each new tag must pass `--operation anonymous-pull` and report its digest in the job summary.
+On `main`, `verified=yes` identifies the exact digest pulled and checked. The workflow does
+not look up the commit tag again to populate the summary.
 The check streams the public manifest, configuration and every layer without Docker login or
 cached content. It verifies SHA-256 digests and declared sizes without saving the blobs. The
 five-minute limit per image includes anonymous authorization, all content reads and the release

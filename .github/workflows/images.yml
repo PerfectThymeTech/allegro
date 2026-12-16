@@ -103,16 +103,11 @@ jobs:
       - name: Publish the immutable commit tag
         shell: bash
         run: docker push "$IMAGE:sha-${GITHUB_SHA}"
-      - name: Prove the image can be pulled without credentials
+      - name: Pull anonymously and report the verified digest
         shell: bash
         run: >-
           uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py
           --operation anonymous-pull --image "$IMAGE" --tag "sha-${GITHUB_SHA}"
-      - name: Report the digest
-        shell: bash
-        run: >-
-          uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py
-          --operation digest --image "$IMAGE" --tag "sha-${GITHUB_SHA}"
 
   release:
     name: Release ${{ needs.classify.outputs.version }}

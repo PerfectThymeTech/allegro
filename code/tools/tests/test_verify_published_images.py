@@ -575,7 +575,7 @@ def test_the_images_workflow_never_deletes_or_prunes_package_versions():
     source = WORKFLOW.read_text(encoding="utf-8")
     for forbidden in ("delete-package-versions", "-X DELETE", "--method DELETE", "prune"):
         assert forbidden not in source
-    assert "tag-free" in source and "anonymous-pull" in source and "--operation digest" in source
+    assert "tag-free" in source and "anonymous-pull" in source
 
 
 def test_only_publishers_have_package_write_permission(images_workflow):
@@ -633,9 +633,9 @@ def test_commit_jobs_stop_before_build_on_failed_tag_check(images_workflow):
     login = required_step("docker login")
     push = required_step("docker push")
     pull = required_step("--operation anonymous-pull")
-    digest = required_step("--operation digest")
-    assert check < build < scan < login < push < pull < digest
-    for index in (check, pull, digest):
+    assert check < build < scan < login < push < pull
+    assert not any("--operation digest" in step.get("run", "") for step in steps)
+    for index in (check, pull):
         command = steps[index]["run"]
         assert "verify_published_images.py" in command
         assert '--image "$IMAGE"' in command and '--tag "sha-${GITHUB_SHA}"' in command

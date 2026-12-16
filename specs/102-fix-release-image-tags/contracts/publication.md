@@ -24,7 +24,9 @@ either publisher. Never interpolate untrusted refs into a shell program.
   cancels running work. No registry checks in the classifier.
 - Commit mode retains both matrix contexts and `fail-fast: false`. For each
   image: `tag-free` on `sha-<commit>`, build, pinned local scan, sign in,
-  push only that tag, `anonymous-pull`, `digest` to summary.
+  push only that tag, then `anonymous-pull`. Write the digest returned by
+  that complete pull to the summary with `verified=yes`. Do not resolve
+  the tag a second time for reporting.
 
 ## Shared publication checks
 

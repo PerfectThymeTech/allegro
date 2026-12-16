@@ -495,9 +495,12 @@ def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> i
         print(json.dumps({"result": "published_image_check_failed", "reason": message}))
         return 2
     print(json.dumps(report, sort_keys=True))
-    if summary and arguments.operation == "digest":
+    if summary and arguments.operation in ("anonymous-pull", "digest"):
+        verification = ", verified=yes" if arguments.operation == "anonymous-pull" else ""
         with Path(summary).open("a", encoding="utf-8") as target:
-            target.write(f"- `{report['image']}:{report['tag']}` digest `{report['digest']}`\n")
+            target.write(
+                f"- `{report['image']}:{report['tag']}` digest `{report['digest']}`{verification}\n"
+            )
     return 0
 
 
