@@ -346,7 +346,11 @@ is detected. A waiting text conversation uses its revision's idle timeout, not t
 restart rule. A failed text turn retains its public code but does not end the conversation.
 Reopening keeps the original start and bucket, clears the end fields and recalculates the
 outcome at the next close. Length sums active intervals, excluding closed gaps and the final
-idle wait. Turns after goodbye count only in a metric.
+idle wait. A text reopen retains the previous interval's boundary, even when detail rows
+were truncated. If its running turn finished before the restart deadline, a delayed
+completion replaces the restart with the reply's idle deadline. When that deadline covers
+the newer admission, the two intervals count as one. The newer turn keeps its position
+and last-turn facts. Turns after goodbye count only in a metric.
 
 Only a new admission creates a record. A continuation queues behind a known create and
 rechecks a miss off the caller path. Confirmed expiry, even at a periodic checkpoint,

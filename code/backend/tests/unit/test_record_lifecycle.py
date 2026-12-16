@@ -1,5 +1,6 @@
 """Conversation time and outcomes are independent of retained event detail."""
 
+import json
 from datetime import timedelta
 
 import pytest
@@ -89,3 +90,31 @@ def test_late_reply_bridges_only_the_last_idle_gap_and_preserves_an_actual_prior
     separate = last.reconcile_reopen(at(42), completed=at(43), idle_seconds=30)
     assert separate.reopen_offsets_ms == (40_000, 73_000) and separate.length_seconds == 6
     assert separate.reopen_floor == at(73)
+
+
+def test_restart_repair_requires_the_checkpoint_owner_and_preserves_prior_intervals():
+    nonce = "a" * 32
+    first = record(idle_seconds=30).wait(at(2), Facts())
+    running = first.resume(at(40), START, 30).model_copy(update={"turn_id": nonce})
+    checkpoint = running.checkpoint(at(50))
+    ended = checkpoint.resume(at(81), START, 30).wait(at(82), Facts()).effective(at(112))
+    assert (
+        ended.reconcile_reopen(at(40), completed=at(79), idle_seconds=30, nonce="b" * 32) == ended
+    )
+    assert ended.reconcile_reopen(at(40), completed=at(80), idle_seconds=30, nonce=nonce) == ended
+    legacy = ended.model_dump(mode="json", by_alias=True)
+    legacy.pop("priorRestart")
+    old = type(ended).model_validate_json(json.dumps(legacy), by_name=False)
+    assert old.reconcile_reopen(at(40), completed=at(79), idle_seconds=30, nonce=nonce) == old
+
+    joined = ended.reconcile_reopen(at(40), completed=at(79), idle_seconds=30, nonce=nonce)
+    assert joined.length_seconds == 44 and joined.active_since == at(40)
+    assert joined.reopen_count == 1 and joined.reopen_offsets_ms == (40_000,)
+    assert joined.sum_previous_active_ms == 2000 and joined.reopen_floor == at(32)
+    assert joined.prior_restart is None and joined.end_reason == "idle"
+    assert type(ended).model_validate_json(joined.model_dump_json(by_alias=True)) == joined
+
+    # A timely reply whose own idle deadline is reached still leaves a real gap.
+    separate = ended.reconcile_reopen(at(40), completed=at(51), idle_seconds=30, nonce=nonce)
+    assert separate.length_seconds == 14 and separate.reopen_floor == at(81)
+    assert separate.reopen_offsets_ms == (40_000, 81_000) and separate.prior_restart is None

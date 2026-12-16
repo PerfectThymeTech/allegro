@@ -337,10 +337,23 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
             ordered=turn.ordered,
         )
     if older:
+        if (
+            current.prior_restart
+            and current.prior_restart.turn_id == turn.nonce
+            and current.reopen_floor is not None
+            and job.at >= current.reopen_floor
+        ):
+            if not job.failure:
+                return None
+            # Keep the historical failure row without importing post-restart facts.
+            return current.add_failure(
+                FailedTurn(offsetMs=milliseconds(current.started_at, job.at), code=job.failure)
+            ).model_copy(update={"recent": (*current.recent[-15:], turn.nonce)})
         current = current.reconcile_reopen(
             delta.started_at,
             completed=job.at if job.kind == "waiting" else None,
             idle_seconds=delta.idle_seconds,
+            nonce=turn.nonce,
         )
     updated = _append(current, delta, turn.previous, turn.nonce if turn.ordered else None)
     facts = (current.facts if older else delta.facts).model_copy(

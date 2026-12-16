@@ -314,10 +314,12 @@ async def test_sweep_race_and_stale_checkpoint_cannot_revert_a_new_turn():
         assert store._container.records["t"]["reopenCount"] == 1
         current.waiting()
         await b.flush()
+        stale.answered(community=True)
         stale.waiting(failure="lost_client")
         await a.flush()
         row = store._container.records["t"]
         assert not row["running"] and row["failedTurnCount"] == 1
+        assert not row["facts"]["community_answer"] and row["reopenOffsetsMs"] == [30_000]
         store.clock.advance(30)
         await asyncio.gather(a.sweep(), b.sweep())
         await asyncio.gather(a.flush(), b.flush())

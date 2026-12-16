@@ -249,6 +249,13 @@ class IdleBoundary(Metadata):
     floor: RecordTime | None
 
 
+class RestartBoundary(Metadata):
+    since: RecordTime
+    checkpoint: RecordTime
+    floor: RecordTime | None
+    turn_id: TurnOrder = Field(alias="turnId")
+
+
 class Record(RecordSummary):
     run_id: Identifier | None = Field(default=None, alias="runId", exclude_if=lambda x: x is None)
     item_id: Identifier | None = Field(default=None, alias="itemId", exclude_if=lambda x: x is None)
@@ -290,6 +297,9 @@ class Record(RecordSummary):
     )
     prior_idle: IdleBoundary | None = Field(
         default=None, alias="priorIdle", exclude_if=lambda v: v is None
+    )
+    prior_restart: RestartBoundary | None = Field(
+        default=None, alias="priorRestart", exclude_if=lambda v: v is None
     )
     _detail_bytes: int = PrivateAttr(default=0)
 
@@ -341,6 +351,14 @@ class Record(RecordSummary):
                     )
                     if record.end_reason == "idle"
                     else None,
+                    "prior_restart": RestartBoundary(
+                        since=record.active_since,
+                        checkpoint=record.last_checkpoint_at,
+                        floor=record.reopen_floor,
+                        turnId=record.turn_id,
+                    )
+                    if record.end_reason == "runtime_restart" and record.turn_id
+                    else None,
                     "sum_previous_active_ms": record.elapsed_ms(record.ended_at),
                 }
             )
@@ -359,7 +377,12 @@ class Record(RecordSummary):
         ).checkpoint(at)
 
     def reconcile_reopen(
-        self, admitted: datetime, *, completed: datetime | None = None, idle_seconds: int = 0
+        self,
+        admitted: datetime,
+        *,
+        completed: datetime | None = None,
+        idle_seconds: int = 0,
+        nonce: str = "",
     ) -> Self:
         """Correct only the most recent split. A delayed reply may invalidate it entirely."""
         if (
@@ -372,7 +395,21 @@ class Record(RecordSummary):
         retained = bool(offsets) and len(offsets) == self.reopen_count
         if admitted < self.reopen_floor:
             prior = self.prior_idle
-            if prior is None or completed is None or not prior.reply <= admitted <= completed:
+            if completed is None:
+                return self
+            if self.prior_restart is not None:
+                # A completion belongs to the running turn, which can have started
+                # before its last checkpoint. Only that turn can repair this split.
+                boundary = self.prior_restart
+                if (
+                    nonce != boundary.turn_id
+                    or not boundary.checkpoint <= completed < self.reopen_floor
+                ):
+                    return self
+                prior = IdleBoundary(
+                    since=boundary.since, reply=boundary.checkpoint, floor=boundary.floor
+                )
+            elif prior is None or not prior.reply <= admitted <= completed:
                 return self
             due = completed + timedelta(seconds=idle_seconds)
             previous = self.sum_previous_active_ms - milliseconds(prior.since, prior.reply)
@@ -381,6 +418,7 @@ class Record(RecordSummary):
                 corrected = self.model_copy(
                     update={
                         "prior_idle": prior.model_copy(update={"reply": completed}),
+                        "prior_restart": None,
                         "reopen_floor": due,
                         "sum_previous_active_ms": previous + milliseconds(prior.since, completed),
                     }
@@ -393,6 +431,7 @@ class Record(RecordSummary):
                         "sum_previous_active_ms": previous,
                         "reopen_count": self.reopen_count - 1,
                         "prior_idle": None,
+                        "prior_restart": None,
                     }
                 )
                 if retained:
@@ -421,6 +460,15 @@ class Record(RecordSummary):
         ):
             raise ValueError("invalid_first_community_order")
         prior = self.prior_idle
+        restart = self.prior_restart
+        if restart is not None and (
+            prior is not None
+            or self.reopen_floor != restart.checkpoint + timedelta(seconds=30)
+            or not self.started_at <= restart.since <= restart.checkpoint
+            or milliseconds(restart.since, restart.checkpoint) > self.sum_previous_active_ms
+            or (restart.floor is not None and not self.started_at <= restart.floor <= restart.since)
+        ):
+            raise ValueError("invalid_restart_boundary")
         if prior is not None and (
             self.reopen_floor is None
             or not self.started_at <= prior.since <= prior.reply < self.reopen_floor

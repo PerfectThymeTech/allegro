@@ -10,7 +10,7 @@ import pytest
 from caller_runtime.adapters.record_repository import RecordExpired, RecordRepository
 from caller_runtime.adapters.text_history_repository import HistoryOrder
 from caller_runtime.domain.conversation import TextOrder
-from caller_runtime.domain.records import Handover, Record, Revision
+from caller_runtime.domain.records import FailedTurn, Handover, Record, Revision
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy
 from caller_runtime.services.record_queries import live
@@ -726,6 +726,69 @@ async def test_reopened_interval_is_independent_of_replica_order(reverse, trunca
         assert final.facts.community_answer and not final.facts.last_answer
         assert final.end_reason == "idle" and final.outcome == "unresolved"
         assert not early.counts["dropped"] and not later.counts["dropped"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("reverse", [False, True], ids=["predecessor_first", "successor_first"])
+@pytest.mark.parametrize("completed", [29, 30, 31])
+@pytest.mark.parametrize("truncated", [False, True])
+async def test_delayed_completion_can_bridge_only_a_premature_restart(
+    reverse, completed, truncated, monkeypatch
+):
+    store = RecordStore()
+    now = store.clock.utc_now
+    origin = now()
+    async with worker(store, "a") as a, worker(store, "b") as b:
+        original = start(store, "chat", "text")
+        if truncated:
+            for _ in range(257):
+                original = original.add_failure(FailedTurn(offsetMs=0, code="lost_client"))
+        first = a.begin(original, new=True)
+        await a.flush()
+        store.clock.advance(completed)
+        first.position("billing", "billing")
+        first.answered(community=True)
+        pending = []
+        with monkeypatch.context() as patch:
+            patch.setattr(a, "enqueue", pending.append)
+            first.waiting()
+        (waiting,) = pending
+        assert waiting.at == origin + timedelta(seconds=completed)
+
+        async def deliver():
+            a.enqueue(waiting)
+            await a.flush()
+
+        if not reverse:
+            await deliver()
+        store.clock.advance(31 - completed)
+        second = b.begin(start(store, "chat", "text"), new=False)
+        second.position("routing", None)
+        second.answered(community=False)
+        await b.flush()
+        store.clock.advance(1)
+        second.waiting()
+        await b.flush()
+        if reverse:
+            await deliver()
+        store.clock.advance(30)
+        await b.sweep()
+        await b.flush()
+        repo = RecordRepository(container=store.replica("reader"), utc_now=now)
+        final = (await repo.load("chat")).record
+        timely = completed < 30
+        assert final.length_seconds == (32 if timely else 1)
+        assert final.active_since == origin + timedelta(seconds=0 if timely else 31)
+        assert final.reopen_count == int(not timely)
+        assert final.reopen_offsets_ms == (() if timely or truncated else (31_000,))
+        assert final.truncated is truncated
+        assert final.turn_id == second.nonce and final.current_agent_id == "routing"
+        assert final.current_community_id is None and not final.facts.last_answer
+        assert final.facts.community_answer is timely
+        assert final.last_reply_at == final.ended_at == origin + timedelta(seconds=32)
+        assert final.end_reason == "idle"
+        assert final.outcome == ("unresolved" if timely else "caller_left")
+        assert a.counts["dropped"] == int(not timely) and not b.counts["dropped"]
 
 
 @pytest.mark.anyio
