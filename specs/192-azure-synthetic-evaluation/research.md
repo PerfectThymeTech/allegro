@@ -4,6 +4,17 @@ Design research, 2026-12-15. No tenant, registry, deployment or live service was
 tested. This is **not** platform-owner evidence. See [the contract](contracts/evaluation.md)
 for the checks that precede any resource creation.
 
+## Consumer update, 2026-12-16
+
+The [maintainer decision](https://github.com/PerfectThymeTech/allegro/issues/192#issuecomment-7788079552)
+supersedes the consumer sequencing below. References to #183 in the original
+design describe the [prior scope](https://github.com/PerfectThymeTech/allegro/blob/c9164011956250c31f67825916481eeb94354298/specs/119-evaluation-foundation/tasks.md).
+The [revised foundation](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7788079656)
+does not consume AI services. [#252](https://github.com/PerfectThymeTech/allegro/issues/252)
+depends on both #119 and #192 and owns live T033 and only the model portion
+of T046. See the [current handoff](quickstart.md#handoff-to-252). This does
+not transfer approvals or relax any qualification or activation condition.
+
 ## Pass 4 alternative: observable controls
 
 **Current design.** [Pass 5 answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124)
@@ -136,7 +147,7 @@ findings: revise affected artifacts through human gates first, then reassess.
 XIII–XV retain separate workflow review, independent reviewers and supply
 chain checks. Under XVIII, deployment checks and smoke cannot replace #183's
 live privacy and quality suite. T033 remains blocked pending the
-[handoff](quickstart.md#handoff-to-183) and must pass before T046 and merge.
+[handoff](quickstart.md#handoff-to-252) and must pass before model integration and merge.
 
 ## Revised pass 3: joint proof and work cutoff
 

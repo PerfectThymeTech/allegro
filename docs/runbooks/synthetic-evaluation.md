@@ -134,7 +134,7 @@ for the exact environment review comments, fingerprints and build inputs.
   detection and text PII capacity, private access, identity, handling, geography, retention
   and deletion. Catalogue entries alone do not qualify.
 - [Recalculate joint sizing](../../specs/192-azure-synthetic-evaluation/data-model.md#capacity-and-cost)
-  for CI plus the T046 application, separate from runtime: peak RPM/TPM, both Language
+  for CI plus #252's model consumer, separate from runtime: peak RPM/TPM, both Language
   rates, request and document maxima, bursts, reserves, backlog and time budget. At plan
   and again immediately before apply reject missing or insufficient evidence, age over
   30 days, earlier expiry or changed terms, capacity or assumptions. The final UTC-date
@@ -243,16 +243,24 @@ authorization and a request-specific GitHub OIDC grant to the controller, never 
   inputs and cancellation under separate authorization before relying on this path.
 - Report only `status`, `commit_sha`, `image_digest`, `model_version`, `execution_ref`
   and aggregate `counts` on GitHub. Omit unknown identifiers. Never copy fixtures,
-  response bodies, plan contents, logs or exceptions. Smoke is not #183's T033 suite.
+  response bodies, plan contents, logs or exceptions. Smoke is not #252's T033 suite.
 
-## Hand off to #183
+## Hand off to #252
 
-Keep T033 blocked until the [handoff checklist](../testing.md#protected-synthetic-evaluation-handoff-to-183)
+The [dependency decision](https://github.com/PerfectThymeTech/allegro/issues/192#issuecomment-7788079552)
+moves live T033 and the AI consumer portion of T046 to
+[#252](https://github.com/PerfectThymeTech/allegro/issues/252), which depends on
+both #119 and #192. The synthetic-only #183 foundation needs neither AI grants
+nor evaluation outputs, workflow access or live qualification.
+
+Keep T033 blocked until the [handoff checklist](../testing.md#protected-synthetic-evaluation-handoff-to-252)
 has non-sensitive references for the prerequisite merges, reviews and actual deployment
 checks. The smoke receipt covers one case and three checks only. Do not reuse it or its
-approval for #183. Its maintainer must obtain fresh review and promotion of the exact
+approval for #252. Its maintainer must obtain fresh review and promotion of the exact
 suite SHA and digest and run the actual transformation on the reviewed fixtures before
-T046 and before #183 merges.
+integrating the model consumer and before #252 merges. Real-data activation
+requires separate approval, privacy and jurisdictional review, and deletion
+and recovery evidence even after qualification.
 
 ## Cancel, reconcile and recover
 
@@ -331,7 +339,7 @@ reconciled. Neither the deadline nor alerts cap the bill. Cleanup cannot change 
 - **Rollback:** once idle, freeze admission through protected delivery. Re-promote a
   still-approved release with current evidence and a fresh reviewed plan, repeat checks
   and obtain separate activation approval, or remain frozen.
-- **Teardown:** detach T046 consumers and grants first. With verified zero consumers
+- **Teardown:** detach #252 model consumers and grants first. With verified zero consumers
   and idle frozen state, retain the controller binding and request `retire` for the exact
   prior release. Review delete-only plan and apply against owned IDs. Never destroy the
   root or edit state. Verify removal of dedicated grants, DNS records, endpoints and

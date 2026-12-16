@@ -130,7 +130,10 @@ Publication, provisioning and live use each require separate authorization.
    Language or state access and only reviewed control ingress. Confirm the
    plan and evidence again at protected apply. Stop
    if any check, including existing application checks, fails.
-3. Keep admission frozen until the owner reviews resource limits, priced
+3. Activation is blocked until [#250](https://github.com/PerfectThymeTech/allegro/issues/250)
+   (one Start, verified operation and scope) and [#251](https://github.com/PerfectThymeTech/allegro/issues/251)
+   (preservation-only delivery) have reviewed implementations and evidence.
+   Keep admission frozen until the owner reviews resource limits, priced
    exposure, alert thresholds and escalation. Verify effective rights,
    exclusive start, correlation and deployed limits before enabling.
    From a separately approved Azure network outside the VNet without app
@@ -154,22 +157,26 @@ Publication, provisioning and live use each require separate authorization.
    only after detaching consumers. Verify no residual grants or endpoint
    records, preserve shared infrastructure and enforce retention/deletion.
 
-## Handoff to #183
+## Handoff to #252
 
-After merge and actual deployment checks, #183's maintainer records [#193](https://github.com/PerfectThymeTech/allegro/pull/193)
+The [dependency decision](https://github.com/PerfectThymeTech/allegro/issues/192#issuecomment-7788079552)
+moves the consumer from the original #183 plan to [#252](https://github.com/PerfectThymeTech/allegro/issues/252).
+The #119 foundation and #192 proceed independently. #183 requires no AI grants,
+evaluation outputs or live T033. #252 requires both increments and its own approvals.
+
+After merge and actual deployment checks, #252's maintainer records [#193](https://github.com/PerfectThymeTech/allegro/pull/193)
 and any required companion merge references, reviewed evidence and sizing references,
 plan/apply reviews, protected workflow, SHA/digest proof and smoke summary.
-Until those exist, report **blocked**. Proposed wording for #183 to apply:
+Until those exist, report **blocked**. Use the [handoff checklist](../../docs/testing.md#protected-synthetic-evaluation-handoff-to-252):
 
 - **Plan:** Use the protected hosted workflow and isolated application to
   verify one reviewed run with ARM lifecycle evidence. Exercise the actual transformation
   and reviewed fixtures, not the normal API or stores.
-- **Dependencies:** T046 consumes `evaluation_services` for the model account,
+- **Dependencies:** The model integration formerly in T046 consumes `evaluation_services` for the model account,
   deployment and Language resource sized jointly with CI. Grant its own
   identity only; no CI access to application stores. T033 requires verified
-  prerequisites and fresh review of #183's actual suite SHA and digest.
-  Propose only T044 synthetic packaging and checks after T031. Live T033
-  still precedes full T046 and #183 merge, subject to #183's own review.
+  prerequisites and fresh review of #252's actual suite SHA and digest.
+  Live T033 still precedes that integration and #252 merge.
 - **Implementation question:** Are the merged prerequisite, evidence and
   controls verified for this exact revision? If not, keep T033 blocked.
   Smoke is not T033. Keep FR-033, SC-014, privacy and release gates unchanged.

@@ -1,7 +1,9 @@
 # Protected evaluation v1
 
 Proposed contract between the platform owner, trusted hosted workflow,
-`app_environment` root, isolated synthetic application and #183. All
+`app_environment` root, isolated synthetic application and [#252](https://github.com/PerfectThymeTech/allegro/issues/252).
+Under the [consumer decision](https://github.com/PerfectThymeTech/allegro/issues/192#issuecomment-7788079552),
+T046 here refers only to its model integration, not #183's foundation. All
 paths fail closed. No real caller data, provider payloads, service secrets,
 Azure access for PR checks or new runner labels. Field constraints and state
 transitions are in the [record definitions](../data-model.md).
@@ -30,7 +32,7 @@ hosted Terraform caller, normal image publishing or ordinary PR CI.
    unreviewed merge SHA. Recheck before build, publication and start, including
    after waiting for reviewers. Do not trust PR labels or comment text.
 3. `prepare`: verify checkout HEAD, no persisted credentials. Build the fixed
-   target selected by the reviewed manifest (independent smoke or #183
+   target selected by the reviewed manifest (independent smoke or #252
    synthetic application, never a dispatch-supplied path or command)
    from that SHA with a reviewed digest-pinned base and
    bounded context. No Azure/OIDC, secrets, writable repository or packages

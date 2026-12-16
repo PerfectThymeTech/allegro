@@ -156,40 +156,50 @@ every removal, and preserves the original error with cleanup failures as notes (
 cleanup failure if there was no original error). `code/tools/tests/test_image_scans.py` checks the
 scans, shared arguments, failure cases and cleanup with a stubbed Docker.
 
-## Protected synthetic evaluation: handoff to #183
+## Protected synthetic evaluation: handoff to #252
 
-**T033 remains blocked.** This is proposed wording for the
-[#183 maintainer](https://github.com/PerfectThymeTech/allegro/pull/183) to review and
-reapprove in #119's own plan, task dependencies and implementation question. Ordinary
-CI stays offline. [#193](https://github.com/PerfectThymeTech/allegro/pull/193) is the
-prerequisite PR, not proof of merge, deployment or a live result.
+**T033 remains blocked** for [#252](https://github.com/PerfectThymeTech/allegro/issues/252).
+Under the [dependency decision](https://github.com/PerfectThymeTech/allegro/issues/192#issuecomment-7788079552),
+#252 depends on both #119 and #192. They can proceed independently. The
+[#183 foundation](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7788079656)
+uses synthetic or non-personal data and requires no evaluation outputs, AI grants or
+live T033. It retains storage, deletion and expiry responsibilities without enabling
+real-data ingestion or model processing. Ordinary CI stays offline.
+[#193](https://github.com/PerfectThymeTech/allegro/pull/193) is not evidence of
+deployment or qualification.
 
 **Plan.** Replace the VNet-connected runner with the
 [protected synthetic evaluation path](runbooks/synthetic-evaluation.md). A standard
 GitHub-hosted runner on protected `main` submits and observes one authorized run through
 the authenticated controller. Only that controller manages the manual job through ARM.
-Only the private job calls the evaluation providers. Run #183's actual transformation
+Only the private job calls the evaluation providers. Run #252's actual transformation
 (`Deidentifier` and `AzureProviders`) on the reviewed fixtures (`tests/evaluation/v1.json`)
 in memory. Do not start the normal API or maintenance loop, copy its prompt into a smoke
 test, or allow CI or the job access to application stores, credentials or caller data.
 
-**Dependencies.** Move only T044's synthetic target packaging, dependency and image
-checks and scans to immediately after T031. Keep ordinary service checks in T044 and
-T042, T043 and T045 unchanged. Live T033 must pass before T046 and before #183 merges.
-T046 still depends on T042–T045. In the existing `app_environment` root it consumes
+**Dependencies.** The [original task IDs](https://github.com/PerfectThymeTech/allegro/blob/c9164011956250c31f67825916481eeb94354298/specs/119-evaluation-foundation/tasks.md)
+identify the deferred model work, not approval for #252. The
+[original #183 proposal](https://github.com/PerfectThymeTech/allegro/blob/1c43f3b8529520259b64a04bf0a02b5e40cfa071/docs/testing.md#protected-synthetic-evaluation-handoff-to-183)
+moved only T044 synthetic packaging and checks after T031 and required live T033
+before T046 and foundation merge. That sequencing is superseded, not a waiver
+of live qualification. Review #252's own design and
+implementation first. Package and scan the synthetic target before qualification.
+Live T033 must pass before the model integration formerly in T046 and before #252 merges.
+In the existing `app_environment` root that integration consumes
 `local.evaluation_services` (output `evaluation_services`, null when off):
 `model_account_id`, `model_endpoint`, `deployment`, `model_version`,
 `language_account_id` and `language_endpoint`. #192 alone owns both accounts and the
-deployment. T046 owns the application resources and grants for its separate identity.
+deployment. #252 owns the separately reviewed AI grants for its distinct identity.
 Size both workloads together, never against runtime quota.
 
 **Implementation question.** Are the merged prerequisites and deployment checks verified,
 and is this exact suite revision authorized? **Not established.** Record the following
-non-sensitive references on #183, not a separate certification:
+non-sensitive references on #252, not a separate certification:
 
 | Required evidence | What the maintainer must link or verify |
 |---|---|
 | Merges and authority | Merge commits for #193 and the separately reviewed workflow wiring; independent review of controller code, digest promotion, exposure and effective permissions. |
+| Activation holds | [#250](https://github.com/PerfectThymeTech/allegro/issues/250): verified single-Start operation binding, scope and named cleanup. [#251](https://github.com/PerfectThymeTech/allegro/issues/251): reviewed preservation-only saved plans, unchanged allocation and protective dependencies. Require accepted implementation and evidence for both, not merely closed issues. |
 | Protected delivery | Dated [FR-023 evidence and joint sizing](../specs/192-azure-synthetic-evaluation/data-model.md#capacity-and-cost) for CI and application peaks, model TPM/RPM and both Language operations; owner reviews of the exact `int` plan and apply, saved plan hash, cost controls and activation. |
 | Actual deployment checks | Hosted dependency checks, private connectivity to both providers, explicit external network refusal, independent smoke summary, cancellation and confirmed shutdown. Smoke does not replace T033. |
 | Reviewed revision | Protected `synthetic-evaluation.yml` run on `main`, independent approval of the exact unmerged head SHA, verified artifact and immutable image digest, fixture hash, model version and `int-evaluation` approval bound to that run. |

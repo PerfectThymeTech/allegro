@@ -1217,6 +1217,10 @@ def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision():
         "runbooks/synthetic-evaluation.md",
         "pull/193",
         "pull/183",
+        "issues/250",
+        "issues/251",
+        "issues/252",
+        "no evaluation outputs, AI grants or live T033",
         "T033 remains blocked",
         "Plan",
         "Dependencies",
@@ -1243,7 +1247,9 @@ def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision():
     ):
         assert required in handoff
     assert re.search(r"only .{0,60}T044.{0,100}after T031", handoff, re.I)
-    assert re.search(r"T033.{0,100}before T046 and before #183 merges", handoff)
+    assert "#252 depends on both #119 and #192" in handoff
+    assert re.search(r"T033.{0,100}before .*T046 and before #252 merges", handoff)
+    assert "before #183 merges" not in handoff
     assert "Smoke does not replace T033" in handoff
     assert not re.search(r"(?i)\bT033 (?:is |has )?(?:passed|complete|unblocked)\b", handoff)
 
