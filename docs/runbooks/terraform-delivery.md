@@ -92,6 +92,13 @@ is verified by the offline tests.
    the dated evidence and recalculated sizing on main. The controller reviewer
    must be independent of its author. The shared publication verifier must
    authenticate this review and both promotions; input fields cannot certify them.
+   The separate controller promotion needs an `int` environment review
+   `synthetic-control <source_sha> <digest> <configuration_sha256> permissions exposure`.
+   The trusted main publishers must finish a hosted `verified-<hash>` job only
+   after archive, scan and anonymous digest checks. For the controller the hash
+   is the digest without `sha256:`; for the evaluator it is SHA-256 of the
+   sorted, compact release JSON. Missing jobs, expired artifacts or unavailable
+   authenticated metadata block delivery. The workflow wiring is separate.
 2. Obtain the configuration SHA-256 with the existing `--operation check` on the
    exact checkout, root, environment and plan container. On the first attempt
    only, approve the protected plan job with the environment review comment
@@ -169,7 +176,7 @@ up this API. Never grant directory writes to delivery or evaluation.
 
 Verify the immutable GitHub owner and repository IDs, `int-evaluation` main-only
 policy, no bypass or self-review, and the exact federated subject. Before activation,
-check app-only tokens against the tenant, audience and separate principal allowlists
+check app-only tokens (`idtyp=app`) against the tenant, audience and separate principal allowlists
 for dispatch, job and maintenance; reject other callers and cross-route requests.
 Verify effective assignments including inherited ones. Only the controller can
 start the job: its role cannot enforce a bodyless Start. Review the actual code,
@@ -179,6 +186,18 @@ If verification fails, keep admission frozen. To roll back, confirm shutdown and
 retire through protected delivery before the directory administrator removes
 dedicated access or registration via its owning procedure. Never delete shared
 identities or remove Terraform-managed bindings in the directory.
+
+The controller reads one private `admission/slot.json` record and updates it
+only by ETag. It never creates or resets a missing record. A separately authorized
+first deployment needs a private initialization procedure for the new, unused
+container: frozen, fence and exposure zero, empty used markers, no run, verified
+consumer count, and alerts unverified. Before activation, verify routing and
+bind the review to the hash of the deployed controller's release and sizing
+projection. Missing initialization, uncertain history or a changed projection
+blocks use. Never recreate a lost record to clear a run. A signed receipt and
+timely workflow confirmation decide the outcome, not a Start response or a
+clean exit. Even after success, retain the slot until the exact named execution
+has corroborating terminal status, end time, expected exits and no pending calls.
 
 The regional workspace watches controller events keyed by opaque `execution_ref`.
 Emit `admitted`, `completed`, `failure`, `dependency_failure` and `quarantine`;

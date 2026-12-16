@@ -255,7 +255,7 @@ class Controller:
             and not run["claim"]
             and run["host_id"] == self.job + "/executions/" + identity["name"]
         )
-        self.named(run)
+        require(self.named(run)["status"] == "Running")
         challenge = {
             "identity": identity,
             "challenge": reference(),
@@ -276,7 +276,7 @@ class Controller:
         require(challenge and not run["claim"])
         key = challenge["identity"]["key"]
         require(encoded(protocol.verify(key, proof)) == encoded(challenge))
-        self.named(run)
+        require(self.named(run)["status"] == "Running")
         run["claim"] = {"key": key, "hash": digest(challenge)}
         run["challenge"] = None
         self.live(run)
@@ -335,7 +335,12 @@ class Controller:
         if operation == "reserve":
             response = self.reserve(run, body)
         elif operation == "check":
-            require(set(body) == {"operation_id"} and body["operation_id"] in run["pending_calls"])
+            require(
+                set(body) == {"operation_id"}
+                and body["operation_id"] in run["pending_calls"]
+                and not run.get("sending")
+            )
+            run["sending"] = body["operation_id"]
         else:
             from synthetic_control.execution import finish
 

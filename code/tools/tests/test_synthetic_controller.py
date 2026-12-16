@@ -1,5 +1,6 @@
 """State-machine checks with an ETag store and a named ARM execution, no live resources."""
 
+import json
 from copy import deepcopy
 from importlib.util import find_spec
 from pathlib import Path
@@ -149,9 +150,12 @@ def claim(control):
     from synthetic_protocol import Signer
 
     control.start(control.binding)
+    props = control.responses["execution"]["properties"]
+    props["status"] = "Running"
     signer = Signer(control.responses["start"]["name"])
     challenge = control.challenge(signer.identity)
     control.claim(signer.prove(challenge))
+    props["status"] = "Succeeded"
     return signer
 
 
@@ -192,6 +196,7 @@ def test_wrong_first_claimant(control, principal):
 def test_expiry_after_runner_loss_needs_actual_exit_before_reuse(control, fault):
     signer = claim(control)
     reserved = control.message("reserve", signer.message("reserve", {"kind": "model"}))
+    control.message("check", signer.message("check", {"operation_id": reserved["operation_id"]}))
     props = control.responses["execution"]["properties"]
     original = deepcopy(props)
     if fault == "status":
@@ -229,4 +234,100 @@ def test_cancellation_fences_delayed_results_and_rogue_settlements(control):
     for operation in ("reserve", "receipt", "settle"):
         with pytest.raises(ValueError):
             control.message(operation, signer.message(operation, {"status": "pass"}))
+    assert control.store.value["run"]["status"] == "fail"
+
+
+@pytest.mark.parametrize("fault", ["incomplete", "wrong", "paused", "none"])
+def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
+    from synthetic_control import execution
+    from synthetic_evaluation import supervisor, worker
+    from synthetic_protocol import digest, summary
+
+    binding = control.binding
+    control.sizing["schedule"]["model_calls"] = 1
+    control.store.value["reviewed"] = digest(control.record)
+    control.start(binding)
+    props = control.responses["execution"]["properties"]
+    props["status"] = "Running"
+    monkeypatch.setenv("RELEASE", json.dumps(binding["release"]))
+    monkeypatch.setenv("SIZING_FINGERPRINT", binding["fingerprint"])
+    monkeypatch.setattr(supervisor.time, "time", control.now)
+
+    def request(operation, body):
+        if operation == "claim":
+            return control.claim(body) if "signature" in body else control.challenge(body)
+        return control.message(operation, body)
+
+    def evaluate(_, message):
+        def transport(kind, payload, before_send):
+            before_send()
+            return {}
+
+        client = worker.Client(message, transport, control.now, binding["deadline"])
+        for kind in ("model", "pii", "detection"):
+            if kind != "pii" or fault != "incomplete":
+                client.call(kind, {})
+        return {"model": True, "pii": True, "detection": True}
+
+    status = supervisor.run(control.responses["start"]["name"], request, evaluate)
+    assert status == int(fault == "incomplete")
+    control.clock[0] = fixed_clock(560).timestamp()
+    pending = execution.observe(control, binding)
+    assert pending["status"] == "pending"
+    expected = summary(binding, "pass")
+    confirmation = {"projection": digest(expected)}
+    if fault == "incomplete":
+        assert "projection" not in pending
+        with pytest.raises(ValueError):
+            execution.confirm(control, binding, confirmation)
+        return
+    assert pending["projection"] == expected
+    if fault == "wrong":
+        with pytest.raises(ValueError):
+            execution.confirm(control, binding, {"projection": "0" * 64})
+        assert control.store.value["run"]["status"] == "pending"
+        return
+    if fault == "paused":
+        write = control.store.write
+
+        def delayed(value, tag):
+            control.clock[0] = binding["deadline"]
+            write(value, tag)
+
+        control.store.write = delayed
+        with pytest.raises(ValueError):
+            execution.confirm(control, binding, confirmation)
+        control.reconcile()
+        assert control.store.value["run"]["status"] == "fail"
+        return
+    assert execution.confirm(control, binding, confirmation) == expected
+    with pytest.raises(ValueError):
+        execution.confirm(control, binding, confirmation)
+    assert control.store.value["run"]["cleanup"] != "confirmed"
+    control.reconcile()
+    assert control.store.value["run"]["cleanup"] != "confirmed"
+    props["status"] = "Succeeded"
+    props["detailedStatus"]["replicas"][0]["containers"][0]["code"] = 1
+    control.reconcile()
+    assert control.store.value["run"]["cleanup"] == "quarantined"
+    props["detailedStatus"]["replicas"][0]["containers"][0]["code"] = 0
+    control.reconcile()
+    assert control.store.value["run"]["cleanup"] == "confirmed"
+    with pytest.raises(ValueError):
+        control.start(binding)
+
+
+def test_cancel_while_start_is_in_flight_stops_only_the_returned_name(control):
+    arm = control.arm
+
+    def racing(method, path):
+        if path.endswith("/start"):
+            control.cancel(control.binding)
+        return arm(method, path)
+
+    control.arm = racing
+    with pytest.raises(ValueError):
+        control.start(control.binding)
+    stops = [path for _, path, _ in control.calls if path.endswith("/stop")]
+    assert stops == [control.responses["start"]["id"] + "/stop"]
     assert control.store.value["run"]["status"] == "fail"

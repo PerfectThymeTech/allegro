@@ -1,0 +1,191 @@
+"""Joint verdict and independent reconciliation of the one named job execution."""
+
+import time
+from datetime import datetime
+
+from synthetic_control.admission import Controller, idle, signal
+from synthetic_protocol import Record, digest, encoded, require, summary
+
+TERMINAL = ("Succeeded", "Failed", "Stopped")
+
+
+def finish(control: Controller, run: Record, operation: str, body: Record) -> None:
+    """Called inside the claim signature/sequence and ETag transaction."""
+    if operation == "settle":
+        require(
+            set(body) == {"operation_id", "outcome"}
+            and body["outcome"] in ("completed", "unsent", "cancelled")
+            and body["operation_id"] in run["pending_calls"]
+        )
+        kind = run["pending_calls"].pop(body["operation_id"])
+        sent = run.pop("sending", None)
+        if body["outcome"] == "completed":
+            require(sent == body["operation_id"])
+            counts = run.setdefault("completed", {})
+            counts[kind] = counts.get(kind, 0) + 1
+        else:
+            run["incomplete"] = True
+        return
+    binding = run["binding"]
+    release = binding["release"]
+    expected = {
+        "binding": binding,
+        "fence": run["fence"],
+        "fixture_hash": release["fixture_hash"],
+        "model_version": release["model_version"],
+        "counts": release["expected_counts"],
+        "checks": {"model": True, "detection": True, "pii": True},
+        "complete": True,
+        "verdict": "pass",
+    }
+    require(
+        operation == "receipt"
+        and not run["pending_calls"]
+        and not run["receipt"]
+        and not run.get("incomplete")
+        and run.get("completed") == {"model": 1, "detection": 1, "pii": 1}
+        and run["model_calls"] == 1
+        and expected["counts"] == {"cases": 1, "checks": 3}
+        and encoded(body) == encoded(expected)
+    )
+    control.live(run)
+    run["receipt"] = digest(body)
+
+
+def revoke(control: Controller, binding: Record, host: str | None = None) -> None:
+    """Record failure before Stop. A late Start response may supply the missing ID once."""
+    state, tag = control.read()
+    run = state["run"]
+    require(run["binding"] == binding and not idle(state))
+    if host:
+        require(run["host_id"] in (None, host) and host.startswith(control.job + "/executions/"))
+        run["host_id"] = host
+    if run["status"] == "pending":
+        run["status"] = "fail"
+        run["decided_at"] = min(control.now(), run["stop_at"])
+    run["cleanup"] = "quarantined"
+    stop = run["host_id"] and not run.get("stop_requested")
+    if stop:
+        run["stop_requested"] = True
+    control.store.write(state, tag)
+    signal(run, "failure" if run["status"] == "fail" else "quarantine")
+    if stop:
+        control.arm("POST", run["host_id"] + "/stop")
+
+
+def timestamp(value: str) -> float:
+    instant = datetime.fromisoformat(value)
+    require(instant.tzinfo is not None)
+    return instant.timestamp()
+
+
+def termination(run: Record, props: Record, now: float) -> float:
+    """An acknowledgement, one missing exit or contradictory timestamps prove nothing."""
+    status = props.get("status")
+    require(status in TERMINAL and props.get("endTime") and props.get("startTime"))
+    start, end = timestamp(props["startTime"]), timestamp(props["endTime"])
+    require(run["binding"]["requested_at"] <= start <= end <= now)
+    replicas = props.get("detailedStatus", {}).get("replicas", [])
+    require(
+        len(replicas) == 1 and replicas[0]["name"].startswith(run["host_id"].split("/")[-1] + "-")
+    )
+    containers = replicas[0].get("containers", [])
+    require(len(containers) == 1)
+    exit_info = containers[0]
+    require(
+        exit_info["name"] == props["template"]["containers"][0]["name"]
+        and type(exit_info.get("code")) is int
+        and exit_info["status"] == status
+        and (exit_info["code"] == 0) == (status == "Succeeded")
+    )
+    return end
+
+
+def observe(control: Controller, binding: Record) -> Record:
+    state, _ = control.read()
+    run = state["run"]
+    require(run["binding"] == binding)
+    control.live(run)
+    props = control.named(run)
+    if props["status"] in ("Failed", "Stopped"):
+        revoke(control, binding)
+        return summary(binding, "fail")
+    control.live(run)
+    if run["receipt"] and props["status"] in ("Running", "Succeeded"):
+        return {"status": "pending", "projection": summary(binding, "pass")}
+    return {"status": "pending", "execution_ref": binding["execution_ref"]}
+
+
+def confirm(control: Controller, binding: Record, body: Record) -> Record:
+    projection = summary(binding, "pass")
+    require(body == {"projection": digest(projection)})
+    state, tag = control.read()
+    run = state["run"]
+    require(
+        run["binding"] == binding
+        and run["receipt"]
+        and not run["pending_calls"]
+        and not run.get("confirmation")
+    )
+    control.live(run)
+    props = control.named(run)
+    require(props["status"] in ("Running", "Succeeded"))
+    # The write consuming confirmation must *finish* in time. A lost reply or
+    # deadline between writes leaves a non-replayable pending decision, never a pass.
+    run["confirmation"] = body["projection"]
+    control.live(run)
+    control.store.write(state, tag)
+    checked, tag = control.read()
+    require(checked["run"] == run)
+    control.live(run)
+    decided = control.now()
+    if decided >= run["stop_at"]:
+        raise ValueError("synthetic_expired")
+    run.update(status="pass", decided_at=decided, cleanup="stopping")
+    checked["run"] = run
+    control.store.write(checked, tag)
+    require(control.now() < run["stop_at"])
+    signal(run, "completed", elapsed_seconds=decided - binding["requested_at"])
+    return projection
+
+
+def reconcile(control: Controller) -> None:
+    state, tag = control.read()
+    if idle(state):
+        return
+    run = state["run"]
+    binding = run["binding"]
+    if run["status"] == "pending":
+        if control.now() < run["stop_at"]:
+            return
+        revoke(control, binding)
+        state, tag = control.read()
+        run = state["run"]
+        require(run["binding"] == binding and run["status"] == "fail")
+    if not run["host_id"] or run["pending_calls"]:
+        return
+    try:
+        props = control.named(run)
+        if props["status"] not in TERMINAL:
+            if control.now() >= run["stop_at"] and not run.get("stop_requested"):
+                revoke(control, binding)
+            return
+        end = termination(run, props, control.now())
+    except ValueError, KeyError, TypeError, IndexError:
+        if run["cleanup"] != "quarantined":
+            run["cleanup"] = "quarantined"
+            control.store.write(state, tag)
+        signal(run, "quarantine")
+        return
+    run.update(cleanup="confirmed", terminated_at=end)
+    control.store.write(state, tag)
+
+
+def monitor(control: Controller) -> None:
+    """Always-on reconciliation, including recovery. Never relaunch or grant work here."""
+    while True:
+        try:
+            reconcile(control)
+        except Exception:
+            print('{"event":"dependency_failure","execution_ref":"control"}', flush=True)
+        time.sleep(1)
