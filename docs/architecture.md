@@ -347,7 +347,9 @@ restart rule. A failed text turn retains its public code but does not end the co
 Reopening keeps the original start and bucket, clears the end fields and recalculates the
 outcome at the next close. Length sums active intervals, excluding closed gaps and the final
 idle wait. A text reopen retains the previous interval's boundary, even when detail rows
-were truncated. If its running turn finished before the restart deadline, a delayed
+were truncated. A delayed checkpoint from that unfinished turn can extend its own
+restart deadline only if stamped before the previous cutoff. It cannot change the
+successor's live position, reply time or deadline. If the old turn finished in time, a delayed
 completion replaces the restart with the reply's idle deadline. When that deadline covers
 the newer admission, the two intervals count as one. The newer turn keeps its position
 and last-turn facts. Turns after goodbye count only in a metric.

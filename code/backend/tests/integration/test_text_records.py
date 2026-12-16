@@ -730,6 +730,79 @@ async def test_reopened_interval_is_independent_of_replica_order(reverse, trunca
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("reverse", [False, True], ids=["predecessor_first", "successor_first"])
+@pytest.mark.parametrize("truncated", [False, True])
+async def test_delayed_checkpoint_extends_only_its_predecessor_before_completion(
+    reverse, truncated, monkeypatch
+):
+    store = RecordStore()
+    now = store.clock.utc_now
+    origin = now()
+    reader = RecordRepository(container=store.replica("reader"), utc_now=now)
+    async with worker(store, "a") as a, worker(store, "b") as b:
+        original = start(store, "chat", "text")
+        if truncated:
+            for _ in range(257):
+                original = original.add_failure(FailedTurn(offsetMs=0, code="lost_client"))
+        first = a.begin(original, new=True)
+        await a.flush()
+        pending = []
+        with monkeypatch.context() as patch:
+            patch.setattr(a, "enqueue", pending.append)
+            store.clock.advance(20)
+            first.position("billing", "billing")
+            first.tool("billing-tool", "lookup", monotonic_ns(), "ok")
+            a.tick()
+            store.clock.advance(11)
+            first.answered(community=True)
+            first.waiting()
+        checkpoint, completion = pending
+        assert checkpoint.at == origin + timedelta(seconds=20)
+        assert completion.at == origin + timedelta(seconds=31)
+
+        async def deliver():
+            a.enqueue(checkpoint)
+            await a.flush()
+            state = (await reader.load("chat")).record
+            assert state.tool_call_count == 1
+            if reverse:
+                assert state.current_agent_id == "routing" and not state.running
+                assert state.last_checkpoint_at == origin + timedelta(seconds=31)
+                assert state.last_reply_at == origin + timedelta(seconds=32)
+                assert state.due_at == origin + timedelta(seconds=62)
+            a.enqueue(checkpoint)  # A replay must not double-count the cumulative evidence.
+            a.enqueue(completion)
+            await a.flush()
+
+        if not reverse:
+            await deliver()
+        second = b.begin(start(store, "chat", "text"), new=False)
+        second.position("routing", None)
+        second.answered(community=False)
+        await b.flush()
+        store.clock.advance(1)
+        second.waiting()
+        await b.flush()
+        if reverse:
+            await deliver()
+        store.clock.advance(30)
+        await b.sweep()
+        await b.flush()
+        final = (await reader.load("chat")).record
+        assert final.length_seconds == 32 and final.active_since == origin
+        assert final.reopen_count == 0 and not final.reopen_offsets_ms
+        assert final.truncated is truncated and final.tool_call_count == 1
+        assert len(final.tool_calls) == int(not truncated)
+        assert final.turn_id == second.nonce and final.current_agent_id == "routing"
+        assert final.current_community_id is None and not final.facts.last_answer
+        assert final.facts.community_answer and not final.facts.failed
+        assert final.last_reply_at == final.ended_at == origin + timedelta(seconds=32)
+        assert final.end_reason == "idle" and final.outcome == "unresolved"
+        assert a.counts["periodic"] == 1 and a.counts["waiting"] == 1
+        assert not a.counts["dropped"] and not b.counts["dropped"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("reverse", [False, True], ids=["predecessor_first", "successor_first"])
 @pytest.mark.parametrize("completed", [29, 30, 31])
 @pytest.mark.parametrize("truncated", [False, True])
 async def test_delayed_completion_can_bridge_only_a_premature_restart(

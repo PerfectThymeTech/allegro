@@ -118,3 +118,30 @@ def test_restart_repair_requires_the_checkpoint_owner_and_preserves_prior_interv
     separate = ended.reconcile_reopen(at(40), completed=at(51), idle_seconds=30, nonce=nonce)
     assert separate.length_seconds == 14 and separate.reopen_floor == at(81)
     assert separate.reopen_offsets_ms == (40_000, 81_000) and separate.prior_restart is None
+
+
+def test_predecessor_checkpoints_require_matching_unfinished_turn_and_current_deadline():
+    nonce = "a" * 32
+    running = record(idle_seconds=30).model_copy(update={"turn_id": nonce})
+    ended = running.resume(at(51), START, 30).wait(at(52), Facts()).effective(at(82))
+
+    def advance(row, seconds, owner=nonce):
+        return row.reconcile_reopen(NOW, checkpoint=at(seconds), nonce=owner)
+
+    assert advance(ended, 20, "b" * 32) == ended
+    assert advance(ended, 30) == advance(ended, 31) == ended
+    legacy = ended.model_copy(update={"prior_restart": None})
+    assert advance(legacy, 20) == legacy
+    idle = running.wait(at(1), Facts()).resume(at(51), START, 30)
+    assert advance(idle, 20) == idle
+    goodbye = running.resume(at(51), START, 30).finish(at(52), "goodbye", Facts())
+    assert advance(goodbye, 20) == goodbye
+    extended = advance(ended, 20)
+    assert extended.length_seconds == 21 and extended.reopen_offsets_ms == (51_000,)
+    assert extended.reopen_floor == at(50) and extended.prior_restart.checkpoint == at(20)
+    assert advance(extended, 20) == advance(extended, 50) == extended
+    assert type(ended).model_validate_json(extended.model_dump_json(by_alias=True)) == extended
+    joined = advance(extended, 40)
+    assert joined.length_seconds == 52 and joined.reopen_count == 0
+    assert not joined.reopen_offsets_ms and joined.prior_restart is None
+    assert joined.ended_at == ended.ended_at and joined.due_at == ended.due_at

@@ -381,10 +381,11 @@ class Record(RecordSummary):
         admitted: datetime,
         *,
         completed: datetime | None = None,
+        checkpoint: datetime | None = None,
         idle_seconds: int = 0,
         nonce: str = "",
     ) -> Self:
-        """Correct only the most recent split. A delayed reply may invalidate it entirely."""
+        """Correct only the most recent split using the predecessor's event time."""
         if (
             self.reopen_floor is None
             or admitted >= self.active_since
@@ -393,34 +394,45 @@ class Record(RecordSummary):
             return self
         offsets = self.reopen_offsets_ms
         retained = bool(offsets) and len(offsets) == self.reopen_count
+        if checkpoint is not None and (self.prior_restart is None or admitted >= self.reopen_floor):
+            return self
         if admitted < self.reopen_floor:
             prior = self.prior_idle
-            if completed is None:
+            evidence = checkpoint or completed
+            if evidence is None:
                 return self
             if self.prior_restart is not None:
-                # A completion belongs to the running turn, which can have started
+                # Evidence belongs to the running turn, which can have started
                 # before its last checkpoint. Only that turn can repair this split.
                 boundary = self.prior_restart
                 if (
                     nonce != boundary.turn_id
-                    or not boundary.checkpoint <= completed < self.reopen_floor
+                    or not boundary.checkpoint <= evidence < self.reopen_floor
+                    or checkpoint == boundary.checkpoint
                 ):
                     return self
                 prior = IdleBoundary(
                     since=boundary.since, reply=boundary.checkpoint, floor=boundary.floor
                 )
-            elif prior is None or not prior.reply <= admitted <= completed:
+            elif prior is None or not prior.reply <= admitted <= evidence:
                 return self
-            due = completed + timedelta(seconds=idle_seconds)
+            due = evidence + timedelta(seconds=30 if checkpoint is not None else idle_seconds)
             previous = self.sum_previous_active_ms - milliseconds(prior.since, prior.reply)
             if due <= self.active_since:
                 # The gap was real, but the previous active span lasted longer.
+                next_restart = (
+                    self.prior_restart.model_copy(update={"checkpoint": checkpoint})
+                    if self.prior_restart and checkpoint is not None
+                    else None
+                )
                 corrected = self.model_copy(
                     update={
-                        "prior_idle": prior.model_copy(update={"reply": completed}),
-                        "prior_restart": None,
+                        "prior_idle": prior.model_copy(update={"reply": evidence})
+                        if next_restart is None
+                        else None,
+                        "prior_restart": next_restart,
                         "reopen_floor": due,
-                        "sum_previous_active_ms": previous + milliseconds(prior.since, completed),
+                        "sum_previous_active_ms": previous + milliseconds(prior.since, evidence),
                     }
                 )
             else:

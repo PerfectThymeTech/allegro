@@ -324,10 +324,13 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
                 "outcome": None,
             }
         )
-    if job.kind == "periodic" and (
-        not same or (current.periodic_at and job.at < current.periodic_at + PERIOD)
-    ):
-        return current
+    if job.kind == "periodic":
+        if not same and not older:
+            return current
+        if current.periodic_at:
+            spacing = job.at - current.periodic_at
+            if (abs(spacing) if older else spacing) < PERIOD:
+                return current
     if not same and not older and job.kind != "create":
         current = current.resume(
             delta.started_at,
@@ -337,6 +340,15 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
             ordered=turn.ordered,
         )
     if older:
+        if job.kind == "periodic":
+            repaired = current.reconcile_reopen(
+                delta.started_at, checkpoint=job.at, nonce=turn.nonce
+            )
+            if repaired is current:
+                return current
+            current = repaired.model_copy(
+                update={"periodic_at": max(job.at, current.periodic_at or job.at)}
+            )
         if (
             current.prior_restart
             and current.prior_restart.turn_id == turn.nonce
@@ -349,12 +361,13 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
             return current.add_failure(
                 FailedTurn(offsetMs=milliseconds(current.started_at, job.at), code=job.failure)
             ).model_copy(update={"recent": (*current.recent[-15:], turn.nonce)})
-        current = current.reconcile_reopen(
-            delta.started_at,
-            completed=job.at if job.kind == "waiting" else None,
-            idle_seconds=delta.idle_seconds,
-            nonce=turn.nonce,
-        )
+        if job.kind != "periodic":
+            current = current.reconcile_reopen(
+                delta.started_at,
+                completed=job.at if job.kind == "waiting" else None,
+                idle_seconds=delta.idle_seconds,
+                nonce=turn.nonce,
+            )
     updated = _append(current, delta, turn.previous, turn.nonce if turn.ordered else None)
     facts = (current.facts if older else delta.facts).model_copy(
         update={"community_answer": current.facts.community_answer or delta.facts.community_answer}
