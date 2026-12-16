@@ -17,7 +17,7 @@ from management_app.models.recording import RECORDING, RUN, Action, Outcome, Rea
 from management_app.observability import Telemetry
 from management_app.security import IdentityService
 from management_app.services.recording_playback import RATE, length
-from management_app.services.recordings import STEP_MS, Actor, Grant, Recordings
+from management_app.services.recordings import STEP_MS, Actor, Grant, InvalidRunRequest, Recordings
 
 WRITE_TIMEOUT = 10
 PRIVATE = {
@@ -142,15 +142,17 @@ class RecordingAccess:
         try:
             try:
                 actor = await self._actor(request, action in {"delete", "delete_run"})
-                grant = await self.service.authorize(actor, action, target) if actor else None
+                grant = (
+                    await self.service.authorize(actor, action, target, valid_request=valid_request)
+                    if actor
+                    else None
+                )
                 if grant is None:
                     response = failure(404)
                 else:
                     reservation = grant.audit
                     try:
-                        if valid_request and not await valid_request():
-                            response, reason = failure(400), "invalid_request"
-                        elif action == "delete_run" and reservation.record.outcome == "success":
+                        if action == "delete_run" and reservation.record.outcome == "success":
                             response, reason = Response(status_code=204), action
                         else:
                             response, reason = await self._perform(action, grant, operation)
@@ -163,6 +165,8 @@ class RecordingAccess:
                     if isinstance(response, _Audio):
                         # ASGI sends the body only after dispatch has returned.
                         return response
+            except InvalidRunRequest:
+                response, reason = failure(400), "invalid_request"
             except AuditUnavailable:
                 raise
             except asyncio.CancelledError:

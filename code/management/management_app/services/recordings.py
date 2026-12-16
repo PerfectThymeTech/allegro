@@ -24,6 +24,10 @@ from management_app.services.recording_playback import BIN_SAMPLES, RATE, Playba
 STEP_MS = BIN_SAMPLES * 1000 // RATE
 
 
+class InvalidRunRequest(ValueError):
+    """An authorized but malformed request must not join the owner's operation."""
+
+
 @dataclass(frozen=True, slots=True)
 class Actor:
     key: str
@@ -107,12 +111,21 @@ class Recordings:
         first = await self.timed("store", self.store.first(target))
         return first is not None and self._member(first, target) and first.owner_key == actor.key
 
-    async def authorize(self, actor: Actor, action: Action, target: str) -> Grant | None:
+    async def authorize(
+        self,
+        actor: Actor,
+        action: Action,
+        target: str,
+        *,
+        valid_request: Callable[[], Awaitable[bool]] | None = None,
+    ) -> Grant | None:
         if not (actor.tester or actor.editor):
             return None
         if action == "delete_run":
             if not await self._owns_run(actor, target):
                 return None
+            if valid_request and not await valid_request():
+                raise InvalidRunRequest
             audit = await self.timed(
                 "audit", self.audit.reserve(action, target, actor.key, owner_run=True)
             )

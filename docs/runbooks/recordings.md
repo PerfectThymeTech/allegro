@@ -47,6 +47,8 @@ storage paths to an incident. See [policy](../security.md#test-voice-recordings)
   beginning of the run. Only an empty listing from the beginning confirms erasure. On `409`
   check drain and version conflicts. On `503` follow reconciliation below. Require `204`,
   empty prefix and completed count before declaring success. Never reuse a run ID.
+  Send no query or body: each invalid owner request returns `400` and records a separate
+  failure with zero deletions, leaving the pending or completed run audit unchanged.
 - No conversation deletion is implied. Dataset copies, if added by #158, have independent
   deletion obligations. Route those requests separately.
 

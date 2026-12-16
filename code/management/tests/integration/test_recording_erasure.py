@@ -253,23 +253,73 @@ def test_pending_retry_must_confirm_etag_before_erasing(erasure, monkeypatch, fa
 
 def test_invalid_run_request_and_missing_csrf_do_not_delete(erasure):
     erasure.blobs.add(member(1))
-    remove(erasure, 404, headers=erasure.headers | {"X-CSRF-Token": ""})
+    remove(erasure, 404, RUN_URL + "?invalid=1", headers=erasure.headers | {"X-CSRF-Token": ""})
     remove(erasure, 400, RUN_URL + "?cursor=untrusted")
     response = erasure.client.request("DELETE", RUN_URL, headers=erasure.headers, content=b"x")
     assert response.status_code == 400 and not erasure.blobs.deleted
+    denied, query, body = erasure.container.documents.values()
+    assert denied["reason"] == "not_found"
+    for item in (query, body):
+        assert item["reason"] == "invalid_request" and "checkpoint" not in item
 
 
-def test_unavailable_store_is_not_a_batch_timeout_and_replay_still_validates(erasure):
+def test_invalid_retries_audit_separately_before_and_after_completion(erasure):
+    for i in range(257):
+        erasure.blobs.add(member(i))
+    remove(erasure, 202)
+    remove(erasure, 202)
+    documents = erasure.container.documents
+    (pending,) = documents.values()
+    assert 0 < pending["deletedCount"] < 257
+
+    for outcome in ("pending", "success"):
+        owner = documents[pending["dayBucket"], pending["id"]]
+        assert owner["outcome"] == outcome
+        before = len(documents)
+        remove(erasure, 400, RUN_URL + "?cursor=private-query")
+        response = erasure.client.request(
+            "DELETE", RUN_URL, headers=erasure.headers, content=b"private-body"
+        )
+        assert response.status_code == 400
+        assert documents[owner["dayBucket"], owner["id"]] == owner
+        assert len(erasure.blobs.deleted) == owner["deletedCount"]
+        assert len(documents) == before + 2
+        for item in list(documents.values())[-2:]:
+            assert item["outcome"] == "failure" and item["reason"] == "invalid_request"
+            assert item["actor"] == OWNER and item["runId"] == RUN
+            assert item["action"] == "delete_run" and item["deletedCount"] == 0
+            assert "checkpoint" not in item and "private-" not in str(item)
+        remove(erasure, 204)
+        assert len(documents) == before + 2
+        completed = documents[owner["dayBucket"], owner["id"]]
+        assert completed["deletedCount"] == len(erasure.blobs.deleted) == 257
+        if outcome == "success":
+            assert completed == owner
+
+
+def test_unavailable_store_is_not_a_batch_timeout(erasure):
     erasure.blobs.add(member(1))
     erasure.blobs.fault = "unavailable"
     remove(erasure, 503)
     assert not erasure.blobs.deleted
     erasure.blobs.fault = None
     remove(erasure, 204)
-    remove(erasure, 400, RUN_URL + "?cursor=untrusted")
     remove(erasure, 204)
     (item,) = erasure.container.documents.values()
     assert item["outcome"] == "success" and item["deletedCount"] == 1
+
+
+def test_completed_run_cannot_mask_invalid_retry_audit_outage(erasure):
+    erasure.blobs.add(member(1))
+    remove(erasure, 204)
+    (owner,) = erasure.container.documents.values()
+    erasure.container.reject_replace = True
+    remove(erasure, 503, RUN_URL + "?invalid=1")
+    erasure.container.reject_replace = False
+    remove(erasure, 204)
+    saved, attempt = erasure.container.documents.values()
+    assert saved == owner and attempt["outcome"] == "pending"
+    assert "checkpoint" not in attempt and len(erasure.blobs.deleted) == 1
 
 
 def test_resume_both_phases_after_batch_timeout_restart_and_lost_ack(erasure):
