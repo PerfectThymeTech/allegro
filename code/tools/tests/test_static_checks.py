@@ -909,6 +909,237 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     assert "id-token" not in source
 
 
+@pytest.fixture
+def synthetic_jobs(monkeypatch):
+    """Resolved job inputs and ordered operations, not an executable Actions workflow."""
+    from synthetic_fixtures import github_responses, synthetic_environment
+
+    monkeypatch.syspath_prepend(str(SCRIPTS.parent))
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    monkeypatch.syspath_prepend(str(SCRIPTS.parents[2] / "tooling/ci"))
+    from scripts import synthetic_control as caller
+
+    record = synthetic_environment()
+    release = record["release"]
+    github = github_responses()
+    github["pull"]["merged"] = False
+    github["prepare"] = {
+        **github["dispatch"],
+        "id": release["run_id"],
+        "head_sha": release["control_sha"],
+        "conclusion": "success",
+    }
+    # The later run uses trusted main after promotion, not the build workflow's revision.
+    github["dispatch"]["head_sha"] = "1" * 40
+
+    trusted = {
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 30,
+        "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+        "ref": github["prepare"]["head_sha"],
+        "persist-credentials": False,
+    }
+    jobs = {
+        "build": {
+            **trusted,
+            "permissions": {"contents": "read"},
+            "ref": github["pull"]["head"]["sha"],
+            "steps": ["verify-head", "build-oci", "upload-artifact"],
+        },
+        "publish": {
+            **trusted,
+            "needs": "build",
+            "permissions": {"actions": "read", "packages": "write"},
+            "steps": [
+                "verify-artifact",
+                "scan-secrets",
+                "scan-high-critical",
+                "push",
+                "verify-pull",
+            ],
+            "image": f"{release['image']}@{release['digest']}",
+        },
+        "run": {
+            **trusted,
+            "ref": github["dispatch"]["head_sha"],
+            "approval": caller.approval_key(github["dispatch"], record),
+            "permissions": {
+                "contents": "read",
+                "actions": "read",
+                "pull-requests": "read",
+                "id-token": "write",
+            },
+            "environment": "int-evaluation",
+            "steps": ["POST /v1/runs", "GET /v1/runs/{ref}", "POST /v1/runs/{ref}/confirm"],
+        },
+    }
+    return record, github, jobs
+
+
+def _check_synthetic_jobs(record, github, jobs):
+    import check_action_pins
+    import synthetic_publication as publication
+    from synthetic_fixtures import fixed_clock
+
+    from scripts import synthetic_control as caller
+
+    release, dispatch = record["release"], github["dispatch"]
+    publication.review(release, github)
+    assert set(jobs) == {"build", "publish", "run"}
+    for job in jobs.values():
+        assert job["runs-on"] == "ubuntu-24.04" and 0 < job["timeout-minutes"] <= 30
+        assert job["uses"].startswith("actions/checkout@")
+        assert not check_action_pins.problems_in("uses: " + job["uses"])
+        assert job["persist-credentials"] is False
+        assert not ({"env", "secrets", "container", "services"} & job.keys())
+    build, publish, run = jobs["build"], jobs["publish"], jobs["run"]
+    publication.check_permissions("build", build["permissions"])
+    assert "environment" not in build and build["ref"] == release["source_sha"]
+    assert build["steps"] == ["verify-head", "build-oci", "upload-artifact"]
+    publication.check_permissions("publish", publish["permissions"])
+    publication.artifact_binding(release, github["artifact"])
+    assert publish["needs"] == "build" and "environment" not in publish
+    assert publish["ref"] == release["control_sha"]
+    assert publish["image"] == f"{release['image']}@{release['digest']}"
+    first, *scans, push, last = publish["steps"]
+    assert (first, push, last) == ("verify-artifact", "push", "verify-pull")
+    assert sorted(scans) == ["scan-high-critical", "scan-secrets"]
+    binding = caller.digest(release)
+    verified = {
+        "name": f"verified-{binding}",
+        "head_sha": publish["ref"],
+        "labels": [publish["runs-on"]],
+        "conclusion": "success",
+    }
+
+    def fetch_jobs(path):
+        assert path == f"actions/runs/{release['run_id']}/attempts/1/jobs?per_page=100"
+        return {"total_count": 1, "jobs": [verified]}
+
+    publication.publisher(
+        fetch_jobs,
+        github["prepare"],
+        release["control_sha"],
+        release["workflow"],
+        binding,
+    )
+    assert run["environment"] == caller.ENVIRONMENT and run["ref"] == dispatch["head_sha"]
+    assert run["permissions"] == {
+        "contents": "read",
+        "actions": "read",
+        "pull-requests": "read",
+        "id-token": "write",
+    }
+    inputs = {"operation": "run", "pr": release["pr"], "sha": release["source_sha"]}
+    now = fixed_clock(120).timestamp()
+    grant = caller.grant(dispatch, inputs, record, run["approval"], now)
+    ref = grant["execution_ref"]
+    projection = caller.summary(grant, "pass")
+    calls = []
+
+    def controller(method, path, body):
+        assert len(calls) < 3
+        calls.append(f"{method} {path}")
+        if path == "/v1/runs":
+            assert body == grant
+            return {"status": "pending", "execution_ref": ref}
+        if path == f"/v1/runs/{ref}":
+            return {"status": "pending", "projection": projection}
+        assert path == f"/v1/runs/{ref}/confirm"
+        assert body == {"projection": caller.digest(projection)}
+        return projection
+
+    assert caller.observe(grant, controller, lambda: now, lambda _: None) == projection
+    assert calls == [step.format(ref=ref) for step in run["steps"]]
+
+
+def test_synthetic_jobs_accept_reviewed_unmerged_head(synthetic_jobs):
+    record, github, jobs = synthetic_jobs
+    assert not github["pull"]["merged"]
+    assert jobs["build"]["ref"] != jobs["publish"]["ref"]
+    _check_synthetic_jobs(record, github, jobs)
+
+
+@pytest.mark.parametrize(
+    "job, changes",
+    [
+        ("build", {"runs-on": "self-hosted"}),
+        ("build", {"uses": "actions/checkout@main"}),
+        ("build", {"ref": "refs/pull/101/merge"}),
+        ("build", {"persist-credentials": True}),
+        ("build", {"permissions": {"contents": "read", "id-token": "write"}}),
+        ("build", {"permissions": {"contents": "read", "packages": "write"}}),
+        ("build", {"env": {"AZURE_CLIENT_ID": "unexpected"}}),
+        ("publish", {"ref": "a" * 40}),
+        ("publish", {"image": "ghcr.io/perfectthymetech/allegro/synthetic-evaluation:latest"}),
+        ("publish", {"steps": ["verify-artifact", "push", "verify-pull"]}),
+        ("publish", {"steps": ["verify-artifact", "scan-secrets", "push", "verify-pull"]}),
+        ("publish", {"steps": ["verify-artifact", "scan-high-critical", "push", "verify-pull"]}),
+        ("publish", {"permissions": {"actions": "read", "packages": "write", "id-token": "write"}}),
+        ("run", {"environment": "int"}),
+        ("run", {"approval": ""}),
+        ("run", {"ref": "a" * 40}),
+        ("run", {"permissions": {"contents": "write", "id-token": "write"}}),
+        ("run", {"steps": ["POST /v1/runs", "GET /v1/runs/{ref}"]}),
+        ("run", {"steps": ["az containerapp job start"]}),
+    ],
+)
+def test_synthetic_jobs_reject_unsafe_handoffs(synthetic_jobs, job, changes):
+    record, github, jobs = synthetic_jobs
+    jobs[job].update(changes)
+    with pytest.raises((AssertionError, ValueError)):
+        _check_synthetic_jobs(record, github, jobs)
+
+
+def test_synthetic_jobs_reject_another_prepare_run(synthetic_jobs):
+    record, github, jobs = synthetic_jobs
+    github["prepare"]["id"] += 1
+    with pytest.raises(AssertionError):
+        _check_synthetic_jobs(record, github, jobs)
+
+
+@pytest.mark.parametrize(
+    "stage, changes",
+    [
+        ("prepare", {"event": "pull_request_target"}),
+        ("prepare", {"head_branch": "feature"}),
+        ("dispatch", {"event": "pull_request"}),
+        ("dispatch", {"event": "push"}),
+        ("dispatch", {"head_branch": "feature"}),
+        ("dispatch", {"repository": {"id": 42, "full_name": "fork/allegro"}}),
+        ("dispatch", {"id": 106}),
+    ],
+)
+def test_synthetic_jobs_require_trusted_manual_dispatch(synthetic_jobs, stage, changes):
+    record, github, jobs = synthetic_jobs
+    github[stage].update(changes)
+    with pytest.raises(ValueError):
+        _check_synthetic_jobs(record, github, jobs)
+
+
+def test_synthetic_caller_keeps_existing_delivery_paths_separate():
+    workflows = SCRIPTS.parents[2] / ".github/workflows"
+
+    def load(name):
+        source = (workflows / name).read_text(encoding="utf-8")
+        assert "synthetic-evaluation" not in source and "synthetic-control" not in source
+        assert "synthetic_control.py" not in source and "containerapp job start" not in source
+        return yaml.load(source, Loader=yaml.BaseLoader)
+
+    deploy = load("terraform-app-environment.yml")["jobs"]["deploy"]
+    assert deploy["uses"] == "./.github/workflows/terraform-deploy.yml"
+    assert deploy["with"]["root"] == "app_environment"
+    assert '["ubuntu-24.04"]' in deploy["with"]["runner_labels"]
+    assert set(load("terraform-deploy.yml")["jobs"]) == {"plan", "apply"}
+    assert "pull_request" in load("ci.yml")["on"]
+    images = load("images.yml")
+    assert images["on"]["push"] == {"branches": ["main"], "tags": ["v*"]}
+    assert images["jobs"]["publish"]["strategy"]["matrix"]["include"] == [
+        {"image": "runtime", "context": "code/backend"},
+        {"image": "management", "context": "code/management"},
+    ]
+
+
 def test_default_ci_no_longer_uploads_temporary_compiler_diagnostic() -> None:
     root = SCRIPTS.parents[2]
     workflow = yaml.load((root / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
