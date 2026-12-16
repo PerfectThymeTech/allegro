@@ -2,23 +2,14 @@
 feature: 223-browser-test-profiling
 gate: clarify
 round: 2
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 2
+# Answered questions: clarify round 2
+
+Answered by @marvinbuss in [PR #242](https://github.com/PerfectThymeTech/allegro/pull/242#issuecomment-7778750375): Q1 A, with the additional constraints recorded in the specification's Clarifications section.
 
 Round 1 was answered by @marvinbuss in [PR #238](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7778368235). The complete answers are recorded in the specification's Clarifications section.
-
-The agent paused because these decisions need a human. Answer them from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
-
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A`.
-- **In a live agent session**, answer in chat when the agent asks.
-
-`yes` or `recommended` accepts the recommended option. You can also answer in
-your own words in five words or fewer for short-answer questions. Write
-`defer Qn: <reason>` to defer a low-impact clarify question.
 
 ## Q1: Compliant delivery of reporting workflow changes
 

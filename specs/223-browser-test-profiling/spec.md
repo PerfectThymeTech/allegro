@@ -39,6 +39,7 @@ or startup that exceeds its deadline fails the test (`docs/testing.md`).
 - Q: How should the report and lane diagram be structured? → A: A header, module table ranked by elapsed time with phase breakdown, ten slowest tests, a matching machine-readable report, and a job flowchart into `Project checks`.
 - Q: Where should reports be kept? → A: CI artifacts with default retention and run summaries; commit only non-sensitive module durations needed for balancing and the final benchmark summary.
 - Q: How should benchmark runs be obtained? → A: Organic runs only: historical baseline and at least 10 comparable PR runs per variant and platform. Report naturally cold cases and sample sizes separately and honestly; no extra dispatches.
+- Q: How should reporting workflow changes be delivered under the constitution's shared-asset rule? → A: Reuse the existing Foundation CI workflow and management test run. Keep profiling, report generation and optimization outside shared workflow files in this PR; make only necessary wiring changes, such as attaching reports, to the existing `ci.yml` in a dedicated PR coordinated with #236. No standalone browser workflow or extra benchmark runs. The conditional Windows lane remains a separate decision and PR.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -117,11 +118,12 @@ guarantees.
 ### User Story 3 - Inform a separate Windows lane pilot if still needed (Priority: P2)
 
 If, after the optimization, the Windows native job's p95 still exceeds 35
-minutes, a maintainer pilots one extra Windows lane in a separate dedicated PR:
-the management test modules are split into two partitions of whole modules,
-balanced by their measured durations. Ubuntu stays a single lane. The pilot is
-compared with the existing single lane on end-to-end time including queueing and
-runner cost; the unsplit path is retained unless all keep criteria are met.
+minutes, the decision to pilot one extra Windows lane is made separately and any
+pilot is delivered in a separate dedicated PR: the management test modules are
+split into two partitions of whole modules, balanced by their measured durations.
+Ubuntu stays a single lane. The pilot is compared with the existing single lane
+on end-to-end time including queueing and runner cost; the unsplit path is
+retained unless all keep criteria are met.
 
 **Why this priority**: The split is conditional and costs runner minutes; it is
 only worth doing when the cheaper optimization is not enough.
@@ -238,9 +240,10 @@ contains each metric for each variant, the sample sizes, and the parity result.
   cold cases and their actual sample sizes MUST be reported separately; missing
   or insufficient evidence MUST NOT be presented as a completed benchmark.
 - **FR-011**: If the Windows native job's p95 exceeds 35 minutes after the
-  optimization, the project MUST pilot exactly one extra Windows lane in a
-  separate dedicated PR, splitting management modules into two partitions of
-  whole modules balanced by measured duration; Ubuntu MUST stay a single lane.
+  optimization, a separate decision may authorize a pilot of exactly one extra
+  Windows lane in a dedicated PR, splitting management modules into two
+  partitions of whole modules balanced by measured duration; Ubuntu MUST stay a
+  single lane.
 - **FR-012**: When partitioned, the union of the partitions' collected test IDs
   MUST equal the unpartitioned collection exactly, with no duplicates, no missing
   tests and no empty partition; any violation MUST fail the run.
@@ -274,12 +277,14 @@ contains each metric for each variant, the sample sizes, and the parity result.
   piloted separately) the partitioning and parity checks. A Mermaid flowchart
   MUST show Ubuntu native, Windows lane or lanes and other jobs feeding `Project
   checks`, with partition modules labelled when applicable.
-- **FR-021**: Reporting is intended to be delivered in this feature's PR; the
-  extra Windows lane, if triggered, belongs in a separate dedicated PR.
-  Coordinate reporting with #236 and retain required job names and coverage.
-  [NEEDS CLARIFICATION: reporting workflow changes in this feature PR conflict
-  with Constitution XIII's dedicated-PR rule for shared assets; which compliant
-  delivery route should replace that part of the decision?]
+- **FR-021**: Profiling, report generation and optimization MUST be delivered
+  outside shared workflow files in this feature's PR. They MUST reuse the
+  existing Foundation CI workflow and management test run, without a new
+  standalone browser workflow or extra benchmark runs. Necessary changes to
+  the existing `ci.yml`, such as attaching reports, MUST be delivered in a
+  separate dedicated PR coordinated with #236, preserving required job names
+  and coverage. The conditional Windows lane remains a separate decision and
+  dedicated PR.
 
 ### Key Entities
 
