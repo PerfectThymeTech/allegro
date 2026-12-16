@@ -11,6 +11,9 @@ RUN --mount=type=secret,id=package_index,env=UV_DEFAULT_INDEX,required=true \
     uv pip install --no-build --require-hashes --target /app/runtime -r requirements.txt
 
 FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+# Until the pinned base includes the fixes: krb5-libs 1.22.1 has HIGH CVEs;
+# sqlite-libs fixes CVE-2026-119373/119374/119379; busybox, busybox-binsh and
+# ssl_client need the same rebuild for CVE-2026-140044. Drop pip's unused vendored libraries.
 RUN apk add --no-cache --upgrade 'krb5-libs>=1.22.3-r0' 'sqlite-libs>=3.54.1-r0' \
     'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' && \
     python -m pip uninstall --yes pip

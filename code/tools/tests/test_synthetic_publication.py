@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -76,7 +77,11 @@ def image(release):
             "config": {
                 "Labels": {
                     "org.opencontainers.image.revision": release["source_sha"],
-                    "allegro.fixture": release["fixture_hash"],
+                    **(
+                        {"allegro.fixture": release["fixture_hash"]}
+                        if "fixture_hash" in release
+                        else {}
+                    ),
                 }
             },
         }
@@ -136,12 +141,43 @@ def test_publication_jobs_never_get_azure_or_extra_authority(publication, job):
             publication.check_permissions(job, permissions | {"packages": "write"})
 
 
-def test_scan_only_verified_bytes_and_fail_if_scanner_refuses(publication, monkeypatch):
+@pytest.mark.parametrize("target", ["synthetic_control", "synthetic_evaluation"])
+def test_bounded_nonroot_image(target):
+    directory = Path(__file__).resolve().parents[1] / target
+    docker = (directory / "Dockerfile").read_text()
+    bases = [line.split()[1] for line in docker.splitlines() if line.startswith("FROM ")]
+    assert len(bases) == 3 and bases[1] == bases[2]
+    assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", name) for name in bases)
+    controller = target == "synthetic_control"
+    inputs = ["*.py"] if controller else ["worker.py", "supervisor.py", "fixture.json"]
+    assert (directory / "Dockerfile.dockerignore").read_text().splitlines() == [
+        "**",
+        "!backend/pyproject.toml",
+        "!backend/uv.lock",
+        "!tools/synthetic_protocol.py",
+        *(f"!tools/{target}/{file}" for file in inputs),
+    ]
+    assert "--mount=type=secret,id=package_index,env=UV_DEFAULT_INDEX,required=true" in docker
+    assert "uv export --frozen --no-dev --no-emit-project" in docker
+    assert "uv pip install --no-build --require-hashes" in docker
+    command = "azure" if controller else "supervisor"
+    assert docker.endswith(f'USER 10001:10001\nCMD ["python", "-m", "{target}.{command}"]\n')
+    final = docker.rsplit("FROM ", 1)[1]
+    rationale, upgrade = final.split("RUN apk add --no-cache --upgrade")
+    for package in ("krb5-libs", "sqlite-libs", "busybox", "busybox-binsh", "ssl_client"):
+        assert package in rationale and f"'{package}>=" in upgrade
+
+
+@pytest.mark.parametrize("controller", [False, True])
+def test_scan_only_verified_bytes_and_fail_if_scanner_refuses(publication, monkeypatch, controller):
     import io
     import subprocess
     import tarfile
 
     release = reviewed_release()
+    if controller:
+        release.update(image=publication.CONTROL, source_sha=release["control_sha"])
+        del release["fixture_hash"]
     raw, blobs = image(release)
     blobs[sha(raw)] = raw
     index = {
@@ -170,13 +206,18 @@ def test_scan_only_verified_bytes_and_fail_if_scanner_refuses(publication, monke
 
     def scan(args, **kwargs):
         assert kwargs["check"] and Path(args[3]).read_bytes() == buf.getvalue()
+        assert args[:3] == ["trivy", "image", "--input"]
+        assert args[-2:] == ["--exit-code", "1"]
+        assert args[7].endswith("HIGH,CRITICAL")
         calls.append(args[5])
         if len(calls) == 2:
             raise subprocess.CalledProcessError(1, "trivy")
 
     monkeypatch.setattr(publication.subprocess, "run", scan)
     with pytest.raises(ValueError):
-        publication.scan_archive(buf.getvalue() + b"changed", release, artifact)
+        publication.scan_archive(
+            buf.getvalue() + b"changed", release, artifact, controller=controller
+        )
     with pytest.raises(subprocess.CalledProcessError):
-        publication.scan_archive(buf.getvalue(), release, artifact)
+        publication.scan_archive(buf.getvalue(), release, artifact, controller=controller)
     assert calls == ["vuln", "secret"]
