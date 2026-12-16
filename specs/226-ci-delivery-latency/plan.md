@@ -23,7 +23,9 @@ flowchart LR
     H -. results .-> R
     S[Applicable SDD and independent checks] -. results .-> R
     B -. optional drill-down .-> R
-    R --> W[Weekly summary or on-demand output]
+    R --> D[Validated short-lived slices]
+    D --> W[Weekly summary]
+    R --> C[On-demand output]
 ```
 
 The report has no path back to a gate. Keep the existing dispatch
@@ -35,7 +37,7 @@ Python 3.14 in the locked tools environment, standard library for the
 portable reader and counters, existing pytest, unittest, PyYAML, Ruff,
 actionlint and documentation checks. GitHub-hosted Windows and Ubuntu,
 Actions history and summaries under repository retention, ephemeral
-runner files only. No database, new package, cloud resource, Azure quota
+runner files and short-lived reporting-only artifacts. No database, new package, cloud resource, Azure quota
 or Terraform change. Design for hundreds of runs per day, bounded API
 usage and **under 10 seconds added wall time per job**, not on average.
 
@@ -71,7 +73,7 @@ is assumed.
 | `code/tools/scripts/ci_observe.py`, `ci.py`, `test_images.py`, `verify_terraform.py`, `run_pester.py` in the same directory | Isolate optional observations from real command exits. |
 | `code/tools/scripts/ci_impact.py` | Pure change classification and retrospective comparison. |
 | `.github/workflows/ci.yml` | Existing producers, summaries, triggers, concurrency and application gate. |
-| `.github/workflows/ci-delivery.yml` | Weekly read-only report only. No browser or validation workload. |
+| `.github/workflows/ci-delivery.yml` | Bounded read-only collection and weekly reporting. No browser or validation workload. |
 | `code/tools/tests/` | Fixture-based contracts, workflow structure and negative gate tests alongside `test_static_checks.py`. |
 
 ## Delivery sequence
@@ -87,28 +89,46 @@ changing discovery, flags, fail-fast behavior or exit codes. Count the
 deliberate failure probe separately from real failures. Instrumentation
 errors must never turn a failed check green or a successful check red.
 
-Append small, best-effort summaries and one fixed-schema notice per
-instrumented job, using `always()` for cleanup when the runner survives.
-Do not install tools in cleanup. Skip unavailable producers and retain
-outer clocks. Test overhead including finalization; stop rollout on a
-budget breach or missing round-trip evidence. Do not time the reporter
-as application work. Schedule the same reader on the default branch
-weekly with a bounded timeout, pinned checkout without persisted
-credentials and only `contents: read`, `actions: read`, `checks: read`.
-No PR checkout, cache restore or artifact execution in the reader.
+Each producer that executes must append a sanitized summary and a
+fixed-schema notice. Use `always()` for cleanup when the runner survives.
+Do not install tools in cleanup. Start from the run list, not notices:
+retain even a cancelled run with zero jobs. Mark missing producer data
+unavailable and distinguish not-started from interrupted work. Failed
+emission is a telemetry gap, not a change in test status. Measure all
+overhead including finalization. Do not count reporting as application work.
+
+On the default branch schedule bounded [collection slices](contracts/delivery.md#incremental-collection)
+and a weekly reduction using the same normalization and metrics as the CLI.
+Check gaps and newer attempts before closing each window. Only this
+reporting workflow stores sanitized slices; never change Foundation CI
+permissions, upload diagnostics or trigger tests for collection. Use a
+bounded timeout, pinned actions, checkout without persisted credentials
+and only `contents: read`, `actions: read`, `checks: read`. Never check
+out a PR, restore its cache or execute artifact content in the reader.
 
 ### 2. Candidate validation (US2)
 
 Preserve `opened`, `reopened`, `synchronize`; explicitly add
 `ready_for_review`. Keep group `checks_requested`, push to `main` and
-validated manual dispatch. Scope replacement to PR runs for the same
-number; non-PR keys include event, run ID and attempt so even the third
-arrival cannot evict the second. Check same-head transitions and
-out-of-order deliveries before rollout. No sleep or path filter.
+validated manual dispatch. Give non-PR runs distinct event/run/attempt
+keys so even the third arrival cannot evict the second. No sleep or path filter.
 
-Keep `Project checks` on `always()` with the four existing application
-needs. Validate their named results **and** five distinct full-run
-receipts, including one output key per native OS, never a last-writer
+Order PR validations by the originating revision or ready transition,
+not by runner start, delivery order, run ID or head SHA alone. A fresh
+ready transition replaces active draft work even at the same SHA.
+Identify each transition separately across re-drafts. Before replacement,
+verify the same PR and an older event against current head, draft state
+and transition history. Stale, duplicate or ambiguous deliveries must
+not displace or supply evidence for the newest ready event. A single
+per-PR concurrency key is insufficient: it can evict pending work before
+any step checks freshness. Prove the workflow mechanism against reordered
+events with unchanged permissions before enabling replacement.
+
+Keep `Project checks` on `always()`. Use the reviewed mandatory application
+inventory for that workflow revision, never just the jobs returned. The
+four current application needs expand to five legs. Verify named results
+and one distinct full-run receipt per required leg even on drafts,
+including one output key per native OS, never a last-writer
 matrix value. Derive receipts from checkout's actual commit and the
 terminal required step, not the observer. Validate in the existing
 aggregator without executing upstream strings. Bind to the current
@@ -117,25 +137,36 @@ partial, non-success or malformed evidence fails with fixed job/reason;
 if an entire run is cancelled it cannot supply a pass. Require a fresh
 full run rather than accepting carried partial reruns.
 
-Proposed boundary: independent checks still block independently; use
-their timestamps in the report, not as new `needs`. Verify this reading
-of FR-011 in analysis. Preserve existing `Dependency review` behavior
+`Project checks`, `Harness checks`, `SDD gates` and `Dependency review`
+remain independent. Report the [last applicable result](data-model.md#cohorts-and-calculations)
+by event without adding dependencies. Preserve existing `Dependency review` behavior
 on group/main and validated dispatch, all scan steps, names, limits,
 matrix, permissions and required test commands.
 
 ### 3. Shadow evidence (US3–US4)
 
-After the timing baseline and #230 catalog alignment, classify only
-drafts using a complete snapshot of the event's base and head. Record
-the selection in the existing run. Never feed it to triggers, `if`,
+After testing the timing path and coordinating bucket IDs with #230,
+classify drafts using a complete snapshot of the event's base and head.
+Each draft producer must record a selection. If it never executes,
+retain the run without a prediction; exclude unknown comparisons. Never
+feed the selection to triggers, `if`,
 `needs`, commands or success conditions. Compare at observed granularity,
 not simulated savings from unknown test order. Keep #223 timings nested
 and optional. Coordinate edits to `ci.py` and `ci.yml` serially with
 #238/#242. No changes to host lifecycle or lane count.
 
-Compare matched organic periods on either side of confirmed upstream
-checkpoint adoption (#232). Missing samples remain pending, not evidence
-of success. On lost signal or missed failure, retain full execution,
+### 4. Acceptance and rollout
+
+Before merge, require simulated-quota weekly parity with fixtures, a
+separate check against available organic history, measured overhead under
+10 seconds per job and full-suite evidence on the candidate. No synthetic
+result counts as live evidence. Do not wait for a new `main` cohort to
+implement or test shadow reporting.
+
+After merge, CI maintainers under #232 verify actual weekly execution,
+at least 30 comparable organic runs per event class and matched periods
+around confirmed upstream checkpoint batching before considering #241.
+Missing samples stay provisional. On lost signal or missed failure, retain full execution,
 invalidate the pilot recommendation and document immediate restoration
 of full execution for any future #241 rollout. If telemetry interferes,
 remove the optional observation and schedule, retaining mandatory checks,

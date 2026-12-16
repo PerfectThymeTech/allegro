@@ -2,18 +2,17 @@
 feature: 226-ci-delivery-latency
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 1
+# Answered questions: analysis pass 1
 
-Reply on [PR #236](https://github.com/PerfectThymeTech/allegro/pull/236)
-in one comment starting with `@copilot`, using `Q1: A, Q2: B, …`.
-`yes` accepts the recommendation for that question. Answers resolve
-findings only. Implementation approval comes separately after a clean pass.
-The [five clarification decisions](spec.md#clarifications) still apply.
+**Answers:** [@marvinbuss, 2026-12-16](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780326441)
+on `2054b8b`: Q1: A, Q2: A, Q3: A, Q4: A, Q5: A.
+See [the five integrated decisions](spec.md#clarifications).
+No risk acceptance, dispatch or implementation approval.
 
-## Q1: Which jobs Project checks verifies
+### Q1: Which jobs Project checks verifies
 
 **Question:** Should `Project checks` verify the five application jobs while the other required checks continue to block independently? (A1, HIGH)
 
@@ -27,7 +26,7 @@ Why it matters: FR-011 says “any required job,” but [the aggregator](../../.
 | B | Revise FR-011, `plan.md` and T017–T020 to also require Harness and Dependency review as direct Foundation dependencies of Project. Keep external checks independent and required. |
 | Short | Your own resolution (10 words or fewer). |
 
-## Q2: Same-head runs already in progress
+### Q2: Same-head runs already in progress
 
 **Question:** When a draft becomes ready while its full run is still active on the same commit, should the new ready run replace that work or run alongside it? (I1, HIGH)
 
@@ -41,7 +40,7 @@ Why it matters: FR-009 allows cancellation only for superseded PR revisions. The
 | B | Preserve concurrent same-head runs. Revise the policy and T016/T018 to isolate them and cancel only work for verifiably older heads, without widening permissions. |
 | Short | Your own resolution (10 words or fewer). |
 
-## Q3: Evidence that only exists after rollout
+### Q3: Evidence that only exists after rollout
 
 **Question:** How should we separate pre-merge acceptance from observations that require the new workflow on `main` and upstream checkpoint batching? (I2, HIGH)
 
@@ -55,7 +54,7 @@ Why it matters: T015 precedes shadow work but requires 30 comparable runs per cl
 | B | Split delivery as suggested by #232: narrow this PR to measurement and reporting, then plan the remaining candidate and shadow work in a separate issue after baseline and catalog readiness. Retain all mandatory checks and keep enforcement in #241. |
 | Short | Your own resolution (10 words or fewer). |
 
-## Q4: Weekly reporting at observed volume
+### Q4: Weekly reporting at observed volume
 
 **Question:** How should the weekly report collect complete job and phase details without exhausting the repository's API allowance? (U1, HIGH)
 
@@ -69,7 +68,7 @@ Why it matters: At 416 runs, even one jobs request and two annotation reads per 
 | B | Keep a single weekly reader. Require a proven request budget and batched retrieval for the observed volume before enabling the schedule; test explicit incomplete results on exhaustion without new credentials. |
 | Short | Your own resolution (10 words or fewer). |
 
-## Q5: Work cancelled before telemetry can run
+### Q5: Work cancelled before telemetry can run
 
 **Question:** What evidence should count for a run cancelled before it can emit a summary, test counts or a draft selection? (A2, MEDIUM)
 

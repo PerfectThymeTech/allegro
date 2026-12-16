@@ -12,11 +12,9 @@
 
 ## Context
 
-Foundation CI is the repository's required validation workflow. It runs the
-same complete suite (harness, dependency review, native checks on two
-operating systems, image health and browser smoke, Terraform, and the
-in-process journey, aggregated by `Project checks`) on every pull request
-revision, merge-queue commit and push to `main`. Before this change, a newer
+Foundation CI runs application checks on every pull request revision,
+merge-queue commit and push to `main`. `Project checks` aggregates the
+application jobs, not the other top-level checks. Before this change, a newer
 run on the same reference cancels the run in progress, even on `main`.
 
 The issue's sample of 15–16 December 2026 (through 00:51 CET) holds 416
@@ -41,9 +39,17 @@ mandatory suite.
 
 - Q: Does this feature enforce draft selection? → A: No. Drafts run the full suite; #241 tracks enforcement after the shadow pilot.
 - Q: Can a ready-for-review event reuse a pass for the same head? → A: No. Every transition starts a fresh full suite, even without a new commit.
-- Q: Which runs should a newer revision cancel? → A: Only superseded revisions of the same pull request. Preserve every `main` and merge-group run.
-- Q: How do maintainers get the report? → A: On demand for a chosen period and automatically each week, plus a short summary for each Foundation CI run.
+- Q: Which runs should CI cancel? → A: Only superseded work on the same pull request. Preserve every `main` and merge-group run.
+- Q: How do maintainers get the report? → A: On demand for a chosen period and automatically each week, plus a short summary when the run's producer executes.
 - Q: What should readers see first? → A: Queue versus execution by event class, then phases by job and the shadow comparison. Show the measured intervals on a timeline in the testing documentation.
+
+[Analysis pass 1 answers](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780326441)
+
+- Q: What does `Project checks` aggregate? → A: Mandatory application jobs and legs only (currently five). The four top-level checks block independently; report the last applicable result by event.
+- Q: Does a ready transition supersede an active same-head draft? → A: Yes. Start fresh full validation and protect the newest ready run from delayed older events.
+- Q: What must be verified before merge? → A: Fixture parity, available organic history, overhead and full-suite evidence. #232 verifies live scheduling, cohorts and rollout comparisons before #241.
+- Q: How should weekly collection stay within quota? → A: Collect bounded slices of short-lived validated, sanitized records, deduplicate, reconcile late retries and recover gaps without more Foundation permissions or test runs.
+- Q: What if a producer never runs? → A: Keep the run, available clocks and outcome. Mark missing observations unavailable and exclude unknown comparisons.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -60,9 +66,9 @@ before adding capacity. Every later decision (selection, capacity, batching)
 depends on this baseline, and it stays useful even if draft selection is
 deferred.
 
-**Independent Test**: Run the report over at least 30 comparable completed
-runs and check that every figure listed above appears per event class and
-that the totals match the run history.
+**Independent Test**: Compare reports with known fixture totals and
+separately reconcile available organic runs against their history. Verify
+the 30-run threshold without presenting fixtures as a live baseline.
 
 **Acceptance Scenarios**:
 
@@ -83,9 +89,12 @@ that the totals match the run history.
    silently.
 4. **Given** the instrumentation is active, **When** any job runs, **Then**
    recording its timings adds less than 10 seconds to that job.
-5. **Given** a weekly report, **When** a maintainer requests the same period
-   on demand against the same run history, **Then** the two reports agree
-   and each Foundation CI run has its own short timing summary.
+5. **Given** overlapping slices, a missing interval and a late retry under
+   a simulated quota, **When** collection recovers, **Then** the weekly
+   report matches the on-demand report for the same period and cutoff.
+6. **Given** a run interrupted before its producer starts, **When** the
+   report is read, **Then** it retains the outcome and available clocks,
+   identifies unavailable detail and omits unknown comparisons.
 
 ---
 
@@ -101,7 +110,7 @@ checks. It must hold before any draft tiering can be piloted.
 
 **Independent Test**: Mark a draft pull request ready for review without
 pushing, and check that a complete suite runs for that head. Simulate a
-missing, skipped, cancelled or older-commit required job and check that the
+missing, skipped, cancelled or older-commit application leg and check that the
 aggregated required check fails.
 
 **Acceptance Scenarios**:
@@ -114,8 +123,8 @@ aggregated required check fails.
 3. **Given** pending or running checks for `main` or a merge group, **When**
    more pushes or merge groups arrive, **Then** each retains its own full
    run without cancelling or replacing earlier work.
-4. **Given** any required job is missing, skipped, cancelled, or reports a
-   result for a different commit than the one tested, **When** `Project
+4. **Given** a mandatory application job or leg is missing, skipped,
+   cancelled or reports a result for a different commit, **When** `Project
    checks` aggregates, **Then** it fails with a message that names the job
    and the reason.
 5. **Given** this feature is merged, **When** the required checks are
@@ -126,6 +135,9 @@ aggregated required check fails.
 6. **Given** an active pull request run, **When** a new revision supersedes
    it, **Then** CI cancels the old revision's work without affecting other
    pull requests, merge groups or `main`.
+7. **Given** a draft run still in progress, **When** the same head becomes
+   ready, **Then** the ready run replaces the draft with a fresh full suite.
+   A delayed older event cannot cancel, displace or satisfy the ready run.
 
 ---
 
@@ -166,13 +178,13 @@ it would save and whether it would have missed any failure.
 **Why this priority**: Enforcement is only safe once the comparison shows no
 missed failures; the pilot produces that evidence.
 
-**Independent Test**: For a set of draft runs, check that each has a
-recorded selection, that the full suite still ran, and that the report lists
-every failure that occurred outside the selected parts.
+**Independent Test**: For drafts reaching the producer, verify the recorded
+selection and compare it with full results. Check that omitted failures
+are listed and incomplete comparisons are excluded, not counted as matches.
 
 **Acceptance Scenarios**:
 
-1. **Given** a draft pull request revision, **When** Foundation CI runs,
+1. **Given** a draft pull request revision, **When** its selection producer runs,
    **Then** the selection is recorded and the full suite runs and decides
    the result exactly as before.
 2. **Given** shadow-mode records for a period, **When** the report is
@@ -184,9 +196,9 @@ every failure that occurred outside the selected parts.
 
 - A job is re-run (a new attempt): each attempt is recorded, the report
   counts retries, and only the latest attempt decides the run's result.
-- A run is cancelled before some jobs were created or started: the record
-  marks those jobs as not started rather than omitting them, and the run's
-  consumed minutes count as cancelled time.
+- A run is cancelled before any job starts: keep the run even with no job
+  records. Distinguish not-started from interrupted work. Count observed
+  minutes of cancelled runs, never an invented duration or test count.
 - A job fails before its phases emit timings (for example during checkout):
   the record still carries the job's creation, start and completion times
   and the phases it reached.
@@ -208,18 +220,22 @@ every failure that occurred outside the selected parts.
 
 #### Delivery telemetry
 
-- **FR-001**: Every Foundation CI job MUST produce a timing record with the
+- **FR-001**: History MUST include every Foundation CI run, including
+  interrupted and never-started runs, with its outcome and available clocks.
+  For each job attempt the report MUST record the
   run and job identity, attempt number, event class (pull request draft,
   pull request ready, merge queue, `main`, manual), tested commit, job
   creation, start and completion times, conclusion (success, failure,
-  cancelled, skipped), and the duration of each expensive phase.
+  cancelled, skipped), and the duration of each expensive phase. Mark
+  unavailable fields explicitly, including missing producer observations.
 - **FR-002**: The expensive phases MUST at least cover environment
   preparation, source and tooling checks, frontend and browser preparation,
   application tests, the in-process journey, image build and smoke, image and
   dependency audits, Terraform checks and documentation checks.
-- **FR-003**: Timing records MUST include the number of tests that passed,
-  failed and were skipped for each test phase, and whether the dependency
-  cache was restored (hit, partial or miss) for each job that uses it.
+- **FR-003**: When the producer runs, timing records MUST include the number
+  of tests that passed, failed and were skipped for each test phase, and
+  whether the dependency cache was restored (hit, partial or miss) for
+  each job that uses it.
 - **FR-004**: Timing records MUST be sanitized: they contain only
   identifiers, commit hashes, event classes, job and phase names, times,
   durations, counts, conclusions and cache status, and never log text,
@@ -229,15 +245,21 @@ every failure that occurred outside the selected parts.
 - **FR-006**: The delivery report MUST compute, separately for pull request,
   merge-queue and `main` runs, the median and 95th percentile of queue time
   (job creation to start), execution time (start to completion), each phase
-  duration, and time from run creation to the last required result; and the
+  duration, and time from run creation to the last applicable required
+  result for that event, separately from `Project checks` latency; and the
   runner minutes of successful, failed and cancelled runs and the number of
   retried jobs.
 - **FR-007**: The report MUST state the number of runs each figure is based
   on and flag any figure based on fewer than 30 comparable runs as not yet a
   baseline.
 - **FR-008**: Maintainers MUST be able to run a command for a chosen period.
-  A scheduled workflow MUST publish the report weekly. Every Foundation CI
-  run MUST also have a short, sanitized timing summary.
+  A scheduled workflow MUST publish the report weekly. It MUST collect
+  bounded slices within the available quota, validate and retain only
+  short-lived sanitized records, deduplicate
+  overlaps, incorporate late retries and recover gaps. Unrecovered gaps
+  MUST be visible. Reporting MUST NOT expand Foundation CI permissions or
+  start extra tests. Each producer that runs MUST emit a short, sanitized
+  timing summary.
   Both reports MUST lead with one table per event class (pull request,
   merge queue, `main`) comparing median and p95 queue time, execution time
   and time to the last required result, alongside runner minutes and the
@@ -250,15 +272,20 @@ every failure that occurred outside the selected parts.
 - **FR-009**: Foundation CI MUST run the complete mandatory suite for every
   ready-for-review pull request head, every new revision of a
   ready-for-review pull request, every merge-queue commit and every push to
-  `main`. CI MUST cancel superseded revisions of the same pull request
-  only. It MUST preserve all queued and running `main` and merge-group
-  runs, even when multiple newer runs arrive.
+  `main`. Only a newer revision or ready transition for the same PR
+  supersedes earlier validation. CI MUST cancel superseded PR work,
+  including an active draft on the same SHA. Delayed older events MUST
+  NOT evict the newest ready run. Preserve all queued and running `main`
+  and merge-group runs, even when multiple newer runs arrive.
 - **FR-010**: Every `ready_for_review` event MUST trigger a fresh complete
   mandatory suite for the current head, even if the commit is unchanged.
   A previous run for that commit MUST NOT substitute for the new run.
-- **FR-011**: `Project checks` MUST fail when any required job is missing,
-  skipped, cancelled, failed, or reports a result for a commit other than the
-  tested one, and MUST name the job and the reason.
+- **FR-011**: `Project checks` MUST require success from every mandatory
+  application job and leg for the candidate, including on drafts. Today
+  these are native Windows, native Ubuntu, images, Terraform and the
+  in-process journey. It MUST fail and name the job and reason for missing,
+  skipped, cancelled, failed or stale work. It MUST NOT aggregate the
+  other independent top-level checks.
 - **FR-012**: No draft-only, partial or shadow result MAY satisfy
   `Project checks` or any other required check.
 - **FR-013**: `Project checks`, `Harness checks`, `SDD gates`,
@@ -277,13 +304,14 @@ every failure that occurred outside the selected parts.
   manifests and locks, workflow and other CI control-plane files, and mixed
   change sets the map does not cover MUST select the full suite, and the
   selection MUST record which input forced it.
-- **FR-016**: For every draft revision, Foundation CI MUST record the
+- **FR-016**: Whenever the draft producer runs, it MUST record the
   selection in shadow mode only. The full suite MUST run and alone decide
   the result. This feature MUST NOT include an enforcement switch.
 - **FR-017**: The report MUST compare each shadow selection with the full
   results: selected parts, estimated runner minutes and time to first
   failure under the selection, and every failure outside the selected parts
-  (a missed failure).
+  (a missed failure). Omit unknown comparisons from estimates and parity
+  counts, retaining the run and the reason for exclusion.
 
 #### Targets and rollback
 
@@ -313,12 +341,15 @@ every failure that occurred outside the selected parts.
 
 ### Measurable Outcomes
 
-- **SC-001**: A maintainer can tell for any completed run, within 2 minutes,
-  how long its jobs waited for a runner, how long each expensive phase took,
-  and why it ended (success, failure, cancellation or retry).
-- **SC-002**: A baseline of at least 30 comparable runs per event class
-  reports median and 95th-percentile figures and runner minutes as listed in
-  FR-006.
+- **SC-001**: Within 2 minutes a maintainer can locate any completed run's
+  outcome, available queue and phase timings, and which jobs never started
+  or lost observations through interruption.
+- **SC-002**: Before merge, demonstrate weekly/on-demand fixture parity
+  under simulated quota, reconcile available organic history and provide
+  real overhead and full-suite evidence (SC-003, SC-006). Simulations never
+  count as live evidence. After merge, #232 verifies weekly execution,
+  FR-006 baselines of at least 30 comparable real runs per event class and
+  before/after rollout comparisons before any enforcement decision in #241.
 - **SC-003**: Recording timings adds less than 10 seconds to every job.
 - **SC-004**: After the upstream checkpoint batching, cancelled runs account
   for less than 15% of runner time (initial target, tracked, not a merge

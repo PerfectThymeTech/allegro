@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -52,3 +52,8 @@ on the human's behalf.
 - 2026-12-16 — plan created or updated; #238/#242 share one existing management invocation, no extra lane or dispatch; #241 owns enforcement
 - 2026-12-16 — tasks created or updated: 30 unchecked tasks, measurement MVP first
 - 2026-12-16 — analyze pass 1: 5 findings posted as questions (A1, I1, I2, U1 HIGH; A2 MEDIUM). All 19 FRs and 5 buildable SCs mapped to 30 tasks; SC-004/005 tracked outcomes. All 6 model field groups covered. No accepted risks; approval pending.
+- 2026-12-16 — reopened clarify and downstream gates for the five human remediations to the spec, design and tasks (PR #236 comment 7780326441); no approval or risk acceptance
+- 2026-12-16 — analyze pass 1: @marvinbuss answered Q1–Q5 A/A/A/A/A at 2054b8b (PR #236 comment 7780326441); independent gates, ready supersession, #232 live evidence, bounded collection and interrupted history
+- 2026-12-16 — clarify passed after 1 round; fresh scan after analysis answers found no remaining requirements questions (16/16 checklist items passing)
+- 2026-12-16 — plan created or updated: application-only receipts, independent reporting, ordered supersession, bounded reporting slices and separate pre-merge and #232 evidence
+- 2026-12-16 — tasks created or updated: refreshed T001–T030 against all five decisions; no implementation tasks completed

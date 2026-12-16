@@ -1,8 +1,9 @@
 # Delivery observations and metrics
 
 All times are UTC instants; elapsed values use seconds before presentation.
-No new persistent store. Rebuild from a bounded history window, recording
-the observation cutoff. Retention gaps are reported, never interpolated.
+Rebuild from bounded history windows or validated [temporary slices](contracts/delivery.md#incremental-collection)
+with an explicit observation cutoff. No permanent store. Retention gaps
+are reported, never interpolated.
 
 ## Identity and lifecycle
 
@@ -19,7 +20,9 @@ and `Shadow.selection`. Each group includes its row's keys and invariants.
 | Signal | Candidate + event occurrence + expected check and producer; conclusion, completion | Match an applicable result only to its own candidate. A signal is not a job-minute observation. |
 | Shadow | Draft attempt + map version; selected buckets, fixed reason codes, actual and projected observations | Not a validation result. Missing input selects full; missing outcome is indeterminate, not agreement. |
 
-Queued → running → terminal (success, failure, cancellation, skipped,
+Start with one row per run, even without attempts visible or jobs started.
+Resolve the expected application inventory by workflow version and event,
+not the observed job count. Queued → running → terminal (success, failure, cancellation, skipped,
 timeout or other provider outcome). Cancellation can bypass either earlier
 state. Preserve the raw **enumerated** outcome: timeout is a failure;
 skips and unknowns are not passes. Unfinished work is shown separately.
@@ -51,8 +54,10 @@ conflicting identities and impossible counts are invalid, not zero.
   denominator. Do not mistake this for recoverable cost or invoiced minutes.
 - Report time to `Project checks` separately. For last required result,
   take the latest applicable terminal result minus Foundation run creation.
-  Include Project, Harness and Dependency review; include SDD on PR/group
-  and independently required scans per reviewed event policy. Join external
+  PR and group require Project, Harness, Dependency review and SDD; main
+  requires the three Foundation results, not SDD. Keep any independently
+  required scans applicable to that event. These are reporting joins,
+  not new Project dependencies. Join external
   checks by expected app/workflow, source SHA, PR or group identity and
   corresponding event window, not name alone. Distinguish a PR source SHA
   from Foundation's tested SHA. Reject ambiguous same-head joins, older
@@ -62,7 +67,9 @@ conflicting identities and impossible counts are invalid, not zero.
 - First failure = earliest observed failing phase completion (job end if
   no phase detail, labelled coarse) minus run creation across attempts.
   No failure → not applicable. Compare observed full vs shadow using the
-  [contract](contracts/delivery.md); never treat missing evidence as zero.
+  [contract](contracts/delivery.md). A missing producer means no known
+  prediction, not a full selection. Exclude indeterminate comparisons
+  from estimates and match rates; show excluded counts and reasons.
 - Before/after: record the adoption boundary, window lengths, sample sizes,
   run starts per day and per PR, runner-minutes/day, cancelled share,
   coverage, failures and all latency distributions by matched workload.

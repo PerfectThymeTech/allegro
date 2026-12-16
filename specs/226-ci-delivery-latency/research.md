@@ -29,8 +29,11 @@ capacity, timeouts or dispatch runs to fill gaps.
 
 **Decision.** Distinguish the PR head from the checkout of the
 [synthetic merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
-Keep `needs` and verify distinct checkout receipts from both native legs
-and each other application job. Require a new run for every ready event.
+Keep application-only `needs` and verify distinct checkout receipts from
+both native legs and each other mandatory application job. Require a new
+run for every ready event, superseding a same-head draft. A shared PR
+key alone cannot protect newer work from delayed events: GitHub does
+not guarantee concurrency ordering.
 Use unique groups outside PRs: merely turning off `cancel-in-progress`
 can still [replace pending runs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
 
@@ -63,7 +66,13 @@ on the critical path. They are untrusted, can be missing or duplicated,
 and never prove a gate. The weekly reader runs trusted default-branch
 code, not code or executables obtained from reported runs.
 
-**Rejected.** A required collector risks failing otherwise healthy jobs.
+**Decision.** Spread read-only collection across bounded windows. At the
+issue's volume, one jobs and two annotation calls per run would already
+require 1,248 calls for 416 runs, above the [standard hourly allowance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+of 1,000 per repository. Use validated short-lived reporting artifacts
+and a weekly reduction instead of relying on a larger token budget.
+
+**Rejected.** A single weekly crawl risks systematic gaps. A required collector risks failing otherwise healthy jobs.
 A privileged completion workflow per revision adds demand and trust
 boundaries; a schedule in Foundation CI would start validation itself.
 Summary Markdown alone is not a structured history interface.
@@ -87,6 +96,7 @@ owner per [#232](https://github.com/PerfectThymeTech/allegro/issues/232).
 
 **Rejected.** No separate browser run, lane pilot, duplicated setup,
 paid capacity or benchmark dispatch. Timing works without profiling.
-Only compare shadow predictions after baseline and catalog alignment
-with #230; [#241](https://github.com/PerfectThymeTech/allegro/issues/241)
-alone tracks later enforcement.
+Coordinate the shadow buckets with #230 now. A default-branch schedule
+and future checkpoint rollout cannot be demonstrated by draft fixtures.
+#232 verifies live scheduling, real cohorts and comparisons before
+[#241](https://github.com/PerfectThymeTech/allegro/issues/241) considers enforcement.

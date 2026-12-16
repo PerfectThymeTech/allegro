@@ -21,21 +21,33 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
   60 s jobs use two runner-minutes, not two minutes of elapsed latency.
   For ordered durations 1–30 s, median = 15.5 s and p95 = 29 s. At 29
   distinct runs show provisional, even with retries. Check interrupted
-  attempts, never-started jobs, duplicate pages and bad annotations.
-- Exercise the actual aggregate step with fixture inputs. Require five
-  successful application receipts. Remove Windows, change the SHA, replay
+  attempts and runs cancelled with zero jobs. Expect history and known
+  clocks, null unavailable values with reasons and no invented matches.
+- Replay a synthetic week including a 416-run burst requiring over 1,000
+  reads. Simulate a 1,000-request hourly quota and a competing consumer.
+  Include duplicate pages, late retries, a missed schedule, expired,
+  malformed and wrong-origin slices. Verify bounded requests, explicit
+  gaps, recovery and exact [weekly parity](contracts/delivery.md#incremental-collection)
+  with a complete reference read at the same cutoff.
+- Exercise the actual aggregate step with fixture inputs. Require all
+  mandatory application receipts (currently five) on drafts and ready
+  runs. Remove each leg in turn, change the SHA, replay
   a draft or prior attempt, skip an audit or cancel a job: each must block
   with a job and reason. Break the observer: the original outcome stays.
 - Replay draft → ready → draft → ready on one head, then a new revision,
   unrelated PRs, three overlapping main pushes and rebuilt groups. Expect
-  distinct ready validations, no eviction of non-PR work and no trigger
-  loss. Test the existing manual path with fixtures only.
+  replacement of active drafts and distinct ready validations. Deliver
+  older events last, both while the latest ready run is pending and while
+  running: it must survive. Protect all non-PR work. Test manual inputs
+  offline only. Delay each independent required result: Project stays
+  application-only and the report waits for the last applicable signal
+  (including SDD for PR/group, not main).
 - Check each [impact rule](contracts/delivery.md#draft-prediction), rename,
   dependency and unknown fallback. Inject an omitted failure alongside a
   selected one. See both actual failures and the missed one, never green
   from selection. Repeat without browser profile data: same gate and costs.
 
-## Read-only acceptance after approval
+## Pre-merge evidence after approval
 
 From a trusted checkout with read access to Actions, contents and checks,
 choose retained UTC windows. For example, the following illustrates the
@@ -46,18 +58,27 @@ python3 code/tools/scripts/ci_delivery.py --from 2026-12-15T00:00:00Z --until 20
 python3 code/tools/scripts/ci_delivery.py --from 2026-12-15T00:00:00Z --until 2026-12-16T00:00:00Z --run 49665112582 --format json
 ```
 
-Compare the weekly summary against the same window and cutoff on demand.
+Reconcile available organic history against provider records separately.
 Check section order, denominators and exclusions against [the model](data-model.md).
 For one recent completed run, time a maintainer locating the queue,
 phases and outcome (≤2 minutes). Compare both OS summaries to actual
 step clocks and counts, including a failing run. Measure cumulative
 observer wall time including output and cleanup on success and failure;
 reject any job at or above 10 s. Verify that independent statuses remain
-visible and the browser profile is never added twice.
+visible and the browser profile is never added twice. Require real full
+candidate validation, unchanged tests and scans, summary and notice
+round-trip and a selection when the draft producer ran. Record available
+samples and gaps. Fixtures cannot substitute for live evidence.
 
-Use only organic runs. Record sample sizes and comparable workflow,
+## Post-merge verification under #232
+
+CI maintainers verify actual weekly execution against on-demand output
+for the same history and cutoff before considering #241. Use only
+organic runs. Record sample sizes and comparable workflow,
 platform and cache cohorts for each event class. Repeat around confirmed
 checkpoint adoption, comparing starts, runner demand, cancelled share,
 median/p95, coverage and first failure. Do not declare a baseline below
-30 comparable runs or missing evidence a pass. Keep full validation on
-any discrepancy and follow the [rollback policy](plan.md#delivery-sequence).
+30 comparable runs per event class or missing evidence a pass. All three
+checks (schedule, real cohorts, rollout comparison) precede any #241
+decision. Keep full validation on any discrepancy and follow the
+[rollback policy](plan.md#4-acceptance-and-rollout).

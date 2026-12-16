@@ -17,7 +17,7 @@ on-demand run IDs. Never silently truncate the population.
    Project latency, median/p95, denominators, outcomes, retries, minutes
    and cancelled share. Show provisional or incomplete data prominently.
 2. Per-job phases, counts and cache state; link to the known run by numeric
-   ID. A run summary shows available local durations, outcome and counts;
+   ID. Producers must summarize available local durations, outcome and counts;
    provider completion and later independent results come from the reader.
 3. Draft comparisons by run and aggregate: coverage, observed vs projected
    minutes and first failure, misses and indeterminate cases. JSON carries
@@ -34,10 +34,41 @@ Exit 0 for valid reports including small samples, 2 for bad arguments,
 1 with a sanitized diagnostic and explicit partial coverage on inaccessible
 history, truncation or rate exhaustion. No validation job depends on it.
 
+## Incremental collection
+
+Only the reporting workflow collects hourly slices and reduces the
+previous UTC week. Use the same reader as the CLI. Bound each pass by
+a request cap, remaining repository quota less a reserve, response size
+and elapsed time. Include discovery, retries, pagination and artifact
+reads in the budget. Stop before exhaustion, save progress and resume
+on later schedules without starting tests or increasing permissions.
+
+- Record covered half-open UTC creation intervals, cutoff, unfinished
+  IDs, gaps and continuation position alongside versioned, validated
+  observations. Keep sanitized reporting artifacts for 14 days, never
+  raw responses or credentials. Accept only artifacts from this repository's
+  scheduled reporting workflow on the default branch. Bound compressed
+  and decoded sizes and validate the schema again on read.
+- Reconcile overlaps by [provider IDs](../data-model.md#identity-and-lifecycle).
+  Keep the newest valid observation at or before cutoff per execution.
+  Refresh unfinished jobs, independent signals and the window's run list
+  to find late retries even for runs created in earlier slices. Fetch
+  changed attempts and recompute totals without counting carried jobs twice.
+- Prioritize missing, expired or rejected intervals and unresolved IDs on
+  the next pass. Never infer coverage from artifact presence. If gaps
+  remain at reduction, list them and mark totals incomplete. Backfill
+  from retained history when available. Retries after cutoff affect a
+  later report, not a frozen comparison.
+- After recovery, require identical rows, exclusions, counts and metrics
+  for weekly and on-demand reports from the same history and cutoff.
+  Test with a simulated quota; verify real weekly operation under #232.
+
 ## Optional producer data
 
-`delivery-v1` notice: one compact, single-line, size-bounded JSON object
-per job, with positive `run`, `attempt`, allowlisted `job`, `os`, `event`,
+Optional for validation, required when the producer runs: a sanitized
+summary and `delivery-v1` notice. Emit one compact, single-line,
+size-bounded JSON object per job, with positive `run`, `attempt`,
+allowlisted `job`, `os`, `event`,
 `action`, `draft` boolean where known, `head`, `base`, `tested` full hex
 SHAs where applicable, `cache`, `phases` and optional `shadow`. Bind to
 the provider job via its check-run ID. Each phase supplies a fixed ID,
@@ -55,7 +86,8 @@ persist paths, test names, fixture payloads, commands, environment values,
 URLs from input, logs or raw test reports. Reject invalid detail without
 losing provider facts or changing command status. If a runner never
 starts or cleanup is interrupted, reconstruct available history and flag
-the absent summary and fields.
+the absent summary and fields. Preserve even runs with zero jobs. Missing
+emission after a producer ran is a reporting defect, not a validation failure.
 
 **#238/#242 handoff.** Reserve a separate browser-profile summary section
 and optional drill-down by repository/run/attempt/native OS/tested SHA,
@@ -92,6 +124,8 @@ unit/contract set, **not** a second invocation. Browser means the complete
 owned-host browser tier. Retain fixed setup, source, harness, dependency,
 scan and gating work in every estimate.
 
+If the draft producer executes, require its selection even on full fallback.
+If it never executes, report selection unavailable, not a full prediction.
 Compare actual full observations to the proposed bucket set. Count each
 test once (contract within quick); keep unmatched integration failures
 visible. Report each failing omitted bucket and its failure count, even
@@ -100,5 +134,6 @@ measured, disjoint omitted spans from actual execution. For first failure
 retain observed queue/start times and subtract only earlier omitted serial
 work in that job. No surviving failure → “would miss” if full failed.
 Missing outcomes, mixed indivisible spans or cancellation → mark affected
-estimates indeterminate; never claim savings or parity from incomplete
+estimates indeterminate and omit them from comparison denominators.
+Never claim savings or parity from incomplete
 evidence. No branch, command or required result consumes the prediction.
