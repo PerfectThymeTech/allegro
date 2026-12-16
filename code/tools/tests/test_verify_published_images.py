@@ -78,6 +78,59 @@ def test_tag_free_requires_package_access_and_explicit_manifest_absence(module, 
 
 
 @pytest.mark.parametrize("image", ["runtime", "management"])
+@pytest.mark.parametrize("stage", ["listing", "manifest"])
+@pytest.mark.parametrize("problem", ["expired", "oversized"])
+def test_commit_preflight_bounds_each_read_under_one_deadline(
+    module, monkeypatch, image, stage, problem, capsys
+):
+    name = f"perfectthymetech/allegro/{image}"
+    now = 0
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    seen = []
+
+    class SlowOrLargeDocument(httpx.SyncByteStream):
+        def __iter__(self):
+            nonlocal now
+            data = {"name": name, "tags": []} if stage == "listing" else MISSING
+            yield json.dumps({**data, "detail": "private diagnostic"}).encode()
+            if problem == "expired":
+                now = 30
+                yield b" "
+            else:
+                yield b" " * (4 * 1024 * 1024)
+            pytest.fail("read beyond the commit preflight limit")
+
+    def respond(request):
+        nonlocal now
+        assert request.method == "GET" and request.url.host == "ghcr.io"
+        if request.url.path == "/token":
+            now += 10
+            return httpx.Response(200, json={"token": "synthetic-token"})
+        assert request.headers["authorization"] == "Bearer synthetic-token"
+        if request.url.path == f"/v2/{name}/tags/list":
+            seen.append("listing")
+            if stage == "listing":
+                return httpx.Response(200, stream=SlowOrLargeDocument())
+            now += 10
+            return httpx.Response(200, json={"name": name, "tags": []})
+        assert request.url.path == f"/v2/{name}/manifests/{TAG}"
+        seen.append("manifest")
+        return httpx.Response(404, stream=SlowOrLargeDocument())
+
+    args = ["--operation", "tag-free", "--image", f"ghcr.io/{name}", "--tag", TAG]
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        assert module.main(args, client=client) == 2
+    assert seen == (["listing"] if stage == "listing" else ["listing", "manifest"])
+    captured = capsys.readouterr()
+    assert not captured.err
+    assert json.loads(captured.out) == {
+        "result": "published_image_check_failed",
+        "reason": "published_image_lookup_failed",
+    }
+
+
+@pytest.mark.parametrize("image", ["runtime", "management"])
 @pytest.mark.parametrize(
     "status,body",
     [

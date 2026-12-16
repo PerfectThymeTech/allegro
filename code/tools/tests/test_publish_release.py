@@ -621,7 +621,7 @@ def test_failed_copy_readback_is_bounded_and_inconclusive(
                 now += 20
                 yield b" "
             else:
-                yield b" " * (verifier.MAX_MANIFEST_BYTES + 1)
+                yield b" " * (verifier.MAX_REGISTRY_DOCUMENT_BYTES + 1)
             pytest.fail("reconciliation kept reading past its budget")
 
     def spend_authorization_time(request):

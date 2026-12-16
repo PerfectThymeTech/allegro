@@ -40,6 +40,9 @@ on `main`, a valid `tags/list` response naming the repository; on release,
 the readable public commit manifest with a valid digest. Use the same
 access context for package evidence and destination lookup. A listing
 containing the target blocks publication; omission alone never proves absence.
+For `tag-free`, use one 30-second deadline for authorization, listing and
+manifest lookup. Stream the token response (64 KiB maximum) and each
+registry document (4 MiB maximum). An exceeded limit is inconclusive.
 Only a destination manifest 404 with a single `MANIFEST_UNKNOWN` error and
 no contradictory evidence means free. A 200 means taken, even if equal.
 Reject 401/403, bare or ambiguous 404s, unknown repositories, malformed

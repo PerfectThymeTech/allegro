@@ -32,7 +32,7 @@ INDEX_TYPES = (
     "application/vnd.docker.distribution.manifest.list.v2+json",
 )
 ACCEPT = ", ".join((INDEX_TYPES[0], OCI_MANIFEST, INDEX_TYPES[1], DOCKER_MANIFEST))
-MAX_MANIFEST_BYTES = 4 * 1024 * 1024
+MAX_REGISTRY_DOCUMENT_BYTES = 4 * 1024 * 1024
 MAX_TOKEN_BYTES = 64 * 1024
 MAX_PULL_BYTES = 4 * 1024**3
 MAX_BLOBS = 256
@@ -156,7 +156,9 @@ def manifest(
         deadline = time.monotonic() + MANIFEST_SECONDS
     bearer = token(client, name, authenticated=authenticated, deadline=deadline)
     headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity", "Accept": ACCEPT}
-    response = _pull_manifest(client, f"{REGISTRY}/v2/{name}/manifests/{tag}", headers, deadline)
+    response = _registry_document(
+        client, f"{REGISTRY}/v2/{name}/manifests/{tag}", headers, deadline
+    )
     _remaining(deadline)
     return response
 
@@ -191,10 +193,12 @@ def require_absent(response: httpx.Response) -> None:
 
 def tag_free(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
     name = repository(image, tag)
-    value = token(client, name, authenticated=True)
-    headers = {"Authorization": "Bearer " + value, "Accept": ACCEPT}
-    listing = client.get(f"{REGISTRY}/v2/{name}/tags/list", headers=headers)
+    deadline = time.monotonic() + MANIFEST_SECONDS
+    value = token(client, name, authenticated=True, deadline=deadline)
+    headers = {"Authorization": f"Bearer {value}", "Accept-Encoding": "identity", "Accept": ACCEPT}
+    base = f"{REGISTRY}/v2/{name}"
     try:
+        listing = _registry_document(client, f"{base}/tags/list", headers, deadline)
         data = strict_json(listing.content)
         if not isinstance(data, dict):
             raise ValueError
@@ -209,11 +213,15 @@ def tag_free(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
             )
         ):
             raise ValueError
-    except ValueError, RecursionError:
+        if tag in tags:
+            raise TagExists("published_image_tag_exists")
+        response = _registry_document(client, f"{base}/manifests/{tag}", headers, deadline)
+        require_absent(response)
+        _remaining(deadline)
+    except TagExists:
+        raise
+    except ValueError, RecursionError, httpx.HTTPError, httpx.InvalidURL:
         raise ValueError("published_image_lookup_failed") from None
-    if tag in tags:
-        raise TagExists("published_image_tag_exists")
-    require_absent(client.get(f"{REGISTRY}/v2/{name}/manifests/{tag}", headers=headers))
     return {"result": "tag_free", "image": image, "tag": tag}
 
 
@@ -248,7 +256,7 @@ def _descriptor(value: object, types: tuple[str, ...]) -> TypeGuard[Descriptor]:
 def _manifest_document(response: httpx.Response) -> tuple[str, dict[str, object]]:
     digest = manifest_digest(response)
     types = response.headers.get_list("Content-Type")
-    if len(types) != 1 or "," in types[0] or len(response.content) > MAX_MANIFEST_BYTES:
+    if len(types) != 1 or "," in types[0] or len(response.content) > MAX_REGISTRY_DOCUMENT_BYTES:
         raise UnsupportedManifest("published_image_manifest_unsupported")
     media_type = types[0].partition(";")[0].strip().lower()
     try:
@@ -305,7 +313,7 @@ def release_digest(response: httpx.Response) -> str:
     return digest
 
 
-def _pull_manifest(
+def _registry_document(
     client: httpx.Client, url: str, headers: dict[str, str], deadline: float
 ) -> httpx.Response:
     with (
@@ -316,7 +324,7 @@ def _pull_manifest(
     ):
         if response.status_code not in (200, 404):
             raise ValueError("published_image_digest_unavailable")
-        body = _read_document(response, MAX_MANIFEST_BYTES, deadline)
+        body = _read_document(response, MAX_REGISTRY_DOCUMENT_BYTES, deadline)
         return httpx.Response(response.status_code, headers=response.headers, content=body)
 
 
@@ -382,7 +390,7 @@ def anonymous_pull(
         bearer = token(client, name, authenticated=False, deadline=deadline)
         headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity"}
         manifest_headers = {**headers, "Accept": ACCEPT}
-        response = _pull_manifest(client, f"{base}/manifests/{tag}", manifest_headers, deadline)
+        response = _registry_document(client, f"{base}/manifests/{tag}", manifest_headers, deadline)
         digest, document = _manifest_document(response)
         if tag.startswith("sha-") and document["mediaType"] in INDEX_TYPES:
             # Historical int copies may be indexes. Release versions remain single-manifest only.
@@ -399,7 +407,7 @@ def anonymous_pull(
                 if not _descriptor(child, (OCI_MANIFEST, DOCKER_MANIFEST)):
                     raise ValueError("invalid child descriptor")
                 url = f"{base}/manifests/{child['digest']}"
-                response = _pull_manifest(client, url, manifest_headers, deadline)
+                response = _registry_document(client, url, manifest_headers, deadline)
                 actual, manifest_data = _manifest_document(response)
                 if (
                     actual != child["digest"]

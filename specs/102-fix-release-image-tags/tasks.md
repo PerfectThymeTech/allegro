@@ -67,6 +67,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 - [X] T028 [US1] Validate both post-copy tag manifests against their bytes and the single-manifest policy under the existing verification deadline. Preserve validated evidence and stop on either invalid recheck (FR-001, FR-006, FR-008, FR-013).
 - [X] T029 [US1] Bound failed-copy readback time and body size separately from verification, preserving summary time. For either image, leave inconclusive writes unknown, redact failures and never retry or continue writing (FR-008, FR-013).
 - [X] T030 [US1] Report the exact digest from the successful anonymous commit pull without another tag lookup. Verify both matrix images against a changed tag and preserve failed-pull evidence (FR-005, FR-006, FR-008).
+- [X] T031 [US1] Stream and bound commit package and destination reads under one deadline from authorization. Test expiry and oversized responses for each image, with redacted inconclusive failures before build or write (FR-005, FR-008, SC-004).
 
 ## Dependencies and execution order
 

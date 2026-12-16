@@ -27,7 +27,9 @@ always blocks publication, even if it has the expected digest. Never overwrite o
 
 Absence requires **both** read access to the exact package and a manifest lookup returning HTTP 404 with
 only `MANIFEST_UNKNOWN`. For a commit, `verify_published_images.py --operation tag-free` checks the
-package's tag list first. A listed tag blocks the write; omission alone proves nothing. For a release,
+package's tag list first. Authorization and both reads share 30 seconds; a listing or manifest
+response larger than 4 MiB stops the job before build. A listed tag blocks the write; omission
+alone proves nothing. For a release,
 the readable public commit manifest proves package access. Denial, an unreadable package, a bare 404,
 `NAME_UNKNOWN`, conflicting evidence or a timeout means **stop**. A registry response with duplicate
 JSON keys or nonstandard numbers such as `NaN`, even in nested details, cannot prove a tag is
