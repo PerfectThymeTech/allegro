@@ -140,6 +140,38 @@ def test_every_declared_pair_meets_its_minimum(mode):
     assert not failures
 
 
+def test_display_pairs_include_row_layers_tiles_notices_and_meter_target():
+    expected = set()
+    for layer in ("hover", "sel-bg"):
+        for name in ("fg", "fg-2", "fg-muted", "fg-subtle"):
+            expected.add((name, layer, ("surface",), "text"))
+        for name in ("focus", "voice", "voice-ink"):
+            expected.add((name, layer, ("surface",), "graphic"))
+    for under in (("surface",), ("surface-2",), ("hover", "surface"), ("sel-bg", "surface")):
+        for family in FAMILIES:
+            expected.add((f"{family}-ink", f"{family}-soft", under, "graphic"))
+    for family in ("voice", "warn", "danger"):
+        for base in ("surface", "bg"):
+            expected.add((f"{family}-ink", f"{family}-ghost", (base,), "text"))
+            expected.add((f"{family}-ink", f"{family}-ghost", (base,), "graphic"))
+    expected.add(("fg-2", "surface-3", (), "graphic"))
+    for base in ("surface", "surface-2", "surface-3"):
+        expected.add(("fg-muted", base, (), "graphic"))
+    assert expected <= declared()
+
+
+@pytest.mark.parametrize("mode", theme.THEMES)
+def test_meter_segments_contrast_with_track_and_target_surround_at_minimum_opacity(mode):
+    track = parse(theme.resolve("surface-3", mode))
+    assert set(theme.METER_MIN_OPACITY) == {"voice", "text", "tool", "agent", "fg-muted", "warn"}
+    for name, minimum in theme.METER_MIN_OPACITY.items():
+        assert (name, "surface-3", (), "graphic") in declared()
+        assert 0 < minimum <= 1
+        rgb = parse(theme.resolve(name, mode))[:3]
+        segment = flatten([(*rgb, minimum), track])
+        assert contrast(segment, track) >= 3, name
+
+
 def test_decorative_lines_are_not_graphic_pairs():
     foregrounds = {pair.foreground for pair in theme.GRAPHIC_PAIRS}
     assert not foregrounds & {"line", "line-soft", "line-strong"}
@@ -402,6 +434,7 @@ DARK_VALUES = {
     "danger-ink": "#FCA5A5",
     "danger-soft": "rgba(248,113,113,0.14)",
     "danger-line": "rgba(248,113,113,0.42)",
+    "danger-ghost": "rgba(248,113,113,0.05)",
     "ok": "#4ADE80",
     "ok-ink": "#86EFAC",
     "ok-soft": "rgba(74,222,128,0.12)",
@@ -473,6 +506,7 @@ LIGHT_VALUES = {
     "danger-ink": "#B91C1C",
     "danger-soft": "rgba(220,38,38,0.09)",
     "danger-line": "rgba(220,38,38,0.38)",
+    "danger-ghost": "rgba(220,38,38,0.04)",
     "ok": "#159946",
     "ok-ink": "#137136",
     "ok-soft": "rgba(21,153,70,0.1)",
