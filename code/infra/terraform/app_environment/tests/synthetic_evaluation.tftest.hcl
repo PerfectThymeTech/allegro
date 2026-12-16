@@ -31,6 +31,7 @@ override_data {
         route_table_id             = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-network/providers/Microsoft.Network/routeTables/rt-test"
       }
       private_dns_zone_ids = {
+        blob        = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-network/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net"
         cosmos      = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-network/providers/Microsoft.Network/privateDnsZones/privatelink.documents.azure.com"
         vault       = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-network/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net"
         openai      = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-network/providers/Microsoft.Network/privateDnsZones/privatelink.openai.azure.com"
@@ -42,6 +43,32 @@ override_data {
 }
 
 variables {
+  evaluation = {
+    mode          = "enabled"
+    region        = "swedencentral"
+    capacity      = 2
+    language_tier = "S0"
+    names         = { model = "fixture-model", language = "fixture-language", job = "fixture-job", controller = "fixture-control", storage = "fixturestorage" }
+    release = {
+      source_sha    = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      digest        = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      fixture_hash  = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      image         = "ghcr.io/perfectthymetech/allegro/synthetic-evaluation"
+      model_version = "2026-09-22"
+    }
+    sizing = {
+      fingerprint   = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, alert_threshold = 10, period_hours = 24, currency = "USD" }
+    }
+    evidence = [for category in ["model", "language", "network_identity", "handling", "sizing"] : {
+      category = category, owner = "fixture", observed = formatdate("YYYY-MM-DD", timestamp())
+    }]
+  }
+  control = {
+    digest        = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    api_client_id = "00000000-0000-4000-8000-000000000040"
+    owner_id      = "101"
+  }
   management_signin_secret = "fixture" # pragma: allowlist secret
   environment = {
     name            = "int"
@@ -120,6 +147,11 @@ run "synthetic_evaluation_is_off_when_omitted" {
   command = plan
 
   assert {
+    condition     = output.evaluation_services == null && length(azurerm_cognitive_account.synthetic) == 0 && length(azurerm_role_assignment.synthetic) == 0
+    error_message = "Omission must create no evaluation allocation, grants or service output."
+  }
+
+  assert {
     condition     = lookup(var.app_environment, "synthetic_evaluation", null) == null
     error_message = "The existing application configuration must not opt into synthetic evaluation."
   }
@@ -140,5 +172,51 @@ run "synthetic_evaluation_is_off_when_omitted" {
       module.model_access.live_deployment == var.app_environment.model.live.deployment
     )
     error_message = "The runtime model account and deployments must remain independent of evaluation."
+  }
+}
+
+run "isolated_allocation" {
+  command = plan
+
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = var.control })
+  }
+
+  assert {
+    condition = (
+      length(azurerm_cognitive_deployment.synthetic) == 1 &&
+      azurerm_cognitive_deployment.synthetic[0].model[0].name == "gpt-6-luna" &&
+      azurerm_cognitive_deployment.synthetic[0].model[0].version == "2026-09-22" &&
+      azurerm_cognitive_deployment.synthetic[0].version_upgrade_option == "NoAutoUpgrade" &&
+      azurerm_cognitive_deployment.synthetic[0].sku[0].name == "GlobalStandard" &&
+      azurerm_cognitive_deployment.synthetic[0].sku[0].capacity == 2 &&
+      azurerm_cognitive_account.synthetic["model"].kind == "AIServices" &&
+      azurerm_cognitive_account.synthetic["language"].kind == "TextAnalytics" &&
+      alltrue([for account in azurerm_cognitive_account.synthetic :
+        !account.public_network_access_enabled && !account.local_auth_enabled &&
+        account.network_acls[0].default_action == "Deny" && account.location == "swedencentral" &&
+        account.name != module.model_access.name
+      ])
+    )
+    error_message = "Only the pinned allocation and independent private Language service are allowed."
+  }
+
+  assert {
+    condition = (
+      length(module.synthetic_endpoint) == 2 &&
+      toset(local.synthetic_zones.model) == toset([local.zones.openai, local.zones.cognitive, local.zones.ai_services]) &&
+      toset(local.synthetic_zones.language) == toset([local.zones.cognitive]) &&
+      output.evaluation_services.model_endpoint == "https://fixture-model.openai.azure.com" &&
+      output.evaluation_services.language_endpoint == "https://fixture-language.cognitiveservices.azure.com" &&
+      output.evaluation_services.model_version == "2026-09-22" &&
+      output.evaluation_services.deployment == "gpt-6-luna" &&
+      output.environment_manifest.container_apps.runtime.name == "ca-test-runtime" &&
+      output.environment_manifest.container_apps.management.name == "ca-test-management" &&
+      module.monitoring.workspace_name == "log-test" &&
+      toset(keys(module.synthetic_identity)) == toset(["job", "controller", "dispatch"]) &&
+      toset(keys(azurerm_role_assignment.synthetic)) == toset(["model", "language", "job", "state"])
+    )
+    error_message = "Reuse regional DNS and monitoring, expose only evaluation services and never grant app store access."
   }
 }
