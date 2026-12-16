@@ -101,7 +101,10 @@ production credentials.
    attempt, artifact ID and checksum to a clean trusted publisher.
 3. **Publisher:** require distribution approval. Verify provenance, manifest and layers
    without running the image. Verify Trivy database access; block on secrets, HIGH or
-   CRITICAL findings or incomplete scans. Only the publisher may write packages. Verify
+   CRITICAL findings or incomplete scans. Both JSON reports must match the image
+   configuration digest and fit within 4 MiB each. Require an Alpine OS package
+   result from the vulnerability scan. Never log the reports.
+   Only the publisher may write packages. Verify
    GHCR push to `ghcr.io/perfectthymetech/allegro/synthetic-evaluation` and anonymous pull
    by digest. Compare manifest bytes and registry digest, not a tag or archive checksum.
    Retain the [release binding](../../specs/192-azure-synthetic-evaluation/data-model.md#reviewed-revision).

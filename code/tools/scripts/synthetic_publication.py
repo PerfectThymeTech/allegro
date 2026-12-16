@@ -144,7 +144,7 @@ def verify_image(
     blob: Callable[[str], bytes],
     *,
     controller: bool = False,
-) -> None:
+) -> str:
     if controller:
         require(
             release["image"] == CONTROL
@@ -186,6 +186,26 @@ def verify_image(
             labels["org.opencontainers.image.revision"] == release["source_sha"]
             and labels.get("allegro.fixture") == release.get("fixture_hash")
         )
+    return str(document["config"]["digest"])
+
+
+def verify_scan(data: bytes, scanner: str, image_id: str) -> None:
+    require(len(data) <= 4 * 1024**2)
+    try:
+        report = json.loads(data, object_pairs_hook=strict_object)
+        require(report["SchemaVersion"] == 2 and report["Metadata"]["ImageID"] == image_id)
+        # Trivy omits Results for a clean secret-only scan.
+        results = report.get("Results", [])
+        require(isinstance(results, list))
+        alpine = False
+        for entry in results:
+            require(isinstance(entry["Target"], str) and entry["Target"])
+            require(entry.get("Vulnerabilities", []) == [] and entry.get("Secrets", []) == [])
+            if entry.get("Class") == "os-pkgs" and entry.get("Type") == "alpine":
+                alpine = True
+        require(scanner == "secret" or alpine)
+    except ValueError, KeyError, TypeError, RecursionError:
+        raise ValueError("synthetic_scan_incomplete_or_failed") from None
 
 
 def scan_archive(
@@ -226,7 +246,7 @@ def scan_archive(
 
     prepared = take(release["digest"])
     require(descriptor["size"] == len(prepared))
-    verify_image(release, artifact, release, prepared, take, controller=controller)
+    image_id = verify_image(release, artifact, release, prepared, take, controller=controller)
     require(not files)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "image.tar"
@@ -235,24 +255,29 @@ def scan_archive(
             ("vuln", "HIGH,CRITICAL"),
             ("secret", "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"),
         ):
-            subprocess.run(
-                [
-                    "trivy",
-                    "image",
-                    "--input",
-                    str(path),
-                    "--scanners",
-                    scanners,
-                    "--severity",
-                    severity,
-                    "--exit-code",
-                    "1",
-                ],
-                check=True,
-                timeout=300,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+            with tempfile.TemporaryFile() as report:
+                subprocess.run(
+                    [
+                        "trivy",
+                        "image",
+                        "--input",
+                        str(path),
+                        "--scanners",
+                        scanners,
+                        "--severity",
+                        severity,
+                        "--format",
+                        "json",
+                        "--exit-code",
+                        "1",
+                    ],
+                    check=True,
+                    timeout=300,
+                    stdout=report,
+                    stderr=subprocess.DEVNULL,
+                )
+                report.seek(0)
+                verify_scan(report.read(4 * 1024**2 + 1), scanners, image_id)
     return prepared
 
 

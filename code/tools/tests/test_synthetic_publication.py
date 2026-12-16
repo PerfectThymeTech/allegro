@@ -169,7 +169,24 @@ def test_bounded_nonroot_image(target):
 
 
 @pytest.mark.parametrize("controller", [False, True])
-def test_scan_only_verified_bytes_and_fail_if_scanner_refuses(publication, monkeypatch, controller):
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "exit",
+        "empty",
+        "malformed",
+        "missing",
+        "wrong_os",
+        "finding",
+        "secret",
+        "wrong_id",
+        "oversize",
+        "none",
+    ],
+)
+def test_scan_only_verified_bytes_and_fail_if_scanner_refuses(
+    publication, monkeypatch, controller, fault, capsys
+):
     import io
     import subprocess
     import tarfile
@@ -210,14 +227,53 @@ def test_scan_only_verified_bytes_and_fail_if_scanner_refuses(publication, monke
         assert args[-2:] == ["--exit-code", "1"]
         assert args[7].endswith("HIGH,CRITICAL")
         calls.append(args[5])
-        if len(calls) == 2:
+        if fault == "exit" and len(calls) == 2:
             raise subprocess.CalledProcessError(1, "trivy")
+        report = {
+            "SchemaVersion": 2,
+            "Metadata": {"ImageID": json.loads(raw)["config"]["digest"]},
+        }
+        if args[5] == "vuln":
+            entry = {"Target": "image", "Class": "os-pkgs", "Type": "alpine"}
+            report["Results"] = [entry]
+            if fault == "missing":
+                del report["Results"]
+            elif fault == "wrong_os":
+                entry["Type"] = "debian"
+            elif fault == "finding":
+                entry["Vulnerabilities"] = [{"Severity": "HIGH"}]
+        elif fault == "secret":
+            report["Results"] = [{"Target": "image", "Secrets": [{"Match": "never-print"}]}]
+        elif fault == "wrong_id":
+            report["Metadata"]["ImageID"] = release["digest"]
+        data = json.dumps(report).encode()
+        if args[5] == "secret":
+            if fault == "empty":
+                data = b""
+            elif fault == "malformed":
+                data = b'{"never-print":'
+            elif fault == "oversize":
+                data += b" " * (4 * 1024**2)
+        assert "--format" in args and args[args.index("--format") + 1] == "json"
+        kwargs["stdout"].write(data)
 
     monkeypatch.setattr(publication.subprocess, "run", scan)
     with pytest.raises(ValueError):
         publication.scan_archive(
             buf.getvalue() + b"changed", release, artifact, controller=controller
         )
-    with pytest.raises(subprocess.CalledProcessError):
-        publication.scan_archive(buf.getvalue(), release, artifact, controller=controller)
-    assert calls == ["vuln", "secret"]
+    if fault == "none":
+        assert (
+            publication.scan_archive(buf.getvalue(), release, artifact, controller=controller)
+            == raw
+        )
+    else:
+        with pytest.raises(
+            subprocess.CalledProcessError if fault == "exit" else ValueError
+        ) as error:
+            publication.scan_archive(buf.getvalue(), release, artifact, controller=controller)
+        assert "never-print" not in str(error.value)
+    assert "never-print" not in str(capsys.readouterr())
+    assert calls == (
+        ["vuln"] if fault in ("missing", "wrong_os", "finding") else ["vuln", "secret"]
+    )
