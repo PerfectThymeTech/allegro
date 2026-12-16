@@ -182,6 +182,20 @@ def test_failed_setup_does_not_invent_a_call(profile, run):
     profile.validate(run)
 
 
+def test_collection_checkpoint_keeps_untouched_slots_distinct_from_zero(profile, run):
+    run.update(outcome="incomplete", suite_seconds=None)
+    module = run["modules"][0]
+    module.update(seconds=None, phases=[])
+    test = module["tests"][0]
+    test.update(seconds=None, outcome="not_run")
+    for phase in test["phases"]:
+        phase.update(seconds=None, outcome="not_run")
+    profile.validate(run)
+    test["phases"][0]["seconds"] = 0
+    with pytest.raises(profile.ProfileError):
+        profile.validate(run)
+
+
 @pytest.mark.parametrize("level", ["run", "module", "test", "phase"])
 @pytest.mark.parametrize("bad", [-1, True, "0", None, float("inf"), float("nan"), 10**400])
 def test_every_elapsed_time_requires_a_finite_nonnegative_number(profile, run, level, bad):
@@ -224,13 +238,17 @@ def test_schema_is_closed_at_every_level(profile, run, mutation, tmp_path, capsy
         (("modules",), []),
         (("phases",), []),
         (("phases", 0, "name"), "cleanup"),
+        (("phases", 0, "outcome"), "error"),
         (("modules", 0, "module"), "../test_private.py"),
         (("modules", 0, "tests"), []),
         (("modules", 0, "phases", 0, "name"), "export"),
+        (("modules", 0, "phases", 0, "outcome"), "timeout"),
         (("modules", 0, "tests", 0, "id"), "code/management/tests/unit/test_other.py::test_x"),
+        (("modules", 0, "tests", 0, "outcome"), "failed"),
         (("modules", 0, "tests", 0, "outcome"), ["passed"]),
         (("modules", 0, "tests", 0, "phases", 1, "name"), "setup"),
         (("modules", 0, "tests", 0, "phases", 1, "outcome"), "not_run"),
+        (("modules", 0, "tests", 0, "phases", 1, "outcome"), "skipped"),
     ],
 )
 def test_reject_malformed_or_misplaced_fields(profile, run, location, value):
