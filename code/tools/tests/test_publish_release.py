@@ -65,7 +65,14 @@ TOKEN = "synthetic-token"
 CLEAN = json.dumps(
     {
         "SchemaVersion": 2,
-        "Results": [{"Target": "alpine", "Class": "os-pkgs", "Type": "alpine"}],
+        "Results": [
+            {
+                "Target": "alpine",
+                "Class": "os-pkgs",
+                "Type": "alpine",
+                "Packages": [{"Name": "busybox", "Version": "1.0-r0"}],
+            }
+        ],
     }
 )
 
@@ -464,6 +471,22 @@ def test_duplicate_scan_fields_block_local_and_paired_publication(registry, imag
 
 
 @pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("inventory", [{}, {"Packages": []}, {"Packages": [{}]}])
+def test_incomplete_alpine_inventory_blocks_local_and_release(registry, image, inventory, capsys):
+    import scan_publication
+
+    result = {"Target": PRIVATE, "Class": "os-pkgs", "Type": "alpine", **inventory}
+    output = json.dumps({"SchemaVersion": 2, "Results": [result]})
+    local = f"{ROOT}/{image}:{TAG}"
+    registry.reports[local] = registry.reports[f"{ROOT}/{image}@{DIGESTS[image]}"] = output
+    assert scan_publication.main([local], run=registry.run) == 2
+    assert f"`{local}`: incomplete scan" in assert_redacted(registry, capsys)
+    assert registry.release() == 2
+    assert not registry.copies
+    assert f"{image}: incomplete scan" in assert_redacted(registry, capsys)
+
+
+@pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize("remote", [True, False], ids=["release", "local"])
 @pytest.mark.parametrize(
     "output,failure,allowed",
@@ -506,6 +529,7 @@ def test_publication_scan_policy(registry, image, remote, output, failure, allow
     assert scan[scan.index(TRIVY) + 1] == "image"
     assert scan[scan.index("--image-src") + 1] == ("remote" if remote else "docker")
     assert scan[scan.index("--scanners") + 1] == "vuln,secret"
+    assert "--list-all-pkgs" in scan
     assert scan[scan.index("--format") + 1] == "json"
     assert scan[scan.index("--timeout") + 1] == "10m"
     assert "--severity" not in scan and "--exit-code" not in scan

@@ -389,6 +389,7 @@ def test_local_scan_blocks_low_secret_before_push(
             "Target": image,
             "Class": "os-pkgs",
             "Type": "alpine",
+            "Packages": [{"Name": "busybox", "Version": "1.0-r0"}],
             "Secrets": [{"Severity": "LOW", "Match": private}],
         }
         return subprocess.CompletedProcess(

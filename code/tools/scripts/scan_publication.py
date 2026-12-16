@@ -33,7 +33,6 @@ def evaluate(output: str) -> str:
             return "incomplete scan"
         if not result["Target"].strip():
             return "incomplete scan"
-        alpine |= result.get("Class") == "os-pkgs" and result.get("Type") == "alpine"
         secrets = result.get("Secrets", [])
         vulnerabilities = result.get("Vulnerabilities", [])
         if not isinstance(secrets, list) or not isinstance(vulnerabilities, list):
@@ -48,6 +47,17 @@ def evaluate(output: str) -> str:
                 return "blocking vulnerability"
             if severity not in ("UNKNOWN", "LOW", "MEDIUM"):
                 return "incomplete scan"
+        if result.get("Class") == "os-pkgs" and result.get("Type") == "alpine":
+            packages = result.get("Packages")
+            if not isinstance(packages, list) or not packages:
+                return "incomplete scan"
+            for package in packages:
+                if not isinstance(package, dict) or not all(
+                    isinstance(package.get(key), str) and package[key].strip()
+                    for key in ("Name", "Version")
+                ):
+                    return "incomplete scan"
+            alpine = True
     return "clean" if alpine else "incomplete scan"
 
 
@@ -67,6 +77,7 @@ def scan(target: str, run=subprocess.run) -> str:
             "remote" if remote else "docker",
             "--scanners",
             "vuln,secret",
+            "--list-all-pkgs",
             "--timeout",
             "10m",
             "--format",

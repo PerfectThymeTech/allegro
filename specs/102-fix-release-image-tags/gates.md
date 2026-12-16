@@ -100,3 +100,4 @@ on the human's behalf.
 - 2026-12-16 — review round 4: 2 applied (maintainer fixes already at head), 0 rejected, 0 escalated; confirmed T020 (36493e44c) and T021 (87fcd212b) in the two already-resolved spec-conformance threads
 - 2026-12-16 — review round 5: 0 applied, 0 rejected, 1 escalated; triage round limit reached for Alpine package inventory coverage (FR-005, FR-011)
 - 2026-12-16 — review round 6: 0 applied, 0 rejected, 2 escalated; triage round limit reached for anonymous image pull verification (FR-006, FR-013) and strict registry and scan JSON decoding (FR-005, FR-008, FR-011, FR-012)
+- 2026-12-16 — T022 (4942592088): all six incomplete Alpine inventory regressions initially returned clean. Both publication paths now require a populated package list. 98 focused offline tests passed.

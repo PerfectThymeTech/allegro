@@ -61,8 +61,9 @@ original digest before a missing-tag repair.
 Do not apply a global severity cutoff or fail solely on the presence of any
 vulnerability. Require scanner success and a valid, complete report; reject
 duplicate JSON members at any depth, malformed results, missing scan
-coverage or execution errors. Evaluate
-every result in memory: any secret blocks regardless of severity; only
+coverage or execution errors. Request `--list-all-pkgs` and require an
+Alpine OS result with a nonempty inventory of named, versioned packages.
+Evaluate every result in memory: any secret blocks regardless of severity; only
 HIGH or CRITICAL vulnerabilities block. Return nonzero on a blocked or
 incomplete scan. Keep stdout and stderr private, including on timeout.
 Emit only validated image identifiers and fixed result categories to logs
