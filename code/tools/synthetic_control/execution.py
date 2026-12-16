@@ -85,9 +85,8 @@ def revoke(
             run["status"] = "fail"
             run["decided_at"] = min(control.now(), run["stop_at"])
         run["cleanup"] = "quarantined"
-        stop = run["host_id"] and not run.get("stop_requested")
-        if stop:
-            run["stop_requested"] = True
+        if run["host_id"]:
+            run["stop_intent"] = True
         try:
             control.store.write(state, tag)
             break
@@ -99,8 +98,29 @@ def revoke(
     if run["status"] == "fail":
         signal(run, "failure", elapsed_seconds=run["decided_at"] - binding["requested_at"])
     signal(run, "quarantine")
-    if stop:
-        control.arm("POST", run["host_id"] + "/stop")
+    if run.get("stop_intent") and not run.get("stop_requested"):
+        deliver_stop(control, run)
+
+
+def deliver_stop(control: Controller, run: Record) -> None:
+    host = run["host_id"]
+
+    def before_stop() -> None:
+        state, tag = control.read()
+        current = state["run"]
+        require(
+            not idle(state)
+            and state["fence"] == run["fence"]
+            and current["binding"] == run["binding"]
+            and current["host_id"] == host
+            and current.get("stop_intent") is True
+            and not current.get("stop_requested")
+        )
+        # A crash or lost response after this write leaves delivery uncertain.
+        current["stop_requested"] = True
+        control.store.write(state, tag)
+
+    control.arm("POST", host + "/stop", before_stop=before_stop)
 
 
 def timestamp(value: str) -> float:
@@ -199,12 +219,20 @@ def reconcile(control: Controller) -> None:
             signal(run, "failure", period_exposure=state["exposure"])
         return
     if run["status"] == "pending" or (
-        run["status"] == "fail" and run["host_id"] and not run.get("stop_requested")
+        run["status"] == "fail"
+        and run["host_id"]
+        and not run.get("stop_intent")
+        and not run.get("stop_requested")
     ):
-        revoke(control, binding)
+        revoke(control, binding, fence=run["fence"])
         state, tag = control.read()
         run = state["run"]
         require(run["binding"] == binding and run["status"] == "fail")
+    elif run.get("stop_intent") and not run.get("stop_requested"):
+        deliver_stop(control, run)
+        state, tag = control.read()
+        run = state["run"]
+        require(run["binding"] == binding)
     limits = control.sizing["cost_controls"]
 
     def outstanding(*, quarantine: bool = False) -> None:
@@ -228,7 +256,7 @@ def reconcile(control: Controller) -> None:
         return
     if end is None:
         if control.now() >= run["stop_at"] and not run.get("stop_requested"):
-            revoke(control, binding)
+            revoke(control, binding, fence=run["fence"])
         else:
             outstanding()
         return

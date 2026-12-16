@@ -112,7 +112,13 @@ class Blob:
             require(confirmed == current)
 
 
-def arm(method: str, path: str, *, before_start: Callable[[], None] | None = None) -> Record:
+def arm(
+    method: str,
+    path: str,
+    *,
+    before_start: Callable[[], None] | None = None,
+    before_stop: Callable[[], None] | None = None,
+) -> Record:
     job = re.escape(ENV["JOB_ID"])
     named = job + r"/executions/[a-z0-9-]{1,128}"
     require(
@@ -120,6 +126,7 @@ def arm(method: str, path: str, *, before_start: Callable[[], None] | None = Non
         or (method == "POST" and re.fullmatch(job + "/start|" + named + "/stop", path))
     )
     require((before_start is not None) == (path == ENV["JOB_ID"] + "/start"))
+    require((before_stop is not None) == path.endswith("/stop"))
     with httpx.Client(timeout=5, trust_env=False) as client:
         request = client.build_request(
             method,
@@ -128,11 +135,12 @@ def arm(method: str, path: str, *, before_start: Callable[[], None] | None = Non
         )
         if before_start is not None:
             before_start()
-
+        before_send = before_start or before_stop
+        if before_send is not None:
             # Connection setup can block after dispatch. Fence the actual HTTP/1.1 header write.
             def trace(event: str, _: Record) -> None:
                 if event == "http11.send_request_headers.started":
-                    before_start()
+                    before_send()
 
             request.extensions["trace"] = trace
         response, body = bounded_response(client, request, 65536)

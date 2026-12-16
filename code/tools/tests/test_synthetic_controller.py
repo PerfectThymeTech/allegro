@@ -75,9 +75,11 @@ def control(monkeypatch):
     job = arm["start"]["id"].split("/executions/")[0]
     template = deepcopy(arm["execution"]["properties"]["template"])
 
-    def request(method, path, body=None, *, before_start=None):
+    def request(method, path, body=None, *, before_start=None, before_stop=None):
         if before_start:
             before_start()
+        if before_stop:
+            before_stop()
         calls.append((method, path, body))
         if path == job:
             return {"id": job, "properties": {"template": template}}
@@ -258,6 +260,41 @@ def test_cancellation_never_retries_ambiguous_write(control, monkeypatch):
     with pytest.raises(TimeoutError):
         control.cancel_dispatch(control.binding)
     attempted.assert_called_once()
+    assert control.store.value["run"]["cleanup"] == "quarantined"
+
+
+@pytest.mark.parametrize("possibly_sent", [False, True])
+def test_restart_recovers_only_a_definitely_unsent_named_stop(control, possibly_sent):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+
+    control.start(control.binding)
+    control.responses["execution"]["properties"]["status"] = "Running"
+    host = control.responses["start"]["id"]
+    path = host + "/stop"
+    arm = control.arm
+
+    def interrupted(method, target, **kwargs):
+        assert (method, target) == ("POST", path)
+        run = control.store.value["run"]
+        assert run["status"] == "fail" and run["stop_intent"] and run["host_id"] == host
+        if possibly_sent:
+            arm(method, target, **kwargs)
+        raise TimeoutError()
+
+    control.arm = interrupted
+    with pytest.raises(TimeoutError):
+        control.cancel(control.binding)
+    assert bool(control.store.value["run"].get("stop_requested")) == possibly_sent
+
+    recovered = Controller(control.store, arm, control.job, control.record, control.now)
+    recovered.expected = control.expected
+    reconcile(recovered)
+    reconcile(recovered)
+    assert [target for method, target, _ in control.calls if method == "POST"] == [
+        control.job + "/start",
+        path,
+    ]
     assert control.store.value["run"]["cleanup"] == "quarantined"
 
 
@@ -521,8 +558,10 @@ def test_supervisor_waits_for_start_bookkeeping_before_claiming(control, monkeyp
             assert supervisor.run(name, request, evaluate) == int(expires)
         finally:
             finish.set()
-    expected = ["challenge"] if expires else ["challenge", "challenge", "claim", "evaluate", "receipt"]
-    assert stages == expected
+    if expires:
+        assert stages == ["challenge"]
+    else:
+        assert stages == ["challenge", "challenge", "claim", "evaluate", "receipt"]
     assert [path for method, path, _ in control.calls if method == "POST"] == [
         control.job + "/start"
     ]
@@ -696,8 +735,8 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
 def test_cancel_while_start_is_in_flight_stops_only_the_returned_name(control):
     arm = control.arm
 
-    def racing(method, path, *, before_start=None):
-        response = arm(method, path, before_start=before_start)
+    def racing(method, path, **kwargs):
+        response = arm(method, path, **kwargs)
         if path.endswith("/start"):
             control.cancel(control.binding)
         return response

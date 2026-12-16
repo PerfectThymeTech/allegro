@@ -244,11 +244,11 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         if url.host == "management.azure.com":
             assert url.params["api-version"] == "2026-07-01" and not request.content
             if request.method == "POST":
-                if url.path == job + "/start":
-                    if fault == "connect":
-                        ctl.now = lambda: binding["deadline"]
-                    if trace := request.extensions.get("trace"):
-                        trace("http11.send_request_headers.started", {})
+                if url.path == job + "/start" and fault == "connect":
+                    ctl.now = lambda: binding["deadline"]
+                request.extensions["trace"]("http11.send_request_headers.started", {})
+                if url.path.endswith("/stop"):
+                    assert state["run"]["stop_intent"] and state["run"]["stop_requested"]
                 posts.append(url.path)
                 if url.path == job + "/start":
                     if fault == "late_response":
