@@ -754,7 +754,8 @@ def test_frontend_pins_patched_vite_directly_and_overrides_no_direct_dependency(
         (SCRIPTS.parents[1] / "management/reflex.lock/package.json").read_text(encoding="utf-8")
     )
     direct = persisted["dependencies"] | persisted["devDependencies"]
-    assert Version(direct["vite"]) >= Version("8.3.3")
+    # GHSA-p4f5-76q4-ffq7 is fixed in Vite 8.3.7.
+    assert Version(direct["vite"]) >= Version("8.3.7")
     assert not set(persisted.get("overrides", {})) & set(direct)
 
 

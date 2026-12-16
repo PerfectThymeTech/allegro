@@ -37,8 +37,10 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | `test_frame.py` | Sign-in gating, return paths, roles, navigation, session warning and re-sign-in, profile, responsive frame |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
-| `test_status_page.py` | Status values, runtime down, loading and Retry |
+| `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
+| `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, events, area states, time and sample compositions in both themes |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
+| `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |
 | `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw (each edge and its arrowhead), graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
 
 The theme also has unit tests that run in the quick tier. `tests/unit/test_theme.py` measures every
@@ -56,6 +58,89 @@ URL fragments. Use `theme.var()` instead of literal colours.
 families in Python and embedded CSS/JS.
 It accepts registered typography tokens written as `theme.var("fs-14")`, an imported `var("fs-14")`,
 or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in both themes.
+
+### Shared controls gallery
+
+With the locked environments and Chromium prepared, run from the repository root:
+
+```bash
+uv run --directory code/management --locked python -m pytest tests/unit/test_controls.py tests/unit/test_theme.py tests/unit/test_theme_css.py
+uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_controls.py
+```
+
+The browser fixture signs in as `controls-editor` on the management origin and opens `/gallery`
+on the fixture UI origin. Never target a deployed console. To inspect the examples, set
+`PWDEBUG=1` in a graphical session, append `--headed --tracing=off -k gallery_switches_theme`
+to the browser command and step past gallery navigation. Pause before teardown. Use the theme
+button to check all six groups and **Run setup**, **Conversation timing** and **Agent editor**
+in light and dark without losing edits.
+
+The unit suite checks fixture isolation, [control contracts](management-frontend.md#actions-and-form-controls)
+and UTF-8 counts. The theme checks above include disabled text and control boundaries. In
+Chromium, check Tab order, keyboard and pointer input, visible focus, 24×24 px minimum targets
+at 320 px width, forced colours and reduced motion (including popups). The disabled and busy
+matrix checks skipped Tab stops and unchanged values, selections, navigation and action counts.
+In **Delayed owner replies**, hold a first edit, edit again and deliver the held reply.
+Text, byte feedback, slider and stepper must keep the newer edit. **Reset to held values**
+must restore the first values even if the owner just echoed them. Delivering a pre-reset
+reply must not undo the reset.
+The counter must update within 100 ms of input. For a 4,096-byte field, expect a warning at
+3,687, valid text at 4,096 and an error without truncation at 4,097. Toast tests use a
+controlled clock for replacement, hover and expiry. At 320 px, Tab to a button positioned
+behind a hovered toast. The button and its focus ring must clear the toast in both the page
+and a nested scrolling panel, without moving the toast or repeating the status update.
+If the panel is too short to expose the ring above the toast, its outer scroll container
+must move the panel rather than scroll the button out of it.
+
+Browser assertions verify live-region changes, not speech. Repeat with a screen reader in both
+themes and record browser, assistive technology and results, not field contents:
+
+1. Check names, roles and states, “Working” on **Run checks**, stepper value changes and field
+   descriptions. Listen for one overflow announcement, none on further over-limit edits, then
+   another after returning to the limit and crossing it again.
+2. Activate **Complete two actions**. Only “Sample preferences saved.” should appear and be
+   spoken once. The earlier result should never play later.
+3. Activate **Run checks again**. After its announcement but before dismissal, activate
+   **Save preferences**, then repeat **Save preferences**. Hear each displayed replacement
+   once, even with identical text. Focus stays on the trigger.
+4. Hover through a replacement and past the old deadline. Leaving starts a fresh 3.4 seconds
+   without repeating speech. The outcome remains visible after dismissal. **Simulate failure**
+   shows an inline error, not a toast.
+
+### Display gallery
+
+After [development setup](development-setup.md), prepare the frontend and Chromium once.
+Run these suites serially from the repository root; each builds its own frontend.
+
+```bash
+uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
+uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_display.py tests/browser/test_status_page.py
+```
+
+`gallery_host` uses `editor_host_factory` with a local fixture identity and synthetic data.
+Only `tests/editor_app.py` registers `/gallery`; the product export must not include it.
+The suite checks the catalogue and the dataset, Service health and conversation examples
+against independent expectations. The same page and theme switch serve both sections. Verify
+shared chips in facts and all three examples, clipboard Copy, card actions, small Retry and
+the controls section's design icons, cards and tiles. Switching themes, selecting a dataset and
+refreshing the sample must not fetch data. Compare all 52 symbols at four sizes with the
+[design reference](https://github.com/PerfectThymeTech/allegro/pull/188#issuecomment-7712461953).
+
+- Control the browser clock: a pending area is silent at 999 ms and shows **Loading** at
+  1,000 ms. Complete early, then exercise failure, repeated **Retry**, recovery and empty
+  results. Check for leaked error detail and changes to the other area.
+- Fix the year and browser zone, not the server zone. Check Berlin winter and summer,
+  UTC, Kathmandu and New York, including local midnight, New Year, invalid input and a
+  12-hour locale. Confirm Status shows e.g. `11 Nov, 11:00:00 CET` and updates on refresh.
+- At 1181, 1180 and 320 CSS px, check reflow, local table scrolling, visible unobscured
+  keyboard focus and 24 CSS px targets or equivalent spacing. Repeat with reduced motion
+  and forced colours. Exercise the [grid keys](management-frontend.md#tables-and-selection)
+  and verify focus, selection and removal independently in two grids.
+- For a manual pass, add `--headed -k gallery_switches` to the pytest command and pause
+  in the debugger after navigation, while the fixture host is still running. With a screen
+  reader, verify heading levels, KPI judgement, column names and selection, individual
+  pressed buttons, facts, check states, meter values, timeline order and the Audit log name.
+  Record the browser, screen reader and results; accessibility snapshots alone are not speech.
 
 ## Actual-image smoke scans
 
