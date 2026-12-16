@@ -95,3 +95,4 @@ on the human's behalf.
 - 2026-12-15 — review round 2: 2 applied (maintainer fixes already at head), 0 rejected, 0 escalated; confirmed T018 (3533008e8f) and T019 (afa7aa2a0f)
 - 2026-12-16 — review round 3: 0 applied, 0 rejected, 2 escalated; focused offline pytest command denied before execution, so the duplicate JSON field fixes remain unverified
 - 2026-12-16 — T020 (review 4938981551): eight synthetic duplicate-field cases previously reported clean. Local and pair scans now fail with a fixed redacted message, no version writes. All 154 offline release tests passed.
+- 2026-12-16 — T021 (review 4938981560): 24 offline registry regressions failed before the fix. Duplicate keys in registry JSON now block commit checks and pair preflight with fixed errors, never proving absence. Both publication suites passed (240 tests).

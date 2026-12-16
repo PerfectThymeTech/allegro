@@ -37,7 +37,9 @@ containing the target blocks publication; omission alone never proves absence.
 Only a destination manifest 404 with a single `MANIFEST_UNKNOWN` error and
 no contradictory evidence means free. A 200 means taken, even if equal.
 Reject 401/403, bare or ambiguous 404s, unknown repositories, malformed
-responses, redirects, timeouts and other inconclusive results.
+responses, redirects, timeouts and other inconclusive results. Duplicate
+JSON members anywhere in a registry response invalidate that evidence.
+Never interpret an ambiguous 404 as a missing source or a free destination.
 
 Stop the affected commit job before building or the whole release before
 writing. For a new unreadable package, the runbook must direct a maintainer

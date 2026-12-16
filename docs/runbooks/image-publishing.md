@@ -29,8 +29,9 @@ Absence requires **both** read access to the exact package and a manifest lookup
 only `MANIFEST_UNKNOWN`. For a commit, `verify_published_images.py --operation tag-free` checks the
 package's tag list first. A listed tag blocks the write; omission alone proves nothing. For a release,
 the readable public commit manifest proves package access. Denial, an unreadable package, a bare 404,
-`NAME_UNKNOWN`, conflicting evidence or a timeout means **stop**. Restore access or resolve the registry
-problem before trying again.
+`NAME_UNKNOWN`, conflicting evidence or a timeout means **stop**. A registry response with duplicate
+JSON keys, even in nested details, cannot prove a tag is missing. Restore access or resolve the
+registry problem before trying again.
 
 ## The workflow
 

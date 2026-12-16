@@ -29,12 +29,12 @@ def module(monkeypatch):
     return verify_published_images
 
 
-def registry(manifest_status=200, seen=None, *, listing=None, manifest_body=None):
+def registry(manifest_status=200, seen=None, *, listing=None, manifest_body=None, token=None):
     def respond(request):
         if seen is not None:
             seen.append(request)
         if request.url.path == "/token":
-            return httpx.Response(200, json={"token": "synthetic-token"})
+            return token or httpx.Response(200, json={"token": "synthetic-token"})
         if request.url.path.endswith("/tags/list"):
             if listing is not None:
                 return listing
@@ -48,6 +48,8 @@ def registry(manifest_status=200, seen=None, *, listing=None, manifest_body=None
                 raise httpx.ReadTimeout("manifest lookup timed out", request=request)
             if manifest_status == 200:
                 return httpx.Response(200, headers={"Docker-Content-Digest": DIGEST})
+            if isinstance(manifest_body, str):
+                return httpx.Response(manifest_status, text=manifest_body)
             return httpx.Response(manifest_status, json=manifest_body)
         return httpx.Response(404)
 
@@ -106,6 +108,37 @@ def test_missing_manifest_cannot_override_package_evidence(module, image, case):
     args = ["--operation", "tag-free", "--image", f"ghcr.io/{name}", "--tag", TAG]
     with registry(404, listing=listing, manifest_body=MISSING) as client:
         assert module.main(args, client=client) == 2
+
+
+@pytest.mark.parametrize("image", ["runtime", "management"])
+@pytest.mark.parametrize("case", ["token", "name", "tags", "metadata", "errors", "code"])
+def test_duplicate_registry_fields_never_prove_a_commit_tag_free(module, image, case, capsys):
+    name = f"perfectthymetech/allegro/{image}"
+    listing = json.dumps({"name": name, "tags": []})
+    prefix = {
+        "name": '"name":"private",',
+        "tags": f'"tags":["{TAG}"],',
+        "metadata": '"detail":{"id":"private","id":"other"},',
+    }.get(case, "")
+    body = {
+        "errors": '{"errors":[{"code":"DENIED"}],"errors":[{"code":"MANIFEST_UNKNOWN"}]}',
+        "code": r'{"errors":[{"code":"DENIED","co\u0064e":"MANIFEST_UNKNOWN"}]}',
+    }.get(case, MISSING)
+    token = None
+    if case == "token":
+        token = httpx.Response(200, text='{"token":"private","token":"synthetic-token"}')
+    args = ["--operation", "tag-free", "--image", f"ghcr.io/{name}", "--tag", TAG]
+    response = httpx.Response(200, text="{" + prefix + listing[1:])
+    with registry(404, listing=response, manifest_body=body, token=token) as client:
+        assert module.main(args, client=client) == 2
+    captured = capsys.readouterr()
+    assert not captured.err
+    assert json.loads(captured.out) == {
+        "result": "published_image_check_failed",
+        "reason": "published_image_token_invalid"
+        if case == "token"
+        else "published_image_lookup_failed",
+    }
 
 
 def test_tag_free_fails_on_an_unexpected_registry_answer(module):

@@ -279,6 +279,29 @@ def test_duplicate_blocks_the_pair_even_if_equal(registry, image, same_digest, c
 
 
 @pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("tag", [TAG, VERSION])
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"errors":[{"code":"DENIED"}],"errors":[{"code":"MANIFEST_UNKNOWN"}]}',
+        '{"errors":[{"code":"DENIED","code":"MANIFEST_UNKNOWN"}]}',
+        '{"errors":[{"code":"MANIFEST_UNKNOWN","detail":{"id":1,"id":1}}]}',
+    ],
+    ids=["errors", "code", "nested-detail"],
+)
+def test_duplicate_404_fields_never_prove_absence(registry, image, tag, body, capsys):
+    registry.responses[image, tag] = httpx.Response(
+        404, text='{"message":"' + PRIVATE + '",' + body[1:]
+    )
+    assert registry.release() == 2
+    assert not registry.commands
+    summary = assert_redacted(registry, capsys)
+    reason = "commit image unavailable" if tag == TAG else "version lookup inconclusive"
+    assert f"{image}: {reason}" in summary and "preflight failed; no writes" in summary
+    assert "missing commit image" not in summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize(
     "tag,response",
     [

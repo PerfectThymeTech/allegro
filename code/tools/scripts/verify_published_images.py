@@ -49,8 +49,8 @@ def token(client: httpx.Client, name: str, *, authenticated: bool) -> str:
     )
     response.raise_for_status()
     try:
-        data = response.json()
-    except ValueError:
+        data = response.json(object_pairs_hook=unique_fields)
+    except ValueError, RecursionError:
         raise ValueError("published_image_token_invalid") from None
     value = data.get("token") if isinstance(data, dict) else None
     if not isinstance(value, str) or not re.fullmatch(r"[!-~]+", value):
@@ -74,8 +74,8 @@ def manifest_missing(response: httpx.Response) -> bool:
     if response.status_code != 404 or "Docker-Content-Digest" in response.headers:
         return False
     try:
-        errors = response.json()["errors"]
-    except ValueError, KeyError, TypeError:
+        errors = response.json(object_pairs_hook=unique_fields)["errors"]
+    except ValueError, KeyError, TypeError, RecursionError:
         return False
     return (
         isinstance(errors, list)
@@ -99,7 +99,7 @@ def tag_free(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
     headers = {"Authorization": "Bearer " + value, "Accept": ACCEPT}
     listing = client.get(f"{REGISTRY}/v2/{name}/tags/list", headers=headers)
     try:
-        data = listing.json()
+        data = listing.json(object_pairs_hook=unique_fields)
         tags = data["tags"]
         if (
             listing.status_code != 200
@@ -111,7 +111,7 @@ def tag_free(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
             )
         ):
             raise ValueError
-    except ValueError, KeyError, TypeError:
+    except ValueError, KeyError, TypeError, RecursionError:
         raise ValueError("published_image_lookup_failed") from None
     if tag in tags:
         raise TagExists("published_image_tag_exists")
