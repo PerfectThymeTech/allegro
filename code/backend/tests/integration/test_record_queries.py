@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 
 from caller_runtime.adapters.record_repository import RecordRepository, RecordUnavailable
+from caller_runtime.domain.conversation import TextOrder
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
 from caller_runtime.domain.shared_history import Handover as Decision
 from caller_runtime.services.record_aggregates import aggregates
@@ -150,6 +151,52 @@ def move(agent, community, result="applied"):
 
 def call(tool):
     return ToolCall(toolId=tool, actionName="check", outcome="ok", offsetMs=0, durationMs=1)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("truncated", [False, True])
+@pytest.mark.parametrize("tracked", [False, True], ids=["legacy", "ordered"])
+async def test_first_community_on_skewed_replicas(store, reverse, truncated, tracked):
+    now = store.clock.utc_now
+    async with (
+        RecordWriter(repository(store, "fast"), utc_now=now) as fast,
+        RecordWriter(repository(store, "slow"), utc_now=now) as slow,
+    ):
+        opening = fast.begin(start(store, "chat", channel="text"), new=True)
+        if truncated:
+            for _ in range(256):
+                opening.delta = opening.delta.add_tool(call("lookup"))
+        opening.waiting()
+        await fast.flush()
+        store.clock.advance(10)
+
+        async def visit(writer, order, community, offset):
+            turn = writer.begin(
+                start(store, "chat", channel="text", offset=offset),
+                new=False,
+                order=TextOrder(key="chat", nonce=f"{order:032x}", predecessors=())
+                if tracked
+                else None,
+            )
+            turn.delta = turn.delta.add_handover(move("desk", community))
+            turn.waiting()
+            await writer.flush()
+
+        visits = [(fast, 1, "billing", 0), (slow, 2, "sales", -1)]
+        for visit_args in reversed(visits) if reverse else visits:
+            await visit(*visit_args)
+
+    expected = "billing" if tracked else "sales"
+    row = (await repository(store).load("chat")).record
+    assert row.first_community_id == expected
+    assert row.first_community_offset_ms == (10_000 if tracked else 9_000)
+    assert row.truncated is truncated and len(row.handovers) == (0 if truncated else 2)
+    result = (await read(store))["items"][0]
+    assert result["firstCommunityId"] == expected and "firstCommunityOrder" not in result
+    query = Query.parse(RANGE | {"bucket": "hour"}, aggregate=True)
+    counts = (await aggregates(repository(store), query, now)).data
+    assert counts["totals"]["byFirstCommunity"] == {expected: 1}
+    assert counts["buckets"][0]["counts"]["byFirstCommunity"] == {expected: 1}
 
 
 async def test_pending_routing_target_is_not_a_community_visit(store):

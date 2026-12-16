@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, PlainSerializer, PrivateAttr, model_validator
 
-from caller_runtime.domain.conversation import AwareTime, Identifier, Metadata
+from caller_runtime.domain.conversation import AwareTime, Identifier, Metadata, TurnOrder
 from caller_runtime.domain.shared_history import HandoverPath, HandoverReason
 
 Channel = Literal["text", "voice"]
@@ -257,6 +257,9 @@ class Record(RecordSummary):
     revision_uses: tuple[RevisionUse, ...] = Field(default=(), max_length=7, alias="revisionUses")
     entry_agent_id: Identifier = Field(alias="entryAgentId")
     first_community_offset_ms: Count | None = Field(default=None, alias="firstCommunityOffsetMs")
+    first_community_order: TurnOrder | None = Field(
+        default=None, alias="firstCommunityOrder", exclude_if=lambda v: v is None
+    )
     handovers: tuple[Handover, ...] = Field(default=(), max_length=MAX_ROWS)
     tool_calls: tuple[ToolCall, ...] = Field(default=(), alias="toolCalls", max_length=MAX_ROWS)
     interrupt_offsets_ms: tuple[Count, ...] = Field(
@@ -411,6 +414,12 @@ class Record(RecordSummary):
 
     @model_validator(mode="after")
     def validate_details(self) -> Self:
+        if self.first_community_order is not None and (
+            self.channels != ("text",)
+            or self.first_community_id is None
+            or self.first_community_offset_ms is None
+        ):
+            raise ValueError("invalid_first_community_order")
         prior = self.prior_idle
         if prior is not None and (
             self.reopen_floor is None
@@ -474,13 +483,13 @@ class Record(RecordSummary):
         result._detail_bytes = size
         return result
 
-    def add_handover(self, row: Handover) -> Self:
+    def add_handover(self, row: Handover, *, order: TurnOrder | None = None) -> Self:
         if type(row) is not Handover:
             raise ValueError("invalid_handover")
         record = self
         if row.result == "applied":
             if row.path == "routing" and row.community_id is not None:
-                record = self.visit_community(row.community_id, row.offset_ms)
+                record = self.visit_community(row.community_id, row.offset_ms, order=order)
             record = record.model_copy(
                 update={
                     "current_agent_id": row.to_agent_id,
@@ -489,13 +498,25 @@ class Record(RecordSummary):
             )
         return record._append("handovers", "handover_count", row)
 
-    def visit_community(self, community: str, offset_ms: int) -> Self:
-        if self.first_community_id is not None and (
-            self.first_community_offset_ms is None or offset_ms >= self.first_community_offset_ms
-        ):
-            return self
+    def visit_community(
+        self, community: str, offset_ms: int, *, order: TurnOrder | None = None
+    ) -> Self:
+        if self.first_community_id is not None:
+            previous = self.first_community_order
+            if previous is not None and order is not None and order != previous:
+                if order > previous:
+                    return self
+            elif (
+                self.first_community_offset_ms is None
+                or offset_ms >= self.first_community_offset_ms
+            ):
+                return self
         return self.model_copy(
-            update={"first_community_id": community, "first_community_offset_ms": offset_ms}
+            update={
+                "first_community_id": community,
+                "first_community_offset_ms": offset_ms,
+                "first_community_order": order,
+            }
         )
 
     def add_tool(self, row: ToolCall) -> Self:

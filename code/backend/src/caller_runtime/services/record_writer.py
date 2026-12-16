@@ -260,7 +260,7 @@ class Observer:
         return rechecked
 
 
-def _append(record: Record, delta: Record, before: Record) -> Record:
+def _append(record: Record, delta: Record, before: Record, order: str | None) -> Record:
     """Apply only the increment since this turn's last acknowledged snapshot."""
     shift = milliseconds(record.started_at, delta.started_at)
     counts = {
@@ -278,13 +278,13 @@ def _append(record: Record, delta: Record, before: Record) -> Record:
             record = record.add_interrupt(shift + row)
         elif isinstance(row, Handover):
             record = record.add_handover(
-                row.model_copy(update={"offset_ms": shift + row.offset_ms})
+                row.model_copy(update={"offset_ms": shift + row.offset_ms}), order=order
             )
         else:
             record = record.add_tool(row.model_copy(update={"offset_ms": shift + row.offset_ms}))
     if delta.first_community_id is not None and delta.first_community_offset_ms is not None:
         record = record.visit_community(
-            delta.first_community_id, shift + delta.first_community_offset_ms
+            delta.first_community_id, shift + delta.first_community_offset_ms, order=order
         )
     return record.model_copy(update={**counts, "truncated": record.truncated or delta.truncated})
 
@@ -339,7 +339,7 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
             completed=job.at if job.kind == "waiting" else None,
             idle_seconds=delta.idle_seconds,
         )
-    updated = _append(current, delta, turn.previous)
+    updated = _append(current, delta, turn.previous, turn.nonce if turn.ordered else None)
     facts = (current.facts if older else delta.facts).model_copy(
         update={"community_answer": current.facts.community_answer or delta.facts.community_answer}
     )

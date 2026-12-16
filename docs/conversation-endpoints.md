@@ -614,6 +614,8 @@ GET /v1/conversation-records/live
   No paging. `buckets` contains UTC-aligned `start` and `counts`, including empty buckets
   and partial edges. `totals` covers the whole range. Both report `total`, `byChannel`,
   `switches`, `byOutcome`, `byFirstCommunity` (first community after Routing) and `interrupts`.
+  Ordered text turns use admission order before visit offsets, even if detail was truncated.
+  Legacy visits without admission order still use the earliest retained offset.
   Missing map keys mean zero. Active records count toward totals and channels, not outcomes.
 - **Live:** no parameters, paging or range limit. Returns all currently active positions
   across origins, including waiting text before idle expiry. `elapsedSeconds` excludes closed
