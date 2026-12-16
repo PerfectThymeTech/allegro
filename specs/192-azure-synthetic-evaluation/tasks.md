@@ -77,7 +77,7 @@ recover safely and identify all prerequisites and remaining blockers for T033.
 
 - [X] T026 [US3] Add failing documentation contract checks in `code/tools/tests/test_static_checks.py` for diagram order, operational controls and complete handoff without unsupported success claims (FR-023, FR-024, SC-008).
 - [X] T027 [P] [US3] Write `docs/runbooks/synthetic-evaluation.md` starting with the two views in `quickstart.md`, then owner duties, approval, hosted dependencies, private and external checks, residual cost, monitoring, exact cancellation, shutdown escalation, rollback and dependency-safe retirement (FR-003, FR-013, FR-023).
-- [ ] T028 [P] [US3] Document the proposed #183 wording in `docs/testing.md`: only T044 synthetic packaging and checks early after T031; T033 runs #183's actual transformation and reviewed fixtures before T046 and merge. Include T046 outputs, joint sizing, isolation, evidence and continued FR-033/SC-014, release and privacy gates. No #183 edits (FR-002, FR-008, FR-024).
+- [X] T028 [P] [US3] Document the proposed #183 wording in `docs/testing.md`: only T044 synthetic packaging and checks early after T031; T033 runs #183's actual transformation and reviewed fixtures before T046 and merge. Include T046 outputs, joint sizing, isolation, evidence and continued FR-033/SC-014, release and privacy gates. No #183 edits (FR-002, FR-008, FR-024).
 
 ## Phase 6: Polish and cross-cutting validation
 
