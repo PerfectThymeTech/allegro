@@ -1,6 +1,5 @@
 """Idle job entry point. A single claim authorizes only the fixed synthetic fixture."""
 
-import json
 import multiprocessing
 import os
 import re
@@ -20,6 +19,7 @@ from synthetic_protocol import (
     Signer,
     Throttled,
     Usage,
+    decoded,
     emit,
     encoded,
     identity,
@@ -46,8 +46,7 @@ def post(operation: str, body: Record) -> Record:
     with httpx.Client(trust_env=False, timeout=5) as client:
         response = client.post(origin + "/v1/" + operation, headers=headers, content=encoded(body))
         require(response.status_code == 200 and len(response.content) <= 16384)
-        value: Record = response.json()
-        return value
+        return decoded(response.content)
 
 
 def result(binding: Record, fence: int, checks: Record) -> Record:
@@ -91,8 +90,8 @@ def bounded_score(score: Callable[..., Any], data: Any, seconds: float) -> Recor
         if child.is_alive():
             raise TimeoutError()
         require(child.exitcode == 0)
-        value: Record = json.loads(reader.recv_bytes(1024))
-        require(isinstance(value, dict) and value)
+        value = decoded(reader.recv_bytes(1024))
+        require(value)
         try:
             reader.recv_bytes(1024)
         except EOFError:
@@ -110,8 +109,8 @@ def interrupt(*_: Any) -> None:
 
 
 def smoke(binding: Record, message: Message) -> Record:
-    limits = json.loads(os.environ["WORKLOAD_LIMITS"])
-    schedule = json.loads(os.environ["SCHEDULE"])
+    limits = decoded(os.environ["WORKLOAD_LIMITS"])
+    schedule = decoded(os.environ["SCHEDULE"])
     worker.smoke_limit(binding["release"], limits, schedule)
     start, monotonic = time.time(), time.monotonic()
     deadline = min(
@@ -170,7 +169,7 @@ def run(name: str, request: Message, evaluate: Callable[[Record, Message], Recor
         require(confirmed == {"binding": challenge["binding"], "fence": challenge["fence"]})
         binding = confirmed["binding"]
         require(
-            binding["release"] == json.loads(os.environ["RELEASE"])
+            binding["release"] == decoded(os.environ["RELEASE"])
             and binding["fingerprint"] == os.environ["SIZING_FINGERPRINT"]
             and binding["requested_at"] <= time.time() < binding["deadline"]
             and binding["deadline"] == binding["requested_at"] + 1800

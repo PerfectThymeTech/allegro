@@ -205,7 +205,9 @@ authorization and a request-specific GitHub OIDC grant to the controller, never 
   diagnostics, underlying results, retention and deletion in Sweden Central.
 - Require the caller to verify and confirm the matching projection and receive final
   status before expiry. Start, health, an execution ID or a clean exit is not proof.
-  Treat missing, late or inconsistent results as failure. Verify refusal of changed
+  Treat missing, late or inconsistent results as failure. Reject duplicate JSON
+  fields, including nested checks and counts, before accepting any proof.
+  Verify refusal of changed
   inputs and cancellation under separate authorization before relying on this path.
 - Report only `status`, `commit_sha`, `image_digest`, `model_version`, `execution_ref`
   and aggregate `counts` on GitHub. Omit unknown identifiers. Never copy fixtures,

@@ -96,6 +96,22 @@ def encoded(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
 
+def decoded(raw: bytes | bytearray | str) -> Record:
+    """Reject ambiguous objects before signature checks or projection comparisons."""
+
+    def unique(pairs: list[tuple[str, Any]]) -> Record:
+        obj = dict(pairs)
+        require(len(obj) == len(pairs))
+        return obj
+
+    def invalid(_: str) -> None:
+        raise ValueError("synthetic_invalid_number")
+
+    result: Record = json.loads(raw, object_pairs_hook=unique, parse_constant=invalid)
+    require(isinstance(result, dict))
+    return result
+
+
 def digest(value: Any) -> str:
     return hashlib.sha256(encoded(value)).hexdigest()
 
@@ -188,7 +204,7 @@ def identity(resource: str) -> str:
             endpoint + "?" + query, headers={"X-IDENTITY-HEADER": os.environ["IDENTITY_HEADER"]}
         )
         require(response.status_code == 200 and len(response.content) <= 16384)
-        result = response.json()
+        result = decoded(response.content)
         require(
             result["client_id"].lower() == os.environ["AZURE_CLIENT_ID"].lower()
             and result["resource"].rstrip("/") == resource.rstrip("/")

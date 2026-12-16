@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 from synthetic_evidence import COMMIT, DIGEST, positive_int, structure_errors
+from validate_environment import strict_object
 from verify_published_images import manifest
 
 type Record = dict[str, Any]
@@ -89,7 +90,7 @@ def github(client: httpx.Client, token: str) -> Fetch:
     def fetch(path: str) -> Any:
         response = client.get(f"{API}/{path}", headers={"Authorization": "Bearer " + token})
         require(response.status_code == 200 and len(response.content) <= 4 * 1024**2)
-        result = response.json()
+        result = response.json(object_pairs_hook=strict_object)
         if path.startswith("actions/workflows/synthetic-control.yml/runs?"):
             page = int(path.rsplit("&page=", 1)[1])
             require(positive_int(result["total_count"]))
@@ -156,7 +157,7 @@ def verify_image(
         require(not structure_errors({"mode": "retire", "release": release}))
     require(proof == release and sha(raw) == release["digest"] and len(raw) <= 65536)
     artifact_binding(release, artifact)
-    document = json.loads(raw)
+    document = json.loads(raw, object_pairs_hook=strict_object)
     require(
         set(document) == {"schemaVersion", "mediaType", "config", "layers"}
         and document["mediaType"] == OCI + "manifest.v1+json"
@@ -178,7 +179,7 @@ def verify_image(
             require(item["mediaType"] in (OCI + "layer.v1.tar", OCI + "layer.v1.tar+gzip"))
             continue
         require(item["mediaType"] == OCI + "config.v1+json" and len(body) <= 65536)
-        config = json.loads(body)
+        config = json.loads(body, object_pairs_hook=strict_object)
         require(config["os"] == "linux" and config["architecture"] == "amd64")
         labels = config["config"]["Labels"]
         require(
@@ -209,8 +210,9 @@ def scan_archive(
             if stream is None:
                 raise ValueError("missing_oci_entry")
             files[item.name] = stream.read()
-    require(json.loads(files.pop("oci-layout")) == {"imageLayoutVersion": "1.0.0"})
-    index = json.loads(files.pop("index.json"))
+    layout = json.loads(files.pop("oci-layout"), object_pairs_hook=strict_object)
+    require(layout == {"imageLayoutVersion": "1.0.0"})
+    index = json.loads(files.pop("index.json"), object_pairs_hook=strict_object)
     require(index["schemaVersion"] == 2 and len(index["manifests"]) == 1)
     descriptor = index["manifests"][0]
     require(

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
+from validate_environment import strict_object
 
 type Record = dict[str, Any]
 
@@ -305,7 +306,7 @@ def freeze(
         )
         if response.status_code != 200 or len(response.content) > 16384:
             raise ValueError("synthetic_maintenance_denied")
-        status: Record = response.json()
+        status: Record = response.json(object_pairs_hook=strict_object)
     if (
         status.keys()
         - {

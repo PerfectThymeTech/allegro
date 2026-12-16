@@ -14,6 +14,7 @@ from synthetic_publication import REPO, Fetch, github, human, recheck
 from synthetic_protocol import (
     Record,
     audience,
+    decoded,
     digest,
     encoded,
     reference,
@@ -173,7 +174,7 @@ def oidc(client: httpx.Client, target: str) -> str:
         headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]},
     )
     require(response.status_code == 200 and len(response.content) <= 16384)
-    return str(response.json()["value"])
+    return str(decoded(response.content)["value"])
 
 
 def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: str) -> Record:
@@ -219,7 +220,7 @@ def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: st
                 },
             )
             require(exchange.status_code == 200)
-            authorization = "Bearer " + exchange.json()["access_token"]
+            authorization = "Bearer " + decoded(exchange.content)["access_token"]
 
             def request(method: str, path: str, body: Record) -> Record:
                 token = oidc(client, audience(api, method, path, binding, body))
@@ -238,8 +239,7 @@ def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: st
                     and len(response.content) <= 16384
                     and response.headers.get("Cache-Control") == "no-store"
                 )
-                result: Record = response.json()
-                return result
+                return decoded(response.content)
 
             return observe(binding, request)
     except Exception:

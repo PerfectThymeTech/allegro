@@ -34,7 +34,7 @@ def caller(monkeypatch):
 
 
 @pytest.fixture
-def hosted(caller, execution_case, evaluation_case, monkeypatch):
+def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
     import synthetic_publication as publication
     from synthetic_evidence import sizing_fingerprint
 
@@ -145,6 +145,7 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch):
         },
     }
     origin = "https://fixture-control.test.swedencentral.azurecontainerapps.io"
+    duplicate = getattr(request, "param", None)
     audiences, routes, binding = [], [], {}
 
     def respond(request):
@@ -193,8 +194,16 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch):
             result = {"status": "pending", "execution_ref": binding["execution_ref"]}
         elif request.method == "GET":
             result = {"status": "pending", "projection": result}
+        elif path.endswith("/cancel"):
+            assert body == binding
+            return httpx.Response(200, json={"ok": True}, headers={"Cache-Control": "no-store"})
         else:
             assert path.endswith("/confirm") and body == {"projection": caller.digest(result)}
+        if (duplicate == "projection" and request.method == "GET") or (
+            duplicate == "confirm" and path.endswith("/confirm")
+        ):
+            raw = caller.encoded(result).replace(b'"passed":1', b'"passed":"sentinel","passed":1')
+            return httpx.Response(200, content=raw, headers={"Cache-Control": "no-store"})
         return httpx.Response(200, json=result, headers={"Cache-Control": "no-store"})
 
     monkeypatch.setattr(
@@ -216,6 +225,16 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch):
         return caller.dispatch(inputs.variables, target, origin, "dispatch-client")
 
     return api, images, deliver, apply, run, routes, commands
+
+
+@pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
+@pytest.mark.parametrize("hosted", ["projection", "confirm"], indirect=True)
+def test_ambiguous_count_cannot_pass(hosted, capsys):
+    _, _, _, _, run, routes, _ = hosted
+    result = run()
+    assert result["status"] == "fail" and result["counts"] == {"passed": 0, "failed": 1}
+    assert routes.count("/v1/runs") == 1 and routes[-1].endswith("/cancel")
+    assert "sentinel" not in str((result, capsys.readouterr()))
 
 
 @pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)

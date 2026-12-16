@@ -1,7 +1,6 @@
 """Independent, in-memory synthetic smoke; never import the application or its stores."""
 
 import hashlib
-import json
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +10,7 @@ from synthetic_protocol import (
     REF,
     Message,
     Record,
+    decoded,
     encoded,
     identity,
     private_host,
@@ -23,7 +23,7 @@ type Transport = Callable[[str, Record, Callable[[], None]], Record]
 
 
 def payloads() -> dict[str, Record]:
-    fixture = json.loads(FIXTURE.read_bytes())
+    fixture = decoded(FIXTURE.read_bytes())
     document = {"id": "1", "text": fixture["text"]}
     return {
         "model": {
@@ -89,8 +89,7 @@ def send(kind: str, payload: Record, before_send: Callable[[], None]) -> Record:
         encoded(payload),
         before_send,
     )
-    result: Record = json.loads(raw)
-    return result
+    return decoded(raw)
 
 
 def smoke_limit(release: Record, limits: Record, schedule: Record) -> None:

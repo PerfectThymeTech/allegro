@@ -17,9 +17,20 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 @pytest.mark.quick
 @pytest.mark.parametrize(
-    "delay", ["expiry", "cancel", "connect", "late_response", "lost_response", None]
+    "fault",
+    [
+        "expiry",
+        "cancel",
+        "connect",
+        "late_response",
+        "lost_response",
+        "model",
+        "receipt",
+        "claim",
+        None,
+    ],
 )
-def test_authenticated_synthetic_job(monkeypatch, delay):
+def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     tools = Path(__file__).resolve().parents[3] / "tools"
     monkeypatch.syspath_prepend(str(tools))
     monkeypatch.syspath_prepend(str(tools / "tests"))
@@ -175,6 +186,8 @@ def test_authenticated_synthetic_job(monkeypatch, delay):
         assert json.loads(data) == worker.payloads()[kind]
         assert host == settings[("MODEL" if kind == "model" else "LANGUAGE") + "_ENDPOINT"][8:]
         providers.append(kind)
+        if fault == kind == "model":
+            return b'{"model":"sentinel",' + protocol.encoded(responses()[kind])[1:], ""
         return protocol.encoded(responses()[kind]), ""
 
     monkeypatch.setattr(azure, "private_request", private)
@@ -190,9 +203,9 @@ def test_authenticated_synthetic_job(monkeypatch, delay):
             assert request.headers["x-identity-header"] == "fixture"
             resource = url.params["resource"]
             if resource == azure.ARM + "/" and state["run"] and not posts:
-                if delay == "expiry":
+                if fault == "expiry":
                     ctl.now = lambda: binding["deadline"]
-                if delay == "cancel":
+                if fault == "cancel":
                     ctl.cancel_dispatch(binding)
             assert (
                 url.params["client_id"]
@@ -217,15 +230,15 @@ def test_authenticated_synthetic_job(monkeypatch, delay):
             assert url.params["api-version"] == "2026-07-01" and not request.content
             if request.method == "POST":
                 if url.path == job + "/start":
-                    if delay == "connect":
+                    if fault == "connect":
                         ctl.now = lambda: binding["deadline"]
                     if trace := request.extensions.get("trace"):
                         trace("http11.send_request_headers.started", {})
                 posts.append(url.path)
                 if url.path == job + "/start":
-                    if delay == "late_response":
+                    if fault == "late_response":
                         ctl.now = lambda: binding["deadline"]
-                    if delay == "lost_response":
+                    if fault == "lost_response":
                         raise TimeoutError()
                 return httpx.Response(200, json=started)
             if url.path == job:
@@ -263,9 +276,21 @@ def test_authenticated_synthetic_job(monkeypatch, delay):
                 },
             )
         assert str(url).startswith(settings["CONTROL_ORIGIN"])
+        if fault == "receipt" and url.path == "/v1/receipt":
+            raw = request.content.replace(b'"model":true', b'"model":"sentinel","model":true')
+            assert raw != request.content
+            request = httpx.Request(
+                "POST",
+                url,
+                content=raw,
+                headers={"Authorization": request.headers["Authorization"]},
+            )
         with monkeypatch.context() as control_env:
             control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
             response = asyncio.run(service(request))
+        if fault == "claim" and url.path == "/v1/claim":
+            raw = b'{"fence":"sentinel",' + response.content[1:]
+            return httpx.Response(200, content=raw)
         return httpx.Response(
             response.status_code, headers=response.headers, content=response.content
         )
@@ -330,17 +355,17 @@ def test_authenticated_synthetic_job(monkeypatch, delay):
     assert dispatch("/v1/runs", binding).status_code == 403
     binding.update(run_id=105, execution_ref="a" * 32, nonce="b" * 32)
     assert not posts
-    if delay:
+    if fault in ("expiry", "cancel", "connect", "late_response", "lost_response"):
         assert dispatch("/v1/runs", binding).status_code == 403
         run = state["run"]
         assert run["status"] == "fail" and not providers
-        if delay in ("expiry", "cancel", "connect"):
+        if fault in ("expiry", "cancel", "connect"):
             assert not posts and run["cleanup"] == "confirmed" and run["host_id"] is None
             assert "terminated_at" not in run
         else:
             assert run["cleanup"] == "quarantined"
             assert posts == [job + "/start"] + (
-                [started["id"] + "/stop"] if delay == "late_response" else []
+                [started["id"] + "/stop"] if fault == "late_response" else []
             )
         assert dispatch("/v1/runs", binding).status_code == 403
         assert posts.count(job + "/start") <= 1
@@ -357,7 +382,16 @@ def test_authenticated_synthetic_job(monkeypatch, delay):
         client = worker.Client(message, worker.send, time.time, data["deadline"])
         return worker.score({k: client.call(k, v) for k, v in worker.payloads().items()})
 
-    assert supervisor.run(started["name"], supervisor.post, evaluate) == 0
+    outcome = supervisor.run(started["name"], supervisor.post, evaluate)
+    if fault:
+        assert outcome == 1 and state["run"]["receipt"] is None
+        assert (
+            providers
+            == {"claim": [], "model": ["model"], "receipt": ["model", "detection", "pii"]}[fault]
+        )
+        assert "sentinel" not in str(capsys.readouterr())
+        return
+    assert outcome == 0
     assert state["run"]["receipt"] and sorted(providers) == ["detection", "model", "pii"]
     app.control = azure.configure()
     assert dispatch("/v1/runs/" + binding["execution_ref"] + "/cancel", binding).status_code == 200

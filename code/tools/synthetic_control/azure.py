@@ -1,7 +1,6 @@
 """Fixed Azure adapters and authenticated HTTPS surface for the synthetic controller."""
 
 import asyncio
-import json
 import os
 import re
 import threading
@@ -20,6 +19,7 @@ from synthetic_protocol import (
     Record,
     Throttled,
     audience,
+    decoded,
     encoded,
     identity,
     private_host,
@@ -95,7 +95,7 @@ class Blob:
                 modified = stamp.timestamp()
         except ValueError, OverflowError:
             pass
-        return json.loads(body), tag, modified
+        return decoded(body), tag, modified
 
     def write(self, state: Record, tag: str) -> None:
         data = encoded(state)
@@ -144,20 +144,19 @@ def arm(method: str, path: str, *, before_start: Callable[[], None] | None = Non
         if response.status_code == 202:
             return {"status": 202}
         require(response.status_code == 200)
-        value: Record = response.json()
-        return value
+        return decoded(response.content)
 
 
 def configure() -> Controller:
-    settings = json.loads(ENV["JOB_SETTINGS"])
-    release = json.loads(ENV["RELEASE"])
-    require(ENV["ADMISSION"] == "frozen" and json.loads(settings["RELEASE"]) == release)
-    limits = json.loads(ENV["COST_CONTROLS"])
+    settings = decoded(ENV["JOB_SETTINGS"])
+    release = decoded(ENV["RELEASE"])
+    require(ENV["ADMISSION"] == "frozen" and decoded(settings["RELEASE"]) == release)
+    limits = decoded(ENV["COST_CONTROLS"])
     sizing = {
         "cost_controls": limits,
         "fingerprint": settings["SIZING_FINGERPRINT"],
-        "schedule": json.loads(settings["SCHEDULE"]),
-        "workloads": {"ci": json.loads(settings["WORKLOAD_LIMITS"])},
+        "schedule": decoded(settings["SCHEDULE"]),
+        "workloads": {"ci": decoded(settings["WORKLOAD_LIMITS"])},
     }
     wall, tick = time.time(), time.monotonic()
 
@@ -290,8 +289,8 @@ class Service:
                     require(len(data) <= 16384)
                     if not chunk.get("more_body"):
                         break
-            body = json.loads(data) if data else {}
-            require(isinstance(body, dict) and (not data or scope["method"] == "POST"))
+            body = decoded(data) if data else {}
+            require(not data or scope["method"] == "POST")
             response = await asyncio.to_thread(
                 self.handle, scope["method"], scope["path"], headers, body
             )
