@@ -107,15 +107,19 @@ variable "app_environment" {
         fingerprint = string
         workloads = object({
           ci = object({
-            r      = number
-            k      = number
-            d      = number
-            p      = number
-            maxima = map(number)
+            r           = number
+            k           = number
+            d           = number
+            p           = number
+            concurrency = number
+            time_budget = number
+            maxima      = map(number)
           })
         })
         schedule = object({
           model_calls                 = number
+          startup_seconds             = number
+          verification_seconds        = number
           cancellation_margin_seconds = number
           evaluation_seconds          = number
         })

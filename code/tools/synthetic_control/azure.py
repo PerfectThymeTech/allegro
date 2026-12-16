@@ -1,0 +1,267 @@
+"""Fixed Azure adapters and authenticated HTTPS surface for the synthetic controller."""
+
+import asyncio
+import json
+import os
+import re
+import threading
+import time
+from email.utils import formatdate
+from typing import Any
+
+import httpx
+import jwt
+
+from synthetic_control.admission import RUN, Controller, authorize
+from synthetic_protocol import (
+    Record,
+    audience,
+    encoded,
+    identity,
+    private_host,
+    private_request,
+    require,
+)
+
+ENV = os.environ
+GITHUB = "https://token.actions.githubusercontent.com"
+ARM = "https://management.azure.com"
+
+
+class Blob:
+    """Never create or reset the deployment-owned record on boot or a failed read."""
+
+    def request(self, data: bytes = b"", tag: str = "") -> tuple[bytes, str]:
+        origin = ENV["CONTROL_STATE"].removesuffix("/admission")
+        ip = ENV["CONTROL_PRIVATE_IP"]
+        host = private_host(origin, ip, "blob")
+        headers = {
+            "Authorization": identity("https://storage.azure.com/"),
+            "x-ms-version": "2023-11-03",
+            "x-ms-date": formatdate(usegmt=True),
+        }
+        if tag:
+            headers.update({"If-Match": tag, "x-ms-blob-type": "BlockBlob"})
+        return private_request(
+            host, ip, "PUT" if tag else "GET", "/admission/slot.json", headers, data, lambda: None
+        )
+
+    def read(self) -> tuple[Record, str]:
+        body, tag = self.request()
+        require(re.fullmatch(r'"[a-zA-Z0-9-]+"', tag))
+        return json.loads(body), tag
+
+    def write(self, state: Record, tag: str) -> None:
+        data = encoded(state)
+        require(len(data) <= 65536 and re.fullmatch(r'"[a-zA-Z0-9-]+"', tag))
+        self.request(data, tag)
+
+
+def arm(method: str, path: str) -> Record:
+    job = re.escape(ENV["JOB_ID"])
+    named = job + r"/executions/[a-z0-9-]{1,128}"
+    require(
+        (method == "GET" and re.fullmatch(job + "|" + named, path))
+        or (method == "POST" and re.fullmatch(job + "/start|" + named + "/stop", path))
+    )
+    with httpx.Client(timeout=5, trust_env=False) as client:
+        response = client.request(
+            method,
+            ARM + path + "?api-version=2026-07-01",
+            headers={"Authorization": identity(ARM + "/")},
+        )
+        require(len(response.content) <= 65536)
+        if path.endswith("/stop"):
+            require(response.status_code in (200, 202, 204))
+            return {}
+        if response.status_code == 202:
+            return {"status": 202}
+        require(response.status_code == 200)
+        value: Record = response.json()
+        return value
+
+
+def configure() -> Controller:
+    settings = json.loads(ENV["JOB_SETTINGS"])
+    release = json.loads(ENV["RELEASE"])
+    require(ENV["ADMISSION"] == "frozen" and json.loads(settings["RELEASE"]) == release)
+    limits = json.loads(ENV["COST_CONTROLS"])
+    sizing = {
+        "cost_controls": limits,
+        "fingerprint": settings["SIZING_FINGERPRINT"],
+        "schedule": json.loads(settings["SCHEDULE"]),
+        "workloads": {"ci": json.loads(settings["WORKLOAD_LIMITS"])},
+    }
+    wall, tick = time.time(), time.monotonic()
+
+    def clock() -> float:
+        actual, projected = time.time(), wall + (time.monotonic() - tick)
+        require(abs(actual - projected) < 1)
+        return max(actual, projected) + 1
+
+    control = Controller(Blob(), arm, ENV["JOB_ID"], {"release": release, "sizing": sizing}, clock)
+    container = {
+        "name": "supervisor",
+        "image": release["image"] + "@" + release["digest"],
+        "resources": {"cpu": limits["cpu"], "memory": f"{limits['memory_gib']}Gi"},
+        "command": ["python", "-m", "synthetic_evaluation.supervisor"],
+        "env": [{"name": key, "value": value} for key, value in settings.items()],
+    }
+    control.expected = {
+        "id": control.job,
+        "identity": ENV["JOB_IDENTITY"],
+        "properties": {
+            "template": {"containers": [container]},
+            "configuration": {
+                "triggerType": "Manual",
+                "replicaTimeout": limits["timeout_seconds"],
+                "replicaRetryLimit": 0,
+                "manualTriggerConfig": {"replicaCompletionCount": 1, "parallelism": 1},
+            },
+        },
+    }
+    return control
+
+
+class Tokens:
+    def __init__(self) -> None:
+        tenant = "https://login.microsoftonline.com/" + ENV["AZURE_TENANT_ID"]
+        self.issuer = tenant + "/v2.0"
+        self.entra = jwt.PyJWKClient(tenant + "/discovery/v2.0/keys", timeout=5)
+        self.github = jwt.PyJWKClient(GITHUB + "/.well-known/jwks", timeout=5)
+
+    def decode(self, token: str, issuer: str, target: str) -> Record:
+        require(len(token) <= 12288 and jwt.get_unverified_header(token)["alg"] == "RS256")
+        keys = self.github if issuer == GITHUB else self.entra
+        key = keys.get_signing_key_from_jwt(token)
+        claims: Record = jwt.decode(
+            token,
+            key.key,
+            algorithms=["RS256"],
+            issuer=issuer,
+            audience=target,
+            options={"require": ["iss", "exp", "iat", "nbf", "aud"], "strict_aud": True},
+        )
+        return claims
+
+    def authenticate(self, path: str, header: str) -> None:
+        require(header.startswith("Bearer "))
+        claims = self.decode(header[7:], self.issuer, ENV["CONTROL_AUDIENCE"])
+        require(claims["tid"] == ENV["AZURE_TENANT_ID"])
+        authorize(path, claims, ENV)
+
+    def dispatch(self, token: str, method: str, path: str, binding: Record, body: Record) -> None:
+        target = audience(ENV["CONTROL_AUDIENCE"], method, path, binding, body)
+        claims = self.decode(token, GITHUB, target)
+        owner = ENV["REPOSITORY_OWNER"]
+        workflow = binding["release"]["workflow"]
+        expected = {
+            "sub": f"repo:PerfectThymeTech@{owner}/allegro@1430241032:environment:int-evaluation",
+            "repository_id": "1430241032",
+            "repository_owner_id": owner,
+            "ref": "refs/heads/main",
+            "environment": "int-evaluation",
+            "workflow_ref": f"PerfectThymeTech/allegro/{workflow}@refs/heads/main",
+            "workflow_sha": binding["control_sha"],
+            "sha": binding["control_sha"],
+            "event_name": "workflow_dispatch",
+            "run_id": str(binding["run_id"]),
+            "run_attempt": "1",
+            "runner_environment": "github-hosted",
+        }
+        require(all(claims.get(key) == value for key, value in expected.items()))
+
+
+class Service:
+    def __init__(self, control: Controller, tokens: Tokens):
+        self.control, self.tokens = control, tokens
+
+    def handle(self, method: str, path: str, headers: dict[bytes, bytes], body: Record) -> Record:
+        from synthetic_control.execution import confirm, observe
+
+        self.tokens.authenticate(path, headers[b"authorization"].decode())
+        ctl = self.control
+        if match := RUN.fullmatch(path):
+            state, _ = ctl.read()
+            binding = state["run"]["binding"]
+            require(binding["execution_ref"] == match[1])
+            self.tokens.dispatch(headers[b"x-run-grant"].decode(), method, path, binding, body)
+            if match[2] is None:
+                require(method == "GET" and not body)
+                return observe(ctl, binding)
+            require(method == "POST")
+            if match[2] == "/confirm":
+                return confirm(ctl, binding, body)
+            require(not body)
+            ctl.cancel(binding)
+            return {"ok": True}
+        require(method == "POST")
+        if path == "/v1/runs":
+            self.tokens.dispatch(headers[b"x-run-grant"].decode(), method, path, body, body)
+            return ctl.start(body)
+        if path == "/v1/maintenance":
+            require(
+                set(body) == {"release", "operation"} and body["release"] == ctl.record["release"]
+            )
+            return ctl.maintenance(body["operation"])
+        if path == "/v1/claim":
+            return ctl.claim(body) if "signature" in body else ctl.challenge(body)
+        return ctl.message(path.removeprefix("/v1/"), body)
+
+    async def __call__(self, scope: Record, receive: Any, send: Any) -> None:
+        try:
+            require(scope["type"] == "http" and not scope["query_string"])
+            headers = dict(scope["headers"])
+            require(len(headers) == len(scope["headers"]))
+            data = bytearray()
+            async with asyncio.timeout(5):
+                while True:
+                    chunk = await receive()
+                    require(chunk["type"] == "http.request")
+                    data.extend(chunk["body"])
+                    require(len(data) <= 16384)
+                    if not chunk.get("more_body"):
+                        break
+            body = json.loads(data) if data else {}
+            require(isinstance(body, dict) and (not data or scope["method"] == "POST"))
+            response = await asyncio.to_thread(
+                self.handle, scope["method"], scope["path"], headers, body
+            )
+            status = 200
+        except Exception:
+            status, response = 403, {"status": "fail"}
+        await send(
+            {
+                "type": "http.response.start",
+                "status": status,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"cache-control", b"no-store"),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": encoded(response)})
+
+
+def main() -> None:
+    import uvicorn
+
+    from synthetic_control.execution import monitor
+
+    control = configure()
+    threading.Thread(target=monitor, args=(control,), daemon=True).start()
+    uvicorn.run(
+        Service(control, Tokens()),
+        host="0.0.0.0",
+        port=8000,
+        lifespan="off",
+        access_log=False,
+        log_config=None,
+        ws="none",
+        limit_concurrency=16,
+        proxy_headers=False,
+    )
+
+
+if __name__ == "__main__":
+    main()

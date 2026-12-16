@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from synthetic_evidence import DIGEST, positive_int, structure_errors
+from synthetic_evidence import COMMIT, DIGEST, positive_int, structure_errors
 from verify_published_images import manifest
 
 type Record = dict[str, Any]
@@ -132,9 +132,24 @@ def artifact_binding(release: Record, artifact: Record) -> None:
 
 
 def verify_image(
-    release: Record, artifact: Record, proof: Record, raw: bytes, blob: Callable[[str], bytes]
+    release: Record,
+    artifact: Record,
+    proof: Record,
+    raw: bytes,
+    blob: Callable[[str], bytes],
+    *,
+    controller: bool = False,
 ) -> None:
-    require(not structure_errors({"mode": "retire", "release": release}))
+    if controller:
+        require(
+            release["image"] == CONTROL
+            and release["source_sha"] == release["control_sha"]
+            and COMMIT.fullmatch(release["source_sha"])
+            and release["attempt"] == 1
+            and "fixture_hash" not in release
+        )
+    else:
+        require(not structure_errors({"mode": "retire", "release": release}))
     require(proof == release and sha(raw) == release["digest"] and len(raw) <= 65536)
     artifact_binding(release, artifact)
     document = json.loads(raw)
@@ -164,11 +179,13 @@ def verify_image(
         labels = config["config"]["Labels"]
         require(
             labels["org.opencontainers.image.revision"] == release["source_sha"]
-            and labels["allegro.fixture"] == release["fixture_hash"]
+            and labels.get("allegro.fixture") == release.get("fixture_hash")
         )
 
 
-def scan_archive(raw: bytes, release: Record, artifact: Record) -> bytes:
+def scan_archive(
+    raw: bytes, release: Record, artifact: Record, *, controller: bool = False
+) -> bytes:
     """Publisher input is a single raw OCI tar (archive upload without ZIP wrapping)."""
     require(len(raw) <= LIMIT and sha(raw) == release["checksum"])
     files: dict[str, bytes] = {}
@@ -203,7 +220,7 @@ def scan_archive(raw: bytes, release: Record, artifact: Record) -> bytes:
 
     prepared = take(release["digest"])
     require(descriptor["size"] == len(prepared))
-    verify_image(release, artifact, release, prepared, take)
+    verify_image(release, artifact, release, prepared, take, controller=controller)
     require(not files)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "image.tar"

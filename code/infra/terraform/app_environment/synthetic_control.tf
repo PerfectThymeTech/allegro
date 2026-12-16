@@ -63,6 +63,7 @@ locals {
     AZURE_TENANT_ID    = var.environment.tenant_id
     CONTROL_AUDIENCE   = local.control.api_client_id
     DELIVERY_CLIENT_ID = var.environment.client_id
+    REPOSITORY_OWNER   = local.control.owner_id
     DISPATCH_PRINCIPAL = module.synthetic_identity["dispatch"].principal_id
     JOB_PRINCIPAL      = module.synthetic_identity["job"].principal_id
     JOB_IDENTITY       = module.synthetic_identity["job"].id

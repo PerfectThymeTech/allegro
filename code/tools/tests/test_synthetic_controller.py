@@ -1,7 +1,9 @@
 """State-machine checks with an ETag store and a named ARM execution, no live resources."""
 
 from copy import deepcopy
+from importlib.util import find_spec
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from synthetic_fixtures import arm_responses, fixed_clock, synthetic_environment
@@ -26,7 +28,35 @@ class Store:
 def control(monkeypatch):
     tools = Path(__file__).resolve().parents[1]
     monkeypatch.syspath_prepend(str(tools))
-    from synthetic_control import admission, execution
+    import synthetic_protocol as protocol
+    from synthetic_control import admission
+
+    if not find_spec("cryptography"):
+        # The tools project exercises the protocol with a signature oracle; the
+        # locked container runtime exercises the very same tests with Ed25519.
+        signatures = {}
+
+        def keypair():
+            key = Mock()
+            public = bytes.fromhex(protocol.reference() * 2)
+            key.public_key.return_value.public_bytes_raw.return_value = public
+
+            def sign(body):
+                signature = protocol.reference() * 4
+                signatures[signature] = (public.hex(), body)
+                return bytes.fromhex(signature)
+
+            key.sign.side_effect = sign
+            return key
+
+        def verify(key, message):
+            body = message.copy()
+            signature = body.pop("signature")
+            protocol.require(signatures.get(signature) == (key, protocol.encoded(body)))
+            return body
+
+        monkeypatch.setattr(protocol, "new_key", keypair)
+        monkeypatch.setattr(protocol, "verify", verify)
 
     record = synthetic_environment()
     record["release"]["expected_counts"] = {"cases": 1, "checks": 3}
@@ -47,6 +77,7 @@ def control(monkeypatch):
         return arm["execution"]
 
     controller = admission.Controller(Store(), request, job, record, lambda: clock[0])
+    controller.store.value.update(reviewed=protocol.digest(record), alerts_verified=True)
     controller.expected = {"id": job, "properties": {"template": template}}
     controller.clock = clock
     controller.calls = calls
@@ -62,7 +93,13 @@ def control(monkeypatch):
         "requested_at": int(fixed_clock().timestamp()),
         "deadline": int(fixed_clock(1800).timestamp()),
     }
-    controller.reconcile = lambda: execution.reconcile(controller)
+
+    def reconcile():
+        from synthetic_control import execution
+
+        execution.reconcile(controller)
+
+    controller.reconcile = reconcile
     return controller
 
 

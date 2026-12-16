@@ -68,9 +68,9 @@ variables {
       expected_counts = { cases = 1, checks = 1 }
     }
     sizing = {
-      workloads     = { ci = { r = 2, k = 1000, d = 4, p = 6, maxima = { input_tokens = 500, output_tokens = 500 } } }
+      workloads     = { ci = { r = 2, k = 1000, d = 4, p = 6, concurrency = 1, time_budget = 120, maxima = { input_tokens = 500, output_tokens = 500 } } }
       fingerprint   = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-      schedule      = { model_calls = 2, cancellation_margin_seconds = 30, evaluation_seconds = 120 }
+      schedule      = { model_calls = 2, startup_seconds = 60, verification_seconds = 30, cancellation_margin_seconds = 30, evaluation_seconds = 120 }
       cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, planned_run = 0.32, residual_per_hour = 5.9, alert_threshold = 10, period_hours = 24, currency = "USD" }
     }
     evidence = [for category in ["model", "language", "network_identity", "handling", "sizing"] : {
@@ -284,6 +284,9 @@ run "isolated_allocation" {
       azurerm_container_app.synthetic[0].template[0].max_replicas == 1 &&
       azurerm_container_app.synthetic[0].ingress[0].external_enabled && !azurerm_container_app.synthetic[0].ingress[0].allow_insecure_connections &&
       local.control_settings["ADMISSION"] == "frozen" &&
+      local.control_settings["REPOSITORY_OWNER"] == var.control.owner_id &&
+      jsondecode(local.supervisor_settings["SCHEDULE"]).startup_seconds == 60 &&
+      jsondecode(local.supervisor_settings["WORKLOAD_LIMITS"]).concurrency == 1 &&
       azapi_resource.synthetic_storage[0].body.properties.publicNetworkAccess == "Disabled" &&
       !azapi_resource.synthetic_storage[0].body.properties.allowSharedKeyAccess &&
       azapi_resource.synthetic_container[0].body.properties.publicAccess == "None" &&

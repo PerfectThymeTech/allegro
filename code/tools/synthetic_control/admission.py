@@ -1,0 +1,351 @@
+"""Single-use evaluation admission. Only conditional state changes can grant work."""
+
+import json
+import re
+from collections.abc import Callable, Mapping
+from typing import Any
+
+import synthetic_protocol as protocol
+from synthetic_protocol import REF, Record, digest, encoded, reference, require
+
+JOB_ROUTES = {"/v1/" + name for name in ("claim", "reserve", "check", "settle", "receipt")}
+RUN = re.compile(r"/v1/runs/([a-f0-9]{32})(/cancel|/confirm)?")
+
+
+def authorize(path: str, claims: Record, settings: Mapping[str, str]) -> None:
+    require(claims.get("idtyp") == "app" and "scp" not in claims)
+    if path in JOB_ROUTES:
+        require(claims.get("oid") == settings["JOB_PRINCIPAL"])
+    elif path == "/v1/maintenance":
+        require(claims.get("azp") == settings["DELIVERY_CLIENT_ID"])
+    else:
+        require(
+            (path == "/v1/runs" or RUN.fullmatch(path))
+            and claims.get("oid") == settings["DISPATCH_PRINCIPAL"]
+        )
+
+
+def signal(run: Record, event: str, **metrics: float) -> None:
+    ref = run["binding"]["execution_ref"]
+    require(REF.fullmatch(ref))
+    print(json.dumps({"event": event, "execution_ref": ref, **metrics}), flush=True)
+
+
+def idle(state: Record) -> bool:
+    return state["run"] is None or state["run"]["cleanup"] == "confirmed"
+
+
+def normalize(template: Record) -> Record:
+    require(
+        set(template) <= {"containers", "initContainers", "volumes"}
+        and not template.get("initContainers")
+        and not template.get("volumes")
+        and len(template["containers"]) == 1
+    )
+    container = dict(template["containers"][0])
+    for field in ("volumeMounts", "args", "probes"):
+        require(not container.pop(field, None))
+    container["env"] = sorted(container.get("env", []), key=lambda entry: entry["name"])
+    return container
+
+
+def verify_job(actual: Record, expected: Record) -> None:
+    require(actual["id"] == expected["id"])
+    props = actual["properties"]
+    require(normalize(props["template"]) == normalize(expected["properties"]["template"]))
+    if "identity" in expected:
+        identity = actual["identity"]
+        require(
+            identity["type"] == "UserAssigned"
+            and list(identity["userAssignedIdentities"]) == [expected["identity"]]
+        )
+        config = props["configuration"]
+        for key, value in expected["properties"]["configuration"].items():
+            require(config[key] == value)
+        require(
+            not config.get("registries")
+            and not config.get("secrets")
+            and not config.get("eventTriggerConfig")
+            and not config.get("scheduleTriggerConfig")
+        )
+
+
+class Controller:
+    def __init__(
+        self,
+        store: Any,
+        arm: Callable[..., Record],
+        job: str,
+        record: Record,
+        now: Callable[[], float],
+    ):
+        self.store, self.arm, self.job, self.record, self.now = store, arm, job, record, now
+        self.sizing = record["sizing"]
+        self.expected: Record = {}
+        self.high_water = 0
+
+    def read(self) -> tuple[Record, Any]:
+        state, etag = self.store.read()
+        require(isinstance(state, dict) and state["fence"] >= self.high_water and etag)
+        self.high_water = state["fence"]
+        if state["fence"]:
+            require(state["run"] and state["run"]["fence"] == state["fence"])
+        else:
+            require(state["run"] is None)
+        return state, etag
+
+    def live(self, run: Record) -> None:
+        now = self.now()
+        require(
+            run["status"] == "pending"
+            and run["cleanup"] == "held"
+            and run["binding"]["requested_at"] <= now < run["stop_at"]
+            and run["stop_at"] == run["binding"]["deadline"]
+        )
+
+    def maintenance(self, operation: str) -> Record:
+        state, tag = self.read()
+        require(idle(state) and operation in ("freeze", "unfreeze"))
+        release = self.record["release"]
+        if operation == "unfreeze":
+            require(
+                state["frozen"] is True
+                and state["alerts_verified"] is True
+                and state["reviewed"] == digest(self.record)
+            )
+            verify_job(self.arm("GET", self.job), self.expected)
+        state["frozen"] = operation == "freeze"
+        self.store.write(state, tag)
+        return {
+            "idle": True,
+            "job_id": self.job,
+            "release": release,
+            "frozen": state["frozen"],
+            "consumers": state["consumers"],
+            "alerts_verified": state["alerts_verified"],
+            "sizing_fingerprint": self.sizing["fingerprint"],
+        }
+
+    def reserve_slot(self, binding: Record) -> Record:
+        state, tag = self.read()
+        require(idle(state) and state["frozen"] is False)
+        require(state["reviewed"] == digest(self.record) and state["alerts_verified"] is True)
+        now = self.now()
+        require(
+            set(binding)
+            == {
+                "run_id",
+                "attempt",
+                "control_sha",
+                "nonce",
+                "execution_ref",
+                "requested_at",
+                "deadline",
+                "fingerprint",
+                "release",
+            }
+            and type(binding["run_id"]) is int
+            and binding["run_id"] > 0
+            and type(binding["attempt"]) is int
+            and binding["attempt"] == 1
+            and re.fullmatch("[0-9a-f]{40}", binding["control_sha"])
+            and REF.fullmatch(binding["nonce"])
+            and REF.fullmatch(binding["execution_ref"])
+            and encoded(binding["release"]) == encoded(self.record["release"])
+            and binding["fingerprint"] == self.sizing["fingerprint"]
+            and type(binding["requested_at"]) is int
+            and binding["requested_at"] <= now
+            and binding["deadline"] == binding["requested_at"] + 1800
+        )
+        schedule = self.sizing["schedule"]
+        require(
+            now
+            + sum(
+                schedule[k]
+                for k in (
+                    "startup_seconds",
+                    "evaluation_seconds",
+                    "verification_seconds",
+                    "cancellation_margin_seconds",
+                )
+            )
+            < binding["deadline"]
+        )
+        keys = (str(binding["run_id"]), binding["nonce"], binding["execution_ref"])
+        state["used"] = {key: end for key, end in state["used"].items() if end + 60 >= now}
+        require(not set(keys).intersection(state["used"]))
+        limits = self.sizing["cost_controls"]
+        exposure = state["exposure"] + limits["planned_run"]
+        if exposure >= limits["alert_threshold"]:
+            state["frozen"] = True
+            self.store.write(state, tag)
+            signal({"binding": binding}, "failure", period_exposure=exposure)
+            raise ValueError("synthetic_cost_freeze")
+        verify_job(self.arm("GET", self.job), self.expected)
+        state["exposure"] = exposure
+        state["used"].update(dict.fromkeys(keys, binding["deadline"]))
+        state["fence"] += 1
+        run = {
+            "binding": binding,
+            "fence": state["fence"],
+            "status": "pending",
+            "cleanup": "held",
+            "stop_at": binding["deadline"],
+            "host_id": None,
+            "claim": None,
+            "challenge": None,
+            "model_calls": 0,
+            "pending_calls": {},
+            "sequence": 0,
+            "history": [],
+            "receipt": None,
+        }
+        state["run"] = run
+        self.live(run)
+        self.store.write(state, tag)
+        signal(
+            run, "admitted", period_exposure=exposure, residual_per_hour=limits["residual_per_hour"]
+        )
+        return run
+
+    def named(self, run: Record) -> Record:
+        host = run["host_id"]
+        require(
+            host
+            and host.startswith(self.job + "/executions/")
+            and re.fullmatch("[a-z0-9-]{1,128}", host.rsplit("/", 1)[1])
+        )
+        response = self.arm("GET", host)
+        require(response["id"] == host and response["name"] == host.rsplit("/", 1)[1])
+        props: Record = response["properties"]
+        require(normalize(props["template"]) == normalize(self.expected["properties"]["template"]))
+        return props
+
+    def start(self, binding: Record) -> Record:
+        run = self.reserve_slot(binding)
+        host = None
+        try:
+            state, tag = self.read()
+            require(state["run"] == run)
+            self.live(run)
+            started = self.arm("POST", self.job + "/start")
+            name = started.get("name", "")
+            require(
+                re.fullmatch("[a-z0-9-]{1,128}", name)
+                and started["id"] == self.job + "/executions/" + name
+            )
+            host = started["id"]
+            state["run"]["host_id"] = host
+            self.store.write(state, tag)
+            self.named(state["run"])
+            self.live(state["run"])
+            return {"status": "pending", "execution_ref": binding["execution_ref"]}
+        except Exception:
+            self.cancel(binding, host)
+            raise ValueError("synthetic_launch_uncertain") from None
+
+    def challenge(self, identity: Record) -> Record:
+        state, tag = self.read()
+        run = state["run"]
+        self.live(run)
+        require(
+            set(identity) == {"name", "key"}
+            and re.fullmatch("[0-9a-f]{64}", identity["key"])
+            and not run["challenge"]
+            and not run["claim"]
+            and run["host_id"] == self.job + "/executions/" + identity["name"]
+        )
+        self.named(run)
+        challenge = {
+            "identity": identity,
+            "challenge": reference(),
+            "host_id": run["host_id"],
+            "binding": run["binding"],
+            "fence": run["fence"],
+        }
+        run["challenge"] = challenge
+        self.live(run)
+        self.store.write(state, tag)
+        return challenge
+
+    def claim(self, proof: Record) -> Record:
+        state, tag = self.read()
+        run = state["run"]
+        self.live(run)
+        challenge = run["challenge"]
+        require(challenge and not run["claim"])
+        key = challenge["identity"]["key"]
+        require(encoded(protocol.verify(key, proof)) == encoded(challenge))
+        self.named(run)
+        run["claim"] = {"key": key, "hash": digest(challenge)}
+        run["challenge"] = None
+        self.live(run)
+        self.store.write(state, tag)
+        self.live(run)
+        return {"binding": run["binding"], "fence": run["fence"]}
+
+    def reserve(self, run: Record, body: Record) -> Record:
+        require(set(body) == {"kind"} and not run["pending_calls"] and not run["receipt"])
+        kind = body["kind"]
+        require(kind in ("model", "detection", "pii"))
+        ci = self.sizing["workloads"]["ci"]
+        maxima = ci["maxima"]
+        count = self.sizing["schedule"]["model_calls"]
+        history = [at for service, at in run["history"] if kind == service]
+        now = self.now()
+        rpm = ci[{"model": "r", "detection": "d", "pii": "p"}[kind]]
+        limit = min(count, 500) if kind == "model" else count * maxima[kind + "_per_case"]
+        require(
+            len(history) < limit
+            and sum(now - at < 60 for at in history) < rpm
+            and sum(now - at < 1 for at in history) < maxima["burst_per_second"]
+        )
+        if kind == "model":
+            require(
+                maxima["input_tokens"] + maxima["output_tokens"] <= ci["k"]
+                and run["model_calls"] < 500
+            )
+            run["model_calls"] += 1
+        op = reference()
+        run["pending_calls"][op] = kind
+        run["history"].append([kind, now])
+        return {"operation_id": op, "ordinal": len(history) + 1}
+
+    def message(self, operation: str, signed: Record) -> Record:
+        state, tag = self.read()
+        run = state["run"]
+        require(run and run["claim"])
+        message = protocol.verify(run["claim"]["key"], signed)
+        body = message["body"]
+        run["sequence"] += 1
+        require(
+            encoded(message)
+            == encoded(
+                {
+                    "claim": run["claim"]["hash"],
+                    "operation": operation,
+                    "sequence": run["sequence"],
+                    "body": body,
+                }
+            )
+        )
+        if operation != "settle":
+            self.live(run)
+        response: Record = {"ok": True}
+        if operation == "reserve":
+            response = self.reserve(run, body)
+        elif operation == "check":
+            require(set(body) == {"operation_id"} and body["operation_id"] in run["pending_calls"])
+        else:
+            from synthetic_control.execution import finish
+
+            finish(self, run, operation, body)
+        self.store.write(state, tag)
+        if operation != "settle":
+            self.live(run)
+        return response
+
+    def cancel(self, binding: Record, host: str | None = None) -> None:
+        from synthetic_control.execution import revoke
+
+        revoke(self, binding, host)
