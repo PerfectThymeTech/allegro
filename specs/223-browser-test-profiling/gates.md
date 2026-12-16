@@ -1,13 +1,13 @@
 ---
 feature: 223-browser-test-profiling
 issue: 223
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,4 @@ on the human's behalf.
 - 2026-12-16 — A1 resolved by maintainer Q1 A; fresh clarification scan after two rounds found no remaining questions; checklist 16/16
 - 2026-12-16 — plan updated for A1: verified restore patterns, unknowns excluded from timing only, parity before filtering
 - 2026-12-16 — tasks updated: T003, T006 and T019-T021 trace A1; analysis and implementation approval remain pending
+- 2026-12-16 — analyze passed after 2 passes; A1 resolved by the human answer, no remaining findings or accepted risks; waiting for explicit implementation approval

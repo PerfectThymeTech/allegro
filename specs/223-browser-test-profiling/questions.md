@@ -1,11 +1,33 @@
 ---
 feature: 223-browser-test-profiling
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Answered questions: analysis pass 1
+# Implementation approval: analysis pass 2
+
+## Q1: Approval to implement
+
+**Question:** Do you approve the spec, plan and 23 tasks for implementation on #238?
+
+Why it matters: approval starts implementation. The cache decision below
+was design input only. Shared workflow wiring, dispatches, paid capacity
+and a Windows split are not part of this approval.
+
+| Option | Decision |
+| --- | --- |
+| A | Approve implementation of the scoped plan and tasks. |
+| B | Request changes; describe the revisions needed. |
+
+Pass 2 found no remaining findings, accepted risks, unmapped tasks or
+constitution conflicts. All 16 checklist items are checked. The mapping
+below still covers all 28 requirements and success criteria. T003 and T006
+cover both partial restore patterns and unknowns; T019-T021 require parity
+before timing selection and ten comparable runs per variant, platform and
+verified pattern. No implementation tasks have started.
+
+## Answered questions: analysis pass 1
 
 ### Q1: Cache evidence for comparable runs
 
