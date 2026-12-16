@@ -53,13 +53,38 @@ class AuthorityConflict(RuntimeError):
 class AuthoritySnapshot:
     etag: str
     _content: bytes = field(repr=False)
+    _model: TestAuthority = field(repr=False)
+
+    @property
+    def high_water(self) -> datetime:
+        return self._model.utc_high_water
 
     @property
     def authority(self) -> TestAuthority:
-        return TestAuthority.model_validate_json(self._content)
+        # Validate once per store result, not on each output frame. Detach the mutable
+        # collections; the rest (including the ordered predecessor tuple) is frozen.
+        slots = []
+        for slot in self._model.slots:
+            cleanup = slot.cleanup_evidence
+            if cleanup and cleanup.unconfirmed:
+                cleanup = cleanup.model_copy(update={"unconfirmed": cleanup.unconfirmed.copy()})
+            slots.append(
+                slot.model_copy(
+                    update={"resources": slot.resources.copy(), "cleanup_evidence": cleanup}
+                )
+            )
+        return self._model.model_copy(
+            update={
+                "slots": slots,
+                "owners": self._model.owners.copy(),
+                "consumed_nonces": self._model.consumed_nonces.copy(),
+            }
+        )
 
 
-def snapshot(document: Mapping[str, Any]) -> AuthoritySnapshot:
+def snapshot(
+    document: Mapping[str, Any], previous: AuthoritySnapshot | None = None
+) -> AuthoritySnapshot:
     etag = document.get("_etag")
     if not isinstance(etag, str) or not ETAG.fullmatch(etag) or document.get("ttl") != -1:
         # An item that could expire would silently free slots, so any other ttl is unavailable.
@@ -68,8 +93,15 @@ def snapshot(document: Mapping[str, Any]) -> AuthoritySnapshot:
     content = encoded(clean)
     if len(content) > 128 * 1024:
         raise AuthorityUnavailable()
-    model = TestAuthority.load(content)
-    return AuthoritySnapshot(etag, model.model_dump_json(by_alias=True).encode("utf-8"))
+    # Every read still goes to the Strong store. Reuse validation only for identical bytes.
+    if previous and previous.etag == etag and previous._content == content:
+        return previous
+    model = (
+        TestAuthority.model_validate_json(content)
+        if clean.get("schemaVersion") == "1.1.0"
+        else TestAuthority.load(content)
+    )
+    return AuthoritySnapshot(etag, content, model)
 
 
 def unbound_live_only(slot: TestSlot) -> bool:
@@ -216,6 +248,11 @@ class TestAdmissionRepository:
         if container is None:
             raise ValueError("explicit_runtime_authority_container_required")
         self._container = container
+        self._last: AuthoritySnapshot | None = None
+
+    def _snapshot(self, document: Mapping[str, Any]) -> AuthoritySnapshot:
+        self._last = snapshot(document, self._last)
+        return self._last
 
     @staticmethod
     def _budget(deadline: float) -> None:
@@ -233,7 +270,7 @@ class TestAdmissionRepository:
                     partition_key=AUTHORITY_ID,
                     initial_headers={"x-ms-consistency-level": "Strong"},
                 )
-                return snapshot(document)
+                return self._snapshot(document)
         except Exception:
             raise AuthorityUnavailable() from None
 
@@ -259,7 +296,7 @@ class TestAdmissionRepository:
                     if error.status_code != 409:
                         raise
                     return await self.read(deadline=deadline)
-                return snapshot(document)
+                return self._snapshot(document)
         except Exception:
             raise AuthorityUnavailable() from None
 
@@ -274,9 +311,10 @@ class TestAdmissionRepository:
     ) -> AuthoritySnapshot:
         try:
             self._budget(deadline)
-            candidate = candidate.with_releases(current.authority)
+            previous = current.authority
+            candidate = candidate.with_releases(previous)
             checked = TestAuthority.model_validate_json(candidate.model_dump_json(by_alias=True))
-            verify_transition(current.authority, checked, released=released, writer=writer)
+            verify_transition(previous, checked, released=released, writer=writer)
             async with asyncio.timeout_at(deadline):
                 document = await self._container.replace_item(
                     item=AUTHORITY_ID,
@@ -285,7 +323,7 @@ class TestAdmissionRepository:
                     match_condition=MatchConditions.IfNotModified,
                     retry_write=0,
                 )
-                return snapshot(document)
+                return self._snapshot(document)
         except AuthorityConflict:
             raise
         except HttpResponseError as error:

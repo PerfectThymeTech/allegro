@@ -206,13 +206,16 @@ class TestAdmissionService:
             raise AdmissionError(expired_code)
         return asyncio.get_running_loop().time() + remaining
 
-    def _document(self, current: AuthoritySnapshot) -> tuple[dict[str, Any], datetime]:
+    def _checked_now(self, current: AuthoritySnapshot) -> datetime:
         now = self._now()
-        authority = current.authority
-        if authority.utc_high_water > now + timedelta(seconds=self._skew):
+        if current.high_water > now + timedelta(seconds=self._skew):
             raise AdmissionError("clock_unavailable")
-        document = authority.model_dump(mode="json", by_alias=True)
-        document["utcHighWater"] = max(now, authority.utc_high_water).isoformat()
+        return now
+
+    def _document(self, current: AuthoritySnapshot) -> tuple[dict[str, Any], datetime]:
+        now = self._checked_now(current)
+        document = current.authority.model_dump(mode="json", by_alias=True)
+        document["utcHighWater"] = max(now, current.high_water).isoformat()
         return document, now
 
     @staticmethod
@@ -405,17 +408,19 @@ class TestAdmissionService:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
                 slot = self._owned(current, session_id, self.owner_id, epoch)
-                document, now = self._document(current)
+                now = self._checked_now(current)
                 candidate_slot = transform(slot, now)
                 if candidate_slot == slot:
                     return slot
-                document["slots"] = [
-                    candidate_slot.model_dump(mode="json", by_alias=True)
-                    if entry["sessionId"] == session_id
-                    else entry
-                    for entry in document["slots"]
+                authority = current.authority
+                slots = [
+                    candidate_slot if entry.session_id == session_id else entry
+                    for entry in authority.slots
                 ]
-                candidate = TestAuthority.model_validate_json(encoded(document))
+                # The repository validates the entire candidate before the conditional write.
+                candidate = authority.model_copy(
+                    update={"slots": slots, "utc_high_water": max(now, current.high_water)}
+                )
                 try:
                     written = await self._replace(current, candidate, deadline=deadline)
                 except AuthorityConflict:
@@ -694,7 +699,7 @@ class TestAdmissionService:
                 except AuthorityUnavailable:
                     raise AdmissionError("authority_unavailable") from None
                 slot = self._owned(current, session_id, self.owner_id, intent.owner_epoch)
-                _, now = self._document(current)
+                now = self._checked_now(current)
                 self._business(slot, now, work)
                 progress = slot.resources[intent.kind]
                 if (
@@ -1035,7 +1040,7 @@ class TestAdmissionService:
                 )
             )
             slot = self._owned(current, session_id, self.owner_id, owner_epoch)
-            _, now = self._document(current)
+            now = self._checked_now(current)
             self._business(slot, now, work)
             if slot.generation != generation:
                 raise AdmissionError("stale_generation")
@@ -1049,7 +1054,7 @@ class TestAdmissionService:
         try:
             current = await self._media_snapshot()
             slot = self._owned(current, session_id, self.owner_id, owner_epoch)
-            _, now = self._document(current)
+            now = self._checked_now(current)
             self._business(slot, now, None, media=True)
             if slot.generation != generation:
                 raise AdmissionError("stale_generation")
@@ -1077,7 +1082,7 @@ class TestAdmissionService:
                 deadline = min(self._deadline(), started + WATCH_CHECK_SECONDS)
                 current = await self.repository.read(deadline=deadline)
                 slot = self._owned(current, session_id, self.owner_id, owner_epoch)
-                _, now = self._document(current)
+                now = self._checked_now(current)
                 self._business(slot, now, None, media=slot.ready_at is not None)
                 try:
                     async with asyncio.timeout_at(deadline):

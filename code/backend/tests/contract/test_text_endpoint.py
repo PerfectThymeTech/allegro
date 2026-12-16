@@ -26,26 +26,21 @@ WORKLOAD = {"Authorization": "Bearer synthetic-management-workload"}
 REPLY = "Synthetic shared streamed reply"
 
 
-@pytest.fixture
-def endpoint(
-    request,
-    endpoint_records,
+def text_runtime(
     reviewed_runtime_options,
     signed_test_permit,
-    admission_case,
+    container,
     text_execution_case,
     runtime_revision_v2,
+    records,
 ):
     import httpx
 
     from caller_runtime.composition import ConversationRuntime, RuntimeOptions
-    from caller_runtime.main import create_app
 
-    public, sign, clock, assertion = signed_test_permit
-    service, repository, container, controlled_clock, permit, cache = admission_case
-    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    public, _, clock, assertion = signed_test_permit
+    adapter = text_execution_case[-1]
     history = ContainerDouble(partition_field="ownerKey")
-    records = endpoint_records(request)
 
     class Credentials:
         async def get_token(self, scope):
@@ -61,6 +56,8 @@ def endpoint(
             return "management-workload-fixture"
 
     async def configuration(request):
+        if request.headers.get("If-None-Match") == '"current-fixture"':
+            return httpx.Response(304, headers={"etag": '"current-fixture"'})
         return httpx.Response(
             200, json=runtime_revision_v2(), headers={"etag": '"current-fixture"'}
         )
@@ -101,6 +98,33 @@ def endpoint(
         monotonic=clock.monotonic,
         configuration_transport=httpx.MockTransport(configuration),
         text_transport=adapter._transport,
+    )
+    return runtime, history, scripts
+
+
+@pytest.fixture
+def endpoint(
+    request,
+    endpoint_records,
+    reviewed_runtime_options,
+    signed_test_permit,
+    admission_case,
+    text_execution_case,
+    runtime_revision_v2,
+):
+    from caller_runtime.main import create_app
+
+    public, sign, clock, assertion = signed_test_permit
+    service, repository, container, controlled_clock, permit, cache = admission_case
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    records = endpoint_records(request)
+    runtime, history, scripts = text_runtime(
+        reviewed_runtime_options,
+        signed_test_permit,
+        container,
+        text_execution_case,
+        runtime_revision_v2,
+        records,
     )
 
     async def initialize():

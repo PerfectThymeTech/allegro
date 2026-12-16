@@ -3003,6 +3003,26 @@ def test_authority_explicit_initialization_is_idempotent_and_detached(
     asyncio.run(scenario())
 
 
+def test_repeated_authority_views_isolate_mutable_slot_and_owner_state(admission_case):
+    service, repository, _, clock, permit, _ = admission_case
+
+    async def scenario():
+        deadline = asyncio.get_running_loop().time() + 5
+        await repository.initialize(now=clock.utc_now(), deadline=deadline)
+        slot = await service.reserve(permit(1), text_id="chat")
+        current = await repository.read(deadline=deadline)
+        detached = current.authority
+        detached.slots[0].resources.clear()
+        detached.slots.clear()
+        detached.owners.clear()
+        detached.consumed_nonces.clear()
+        assert current.authority.slots == [slot]
+        assert current.authority.owners and current.authority.consumed_nonces
+        assert current.authority == (await repository.read(deadline=deadline)).authority
+
+    asyncio.run(scenario())
+
+
 def test_authority_conditional_replace_never_overwrites_another_instance(
     authority_store, conversation_clock
 ):

@@ -14,16 +14,36 @@ from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
+from azure.core import MatchConditions
+from azure.cosmos.exceptions import CosmosHttpResponseError
 from fastapi import WebSocket
 
 from caller_runtime.adapters.record_repository import RecordRepository
+from caller_runtime.adapters.text_history_repository import TextHistoryRepository
 from caller_runtime.api import voice as voice_api
 from caller_runtime.api.records import PATH, create_router
 from caller_runtime.api.voice import AudioFlow
+from caller_runtime.domain.conversation import TestAuthority
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.record_writer import MAX_PENDING, RecordWriter
 from caller_runtime.services.text_conversation import TextConversationService
 from tests.contract.test_status_endpoint import AUTH, Workload, build, counting
+from tests.contract.test_text_endpoint import (
+    admission_case as admission_case,
+)
+from tests.contract.test_text_endpoint import (
+    authority_store as authority_store,
+)
+from tests.contract.test_text_endpoint import (
+    reviewed_runtime_options as reviewed_runtime_options,
+)
+from tests.contract.test_text_endpoint import (
+    signed_test_permit as signed_test_permit,
+)
+from tests.contract.test_text_endpoint import (
+    text_execution_case as text_execution_case,
+)
+from tests.contract.test_text_endpoint import text_runtime
 from tests.record_doubles import RecordStore, assert_content_free
 from tests.unit.test_metrics import measured as measured
 from tests.unit.test_record_telemetry import counts as metric_counts
@@ -46,6 +66,75 @@ async def virtual(monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(loop, "time", lambda: epoch + store.clock.monotonic())
         yield store
+
+
+@pytest.fixture
+def conversation_clock(virtual):
+    return virtual.clock
+
+
+class AuthorityStore:
+    """One JSON item, without the contract double's deep-copied audit trail per operation."""
+
+    version = 0
+
+    async def read_item(self, item, partition_key, *, initial_headers):
+        assert item == partition_key == "browser-test-authority-v1"
+        assert initial_headers["x-ms-consistency-level"] == "Strong"
+        if not self.version:
+            raise CosmosHttpResponseError(status_code=404)
+        return json.loads(self.content)
+
+    async def create_item(self, body, **kwargs):
+        if self.version:
+            raise CosmosHttpResponseError(status_code=409)
+        return self._commit(body)
+
+    async def replace_item(self, item, body, *, etag, match_condition, **kwargs):
+        assert item == body["id"] == "browser-test-authority-v1"
+        assert match_condition == MatchConditions.IfNotModified
+        if etag != f'"cosmos-{self.version}"':
+            raise CosmosHttpResponseError(status_code=412)
+        return self._commit(body)
+
+    def _commit(self, body):
+        self.version += 1
+        self.content = json.dumps({**body, "_etag": f'"cosmos-{self.version}"'})
+        return json.loads(self.content)
+
+
+@pytest.fixture
+def timed_text(
+    reviewed_runtime_options,
+    signed_test_permit,
+    admission_case,
+    text_execution_case,
+    runtime_revision_v2,
+    virtual,
+    monkeypatch,
+):
+    def build_runtime(records):
+        # Start each flow's fractional credit clock at exactly zero on both sides.
+        clock = virtual.clock
+        start_ns = clock.monotonic_ns()
+        monkeypatch.setattr(
+            voice_api,
+            "AudioFlow",
+            partial(AudioFlow, monotonic=lambda: (clock.monotonic_ns() - start_ns) / 1e9),
+        )
+        requests, controls = text_execution_case[3:5]
+        requests.clear()
+        runtime, history, _ = text_runtime(
+            reviewed_runtime_options,
+            signed_test_permit,
+            AuthorityStore(),
+            text_execution_case,
+            runtime_revision_v2,
+            records,
+        )
+        return runtime, history, admission_case[4], requests, controls
+
+    return build_runtime
 
 
 async def advance(store, seconds):
@@ -99,6 +188,7 @@ class OfferedWork:
         self.checkpoints = set()
         self.superseded = set()
         self.sweeps = self.sweeps_done = 0
+        self.models = 0
 
     def watch(self, writer):
         enqueue, dispatch = writer.enqueue, writer._dispatch
@@ -115,6 +205,8 @@ class OfferedWork:
                         self.superseded.add((nonce, old.sequence))
             elif job.kind == "sweep":
                 self.sweeps += 1
+            elif job.kind == "model":
+                self.models += 1
             enqueue(job)
 
         async def dispatched(job, budget):
@@ -128,11 +220,14 @@ class OfferedWork:
     def reconcile(self, store, writers, expected, metrics):
         assert len(self.starts) == expected
         admitted, finished, persisted = set(), set(), set()
-        commits = sweeps = 0
+        commits = sweeps = models = 0
         for versions in store._versions.values():
             for version in versions:
                 commits += 1
                 row = version.document
+                if row["kind"] == "model":
+                    models += 1
+                    continue
                 nonce = row["turnId"]
                 if row.get("endReason") in ("runtime_restart", "idle"):
                     sweeps += 1
@@ -150,6 +245,8 @@ class OfferedWork:
         due = {p for p in self.checkpoints - self.superseded if p[0] in admitted}
         assert persisted <= due
         lost = expected - len(finished) + len(due - persisted) + self.sweeps - self.sweeps_done
+        assert models <= self.models
+        lost += self.models - models
         print(
             "turns offered/completed, checkpoints offered/superseded/due/persisted,",
             "sweeps offered/done/committed, logical losses",
@@ -163,6 +260,9 @@ class OfferedWork:
             self.sweeps_done,
             sweeps,
             lost,
+            "model summaries offered/committed",
+            self.models,
+            models,
         )
         totals = sum((w.counts for w in writers), Counter())
         assert totals["written"] == metrics["written"] == commits
@@ -230,6 +330,17 @@ class SyntheticLive:
         )
         pcm = struct.pack("<h", 1000 + len(self.replies)) * 480
         self.events.put_nowait({"type": "session.output_audio.delta", "pcm": pcm})
+
+
+class TimedLive(SyntheticLive):
+    def __init__(self, clock_ns):
+        super().__init__()
+        self.clock_ns = clock_ns
+        self.delivered = []
+
+    async def send_audio(self, pcm):
+        await super().send_audio(pcm)
+        self.delivered.append(self.clock_ns())
 
 
 class VoiceSession:
@@ -316,6 +427,7 @@ class VoiceSession:
 class VoiceClient:
     def __init__(self, group, store, key, writer):
         self.key = key
+        self.started = store.clock.utc_now()
         self.session = VoiceSession(store, key, writer)
         self.inbox = asyncio.Queue()
         self.output = []
@@ -358,6 +470,11 @@ class VoiceClient:
             self.output.append(frame)
         elif "text" in message:
             event = json.loads(message["text"])
+            if event["type"] == "ready":
+                # The virtual clock advances between paired runs. Compare relative expiries.
+                for field in ("expiresAt", "idleExpiresAt"):
+                    event[field] = datetime.fromisoformat(event[field]) - self.started
+                    assert event[field] == timedelta(minutes=2)
             if event["type"] == "ended":
                 assert event.pop("correlationId")
             self.output.append(event)
@@ -368,10 +485,19 @@ class VoiceClient:
         frame = struct.pack(">BII", 1, 1, sequence) + struct.pack("<h", sequence) * 480
         self.inbox.put_nowait({"type": "websocket.receive", "bytes": frame})
 
-    def stop(self):
-        self.control(type="stop", sessionId=self.key, sequence=52)
+    async def timed_capture(self, store, sequence, pcm):
+        provider = self.session.speech_segments
+        frame = struct.pack(">BII", 1, 1, sequence) + pcm
+        before = provider.clock_ns()
+        self.inbox.put_nowait({"type": "websocket.receive", "bytes": frame})
+        await advance(store, 0.05)
+        assert len(provider.delivered) == sequence and provider.audio[-1] == pcm
+        return provider.delivered[-1] - before
 
-    def completed(self):
+    def stop(self, captures=50):
+        self.control(type="stop", sessionId=self.key, sequence=captures + 2)
+
+    def completed(self, expected_audio=None):
         assert self.handler.done()
         self.handler.result()
         provider = self.session.speech_segments
@@ -384,16 +510,19 @@ class VoiceClient:
             "stopped",
             "complete",
         )
-        requests = [f"request-{n}" for n in range(1, 51)]
+        if expected_audio is None:
+            expected_audio = [struct.pack("<h", n) * 480 for n in range(1, 51)]
+        requests = [f"request-{n}" for n in range(1, len(expected_audio) + 1)]
         assert self.session.calls == ["greeting", *requests]
-        assert provider.audio == [struct.pack("<h", n) * 480 for n in range(1, 51)]
+        assert provider.audio == expected_audio
         assert provider.replies == [(None, "Welcome.")] + [(r, f"Answer {r}.") for r in requests]
         controls = [e for e in self.output if isinstance(e, dict)]
         assert [e["fragment"] for e in controls if e["type"] == "transcript.delta"] == [
             text for _, text in provider.replies
         ]
         assert [e for e in self.output if isinstance(e, bytes)] == [
-            struct.pack(">BII", 1, 1, n) + struct.pack("<h", 1000 + n) * 480 for n in range(1, 52)
+            struct.pack(">BII", 1, 1, n) + struct.pack("<h", 1000 + n) * 480
+            for n in range(1, len(expected_audio) + 2)
         ]
         return self.output, self.session.calls, provider.audio, provider.replies
 
@@ -812,77 +941,181 @@ def text_service(store, records, calls, *, session=None, release=None, goodbye=T
     return service
 
 
-async def traffic(store, mode, seed, telemetry, reader):
-    replica, _, writer = pair(store, "traffic", telemetry=telemetry)
+@pytest.mark.anyio
+async def test_latency_samples_include_provider_admission_and_conditional_save(
+    virtual, timed_text, measured, monkeypatch
+):
+    # Advance a separate sample clock *inside* the dependencies. A stopwatch ending
+    # at parsing, before reservation or before the conditional save cannot pass.
+    ticks = 0
+    order, create, replace, send = (
+        TestAuthority.next_order,
+        TextHistoryRepository.create,
+        TextHistoryRepository.replace,
+        SyntheticLive.send_audio,
+    )
+
+    def reserve(*args, **kwargs):
+        nonlocal ticks
+        result = order(*args, **kwargs)
+        ticks += 11
+        return result
+
+    async def save(operation, *args, **kwargs):
+        nonlocal ticks
+        result = await operation(*args, **kwargs)
+        ticks += 23
+        return result
+
+    async def deliver(*args, **kwargs):
+        nonlocal ticks
+        await send(*args, **kwargs)
+        ticks += 41
+
+    monkeypatch.setattr(TestAuthority, "next_order", reserve)
+
+    async def first_save(*args, **kwargs):
+        return await save(create, *args, **kwargs)
+
+    async def conditional_save(*args, **kwargs):
+        return await save(replace, *args, **kwargs)
+
+    monkeypatch.setattr(TextHistoryRepository, "create", first_save)
+    monkeypatch.setattr(TextHistoryRepository, "replace", conditional_save)
+    monkeypatch.setattr(SyntheticLive, "send_audio", deliver)
+    metrics, reader = measured
+    telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
+    try:
+        _, (disabled, disabled_frames) = await traffic(
+            RecordStore(clock=virtual.clock),
+            None,
+            0,
+            telemetry,
+            reader,
+            timed_text,
+            clock_ns=lambda: ticks,
+        )
+        _, (turns, frames) = await traffic(
+            virtual, "healthy", 0, telemetry, reader, timed_text, clock_ns=lambda: ticks
+        )
+    finally:
+        telemetry.close()
+    assert disabled == [23] * 24
+    assert turns == [34] * 24
+    assert disabled_frames == frames == [41] * 240
+
+
+async def traffic(
+    store, mode, seed, telemetry, reader, timed_text, *, clock_ns=time.perf_counter_ns
+):
+    replica = store.replica("traffic")
+    runtime, history, permit, requests, controls = timed_text(
+        SimpleNamespace(replica=lambda name: replica) if mode else None
+    )
     work = OfferedWork()
     if mode:
-        work.watch(writer)
         previous = Counter(metric_counts(reader)) if seed else Counter()
     rng = random.Random(seed)
-    samples, frames, events, calls = [], [], [], []
+    samples, frames, events, audio = [], [], [], []
     if mode == "delayed":
         replica.commit_delay = 3
     if mode in ("failed", "recovering"):
         replica.failures.extend([503] * 200)
 
     async def emit(event):
-        events.append((event["type"], event.get("text")))
+        events.append(event)
 
-    service = text_service(store, writer if mode else None, calls)
-    async with running(store, writer):
-        audio = AudioFlow(generation=1, monotonic=store.clock.monotonic)
+    async with (
+        runtime.running(telemetry),
+        AsyncExitStack() as cleanup,
+        asyncio.TaskGroup() as handlers,
+    ):
+        service = runtime._text_service(lambda: telemetry)
+        writer = runtime.records
+        if mode:
+            work.watch(writer)
+
+            async def drain_on_failure():
+                if not writer._empty.is_set():
+                    await advance(store, 35)
+
+            cleanup.push_async_callback(drain_on_failure)
         if mode == "overloaded":
             for n in range(MAX_PENDING + 1):
                 writer.begin(start(store, f"load{n}"), new=True).end("stopped")
             assert len(writer._queue) == MAX_PENDING
-        voice = writer.begin(start(store), new=True) if mode else None
+        voice = VoiceClient(handlers, store, "v", writer)
+        voice.session.speech_segments = TimedLive(clock_ns)
+        # Admit voice at the same instant as the first text turn, before the
+        # writer's first timer can drain a deliberately full queue.
+        for _ in range(20):
+            if voice.session.observations:
+                break
+            await asyncio.sleep(0)
+        assert voice.session.observations == [(writer, "v", True)]
+        if mode == "overloaded":
+            assert len(writer._queue) == MAX_PENDING
+        key = None
         for i in range(24):
             if mode == "recovering" and i == 8:
                 replica.failures.clear()
                 recovered = store.clock.monotonic()
             question = str(rng.randrange(1000))
-            before = time.perf_counter_ns()
-            result = await service.run(
-                SimpleNamespace(actor_key="sentinel-private"),
-                text=question,
-                conversation_id=None,
-                emit=emit,
-            )
-            samples.append(time.perf_counter_ns() - before)
+            granted = permit(i + 1)
+            controls["reply"] = question
+            if key is not None:
+                controls["wire_actions"] = [("handover_2", {})]
+            before = clock_ns()
+            result = await service.run(granted, text=question, conversation_id=key, emit=emit)
+            samples.append(clock_ns() - before)
             assert result.completed
+            doc = history.records[result.conversation_id]
+            assert ("savedOrder" in doc) == bool(mode)
+            if key is not None:
+                assert result.conversation_id == key
+                assert ("goodbyeOrder" in doc) == bool(mode)
+            key = result.conversation_id if key is None else None
             for seq in range(10 * i + 1, 10 * i + 11):
-                frame = struct.pack(">BII", 1, 1, seq) + rng.randbytes(960)
-                before = time.perf_counter_ns()
-                result = audio.input(frame)
-                await asyncio.sleep(0)
-                frames.append(time.perf_counter_ns() - before)
-                events.append(result)
-                await advance(store, 0.05)
-        if voice:
-            voice.end("stopped")
+                pcm = rng.randbytes(960)
+                audio.append(pcm)
+                frames.append(await voice.timed_capture(store, seq, pcm))
+        voice.stop(len(audio))
+        await advance(store, 0.25)
+        voice_result = voice.completed(audio)
         replica.failures.clear()
         replica.commit_delay = 0
         await advance(store, 28)
-        assert writer._empty.is_set(), (
-            writer.counts,
-            len(writer._busy),
-            Counter(j.kind for j in writer._queue),
-        )
+        if mode:
+            assert writer._empty.is_set(), (writer.counts, len(writer._busy), len(writer._queue))
+    assert Counter(op for op, _, _ in history.calls if op != "read") == {
+        "create": 12,
+        "replace": 12,
+    }
+    assert len(requests) == 36
+    assert sum(e["type"] == "text.completed" for e in events) == 24
+    # Preserve identity relationships as well as event order across random IDs.
+    ids = {}
+    for event in events:
+        for field in ("conversationId", "messageId"):
+            if field in event:
+                assert event[field]
+                event[field] = ids.setdefault(event[field], len(ids))
     if mode:
         offered = 25 + (MAX_PENDING + 1 if mode == "overloaded" else 0)
         work.reconcile(store, [writer], offered, Counter(metric_counts(reader)) - previous)
     if mode == "healthy":
-        assert not writer.counts["dropped"] and writer.counts["written"] == 51
+        assert not writer.counts["dropped"] and writer.counts["written"] == 52
+        assert len(store._versions["model:text"]) == 1
     elif mode:
         assert writer.counts["dropped"] > 0
         if mode == "recovering":
             assert min(rows[0].visible_at for rows in store._versions.values()) - recovered < 30
-    return (events, calls), (p95(samples, 24), p95(frames, 240))
+    return (events, list(requests), voice_result), (samples, frames)
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("mode", ["healthy", "delayed", "failed", "recovering", "overloaded"])
-async def test_paired_latency_and_caller_parity(virtual, mode, measured):
+async def test_paired_latency_and_caller_parity(virtual, mode, measured, timed_text):
     assert time.get_clock_info("perf_counter").resolution < 0.0001
     paired = []
     metrics, reader = measured
@@ -890,13 +1123,18 @@ async def test_paired_latency_and_caller_parity(virtual, mode, measured):
     try:
         for seed in range(5):
             baseline, disabled = await traffic(
-                RecordStore(clock=virtual.clock), None, seed, telemetry, reader
+                RecordStore(clock=virtual.clock), None, seed, telemetry, reader, timed_text
             )
             observed, enabled = await traffic(
-                RecordStore(clock=virtual.clock), mode, seed, telemetry, reader
+                RecordStore(clock=virtual.clock), mode, seed, telemetry, reader, timed_text
             )
             assert observed == baseline
-            paired.append(tuple((a - b) / 1e6 for a, b in zip(enabled, disabled, strict=True)))
+            paired.append(
+                tuple(
+                    (p95(a, size) - p95(b, size)) / 1e6
+                    for a, b, size in zip(enabled, disabled, (24, 240), strict=True)
+                )
+            )
     finally:
         telemetry.close()
     turns, frames = zip(*paired, strict=True)

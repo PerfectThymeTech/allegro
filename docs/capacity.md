@@ -179,6 +179,62 @@ write per model per replica per minute. Recording adds no model dispatch or toke
 
 ### Caller and read latency
 
+**Corrected caller boundaries (Windows, 2026-12-16): not qualified.** Earlier
+paired runs below timed a stub text executor and no-op save, and parsed audio
+without delivering it. They do not establish SC-003 for the real paths.
+The corrected comparison times `TextConversationService.run` from before
+admission through model execution, history save and cleanup. Each run uses
+12 new conversations and 12 continuations with a goodbye handover (36
+synthetic model submissions). Only recording-enabled turns reserve an order
+and save the associated metadata. The 240 frame samples start at WebSocket
+input enqueue and end after the synthetic provider accepts the PCM, not
+after the simulated 50 ms pacing interval. Voice uses test-only admission.
+The authority double exchanges JSON with Strong reads and conditional
+writes; no live services participate.
+
+The table shows all five enabled-minus-disabled p95 differences in seed
+order (0–4), their median and max minus min. Timings use the real 100 ns
+performance counter; only scheduling and storage deadlines use virtual
+time. **All five turn medians exceeded 1 ms.** All frame medians met
+0.1 ms. Negative samples and wide spreads show run-to-run variability;
+no samples were discarded.
+
+| Mode / path | Paired differences (ms) | Median (ms) | Spread (ms) |
+|---|---|---:|---:|
+| Healthy / turn | 24.1954, -65.9889, 47.0157, 25.0364, -49.0095 | 24.1954 | 113.0046 |
+| Healthy / frame | -0.0026, -0.0536, 0.0944, 0.0595, -0.0970 | -0.0026 | 0.1914 |
+| Delayed 3 s / turn | -14.3805, 19.4910, -12.5809, 7.1314, 5.1460 | 5.1460 | 33.8715 |
+| Delayed 3 s / frame | -0.0431, -0.0520, 0.0007, 0.0169, -0.0185 | -0.0185 | 0.0689 |
+| Failed / turn | 25.5011, 9.4795, 14.9024, 4.1264, 26.3178 | 14.9024 | 22.1914 |
+| Failed / frame | -0.0001, 0.0105, 0.0210, 0.0041, 0.0243 | 0.0105 | 0.0244 |
+| Recovering / turn | 23.1573, 15.3849, 22.5412, 6.7063, 9.5329 | 15.3849 | 16.4510 |
+| Recovering / frame | 0.0121, 0.0147, 0.0296, 0.0093, 0.0188 | 0.0147 | 0.0203 |
+| Full queue / turn | 5.9639, 11.6254, -14.0999, 5.3830, 7.4203 | 5.9639 | 25.7253 |
+| Full queue / frame | -0.0119, 0.0316, -0.0028, 0.0249, 0.0040 | 0.0040 | 0.0435 |
+
+Events, replies, submissions and completions matched in all 25 pairs.
+Independently reconciled losses matched the metric in every run: 0 healthy,
+12 delayed, 4 failed, 1 recovering and 169 with the full queue, including
+lost model summaries. The separate seven-cycle overload matched 2,400 text
+answers, 300 voice sessions and 15,000 frames with 109 losses and a peak of
+20 attempts/s. Four-cycle steady load committed 1,920 writes with no loss.
+
+The initial real-path pilots missed every turn target (medians 46.3796,
+40.3038, 27.6338, 56.6268 and 45.4882 ms in table order). A 24-turn profile
+showed 929 authority snapshots and 0.910 s cumulative in `deepcopy` across
+the profiled workload. Reusing validation only for identical authority bytes
+and ETag, and avoiding redundant serialization, still left turn medians of
+3.1981, 8.3582, 4.7697, 4.6958 and 20.4553 ms with the contract double.
+Replacing its deep-copied authority audit trail with JSON produced the
+table above. These differences do not isolate a single cause.
+
+The same local load suite measured 33.34 ms p95 (1.46 ms standard deviation)
+for 100 first-page queries over 16,800 rows. An hourly aggregate returned
+503, so there is no qualifying aggregate p95. Neither the earlier hosted
+results nor this run demonstrate a pass for the revised suite.
+
+#### Historical results
+
 The earlier Linux baseline used the monotonic performance counter (1 ns reported resolution),
 not the virtual store clock. Each row gives five paired p95 differences in milliseconds
 (enabled minus disabled, seeds 0–4), median and spread (maximum minus minimum). Each run
@@ -242,9 +298,9 @@ recovering turn medians exceeded 1 ms. All frame medians passed.
 | Full queue | 0.3864 / 0.3939 | 0.0293 / 0.0060 |
 
 **Isolated Linux requalification (2026-12-15, CPython 3.15.2; Linux only).** The
-current branch passed five paired runs in each mode with the existing limits,
-real text-conversation and audio-frame paths, and no acceptance-criteria
-changes. The earlier Linux failures were not reproduced in this isolated run.
+then-current harness passed five paired runs in each mode with the existing
+limits but the incomplete timing boundaries described above. The earlier
+Linux failures were not reproduced in this isolated run.
 Paired p95 differences are enabled minus disabled; each cell is median / spread
 (maximum minus minimum), in milliseconds.
 
