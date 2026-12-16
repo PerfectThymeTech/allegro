@@ -244,13 +244,13 @@ class Controller:
         for _ in range(3):
             state, tag = self.read()
             keys = self.dispatch_keys(binding, state, self.now())
+            if state["run"] and encoded(state["run"]["binding"]) == encoded(binding):
+                self.cancel(binding, fence=state["fence"])
+                return
+            require(not set(keys).intersection(state["used"]))
+            state["used"].update(dict.fromkeys(keys, binding["deadline"]))
             try:
-                if state["run"] and encoded(state["run"]["binding"]) == encoded(binding):
-                    self.cancel(binding)
-                else:
-                    require(not set(keys).intersection(state["used"]))
-                    state["used"].update(dict.fromkeys(keys, binding["deadline"]))
-                    self.store.write(state, tag)
+                self.store.write(state, tag)
                 return
             except protocol.PreconditionFailed:
                 continue
@@ -498,7 +498,7 @@ class Controller:
             self.live(run)
         return response
 
-    def cancel(self, binding: Record, host: str | None = None) -> None:
+    def cancel(self, binding: Record, host: str | None = None, *, fence: int | None = None) -> None:
         from synthetic_control.execution import revoke
 
-        revoke(self, binding, host)
+        revoke(self, binding, host, fence=fence)

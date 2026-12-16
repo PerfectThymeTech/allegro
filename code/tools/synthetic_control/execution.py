@@ -4,7 +4,17 @@ import time
 from datetime import datetime
 
 from synthetic_control.admission import Controller, account, idle, signal
-from synthetic_protocol import Record, Throttled, Usage, digest, emit, encoded, require, summary
+from synthetic_protocol import (
+    PreconditionFailed,
+    Record,
+    Throttled,
+    Usage,
+    digest,
+    emit,
+    encoded,
+    require,
+    summary,
+)
 
 TERMINAL = ("Succeeded", "Failed", "Stopped")
 
@@ -52,23 +62,40 @@ def finish(control: Controller, run: Record, operation: str, body: Record) -> No
     run["receipt"] = digest(body)
 
 
-def revoke(control: Controller, binding: Record, host: str | None = None) -> None:
+def revoke(
+    control: Controller, binding: Record, host: str | None = None, *, fence: int | None = None
+) -> None:
     """Record failure before Stop. A late Start response may supply the missing ID once."""
     state, tag = control.read()
-    run = state["run"]
-    require(run["binding"] == binding and not idle(state))
-    previous = digest(run)
-    if host:
-        require(run["host_id"] in (None, host) and host.startswith(control.job + "/executions/"))
-        run["host_id"] = host
-    if run["status"] == "pending":
-        run["status"] = "fail"
-        run["decided_at"] = min(control.now(), run["stop_at"])
-    run["cleanup"] = "quarantined"
-    stop = run["host_id"] and not run.get("stop_requested")
-    if stop:
-        run["stop_requested"] = True
-    control.write_run(state, tag, previous)
+    if fence is None:
+        fence = state["fence"]
+    for attempt in range(3):
+        run = state["run"]
+        require(
+            not idle(state)
+            and state["fence"] == fence
+            and encoded(run["binding"]) == encoded(binding)
+        )
+        if host:
+            require(
+                run["host_id"] in (None, host) and host.startswith(control.job + "/executions/")
+            )
+            run["host_id"] = host
+        if run["status"] == "pending":
+            run["status"] = "fail"
+            run["decided_at"] = min(control.now(), run["stop_at"])
+        run["cleanup"] = "quarantined"
+        stop = run["host_id"] and not run.get("stop_requested")
+        if stop:
+            run["stop_requested"] = True
+        try:
+            control.store.write(state, tag)
+            break
+        except PreconditionFailed:
+            if attempt == 2:
+                raise
+            # Recompute against any claim or reservation that committed first.
+            state, tag = control.read()
     if run["status"] == "fail":
         signal(run, "failure", elapsed_seconds=run["decided_at"] - binding["requested_at"])
     signal(run, "quarantine")

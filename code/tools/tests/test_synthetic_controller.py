@@ -188,6 +188,75 @@ def test_same_run_cancellation_wins_over_claim(control, monkeypatch):
     assert run["status"] == "fail" and run["stop_requested"] and run["claim"] is None
 
 
+@pytest.mark.parametrize("winner", ["claim", "reserve", "cancel", "replacement", "decision"])
+def test_revocation_rechecks_concurrent_run_update(control, monkeypatch, winner):
+    from synthetic_protocol import Signer
+
+    control.start(control.binding)
+    control.responses["execution"]["properties"]["status"] = "Running"
+    signer = Signer(control.responses["start"]["name"])
+    proof = signer.prove(control.challenge(signer.identity))
+    if winner != "claim":
+        control.claim(proof)
+    write = control.store.write
+    other = {**control.binding, "run_id": 106, "nonce": "e" * 32, "execution_ref": "f" * 32}
+
+    def race(state, tag):
+        monkeypatch.setattr(control.store, "write", write)
+        control.cancel_dispatch(other)
+        if winner == "claim":
+            control.claim(proof)
+        elif winner == "reserve":
+            control.message("reserve", signer.message("reserve", {"kind": "model"}))
+        elif winner == "cancel":
+            control.cancel_dispatch(control.binding)
+        else:
+            latest, version = control.read()
+            if winner == "replacement":
+                latest["fence"] += 1
+                latest["run"]["fence"] = latest["fence"]
+            else:
+                latest["run"].update(status="pass", decided_at=control.now(), cleanup="stopping")
+            write(latest, version)
+        write(state, tag)
+
+    monkeypatch.setattr(control.store, "write", race)
+    if winner == "replacement":
+        with pytest.raises(ValueError):
+            control.cancel_dispatch(control.binding)
+        assert control.store.value["run"]["status"] == "pending"
+        assert not any(path.endswith("/stop") for _, path, _ in control.calls)
+        return
+    control.cancel_dispatch(control.binding)
+    state = control.store.value
+    run = state["run"]
+    assert state["used"]["106"] == other["deadline"]
+    assert run["claim"] and run["status"] == ("pass" if winner == "decision" else "fail")
+    assert run["cleanup"] == "quarantined" and run["stop_requested"]
+    assert list(run["pending_calls"].values()) == (["model"] if winner == "reserve" else [])
+    assert [path for _, path, _ in control.calls if path.endswith("/stop")] == [
+        control.responses["start"]["id"] + "/stop"
+    ]
+    with pytest.raises(ValueError):
+        control.message("reserve", signer.message("reserve", {"kind": "detection"}))
+
+
+def test_cancellation_never_retries_ambiguous_write(control, monkeypatch):
+    claim(control)
+    write = control.store.write
+
+    def lost_reply(state, tag):
+        write(state, tag)
+        raise TimeoutError()
+
+    attempted = Mock(side_effect=lost_reply)
+    monkeypatch.setattr(control.store, "write", attempted)
+    with pytest.raises(TimeoutError):
+        control.cancel_dispatch(control.binding)
+    attempted.assert_called_once()
+    assert control.store.value["run"]["cleanup"] == "quarantined"
+
+
 def test_expired_or_mismatched_cancellation_cannot_revoke(control):
     control.start(control.binding)
     before = control.store.read()

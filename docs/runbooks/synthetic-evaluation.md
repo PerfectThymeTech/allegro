@@ -236,6 +236,9 @@ Never select the latest execution or stop all jobs. On failure close admission.
 If another dispatch is cancelled during launch or a claim, the controller preserves
 its cancellation markers and retries only a rejected conditional write against the
 unchanged active run. It never retries Start or overwrites a same-run cancellation.
+If a claim or reservation commits first, cancellation rereads the matching binding
+and fence and revokes the updated run, retaining pending calls and any decision.
+Only the conditional write can repeat, not the named stop request.
 After acquiring the ARM identity and preparing the bodyless Start, the controller
 rechecks the exact reservation, fence and deadline, including at the HTTP/1.1
 header write after connection setup. A refusal before transmission
