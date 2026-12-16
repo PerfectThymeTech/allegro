@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-16
 ---
 
@@ -108,3 +108,4 @@ on the human's behalf.
 - 2026-12-16 — review round 1: 0 applied, 0 rejected, 2 escalated; verification restricted
 - 2026-12-16 — Review 4945090514 (T024/T025/T034, FR-019/022): use Session for recording audit reads; guard resumed pending removal with a conditional checkpoint and stop on conflicting or unconfirmed writes. Synthetic rollback, stale ETag, lost acknowledgement and parallel owner tests passed (141 recording tests, Ruff and mypy). No account change. The management image now differs from the published revision; require separately authorized publication and reviewed matching pins before deployment.
 - 2026-12-16 — Review 4945090600 (T024/T025, FR-019): validate body and query after checking ownership but before reserving the run operation. Invalid attempts get separate failure records; pending and completed owner records, counts and valid replays are preserved. Combined synthetic recording, privacy and composition checks: 267 passed with one blocked-socket warning; Ruff and management mypy passed. Both review fixes restore the approved contract without changing the design or environment.
+- 2026-12-16 — review round 2: 2 applied, 0 rejected, 0 escalated; confirmed maintainer fixes e3fcc1084 and 498555132 on the PR branch and acknowledged both already-resolved threads.
