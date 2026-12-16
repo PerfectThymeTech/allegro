@@ -23,7 +23,7 @@ Start only after approval. Tests are required by FR-018 and constitution IX.
 counts, non-overlapping browser lifetimes and actual startup timings, including interrupted phases.
 
 - [X] T004 [P] [US1] Test timing events, phase ordering, missing readiness, stable summaries, split handoff and single preparation in `code/tools/tests/test_verify_docs.py` (FR-001, FR-008, FR-009).
-- [ ] T005 [P] [US1] Assert named, sequential prepare and verify steps after editor tests on both OSes, unchanged deadlines and full checks on all triggers in `code/tools/tests/test_static_checks.py` (FR-002, FR-013, FR-017).
+- [X] T005 [P] [US1] Assert named, sequential prepare and verify steps after editor tests on both OSes, unchanged deadlines and full checks on all triggers in `code/tools/tests/test_static_checks.py` (FR-002, FR-013, FR-017).
 - [ ] T006 [US1] Implement `Observation.timing` and `Renderer.identity` from [data-model.md](data-model.md) in `code/tools/scripts/verify_docs.py` for no-argument and split modes. Measure the actual browser per diagram, launcher, documents, render totals and errors per [contract](contracts/validation.md); verify T004.
 - [ ] T007 [US1] Split the native documentation step in `.github/workflows/ci.yml` using the job-local handoff. Keep existing full rendering as default and preserve job limits and required checks; verify T005 on the workflow and inspect both native logs.
 

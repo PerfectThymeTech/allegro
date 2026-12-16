@@ -910,6 +910,32 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     assert "id-token" not in source
 
 
+def test_native_documentation_steps_are_full_and_sequential() -> None:
+    source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    workflow = yaml.load(source, Loader=yaml.BaseLoader)
+    native = workflow["jobs"]["native"]
+    assert set(workflow["on"]) == {"pull_request", "merge_group", "push", "workflow_dispatch"}
+    assert "native" in workflow["jobs"]["project"]["needs"]
+    assert set(native["strategy"]["matrix"]["os"]) == {"windows-2022", "ubuntu-24.04"}
+    assert native["timeout-minutes"] == "${{ matrix.os == 'windows-2022' && 55 || 45 }}"
+    assert "if" not in native and "continue-on-error" not in native
+    steps = native["steps"]
+    commands = [step.get("run", "") for step in steps]
+    prefix = "uv run --project code/tools --locked python code/tools/scripts/"
+    docs = [i for i, command in enumerate(commands) if "verify_docs.py" in command]
+    assert [commands[i] for i in docs] == [
+        prefix + "verify_docs.py --prepare",
+        prefix + "verify_docs.py --verify-prepared",
+    ]
+    prepare, verify = docs
+    assert commands.index(prefix + "ci.py test") < prepare
+    assert verify == prepare + 1
+    assert steps[prepare]["name"] != steps[verify]["name"]
+    for i in docs:
+        assert steps[i]["name"].strip()
+        assert "if" not in steps[i] and "continue-on-error" not in steps[i]
+
+
 def test_default_ci_no_longer_uploads_temporary_compiler_diagnostic() -> None:
     root = SCRIPTS.parents[2]
     workflow = yaml.load((root / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
