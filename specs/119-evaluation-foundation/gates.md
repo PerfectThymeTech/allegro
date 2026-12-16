@@ -1,13 +1,13 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 4
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 5
+analyze: passed
+analyze_passes: 6
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -98,3 +98,4 @@ on the human's behalf.
 - 2026-12-16 — Clarify round 4: integrated the human scope decision (#183 comment 7788079656, #119 comment 7788079605). All coverage categories clear, including the three previously selected diagrams. No new questions, no deferrals, checklist 16/16. Scope change, not T033 consent. Fresh plan, tasks, analysis and approval required.
 - 2026-12-16 — Revised plan: absolute real-data denial; preserve storage, audit, expiry metadata and independent purge. Mapped historical model work and protected evidence to #252. Application build, validation, merge, deployment and operations are independent. No change to code.
 - 2026-12-16 — Revised tasks: 30 retained, 21 open. T028/T031/T049 historical only, T032 retention slice kept; T033 transferred unpassed to #252. T050-T055 correct prior code after approval. T043-T048 cover application delivery only. All 66 canonical fields cited.
+- 2026-12-16 — Analysis pass 6 clean at 4136d3a7: 31 active requirements and 16 success criteria mapped, 66/66 fields cited, 16/16 checklist. No unresolved findings or accepted risks. Both earlier approvals superseded. Awaiting explicit human approval to start T050 only as the next task, not T033 or any live action.
