@@ -89,3 +89,4 @@ on the human's behalf.
 - 2026-12-16 — Required CI remains blocked: the in-process journey reported WebSocketDisconnect on 7233d50, despite four passing local runs. Replaying Project checks rejected those outcomes. Do not infer a green hosted aggregate or merge readiness.
 - 2026-12-16 — implementation complete
 - 2026-12-16 — Convergence pass 1: 15 FR, 5 SC, 15 scenarios, 9 edge cases, 4 plan decisions and all 21 tasks checked. Appended T022 for the required hosted journey failure (Constitution IX) and T023 for all-ref merge-only and binary coverage (FR-010, SC-005). The complete-object preflight does not extend the text-diff search.
+- 2026-12-16 — paused in converge after pass 1: Phase 7 done; T022–T023 start in a fresh session
