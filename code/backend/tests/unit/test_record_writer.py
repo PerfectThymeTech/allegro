@@ -247,7 +247,10 @@ async def test_restart_deadline_uses_snapshot_time_in_either_sweep_order(
     def metric_counts():
         return {p.attributes["result"]: p.value for p in points(reader)["caller.records"]}
 
-    async with RecordWriter(repo, utc_now=now, telemetry=telemetry) as writer, worker(store, "b") as sweeper:
+    async with (
+        RecordWriter(repo, utc_now=now, telemetry=telemetry) as writer,
+        worker(store, "b") as sweeper,
+    ):
         turn = writer.begin(start(store, "chat", channel), new=True)
         await writer.flush()
         # No checkpoint has committed since admission. Queue evidence without yielding
