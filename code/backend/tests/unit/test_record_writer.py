@@ -4,12 +4,13 @@ import asyncio
 from time import monotonic, monotonic_ns
 
 import pytest
+from azure.cosmos.exceptions import CosmosHttpResponseError
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.domain.records import Record
 from caller_runtime.services.record_writer import RecordWriter
 from tests.record_doubles import RecordStore
-from tests.unit.test_record_model import START
+from tests.unit.test_record_model import START, handover
 
 pytestmark = pytest.mark.anyio
 
@@ -33,6 +34,48 @@ def start(store, key="v", channel="voice"):
 def worker(store, name="a"):
     now = store.clock.utc_now
     return RecordWriter(RecordRepository(container=store.replica(name), utc_now=now), utc_now=now)
+
+
+@pytest.mark.parametrize("stale_first_read", [False, True])
+async def test_lost_checkpoint_response_cannot_replay_evidence_on_a_later_turn(stale_first_read):
+    store = RecordStore()
+    replica = store.replica("a")
+    repo = RecordRepository(container=replica, utc_now=store.clock.utc_now)
+    async with RecordWriter(repo, utc_now=store.clock.utc_now) as a, worker(store, "b") as b:
+        turn = a.begin(start(store, "chat", "text"), new=True)
+        await a.flush()
+        before = await replica.read_item("chat", "chat")
+        write, read = replica.replace_item, replica.read_item
+        lost = False
+
+        async def lost_after_commit(*args, **kwargs):
+            nonlocal lost
+            await write(*args, **kwargs)
+            store.clock.advance(1)
+            b.begin(start(store, "chat", "text"), new=False).waiting()
+            await b.flush()
+            lost = True
+            raise CosmosHttpResponseError(status_code=503)
+
+        async def visibility(*args, **kwargs):
+            nonlocal lost
+            if lost and stale_first_read:
+                lost = False
+                return before
+            return await read(*args, **kwargs)
+
+        replica.replace_item, replica.read_item = lost_after_commit, visibility
+        turn.tool("tool", "lookup", monotonic_ns(), "ok")
+        turn.delta = turn.delta.add_handover(handover())
+        store.clock.advance(10)
+        a.tick()
+        turn.waiting()
+        await a.flush()
+        row = store._container.records["chat"]
+        assert row["toolCallCount"] == row["handoverCount"] == 1
+        assert len(row["toolCalls"]) == len(row["handovers"]) == 1
+        assert turn.discard and a.counts["dropped"] == 1
+        assert len(store._versions["chat"]) == 4
 
 
 async def test_no_io_per_event_coalesce_only_periodic_and_drain_finals():

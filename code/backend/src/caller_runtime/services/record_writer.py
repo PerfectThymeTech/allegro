@@ -14,6 +14,7 @@ from uuid import uuid4, uuid7
 
 from caller_runtime.adapters.record_repository import (
     WRITE_BUDGET,
+    AmbiguousCommit,
     LastCall,
     Model,
     RecordConflict,
@@ -100,6 +101,7 @@ class Observer:
         self.submitted_at = record.started_at
         self.previous = record
         self.acknowledged = 0
+        self.unconfirmed_etag: str | None = None
         self._reply_at: datetime | None = None
         self._disconnect_at: datetime | None = None
         self.closed = self.discard = False
@@ -621,12 +623,18 @@ class RecordWriter:
                 await self.sweep()
 
     def _discard(
-        self, job: Snapshot, reason: str, *, deferred: bool = False, origin: str | None = None
+        self,
+        job: Snapshot,
+        reason: str,
+        *,
+        deferred: bool = False,
+        origin: str | None = None,
+        discard_turn: bool = False,
     ) -> None:
         if job.model is not None:
             self._pending_calls.pop(job.model, None)
         self.observe(reason, job.observer, started=job.queued_at, deferred=deferred, origin=origin)
-        if job.observer and job.kind != "periodic":
+        if job.observer and (job.kind != "periodic" or discard_turn):
             job.observer.discard = True
             self.active.discard(job.observer)
             self._queue[:] = [j for j in self._queue if j.observer is not job.observer]
@@ -727,6 +735,9 @@ class RecordWriter:
             except RecordExpired:
                 if job.observer:
                     self._discard(job, "missing")
+            except AmbiguousCommit:
+                self.observe("failed", job.observer, started=job.queued_at)
+                self._discard(job, "dropped", discard_turn=True)
             except Exception as error:
                 if (
                     isinstance(error, TimeoutError)
@@ -812,6 +823,8 @@ class RecordWriter:
                         unresolved()
                         return
                 current = previous.record
+                if turn and turn.unconfirmed_etag and previous.etag != turn.unconfirmed_etag:
+                    raise AmbiguousCommit
             if turn and job.delta:
                 if current.end_reason != "goodbye" and not turn.verified:
                     rechecked = await turn.verify_order(deadline, rechecked=rechecked)
@@ -834,6 +847,7 @@ class RecordWriter:
             result = current.effective(self.utc_now()) if turn is None else reconcile(current, job)
             if result == current:
                 return
+            prior_ambiguity = turn.unconfirmed_etag if turn else None
             try:
                 if current.status == "active" and result.reopen_count > current.reopen_count:
                     # Admission beat the sweep. Commit the old interval first, then
@@ -849,6 +863,10 @@ class RecordWriter:
                     self.counts["sweep"] += 1
                     rechecked = rechecked or attempts > 1
                     attempts = 0
+                # A timed-out checkpoint may have committed. A later cumulative delta can
+                # safely replace only the same base ETag until the outcome is established.
+                if job.kind == "periodic" and turn and previous:
+                    turn.unconfirmed_etag = previous.etag
                 await store.save(
                     result,
                     previous=previous,
@@ -857,6 +875,8 @@ class RecordWriter:
                     before_attempt=pace,
                 )
             except RecordConflict as conflict:
+                if job.kind == "periodic" and turn:
+                    turn.unconfirmed_etag = prior_ambiguity
                 if rechecked or attempts >= 2 or job.kind == "create":
                     raise
                 if isinstance(conflict, StaleRecordRead) and previous:
@@ -867,6 +887,7 @@ class RecordWriter:
             self.observe("written", turn, started=job.queued_at)
             self.counts[job.kind] += 1
             if turn and job.delta:
+                turn.unconfirmed_etag = None
                 turn.previous = job.delta
                 turn.acknowledged = job.sequence
                 turn.evidence = job.at

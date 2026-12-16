@@ -32,6 +32,10 @@ class RecordUnavailable(Exception):
     """The store failed, returned invalid data or could not confirm the write."""
 
 
+class AmbiguousCommit(RecordUnavailable):
+    """The attempted mutation may already be part of a competing version."""
+
+
 class RecordConflict(Exception):
     """A competing snapshot won. Reconcile rather than replacing its ETag."""
 
@@ -405,6 +409,7 @@ class RecordRepository:
         before_attempt: Callable[[], Awaitable[None]] | None,
     ) -> StoredRecord:
         loop = asyncio.get_running_loop()
+        ambiguous = False
         for attempt in range(2):
             if before_attempt is not None:
                 await before_attempt()
@@ -432,13 +437,19 @@ class RecordRepository:
                 if status not in (None, 408, 409, 412, 429, 500, 502, 503, 504):
                     raise RecordUnavailable from None
                 if status != 429:
+                    ambiguous |= status not in (409, 412)
                     # A lost response can follow a successful commit. Never advance the
                     # condition to a competing version just because the retry read saw it.
                     current = await self._read(record.id)
                     if current is not None and current.mutation_id == body["mutationId"]:
                         if current.record != record:
-                            raise RecordConflict from None
+                            raise AmbiguousCommit from None
                         return current
+                    if ambiguous and (
+                        status in (409, 412)
+                        or (current and (previous is None or current.etag != previous.etag))
+                    ):
+                        raise AmbiguousCommit from None
                     if (
                         status == 412
                         and previous
