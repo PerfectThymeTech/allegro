@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 5
 converge_gap_passes: 0
-review_rounds: 7
+review_rounds: 8
 updated: 2026-12-16
 ---
 
@@ -108,3 +108,4 @@ on the human's behalf.
 - 2026-12-16 — T025 (review 6369732796, finding 1): 13 regressions demonstrated lost observed digest evidence on blob failure. Both paths now retain the validated manifest digest without claiming verification, including a version differing from preflight. All 327 offline publication and int-copy cases passed.
 - 2026-12-16 — T026 (review 6369732796, finding 2): five offline cases exposed unbounded authorization or late verification. One deadline now covers authorization, content and both release rechecks. Expiry preserves partial status and stops further writes. The Linux blocking-read guard interrupted a 3 s stall after 0.151 s on a 0.15 s budget and restored the alarm. All 333 publication and int-copy tests and action pins passed.
 - 2026-12-16 — Pass 5: converged after T025 and T026. No gaps across 13 requirements, 4 success criteria, 12 scenarios, 7 plan targets and 26 tasks. All 333 offline publication and int-copy tests passed, including 26 focused review and workflow cases. Ruff, Windows and Linux type checks, action pins and document links passed. The publication guard passed on a full-depth clone of this branch (other local refs matched in the shared clone). Hosted Windows and Linux source and tooling checks passed on 0c1b714 (run 49788656169). Fresh independent review is still required.
+- 2026-12-16 — review round 8: 0 applied, 0 rejected, 3 escalated; triage round limit reached for scanner cache persistence, strict post-copy digest rechecks, and bounded failed-copy reconciliation
