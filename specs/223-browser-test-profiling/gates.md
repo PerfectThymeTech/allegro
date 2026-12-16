@@ -4,7 +4,7 @@ issue: 223
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 1
@@ -56,3 +56,4 @@ on the human's behalf.
 - 2026-12-16 — analyze pass 1: 1 finding posted as a question (A1 HIGH: partial or unknown cache restores and benchmark eligibility); no implementation approval
 - 2026-12-16 — analysis pass 1 Q1: maintainer selected A in the project session for #238 only; reopen clarification and downstream gates for the cache eligibility rule
 - 2026-12-16 — A1 resolved by maintainer Q1 A; fresh clarification scan after two rounds found no remaining questions; checklist 16/16
+- 2026-12-16 — plan updated for A1: verified restore patterns, unknowns excluded from timing only, parity before filtering

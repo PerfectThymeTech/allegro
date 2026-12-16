@@ -99,7 +99,12 @@ sequenceDiagram
    removal. Separate outer elapsed from nested spans. See the contract for failure
    precedence and cancellation limits.
 2. **Measure then optimize (US2).** Collect comparable instrumented unsplit
-   observations before modifying setup. Rank by elapsed time, identify a repeated
+   observations before modifying setup. Check every manifest before filtering
+   on cache evidence. For each timing decision compare the same verified
+   dependency and frontend restore pattern across variants, with at least ten
+   organic runs per variant and platform for that pattern. Separate the two
+   mixed patterns and exclude unknowns from timing decisions, not parity.
+   Rank by elapsed time, identify a repeated
    operation and prove identity, state, origin, TLS and lifetime equivalence.
    Prefer eliminating duplicate work inside one ownership interval; never extend
    that interval or reuse a compiled frontend across origins. Test a differing
@@ -109,7 +114,7 @@ sequenceDiagram
 3. **Compare and hand off (US3, US4).** Supply offline parity and benchmark
    commands, not another scheduler. The dedicated reporting PR coordinated with
    [#236](https://github.com/PerfectThymeTech/allegro/pull/236) owns any
-   `.github/workflows/ci.yml` attachment, cache signal and required comparison
+   `.github/workflows/ci.yml` attachment, paired cache signals and required comparison
    wiring. Preserve existing job names, coverage, permissions and `Project checks`.
    Verify the wiring on natural runs; never claim artifact delivery or parity
    enforcement from a local test alone.

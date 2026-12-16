@@ -18,7 +18,8 @@ inputs before rendering. Do not copy raw pytest output, parameter labels,
 environment, URLs, ports, paths to hosts, certificates, tokens, caller content,
 fixture data or error messages into any artifact, summary or benchmark.
 
-Header: platform, run kind, management suite elapsed and outcome counts,
+Header: platform, exact `Run.kind` from the [restore table](../data-model.md#identity-and-lifecycle),
+management suite elapsed and outcome counts,
 clearly marking incomplete data. Show product export separately. Follow with
 modules ranked by elapsed time, total and setup/call/teardown, compile,
 readiness, browser startup and cleanup columns, then the slowest ten tests
@@ -78,9 +79,18 @@ not a URL or arbitrary path; verify containment and reject symlinks. A missing
 profile or unknown flake assessment cannot support a keep decision. Historical
 context without these fields is reported separately from qualifying rows.
 
-Group by same workload, runner image, validation tier and cache kind. Use at
-least ten comparable organic PR runs per variant and platform; report naturally
-cold observations separately with actual counts, not as invented warm samples.
+Compare manifests for every run before any timing selection. A missing
+manifest remains a parity failure. An `unknown` kind alone is neither a parity
+failure nor an incomplete test run; include its count but never use it in
+timing decisions. Require the observation kind to match its profile.
+
+Group by workload, runner image, validation tier and exact verified `Run.kind`.
+Never combine `mixed-dependency-only` with `mixed-frontend-only` or with
+`cold` or `warm`. For each pattern used in a decision require at least ten
+comparable organic PR runs per variant and platform. Report smaller samples
+separately as insufficient, without borrowing counts from other groups.
+Use only qualifying groups for speedup, pilot trigger and keep/revert timing.
+Report naturally cold observations separately with actual counts.
 Show unmatched, failed and cancelled counts separately and review all attempts
 for instability. Pair Windows and Ubuntu within runs. Use arithmetic median
 (mean of middle two for even samples) and nearest-rank p95 (rank rounded up).

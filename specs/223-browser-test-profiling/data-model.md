@@ -35,8 +35,20 @@ Normal completion records `passed` or `failed`; interruption retains
 `incomplete` and all completed measurements. No incomplete run enters a green
 cohort. Discard stale files on a new invocation, not after a failure.
 
-`cold` requires no dependency or frontend cache restoration; `warm` requires
-both. Preserve incomplete evidence if restore status cannot establish either.
-Keep cache evidence separate from timing payloads; do not infer warmth from
-elapsed time or OS. Report each sample count, including zero naturally cold
-runs. Do not commit raw runs, identifiers, exceptions, manifests or job logs.
+`Run.kind` encodes the exact restore pattern. Use verified results only:
+
+| Dependency | Frontend | `Run.kind` |
+| --- | --- | --- |
+| Miss | Miss | `cold` |
+| Hit | Hit | `warm` |
+| Hit | Miss | `mixed-dependency-only` |
+| Miss | Hit | `mixed-frontend-only` |
+| Missing or unverified | Any | `unknown` |
+| Any | Missing or unverified | `unknown` |
+
+Keep raw cache evidence outside timing payloads. Do not infer a miss from a
+missing signal or infer warmth from elapsed time or OS. `unknown` does not
+change the test or report outcome. Preserve every manifest for parity before
+selecting timing samples. Report actual counts for each kind, including zero
+naturally cold runs. Do not commit raw runs, identifiers, exceptions, manifests
+or job logs.

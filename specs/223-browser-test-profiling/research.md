@@ -49,7 +49,11 @@ but would not demonstrate a management improvement.
 **Decision:** Produce a versioned profile locally, expose it to the existing
 native job, and keep offline parity checks independent of telemetry collection.
 Use first-attempt organic PR observations with matching workloads. Report sample
-gaps instead of inferring cache state or parity from job success.
+gaps instead of inferring cache state or parity from job success. The
+[maintainer's A1 decision](questions.md#q1-cache-evidence-for-comparable-runs)
+keeps verified partial restores usable without treating a dependency hit as
+equivalent to a frontend hit. Unverified restores do not support timing
+decisions; test parity still covers every run.
 
 **Evidence:** `.github/workflows/ci.yml:157-194,281-295` enables uv caching,
 disables setup-node package caching, and aggregates native, images, Terraform

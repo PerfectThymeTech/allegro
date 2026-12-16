@@ -35,7 +35,12 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py profile
    ```
 
    Expect an exact match or a nonzero result naming safe differences. Try a
-   fixture with a duplicate ID or missing sample. Both must fail closed. Verify
+   fixture with a duplicate ID or missing sample. Both must fail closed.
+   With six dependency-only and four frontend-only hits, expect two insufficient
+   samples, not ten eligible runs. With ten matching hits per variant and
+   platform, expect that pattern to qualify. Add an unknown run: timing
+   eligibility must not change, but a different test ID in that run must
+   fail parity. Verify
    the benchmark boundaries against hand-calculated fixtures, then compare
    only organic baseline and optimized runs. A synthetic pass is not evidence
    of speedup or authorization to split.
