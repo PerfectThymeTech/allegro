@@ -914,13 +914,20 @@ def test_images_running_records_all_served_references(image_case, running):
 def test_images_running_ignores_unhealthy_newest_without_traffic(image_case):
     module, world, context = image_case
     latest, older = world[RUNTIME_REVISIONS]["value"]
-    latest["properties"].update(trafficWeight=0, active=False, healthState="Unhealthy")
+    latest["properties"].update(
+        trafficWeight=0,
+        active=False,
+        healthState="Unhealthy",
+        runningStateDetails="ImagePullBackOff",
+    )
     older["properties"]["trafficWeight"] = 100
 
     result = module.images_running(context)
 
     assert result.status == "pass"
     assert "runtime--0" in result.detail and "runtime--1" not in result.detail
+    assert "ImagePullBackOff" not in result.detail
+    assert (f"{RUNTIME_REVISIONS}/runtime--1", APP_API) not in context.access.requests
 
 
 def test_images_running_keeps_failures_when_completing_a_split(image_case):
@@ -1204,6 +1211,69 @@ def serve_old_image(world, path=RUNTIME_REVISIONS):
     older["properties"]["trafficWeight"] = 100
     container = older["properties"]["template"]["containers"][0]
     container["image"] = container["image"].split(":")[0] + ":v1.0.0"
+
+
+@pytest.mark.parametrize(
+    ("named", "reason"),
+    [
+        ("timeout", "ImagePullBackOff"),
+        ("missing", "ImagePullBackOff"),
+        ({}, "ImagePullBackOff"),
+        ({"healthState": "Unhealthy", "runningStateDetails": SENTINEL}, "ImagePullBackOff"),
+        ({"healthState": "Unhealthy", "runningStateDetails": "ErrImagePull"}, "ErrImagePull"),
+    ],
+)
+def test_images_running_preserves_zero_weight_newest_reason(image_case, monkeypatch, named, reason):
+    module, world, context = image_case
+    serve_old_image(world)
+    latest = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    latest.update(healthState="Unhealthy", runningStateDetails="ImagePullBackOff")
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    world[path] = {"properties": {}}
+    if named == "missing":
+        del world[path]
+    elif named == "timeout":
+        arm = context.access.arm
+
+        def read(resource, version):
+            response = arm(resource, version)
+            if resource == path:
+                raise TimeoutError(SENTINEL)
+            return response
+
+        monkeypatch.setattr(context.access, "arm", read)
+    else:
+        world[path] = {"properties": named}
+    context.rollout_deadline = context.clock() + 3
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "runtime--0 served ghcr.io/x/runtime:v1.0.0, image_mismatch" in result.detail
+    assert f"runtime--1: {reason}" in result.detail and result.detail.count("runtime--1") == 1
+    assert SENTINEL not in result.detail
+    assert context.access.sleeps == [3]
+    for request in (RUNTIME_ID, RUNTIME_REVISIONS, path):
+        assert context.access.requests.count((request, APP_API)) == 2
+    assert context.access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 1
+
+
+@pytest.mark.parametrize("detail", ["ImagePullBackOff", SENTINEL])
+def test_images_running_zero_traffic_diagnostics_never_create_a_recipient(image_case, detail):
+    module, world, context = image_case
+    latest = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    latest.update(trafficWeight=0, healthState="Unhealthy", runningStateDetails=detail)
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    world[path] = {"properties": {"healthState": "Healthy"}}
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "no_serving_revision" in result.detail
+    assert ("runtime--1: ImagePullBackOff" in result.detail) == (detail == "ImagePullBackOff")
+    assert "served" not in result.detail and SENTINEL not in result.detail
+    assert context.access.requests.count((path, APP_API)) == 1
+    assert context.access.sleeps == []
 
 
 @pytest.mark.parametrize("move", [True, False])

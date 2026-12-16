@@ -302,7 +302,11 @@ def revision_health(state: dict[str, Any]) -> tuple[bool, str]:
 
 
 def revision_state(
-    context: Context, app: dict[str, Any], properties: dict[str, Any] | None = None
+    context: Context,
+    app: dict[str, Any],
+    properties: dict[str, Any] | None = None,
+    *,
+    listed_failure: str | None = None,
 ) -> tuple[bool, str]:
     if properties is None:
         properties = app_properties(context, app["id"])
@@ -310,7 +314,10 @@ def revision_state(
     if not isinstance(latest, str) or not REVISION_NAME.fullmatch(latest):
         return False, "no revision"
     revision = fetch_revision(context, app["id"], latest)
-    healthy, reason = revision_health(object_at(revision, "properties"))
+    state = object_at(revision, "properties")
+    if listed_failure is not None:
+        return False, f"{latest}: {revision_reason(state) or listed_failure}"
+    healthy, reason = revision_health(state)
     return healthy, f"{latest}: {reason}"
 
 
@@ -445,13 +452,20 @@ def serving_detail(
     return merged, fields
 
 
-def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]] | None:
+@dataclass
+class RevisionSnapshot:
+    serving: dict[str, dict[str, Any]]
+    latest_failure: str | None
+
+
+def serving_revisions(context: Context, app_id: str, latest: object) -> RevisionSnapshot | None:
     collection = f"{app_id}/revisions"
     version = API_VERSIONS["microsoft.app/containerapps"]
-    path = collection
-    pages = set()
+    path: str | None = collection
+    pages: set[str] = set()
     names = set()
     serving = {}
+    latest_failure = None
     total_weight = 0
     while path:
         if path in pages or len(pages) >= MAX_REVISION_PAGES:
@@ -483,10 +497,12 @@ def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]
             total_weight += weight
             if weight:
                 serving[name] = state
+            elif name == latest and not revision_health(state)[0]:
+                latest_failure = revision_reason(state)
 
     if total_weight not in (0, 100):
         return None
-    return dict(sorted(serving.items()))
+    return RevisionSnapshot(dict(sorted(serving.items())), latest_failure)
 
 
 @dataclass
@@ -565,22 +581,26 @@ def observe_image(context: Context, key: str) -> ImageObservation:
         return ImageObservation("fail", prefix + "app_unreadable")
 
     image = template_image(properties)
+    latest = properties.get("latestRevisionName")
     problems = []
     references = []
-    serving = None
+    snapshot = None
+    serving = {}
     terminal = True
     if image is None or not image_matches(expected, image):
         problems.append(
             f"configured {image}, template_mismatch" if image else "template_unreadable"
         )
     else:
-        serving = serving_revisions(context, app_id)
+        snapshot = serving_revisions(context, app_id, latest)
+        if snapshot is not None:
+            serving = snapshot.serving
         if not serving:
-            reason = "revisions_unreadable" if serving is None else "no_serving_revision"
+            reason = "revisions_unreadable" if snapshot is None else "no_serving_revision"
             problems.append(f"configured {image}, {reason}")
 
         terminal = not serving
-        for revision, state in (serving or {}).items():
+        for revision, state in serving.items():
             completed, named = serving_detail(context, app_id, revision, state)
             recipient = observe_recipient(revision, completed, expected, named, image)
             if recipient.status == "pass":
@@ -591,9 +611,10 @@ def observe_image(context: Context, key: str) -> ImageObservation:
 
     if not problems:
         return ImageObservation("pass", "; ".join(references))
-    latest = properties.get("latestRevisionName")
-    if not isinstance(latest, str) or latest not in (serving or {}):
-        healthy, reason = revision_state(context, app, properties)
+    if not isinstance(latest, str) or latest not in serving:
+        healthy, reason = revision_state(
+            context, app, properties, listed_failure=snapshot.latest_failure if snapshot else None
+        )
         if not healthy:
             problems.append(reason)
     return ImageObservation("fail" if terminal else "stale", prefix + "; ".join(problems))
