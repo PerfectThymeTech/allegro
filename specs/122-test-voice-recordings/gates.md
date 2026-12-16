@@ -1,7 +1,7 @@
 ---
 feature: 122-test-voice-recordings
 issue: 122
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -97,3 +97,6 @@ on the human's behalf.
 - 2026-12-16 — FR-022/SC-005 review fix (T032/T034): reproduced premature 204 when the owner removed member 257 after verification paused. An empty verification tail now checkpoints deletion from the beginning. Verified 256 run deletions, one independent deletion and idempotent completion; 137 recording API, audit and erasure tests passed, as did Ruff and mypy. T046 Q2 remains open; no change to approval, publication or deployment.
 - 2026-12-16 — T046 Q2 answered by @marvinbuss (PR comment 7764423637): verified runtime and management SHA tags, scans, anonymous pulls and digests in Publish Images 49755441990 at 83a3b84. Reuse Q1 under existing approval. No deployment, provisioning, live recording or merge.
 - 2026-12-16 — implement session: T046–T047 (Phase 10: Cross-cutting verification and delivery)
+- 2026-12-16 — T046 (6a45efe): configured only int with the Q1 binding and both reviewed Q2 tags. Anonymous digests matched; both image scans and offline startup checks passed. Verified 108 environment/drift and 25 fingerprint/binding tests, 79 Terraform tests and configuration scan. No provisioning, deployment, live recording or merge; SC-003/004 still require authorized int measurements.
+- 2026-12-16 — T047 partial: 113 targeted delivery/validation tests passed after fixing the dev fixture. Passed 1153 backend, 2455 management (including browser), 4 synthetic e2e and 659 tooling tests (including 4 published image tests). Verified 193 documents and rendered 93 diagrams. Independent advisory checks: no Python findings, two frontend minimatch findings covered by existing approved exceptions. CodeQL timed out.
+- 2026-12-16 — T047 blocked (implementation round 2, Q3): ci.py check and the aggregate dependency audit both fail publication_history_contains_private_origin. A concurrent Reflex rewrite was committed with the dev fixture (75b1545); 1f5ead8 restored the reviewed lock. Both application trees match 83a3b84, but both lock diffs remain in history. Awaiting maintainer cleanup; rerun the unchanged gates before convergence.

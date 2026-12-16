@@ -1,11 +1,26 @@
 ---
 feature: 122-test-voice-recordings
 gate: implement
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Implementation inputs for T046
+# Implementation questions
+
+## Q3: Publication history (T047)
+
+**Question:** Has a maintainer cleaned the branch history so the unchanged
+publication guard passes with full history?
+
+While the management tests were running, I committed generated package mirror
+URLs in `75b1545`. `1f5ead8` restored the reviewed lock exactly, but the guard
+matches both the addition and the removal. Another revert cannot clear them.
+
+**Recommended:** Preserve the one-line `dev` fixture fix and this ledger update
+while removing both lockfile changes from published history. Verify the guard
+in a full checkout, then comment `@copilot Q3: cleaned, resume T047` on PR #194.
+
+## T046 inputs (round 1)
 
 These inputs authorize configuration and local verification only, not
 provisioning, deployment, live recording or merge.
