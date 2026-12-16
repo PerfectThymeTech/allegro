@@ -12,7 +12,7 @@ tests before changing behavior; keep existing commands and exit semantics.
 ## Phase 2: Foundation
 
 - [X] T002 [P] Test attempt identity, time ordering, missing/duplicate jobs, PR merge vs head SHA, non-PR events and unknown steps in `code/tools/tests/test_ci_delivery.py`. Distinguish pre-#235 history absence from missing mandatory history after integration. Retain zero-job and interrupted runs with available clocks, outcome and explicit unavailable fields (FR-001, FR-002).
-- [ ] T003 [P] Test malformed, oversized, duplicate, mismatched and sensitive notices, invalid counters and write failures in `code/tools/tests/test_ci_observe.py` (FR-003–FR-005).
+- [X] T003 [P] Test malformed, oversized, duplicate, mismatched and sensitive notices, invalid counters and write failures in `code/tools/tests/test_ci_observe.py` (FR-003–FR-005).
 - [ ] T004 Normalize run history and existing step clocks in `code/tools/scripts/ci_delivery.py` per [data-model.md](data-model.md#identity-and-lifecycle) `Run.candidate`, `Attempt.number`, `Job.execution` and `Phase.observation`. Resolve expected jobs by workflow version and event, including #235 timings and outcome once per applicable execution. Retain partial records and deduplicate executions (FR-001–FR-003).
 - [ ] T005 Implement the bounded v1 encoder/validator and fault-isolated clock and count collection in `code/tools/scripts/ci_observe.py`; join only matching observations in `code/tools/scripts/ci_delivery.py` per [data-model.md](data-model.md#identity-and-lifecycle) `Job.execution` and `Phase.observation` (FR-003–FR-005).
 
