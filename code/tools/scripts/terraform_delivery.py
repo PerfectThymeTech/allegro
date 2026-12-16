@@ -27,7 +27,7 @@ from uuid import UUID
 import httpx
 from ci import ROOT
 from synthetic_evidence import controller_errors, evidence_errors, positive_int, structure_errors
-from synthetic_plan import check_changes
+from synthetic_plan import check_changes, state_digest
 from synthetic_plan import freeze as evaluation_freeze
 from validate_environment import validate as validate_environment_files
 from verify_terraform import require_toolchain
@@ -236,7 +236,7 @@ def require_context(
     try:
         repository(values)
         if (
-            operation not in {"plan", "apply"}
+            operation not in {"plan", "apply", "unfreeze"}
             or values.get("GITHUB_ACTIONS") != "true"
             or values.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
             or values.get("GITHUB_REPOSITORY_ID") != REPOSITORY_ID
@@ -434,7 +434,7 @@ def verify_environment_protection(
                 )
             ):
                 raise ValueError("synthetic_owner_protection_required")
-        if operation == "apply" and not any(
+        if operation in ("apply", "unfreeze") and not any(
             rule.get("type") == "required_reviewers"
             and rule.get("reviewers")
             and rule.get("prevent_self_review") is True
@@ -487,6 +487,28 @@ def evaluation_publication(inputs: DeliveryInputs, values: dict[str, str]) -> di
         inputs.variables, inputs.fingerprint, values["GITHUB_SHA"], values["GITHUB_TOKEN"]
     )
     return proof
+
+
+def verify_apply_job(values: dict[str, str]) -> None:
+    """The protected apply job includes the environment check after Terraform exits."""
+    from synthetic_publication import github
+
+    run = values["GITHUB_RUN_ID"]
+    with httpx.Client(timeout=30, trust_env=False, follow_redirects=False) as client:
+        jobs = github(client, values["GITHUB_TOKEN"])(
+            f"actions/runs/{run}/attempts/1/jobs?per_page=100"
+        )
+    matches = [job for job in jobs["jobs"] if job["name"] == "deploy / apply"]
+    if (
+        jobs["total_count"] != len(jobs["jobs"])
+        or len(matches) != 1
+        or matches[0]["run_id"] != int(run)
+        or matches[0]["run_attempt"] != 1
+        or matches[0]["head_sha"] != values["GITHUB_SHA"]
+        or matches[0]["status"] != "completed"
+        or matches[0]["conclusion"] != "success"
+    ):
+        raise ValueError("synthetic_apply_unconfirmed")
 
 
 def evaluation_guard(
@@ -632,6 +654,10 @@ def deliver(
     evaluation = inputs.variables.get("app_environment", {}).get(
         "synthetic_evaluation", {"mode": "off"}
     )
+    if operation == "unfreeze" and (
+        evaluation["mode"] != "enabled" or destroy or expect_no_changes
+    ):
+        raise ValueError("synthetic_enablement_denied")
 
     def command(arguments: list[str], *, timeout: int = 300, codes: tuple[int, ...] = (0,)) -> str:
         result = runner(arguments, directory=inputs.root, values=environment, timeout=timeout)
@@ -662,7 +688,7 @@ def deliver(
 
     if command(["git", "rev-parse", "HEAD"]).strip() != binding["source_sha"]:
         raise ValueError("terraform_source_mismatch")
-    if operation == "apply" and re.fullmatch(r"[a-f0-9]{64}", expected_digest) is None:
+    if operation != "plan" and re.fullmatch(r"[a-f0-9]{64}", expected_digest) is None:
         raise ValueError("terraform_plan_binding_invalid")
     account = json.loads(
         command(
@@ -836,6 +862,30 @@ def deliver(
             verify_plan(inputs, binding, manifest, plan.read_bytes(), expected_digest)
             command(initialization)
             destructive = manifest["destroy"] is True
+            applied = directory / "applied.json"
+            if operation == "unfreeze":
+                try:
+                    blob("download", applied)
+                    receipt = read_json(applied)
+                    if (
+                        set(receipt) != {"manifest", "state_sha256"}
+                        or receipt["manifest"] != manifest
+                        or not re.fullmatch("[a-f0-9]{64}", receipt["state_sha256"])
+                    ):
+                        raise ValueError("synthetic_apply_unconfirmed")
+                    guard(destructive)
+                    verify_apply_job(original)
+                    verify_plan(inputs, binding, manifest, plan.read_bytes(), expected_digest)
+                    # Consume this approval before the POST, including if its reply is lost.
+                    consumed = directory / "activation.json"
+                    consumed.write_bytes(applied.read_bytes())
+                    blob("upload", consumed)
+                    evaluation_freeze(
+                        inputs.variables, command, binary, applied_state=receipt["state_sha256"]
+                    )
+                except Exception:
+                    raise ValueError("synthetic_enablement_denied") from None
+                return {"result": "synthetic_admission_enabled"}
             inspect_plan(plan, guard(destructive), destructive)
             if inputs.fingerprint != fingerprint:
                 raise ValueError("terraform_configuration_changed")
@@ -851,6 +901,20 @@ def deliver(
                 description = command([binary, "output", "-json", "environment_manifest"])
                 json.loads(description)
                 Path(target).write_text(description, encoding="utf-8")
+            if evaluation["mode"] == "enabled":
+                state = json.loads(
+                    command([binary, "show", "-json"]), object_pairs_hook=unique_object
+                )
+                if any(
+                    review["comment"].startswith("synthetic-unfreeze ")
+                    for review in evaluation_reviews(original)
+                ):
+                    raise ValueError("synthetic_premature_enablement")
+                applied.write_text(
+                    json.dumps({"manifest": manifest, "state_sha256": state_digest(state)}),
+                    encoding="utf-8",
+                )
+                blob("upload", applied)
             return {
                 "result": "terraform_plan_applied",
                 "plan_sha256": expected_digest,
@@ -984,7 +1048,7 @@ def main(argv: list[str] | None = None) -> int:
         parser = SafeParser(add_help=False)
         parser.add_argument(
             "--operation",
-            choices=("check", "guard", "plan", "apply", "state-create"),
+            choices=("check", "guard", "plan", "apply", "unfreeze", "state-create"),
             default="check",
         )
         parser.add_argument("--environment", required=True)

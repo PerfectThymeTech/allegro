@@ -125,7 +125,19 @@ is verified by the offline tests.
    Neither job unfreezes it. A later protected enablement must independently
    confirm the same applied binding, verified alert routing and reviewed cost
    controls with `synthetic-unfreeze <configuration_sha256> <plan_sha256>`;
-   this is not a dispatch option or an instruction to enable now.
+   this is not a dispatch option or an instruction to enable now. A separately
+   reviewed downstream job in the **same run and first attempt** must call the
+   delivery helper's `--operation unfreeze` with the original plan checksum.
+   Shared workflow wiring is not present here. After apply, protected delivery
+   writes a create-only `applied.json` alongside the private plan, binding its
+   manifest and the hash of the resulting Terraform state view. Approval already
+   present at that point is invalid. Require exactly one successful `deploy / apply`
+   job (including its environment check) at the same SHA, unchanged state and a
+   still-valid plan. Recheck the frozen controller, sizing, costs and alerts.
+   The create-only `activation.json` consumes the approval before the maintenance
+   request. Neither marker proves activation. On uncertain delivery, confirm
+   actual admission state, freeze through protected delivery and restart review;
+   never delete a marker or retry an ambiguous activation.
 4. To retire, retain the controller binding and supply `retire` with the exact
    prior release. Require positive idle confirmation and zero dependent consumers.
    Review only deletion of the exact evaluation inventory from remote state

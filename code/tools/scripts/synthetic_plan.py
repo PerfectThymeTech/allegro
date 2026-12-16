@@ -1,5 +1,6 @@
 """Ownership and frozen-state checks for the synthetic slice of the shared Terraform root."""
 
+import hashlib
 import json
 import re
 from collections.abc import Callable
@@ -129,9 +130,19 @@ def _resources(module: Record) -> dict[str, Record]:
     return resources
 
 
-def freeze(variables: Record, command: Callable[..., str], binary: str) -> Record:
+def state_digest(state: Record) -> str:
+    return hashlib.sha256(json.dumps(state, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def freeze(
+    variables: Record, command: Callable[..., str], binary: str, *, applied_state: str | None = None
+) -> Record:
     """Use the existing backend, never a proposed controller URL or candidate-supplied inventory."""
-    state = json.loads(command([binary, "show", "-json"]))["values"]
+    document = json.loads(command([binary, "show", "-json"]))
+    enabling = applied_state is not None
+    if enabling and state_digest(document) != applied_state:
+        raise ValueError("synthetic_applied_state_changed")
+    state = document["values"]
     resources = _resources(state["root_module"])
     app = variables["app_environment"]
     record = app["synthetic_evaluation"]
@@ -146,7 +157,7 @@ def freeze(variables: Record, command: Callable[..., str], binary: str) -> Recor
         raise ValueError("synthetic_foundation_required")
     inventory = {addr: res["id"] for addr, res in resources.items() if _synthetic(addr)}
     if not inventory:
-        if record["mode"] != "enabled" or "evaluation_services" in state["outputs"]:
+        if enabling or record["mode"] != "enabled" or "evaluation_services" in state["outputs"]:
             raise ValueError("synthetic_missing_state")
         return {"frozen": True, "idle": True, "resources": {}}
 
@@ -193,6 +204,32 @@ def freeze(variables: Record, command: Callable[..., str], binary: str) -> Recor
         or job["template"][0]["container"][0]["image"] != f"{release['image']}@{release['digest']}"
     ):
         raise ValueError("synthetic_control_mismatch")
+    if enabling:
+        sizing = record["sizing"]
+        limits = {
+            key: sizing["cost_controls"][key]
+            for key in (
+                "cpu",
+                "memory_gib",
+                "replicas",
+                "timeout_seconds",
+                "planned_run",
+                "residual_per_hour",
+                "alert_threshold",
+                "period_hours",
+                "currency",
+            )
+        }
+        if (
+            record["mode"] != "enabled"
+            or release != record["release"]
+            or container["image"]
+            != "ghcr.io/perfectthymetech/allegro/synthetic-control@"
+            + app["synthetic_controller"]["digest"]
+            or json.loads(settings["COST_CONTROLS"]) != limits
+            or json.loads(settings["JOB_SETTINGS"])["SIZING_FINGERPRINT"] != sizing["fingerprint"]
+        ):
+            raise ValueError("synthetic_applied_configuration_mismatch")
     access = command(
         [
             "az",
@@ -213,7 +250,7 @@ def freeze(variables: Record, command: Callable[..., str], binary: str) -> Recor
         response = client.post(
             f"https://{host}/v1/maintenance",
             headers={"Authorization": "Bearer " + access},
-            json={"operation": "freeze", "release": release},
+            json={"operation": "unfreeze" if enabling else "freeze", "release": release},
         )
         if response.status_code != 200 or len(response.content) > 16384:
             raise ValueError("synthetic_maintenance_denied")
@@ -231,6 +268,15 @@ def freeze(variables: Record, command: Callable[..., str], binary: str) -> Recor
         }
         or status["release"] != release
         or status["job_id"] != job["id"]
+        or (
+            enabling
+            and (
+                status["frozen"] is not False
+                or status["idle"] is not True
+                or status["alerts_verified"] is not True
+                or status["sizing_fingerprint"] != record["sizing"]["fingerprint"]
+            )
+        )
     ):
         raise ValueError("synthetic_maintenance_mismatch")
     return {**status, "resources": inventory, "names": names}

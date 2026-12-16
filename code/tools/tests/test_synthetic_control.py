@@ -453,7 +453,7 @@ def promoted_smoke(caller, evaluation_case, control, monkeypatch):
     props["status"] = "Running"
     control.store.value.update(frozen=True, reviewed=caller.digest(record), consumers=0)
     status.update(control.maintenance("freeze"), resources={synthetic_plan.JOB: control.job})
-    assert deliver("unfreeze", plan)["frozen"]
+    assert deliver("unfreeze", plan, preflight=True)["frozen"]
     assert not control.maintenance("unfreeze")["frozen"]
     dispatch = github["dispatch"]
     inputs = {"operation": "run", "sha": release["source_sha"], "pr": release["pr"]}

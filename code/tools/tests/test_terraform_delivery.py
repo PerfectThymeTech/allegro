@@ -369,16 +369,23 @@ def evaluation_case(execution_case, monkeypatch, request):
     if getattr(request, "param", None) != "http":
         monkeypatch.setattr(module, "evaluation_publication", lambda *args: proof, raising=False)
         monkeypatch.setattr(module, "evaluation_reviews", lambda *args: reviews, raising=False)
-    monkeypatch.setattr(module, "evaluation_freeze", lambda *args: status, raising=False)
+    freeze = module.evaluation_freeze
+
+    def maintenance(*args, **kwargs):
+        return freeze(*args, **kwargs) if "applied_state" in kwargs else status
+
+    monkeypatch.setattr(module, "evaluation_freeze", maintenance)
     monkeypatch.setattr(module, "utc_today", lambda: fixed_clock().date(), raising=False)
 
     def runner(command, **kwargs):
         result = execute(command, **kwargs)
         if command[:3] == ["terraform", "show", "-json"]:
             result.stdout = json.dumps(document)
+        if command[:3] == ["az", "account", "get-access-token"]:
+            result.stdout = "fixture"
         return result
 
-    def deliver(operation="plan", digest="", *, approve=True):
+    def deliver(operation="plan", digest="", *, approve=True, preflight=False):
         if approve:
             reviews.append(
                 {
@@ -388,7 +395,7 @@ def evaluation_case(execution_case, monkeypatch, request):
                     "comment": f"synthetic-{operation} {inputs.fingerprint} {digest}".strip(),
                 }
             )
-        if operation == "unfreeze":
+        if preflight:
             return module.evaluation_guard(
                 inputs, values, operation, digest, runner, "terraform", False
             )
@@ -653,10 +660,180 @@ def test_apply_never_substitutes_for_cost_review(evaluation_case, fault):
     if fault == "wrong_release":
         status["release"]["digest"] = "sha256:" + "f" * 64
     if fault == "none":
-        assert deliver("unfreeze", digest)["frozen"]
+        assert deliver("unfreeze", digest, preflight=True)["frozen"]
     else:
         with pytest.raises(ValueError, match="synthetic"):
-            deliver("unfreeze", digest, approve=fault != "missing")
+            deliver("unfreeze", digest, approve=fault != "missing", preflight=True)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "no_apply",
+        "failed",
+        "early",
+        "cancelled_job",
+        "ambiguous_job",
+        "other_sha",
+        "absent",
+        "changed",
+        "expired",
+        "drift",
+        "review",
+        "busy",
+        "alerts",
+        "controller",
+        "cost",
+        "none",
+    ],
+)
+def test_only_applied_and_separately_reviewed_state_can_enable(
+    evaluation_case, execution_case, monkeypatch, fault
+):
+    import httpx
+    import synthetic_plan
+
+    module, deliver, commands, record, _, status, document, app = evaluation_case
+    blobs = execution_case[4]
+    sizing = record["sizing"]
+    release = record["release"]
+    host = record["names"]["controller"] + ".test.swedencentral.azurecontainerapps.io"
+    resources = {
+        addr: {"name": name, "id": addr}
+        for addr, name in synthetic_plan.owned_names(record["names"]).items()
+    }
+    resources[synthetic_plan.ENVIRONMENT] = {
+        "id": "env",
+        "name": app["container_apps"]["environment_name"],
+        "default_domain": host.split(".", 1)[1],
+        "public_network_access": "Enabled",
+    }
+    resources[synthetic_plan.JOB]["template"] = [
+        {"container": [{"image": f"{release['image']}@{release['digest']}"}]}
+    ]
+    controller = app["synthetic_controller"]
+    limits = {
+        key: sizing["cost_controls"][key]
+        for key in (
+            "cpu",
+            "memory_gib",
+            "replicas",
+            "timeout_seconds",
+            "planned_run",
+            "residual_per_hour",
+            "alert_threshold",
+            "period_hours",
+            "currency",
+        )
+    }
+    if fault == "cost":
+        limits["alert_threshold"] += 1
+    settings = {
+        "CONTROL_AUDIENCE": controller["api_client_id"],
+        "JOB_ID": synthetic_plan.JOB,
+        "RELEASE": json.dumps(release),
+        "COST_CONTROLS": json.dumps(limits),
+        "JOB_SETTINGS": json.dumps({"SIZING_FINGERPRINT": sizing["fingerprint"]}),
+    }
+    container = {
+        "image": "ghcr.io/perfectthymetech/allegro/synthetic-control@" + controller["digest"],
+        "env": [{"name": key, "value": value} for key, value in settings.items()],
+    }
+    if fault == "controller":
+        container["image"] = "wrong"
+    resources[synthetic_plan.CONTROLLER].update(
+        ingress=[{"fqdn": host}],
+        container_app_environment_id="env",
+        template=[{"container": [container]}],
+    )
+    document["values"] = {
+        "outputs": {
+            "environment_manifest": {
+                "value": {"environment": "int", "services": {"container_environment": "env"}}
+            }
+        },
+        "root_module": {
+            "resources": [
+                {"address": addr, "mode": "managed", "values": value}
+                for addr, value in resources.items()
+            ]
+        },
+    }
+    calls = []
+
+    def respond(request):
+        if request.method == "GET":
+            assert (
+                request.url.path
+                == "/repos/PerfectThymeTech/allegro/actions/runs/123/attempts/1/jobs"
+            )
+            job = {
+                "name": "deploy / apply",
+                "status": "completed",
+                "run_id": 123,
+                "run_attempt": 1,
+                "conclusion": "cancelled" if fault == "cancelled_job" else "success",
+                "head_sha": ("b" if fault == "other_sha" else "a") * 40,
+            }
+            jobs = [job, job] if fault == "ambiguous_job" else [job]
+            return httpx.Response(200, json={"jobs": jobs, "total_count": len(jobs)})
+        calls.append(str(request.url))
+        assert json.loads(request.content) == {"operation": "unfreeze", "release": release}
+        return httpx.Response(
+            200,
+            json={
+                "job_id": synthetic_plan.JOB,
+                "release": release,
+                "frozen": False,
+                "idle": True,
+                "alerts_verified": True,
+                "sizing_fingerprint": sizing["fingerprint"],
+            },
+        )
+
+    original = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: original(transport=httpx.MockTransport(respond))
+    )
+    digest = deliver()["plan_sha256"]
+    if fault == "early":
+        with pytest.raises(ValueError):
+            deliver("unfreeze", digest, preflight=True)
+    if fault in ("failed", "early"):
+        if fault == "failed":
+            document["resource_drift"] = [{}]
+        with pytest.raises(ValueError):
+            deliver("apply", digest)
+        assert not any(name.endswith("/applied.json") for name in blobs)
+    elif fault != "no_apply":
+        deliver("apply", digest)
+        name = next(key for key in blobs if key.endswith("/applied.json"))
+        if fault == "absent":
+            del blobs[name]
+        if fault == "changed":
+            blobs[name] = b"{}"
+        if fault == "expired":
+            monkeypatch.setattr(module.time, "time", lambda: 10**10)
+        if fault == "drift":
+            document["values"]["outputs"]["other"] = {"value": True}
+    assert not calls
+    status.update(
+        resources={"controller": "existing"},
+        idle=fault != "busy",
+        alerts_verified=fault != "alerts",
+        sizing_fingerprint=sizing["fingerprint"],
+    )
+    if fault == "none":
+        assert deliver("unfreeze", digest)["result"] == "synthetic_admission_enabled"
+        assert calls == [f"https://{host}/v1/maintenance"]
+        with pytest.raises(ValueError):
+            deliver("unfreeze", digest, approve=False)
+        assert len(calls) == 1
+    else:
+        with pytest.raises(ValueError):
+            deliver("unfreeze", digest, approve=fault not in ("review", "early"))
+        assert not calls
+    assert sum(c[:2] == ["terraform", "apply"] for c in commands) <= 1
 
 
 def test_protected_history_reads_only_current_run(execution_case, monkeypatch):
