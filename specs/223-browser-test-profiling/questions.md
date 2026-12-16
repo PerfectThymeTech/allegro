@@ -2,10 +2,12 @@
 feature: 223-browser-test-profiling
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
 # Open questions: clarify round 1
+
+Answered by @marvinbuss in [PR #238](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7778368235): Q1 C with coordination and coverage constraints; Q2 the #232 pilot criteria; Q3 A; Q4 A; Q5 B. The complete answers are recorded in the specification's Clarifications section.
 
 The agent paused because these decisions need a human. Answer them from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
