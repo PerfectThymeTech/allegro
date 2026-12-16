@@ -52,7 +52,7 @@ Before research and after design: no exception requested.
 | `code/tools/mermaid/package.json`, `code/tools/mermaid/package-lock.json` | Private, dedicated tool manifest and npm-generated lock; no frontend changes. |
 | `code/tools/scripts/audit_dependencies.py` | Feed all locked npm coordinates, including nested and optional entries, into existing advisory checks. Preserve Bun coverage and dependency review. |
 | `code/tools/tests/test_static_checks.py`, `code/tools/tests/test_verify_docs.py` | Retain existing regression assertions for active paths and add focused fixtures and workflow checks. |
-| `.github/workflows/ci.yml` | Native jobs only: split preparation from full verification after owned-host tests. Scope caching to qualified platforms. No trigger, permission or required-check changes. |
+| `.github/workflows/ci.yml` | Split native preparation from full verification after owned-host tests. Cache in required jobs only on qualified platforms. Measure separately via the temporary manual job below. No new trigger, elevated permissions or required-check changes. |
 | `docs/development-setup.md` | Replace obsolete launch instructions on adoption, explain failures and include one top-to-bottom flowchart. |
 
 ## Validation flow
@@ -107,3 +107,19 @@ flowchart TD
    Select the qualified path by platform in reviewed code, never via cached decisions or a
    failure-triggered retry. Remove unused legacy machinery if both qualify. Roll back a later
    regression by a reviewed revert with full validation, not a silent runtime switch.
+
+## Temporary hosted benchmark
+
+Use the existing Foundation CI `workflow_dispatch` with a default-false boolean
+`benchmark_mermaid`. Only a separately authorized manual opt-in runs the extra matrix job
+after successful dependency review and native checks. It uses the validated PR head, read-only
+contents, no persisted checkout credentials and the native tool versions and job limits.
+No required job depends on it. Leave `Project checks`, full validation and other events
+unchanged. A local validator timer alone would omit the hosted cache transfers.
+
+Bound each dispatch to two slots per OS, at most two jobs at once. Each slot runs one cold
+pair then one warm pair serially on its own runner, reversing path order between slots.
+Use [isolated keys and timed transfers](contracts/validation.md#hosted-benchmark-evidence)
+before either platform qualifies. After measurement, retain sanitized evidence and the
+measured revision; remove the input, job, benchmark cache steps and comparison switches
+regardless of which platforms qualify.

@@ -37,6 +37,31 @@ Report elapsed milliseconds and outcome per phase, including interrupted work:
 - Record end-to-end elapsed time from before preparation through final verification and cache
   work. Exclude unrelated suites and queue time. Compare unrounded durations.
 
+## Hosted benchmark evidence
+
+For the [temporary manual job](../plan.md#temporary-hosted-benchmark), identify each pair
+by revision, run ID, attempt, OS, slot and cache state. Run the existing path first in
+slot one and the candidate first in slot two. Use separate clean directories per leg.
+The existing path has no hosted transfer: mark it **not applicable**. For its warm leg
+seed only the job-local npm download cache outside timing; never reuse an npx installation.
+
+Prefix the candidate's full `Downloads.key` with a benchmark-only namespace, run ID,
+attempt and slot. No fallback keys or sharing with required jobs. Require a cold miss,
+then explicitly save only verified downloads after successful cold validation. Clear local
+state before restoring that exact key for warm validation. Require a verified hit and
+no registry traffic. A warm save is **not applicable**, not a second upload.
+
+Bracket each explicit restore and save step on the runner with monotonic timestamps.
+Record actual elapsed milliseconds, outcome and bytes separately, including the cold lookup.
+Include each operation once in its leg's wall time; do not estimate from validator output
+or defer the save to post-job cleanup. A missing timing, unexpected hit or miss, failed
+transfer or incomplete leg makes the pair ineligible; retain the failure for review.
+
+Publish only allowlisted paired records per [data model](../data-model.md): identities,
+transfer observations, phase and total durations, counts, per-location outcomes, fixed
+failure categories and resource costs. Keep evidence separate from caches; exclude raw
+logs, document contents, credentials, URLs from tools, profiles and workspaces.
+
 ## Platform decision
 
 1. Use the same revisions on Windows and Ubuntu. On each platform alternate existing-first

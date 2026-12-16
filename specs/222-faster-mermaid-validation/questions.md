@@ -2,7 +2,7 @@
 feature: 222-faster-mermaid-validation
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Analysis questions: pass 1
@@ -25,9 +25,10 @@ It can measure both paths on the same hosted runner without changing the require
 | B | Keep the native-only workflow scope. Amend the same artifacts to collect paired runs in a separate maintainer-operated hosted benchmark workflow, with a documented import format and checks for revision, actual cache transfers and matching inputs. |
 | Short | Your own resolution in ten words or fewer. |
 
-Both options leave required validation full and keep the four comparisons independent.
-Reply on PR #237 with `@copilot Q1: A`, `@copilot Q1: B` or a short alternative.
-This decision does not approve implementation.
+**Answer:** @marvinbuss [chose A](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7780365913)
+on 2026-12-16 for `8e2153a`. Use the temporary manual job for bounded, isolated measurements
+and sanitized paired evidence, then remove it. Keep required checks full and all four
+comparisons independent. Neither implementation nor benchmark dispatch was authorized.
 
 ## Answered questions: clarify round 2
 

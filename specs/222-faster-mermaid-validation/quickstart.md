@@ -32,9 +32,19 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --
 
 ## Comparison before switching
 
-On the comparison revision run the existing and proposed paths using the same full inputs
-and isolated download sets. Follow the [pairing procedure](contracts/validation.md#platform-decision)
-outside the required job. Record revisions, run links, sample sizes, failure details, per-phase
-and total statistics, counts, parity and costs in [research](research.md). Check a deliberately
-tied cold p95 and a warm result mismatch separately: either must block that platform.
-Do not retire an existing path on extrapolated timings or incomplete native evidence.
+1. At the pre-switch revision verify the benchmark job skips all non-manual events and
+   ordinary dispatches. Required jobs must still run in full. **Only with separate dispatch
+   authorization**, select the branch whose head matches exactly one open PR in Foundation
+   CI and enable `benchmark_mermaid`. Wait for any prior run on that ref to finish first:
+   another dispatch on the same ref cancels it.
+2. Check both slots on each OS against the [evidence contract](contracts/validation.md#hosted-benchmark-evidence).
+   Confirm an isolated cold miss, timed save and timed warm restore, alternating path order,
+   full results and sanitized records. Count only complete matching pairs. Repeat authorized
+   batches on the same revision until each of Windows cold, Windows warm, Ubuntu cold and
+   Ubuntu warm has at least 20 pairs (ten batches minimum). Never pool groups.
+3. Apply the [decision rule](contracts/validation.md#platform-decision). Record revisions,
+   run links, sample sizes, failures, transfer, phase and total statistics, counts, parity
+   and costs in [research](research.md). A tied cold p95 or warm mismatch must block that
+   platform. After measurement verify the temporary input, job and switches are gone and
+   required checks remain full. At final verification inspect the recorded evidence, not
+   a new dispatch.
