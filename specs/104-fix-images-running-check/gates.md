@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 2
+converge_passes: 3
 converge_gap_passes: 0
 review_rounds: 8
 updated: 2026-12-16
@@ -106,3 +106,5 @@ on the human's behalf.
 - 2026-12-16 — Review fixes (FR-004, FR-005): 3 reason cases, 2 configured-reference cases and 7 malformed named-image cases failed before their fixes. All 215 checker and delivery tests now pass, including omitted fields, conflicting references, bounded reads and no extra waits.
 - 2026-12-16 — Converged after 2 passes; no new tasks. Offline tools: 752 passed, 5 Docker-dependent skips, one timeout passed in isolation. Ruff, strict modules, application types, 76 Terraform tests and 190 document link/heading checks passed. The all-refs publication guard found unrelated local history; it passed on a clean single-branch clone at 6744b05. No live operations.
 - 2026-12-16 — review round 8: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
+- 2026-12-16 — FR-004 review fixes: d542632 retains a safe list reason when a named read establishes failure without a recognized reason; 52d79bf labels the template configured when the recipient image is unreadable. Two cases per fix failed before implementation. Named reason priority, read bounds, redaction and immediate failures verified.
+- 2026-12-16 — Converged after 3 passes; no new tasks. All 220 checker/delivery tests passed. Offline tools: 757 passed, 5 Docker-dependent skips, one unrelated failure-gate timeout passed in isolation. Ruff, strict modules, secret and whitespace hooks, and headings and links in 190 documents passed. No live Azure operations.
