@@ -40,12 +40,19 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
   For a docs-only prediction, retain its time and any failure in both
   views. Missing history means incomplete coverage, not savings. Before
   integration, the same five passing legs suffice and history is not applicable.
-- Replay draft → ready → draft → ready on one head, then a new revision,
-  unrelated PRs, three overlapping main pushes and rebuilt groups. Expect
-  replacement of active drafts and distinct ready validations. Deliver
-  older events last, both while the latest ready run is pending and while
-  running: it must survive. Protect all non-PR work. Test manual inputs
-  offline only. Delay each independent required result: `Project checks`
+- Replay draft → ready → draft → ready on one head, then a new revision.
+  Each ready event starts distinct full validation even with the controller
+  disabled. With a fake GitHub client, assert the [controller](contracts/delivery.md#pr-cancellation)
+  reads both IDs and order twice and requests only the proven older ID.
+- Expect no writes for stale or duplicate notifications after completion,
+  tied timestamps, incomplete timelines, mismatched workflow IDs, other
+  PRs, reruns, three overlapping main pushes, rebuilt groups or dispatch.
+  Change the head, latest transition, attempt or target completion on the
+  final read; simulate API errors. Protect queued and running ready work
+  even when older events arrive last. Never cancel live runs in tests.
+- Verify only the default-branch controller has cancellation authority
+  among the three workflows. Reject PR checkout, caches or artifact use.
+  Delay each independent required result: `Project checks`
   evaluates only its candidate jobs and the report waits for the last applicable signal
   (including SDD for PR/group, not main).
 - Check each [impact rule](contracts/delivery.md#draft-prediction), rename,

@@ -12,6 +12,9 @@ tests. See [research and rejected alternatives](research.md).
 ```mermaid
 flowchart LR
     E[PR including ready / group / main / dispatch] --> F[Foundation CI]
+    F -. run requested .-> K[Trusted default-branch controller]
+    M[GitHub run and PR metadata] -->|Verify then recheck| K
+    K -->|Cancel by ID only| O[Proven older Foundation run on same PR]
     F --> N[Native Windows and Ubuntu]
     F --> I[Images / Terraform / journey]
     N --> P[Project checks]
@@ -54,7 +57,7 @@ Pre-design and post-design checks against [the constitution](../../.specify/memo
 | III, IX | Test each interface before wiring it; maintain `docs/testing.md` with interval diagram, commands, limitations and rollback. No reduction in required coverage. |
 | X–XI, XIII–XIV, XVI | One dedicated Foundation CI change, gated by human decisions and independent review. No shared defaults, generated assets, #223 artifacts or rule changes. No implementation without approval. |
 
-Only the two named workflow files below are proposed shared assets:
+Only the three named workflow files below are proposed shared assets:
 Foundation CI policy and reporting are the purpose of #226, not incidental
 edits ([process](../../docs/process.md), “Features that change the harness”).
 Keep browser-specific wiring separate. No exception to the constitution
@@ -76,6 +79,8 @@ is assumed.
 | `code/tools/scripts/ci_impact.py` | Pure change classification and retrospective comparison. |
 | `.github/workflows/ci.yml` | Existing producers, summaries, triggers, concurrency and candidate gate. |
 | `.github/workflows/ci-delivery.yml` | Bounded read-only collection and weekly reporting. No browser or validation workload. |
+| `.github/workflows/ci-cancel.yml` | Trusted default-branch controller, separate from validation and reporting. |
+| `code/tools/scripts/ci_cancel.py` | Standard-library GitHub metadata checks and targeted cancellation for the controller only. |
 | `code/tools/tests/` | Fixture-based contracts, workflow structure and negative gate tests alongside `test_static_checks.py`. |
 
 ## Delivery sequence
@@ -112,19 +117,25 @@ out a PR, restore its cache or execute artifact content in the reader.
 
 Preserve `opened`, `reopened`, `synchronize`; explicitly add
 `ready_for_review`. Keep group `checks_requested`, push to `main` and
-validated manual dispatch. Give non-PR runs distinct event/run/attempt
-keys so even the third arrival cannot evict the second. No sleep or path filter.
+validated manual dispatch. Remove shared replacement groups for **all**
+Foundation runs: even a pending ready run can otherwise be displaced
+before its first step. Each ready event starts a fresh full suite, even
+on the same SHA. No sleep, path filter or dependency on cancellation.
 
-Order PR validations by the originating revision or ready transition,
-not by runner start, delivery order, run ID or head SHA alone. A fresh
-ready transition replaces active draft work even at the same SHA.
-Identify each transition separately across re-drafts. Before replacement,
-verify the same PR and an older event against current head, draft state
-and transition history. Stale, duplicate or ambiguous deliveries must
-not displace or supply evidence for the newest ready event. A single
-per-PR concurrency key is insufficient: it can evict pending work before
-any step checks freshness. Prove the workflow mechanism against reordered
-events with unchanged permissions before enabling replacement.
+Use a separate `workflow_run` controller on `requested` for `Foundation CI`.
+Only its cancellation job gets `actions: write`, with `contents: read`
+and `pull-requests: read` for the trusted script and metadata. Default
+all other permissions to none. Keep Foundation and reporter permissions
+unchanged. Use a pinned checkout of just the controller script at the
+event's default-branch `github.sha`, without persisted credentials.
+Never check out PR code, restore caches, consume artifacts or run input
+from the triggering workflow. Pass only the numeric run ID as data.
+
+Apply the [PR cancellation contract](contracts/delivery.md#pr-cancellation)
+under a bounded job timeout. Recheck GitHub evidence immediately before
+targeting each older ID. On uncertainty, errors or controller outage,
+allow overlap. Disabling this controller must leave every validation
+intact. It cannot supply a gate result or dispatch a replacement.
 
 Keep `Project checks` on `always()`. Use the reviewed [candidate inventory](contracts/delivery.md#candidate-inventory)
 for that workflow revision and event, never just the jobs returned. The

@@ -34,14 +34,15 @@ then compare CLI and weekly output from identical input without any selector.
 
 ## Phase 4: US2 — Full validation for the current candidate (P1)
 
-**Independent check:** replay ready twice without a push and execute the
-aggregate with each invalid or missing input. Every invalid case must block.
+**Independent check:** replay ready twice without a push. Both events start
+full runs; uncertain ordering prevents cancellation, not validation. Invalid
+or missing mandatory evidence must still block the aggregate.
 
-- [ ] T016 [P] Test active draft replacement on unchanged ready, repeated transitions, new heads, unrelated PRs, three rapid main pushes, rebuilt groups and validated dispatch in `code/tools/tests/test_ci_policy.py`. Deliver older events after the newest ready run queues and after it starts; neither may displace it (FR-009, FR-010; SC-006).
+- [ ] T016 [P] In `code/tools/tests/test_ci_policy.py` replay the [offline controller cases](quickstart.md#offline-checks-first) with fake GitHub reads and writes. Assert the exact older ID only after recheck for new revisions and same-SHA ready events. Cover stale, repeated, ambiguous, changed-on-recheck, cross-PR and non-PR events, and protect queued and running ready runs. Assert isolated permissions, trusted checkout only, no artifacts and fresh validation without the controller (FR-009, FR-010; SC-006).
 - [ ] T017 [P] Extend `code/tools/tests/test_static_checks.py` to assert exact dependencies and exercise both [inventories](contracts/delivery.md#candidate-inventory) with valid, empty, missing, wrong-SHA, prior-attempt, draft-only, skipped, failed, timeout and cancelled evidence. Include drafts with five green legs but missing #235 result or receipt. Reject duplicate scans and all-ref substitution. Preserve commands, scans, pins, permissions, timeouts, names and independent check boundaries (FR-011–FR-013).
-- [ ] T018 Update `.github/workflows/ci.yml` events and replacement policy. Start fresh full validation on each ready transition, cancel only provably superseded work on the same PR, protect the latest ready event from delayed deliveries and isolate every group/main run (FR-009, FR-010).
+- [ ] T018 Isolate all runs and start fresh full validation on every ready transition in `.github/workflows/ci.yml`. Implement the [rechecked cancellation contract](contracts/delivery.md#pr-cancellation) in `code/tools/scripts/ci_cancel.py` and `.github/workflows/ci-cancel.yml`. Grant cancellation only to the trusted default-branch controller; never check out PR code or consume artifacts. Preserve Foundation and reporter permissions. Leave uncertain cases running (FR-009, FR-010; SC-006).
 - [ ] T019 Bind one distinct receipt per mandatory candidate job or leg to actual checkout and terminal work. In `.github/workflows/ci.yml` require named successes and receipts in `Project checks` on `always()`, naming every offending job/reason. At integration require #235's existing candidate-history job alongside the baseline even on drafts; do not duplicate it. Keep validation independent of telemetry per [data-model.md](data-model.md#identity-and-lifecycle) `Run.candidate` and `Attempt.number` (FR-011–FR-013).
-- [ ] T020 Document candidate identity, reruns, missing evidence and independent checks in `docs/testing.md`; verify the event matrix, reducer cases and separate last-applicable signal per event from `specs/226-ci-delivery-latency/quickstart.md` (FR-006, FR-011, FR-012; SC-006).
+- [ ] T020 Document candidate identity, reruns, controller trust and ordering checks, safe overlap, disabling cancellation, missing evidence and independent checks in `docs/testing.md`; verify the event matrix, reducer cases and separate last-applicable signal per event from `specs/226-ci-delivery-latency/quickstart.md` (FR-006, FR-009–FR-012; SC-006).
 
 ## Phase 5: US3 — Define impact without changing execution (P2)
 

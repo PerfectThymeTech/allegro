@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -63,3 +63,7 @@ on the human's behalf.
 - 2026-12-16 — plan created or updated: #235 owns one candidate-history job; the integrated inventory requires its result and receipt, not the separate all-ref report
 - 2026-12-16 — tasks created or updated: both inventories covered in T001/T002/T004, T017/T019 and T025/T027. Pass 2 question set superseded by the task revision, not answered.
 - 2026-12-16 — analyze pass 3 at 40f1b3e: #235 addendum reconciled; 1 HIGH question carried forward unchanged (I1, safe PR cancellation). All 19 FRs, 5 buildable SCs and 6 field groups mapped to 30 unchecked tasks. No accepted risks; approval pending.
+- 2026-12-16 — reopened clarify and downstream gates for @marvinbuss’s analysis pass 3 Q1: A at 3bd9b1d (PR #236 comment 7786846334). Isolate targeted cancellation, leave ambiguous work running; design only.
+- 2026-12-16 — clarify passed after 1 round; FR-009 and US2 reflect the human decision to preserve ambiguous runs. Fresh scan found no outstanding questions; 16/16 checklist items still pass.
+- 2026-12-16 — plan created or updated: only the trusted default-branch controller can target a reverified older Foundation PR run; no changes to Foundation or reporting permissions
+- 2026-12-16 — tasks created or updated: T016, T018 and T020 cover offline proof and race tests, isolated cancellation and safe fallback; all 30 tasks remain unchecked

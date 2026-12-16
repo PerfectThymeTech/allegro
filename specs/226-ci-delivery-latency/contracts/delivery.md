@@ -54,6 +54,40 @@ without origin strings or scan output. Show missing required history as
 incomplete coverage, not a smaller inventory. Do not count it as a fifth
 top-level signal or demand it retroactively from pre-integration runs.
 
+## PR cancellation
+
+The request notification starts a check, not a cancellation. Use only
+GitHub metadata from fixed endpoints in this repository. Bound pagination
+and request time; incomplete or inconsistent evidence means no write.
+
+1. Resolve `ci.yml` to its workflow ID. Fetch the triggering run and
+   potential targets by distinct positive run IDs. Verify repository,
+   workflow ID and path, `pull_request` event, first attempts and a
+   unique association to the same open PR and source repository. Require
+   a current-head triggering run and a queued or running target. Never
+   target the trigger, another PR, push, merge group, dispatch or rerun.
+2. Prove strict order. For a changed head, verify the target head is
+   an earlier revision of this PR and a strict ancestor of the current
+   head using GitHub's PR commits and comparison. For an unchanged head,
+   require a currently ready PR and a complete PR timeline: the target
+   must predate the latest `ready_for_review` transition and the new run
+   must follow it. Account for intervening conversions back to draft.
+   Protect **all** runs at or after that boundary. Never infer order
+   from IDs, delivery or start order, current draft flag or SHA alone.
+   Ties, ambiguous associations, unverified head changes or missing
+   transitions leave the runs alone.
+3. Immediately before each request, re-fetch both runs, PR and ordering
+   evidence. Repeat the checks and require unchanged identities, attempts,
+   head and transition, with the target still active. On any change,
+   error or lost proof, stop without cancelling. Otherwise request only
+   `POST /repos/{owner}/{repo}/actions/runs/{older_id}/cancel`. No forced
+   cancellation, blind retries or alternative target on failure. Duplicate
+   notifications must repeat the checks, never reuse a prior decision.
+
+Log only validated run IDs and fixed decision reasons. Never use run
+titles, annotations, receipts or reporting data as cancellation authority.
+An accepted request is not proof of cancellation; report actual outcomes.
+
 ## Incremental collection
 
 Only the reporting workflow collects hourly slices and reduces the

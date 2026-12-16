@@ -37,8 +37,17 @@ Keep the separate manual all-ref report outside the candidate verdict. Require a
 run for every ready event, superseding a same-head draft. A shared PR
 key alone cannot protect newer work from delayed events: GitHub does
 not guarantee concurrency ordering.
-Use unique groups outside PRs: merely turning off `cancel-in-progress`
+Remove shared groups: merely turning off `cancel-in-progress`
 can still [replace pending runs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+
+**Decision.** Use a separate default-branch
+[`workflow_run` controller](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
+`requested` does not fire on reruns and does not prove which PR transition
+caused the run. Check [run identities](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run)
+and [PR timeline events](https://docs.github.com/en/rest/issues/timeline#list-timeline-events-for-an-issue)
+before acting. Missing proof costs some overlap, not a lost validation.
+Reject granting [cancellation authority](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions)
+to Foundation or the reader: neither needs it to test or report.
 
 **Rationale.** The [current reducer](../../.github/workflows/ci.yml) loops
 over an anonymous list. An empty list passes and the matrix collapses to

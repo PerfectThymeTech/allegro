@@ -2,19 +2,18 @@
 feature: 226-ci-delivery-latency
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
-# Open question: analysis pass 3
+# Answered question: analysis pass 3
 
-Carried forward from pass 2. The #235 inventory addendum resolves only
-pass 1 Q1, not this cancellation decision.
+**Answer:** [@marvinbuss, 2026-12-16](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7786846334)
+on `3bd9b1d`: Q1: A (I1, carried forward from pass 2). Use a separate
+trusted controller and [recheck supersession](contracts/delivery.md#pr-cancellation)
+before targeting an older run. Leave ambiguous cases running. This is
+a design decision, not implementation approval.
 
-Reply on [PR #236](https://github.com/PerfectThymeTech/allegro/pull/236)
-with `@copilot Q1: A`, `@copilot Q1: B` or a different resolution.
-This decides the design only, not implementation approval.
-
-## Q1: Protect the newest ready run
+### Q1: Protect the newest ready run
 
 **Question:** Should a separate trusted workflow cancel proven older PR runs, or should overlapping runs finish when safe cancellation cannot be guaranteed? (I1, HIGH, reappeared after remediation)
 

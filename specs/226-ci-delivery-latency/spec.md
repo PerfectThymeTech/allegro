@@ -51,6 +51,10 @@ mandatory suite.
 - Q: How should weekly collection stay within quota? → A: Collect bounded slices of short-lived validated, sanitized records, deduplicate, reconcile late retries and recover gaps without more Foundation permissions or test runs.
 - Q: What if a producer never runs? → A: Keep the run, available clocks and outcome. Mark missing observations unavailable and exclude unknown comparisons.
 
+[Analysis pass 3 answer](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7786846334)
+
+- Q: Who may cancel earlier PR work? → A: Only a separate trusted controller, after rechecking that the target is an older Foundation CI run on the same PR. Leave ambiguous runs alone. Fresh full ready validation never depends on cancellation.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See where CI time goes (Priority: P1)
@@ -132,16 +136,19 @@ aggregated required check fails.
    `Dependency review` and the independently required scans still exist and
    still cover all existing events, with no blanket trigger or path skips and no
    fixed delay before CI starts.
-6. **Given** an active pull request run, **When** a new revision supersedes
-   it, **Then** CI cancels the old revision's work without affecting other
-   pull requests, merge groups or `main`.
+6. **Given** an active pull request run, **When** a newer revision on that
+   PR is confirmed immediately before cancellation, **Then** only the
+   proven older run is targeted.
 7. **Given** a draft run still in progress, **When** the same head becomes
-   ready, **Then** the ready run replaces the draft with a fresh full suite.
+   ready, **Then** a fresh full suite starts even if both runs overlap.
    A delayed older event cannot cancel, displace or satisfy the ready run.
 8. **Given** a draft using the integrated #235 workflow, **When** all five
    application legs pass but candidate history is missing or fails,
    **Then** `Project checks` fails and names the history job and reason.
    The report shows the gap or failure even for a docs-only selection.
+9. **Given** a delayed or repeated event, **When** run identity or ordering
+   is uncertain or changes on recheck, **Then** no cancellation is requested
+   and the newest ready run remains protected.
 
 ---
 
@@ -277,10 +284,13 @@ are listed and incomplete comparisons are excluded, not counted as matches.
   ready-for-review pull request head, every new revision of a
   ready-for-review pull request, every merge-queue commit and every push to
   `main`. Only a newer revision or ready transition for the same PR
-  supersedes earlier validation. CI MUST cancel superseded PR work,
-  including an active draft on the same SHA. Delayed older events MUST
-  NOT evict the newest ready run. Preserve all queued and running `main`
-  and merge-group runs, even when multiple newer runs arrive.
+  supersedes earlier validation, including a draft on the same SHA.
+  The trusted controller alone MUST request cancellation of proven older
+  Foundation CI runs. It MUST recheck both run identities, the same PR
+  and revision or ready-event order immediately before acting. If proof
+  is missing, ambiguous or stale, leave both runs alone. Never displace
+  the newest ready run, other PRs, `main`, merge groups or manual runs.
+  Foundation CI and reporting MUST NOT gain cancellation authority.
 - **FR-010**: Every `ready_for_review` event MUST trigger a fresh complete
   mandatory suite for the current head, even if the commit is unchanged.
   A previous run for that commit MUST NOT substitute for the new run.
