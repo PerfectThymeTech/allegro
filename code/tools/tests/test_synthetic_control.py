@@ -110,7 +110,10 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch):
         "actions/runs/103/attempts/1/jobs?per_page=100": jobs(
             release["control_sha"], caller.digest(release)
         ),
-        f"actions/workflows/synthetic-control.yml/runs?head_sha={source}&status=success": {
+        (
+            f"actions/workflows/synthetic-control.yml/runs?head_sha={source}"
+            "&status=success&per_page=100&page=1"
+        ): {
             "total_count": 1,
             "workflow_runs": [promotion],
         },
@@ -151,7 +154,14 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch):
             path = url.removeprefix(publication.API + "/")
             if path not in api:
                 return httpx.Response(404)
-            return httpx.Response(200, json=api[path])
+            headers = {}
+            if (
+                path.startswith("actions/workflows/")
+                and path.endswith("&page=1")
+                and api[path]["total_count"] > 100
+            ):
+                headers["Link"] = f'<{url[:-1]}2>; rel="next"'
+            return httpx.Response(200, json=api[path], headers=headers)
         if request.url.host == "ghcr.io":
             if request.url.path == "/token":
                 assert "authorization" not in request.headers
@@ -206,6 +216,59 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch):
         return caller.dispatch(inputs.variables, target, origin, "dispatch-client")
 
     return api, images, deliver, apply, run, routes, commands
+
+
+@pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "none",
+        "multi_page",
+        "missing_page",
+        "ambiguous",
+        "stale",
+        "wrong_job",
+        "wrong_author",
+        "wrong_workflow",
+        "duplicate",
+    ],
+)
+def test_configuration_specific_promotion(hosted, fault):
+    api, _, deliver, apply, _, _, commands = hosted
+    path = next(key for key in api if key.startswith("actions/workflows/"))
+    current = api[path]["workflow_runs"][0]
+    approval = api["actions/runs/106/approvals"][0]
+    old = {**approval, "comment": "synthetic-control previous configuration"}
+    count = 100 if fault in ("multi_page", "missing_page") else 1
+    others = [{**current, "id": 200 + i} for i in range(count)]
+    for other in others:
+        api[f"actions/runs/{other['id']}/approvals"] = [old]
+    api[path] = {"total_count": count + 1, "workflow_runs": others}
+    if count == 1:
+        others.append(current)
+    elif fault != "missing_page":
+        api[path[:-1] + "2"] = {"total_count": 101, "workflow_runs": [current]}
+    if fault == "ambiguous":
+        api["actions/runs/200/approvals"] = [approval]
+        api["actions/runs/200/attempts/1/jobs?per_page=100"] = api[
+            "actions/runs/106/attempts/1/jobs?per_page=100"
+        ]
+    elif fault == "stale":
+        api["actions/runs/106/approvals"] = [old]
+    elif fault == "wrong_job":
+        api["actions/runs/106/attempts/1/jobs?per_page=100"]["jobs"][0]["name"] = "other"
+    elif fault == "wrong_author":
+        api["commits/" + current["head_sha"]]["author"] = approval["user"]
+    elif fault == "wrong_workflow":
+        current["path"] = "other"
+    elif fault == "duplicate":
+        others[0] = current
+    if fault in ("none", "multi_page"):
+        assert apply(deliver()["plan_sha256"])["result"] == "terraform_plan_applied"
+    else:
+        with pytest.raises(ValueError, match="synthetic_delivery_denied"):
+            deliver()
+        assert not any(c[:2] == ["terraform", "plan"] for c in commands)
 
 
 @pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)

@@ -96,6 +96,11 @@ is verified by the offline tests.
    authenticate this review and both promotions; input fields cannot certify them.
    The separate controller promotion needs an `int` environment review
    `synthetic-control <source_sha> <digest> <configuration_sha256> permissions exposure`.
+   Re-promote with fresh independent approval for each changed configuration
+   even if the controller source and digest stay fixed. Retain the run references:
+   exactly one successful promotion must match that tuple across complete results.
+   Other configurations do not qualify. Duplicate matches, unavailable history
+   or more than 1,000 filtered runs block delivery; never choose the newest by default.
    The trusted main publishers must finish a hosted `verified-<hash>` job only
    after archive, scan and anonymous digest checks. For the controller the hash
    is the digest without `sha256:`; for the evaluator it is SHA-256 of the

@@ -90,7 +90,11 @@ def github(client: httpx.Client, token: str) -> Fetch:
         response = client.get(f"{API}/{path}", headers={"Authorization": "Bearer " + token})
         require(response.status_code == 200 and len(response.content) <= 4 * 1024**2)
         result = response.json()
-        if "next" in response.links:
+        if path.startswith("actions/workflows/synthetic-control.yml/runs?"):
+            page = int(path.rsplit("&page=", 1)[1])
+            require(positive_int(result["total_count"]))
+            require(("next" in response.links) == (page * 100 < result["total_count"]))
+        elif "next" in response.links:
             require(isinstance(result, list) and len(result) == 100 and "per_page=100" in path)
         return result
 
@@ -283,6 +287,45 @@ def publisher(fetch: Fetch, run: Record, source: str, workflow: str, binding: st
     )
 
 
+def promotion_reviewer(fetch: Fetch, control: Record, fingerprint: str, author: int) -> int:
+    source, digest = control["source_sha"], control["digest"]
+    workflow = "synthetic-control.yml"
+    path = f"actions/workflows/{workflow}/runs?head_sha={source}&status=success"
+    expected = f"synthetic-control {source} {digest} {fingerprint} permissions exposure"
+    seen: set[int] = set()
+    matches: list[int] = []
+    total = None
+    # GitHub limits filtered run searches to 1,000 results. Never select from a prefix.
+    for page in range(1, 11):
+        result = fetch(f"{path}&per_page=100&page={page}")
+        if total is None:
+            total = result["total_count"]
+            require(positive_int(total) and total <= 1000)
+        runs = result["workflow_runs"]
+        require(result["total_count"] == total and len(runs) == min(100, total - len(seen)))
+        for run in runs:
+            identity = run["id"]
+            require(positive_int(identity) and identity not in seen)
+            seen.add(identity)
+            reviews = fetch(f"actions/runs/{identity}/approvals")
+            approvals = [
+                item
+                for item in reviews
+                if any(env["name"] == "int" for env in item["environments"])
+            ]
+            if not any(item["comment"] == expected for item in approvals):
+                continue
+            require(len(approvals) == 1 and approvals[0]["state"] == "approved")
+            reviewer = human(approvals[0]["user"])
+            require(reviewer in control["reviewers"] and reviewer != author)
+            publisher(fetch, run, source, ".github/workflows/" + workflow, digest[7:])
+            matches.append(reviewer)
+        if len(seen) == total:
+            require(len(matches) == 1)
+            return matches[0]
+    raise ValueError("incomplete_promotions")
+
+
 def verify_delivery(variables: Record, fingerprint: str, main: str, token: str) -> Record:
     app = variables["app_environment"]
     release = app["synthetic_evaluation"]["release"]
@@ -299,25 +342,9 @@ def verify_delivery(variables: Record, fingerprint: str, main: str, token: str) 
         binding = sha(json.dumps(release, sort_keys=True, separators=(",", ":")).encode())[7:]
         publisher(fetch, run, release["control_sha"], release["workflow"], binding)
         registry(client, release["image"], release["digest"])
-        workflow = "synthetic-control.yml"
-        runs = fetch(f"actions/workflows/{workflow}/runs?head_sha={source}&status=success")
-        require(runs["total_count"] == len(runs["workflow_runs"]) == 1)
-        promotion = runs["workflow_runs"][0]
-        publisher(fetch, promotion, source, ".github/workflows/" + workflow, digest[7:])
-        registry(client, CONTROL, digest)
         author = human(fetch("commits/" + source)["author"])
-        reviews = fetch(f"actions/runs/{promotion['id']}/approvals")
-        expected = f"synthetic-control {source} {digest} {fingerprint} permissions exposure"
-        approvals = [
-            item for item in reviews if any(env["name"] == "int" for env in item["environments"])
-        ]
-        require(
-            len(approvals) == 1
-            and approvals[0]["comment"] == expected
-            and approvals[0]["state"] == "approved"
-        )
-        reviewer = human(approvals[0]["user"])
-        require(reviewer in control["reviewers"] and reviewer != author)
+        reviewer = promotion_reviewer(fetch, control, fingerprint, author)
+        registry(client, CONTROL, digest)
     return {
         "release": release,
         "controller_digest": digest,
