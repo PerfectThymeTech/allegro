@@ -7,6 +7,7 @@ import re
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from fractions import Fraction
+from pathlib import Path
 from typing import Any
 
 type Errors = set[tuple[str, str]]
@@ -428,10 +429,8 @@ def _cost(sizing: Record, errors: Errors) -> None:
 def smoke_errors(release: Record, sizing: Record) -> Errors:
     """Trusted main's reviewed smoke profile. Do not load a candidate image or its modules."""
     errors: Errors = set()
-    if (
-        release["fixture_hash"]
-        != "63d920904e8cd55ffaf6ea3d5af310ed21eaa61eafc3317234905aaf9ae45e8f"
-    ):
+    fixture = Path(__file__).resolve().parents[1] / "synthetic_evaluation/fixture.json"
+    if release["fixture_hash"] != hashlib.sha256(fixture.read_bytes()).hexdigest():
         errors.add(("release.fixture_hash", "unsupported_fixture"))
     if release["expected_counts"] != {"cases": 1, "checks": 3}:
         errors.add(("release.expected_counts", "mismatch"))
