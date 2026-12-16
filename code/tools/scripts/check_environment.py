@@ -422,6 +422,7 @@ def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]
     pages = set()
     names = set()
     serving = {}
+    total_weight = 0
     while path:
         if path in pages or len(pages) >= MAX_REVISION_PAGES:
             return None
@@ -449,9 +450,12 @@ def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]
             names.add(name)
             if type(weight) is not int or not 0 <= weight <= 100:
                 return None
+            total_weight += weight
             if weight:
                 serving[name] = state
 
+    if total_weight not in (0, 100):
+        return None
     return {name: serving_detail(context, app_id, name, serving[name]) for name in sorted(serving)}
 
 

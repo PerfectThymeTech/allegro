@@ -690,6 +690,26 @@ def test_images_running_checks_recipients_across_pages(image_case):
     assert (page, APP_API) in context.access.requests
 
 
+@pytest.mark.parametrize(("first_weight", "second_weight"), [(100, 100), (50, 40)])
+def test_images_running_rejects_an_inconsistent_traffic_total_across_pages(
+    image_case, first_weight, second_weight
+):
+    module, world, context = image_case
+    first = world[RUNTIME_REVISIONS]
+    older = first["value"].pop()
+    first["value"][0]["properties"]["trafficWeight"] = first_weight
+    older["properties"]["trafficWeight"] = second_weight
+    page = f"{RUNTIME_REVISIONS}?$skipToken=next"
+    first["nextLink"] = f"{module.ARM}{page}&api-version={APP_API}"
+    world[page] = {"value": [older]}
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert "revisions_unreadable" in result.detail
+    assert (page, APP_API) in context.access.requests
+
+
 @pytest.mark.parametrize("weight", [None, True, "0", -1, 101, 0.5])
 def test_images_running_rejects_invalid_traffic_evidence(image_case, weight):
     module, world, context = image_case

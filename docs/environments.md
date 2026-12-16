@@ -152,6 +152,7 @@ each app's latest revision. A healthy latest revision does not prove that traffi
 For both runtime and management, `images-running` compares the full image reference from `<env>.tfvars.json`
 (registry, repository and tag or digest) with the app template and every revision receiving traffic.
 Even a revision serving 1% of traffic must be active, healthy and running the expected image.
+Serving weights must total 100% across all revision pages; an inconsistent total fails verification.
 
 If the template matches but traffic still goes to a different image, `images-running` retries that app
 only for the time left in the window. If `revisions-healthy` failed or the window has expired,
