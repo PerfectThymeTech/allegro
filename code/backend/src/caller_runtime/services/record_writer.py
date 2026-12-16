@@ -318,7 +318,11 @@ def reconcile(current: Record, job: Snapshot) -> Record:
         return current
     if not same and not older and job.kind != "create":
         current = current.resume(
-            delta.started_at, delta.revision, delta.idle_seconds, nonce=turn.nonce
+            delta.started_at,
+            delta.revision,
+            delta.idle_seconds,
+            nonce=turn.nonce,
+            ordered=turn.ordered,
         )
     if older:
         current = current.reconcile_reopen(
@@ -332,7 +336,9 @@ def reconcile(current: Record, job: Snapshot) -> Record:
     )
     if older:
         # Delayed evidence contributes metadata, not position or last-turn facts.
-        updated = updated.use_revision(delta.revision, at=delta.started_at, nonce=turn.nonce)
+        updated = updated.use_revision(
+            delta.revision, at=delta.started_at, nonce=turn.nonce, ordered=turn.ordered
+        )
         if job.failure:
             updated = updated.add_failure(
                 FailedTurn(offsetMs=milliseconds(current.started_at, job.at), code=job.failure)

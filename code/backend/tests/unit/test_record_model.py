@@ -1,6 +1,6 @@
 """Closed record metadata and the shared wire/storage detail budget."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -98,6 +98,33 @@ def test_revision_overflow_keeps_start_and_seven_most_recent_others():
     )
     assert current.truncated and current.revision == START
     assert [r.number for r in current.revisions_used] == [1, 4, 5, 6, 7, 8, 2, 9]
+
+
+def test_revision_recency_tracks_reuse_across_skew_and_preserves_legacy_order():
+    from caller_runtime.services.record_queries import Query
+
+    current = record()
+    for sequence, number in enumerate([2, 3, 4, 5, 6, 7, 8, 2, 9], 1):
+        current = current.resume(
+            NOW + timedelta(milliseconds=1000 - sequence * 50),
+            Revision(id=f"r{number}", number=number),
+            30,
+            nonce=f"{sequence:032x}",
+            ordered=True,
+        )
+    current = Record.model_validate_json(current.model_dump_json(by_alias=True))
+    assert [r.number for r in current.revisions_used] == [1, 4, 5, 6, 7, 8, 2, 9]
+    assert Query("", "", {"revisionId": "r2"}, 10).retained(current)
+    assert not Query("", "", {"revisionId": "r3"}, 10).retained(current)
+    delayed = current.use_revision(
+        Revision(id="r2", number=2), at=NOW + timedelta(seconds=2), nonce="0" * 32, ordered=True
+    )
+    assert delayed == current
+    legacy = record().use_revision(Revision(id="r2", number=2), at=NOW, nonce="f" * 32)
+    legacy = legacy.use_revision(
+        Revision(id="r3", number=3), at=NOW + timedelta(seconds=1), nonce="1" * 32
+    )
+    assert [r.number for r in legacy.revisions_used] == [1, 2, 3]
 
 
 def test_all_rows_share_one_limit_and_dropped_rows_still_update_facts():

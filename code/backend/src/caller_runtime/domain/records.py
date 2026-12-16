@@ -135,6 +135,11 @@ class Revision(Metadata):
 class RevisionUse(Metadata):
     at: RecordTime
     nonce: str = Field(pattern="^(?:[0-9a-f]{32})?$")
+    ordered: bool = Field(default=False, exclude_if=lambda v: not v)
+
+    def recency(self) -> tuple[bool, str, datetime, str]:
+        # Legacy uses precede the rollout and keep their original time/UUID order.
+        return self.ordered, self.nonce if self.ordered else "", self.at, self.nonce
 
 
 class Position(Metadata):
@@ -311,11 +316,17 @@ class Record(RecordSummary):
         )
 
     def resume(
-        self, at: datetime, revision: Revision, idle_seconds: int, *, nonce: str = ""
+        self,
+        at: datetime,
+        revision: Revision,
+        idle_seconds: int,
+        *,
+        nonce: str = "",
+        ordered: bool = False,
     ) -> Self:
         if self.channels != ("text",) or self.end_reason == "goodbye":
             return self
-        record = self.effective(at).use_revision(revision, at=at, nonce=nonce)
+        record = self.effective(at).use_revision(revision, at=at, nonce=nonce, ordered=ordered)
         at = max(at, record.last_checkpoint_at, record.last_reply_at or record.started_at)
         if record.ended_at is not None and at >= record.due_at:
             record = record.add_reopen(milliseconds(record.started_at, at)).model_copy(
@@ -553,7 +564,12 @@ class Record(RecordSummary):
         )
 
     def use_revision(
-        self, revision: Revision, *, at: datetime | None = None, nonce: str = ""
+        self,
+        revision: Revision,
+        *,
+        at: datetime | None = None,
+        nonce: str = "",
+        ordered: bool = False,
     ) -> Self:
         if type(revision) is not Revision:
             raise ValueError("invalid_record_revision")
@@ -563,13 +579,13 @@ class Record(RecordSummary):
             len(self.revisions_used) - 1
         )
         by_revision = dict(zip(self.revisions_used[1:], uses, strict=True))
-        observed = RevisionUse(at=at or self.turn_at, nonce=nonce)
+        observed = RevisionUse(at=at or self.turn_at, nonce=nonce, ordered=ordered)
         previous = by_revision.get(revision)
-        if previous and (observed.at, observed.nonce) < (previous.at, previous.nonce):
+        if previous and observed.recency() < previous.recency():
             return self
         by_revision.pop(revision, None)
         by_revision[revision] = observed
-        others = sorted(by_revision.items(), key=lambda item: (item[1].at, item[1].nonce))
+        others = sorted(by_revision.items(), key=lambda item: item[1].recency())
         retained = others[-7:]
         return self.model_copy(
             update={
