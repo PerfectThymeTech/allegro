@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 4
+converge_passes: 5
 converge_gap_passes: 0
 review_rounds: 12
 updated: 2026-12-16
@@ -114,3 +114,5 @@ on the human's behalf.
 - 2026-12-16 — Converged after 4 passes; no new tasks. All 223 checker and delivery tests passed. Offline tools: 760 passed, 5 Docker-dependent skips, one management timeout passed in isolation. Ruff, strict modules, offline secrets and headings and links in 190 documents passed.
 - 2026-12-16 — review round 11: 1 applied, 0 rejected, 0 escalated; acknowledged maintainer fix af7f20a08c already at the PR head for resolved FR-004 thread 4946403651
 - 2026-12-16 — review round 12: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
+- 2026-12-16 — FR-004 review root 4947332661 (9cc8465): four independent named-read regressions lost the safe newest reason before the fix. A timeout, missing revision, empty response or unrecognized detail now keeps ImagePullBackOff from a validated zero-weight row. A recognized named reason takes precedence. Zero weight never selects a recipient; healthy traffic passes, no traffic fails immediately and stale traffic waits only the remaining window.
+- 2026-12-16 — Converged after 5 passes; no new tasks. All 126 images-running and 230 checker/delivery cases passed. Offline tools: 768 passed, 5 Docker-dependent skips. Checker mypy, Ruff, strict modules, offline secrets, whitespace and headings and links in 190 documents passed. No live operations.
