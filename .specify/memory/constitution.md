@@ -1,8 +1,5 @@
 # Allegro Constitution
 
-> **Draft for [#224](https://github.com/PerfectThymeTech/allegro/issues/224), not adopted.**
-> Version 3.0.0 remains in force. The version and amendment date below are proposed.
-
 ## Core Principles
 
 ### I. Azure-First Platform
@@ -263,45 +260,5 @@ aren't reused. Deviations outside a principle's own exception path require an am
 Approved work retains its criteria, evidence deadlines and controls. This amendment grants no
 waiver or operational authorization. Until separately adopted procedures enforce a new track
 or delegation, maintainers MUST keep the existing gates and artifact requirements.
-
-### Amendment review notes (not policy)
-
-**Why 4.0.0.** Delegated corrections, compact artifacts and moving live evidence out of design
-redefine 3.0.0 gates. The aim is fewer repeat decisions, not fewer checks. Move these notes to
-the dedicated `constitution` PR for explicit maintainer approval of the wording. XVI's landing
-rule stays unchanged (#112). Nothing here changes production recording consent, disclosure or
-jurisdictional review; #198 is independent.
-
-**Walkthroughs under the proposal** (not reclassifications or approvals):
-
-- [#104](https://github.com/PerfectThymeTech/allegro/issues/104) **Compact** for the read-only
-  restoration of 004 FR-028/037. Approve a short spec citing both, update the image runbook
-  and test wrong repository, stale serving revision and correct tag/digest. Keep the shared
-  rollout deadline, post-apply check and deployment maintainer's pending historical-weight
-  observation. New permissions or infrastructure changes require enhanced review and reapproval.
-- [#123](https://github.com/PerfectThymeTech/allegro/issues/123) **Standard**: spec, plan, tasks,
-  control contract and gallery docs. Agree keyboard and toast behavior together; recheck fixes
-  against consumers. Test both themes, focus, announcements and UTF-8 limits, retaining manual
-  speech checks. The gallery stays fixture-only. Adopting controls on product pages requires
-  separate scope approval and WCAG evidence for those journeys.
-- [#122](https://github.com/PerfectThymeTech/allegro/issues/122) **Enhanced**: add privacy and
-  threat review, recording flow, API contracts, retention and rollback runbooks. Test default
-  denial, per-session opt-in, roles, expiry and storage failure. Preserve explicit `int`-only
-  Terraform configuration. If apply enables recording, obtain both independent plan approval
-  and test activation authorization first. Access, alerts, expiry and SC-003/004 playback and
-  five-call capacity checks remain pending authorized deployment.
-  Changed retention needs renewed approval; production, customer and telephony capture stay out.
-
-**Migration.** Allegro maintainers own requesting shared changes in
-`PerfectThymeTech/agentic-engineering`, then separately adopting the released harness and
-aligning process and reviewer guidance. Platform and release owners must map live checks to
-environment approvals and rollback before use. Feature owners keep existing commitments.
-
-**Pilot pending.** Maintainers will compare a similar standard change with
-[PR #189](https://github.com/PerfectThymeTech/allegro/pull/189): 44 h 16 min open to merge
-(including waits). Five routine decision points covered nine answers (two clarification
-rounds and one analysis response), approval and merge. Count distinct decisions and grouped
-points separately; report material escalations separately, excluding retries and automated
-acknowledgments. Target one or two routine points, never cap legitimate decisions.
 
 **Version**: 4.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-16
