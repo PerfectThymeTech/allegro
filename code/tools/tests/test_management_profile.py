@@ -353,7 +353,7 @@ def test_failed_replace_preserves_last_checkpoint(profile, interrupted_run, tmp_
 
 
 @pytest.fixture
-def native(profile, tmp_path, monkeypatch):
+def native_cli(profile, tmp_path, monkeypatch):
     import ci
 
     monkeypatch.setattr(ci, "ROOT", tmp_path)
@@ -364,11 +364,18 @@ def native(profile, tmp_path, monkeypatch):
     monkeypatch.setenv("RUNNER_OS", "Windows")
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
     path = tmp_path / "code/management/test-results/management-profile-v1.json"
-    commands = []
 
     def invoke(command):
         monkeypatch.setattr(sys, "argv", ["ci.py", command])
         ci.main()
+
+    return ci, invoke, path
+
+
+@pytest.fixture
+def native(native_cli, profile, monkeypatch):
+    ci, invoke, path = native_cli
+    commands = []
 
     def execute(*args, profile_key=None):
         commands.append(args)
@@ -411,13 +418,37 @@ def test_native_profile_matches_summary(
     markdown = path.with_suffix(".md").read_text(encoding="utf-8")
     assert markdown == (tmp_path / "summary").read_text(encoding="utf-8") == profile.render(run)
     assert run["kind"] in markdown.splitlines()[0] and "windows" in markdown.splitlines()[0]
-    assert [c[-2:] for c in commands] == [
-        ("init", "--no-agents"),
-        ("--frontend-only", "--no-zip"),
-        ("install", "chromium"),
-        ("-q", "--tb=short"),
-        ("-q", "--tb=short"),
+    _assert_unsplit_commands(commands)
+
+
+def _assert_unsplit_commands(commands):
+    management = ("uv", "run", "--directory", "code/management", "--locked")
+    pytest_args = ("python", "-m", "pytest", "-q", "--tb=short")
+    assert commands == [
+        (*management, "reflex", "init", "--no-agents"),
+        (*management, "reflex", "export", "--frontend-only", "--no-zip"),
+        (*management, "playwright", "install", "chromium"),
+        ("uv", "run", "--directory", "code/backend", "--locked", *pytest_args),
+        (*management, *pytest_args),
     ]
+
+
+def test_product_build_never_selects_editor_fixture(native_cli, monkeypatch):
+    _, invoke, _ = native_cli
+    editor_options = {"APP_MODULE_IMPORT", "CALLER_EDITOR_TEST_FIXTURE", "REFLEX_WEB_WORKDIR"}
+    for name in editor_options:
+        monkeypatch.delenv(name, raising=False)
+    builds = []
+
+    def execute(args, *, env, **kwargs):
+        if "reflex" in args:
+            assert editor_options.isdisjoint(env)
+            assert "ALLEGRO_MANAGEMENT_PROFILE" not in env
+            builds.append(args[args.index("reflex") + 1])
+
+    monkeypatch.setattr(subprocess, "run", execute)
+    invoke("frontend")
+    assert builds == ["init", "export"]
 
 
 def test_local_command_replaces_stale_run_and_quick_leaves_it_alone(native, profile, run):
@@ -426,8 +457,7 @@ def test_local_command_replaces_stale_run_and_quick_leaves_it_alone(native, prof
     invoke("profile")
     local = profile.read_profile(path)
     assert local["run_id"].startswith("local-")
-    assert sum("export" in c for c in commands) == 1
-    assert sum("pytest" in c and "code/management" in c for c in commands) == 1
+    _assert_unsplit_commands(commands)
     invoke("quick")
     assert profile.read_profile(path) == local
 
