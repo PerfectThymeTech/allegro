@@ -178,6 +178,16 @@ run "synthetic_evaluation_is_off_when_omitted" {
 run "isolated_allocation" {
   command = plan
 
+  override_module {
+    target          = module.monitoring
+    override_during = plan
+    outputs = {
+      workspace_name  = "log-test"
+      workspace_id    = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.OperationalInsights/workspaces/log-test"
+      action_group_id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.Insights/actionGroups/ag-test"
+    }
+  }
+
   variables {
     environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
     app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = var.control })
@@ -219,4 +229,70 @@ run "isolated_allocation" {
     )
     error_message = "Reuse regional DNS and monitoring, expose only evaluation services and never grant app store access."
   }
+
+  assert {
+    condition = alltrue([for job in azurerm_container_app_job.synthetic : (
+      job.replica_retry_limit == 0 && job.replica_timeout_in_seconds == 1800 &&
+      job.manual_trigger_config[0].parallelism == 1 && job.manual_trigger_config[0].replica_completion_count == 1 &&
+      length(job.event_trigger_config) + length(job.schedule_trigger_config) + length(job.secret) == 0 &&
+      length(job.template[0].container) == 1 && length(job.template[0].init_container) + length(job.template[0].volume) == 0 &&
+      job.template[0].container[0].image == "${var.evaluation.release.image}@${var.evaluation.release.digest}" &&
+      job.template[0].container[0].cpu == 0.5 && job.template[0].container[0].memory == "1Gi" &&
+      job.template[0].container[0].command[0] == "python" && job.template[0].container[0].command[2] == "synthetic_evaluation.supervisor"
+    )]) && length(azurerm_container_app_job.synthetic) == 1
+    error_message = "Only a single, manual, bounded, ingress-free supervisor job can run."
+  }
+
+  assert {
+    condition = (
+      azurerm_container_app.synthetic[0].template[0].container[0].image == "ghcr.io/perfectthymetech/allegro/synthetic-control@${var.control.digest}" &&
+      azurerm_container_app.synthetic[0].template[0].max_replicas == 1 &&
+      azurerm_container_app.synthetic[0].ingress[0].external_enabled && !azurerm_container_app.synthetic[0].ingress[0].allow_insecure_connections &&
+      local.control_settings["ADMISSION"] == "frozen" &&
+      azapi_resource.synthetic_storage[0].body.properties.publicNetworkAccess == "Disabled" &&
+      !azapi_resource.synthetic_storage[0].body.properties.allowSharedKeyAccess &&
+      azapi_resource.synthetic_container[0].body.properties.publicAccess == "None" &&
+      length(module.synthetic_blob_endpoint) == 1 &&
+      azurerm_federated_identity_credential.synthetic[0].subject == "repo:PerfectThymeTech@101/allegro@1430241032:environment:int-evaluation"
+    )
+    error_message = "Only the independently promoted controller has HTTPS ingress; its regional state is private and admission starts frozen."
+  }
+
+  assert {
+    condition = (
+      local.synthetic_principals == { job = "controller", state = "controller", model = "job", language = "job" } &&
+      toset(azurerm_role_definition.synthetic["job"].permissions[0].actions) == toset([
+        "Microsoft.App/jobs/read", "Microsoft.App/jobs/start/action", "Microsoft.App/jobs/execution/read", "Microsoft.App/jobs/stop/execution/action"
+      ]) &&
+      toset(azurerm_role_definition.synthetic["state"].permissions[0].data_actions) == toset([
+        "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read", "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write"
+      ]) &&
+      one(azurerm_role_definition.synthetic["model"].permissions[0].data_actions) == "Microsoft.CognitiveServices/accounts/OpenAI/deployments/chat/completions/action" &&
+      one(azurerm_role_definition.synthetic["language"].permissions[0].data_actions) == "Microsoft.CognitiveServices/accounts/Language/analyze-text/action" &&
+      alltrue([for name, role in azurerm_role_definition.synthetic :
+        length(name == "job" ? role.permissions[0].data_actions : role.permissions[0].actions) == 0
+      ])
+    )
+    error_message = "Never grant the dispatch principal ARM actions, stop-all, wildcard rights or provider/store access."
+  }
+
+  assert {
+    condition = (
+      toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.synthetic)) == toset(["failure", "latency", "dependency", "saturation", "cost", "quarantine", "missing"]) &&
+      alltrue([for rule in azurerm_monitor_scheduled_query_rules_alert_v2.synthetic :
+        rule.location == "swedencentral" && one(rule.action[0].action_groups) == module.monitoring.action_group_id &&
+        strcontains(rule.criteria[0].query, "execution_ref")
+      ])
+    )
+    error_message = "Regional execution-correlated telemetry must alert the existing action group."
+  }
+}
+
+run "reject_reused_controller_image" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = merge(var.control, { digest = var.evaluation.release.digest }) })
+  }
+  expect_failures = [var.app_environment]
 }
