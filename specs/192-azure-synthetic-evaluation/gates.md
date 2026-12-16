@@ -94,3 +94,4 @@ on the human's behalf.
 - 2026-12-16 — Implementation Q1 answered by @marvinbuss (PR #193 comment 7764517791): cleaned head 8672746 verified, unchanged publication guard passed; resume default-off tests only.
 - 2026-12-16 — resumed: T025
 - 2026-12-16 — implement session: T025 (Phase 4: User Story 2 – Run one reviewed revision, final task)
+- 2026-12-16 — paused after T025: Phase 4: User Story 2 – Run one reviewed revision (P1) done
