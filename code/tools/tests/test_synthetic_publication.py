@@ -134,3 +134,49 @@ def test_publication_jobs_never_get_azure_or_extra_authority(publication, job):
     if job == "build":
         with pytest.raises(ValueError):
             publication.check_permissions(job, permissions | {"packages": "write"})
+
+
+def test_scan_only_verified_bytes_and_fail_if_scanner_refuses(publication, monkeypatch):
+    import io
+    import subprocess
+    import tarfile
+
+    release = reviewed_release()
+    raw, blobs = image(release)
+    blobs[sha(raw)] = raw
+    index = {
+        "schemaVersion": 2,
+        "manifests": [
+            {
+                "digest": sha(raw),
+                "size": len(raw),
+                "mediaType": publication.OCI + "manifest.v1+json",
+            }
+        ],
+    }
+    files = {"blobs/sha256/" + key[7:]: value for key, value in blobs.items()}
+    files.update(
+        {"index.json": json.dumps(index).encode(), "oci-layout": b'{"imageLayoutVersion":"1.0.0"}'}
+    )
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as archive:
+        for name, value in files.items():
+            entry = tarfile.TarInfo(name)
+            entry.size = len(value)
+            archive.addfile(entry, io.BytesIO(value))
+    artifact = github_responses()["artifact"]
+    artifact["digest"] = release["checksum"] = sha(buf.getvalue())
+    calls = []
+
+    def scan(args, **kwargs):
+        assert kwargs["check"] and Path(args[3]).read_bytes() == buf.getvalue()
+        calls.append(args[5])
+        if len(calls) == 2:
+            raise subprocess.CalledProcessError(1, "trivy")
+
+    monkeypatch.setattr(publication.subprocess, "run", scan)
+    with pytest.raises(ValueError):
+        publication.scan_archive(buf.getvalue() + b"changed", release, artifact)
+    with pytest.raises(subprocess.CalledProcessError):
+        publication.scan_archive(buf.getvalue(), release, artifact)
+    assert calls == ["vuln", "secret"]
