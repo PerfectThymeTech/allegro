@@ -154,7 +154,8 @@ For both runtime and management, `images-running` compares the full image refere
 Even a revision serving 1% of traffic must be active, healthy and running the expected image.
 
 If the template matches but traffic still goes to a different image, `images-running` retries that app
-only for the time left in the window. If the window has expired, it checks each app once without waiting.
+only for the time left in the window. If `revisions-healthy` failed or the window has expired,
+it checks each app once without waiting.
 This window limits only the rollout wait, not the duration of the Terraform apply or the CI job.
 
 `images-running` fails an app immediately if the template is wrong, it cannot read the app or revision

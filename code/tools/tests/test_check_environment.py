@@ -990,6 +990,22 @@ def test_images_running_never_starts_a_new_timer(case, health):
         assert access.requests.count((path, APP_API)) == 1
 
 
+def test_images_running_observes_once_after_early_health_failure(case):
+    module, world, _graph, build = case
+    context = build(wait_seconds=7)
+    del context.manifest["container_apps"]["management"]["id"]
+    serve_old_image(world)
+
+    report = module.run_checks(context)
+
+    assert status(report, "revisions-healthy") == "fail"
+    check = next(item for item in report["checks"] if item["id"] == "images-running")
+    assert check["status"] == "fail"
+    assert "runtime--0" in check["detail"] and "ca-management" in check["detail"]
+    assert not context.access.sleeps
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 1
+
+
 def test_images_running_decides_on_a_read_crossing_the_deadline(case, monkeypatch):
     module, world, _graph, build = case
     context = build(wait_seconds=5)

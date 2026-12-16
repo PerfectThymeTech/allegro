@@ -310,10 +310,10 @@ def fetch_revision(context: Context, app_id: str, revision: str) -> dict[str, An
         return None
 
 
-def wait_for_rollout(context: Context) -> bool:
-    if context.rollout_deadline is None:
+def wait_for_rollout(context: Context, deadline: float | None) -> bool:
+    if deadline is None:
         return False
-    remaining = context.rollout_deadline - context.clock()
+    remaining = deadline - context.clock()
     if remaining <= 0:
         return False
     context.sleep(min(10, remaining))
@@ -321,7 +321,8 @@ def wait_for_rollout(context: Context) -> bool:
 
 
 def revisions_healthy(context: Context) -> Check:
-    context.rollout_deadline = context.clock() + context.wait_seconds
+    context.rollout_deadline = None
+    deadline = context.clock() + context.wait_seconds
     pending = dict(apps(context))
     detail = {}
     while pending:
@@ -330,11 +331,12 @@ def revisions_healthy(context: Context) -> Check:
             detail[name] = reason
             if healthy:
                 del pending[name]
-        if not pending or not wait_for_rollout(context):
+        if not pending or not wait_for_rollout(context, deadline):
             break
     if pending:
         reasons = "; ".join(f"{name}: {detail[name]}" for name in pending)
         return failed("revisions-healthy", "container-apps", reasons)
+    context.rollout_deadline = deadline
     return passed("revisions-healthy", "container-apps", "latest revisions healthy")
 
 
@@ -547,7 +549,7 @@ def observe_image(context: Context, key: str) -> ImageObservation:
 def images_running(context: Context) -> Check:
     observations = {key: observe_image(context, key) for key in ("runtime", "management")}
     pending = [key for key, item in observations.items() if item.status == "stale"]
-    while pending and wait_for_rollout(context):
+    while pending and wait_for_rollout(context, context.rollout_deadline):
         for key in pending:
             observations[key] = observe_image(context, key)
         pending = [key for key in pending if observations[key].status == "stale"]
