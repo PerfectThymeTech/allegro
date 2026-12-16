@@ -92,10 +92,12 @@ variable "app_environment" {
         scan            = string
         source_sha      = string
         digest          = string
+        profile         = string
         fixture_hash    = string
         image           = string
         model_version   = string
         expected_counts = object({ cases = number, checks = number })
+        expected_calls  = object({ model = number, detection = number, pii = number })
       }))
       evidence = optional(list(object({
         category = string

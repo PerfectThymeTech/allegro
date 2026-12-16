@@ -92,7 +92,10 @@ def image(release):
                 "Labels": {
                     "org.opencontainers.image.revision": release["source_sha"],
                     **(
-                        {"allegro.fixture": release["fixture_hash"]}
+                        {
+                            "allegro.fixture": release["fixture_hash"],
+                            "allegro.profile": release["profile"],
+                        }
                         if "fixture_hash" in release
                         else {}
                     ),
@@ -113,7 +116,8 @@ def image(release):
 
 
 @pytest.mark.parametrize(
-    "fault", ["layer", "manifest", "tag", "artifact", "fixture", "missing", "scan", "none"]
+    "fault",
+    ["layer", "manifest", "tag", "artifact", "fixture", "profile", "missing", "scan", "none"],
 )
 def test_verify_bytes_and_trusted_publisher_binding(publication, fault):
     release = reviewed_release()
@@ -130,6 +134,8 @@ def test_verify_bytes_and_trusted_publisher_binding(publication, fault):
         artifact["id"] += 1
     elif fault == "fixture":
         release["fixture_hash"] = "1" * 64
+    elif fault == "profile":
+        release["profile"] = proof["profile"] = "smoke"
     elif fault == "missing":
         proof.clear()
     elif fault == "scan":
@@ -209,6 +215,7 @@ def test_scan_only_verified_bytes_and_fail_if_scanner_refuses(
     if controller:
         release.update(image=publication.CONTROL, source_sha=release["control_sha"])
         del release["fixture_hash"]
+        del release["profile"]
     raw, blobs = image(release)
     blobs[sha(raw)] = raw
     index = {

@@ -41,6 +41,8 @@ resource "terraform_data" "synthetic" {
         local.limits.cpu >= 0.25 && local.limits.cpu <= 4 && local.limits.cpu % 0.25 == 0 &&
         local.limits.memory_gib == 2 * local.limits.cpu &&
         local.schedule.model_calls > 0 && local.schedule.model_calls <= 500 &&
+        contains(["smoke", "suite"], local.evaluation.release.profile) &&
+        local.schedule.model_calls == local.evaluation.release.expected_calls.model &&
         local.schedule.cancellation_margin_seconds > 0 &&
         local.limits.alert_threshold > 0 && local.limits.period_hours > 0, false
       )

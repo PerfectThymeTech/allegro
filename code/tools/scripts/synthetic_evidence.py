@@ -142,8 +142,10 @@ RELEASE = {
     "control_sha": COMMIT,
     "digest": DIGEST,
     "checksum": DIGEST,
+    "profile": re.compile("smoke|suite"),
     "fixture_hash": HASH,
     "expected_counts": counts("cases", "checks"),
+    "expected_calls": counts("model", "detection", "pii"),
     "workflow": ".github/workflows/synthetic-evaluation.yml",
     "image": "ghcr.io/perfectthymetech/allegro/synthetic-evaluation",
     "scan": "passed",
@@ -426,16 +428,34 @@ def _cost(sizing: Record, errors: Errors) -> None:
         errors.add(("sizing.cost_controls.residual_per_hour", "insufficient"))
 
 
-def smoke_errors(release: Record, sizing: Record) -> Errors:
-    """Trusted main's reviewed smoke profile. Do not load a candidate image or its modules."""
+def profile_errors(release: Record, sizing: Record) -> Errors:
+    """Compare a verified release to its reviewed call budget without running candidate code."""
     errors: Errors = set()
     fixture = Path(__file__).resolve().parents[1] / "synthetic_evaluation/fixture.json"
-    if release["fixture_hash"] != hashlib.sha256(fixture.read_bytes()).hexdigest():
+    smoke_hash = hashlib.sha256(fixture.read_bytes()).hexdigest()
+    calls = release["expected_calls"]
+    scheduled = sizing["schedule"]["model_calls"]
+    ci = sizing["workloads"]["ci"]
+    if scheduled != calls["model"]:
+        errors.add(("sizing.schedule.model_calls", "mismatch"))
+    if release["profile"] == "suite":
+        if release["fixture_hash"] == smoke_hash:
+            errors.add(("release.fixture_hash", "profile_mismatch"))
+        expected = release["expected_counts"]
+        if expected["cases"] > scheduled or expected["checks"] < expected["cases"]:
+            errors.add(("release.expected_counts", "mismatch"))
+        for kind in ("detection", "pii"):
+            if calls[kind] > scheduled * ci["maxima"][kind + "_per_case"]:
+                errors.add((f"release.expected_calls.{kind}", "insufficient_budget"))
+        return errors
+    if release["profile"] != "smoke":
+        return errors | {("release.profile", "invalid_format")}
+    if release["fixture_hash"] != smoke_hash:
         errors.add(("release.fixture_hash", "unsupported_fixture"))
     if release["expected_counts"] != {"cases": 1, "checks": 3}:
         errors.add(("release.expected_counts", "mismatch"))
-    if sizing["schedule"]["model_calls"] != 1:
-        errors.add(("sizing.schedule.model_calls", "mismatch"))
+    if calls != {"model": 1, "detection": 1, "pii": 1}:
+        errors.add(("release.expected_calls", "mismatch"))
     # Match the worker's serialized model request plus framing, and its largest Language body.
     minimum = {
         "input_tokens": 142 + 64,
@@ -445,7 +465,6 @@ def smoke_errors(release: Record, sizing: Record) -> Errors:
         "document_chars": 62,
         "request_bytes": 198,
     }
-    ci = sizing["workloads"]["ci"]
     if ci["k"] < minimum["context_tokens"]:
         errors.add(("sizing.workloads.ci.k", "insufficient"))
     for field, required in minimum.items():

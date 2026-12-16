@@ -106,13 +106,18 @@ is verified by the offline tests.
    is the digest without `sha256:`; for the evaluator it is SHA-256 of the
    sorted, compact release JSON. Missing jobs, expired artifacts or unavailable
    authenticated metadata block delivery. The workflow wiring is separate.
-   Plan and apply match that verified release to the trusted smoke profile:
-   the exact fixture hash, one case, three checks and one model call. Allow at
+   Plan and apply use the profile in the independently verified release binding,
+   never a dispatch option or candidate label. Smoke must match the exact
+   trusted fixture hash, one case, three checks and one call to each provider
+   operation. Allow at
    least 206 input and 64 output tokens, 270 context and per-call tokens,
    one 62-character document and 198 request bytes. Review changes to these
-   bounds together with the fixture and serialization. Unknown fixtures fail
-   closed; #183 needs its own reviewed suite profile and sizing under the
-   general 500-call ceiling, not a smoke exemption.
+   bounds together with the fixture and serialization. The `suite` profile
+   binds a separately reviewed fixture hash, case/check totals and per-operation
+   call totals to its own release. The model total must match the reviewed
+   schedule (maximum 500), and detection and PII totals must fit the CI sizing.
+   The smoke fixture cannot be promoted as a suite. Unknown profiles or
+   mismatched provenance, sizing or signed receipts fail closed.
    Both builds use `code/` as context with Dockerfile-specific allowlists.
    Pass only a credential-free package index via BuildKit's `package_index`
    mount for hash-checked installs, never an authenticated URL or access token.

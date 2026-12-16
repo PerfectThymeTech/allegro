@@ -45,7 +45,9 @@ hosted Terraform caller, normal image publishing or ordinary PR CI.
    after approval for public distribution. Re-read manifest bytes by digest,
    compare with the prepared descriptor and verify anonymous pull. Preserve
    run-bound provenance for independent verification; fail on missing/expired
-   proof. No trust in a mutable tag or candidate-authored metadata.
+   proof. The OCI profile and fixture labels must match the independently
+   reviewed release; they do not choose it. No trust in a mutable tag or
+   candidate-authored metadata.
 5. Submit the [binding](../data-model.md#reviewed-revision) and evidence for
    separate review in the existing `int` configuration. The publisher cannot
    edit main or deploy. `run` accepts **only** the currently promoted tuple;
@@ -237,6 +239,11 @@ exception, duplicate, dropped case, truncation or unknown check. Only the
 supervisor can submit `POST /v1/receipt` after validation and cessation of
 evaluation work. The controller checks signature, claim, counts, execution,
 time and absence of cancellation or failure before accepting one receipt.
+The binding includes the profile and exact fixture hash. Smoke requires one
+case, three checks and one completed call to each operation. A separately
+reviewed suite must report its own case and check totals, and the controller
+must tally the exact independently bound model, detection and PII call totals
+from signed settlements. Both profiles retain the joint confirmation gate.
 Neither ARM start, ID, health nor clean exit substitutes for this proof.
 The protected workflow must verify the projection before `D`; delayed
 reporting cannot create a missing verdict. Shutdown is tracked separately.

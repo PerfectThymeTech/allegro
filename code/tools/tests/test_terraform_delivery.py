@@ -337,8 +337,10 @@ def evaluation_case(execution_case, monkeypatch, request):
     record = synthetic_environment()
     fixture = SCRIPTS.parent / "synthetic_evaluation/fixture.json"
     record["release"].update(
+        profile="smoke",
         fixture_hash=hashlib.sha256(fixture.read_bytes()).hexdigest(),
         expected_counts={"cases": 1, "checks": 3},
+        expected_calls={"model": 1, "detection": 1, "pii": 1},
     )
     record["sizing"]["schedule"]["model_calls"] = 1
     record["evidence"][0]["value_or_ref"]["subscription_id"] = env["subscription_id"]
@@ -625,6 +627,43 @@ def test_verified_smoke_must_fit_before_provisioning(
         deliver(operation, plan)
     assert {item["field"] for item in denied.value.findings} == expected
     assert not any(c[:2] == ["terraform", operation] for c in commands)
+
+
+@pytest.mark.parametrize("fault", ["smoke_fixture", "schedule", "language_budget"])
+def test_suite_profile_cannot_bypass_reviewed_fixture_or_budget(
+    evaluation_case, execution_case, fault
+):
+    from dataclasses import replace
+
+    from synthetic_evidence import sizing_fingerprint
+    from synthetic_fixtures import reviewed_release
+
+    module, deliver, commands, record, proof, *_ = evaluation_case
+    smoke_hash = record["release"]["fixture_hash"]
+    record["release"] = reviewed_release()
+    sizing = record["sizing"]
+    sizing["schedule"]["model_calls"] = 2
+    if fault == "smoke_fixture":
+        record["release"]["fixture_hash"] = smoke_hash
+        field = "release.fixture_hash"
+    elif fault == "schedule":
+        sizing["schedule"]["model_calls"] = 1
+        field = "sizing.schedule.model_calls"
+    else:
+        record["release"]["expected_calls"]["detection"] = 5
+        field = "release.expected_calls.detection"
+    _, inputs, *_ = execution_case
+    sizing["fingerprint"] = sizing_fingerprint(
+        record, inputs.variables["environment"]["subscription_id"]
+    )
+    proof.update(
+        release=record["release"].copy(),
+        reviewed_configuration=replace(inputs, environment="int").fingerprint,
+    )
+    with pytest.raises(module.EvidenceError) as denied:
+        deliver()
+    assert field in {item["field"] for item in denied.value.findings}
+    assert not any(c[:2] == ["terraform", "plan"] for c in commands)
 
 
 def test_evaluation_delivery_binds_plan_and_never_activates(evaluation_case):

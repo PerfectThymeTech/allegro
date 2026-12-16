@@ -97,11 +97,14 @@ production credentials.
    Exclude the PR and commit authors by account ID. Recheck before build, publication
    and execution. A changed SHA needs fresh review, build and promotion.
 2. **Build job:** verify checkout HEAD without persisted credentials. Use the fixed
-   synthetic target, pinned bases and bounded context. No Azure, package write, secrets
+   synthetic target selected by the independently reviewed manifest (`smoke` or
+   `suite`), pinned bases and bounded context. No Azure, package write, secrets
    or shared writable cache. Transfer one immutable Linux/amd64 OCI archive by run,
    attempt, artifact ID and checksum to a clean trusted publisher.
 3. **Publisher:** require distribution approval. Verify provenance, manifest and layers
-   without running the image. Verify Trivy database access; block on secrets, HIGH or
+   without running the image. Match the OCI profile and fixture labels to the
+   independently verified release; the image labels cannot select a profile.
+   Verify Trivy database access; block on secrets, HIGH or
    CRITICAL findings or incomplete scans. Both JSON reports must match the image
    configuration digest and fit within 4 MiB each. Require an Alpine OS package
    result from the vulnerability scan. Never log the reports.

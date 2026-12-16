@@ -478,7 +478,7 @@ def test_only_timely_joint_confirmation_passes(caller, fault, capsys):
 
 
 @pytest.fixture
-def promoted_smoke(caller, evaluation_case, control, monkeypatch):
+def promoted_profile(caller, evaluation_case, control, monkeypatch, request):
     import synthetic_plan
     import synthetic_publication as publication
     from synthetic_evidence import sizing_fingerprint
@@ -488,12 +488,19 @@ def promoted_smoke(caller, evaluation_case, control, monkeypatch):
     delivery, deliver, commands, record, proof, status, plan_data, _ = evaluation_case
     github = github_responses()
     release, sizing = record["release"], record["sizing"]
-    release["expected_counts"] = {"cases": 1, "checks": 3}
-    release["fixture_hash"] = hashlib.sha256(worker.FIXTURE.read_bytes()).hexdigest()
+    if getattr(request, "param", "smoke") == "suite":
+        release.update(
+            profile="suite",
+            fixture_hash="e" * 64,
+            expected_counts={"cases": 2, "checks": 7},
+            expected_calls={"model": 2, "detection": 3, "pii": 2},
+        )
+    else:
+        assert release["fixture_hash"] == hashlib.sha256(worker.FIXTURE.read_bytes()).hexdigest()
     publication.review(release, github)
     manifest, layers = image(release)
     proof["release"] = release.copy()
-    sizing["schedule"]["model_calls"] = 1
+    sizing["schedule"]["model_calls"] = release["expected_calls"]["model"]
     subscription = record["evidence"][0]["value_or_ref"]["subscription_id"]
     sizing["fingerprint"] = sizing_fingerprint(record, subscription)
     container = {"image": f"{release['image']}@{release['digest']}"}
@@ -538,11 +545,11 @@ def promoted_smoke(caller, evaluation_case, control, monkeypatch):
 
 
 @pytest.mark.parametrize("scenario", ["success", "cancel", "runner_loss", "extra_field"])
-def test_offline_smoke_journey(promoted_smoke, caller, control, scenario, monkeypatch, capsys):
+def test_offline_smoke_journey(promoted_profile, caller, control, scenario, monkeypatch, capsys):
     from synthetic_control import execution
     from synthetic_evaluation import supervisor, worker
 
-    binding, deliver, plan = promoted_smoke
+    binding, deliver, plan = promoted_profile
     release = binding["release"]
     props = control.responses["execution"]["properties"]
     ref = binding["execution_ref"]
@@ -630,3 +637,54 @@ def test_offline_smoke_journey(promoted_smoke, caller, control, scenario, monkey
     with pytest.raises(ValueError, match="synthetic_existing_resource"):
         deliver("apply", plan, approve=False)
     assert sentinel not in str(capsys.readouterr())
+
+
+@pytest.mark.parametrize("promoted_profile", ["suite"], indirect=True)
+@pytest.mark.parametrize("fault", [None, "fixture", "profile", "counts", "settlements"])
+def test_offline_reviewed_suite_promotion_to_verdict(promoted_profile, control, fault):
+    from synthetic_control import execution
+    from synthetic_protocol import Signer, digest, summary
+
+    binding, _, _ = promoted_profile
+    release = binding["release"]
+    control.start(binding)
+    signer = Signer(control.responses["start"]["name"])
+    claim = control.claim(signer.prove(control.challenge(signer.identity)))
+    for kind, count in {"model": 2, "detection": 3, "pii": 2}.items():
+        for _ in range(count - int(kind == "detection" and fault == "settlements")):
+            control.clock[0] += 1
+            permit = control.message("reserve", signer.message("reserve", {"kind": kind}))
+            operation = {"operation_id": permit["operation_id"]}
+            control.message("check", signer.message("check", operation))
+            control.message(
+                "settle", signer.message("settle", {**operation, "outcome": "completed"})
+            )
+    receipt = {
+        "binding": binding,
+        "fence": claim["fence"],
+        "fixture_hash": release["fixture_hash"],
+        "model_version": release["model_version"],
+        "counts": {"cases": 2, "checks": 7},
+        "checks": {"model": True, "detection": True, "pii": True},
+        "complete": True,
+        "verdict": "pass",
+    }
+    if fault == "fixture":
+        receipt["fixture_hash"] = "0" * 64
+    elif fault == "profile":
+        receipt["binding"] = {**binding, "release": {**release, "profile": "smoke"}}
+    elif fault == "counts":
+        receipt["counts"] = {"cases": 1, "checks": 3}
+    signed = signer.message("receipt", receipt)
+    verdict = summary(binding, "pass")
+    confirmation = {"projection": digest(verdict)}
+    if fault:
+        with pytest.raises(ValueError):
+            control.message("receipt", signed)
+        assert "projection" not in execution.observe(control, binding)
+        with pytest.raises(ValueError):
+            execution.confirm(control, binding, confirmation)
+    else:
+        assert control.message("receipt", signed) == {"ok": True}
+        assert execution.observe(control, binding)["projection"] == verdict
+        assert execution.confirm(control, binding, confirmation) == verdict

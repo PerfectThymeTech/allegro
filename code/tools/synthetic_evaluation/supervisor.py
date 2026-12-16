@@ -75,6 +75,7 @@ def result(binding: Record, fence: int, checks: Record) -> Record:
     require(
         set(checks) == {"model", "pii", "detection"}
         and all(v is True for v in checks.values())
+        and release["profile"] == "smoke"
         and release["expected_counts"] == counts
     )
     return {

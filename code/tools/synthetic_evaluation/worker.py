@@ -104,9 +104,11 @@ def smoke_limit(release: Record, limits: Record, schedule: Record) -> None:
     require(
         os.environ["MODEL_DEPLOYMENT"] == "gpt-6-luna"
         and os.environ["LANGUAGE"] == "en"
+        and release["profile"] == "smoke"
         and release["model_version"] == "2026-09-22"
         and release["fixture_hash"] == hashlib.sha256(FIXTURE.read_bytes()).hexdigest()
         and release["expected_counts"] == {"cases": 1, "checks": 3}
+        and release["expected_calls"] == {"model": 1, "detection": 1, "pii": 1}
         and schedule["model_calls"] == 1
         and limits["concurrency"] == 1
     )

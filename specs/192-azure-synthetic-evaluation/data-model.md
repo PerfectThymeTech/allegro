@@ -89,13 +89,18 @@ counts integral, demand nonnegative and nonzero for each required operation.
 
 `Release.repository_id`, `Release.source_sha`, `Release.digest`, `Release.pr`,
 `Release.review_id`, `Release.workflow`, `Release.control_sha`, `Release.run_id`,
-`Release.attempt`, `Release.artifact_id`, `Release.checksum`, `Release.fixture_hash`,
-`Release.expected_counts`, `Release.image`, `Release.scan`, `Release.model_version`.
+`Release.attempt`, `Release.artifact_id`, `Release.checksum`, `Release.profile`,
+`Release.fixture_hash`, `Release.expected_counts`, `Release.expected_calls`,
+`Release.image`, `Release.scan`, `Release.model_version`.
 
 Key: repository ID + exact source commit + immutable manifest digest. Bind
 source PR number, independent review ID, workflow path and trusted control
-SHA, build run ID and attempt, artifact ID and checksum, fixture/suite hash
-and expected counts, image repository, scan result and model version. Use
+SHA, build run ID and attempt, artifact ID and checksum, reviewed `smoke` or
+`suite` profile, fixture/suite hash, expected case and check counts and exact
+model, detection and PII call totals, image repository, scan result and model
+version. Profile selection comes from the independently reviewed manifest;
+the protected publisher binds it and the fixture to the image and release.
+The reviewed sizing binds the schedule to those call totals. Use
 lowercase full 40-hex Git SHAs and `sha256:` plus 64 lowercase hex digits
 for OCI digests. Separate the archive checksum from the registry digest.
 The release record is reviewed on main *after* publication; its commit, the

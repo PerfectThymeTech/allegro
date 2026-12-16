@@ -62,10 +62,12 @@ variables {
       scan            = "passed"
       source_sha      = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       digest          = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      profile         = "suite"
       fixture_hash    = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
       image           = "ghcr.io/perfectthymetech/allegro/synthetic-evaluation"
       model_version   = "2026-09-22"
       expected_counts = { cases = 1, checks = 1 }
+      expected_calls  = { model = 2, detection = 2, pii = 2 }
     }
     sizing = {
       workloads     = { ci = { r = 2, k = 1000, d = 4, p = 6, concurrency = 1, time_budget = 120, maxima = { input_tokens = 500, output_tokens = 500 } } }

@@ -75,7 +75,11 @@ def control(monkeypatch):
         monkeypatch.setattr(protocol, "verify", verify)
 
     record = synthetic_environment()
-    record["release"]["expected_counts"] = {"cases": 1, "checks": 3}
+    record["release"].update(
+        profile="smoke",
+        expected_counts={"cases": 1, "checks": 3},
+        expected_calls={"model": 1, "detection": 1, "pii": 1},
+    )
     arm = arm_responses()
     calls = []
     clock = [fixed_clock(420).timestamp()]

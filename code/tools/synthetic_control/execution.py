@@ -39,12 +39,22 @@ def finish(control: Controller, run: Record, operation: str, body: Record) -> No
         return
     binding = run["binding"]
     release = binding["release"]
+    calls = release["expected_calls"]
+    counts = release["expected_counts"]
+    require(
+        release["profile"] == "suite"
+        or (
+            release["profile"] == "smoke"
+            and counts == {"cases": 1, "checks": 3}
+            and calls == {"model": 1, "detection": 1, "pii": 1}
+        )
+    )
     expected = {
         "binding": binding,
         "fence": run["fence"],
         "fixture_hash": release["fixture_hash"],
         "model_version": release["model_version"],
-        "counts": release["expected_counts"],
+        "counts": counts,
         "checks": {"model": True, "detection": True, "pii": True},
         "complete": True,
         "verdict": "pass",
@@ -54,9 +64,8 @@ def finish(control: Controller, run: Record, operation: str, body: Record) -> No
         and not run["pending_calls"]
         and not run["receipt"]
         and not run.get("incomplete")
-        and run.get("completed") == {"model": 1, "detection": 1, "pii": 1}
-        and run["model_calls"] == 1
-        and expected["counts"] == {"cases": 1, "checks": 3}
+        and run.get("completed") == calls
+        and run["model_calls"] == calls["model"] == control.sizing["schedule"]["model_calls"]
         and encoded(body) == encoded(expected)
     )
     control.live(run)

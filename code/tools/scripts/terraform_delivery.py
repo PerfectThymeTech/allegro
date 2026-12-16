@@ -30,7 +30,7 @@ from synthetic_evidence import (
     controller_errors,
     evidence_errors,
     positive_int,
-    smoke_errors,
+    profile_errors,
     structure_errors,
 )
 from synthetic_plan import check_changes, state_digest
@@ -592,7 +592,7 @@ def evaluation_guard(
             or proof["reviewed_exposure"] is not True
         ):
             raise ValueError("synthetic_promotion_invalid")
-        if errors := smoke_errors(proof["release"], record["sizing"]):
+        if errors := profile_errors(proof["release"], record["sizing"]):
             raise EvidenceError(errors)
     status = evaluation_freeze(inputs.variables, command, binary)
     if status["frozen"] is not True or status["idle"] is not True:

@@ -199,6 +199,7 @@ def verify_image(
         require(
             labels["org.opencontainers.image.revision"] == release["source_sha"]
             and labels.get("allegro.fixture") == release.get("fixture_hash")
+            and labels.get("allegro.profile") == release.get("profile")
         )
     return str(document["config"]["digest"])
 

@@ -53,7 +53,11 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     record = synthetic_environment()
     sizing, release = record["sizing"], record["release"]
     sizing["schedule"]["model_calls"] = 1
-    release["expected_counts"] = {"cases": 1, "checks": 3}
+    release.update(
+        profile="smoke",
+        expected_counts={"cases": 1, "checks": 3},
+        expected_calls={"model": 1, "detection": 1, "pii": 1},
+    )
     release["fixture_hash"] = hashlib.sha256(worker.FIXTURE.read_bytes()).hexdigest()
     started = arm_responses()["start"]
     job = started["id"].split("/executions/")[0]

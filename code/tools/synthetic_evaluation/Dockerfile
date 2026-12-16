@@ -24,6 +24,6 @@ COPY tools/synthetic_protocol.py ./
 COPY tools/synthetic_evaluation/worker.py tools/synthetic_evaluation/supervisor.py tools/synthetic_evaluation/fixture.json ./synthetic_evaluation/
 ARG SOURCE_SHA
 ARG FIXTURE_HASH
-LABEL org.opencontainers.image.revision=$SOURCE_SHA allegro.fixture=$FIXTURE_HASH
+LABEL org.opencontainers.image.revision=$SOURCE_SHA allegro.fixture=$FIXTURE_HASH allegro.profile=smoke
 USER 10001:10001
 CMD ["python", "-m", "synthetic_evaluation.supervisor"]
