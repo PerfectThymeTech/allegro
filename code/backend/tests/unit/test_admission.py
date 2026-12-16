@@ -3018,6 +3018,11 @@ def test_repeated_authority_views_isolate_mutable_slot_and_owner_state(admission
         detached.consumed_nonces.clear()
         assert current.authority.slots == [slot]
         assert current.authority.owners and current.authority.consumed_nonces
+        slot_view = current.slot(slot.session_id)
+        assert slot_view == slot
+        assert current.slot_owner_ids == {slot.owner_id}
+        slot_view.resources.clear()
+        assert current.slot(slot.session_id).resources
         assert current.authority == (await repository.read(deadline=deadline)).authority
 
     asyncio.run(scenario())

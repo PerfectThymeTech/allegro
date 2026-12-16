@@ -97,28 +97,42 @@ class AuthoritySnapshot:
     etag: str
     _body: _AuthorityBody = field(repr=False)
 
+    @staticmethod
+    def _detached_slot(slot: TestSlot) -> TestSlot:
+        cleanup = slot.cleanup_evidence
+        if cleanup and cleanup.unconfirmed:
+            cleanup = cleanup.model_copy(update={"unconfirmed": cleanup.unconfirmed.copy()})
+        return slot.model_copy(
+            update={"resources": slot.resources.copy(), "cleanup_evidence": cleanup}
+        )
+
     @property
     def high_water(self) -> datetime:
         return self._body.model.utc_high_water
 
     @property
+    def slot_owner_ids(self) -> frozenset[str]:
+        return frozenset(slot.owner_id for slot in self._body.model.slots)
+
+    @property
+    def known_owner_ids(self) -> frozenset[str]:
+        model = self._body.model
+        return frozenset(model.owners) | self.slot_owner_ids
+
+    def slot(self, session_id: str) -> TestSlot | None:
+        slot = next(
+            (slot for slot in self._body.model.slots if slot.session_id == session_id), None
+        )
+        return None if slot is None else self._detached_slot(slot)
+
+    @property
     def authority(self) -> TestAuthority:
         # Validate once per store result, not on each output frame. Detach the mutable
         # collections; the rest (including the ordered predecessor tuple) is frozen.
-        slots = []
         model = self._body.model
-        for slot in model.slots:
-            cleanup = slot.cleanup_evidence
-            if cleanup and cleanup.unconfirmed:
-                cleanup = cleanup.model_copy(update={"unconfirmed": cleanup.unconfirmed.copy()})
-            slots.append(
-                slot.model_copy(
-                    update={"resources": slot.resources.copy(), "cleanup_evidence": cleanup}
-                )
-            )
         return model.model_copy(
             update={
-                "slots": slots,
+                "slots": [self._detached_slot(slot) for slot in model.slots],
                 "owners": model.owners.copy(),
                 "consumed_nonces": model.consumed_nonces.copy(),
             }

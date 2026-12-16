@@ -212,22 +212,33 @@ class TestAdmissionService:
             raise AdmissionError("clock_unavailable")
         return now
 
-    def _candidate(self, current: AuthoritySnapshot) -> tuple[TestAuthority, datetime]:
+    def _candidate(
+        self, current: AuthoritySnapshot, authority: TestAuthority | None = None
+    ) -> tuple[TestAuthority, datetime]:
         now = self._checked_now(current)
         # The view owns its mutable collections. Validate the complete document
         # once in the repository, after the slot change and heartbeat are applied.
-        authority = current.authority
+        authority = authority if authority is not None else current.authority
         if now > current.high_water:
             authority = authority.model_copy(update={"utc_high_water": now})
         return authority, now
 
     @staticmethod
-    def _owned(current: AuthoritySnapshot, session_id: str, owner_id: str, epoch: int) -> TestSlot:
-        for slot in current.authority.slots:
+    def _owned_authority(
+        authority: TestAuthority, session_id: str, owner_id: str, epoch: int
+    ) -> TestSlot:
+        for slot in authority.slots:
             if slot.session_id == session_id:
                 if slot.owner_id != owner_id or slot.owner_epoch != epoch:
                     break
                 return slot
+        raise AdmissionError("stale_owner")
+
+    @staticmethod
+    def _owned(current: AuthoritySnapshot, session_id: str, owner_id: str, epoch: int) -> TestSlot:
+        slot = current.slot(session_id)
+        if slot is not None and slot.owner_id == owner_id and slot.owner_epoch == epoch:
+            return slot
         raise AdmissionError("stale_owner")
 
     def _track(self, slot: TestSlot, revision: RevisionSnapshot) -> TestSlot:
@@ -406,8 +417,9 @@ class TestAdmissionService:
         try:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
-                slot = self._owned(current, session_id, self.owner_id, epoch)
-                candidate, now = self._candidate(current)
+                authority = current.authority
+                slot = self._owned_authority(authority, session_id, self.owner_id, epoch)
+                candidate, now = self._candidate(current, authority)
                 candidate_slot = transform(slot, now)
                 if candidate_slot == slot:
                     return slot
@@ -1083,10 +1095,7 @@ class TestAdmissionService:
         try:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
-                authority = current.authority
-                if self.owner_id not in authority.owners and not any(
-                    slot.owner_id == self.owner_id for slot in authority.slots
-                ):
+                if self.owner_id not in current.known_owner_ids:
                     return False
                 candidate, _now = self._candidate(current)
                 try:
