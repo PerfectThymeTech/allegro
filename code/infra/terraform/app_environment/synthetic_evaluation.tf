@@ -5,6 +5,19 @@ locals {
   control         = var.app_environment.synthetic_controller
   limits          = local.evaluating ? local.evaluation.sizing.cost_controls : null
   schedule        = local.evaluating ? local.evaluation.sizing.schedule : null
+
+  synthetic_zones = local.evaluating ? {
+    model    = [local.zones.openai, local.zones.cognitive, local.zones.ai_services]
+    language = [local.zones.cognitive]
+  } : {}
+  evaluation_services = local.evaluating ? {
+    model_account_id    = azurerm_cognitive_account.synthetic["model"].id
+    model_endpoint      = "https://${local.evaluation.names.model}.openai.azure.com"
+    deployment          = azurerm_cognitive_deployment.synthetic[0].name
+    model_version       = azurerm_cognitive_deployment.synthetic[0].model[0].version
+    language_account_id = azurerm_cognitive_account.synthetic["language"].id
+    language_endpoint   = "https://${local.evaluation.names.language}.cognitiveservices.azure.com"
+  } : null
 }
 
 # Delivery additionally checks the complete record, sizing and approvals at both plan and apply.
@@ -49,4 +62,95 @@ resource "terraform_data" "synthetic" {
       error_message = "Synthetic allocation requires current reviewed evidence for all categories and a sizing fingerprint."
     }
   }
+}
+
+resource "azurerm_cognitive_account" "synthetic" {
+  for_each = local.synthetic_zones
+
+  name                          = local.evaluation.names[each.key]
+  resource_group_name           = azurerm_resource_group.apps.name
+  location                      = var.environment.location
+  kind                          = each.key == "model" ? "AIServices" : "TextAnalytics"
+  sku_name                      = each.key == "model" ? "S0" : local.evaluation.language_tier
+  custom_subdomain_name         = local.evaluation.names[each.key]
+  local_auth_enabled            = false
+  public_network_access_enabled = false
+  tags                          = local.tags
+
+  network_acls {
+    default_action = "Deny"
+  }
+
+  depends_on = [terraform_data.synthetic]
+}
+
+resource "azurerm_cognitive_deployment" "synthetic" {
+  count = local.evaluating ? 1 : 0
+
+  name                   = "gpt-6-luna"
+  cognitive_account_id   = azurerm_cognitive_account.synthetic["model"].id
+  version_upgrade_option = "NoAutoUpgrade"
+
+  model {
+    format  = "OpenAI"
+    name    = "gpt-6-luna"
+    version = local.evaluation.release.model_version
+  }
+  sku {
+    name     = "GlobalStandard"
+    capacity = local.evaluation.capacity
+  }
+}
+
+module "synthetic_endpoint" {
+  source   = "../modules/private-endpoint"
+  for_each = local.synthetic_zones
+
+  name                 = "pe-${local.evaluation.names[each.key]}"
+  resource_group_name  = azurerm_resource_group.apps.name
+  location             = var.environment.location
+  subnet_id            = local.network.private_endpoint_subnet_id
+  target_resource_id   = azurerm_cognitive_account.synthetic[each.key].id
+  subresource_names    = ["account"]
+  private_dns_zone_ids = each.value
+  tags                 = local.tags
+}
+
+module "synthetic_identity" {
+  source   = "../modules/workload-identity"
+  for_each = local.evaluating ? toset(["job", "controller", "dispatch"]) : toset([])
+
+  name                = "id-${local.evaluation.names.job}-${each.key}"
+  resource_group_name = azurerm_resource_group.apps.name
+  location            = var.environment.location
+  tags                = local.tags
+  depends_on          = [terraform_data.synthetic]
+}
+
+locals {
+  synthetic_principals = { model = "job", language = "job" }
+  synthetic_scopes     = { for key, account in azurerm_cognitive_account.synthetic : key => account.id }
+  synthetic_data_actions = {
+    model    = ["Microsoft.CognitiveServices/accounts/OpenAI/deployments/chat/completions/action"]
+    language = ["Microsoft.CognitiveServices/accounts/Language/analyze-text/action"]
+  }
+}
+
+resource "azurerm_role_definition" "synthetic" {
+  for_each = local.evaluating ? local.synthetic_principals : {}
+
+  name  = "${local.evaluation.names.job}-${each.key}"
+  scope = azurerm_resource_group.apps.id
+  permissions {
+    data_actions = local.synthetic_data_actions[each.key]
+  }
+}
+
+resource "azurerm_role_assignment" "synthetic" {
+  for_each = azurerm_role_definition.synthetic
+
+  scope              = local.synthetic_scopes[each.key]
+  role_definition_id = each.value.role_definition_resource_id
+  principal_id       = module.synthetic_identity[local.synthetic_principals[each.key]].principal_id
+  principal_type     = "ServicePrincipal"
 }
