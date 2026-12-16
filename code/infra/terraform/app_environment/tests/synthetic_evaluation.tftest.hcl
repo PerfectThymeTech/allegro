@@ -50,6 +50,16 @@ variables {
     language_tier = "S0"
     names         = { model = "fixture-model", language = "fixture-language", job = "fixture-job", controller = "fixture-control", storage = "fixturestorage" }
     release = {
+      repository_id   = 1430241032
+      pr              = 100
+      review_id       = 101
+      workflow        = ".github/workflows/synthetic-evaluation.yml"
+      control_sha     = "cccccccccccccccccccccccccccccccccccccccc"
+      run_id          = 103
+      attempt         = 1
+      artifact_id     = 104
+      checksum        = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      scan            = "passed"
       source_sha      = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       digest          = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       fixture_hash    = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
@@ -58,6 +68,7 @@ variables {
       expected_counts = { cases = 1, checks = 1 }
     }
     sizing = {
+      workloads     = { ci = { r = 2, k = 1000, d = 4, p = 6, maxima = { input_tokens = 500, output_tokens = 500 } } }
       fingerprint   = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
       schedule      = { model_calls = 2, cancellation_margin_seconds = 30, evaluation_seconds = 120 }
       cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, planned_run = 0.32, residual_per_hour = 5.9, alert_threshold = 10, period_hours = 24, currency = "USD" }

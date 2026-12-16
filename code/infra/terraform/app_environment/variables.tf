@@ -80,6 +80,16 @@ variable "app_environment" {
         storage    = string
       }))
       release = optional(object({
+        repository_id   = number
+        pr              = number
+        review_id       = number
+        workflow        = string
+        control_sha     = string
+        run_id          = number
+        attempt         = number
+        artifact_id     = number
+        checksum        = string
+        scan            = string
         source_sha      = string
         digest          = string
         fixture_hash    = string
@@ -95,6 +105,15 @@ variable "app_environment" {
       })))
       sizing = optional(object({
         fingerprint = string
+        workloads = object({
+          ci = object({
+            r      = number
+            k      = number
+            d      = number
+            p      = number
+            maxima = map(number)
+          })
+        })
         schedule = object({
           model_calls                 = number
           cancellation_margin_seconds = number
