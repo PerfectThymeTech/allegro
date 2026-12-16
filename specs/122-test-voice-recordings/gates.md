@@ -1,7 +1,7 @@
 ---
 feature: 122-test-voice-recordings
 issue: 122
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -95,3 +95,5 @@ on the human's behalf.
 - 2026-12-15 — T041–T045 evidence: 4 synthetic two-app journeys, 17 capacity/fault tests, 3 Chrome tests (21 normal starts and a delayed control), 41 management startup/fingerprint tests, 79 Terraform tests and configuration scan passed. Repository check passed (655 tooling tests, 4 skipped); 193 documents validated and 93 diagrams rendered. Live int SC-003/004 remain pending after authorized deployment. Waiting for T046 inputs.
 - 2026-12-15 — T046 Q1 answered by @marvinbuss (PR comment 7752060585): approved int account callerintrecordings and reviewed management fingerprint at 3944c1e recorded in questions.md, not applied. Q2 remains pending: no compatible publication run asserted. After the shared frontend CI fix, the maintainer will review the exact source revision before separately authorizing publication. No provisioning, deployment or live recording authorized.
 - 2026-12-16 — FR-022/SC-005 review fix (T032/T034): reproduced premature 204 when the owner removed member 257 after verification paused. An empty verification tail now checkpoints deletion from the beginning. Verified 256 run deletions, one independent deletion and idempotent completion; 137 recording API, audit and erasure tests passed, as did Ruff and mypy. T046 Q2 remains open; no change to approval, publication or deployment.
+- 2026-12-16 — T046 Q2 answered by @marvinbuss (PR comment 7764423637): verified runtime and management SHA tags, scans, anonymous pulls and digests in Publish Images 49755441990 at 83a3b84. Reuse Q1 under existing approval. No deployment, provisioning, live recording or merge.
+- 2026-12-16 — implement session: T046–T047 (Phase 10: Cross-cutting verification and delivery)
