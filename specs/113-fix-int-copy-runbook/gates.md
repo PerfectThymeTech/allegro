@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 4
+converge_passes: 5
 converge_gap_passes: 0
 review_rounds: 8
 updated: 2026-12-16
@@ -96,3 +96,5 @@ on the human's behalf.
 - 2026-12-16 — Converged after 4 passes. Four static regressions failed before correction. All 64 scoped tests passed; independent fake CLI cases passed in both shells for context and endpoint warnings before work, runtime warning before management, management warning and clean digest output. Ruff and 190 static document checks passed.
 - 2026-12-16 — review round 7: 1 applied (already fixed by the maintainer in 33f2b5e426), 0 rejected, 0 escalated. Acknowledged the decision on already-resolved PR #190 thread 4942672813 (FR-003, FR-006); no runbook changes in this round.
 - 2026-12-16 — review round 8: 0 applied, 0 rejected, 1 escalated. Signed Buildx check can reach the username prompt after a zero-exit warning or missing version output (PR #190 thread 4944810153; FR-003, FR-004); triage round limit reached.
+- 2026-12-16 — Maintainer-directed follow-up to review round 8 (PR #190 thread 4944810153, FR-003/004): both signed Buildx probes use the checked Docker path and require nonblank stdout before the username prompt. Anonymous work remains independent of Buildx.
+- 2026-12-16 — Converged after 5 passes. Five static checks failed before correction. All 69 focused tests, Ruff and 190 static document checks passed. Offline Bash and PowerShell fixtures blocked nonzero exits, warnings on exit zero, empty and whitespace-only output before prompt/login; only a clean version reached both markers. No live Docker or registry access.

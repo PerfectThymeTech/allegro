@@ -114,12 +114,13 @@ The nonempty `credHelpers` map with an empty GHCR suffix prevents Docker from au
 other versions. The unencrypted file warning is expected **only** on the private tmpfs.
 
 In either mode, **stop** on a configuration warning or a context or endpoint mismatch. The functions
-stop on any stderr from context or endpoint checks and anonymous pulls, even on exit zero. This includes
-benign diagnostics. They keep stderr in the private temporary directory until cleanup, separate from
-stdout. Discard any digest from a failed step.
+stop on any stderr from context or endpoint checks, the signed Buildx check or anonymous pulls, even
+on exit zero. This includes benign diagnostics. They keep stderr in the private temporary directory
+until cleanup, separate from stdout. Discard any digest from a failed step.
 
-In signed mode, also stop before entering credentials if the Buildx version is missing.
-Fix the configuration or trusted plugin paths, install Buildx if needed and
+In signed mode, `docker buildx version` must exit zero, write nothing to stderr and display a
+nonblank version before the username prompt. Otherwise, stop. Fix the configuration or trusted
+plugin paths, install Buildx if needed and
 repeat the check by rerunning the session. Never retry the registry operation to diagnose a missing plugin.
 Enter your GitHub username, then your own short-lived credential only at Docker's hidden password
 prompt, never in a command, file or log. Cancel with Ctrl+C on any unexpected prompt.
@@ -202,8 +203,9 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
             throw 'Docker context changed'
         }
         if (!$Anonymous) {
-            docker buildx version
-            if ($LASTEXITCODE) { throw 'Buildx unavailable' }
+            $version = (Invoke-CheckedDocker buildx version) -join "`n"
+            if ([string]::IsNullOrWhiteSpace($version)) { throw 'Missing Buildx version' }
+            $version
             $user = Read-Host 'GitHub username'
             if (!$user) { throw 'Missing username' }
             $attempted = $true
@@ -309,7 +311,9 @@ PY
     address=$(checked_docker context inspect --format '{{json .Endpoints.docker}}') || exit 1
     [[ $actual == "$context" && $address == "$endpoint" ]] || exit 1
     if [[ $mode == signed ]]; then
-        docker buildx version
+        version=$(checked_docker buildx version) || exit 1
+        [[ $version =~ [^[:space:]] ]] || { printf '%s\n' 'Missing Buildx version' >&2; exit 1; }
+        printf '%s\n' "$version"
         read -r -p 'GitHub username: ' user
         [[ -n $user ]] || exit 1
         attempted=yes

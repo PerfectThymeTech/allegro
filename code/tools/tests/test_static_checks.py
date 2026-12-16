@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from textwrap import indent
+from textwrap import dedent, indent
 
 import httpx
 import json5
@@ -811,11 +811,13 @@ def test_int_copy_checks_buildx_in_temporary_config_before_preview(
     ]
     assert previews
     setup = int_copy_commands[: previews[0]]
-    assert "docker buildx version" in setup
-    assert any(
-        re.match(r"(?i)(?:export |\$env:)?DOCKER_CONFIG\s*=", line)
-        for line in setup[: setup.index("docker buildx version")]
-    )
+    for shell, switch in (
+        ("bash", "export DOCKER_CONFIG="),
+        ("powershell", "$env:DOCKER_CONFIG ="),
+    ):
+        probe = SIGNED_PROBE[shell].splitlines()[0]
+        assert probe in setup
+        assert any(line.startswith(switch) for line in setup[: setup.index(probe)])
 
 
 def int_copy_recipe(int_copy_section: str, shell: str) -> str:
@@ -848,6 +850,19 @@ function Invoke-CheckedDocker {
 }""",
 }
 
+SIGNED_PROBE = {
+    "bash": """\
+version=$(checked_docker buildx version) || exit 1
+[[ $version =~ [^[:space:]] ]] || { printf '%s\\n' 'Missing Buildx version' >&2; exit 1; }
+printf '%s\\n' "$version"
+""",
+    "powershell": """\
+$version = (Invoke-CheckedDocker buildx version) -join "`n"
+if ([string]::IsNullOrWhiteSpace($version)) { throw 'Missing Buildx version' }
+$version
+""",
+}
+
 
 @pytest.mark.parametrize("shell", ["powershell", "bash"])
 def test_int_copy_checks_stderr_before_each_context_lookup(
@@ -865,11 +880,17 @@ def test_int_copy_checks_stderr_before_each_context_lookup(
     assert recipe.index(cleanup) < recipe.index(f"{check} context show")
 
 
-def run_warning_fixture(
-    shell: str, tmp_path: Path, warning: str
+def run_checked_cli_fixture(
+    shell: str, tmp_path: Path, warning: str = "", *, probe_case: str = ""
 ) -> subprocess.CompletedProcess[str]:
     (tmp_path / "fake.py").write_text(
         "import os, sys\n"
+        "if sys.argv[1:] == ['buildx', 'version']:\n"
+        "    case = os.environ['PROBE_CASE']\n"
+        "    if case == 'warning': sys.stderr.write('synthetic warning')\n"
+        "    outputs = {'empty': '', 'whitespace': ' \\t\\n  \\n'}\n"
+        "    sys.stdout.write(outputs.get(case, 'Buildx v1\\n'))\n"
+        "    sys.exit(2 if case == 'nonzero' else 0)\n"
         "step = sys.argv[-1]\n"
         "checks = {'context': 'Default', 'endpoint': 'local'}\n"
         "assert sys.argv[1:-1] == ([] if step in checks else ['pull', '--'])\n"
@@ -906,9 +927,17 @@ if ((Invoke-CheckedDocker context) -cne 'Default' -or
 Invoke-CheckedDocker pull '--' runtime
 Invoke-CheckedDocker pull '--' management
 """
+    if probe_case:
+        work = f"\n{SIGNED_PROBE[shell]}echo prompt\necho login\n"
     return subprocess.run(
         [*launcher, setup + CHECKED_CLI[shell].replace("FAKE_CLI", cli) + work],
-        env={**os.environ, "PYTHON_EXE": sys.executable, "WARN_AT": warning, "BASH_ENV": ""},
+        env={
+            **os.environ,
+            "PYTHON_EXE": sys.executable,
+            "WARN_AT": warning,
+            "PROBE_CASE": probe_case,
+            "BASH_ENV": "",
+        },
         cwd=tmp_path,
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -931,11 +960,28 @@ def test_int_copy_stops_on_zero_exit_warning(
     tmp_path: Path, warning: str, expected: list[str]
 ) -> None:
     shell = "powershell" if sys.platform == "win32" else "bash"
-    result = run_warning_fixture(shell, tmp_path, warning)
+    result = run_checked_cli_fixture(shell, tmp_path, warning)
     assert result.stdout.splitlines() == expected
     assert result.returncode == (1 if warning else 0)
     assert ("Docker failed or wrote to stderr" in result.stderr) == bool(warning)
     assert "synthetic warning" not in result.stderr
+
+
+@pytest.mark.parametrize("case", ["nonzero", "warning", "empty", "whitespace", "valid"])
+def test_int_copy_requires_clean_buildx_version_before_prompt(tmp_path: Path, case: str) -> None:
+    shell = "powershell" if sys.platform == "win32" else "bash"
+    result = run_checked_cli_fixture(shell, tmp_path, probe_case=case)
+    assert "synthetic warning" not in result.stderr
+    if case == "valid":
+        assert result.returncode == 0
+        assert result.stdout.splitlines() == ["Buildx v1", "prompt", "login"]
+    else:
+        assert result.returncode != 0
+        assert result.stdout == ""
+        if case in ("empty", "whitespace"):
+            assert "Missing Buildx version" in result.stderr
+        elif case == "warning":
+            assert "Docker failed or wrote to stderr" in result.stderr
 
 
 @pytest.mark.parametrize("shell", ["powershell", "bash"])
@@ -982,14 +1028,15 @@ def test_int_copy_temporary_sign_in(int_copy_section: str, shell: str) -> None:
         assert setting in recipe
     for override in ("DOCKER_AUTH_CONFIG", "BUILDX_CONFIG", "BUILDX_BUILDER"):
         assert override in original + checked
-    assert "docker buildx version" in checked
+    prompt = "Read-Host" if shell == "powershell" else "read -r -p"
+    assert checked.index(f"{guard} buildx version") < checked.index(prompt)
     assert "--username" in login and "--password" not in login
     assert "docker logout ghcr.io" in recipe
     if shell == "powershell":
         assert "docker-credential-wincred list" in original
         assert re.search(r"""credsStore\s*=\s*['"]wincred['"]""", original)
         assert "Junction" in original and "ConvertTo-Json" in original
-        assert "$LASTEXITCODE" in checked and "$LASTEXITCODE" in login
+        assert "$LASTEXITCODE" in original and "$LASTEXITCODE" in login
         cleanup = login.split("finally", 1)[1]
         assert cleanup.index("docker logout") < cleanup.index("[IO.Directory]::Delete($link)")
         assert cleanup.index("[IO.Directory]::Delete($link)") < cleanup.index("-Recurse")
@@ -1043,7 +1090,7 @@ def test_int_copy_anonymous_mode_isolates_both_pulls(int_copy_section: str, shel
             assert f"Invoke-CheckedDocker pull '--' \"${app}\"" in commands
         else:
             assert f'checked_docker pull -- "${app}" </dev/null || return 1' in commands
-    assert "docker buildx" not in commands
+    assert "buildx" not in commands.lower()
     if shell == "powershell":
         assert "Invoke-IntDocker -Anonymous" in commands
         assert "$config.auths = @{}" in recipe
@@ -1065,8 +1112,8 @@ def test_int_copy_anonymous_mode_isolates_both_pulls(int_copy_section: str, shel
     assert common.count("context show") == common.count("context inspect") == 2
     assert all(comparison in common for comparison in comparisons)
     login, work = re.split(rf"(?m)^\s*{end}\s*$", login, maxsplit=1)
-    assert "docker buildx" not in common + work
-    assert login.lstrip().startswith("docker buildx version\n")
+    assert "buildx version" not in (common + work).lower()
+    assert dedent(login).lstrip().startswith(SIGNED_PROBE[shell])
     assert "docker login ghcr.io" in login
     assert work.lstrip().startswith(run)
 
