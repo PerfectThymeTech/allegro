@@ -1,0 +1,207 @@
+# Protected synthetic evaluation in Azure
+
+**Planned operating path for `int` only.** Deployment leaves the job idle and admission frozen.
+
+```mermaid
+flowchart LR
+    subgraph GitHub
+        Build[Reviewed SHA] --> Publish[Separate GHCR publisher]
+        Publish --> TF[Review evidence, plan and apply]
+        Run[Protected int-evaluation]
+    end
+    subgraph ARM[Azure control plane]
+        Deploy[Resource deployment]
+        Control[ARM job lifecycle]
+    end
+    Gate[Regional HTTPS controller]
+    subgraph Private[Private workload in Sweden Central]
+        StateRecord[Private control record]
+        Worker[Manual Container Apps Job]
+        Worker -->|private endpoint| Model[Evaluation model]
+        Worker -->|private endpoint| Language[English detection and PII]
+        Worker --> Logs[Regional diagnostics]
+    end
+    TF --> Deploy
+    TF <-->|authenticated Blob| State[State and saved plans]
+    Deploy -->|pin image - idle boot| Worker
+    Deploy -->|deploy frozen| Gate
+    Run <-->|authenticated grant, cancel and summary only| Gate
+    Gate <-->|start, named GET and stop| Control
+    Control -->|manual execution| Worker
+    Gate <-->|conditional writes| StateRecord
+    Worker <-->|outbound claim, reservations and receipt| Gate
+    Publish -.->|pull by digest| Worker
+    Model -->|inference only| Global[Global processing]
+```
+
+```mermaid
+sequenceDiagram
+    actor Owner as Reviewer
+    participant GH as Protected workflow
+    participant Guard as Azure controller
+    participant ARM as ARM job lifecycle
+    participant App as Private job
+    Owner->>GH: Approve exact source SHA
+    GH->>GH: Build without Azure, publish separately, verify digest
+    Owner->>GH: Independently review controller, rights, release and sizing
+    GH->>ARM: Plan via existing root and save privately
+    Owner->>GH: Review plan and confirm evidence at apply
+    GH->>ARM: Revalidate and apply exact saved plan frozen
+    Owner->>GH: Review cost controls and alert routing
+    GH->>Guard: Protected delivery enables reviewed release
+    Owner->>GH: Dispatch run, start clock before queue and approval
+    Owner->>GH: Approve unique run, SHA and digest
+    GH->>Guard: Submit verified grant once if budget remains
+    Guard->>Guard: Reserve global slot with durable expiry
+    Guard->>ARM: Start fixed job once, bind exact execution
+    App->>Guard: Authenticate and claim once before work
+    Guard->>ARM: Check named execution and template
+    Guard-->>App: Permit only current claim within budget
+    GH->>Guard: Observe exact reference
+    alt Complete joint verification before deadline
+        App-->>Guard: Signed receipt for verified checks
+        Guard-->>GH: Authenticated projection
+        GH->>Guard: Confirm verified binding and counts
+        Guard-->>GH: Final status
+        GH-->>Owner: Content-free summary only
+    else Failure, timeout or cancellation
+        App->>App: Stop work and abort calls independently of runner
+        Guard->>Guard: Revoke grant by deadline without GitHub
+        Guard->>ARM: Stop exact execution as soon as identified
+        GH-->>Owner: No passing result
+    end
+    Guard->>ARM: Match terminal state, end time and expected exits
+    Guard->>Guard: Keep slot while launch, exit or remote work uncertain
+```
+
+## Before you start
+
+This is a **default-off** procedure, not authorization. No live result is recorded here.
+Leave the [optional inputs](../environments.md#synthetic-evaluation-inputs) absent for
+[offline checks](../../specs/192-azure-synthetic-evaluation/quickstart.md#offline-after-implementation).
+Before use, require merged helpers and separately reviewed, merged workflow wiring for
+publication, promotion, activation and run control. If a step is unavailable, stop;
+do not substitute a manual Azure start. Obtain separate authorization for publication,
+provisioning, activation and live tests. Never use caller data, application stores or
+production credentials.
+
+## Prepare a release on hosted runners
+
+1. **Maintainer:** from protected `main` in `PerfectThymeTech/allegro` (ID `1430241032`),
+   dispatch `prepare` with only the PR number and full reviewed head SHA. Use the first
+   attempt on GitHub-hosted `ubuntu-24.04`; leave `TF_RUNNER_LABELS` unset. Verify GitHub
+   API access, immutable owner and repository IDs, same-repository head and current
+   independent human approval with write authority. Recheck before build, publication
+   and execution. A changed SHA needs fresh review, build and promotion.
+2. **Build job:** verify checkout HEAD without persisted credentials. Use the fixed
+   synthetic target, pinned bases and bounded context. No Azure, package write, secrets
+   or shared writable cache. Transfer one immutable Linux/amd64 OCI archive by run,
+   attempt, artifact ID and checksum to a clean trusted publisher.
+3. **Publisher:** require distribution approval. Verify provenance, manifest and layers
+   without running the image. Verify Trivy database access; block on secrets, HIGH or
+   CRITICAL findings or incomplete scans. Only the publisher may write packages. Verify
+   GHCR push to `ghcr.io/perfectthymetech/allegro/synthetic-evaluation` and anonymous pull
+   by digest. Compare manifest bytes and registry digest, not a tag or archive checksum.
+   Retain the [release binding](../../specs/192-azure-synthetic-evaluation/data-model.md#reviewed-revision).
+
+## Plan and apply without starting work
+
+The **platform owner** uses the existing healthy `int` foundation and `app_environment`
+root. Follow [protected Terraform delivery](terraform-delivery.md#protected-evaluation-delivery)
+for the exact environment review comments, fingerprints and build inputs.
+
+- Before provisioning, including synthetic CI, verify #119 FR-023 against the actual
+  subscription. Require owner, UTC date and non-sensitive value or reference for each
+  item. Check `GlobalStandard` eligibility for `gpt-6-luna` version `2026-09-22` in
+  Sweden Central, limits, no automatic upgrades or fallback, independent English Language
+  detection and text PII capacity, private access, identity, handling, geography, retention
+  and deletion. Catalogue entries alone do not qualify.
+- [Recalculate joint sizing](../../specs/192-azure-synthetic-evaluation/data-model.md#capacity-and-cost)
+  for CI plus the T046 application, separate from runtime: peak RPM/TPM, both Language
+  rates, request and document maxima, bursts, reserves, backlog and time budget. At plan
+  and again immediately before apply reject missing or insufficient evidence, age over
+  30 days, earlier expiry or changed terms, capacity or assumptions.
+- Require **independent controller review** by a second authorized user: actual code,
+  separate main build and pinned promotion, external HTTPS exposure and effective rights.
+  Check the [tenant and private state prerequisites](terraform-delivery.md#synthetic-control-api-prerequisite).
+  Only the controller may issue bodyless ARM Start, read the named execution and stop it.
+  RBAC alone does not prevent overrides. Check inherited permissions too.
+- Verify hosted OIDC exchange with Entra, locked provider downloads and authenticated
+  [Blob state](terraform-state.md) initialization, bootstrap read, lock and release.
+  Verify private saved plan upload and retrieval from `tfplans` by hash. ARM does not
+  proxy Blob or inference. Preserve existing Graph, application and WebSocket checks.
+  Reject mixed drift, public provider access or unrelated changes. Review the private
+  plan and reconfirm evidence, sizing and release at protected apply. Apply that exact
+  plan only; on any mismatch start a new review. **Stay frozen even on success.**
+
+## Check isolation and authorize activation
+
+1. Verify Azure image pulls by digest, fixed job template, no ingress, no work on boot
+   and dedicated identities. Verify the controller's fixed HTTPS origin, TLS, app-only
+   audience and route-specific permissions. Reject wrong principals and cross-route
+   tokens. The dispatch identity has no ARM, provider or storage role. Initialize the
+   private control record only for a new, unused container per the tenant procedure.
+2. From a separately approved Azure network outside the VNet without application access,
+   require explicit **network-policy refusal** at both public service endpoints. Use
+   content-free connectivity checks, never inference or text analysis. A timeout, DNS
+   failure or missing credential alone is inconclusive. Never probe from GitHub.
+3. The platform owner reviews CPU, memory, replica and timeout limits, dated prices,
+   capped token and Language charges including abandoned requests, residual hourly compute
+   until exit, always-on controller, endpoints, storage and monitoring. Set currency,
+   period, thresholds, recipients and escalation. Verify regional ingestion and action
+   group delivery for failure, latency, dependency, saturation, cost, quarantine and
+   missing completion. Missing controls or breached thresholds block new runs.
+4. Only protected delivery may unfreeze the idle, verified release through
+   `POST /v1/maintenance` after separate cost and alert approval. Neither Terraform
+   apply nor a run approval enables it. If initialization, routing or review cannot be
+   confirmed, keep admission closed.
+
+## Run and verify the independent smoke
+
+The maintainer dispatches `run` on `main` with the promoted PR and SHA. In `int-evaluation`
+an independent reviewer checks the displayed dispatch, SHA, digest, model and evidence
+and approves the matching `synthetic-run <hash>` environment review. Require main-only
+protection, no self-review or bypass. Recheck after waiting. The caller presents Entra
+authorization and a request-specific GitHub OIDC grant to the controller, never ARM.
+
+- Allow one run across all revisions, zero retries and at most 500 model requests.
+  Count **1,800 seconds from original dispatch**, including queue, approval and startup.
+  Refuse insufficient time, overrides, replay or mismatched approval before launch.
+- Only the job may call providers after one authenticated claim. Check private DNS
+  against both endpoint addresses and require the fixed synthetic fixture to complete
+  one private inference, English detection and PII check. Verify the response model,
+  expected counts and signed receipt. Only inference may process globally. Check
+  diagnostics, underlying results, retention and deletion in Sweden Central.
+- Require the caller to verify and confirm the matching projection and receive final
+  status before expiry. Start, health, an execution ID or a clean exit is not proof.
+  Treat missing, late or inconsistent results as failure. Verify refusal of changed
+  inputs and cancellation under separate authorization before relying on this path.
+- Report only `status`, `commit_sha`, `image_digest`, `model_version`, `execution_ref`
+  and aggregate `counts` on GitHub. Omit unknown identifiers. Never copy fixtures,
+  response bodies, plan contents, logs or exceptions. Smoke is not #183's T033 suite.
+
+## Cancel, reconcile and recover
+
+Cancel the bound run through the protected caller (`POST /v1/runs/{ref}/cancel`).
+Never select the latest execution or stop all jobs. On failure close admission.
+If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
+deadline revokes authority independently; stop local work and sends by expiry, discard
+late results and request named stop as soon as the exact execution is known.
+
+**Every verdict retains the slot until cleanup is confirmed.** Require matching ARM
+terminal state, consistent end time, expected exits and no pending calls, uncertain
+launch or delayed work. A 202, silence or local socket closure proves neither shutdown
+nor remote cancellation. If uncertain, quarantine across revisions, promotion and
+retirement. Never reset the record or retry to discover what ran. The platform owner
+must escalate unresolved evidence to Azure support and track residual charges until
+reconciled. Neither the deadline nor alerts cap the bill. Cleanup cannot change a verdict.
+
+- **Rollback:** once idle, freeze admission through protected delivery. Re-promote a
+  still-approved release with current evidence and a fresh reviewed plan, repeat checks
+  and obtain separate activation approval, or remain frozen.
+- **Teardown:** detach T046 consumers and grants first. With verified zero consumers
+  and idle frozen state, retain the controller binding and request `retire` for the exact
+  prior release. Review delete-only plan and apply against owned IDs. Never destroy the
+  root or edit state. Verify removal of dedicated grants, DNS records, endpoints and
+  output; preserve shared resources and enforce retention/deletion. Only then remove
+  optional inputs and have the directory owner retire dedicated access.
