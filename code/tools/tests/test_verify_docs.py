@@ -1,6 +1,8 @@
 """Full-corpus Markdown checks and stable Mermaid source locations."""
 
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -99,3 +101,160 @@ def test_missing_corpus_fails_before_renderer_preparation(verify_docs, tmp_path,
     (tmp_path / "docs").mkdir()
     with pytest.raises(RuntimeError, match="no_architecture_diagrams_found"):
         verify_docs.main()
+
+
+def events(capsys):
+    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+
+@pytest.fixture
+def renderer(verify_docs, tmp_path, monkeypatch):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "one.md").write_text("# One\n" + "\n```mermaid\nflowchart LR\n```\n" * 2)
+    browser = tmp_path / "browser"
+    browser.touch()
+    state = SimpleNamespace(
+        env={
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_RUN_ID": "123",
+            "NPM_CONFIG_REGISTRY": "https://registry.example.invalid/",
+        },
+        calls=[],
+        profiles=[],
+        ready=True,
+        fail=False,
+        running=False,
+    )
+    monkeypatch.setattr(verify_docs, "ROOT", tmp_path)
+    monkeypatch.setattr(verify_docs, "environment", lambda: state.env.copy())
+    monkeypatch.setattr(verify_docs, "renderer_launcher", lambda: ["npx"])
+    monkeypatch.setattr(verify_docs, "renderer_browser", lambda path, env: (path, "1.2.3.4"))
+    monkeypatch.setattr(
+        verify_docs.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout=str(browser))
+    )
+
+    class Process:
+        def __init__(self, args, *, env, stdout, **kwargs):
+            assert not state.running
+            state.running = True
+            if args[-1] == "--version":
+                state.calls.append("prepare")
+                stdout.write("12.0.0\n")
+                if "NPM_CONFIG_CACHE" in env:
+                    install = Path(env["NPM_CONFIG_CACHE"]) / "_npx/abc"
+                    state.entry = install / "node_modules/@mermaid-js/mermaid-cli/src/cli.js"
+                    state.entry.parent.mkdir(parents=True)
+                    state.entry.touch()
+                    state.lock = install / "package-lock.json"
+                    state.lock.write_text("{}")
+                return
+            state.calls.append("render")
+            assert "--offline" in args
+            config = json.loads(Path(args[args.index("-p") + 1]).read_text(encoding="utf-8"))
+            self.profile = Path(config["userDataDir"])
+            state.profiles.append(self.profile)
+            if state.ready:
+                (self.profile / "DevToolsActivePort").write_text("1234\n/private-endpoint")
+            self.output = Path(args[args.index("-o") + 1])
+            self.log = stdout
+            self.polls = 0
+
+        def poll(self):
+            self.polls += 1
+            return None if self.polls == 1 else self.wait(0)
+
+        def children(self, recursive):
+            assert recursive
+            return [
+                SimpleNamespace(cmdline=lambda: [str(browser), f"--user-data-dir={self.profile}"])
+            ]
+
+        def wait(self, timeout):
+            assert 0 <= timeout <= 300
+            if hasattr(self, "output"):
+                if state.fail:
+                    self.log.write("parse error on line 1: private-source")
+                    return 1
+                self.output.write_text('<svg viewBox="0 0 1 1"><g/><g/><g/><g/></svg>')
+            return 0
+
+    monkeypatch.setattr(verify_docs.psutil, "Popen", Process)
+    monkeypatch.setattr(verify_docs, "stop", lambda processes: setattr(state, "running", False))
+    return state
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_full_timing_and_single_preparation(verify_docs, renderer, split, capsys):
+    if split:
+        verify_docs.main(["--prepare"])
+        prepared = events(capsys)
+        assert renderer.calls == ["prepare"]
+        assert not any("result" in event for event in prepared)
+        assert [e["phase"] for e in prepared if "phase" in e] == ["preparation"]
+        verify_docs.main(["--verify-prepared"])
+    else:
+        verify_docs.main()
+    records = events(capsys)
+    assert renderer.calls == ["prepare", "render", "render"]
+    assert len(set(renderer.profiles)) == 2 and not renderer.running
+    assert all(not profile.exists() for profile in renderer.profiles)
+    assert records[-1] == {
+        "result": "documentation_verified",
+        "documents": 1,
+        "rendered_mermaid_diagrams": 2,
+        "browser_version": "1.2.3.4",
+    }
+    timings = [e for e in records if e.get("event") == "documentation_timing"]
+    phases = ["launcher", "browser_startup", "render", "svg"]
+    assert [e["phase"] for e in timings] == (
+        ["documents"] + ([] if split else ["preparation"]) + phases * 2 + ["rendering", "total"]
+    )
+    assert all(e["outcome"] == "passed" and e["elapsed_ms"] >= 0 for e in timings)
+    starts = [e for e in timings if e["phase"] == "browser_startup"]
+    assert [(e["diagram_index"], e["line"]) for e in starts] == [(0, 3), (1, 7)]
+    assert all(e["poll_ms"] > 0 and e["document"] == "docs/one.md" for e in starts)
+    assert "private-endpoint" not in str(records)
+    if split:
+        with pytest.raises(RuntimeError, match="renderer_handoff"):
+            verify_docs.main(["--verify-prepared"])
+
+
+@pytest.mark.parametrize("change", ["missing", "job", "entry", "lock"])
+def test_split_handoff_fails_closed(verify_docs, renderer, change, capsys):
+    if change != "missing":
+        verify_docs.main(["--prepare"])
+        if change == "job":
+            renderer.env["GITHUB_RUN_ID"] = "124"
+        else:
+            getattr(renderer, change).write_text("changed")
+    with pytest.raises(RuntimeError, match="renderer_handoff"):
+        verify_docs.main(["--verify-prepared"])
+    assert renderer.calls == ([] if change == "missing" else ["prepare"])
+    assert not any("result" in event for event in events(capsys))
+
+
+def test_missing_readiness_is_not_a_zero_duration_success(verify_docs, renderer, capsys):
+    renderer.ready = False
+    verify_docs.main()
+    records = events(capsys)
+    assert records[-1]["result"] == "documentation_verified"
+    for phase in ("browser_startup", "render"):
+        observations = [e for e in records if e.get("phase") == phase]
+        assert len(observations) == 2
+        assert all(e["outcome"] == "unavailable" and e["elapsed_ms"] is None for e in observations)
+
+
+def test_failed_render_reports_interrupted_totals_without_summary(verify_docs, renderer, capsys):
+    renderer.fail = True
+    with pytest.raises(RuntimeError, match="diagram_syntax_invalid"):
+        verify_docs.main()
+    records = events(capsys)
+    assert not renderer.running and renderer.calls == ["prepare", "render"]
+    assert "private-source" not in str(records)
+    assert not any("result" in event for event in records)
+    assert [e["phase"] for e in records if e.get("outcome") == "failed"] == [
+        "render",
+        "rendering",
+        "total",
+    ]

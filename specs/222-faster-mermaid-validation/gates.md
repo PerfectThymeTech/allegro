@@ -62,3 +62,5 @@ on the human's behalf.
 - 2026-12-16 — implement session: T002–T003 (Phase 2: Foundational prerequisites)
 - 2026-12-16 — T002–T003: 160 tests passed; full local validation checked 210 documents and rendered all 100 diagrams in discovery order. Foundation CI unchanged; recheck #235 and #236 before workflow work.
 - 2026-12-16 — paused after T003: Phase 2: Foundational prerequisites done
+- 2026-12-16 — resumed: T004 after phase 2 (PR #237 comment 7789564430). Checked #235 and #236; neither changes the native documentation step.
+- 2026-12-16 — implement session: T004–T007 (Phase 3: US1 — Timed full validation)
