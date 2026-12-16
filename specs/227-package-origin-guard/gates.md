@@ -11,10 +11,10 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: in-progress
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-16
 ---
@@ -88,3 +88,4 @@ on the human's behalf.
 - 2026-12-16 — T021: observed both active publication hooks under Git at the real 0e2c922 progress checkpoint. At 7233d50, run 49927559246 passed both native jobs (including rendering and audit), images, Terraform and draft candidate. Clean detached all-ref check matched all 22 advertised heads, no tags. No hosted dispatch. Six reviewed files unchanged. See quickstart.md.
 - 2026-12-16 — Required CI remains blocked: the in-process journey reported WebSocketDisconnect on 7233d50, despite four passing local runs. Replaying Project checks rejected those outcomes. Do not infer a green hosted aggregate or merge readiness.
 - 2026-12-16 — implementation complete
+- 2026-12-16 — Convergence pass 1: 15 FR, 5 SC, 15 scenarios, 9 edge cases, 4 plan decisions and all 21 tasks checked. Appended T022 for the required hosted journey failure (Constitution IX) and T023 for all-ref merge-only and binary coverage (FR-010, SC-005). The complete-object preflight does not extend the text-diff search.
