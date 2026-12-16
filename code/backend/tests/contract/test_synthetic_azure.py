@@ -1,0 +1,285 @@
+"""Exercise the synthetic images' adapters in their locked Python runtime, without Azure."""
+
+import asyncio
+import hashlib
+import json
+import time
+from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+@pytest.mark.quick
+def test_authenticated_synthetic_job(monkeypatch):
+    tools = Path(__file__).resolve().parents[3] / "tools"
+    monkeypatch.syspath_prepend(str(tools))
+    monkeypatch.syspath_prepend(str(tools / "tests"))
+    import synthetic_protocol as protocol
+    from synthetic_control import azure
+    from synthetic_evaluation import supervisor, worker
+    from synthetic_fixtures import arm_responses, synthetic_environment
+    from test_synthetic_worker import responses
+
+    record = synthetic_environment()
+    sizing, release = record["sizing"], record["release"]
+    sizing["schedule"]["model_calls"] = 1
+    release["expected_counts"] = {"cases": 1, "checks": 3}
+    release["fixture_hash"] = hashlib.sha256(worker.FIXTURE.read_bytes()).hexdigest()
+    started = arm_responses()["start"]
+    job = started["id"].split("/executions/")[0]
+    settings = {
+        "AZURE_CLIENT_ID": "job-client",
+        "AZURE_TENANT_ID": "tenant",
+        "CONTROL_ORIGIN": "https://fixture-control.test.swedencentral.azurecontainerapps.io",
+        "CONTROL_AUDIENCE": "control-api",
+        "MODEL_ENDPOINT": "https://model.openai.azure.com",
+        "MODEL_PRIVATE_IP": "10.0.0.1",
+        "MODEL_DEPLOYMENT": "gpt-6-luna",
+        "LANGUAGE_ENDPOINT": "https://language.cognitiveservices.azure.com",
+        "LANGUAGE_PRIVATE_IP": "10.0.0.2",
+        "LANGUAGE": "en",
+        "RELEASE": json.dumps(release),
+        "SCHEDULE": json.dumps(sizing["schedule"]),
+        "WORKLOAD_LIMITS": json.dumps(sizing["workloads"]["ci"]),
+        "SIZING_FINGERPRINT": sizing["fingerprint"],
+    }
+    controller = {
+        **settings,
+        "AZURE_CLIENT_ID": "control-client",
+        "ADMISSION": "frozen",
+        "COST_CONTROLS": json.dumps(sizing["cost_controls"]),
+        "JOB_SETTINGS": json.dumps(settings),
+        "JOB_ID": job,
+        "JOB_IDENTITY": "job-identity",
+        "JOB_PRINCIPAL": "job",
+        "DISPATCH_PRINCIPAL": "caller",
+        "REPOSITORY_OWNER": "101",
+        "CONTROL_STATE": "https://fixture.blob.core.windows.net/admission",
+        "CONTROL_PRIVATE_IP": "10.0.0.3",
+        "IDENTITY_ENDPOINT": "http://localhost/identity",
+        "IDENTITY_HEADER": "fixture",
+    }
+    monkeypatch.setattr(azure, "ENV", controller)
+    for key, value in {**controller, **settings}.items():
+        monkeypatch.setenv(key, value)
+    ctl = azure.configure()
+    assert ctl.record["sizing"]["workloads"] == {"ci": sizing["workloads"]["ci"]}
+    template = {
+        "containers": [
+            {
+                "name": "supervisor",
+                "image": release["image"] + "@" + release["digest"],
+                "resources": {"cpu": 0.5, "memory": "1Gi"},
+                "command": ["python", "-m", "synthetic_evaluation.supervisor"],
+                "env": [{"name": k, "value": v} for k, v in sorted(settings.items())],
+            }
+        ]
+    }
+    tokens = azure.Tokens()
+    app = azure.Service(ctl, tokens)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(
+        jwt.PyJWKClient,
+        "get_signing_key_from_jwt",
+        lambda *_: SimpleNamespace(key=key.public_key()),
+    )
+    now = int(time.time())
+
+    def sign(iss, aud, **claims):
+        return jwt.encode(
+            {"iss": iss, "aud": aud, "iat": now, "nbf": now, "exp": now + 300, **claims},
+            key,
+            algorithm="RS256",
+        )
+
+    def principal(name):
+        return sign(tokens.issuer, "control-api", tid="tenant", oid=name, idtyp="app")
+
+    binding = {
+        "execution_ref": "a" * 32,
+        "nonce": "b" * 32,
+        "run_id": 105,
+        "attempt": 1,
+        "control_sha": release["control_sha"],
+        "release": release,
+        "fingerprint": sizing["fingerprint"],
+        "requested_at": now,
+        "deadline": now + 1800,
+    }
+    state = {
+        "frozen": False,
+        "used": {},
+        "exposure": 0,
+        "run": None,
+        "fence": 0,
+        "alerts_verified": True,
+        "reviewed": protocol.digest(ctl.record),
+    }
+    version = 1
+    providers, posts = [], []
+    addresses = {
+        "model": settings["MODEL_PRIVATE_IP"],
+        "language": settings["LANGUAGE_PRIVATE_IP"],
+        "fixture": controller["CONTROL_PRIVATE_IP"],
+    }
+    monkeypatch.setattr(
+        protocol.socket,
+        "getaddrinfo",
+        lambda host, *_args, **_kw: [
+            (None, None, None, None, (addresses[host.split(".")[0]], 443))
+        ],
+    )
+
+    def private(host, ip, method, path, headers, data, before_send):
+        nonlocal version, state
+        assert ip == addresses[host.split(".")[0]]
+        if ip == "10.0.0.3":
+            assert path == "/admission/slot.json"
+            if method == "PUT":
+                if headers["If-Match"] != f'"{version}"':
+                    raise ValueError("stale")
+                state = json.loads(data)
+                version += 1
+            return protocol.encoded(state), f'"{version}"'
+        assert method == "POST"
+        before_send()
+        assert state["run"]["sending"] in state["run"]["pending_calls"]
+        kind = state["run"]["pending_calls"][state["run"]["sending"]]
+        assert json.loads(data) == worker.payloads()[kind]
+        assert host == settings[("MODEL" if kind == "model" else "LANGUAGE") + "_ENDPOINT"][8:]
+        providers.append(kind)
+        return protocol.encoded(responses()[kind]), ""
+
+    monkeypatch.setattr(azure, "private_request", private)
+    monkeypatch.setattr(worker, "private_request", private)
+
+    async def service(request):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as client:
+            return await client.send(request)
+
+    def transport(request):
+        url = request.url
+        if url.host == "localhost":
+            assert request.headers["x-identity-header"] == "fixture"
+            resource = url.params["resource"]
+            assert (
+                url.params["client_id"]
+                == {
+                    "api://control-api": "job-client",
+                    "https://cognitiveservices.azure.com": "job-client",
+                    "https://storage.azure.com/": "control-client",
+                    "https://management.azure.com/": "control-client",
+                }[resource]
+            )
+            return httpx.Response(
+                200,
+                json={
+                    "resource": resource,
+                    "client_id": url.params["client_id"],
+                    "access_token": principal("job")
+                    if resource == "api://control-api"
+                    else "fixture",
+                },
+            )
+        if url.host == "management.azure.com":
+            assert url.params["api-version"] == "2026-07-01" and not request.content
+            if request.method == "POST":
+                posts.append(url.path)
+                return httpx.Response(200, json=started)
+            if url.path == job:
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": job,
+                        "properties": {
+                            "template": template,
+                            "configuration": {
+                                "triggerType": "Manual",
+                                "replicaTimeout": 1800,
+                                "replicaRetryLimit": 0,
+                                "manualTriggerConfig": {
+                                    "replicaCompletionCount": 1,
+                                    "parallelism": 1,
+                                },
+                            },
+                        },
+                        "identity": {
+                            "type": "UserAssigned",
+                            "userAssignedIdentities": {"job-identity": {}},
+                        },
+                    },
+                )
+            assert url.path == started["id"]
+            return httpx.Response(
+                200,
+                json={
+                    **started,
+                    "properties": {
+                        "status": "Running",
+                        "template": template,
+                    },
+                },
+            )
+        assert str(url).startswith(settings["CONTROL_ORIGIN"])
+        with monkeypatch.context() as control_env:
+            control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
+            response = asyncio.run(service(request))
+        return httpx.Response(
+            response.status_code, headers=response.headers, content=response.content
+        )
+
+    monkeypatch.setattr(
+        httpx, "Client", partial(httpx.Client, transport=httpx.MockTransport(transport))
+    )
+
+    def dispatch(path, body, name="caller", audience=None):
+        grant = sign(
+            azure.GITHUB,
+            audience or protocol.audience("control-api", "POST", path, binding, body),
+            sub="repo:PerfectThymeTech@101/allegro@1430241032:environment:int-evaluation",
+            repository_id="1430241032",
+            repository_owner_id="101",
+            ref="refs/heads/main",
+            environment="int-evaluation",
+            workflow_ref=f"PerfectThymeTech/allegro/{release['workflow']}@refs/heads/main",
+            workflow_sha=binding["control_sha"],
+            sha=binding["control_sha"],
+            event_name="workflow_dispatch",
+            run_id="105",
+            run_attempt="1",
+            runner_environment="github-hosted",
+        )
+        with httpx.Client() as client:
+            return client.post(
+                settings["CONTROL_ORIGIN"] + path,
+                json=body,
+                headers={"Authorization": "Bearer " + principal(name), "X-Run-Grant": grant},
+            )
+
+    with monkeypatch.context() as control_env, pytest.raises(ValueError, match="stale"):
+        control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
+        ctl.store.write(state, '"0"')
+    assert dispatch("/v1/runs", binding, "job").status_code == 403
+    assert dispatch("/v1/runs", binding, audience="other").status_code == 403
+    assert not posts
+    assert dispatch("/v1/runs", binding).status_code == 200
+    addresses["model"] = "192.0.2.1"
+    with pytest.raises(ValueError):
+        worker.send("model", worker.payloads()["model"], lambda: None)
+    addresses["model"] = settings["MODEL_PRIVATE_IP"]
+    assert not providers
+
+    def evaluate(data, message):
+        client = worker.Client(message, worker.send, time.time, data["deadline"])
+        return worker.score({k: client.call(k, v) for k, v in worker.payloads().items()})
+
+    assert supervisor.run(started["name"], supervisor.post, evaluate) == 0
+    assert state["run"]["receipt"] and sorted(providers) == ["detection", "model", "pii"]
+    assert dispatch("/v1/runs/" + binding["execution_ref"] + "/cancel", {}).status_code == 200
+    assert posts == [job + "/start", started["id"] + "/stop"]
+    assert state["run"]["cleanup"] != "confirmed"
