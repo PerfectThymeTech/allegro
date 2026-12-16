@@ -6,6 +6,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Callable
 from email.utils import formatdate, parsedate_to_datetime
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
@@ -110,19 +111,30 @@ class Blob:
             require(confirmed == current)
 
 
-def arm(method: str, path: str) -> Record:
+def arm(method: str, path: str, *, before_start: Callable[[], None] | None = None) -> Record:
     job = re.escape(ENV["JOB_ID"])
     named = job + r"/executions/[a-z0-9-]{1,128}"
     require(
         (method == "GET" and re.fullmatch(job + "|" + named, path))
         or (method == "POST" and re.fullmatch(job + "/start|" + named + "/stop", path))
     )
+    require((before_start is not None) == (path == ENV["JOB_ID"] + "/start"))
     with httpx.Client(timeout=5, trust_env=False) as client:
-        response = client.request(
+        request = client.build_request(
             method,
             ARM + path + "?api-version=2026-07-01",
             headers={"Authorization": identity(ARM + "/")},
         )
+        if before_start is not None:
+            before_start()
+
+            # Connection setup can block after dispatch. Fence the actual HTTP/1.1 header write.
+            def trace(event: str, _: Record) -> None:
+                if event == "http11.send_request_headers.started":
+                    before_start()
+
+            request.extensions["trace"] = trace
+        response = client.send(request)
         require(len(response.content) <= 65536)
         if response.status_code == 429:
             raise Throttled()

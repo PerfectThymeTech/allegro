@@ -16,7 +16,10 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 
 @pytest.mark.quick
-def test_authenticated_synthetic_job(monkeypatch):
+@pytest.mark.parametrize(
+    "delay", ["expiry", "cancel", "connect", "late_response", "lost_response", None]
+)
+def test_authenticated_synthetic_job(monkeypatch, delay):
     tools = Path(__file__).resolve().parents[3] / "tools"
     monkeypatch.syspath_prepend(str(tools))
     monkeypatch.syspath_prepend(str(tools / "tests"))
@@ -186,6 +189,11 @@ def test_authenticated_synthetic_job(monkeypatch):
         if url.host == "localhost":
             assert request.headers["x-identity-header"] == "fixture"
             resource = url.params["resource"]
+            if resource == azure.ARM + "/" and state["run"] and not posts:
+                if delay == "expiry":
+                    ctl.now = lambda: binding["deadline"]
+                if delay == "cancel":
+                    ctl.cancel_dispatch(binding)
             assert (
                 url.params["client_id"]
                 == {
@@ -208,7 +216,17 @@ def test_authenticated_synthetic_job(monkeypatch):
         if url.host == "management.azure.com":
             assert url.params["api-version"] == "2026-07-01" and not request.content
             if request.method == "POST":
+                if url.path == job + "/start":
+                    if delay == "connect":
+                        ctl.now = lambda: binding["deadline"]
+                    if trace := request.extensions.get("trace"):
+                        trace("http11.send_request_headers.started", {})
                 posts.append(url.path)
+                if url.path == job + "/start":
+                    if delay == "late_response":
+                        ctl.now = lambda: binding["deadline"]
+                    if delay == "lost_response":
+                        raise TimeoutError()
                 return httpx.Response(200, json=started)
             if url.path == job:
                 return httpx.Response(
@@ -312,6 +330,21 @@ def test_authenticated_synthetic_job(monkeypatch):
     assert dispatch("/v1/runs", binding).status_code == 403
     binding.update(run_id=105, execution_ref="a" * 32, nonce="b" * 32)
     assert not posts
+    if delay:
+        assert dispatch("/v1/runs", binding).status_code == 403
+        run = state["run"]
+        assert run["status"] == "fail" and not providers
+        if delay in ("expiry", "cancel", "connect"):
+            assert not posts and run["cleanup"] == "confirmed" and run["host_id"] is None
+            assert "terminated_at" not in run
+        else:
+            assert run["cleanup"] == "quarantined"
+            assert posts == [job + "/start"] + (
+                [started["id"] + "/stop"] if delay == "late_response" else []
+            )
+        assert dispatch("/v1/runs", binding).status_code == 403
+        assert posts.count(job + "/start") <= 1
+        return
     assert dispatch("/v1/runs", binding).status_code == 200
     check_recovery()
     addresses["model"] = "192.0.2.1"

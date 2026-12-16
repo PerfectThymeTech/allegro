@@ -332,12 +332,23 @@ class Controller:
     def start(self, binding: Record) -> Record:
         run = self.reserve_slot(binding)
         host = None
+        attempted = False
+
+        def before_start() -> None:
+            nonlocal attempted
+            attempted = False
+            current, _ = self.read()
+            require(current["fence"] == run["fence"] and encoded(current["run"]) == encoded(run))
+            self.live(run)
+            attempted = True
+
         try:
             state, tag = self.read()
             require(state["run"] == run)
             previous = digest(run)
             self.live(run)
-            started = self.arm("POST", self.job + "/start")
+            started = self.arm("POST", self.job + "/start", before_start=before_start)
+            require(attempted)
             name = started.get("name", "")
             require(
                 re.fullmatch("[a-z0-9-]{1,128}", name)
@@ -353,6 +364,27 @@ class Controller:
             signal(
                 run, "throttled" if isinstance(error, protocol.Throttled) else "dependency_failure"
             )
+            if not attempted:
+                state, tag = self.read()
+                current = state["run"]
+                require(
+                    state["fence"] == run["fence"]
+                    and current["binding"] == binding
+                    and current["host_id"] is None
+                    and not current["claim"]
+                    and not current["pending_calls"]
+                    and current["status"] in ("pending", "fail")
+                )
+                previous = digest(current)
+                current.update(status="fail", cleanup="confirmed")
+                current.setdefault("decided_at", min(self.now(), run["stop_at"]))
+                self.write_run(state, tag, previous)
+                signal(
+                    current,
+                    "failure",
+                    elapsed_seconds=current["decided_at"] - binding["requested_at"],
+                )
+                raise ValueError("synthetic_not_launched") from None
             self.cancel(binding, host)
             raise ValueError("synthetic_launch_uncertain") from None
 

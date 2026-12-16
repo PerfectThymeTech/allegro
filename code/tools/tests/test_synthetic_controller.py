@@ -71,7 +71,9 @@ def control(monkeypatch):
     job = arm["start"]["id"].split("/executions/")[0]
     template = deepcopy(arm["execution"]["properties"]["template"])
 
-    def request(method, path, body=None):
+    def request(method, path, body=None, *, before_start=None):
+        if before_start:
+            before_start()
         calls.append((method, path, body))
         if path == job:
             return {"id": job, "properties": {"template": template}}
@@ -533,10 +535,11 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
 def test_cancel_while_start_is_in_flight_stops_only_the_returned_name(control):
     arm = control.arm
 
-    def racing(method, path):
+    def racing(method, path, *, before_start=None):
+        response = arm(method, path, before_start=before_start)
         if path.endswith("/start"):
             control.cancel(control.binding)
-        return arm(method, path)
+        return response
 
     control.arm = racing
     with pytest.raises(ValueError):

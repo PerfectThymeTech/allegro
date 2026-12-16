@@ -231,6 +231,11 @@ Never select the latest execution or stop all jobs. On failure close admission.
 If another dispatch is cancelled during launch or a claim, the controller preserves
 its cancellation markers and retries only a rejected conditional write against the
 unchanged active run. It never retries Start or overwrites a same-run cancellation.
+After acquiring the ARM identity and preparing the bodyless Start, the controller
+rechecks the exact reservation, fence and deadline, including at the HTTP/1.1
+header write after connection setup. A refusal before transmission
+records failure and definitive non-launch without inventing an exit time. Once
+dispatched, even a lost response must keep the slot closed.
 If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
 deadline revokes authority independently; stop local work and sends by expiry, discard
 late results and request named stop as soon as the exact execution is known.
