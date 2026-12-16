@@ -1,0 +1,125 @@
+"""Exercise the full-run recorder against isolated pytest sessions without real hosts."""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+
+@pytest.fixture
+def session(tmp_path, monkeypatch):
+    from tests import profile_recorder
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    path = tmp_path / "profile.json"
+    run = {
+        "run_id": "42",
+        "attempt": 1,
+        "platform": "ubuntu",
+        "kind": "unknown",
+        "outcome": "incomplete",
+        "suite_seconds": None,
+        "phases": [{"name": "export", "outcome": "passed", "seconds": 2}],
+        "modules": [],
+    }
+    profile_recorder.profile.write_checkpoint(path, run)
+    recorder = profile_recorder.Recorder(path, run)
+    tests = tmp_path / "tests" / "contract"
+    tests.mkdir(parents=True)
+
+    def execute(source, *plugins):
+        (tests / "test_host.py").write_text(source, encoding="utf-8")
+        result = pytest.main(["-q", "--tb=short"], plugins=[recorder, *plugins])
+        return result, json.loads(path.read_text(encoding="utf-8"))
+
+    return SimpleNamespace(execute=execute, recorder=recorder, path=path, api=profile_recorder)
+
+
+def test_final_collection_and_actual_fixture_start_only_once(session):
+    class Host:
+        @pytest.fixture(scope="session")
+        def browser(self):
+            return object()
+
+        @pytest.fixture
+        def editor_host_factory(self):
+            return session.recorder.host_phase
+
+        def pytest_collection_modifyitems(self, items):
+            items.reverse()
+
+    result, run = session.execute(
+        """
+def test_second(browser): pass
+def test_first(browser, editor_host_factory):
+    editor_host_factory("compile", 2, "passed")
+    editor_host_factory("compile", 3, "passed")
+""",
+        Host(),
+    )
+    assert result == 0 and run["outcome"] == "passed"
+    (module,) = run["modules"]
+    assert [t["id"].split("::")[-1] for t in module["tests"]] == ["test_first", "test_second"]
+    assert [p["name"] for p in module["phases"]] == ["browser_startup", "compile", "compile"]
+    assert module["seconds"] == pytest.approx(sum(t["seconds"] for t in module["tests"]))
+    assert module["seconds"] < 5
+
+
+def test_phase_errors_and_suppressed_calls_are_not_retried(session):
+    result, run = session.execute(
+        """
+import pytest
+@pytest.fixture
+def broken(): raise RuntimeError("private setup")
+@pytest.fixture
+def teardown():
+    yield
+    raise RuntimeError("private cleanup")
+def test_setup(broken): pass
+def test_call(teardown): assert False
+def test_skip(): pytest.skip("private reason")
+"""
+    )
+    assert result == pytest.ExitCode.TESTS_FAILED and run["outcome"] == "failed"
+    assert [[p["outcome"] for p in t["phases"]] for t in run["modules"][0]["tests"]] == [
+        ["error", "not_run", "passed"],
+        ["passed", "failed", "error"],
+        ["passed", "skipped", "passed"],
+    ]
+    assert "private" not in session.path.read_text()
+
+
+@pytest.mark.parametrize("during_collection", [True, False])
+def test_keyboard_interrupt_preserves_incomplete_checkpoint(session, during_collection):
+    source = (
+        "raise KeyboardInterrupt"
+        if during_collection
+        else ("def test_stop(): raise KeyboardInterrupt\ndef test_later(): pass")
+    )
+    result, run = session.execute(source)
+    assert result == pytest.ExitCode.INTERRUPTED
+    assert run["outcome"] == "incomplete"
+    if not during_collection:
+        stopped, later = run["modules"][0]["tests"]
+        assert stopped["phases"][0]["outcome"] == "passed"
+        assert stopped["phases"][1]["outcome"] == "incomplete"
+        assert later["outcome"] == "not_run" and later["seconds"] is None
+
+
+def test_checkpoint_failure_cannot_replace_primary_error(session, monkeypatch, capsys):
+    def fail(*args):
+        raise session.api.profile.ProfileError("profile_write_failed")
+
+    monkeypatch.setattr(session.api.profile, "write_checkpoint", fail)
+    result, _ = session.execute("def test_primary(): assert False, 'original failure'")
+    assert result == pytest.ExitCode.TESTS_FAILED
+    assert "original failure" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("extra", [["-m", "quick"], ["--collect-only"], ["tests/contract"]])
+def test_partial_invocations_do_not_activate_recorder(session, extra, monkeypatch):
+    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", "42:1:ubuntu")
+    config = SimpleNamespace(invocation_params=SimpleNamespace(args=("-q", "--tb=short", *extra)))
+    assert session.api.activate(config) is None
