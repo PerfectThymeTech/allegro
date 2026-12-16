@@ -14,6 +14,13 @@ import pytest
 EXPECT_TIMEOUT_MS = 15000 if os.environ.get("CI") else 5000
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    if os.environ.get("ALLEGRO_MANAGEMENT_PROFILE"):
+        from tests.profile_recorder import activate
+
+        activate(config)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def browser_expectation_timeout() -> None:
     from playwright.sync_api import expect

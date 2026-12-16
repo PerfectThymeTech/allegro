@@ -1,6 +1,7 @@
 """Exercise the full-run recorder against isolated pytest sessions without real hosts."""
 
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -31,7 +32,12 @@ def session(tmp_path, monkeypatch):
 
     def execute(source, *plugins):
         (tests / "test_host.py").write_text(source, encoding="utf-8")
-        result = pytest.main(["-q", "--tb=short"], plugins=[recorder, *plugins])
+        monkeypatch.delitem(sys.modules, "test_host", raising=False)
+        monkeypatch.syspath_prepend(str(tests))
+        try:
+            result = pytest.main(["-q", "--tb=short"], plugins=[recorder, *plugins])
+        finally:
+            sys.modules.pop("test_host", None)
         return result, json.loads(path.read_text(encoding="utf-8"))
 
     return SimpleNamespace(execute=execute, recorder=recorder, path=path, api=profile_recorder)
@@ -106,6 +112,8 @@ def test_keyboard_interrupt_preserves_incomplete_checkpoint(session, during_coll
         assert stopped["phases"][0]["outcome"] == "passed"
         assert stopped["phases"][1]["outcome"] == "incomplete"
         assert later["outcome"] == "not_run" and later["seconds"] is None
+    else:
+        assert run["modules"] == []
 
 
 def test_checkpoint_failure_cannot_replace_primary_error(session, monkeypatch, capsys):
@@ -122,4 +130,30 @@ def test_checkpoint_failure_cannot_replace_primary_error(session, monkeypatch, c
 def test_partial_invocations_do_not_activate_recorder(session, extra, monkeypatch):
     monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", "42:1:ubuntu")
     config = SimpleNamespace(invocation_params=SimpleNamespace(args=("-q", "--tb=short", *extra)))
+    assert session.api.activate(config) is None
+
+
+def test_full_run_requires_a_fresh_matching_export(session, monkeypatch):
+    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", "42:1:ubuntu")
+    monkeypatch.setattr(session.api, "CHECKPOINT", session.path)
+    (session.path.parent / "pytest.ini").write_text("[pytest]\ntestpaths = tests\n")
+    (session.path.parent / "tests/test_full.py").write_text("def test_full(): pass\n")
+
+    class Activate:
+        def pytest_configure(self, config):
+            assert session.api.activate(config) is not None
+
+    monkeypatch.delitem(sys.modules, "test_full", raising=False)
+    monkeypatch.syspath_prepend(str(session.path.parent / "tests"))
+    try:
+        assert pytest.main(["-q", "--tb=short"], plugins=[Activate()]) == 0
+    finally:
+        sys.modules.pop("test_full", None)
+    run = session.api.profile.read_profile(session.path)
+    assert run["outcome"] == "passed"
+    config = SimpleNamespace(
+        invocation_params=SimpleNamespace(args=("-q", "--tb=short")),
+        args=["tests"],
+        getoption=lambda name: None,
+    )
     assert session.api.activate(config) is None
