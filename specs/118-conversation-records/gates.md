@@ -15,7 +15,7 @@ implement: in-progress
 converge: in-progress
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 18
+review_rounds: 19
 updated: 2026-12-16
 ---
 
@@ -148,3 +148,4 @@ on the human's behalf.
 - 2026-12-16 — T066: 100 first pages and 100 hourly aggregates passed on local Windows for 16,800 rows and all 168 hourly buckets. Page and aggregate p95 32.08 ms and 1878.61 ms. Retained the size bound, strict lifecycle and canonical projection validation, expiry and deadline. T065 remains open.
 - 2026-12-16 — T065 partial: typed admission updates, exact-response validation reuse, stable release projection, single history size check and ordered observer allocation. 674 focused cases passed. The controlled regression, all frame medians, caller parity, exact losses, steady and seven-cycle scenarios passed. The five Windows turn medians remained 4.4850, 5.2909, 4.2852, 1.6507, 3.3072 ms; see docs/capacity.md. No current Linux result or waived limit.
 - 2026-12-16 — paused after Phase 14 qualification: T066 passed locally; T065 still needs turn-cost reduction and Windows/Linux qualification. The 23-release wire window alone added 0.9525 ms median to a matched 12-write/24-read diagnostic. No persisted format change or change to admission, retention or timing policy.
+- 2026-12-16 — review round 19: 1 applied, 0 rejected, 0 escalated (r4949829412: maintainer-confirmed timing coverage fix already at head in 5f74e680; T065 remains open, T066 passed locally on Windows)
