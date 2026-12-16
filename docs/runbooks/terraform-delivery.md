@@ -225,8 +225,8 @@ identities or remove Terraform-managed bindings in the directory.
 The controller reads one private `admission/slot.json` record and updates it
 only by ETag under an infinite Blob lease. It never creates or resets a missing record. A separately authorized
 first deployment needs a private initialization procedure for the new, unused
-container: frozen, fence and exposure zero, empty `charges` and used markers, no run, verified
-consumer count, and alerts unverified. At creation acquire the infinite lease with
+container: frozen, fence and exposure zero, empty `charges`, `rate_history` and used markers,
+no run, verified consumer count, and alerts unverified. At creation acquire the infinite lease with
 the UUIDv5 URL-namespace ID of the exact HTTPS slot URL followed by `#` and the
 quoted ETag. The ID is a continuity check, not a credential. Each read requires
 both that lease and the matching ETag. After each conditional write, change the
@@ -272,6 +272,12 @@ reviewed owner and backup, reconcile actual Azure charges, and obtain a fresh
 protected unfreeze. Time alone never clears a freeze. A currency change, missing
 history or widening the period into discarded history blocks use; do not reset
 the slot to work around it.
+
+Keep `rate_history` across runs, restarts and release changes. Model, detection
+and PII each use rolling 60-second and one-second windows; per-run counters
+are separate. Count a reservation even if unsent, and count a completed or
+remotely cancelled request from settlement so delayed sends do not shorten the
+window. Never initialize an empty history to recover an existing slot.
 
 ## Renaming the repository
 

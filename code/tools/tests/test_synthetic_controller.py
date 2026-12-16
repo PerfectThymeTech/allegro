@@ -12,7 +12,14 @@ from synthetic_fixtures import arm_responses, fixed_clock, portable_timer, synth
 
 class Store:
     def __init__(self):
-        self.value = {"frozen": False, "fence": 0, "used": {}, "run": None, "exposure": 0}
+        self.value = {
+            "frozen": False,
+            "fence": 0,
+            "used": {},
+            "run": None,
+            "exposure": 0,
+            "rate_history": [],
+        }
         self.version = 1
         self.modified = None
 
@@ -385,6 +392,52 @@ def test_rolling_cost_survives_restart_and_rotation(control, offset, capsys):
         restarted.start(binding)
         assert control.store.value["exposure"] == 0.32
         assert len(control.store.value["charges"]) == 1
+
+
+@pytest.mark.parametrize("kind,rate", [("model", "r"), ("detection", "d"), ("pii", "p")])
+@pytest.mark.parametrize("window,rpm", [(60, 1), (1, 3)])
+def test_call_rate_survives_consecutive_runs_and_release_rotation(control, kind, rate, window, rpm):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+    from synthetic_protocol import digest
+
+    control.sizing["workloads"]["ci"][rate] = rpm
+    control.store.value["reviewed"] = digest(control.record)
+    signer = claim(control)
+    reservation = control.message("reserve", signer.message("reserve", {"kind": kind}))
+    operation = {"operation_id": reservation["operation_id"]}
+    control.clock[0] += 5  # Transmission can occur well after the reservation.
+    control.message("check", signer.message("check", operation))
+    control.message("settle", signer.message("settle", {**operation, "outcome": "completed"}))
+    control.cancel(control.binding)
+    control.responses["execution"]["properties"]["endTime"] = fixed_clock(425).isoformat()
+    reconcile(control)
+    assert control.store.value["run"]["cleanup"] == "confirmed"
+
+    record = deepcopy(control.record)
+    record["release"]["source_sha"] = "d" * 40
+    control.store.value["reviewed"] = digest(record)
+    restarted = Controller(control.store, control.arm, control.job, record, control.now)
+    restarted.expected = control.expected
+    restarted.responses = control.responses
+    control.clock[0] += window - 0.25
+    now = int(control.now())
+    restarted.binding = {
+        **control.binding,
+        "release": record["release"],
+        "run_id": 106,
+        "nonce": "c" * 32,
+        "execution_ref": "d" * 32,
+        "requested_at": now,
+        "deadline": now + 1800,
+    }
+    signer = claim(restarted)
+    message = signer.message("reserve", {"kind": kind})
+    with pytest.raises(ValueError):
+        restarted.message("reserve", message)
+    assert not control.store.value["run"]["pending_calls"]
+    control.clock[0] += 0.25
+    assert restarted.message("reserve", message)["ordinal"] == 1
 
 
 @pytest.mark.parametrize("elapsed", [30, 120, 480, 1800])

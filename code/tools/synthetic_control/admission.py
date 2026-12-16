@@ -10,6 +10,8 @@ from synthetic_protocol import REF, Record, digest, encoded, reference, require
 
 JOB_ROUTES = {"/v1/" + name for name in ("claim", "reserve", "check", "settle", "receipt")}
 RUN = re.compile(r"/v1/runs/([a-f0-9]{32})(/cancel|/confirm)?")
+RATES = {"model": "r", "detection": "d", "pii": "p"}
+type RateHistory = list[tuple[str, float]]
 
 
 def authorize(path: str, claims: Record, settings: Mapping[str, str]) -> None:
@@ -129,7 +131,12 @@ class Controller:
 
     def read(self) -> tuple[Record, Any]:
         state, etag, modified = self.store.read()
-        require(isinstance(state, dict) and state["fence"] >= self.high_water and etag)
+        require(
+            isinstance(state, dict)
+            and state["fence"] >= self.high_water
+            and isinstance(state.get("rate_history"), list)
+            and etag
+        )
         self.high_water = state["fence"]
         if state["fence"]:
             require(state["run"] and state["run"]["fence"] == state["fence"])
@@ -161,10 +168,15 @@ class Controller:
             require(state["run"] is None)
         return state, etag
 
-    def write_run(self, state: Record, tag: Any, previous: str) -> None:
-        """Merge a run-only update across unrelated cancellation markers, never a rival run."""
+    def write_run(
+        self, state: Record, tag: Any, previous: str, *, rate_history: RateHistory | None = None
+    ) -> None:
+        """Merge a run update across unrelated cancellation markers, never a rival run."""
         run = state["run"]
         for attempt in range(3):
+            if rate_history is not None:
+                # Rate history changes only alongside a change to the signed run sequence.
+                state["rate_history"] = rate_history
             try:
                 self.store.write(state, tag)
                 return
@@ -302,7 +314,7 @@ class Controller:
             "model_calls": 0,
             "pending_calls": {},
             "sequence": 0,
-            "history": [],
+            "language_calls": {},
             "receipt": None,
         }
         state["run"] = run
@@ -435,32 +447,34 @@ class Controller:
         self.live(run)
         return {"binding": run["binding"], "fence": run["fence"]}
 
-    def reserve(self, run: Record, body: Record) -> Record:
+    def reserve(
+        self, run: Record, body: Record, history: RateHistory
+    ) -> tuple[Record, RateHistory]:
         require(set(body) == {"kind"} and not run["pending_calls"] and not run["receipt"])
         kind = body["kind"]
-        require(kind in ("model", "detection", "pii"))
+        require(kind in RATES)
         ci = self.sizing["workloads"]["ci"]
         maxima = ci["maxima"]
         count = self.sizing["schedule"]["model_calls"]
-        history = [at for service, at in run["history"] if kind == service]
         now = self.now()
-        rpm = ci[{"model": "r", "detection": "d", "pii": "p"}[kind]]
+        require(all(service in RATES and 0 < at <= now for service, at in history))
+        recent = [(service, at) for service, at in history if now - at < 60]
+        matching = [at for service, at in recent if kind == service]
+        used = run["model_calls"] if kind == "model" else run["language_calls"].get(kind, 0)
         limit = min(count, 500) if kind == "model" else count * maxima[kind + "_per_case"]
         require(
-            len(history) < limit
-            and sum(now - at < 60 for at in history) < rpm
-            and sum(now - at < 1 for at in history) < maxima["burst_per_second"]
+            used < limit
+            and len(matching) < ci[RATES[kind]]
+            and sum(now - at < 1 for at in matching) < maxima["burst_per_second"]
         )
         if kind == "model":
-            require(
-                maxima["input_tokens"] + maxima["output_tokens"] <= ci["k"]
-                and run["model_calls"] < 500
-            )
+            require(maxima["input_tokens"] + maxima["output_tokens"] <= ci["k"])
             run["model_calls"] += 1
+        else:
+            run["language_calls"][kind] = used + 1
         op = reference()
         run["pending_calls"][op] = kind
-        run["history"].append([kind, now])
-        return {"operation_id": op, "ordinal": len(history) + 1}
+        return {"operation_id": op, "ordinal": used + 1}, [*recent, (kind, now)]
 
     def message(self, operation: str, signed: Record) -> Record:
         state, tag = self.read()
@@ -484,8 +498,9 @@ class Controller:
         if operation != "settle":
             self.live(run)
         response: Record = {"ok": True}
+        rate_history: RateHistory | None = None
         if operation == "reserve":
-            response = self.reserve(run, body)
+            response, rate_history = self.reserve(run, body, state["rate_history"])
         elif operation == "check":
             require(
                 set(body) == {"operation_id"}
@@ -497,7 +512,11 @@ class Controller:
             from synthetic_control.execution import finish
 
             finish(self, run, operation, body)
-        self.write_run(state, tag, previous)
+            if operation == "settle" and body["outcome"] != "unsent":
+                *earlier, (kind, at) = state["rate_history"]
+                # Settlement bounds the send time from above even if transport was delayed.
+                rate_history = [*earlier, (kind, max(at, self.now()))]
+        self.write_run(state, tag, previous, rate_history=rate_history)
         if operation != "settle":
             self.live(run)
         return response

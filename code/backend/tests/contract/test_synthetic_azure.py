@@ -139,6 +139,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         "frozen": False,
         "used": {},
         "exposure": 0,
+        "rate_history": [],
         "run": None,
         "fence": 0,
         "alerts_verified": True,
