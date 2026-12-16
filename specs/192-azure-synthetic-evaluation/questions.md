@@ -2,7 +2,7 @@
 feature: 192-azure-synthetic-evaluation
 gate: implement
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation: publication history
@@ -11,15 +11,13 @@ status: open
 
 **Question:** Has a maintainer removed the private package index URL from the PR history and verified the unchanged publication guard in a fresh full-history checkout?
 
-The two Dockerfiles introduced the credential-free index URL in `2792cf8`
-and `fa872cd`. `45548e0` removes it from both files, but the guard detects
-both additions and removals in `git log --all`. The current files and index
-are clean. An ordinary follow-up commit cannot clear this failure.
-
-**Recommended:** Keep the draft blocked. Have a maintainer sanitize the affected
-history while retaining the final changes, then run the publication guard
-in a fresh checkout. Do not bypass the guard. Once it passes, comment
-`@copilot proceed` on #193 to resume at T025. This does not authorize live work.
+**Answer:** [The maintainer confirmed cleanup and directed continuation](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7764517791)
+at `86727469083f42e9ea7e06e34a743dbfe8763726`, preserving tree
+`1caaf23de26d9a966722a8c3bbaf55a11357cb8c`. The unchanged publication guard
+passed on files, index and history in a fresh full clone (17 branches, no tags)
+and again on the cleaned implementation checkout. Resume T025 under the existing
+default-off approval only. No publication, provisioning, activation, live
+evaluation or merge is authorized.
 
 ## Analysis pass 6: implementation approval
 

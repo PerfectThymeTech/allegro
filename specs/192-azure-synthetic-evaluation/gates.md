@@ -1,7 +1,7 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -91,3 +91,6 @@ on the human's behalf.
 - 2026-12-16 — implement session: T017–T024 (Phase 4: User Story 2 – Run one reviewed revision, first ten tasks including T031 and T032)
 - 2026-12-16 — paused after T024: task range T017–T024 done
 - 2026-12-16 — Implementation blocker: publication guard still finds the credential-free package index URL in branch history after the current files were corrected in 45548e0. Maintainer cleanup required before T025; see Q1.
+- 2026-12-16 — Implementation Q1 answered by @marvinbuss (PR #193 comment 7764517791): cleaned head 8672746 verified, unchanged publication guard passed; resume default-off tests only.
+- 2026-12-16 — resumed: T025
+- 2026-12-16 — implement session: T025 (Phase 4: User Story 2 – Run one reviewed revision, final task)
