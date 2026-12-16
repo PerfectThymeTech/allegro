@@ -396,11 +396,14 @@ class Controller:
         self.live(run)
         require(
             set(identity) == {"name", "key"}
+            and re.fullmatch("[a-z0-9-]{1,128}", identity["name"])
             and re.fullmatch("[0-9a-f]{64}", identity["key"])
             and not run["challenge"]
             and not run["claim"]
-            and run["host_id"] == self.job + "/executions/" + identity["name"]
         )
+        if run["host_id"] is None:
+            return {"status": "waiting_for_start"}
+        require(run["host_id"] == self.job + "/executions/" + identity["name"])
         require(self.named(run)["status"] == "Running")
         challenge = {
             "identity": identity,

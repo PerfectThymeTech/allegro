@@ -461,6 +461,73 @@ def test_one_challenge_and_only_claim_key_can_send(control):
     assert control.store.value["run"]["model_calls"] == 1
 
 
+@pytest.mark.parametrize("expires", [False, True])
+def test_supervisor_waits_for_start_bookkeeping_before_claiming(control, monkeypatch, expires):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from synthetic_evaluation import supervisor
+
+    binding = control.binding
+    name = control.responses["start"]["name"]
+    control.responses["execution"]["properties"]["status"] = "Running"
+    monkeypatch.setenv("RELEASE", json.dumps(binding["release"]))
+    monkeypatch.setenv("SIZING_FINGERPRINT", binding["fingerprint"])
+    monkeypatch.setenv("SCHEDULE", json.dumps(control.sizing["schedule"]))
+    monkeypatch.setattr(supervisor, "conservative_clock", lambda: control.now)
+    entered, finish = Event(), Event()
+    arm = control.arm
+
+    def delayed_arm(method, path, **kwargs):
+        response = arm(method, path, **kwargs)
+        if path.endswith("/start"):
+            entered.set()
+            assert finish.wait(5)
+        return response
+
+    control.arm = delayed_arm
+    stages = []
+
+    def request(operation, body):
+        if operation == "receipt":
+            assert body["body"]["binding"] == binding
+            stages.append("receipt")
+            return {"ok": True}
+        if "signature" in body:
+            stages.append("claim")
+            return control.claim(body)
+        stages.append("challenge")
+        return control.challenge(body)
+
+    def evaluate(authorized, _):
+        assert authorized == binding and control.store.value["run"]["claim"]
+        stages.append("evaluate")
+        return {"model": True, "pii": True, "detection": True}
+
+    with ThreadPoolExecutor(1) as pool:
+        started = pool.submit(control.start, binding)
+
+        def finish_start(_):
+            assert control.store.value["run"]["host_id"] is None
+            assert control.store.value["run"]["challenge"] is None
+            finish.set()
+            started.result(timeout=5)
+            if expires:
+                control.clock[0] += control.sizing["schedule"]["startup_seconds"]
+
+        monkeypatch.setattr(supervisor.time, "sleep", finish_start)
+        try:
+            assert entered.wait(5)
+            assert supervisor.run(name, request, evaluate) == int(expires)
+        finally:
+            finish.set()
+    expected = ["challenge"] if expires else ["challenge", "challenge", "claim", "evaluate", "receipt"]
+    assert stages == expected
+    assert [path for method, path, _ in control.calls if method == "POST"] == [
+        control.job + "/start"
+    ]
+
+
 @pytest.mark.parametrize("principal", ["unknown", "delivery", "dispatch"])
 def test_wrong_first_claimant(control, principal):
     from synthetic_control.admission import authorize

@@ -219,23 +219,44 @@ def smoke(binding: Record, message: Message) -> Record:
         return checks
 
 
+def await_challenge(signer: Signer, request: Message, clock: Callable[[], float]) -> Record:
+    started = clock()
+    waiting = {"status": "waiting_for_start"}
+    challenge = request("claim", signer.identity)
+    if challenge == waiting:
+        budget = decoded(os.environ["SCHEDULE"])["startup_seconds"]
+        require(type(budget) is int and 0 < budget <= 1800)
+        deadline = started + budget
+        with alarm(deadline, clock):
+            while challenge == waiting:
+                remaining = deadline - clock()
+                require(remaining > 0)
+                time.sleep(min(1, remaining))
+                require(clock() < deadline)
+                challenge = request("claim", signer.identity)
+        require(clock() < deadline)
+    return challenge
+
+
 def run(name: str, request: Message, evaluate: Callable[[Record, Message], Record]) -> int:
     binding = None
     try:
         clock = conservative_clock()
         require(re.fullmatch("[a-z0-9-]{1,128}", name))
         signer = Signer(name)
-        challenge = request("claim", signer.identity)
+        challenge = await_challenge(signer, request, clock)
         require(challenge["host_id"].endswith("/executions/" + name))
-        confirmed = request("claim", signer.prove(challenge))
-        require(confirmed == {"binding": challenge["binding"], "fence": challenge["fence"]})
-        binding = confirmed["binding"]
+        candidate = challenge["binding"]
         require(
-            binding["release"] == decoded(os.environ["RELEASE"])
-            and binding["fingerprint"] == os.environ["SIZING_FINGERPRINT"]
-            and binding["requested_at"] <= clock() < binding["deadline"]
-            and binding["deadline"] == binding["requested_at"] + 1800
+            candidate["release"] == decoded(os.environ["RELEASE"])
+            and candidate["fingerprint"] == os.environ["SIZING_FINGERPRINT"]
+            and candidate["requested_at"] <= clock() < candidate["deadline"]
+            and candidate["deadline"] == candidate["requested_at"] + 1800
         )
+        confirmed = request("claim", signer.prove(challenge))
+        require(confirmed == {"binding": candidate, "fence": challenge["fence"]})
+        binding = confirmed["binding"]
+        require(clock() < binding["deadline"])
 
         def message(operation: str, body: Record) -> Record:
             return request(operation, signer.message(operation, body))

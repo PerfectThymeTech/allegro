@@ -251,6 +251,10 @@ rechecks the exact reservation, fence and deadline, including at the HTTP/1.1
 header write after connection setup. A refusal before transmission
 records failure and definitive non-launch without inventing an exit time. Once
 dispatched, even a lost response must keep the slot closed.
+If the supervisor arrives before the controller records the Start execution ID,
+it can poll only for readiness within the reviewed startup budget. The controller
+returns no grant while waiting and checks the original deadline on every request.
+The supervisor still submits the signed claim only once; it never restarts the job.
 If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
 deadline revokes authority independently; stop local work and sends by expiry, discard
 late results and request named stop as soon as the exact execution is known.
