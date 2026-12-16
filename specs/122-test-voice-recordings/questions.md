@@ -2,23 +2,22 @@
 feature: 122-test-voice-recordings
 gate: implement
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation questions
 
-## Q3: Publication history (T047)
+## Answered Q3: Publication history (T047)
 
 **Question:** Has a maintainer cleaned the branch history so the unchanged
 publication guard passes with full history?
 
-While the management tests were running, I committed generated package mirror
-URLs in `75b1545`. `1f5ead8` restored the reviewed lock exactly, but the guard
-matches both the addition and the removal. Another revert cannot clear them.
-
-**Recommended:** Preserve the one-line `dev` fixture fix and this ledger update
-while removing both lockfile changes from published history. Verify the guard
-in a full checkout, then comment `@copilot Q3: cleaned, resume T047` on PR #194.
+**Answer:** @marvinbuss confirmed cleanup at `46f711b` in
+[PR comment 7767326035](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7767326035).
+The unchanged publication guard passed on files, index and full history.
+The `dev` fixture fix remains in `e566c0c`, and both application trees match
+the published ancestor `83a3b84`. Resume T047 and convergence under the
+existing approval, without publication, deployment, live recording or merge.
 
 ## T046 inputs (round 1)
 
