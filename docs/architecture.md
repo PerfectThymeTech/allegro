@@ -348,7 +348,8 @@ outcome at the next close. Length sums active intervals, excluding closed gaps a
 idle wait. Turns after goodbye count only in a metric.
 
 Only a new admission creates a record. A continuation queues behind a known create and
-rechecks a miss off the caller path. Positive evidence of expiry counts as missing; an
+rechecks a miss off the caller path. Confirmed expiry, even at a periodic checkpoint,
+retires the observer and counts as missing once for the turn. An
 unconfirmed absence at the deadline counts as a drop. Neither imports history or creates
 a replacement. See [record drops](runbooks/monitoring.md#conversation-record-drops).
 

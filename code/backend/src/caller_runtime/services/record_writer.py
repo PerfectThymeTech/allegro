@@ -744,7 +744,7 @@ class RecordWriter:
                         await self._dispatch(job, budget)
             except RecordExpired:
                 if job.observer:
-                    self._discard(job, "missing")
+                    self._discard(job, "missing", discard_turn=True)
             except AmbiguousCommit:
                 self.observe("failed", job.observer, started=job.queued_at)
                 self._discard(job, "dropped", discard_turn=True)

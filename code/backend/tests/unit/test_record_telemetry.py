@@ -135,6 +135,33 @@ async def test_diagnostic_failures_never_abort_recording(observed, monkeypatch):
     assert not telemetry.events
 
 
+@pytest.mark.parametrize("queued_final", [False, True])
+async def test_confirmed_periodic_expiry_retires_the_whole_turn_once(observed, queued_final):
+    store, replica, _, telemetry, reader = observed
+    now = store.clock.utc_now
+    repo = RecordRepository(container=replica, utc_now=now, test_ttl_seconds=1)
+    async with RecordWriter(repo, utc_now=now, telemetry=telemetry) as writer:
+        writer.begin(start(store, "chat", "text"), new=True).waiting()
+        await writer.flush()
+        turn = writer.begin(start(store, "chat", "text"), new=False)
+        await writer.flush()
+        before = telemetry.events
+        store.clock.advance(10)
+        writer.tick()
+        if queued_final:
+            turn.end("goodbye")
+        await writer.flush()
+        store.clock.advance(10)
+        writer.tick()
+        turn.end("goodbye")
+        await writer.flush()
+        assert writer.counts["missing"] == 1
+        assert turn.discard and turn not in writer.active
+        assert telemetry.events == before
+        assert len(store.attempts) == len(store._versions["chat"]) == 3
+    assert counts(reader) == {"written": 3, "missing": 1}
+
+
 async def test_late_and_missing_are_metric_only_and_uncertainty_is_one_drop(observed):
     store, _, writer, telemetry, reader = observed
     async with writer:
