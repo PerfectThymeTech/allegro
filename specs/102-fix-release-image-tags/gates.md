@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 5
+converge_passes: 6
 converge_gap_passes: 0
 review_rounds: 9
 updated: 2026-12-16
@@ -113,3 +113,4 @@ on the human's behalf.
 - 2026-12-16 — T028 (4945435270): 12 previously successful releases with invalid post-pull bytes or media types now fail partial for either tag and either image. Rechecks share the original deadline, keep validated evidence and stop further writes. All 345 offline publication and int-copy cases passed.
 - 2026-12-16 — T029 (4945435283): 10 readback cases exposed eager or unvalidated responses. A 30 s limit including authorization and 4 MiB response cap now protect the summary. Both images retain unknown write state on expiry, oversize or malformed evidence, with no later write; conflicting validated digests stay visible. All 359 offline publication and int-copy tests passed.
 - 2026-12-16 — review round 9: 3 applied (maintainer fixes already at head), 0 rejected, 0 escalated; confirmed T027 (e0541b9ce7), T028 (2d3f0bcd68) and T029 (5ce5010eba) in the three already-resolved threads
+- 2026-12-16 — Pass 6: converged after T027–T029. No gaps across 13 requirements, 4 success criteria, 12 scenarios, 7 plan targets and 29 tasks. All 359 offline publication and int-copy tests passed, including 104 focused cases. Windows/Linux script type checks, action pins, documentation links and applicable hooks in a full-depth branch clone passed. Hosted Windows and Linux source and tooling checks passed on 5ce5010 (run 49794735443). Integrated the ledger-only round 9 acknowledgements before recording this pass.
