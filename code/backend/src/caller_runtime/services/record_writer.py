@@ -246,7 +246,10 @@ class Observer:
                 self.writer.observe("failed", self)
             else:
                 self.late = proof.goodbye is not None and proof.goodbye < self.nonce
-                self.verified = self.verified or proof.current or proof.saved == self.nonce
+                # A later save can advance savedOrder but cannot replace the first goodbye.
+                self.verified = (
+                    self.verified or proof.current or self.nonce in (proof.saved, proof.goodbye)
+                )
             if self.verified or self.late or rechecked:
                 break
             with suppress(TimeoutError):

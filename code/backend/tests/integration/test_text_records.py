@@ -167,6 +167,53 @@ def test_competing_history_save_cannot_prove_stale_restored_position(endpoint, m
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_sticky_goodbye_proves_a_lost_save_after_a_later_turn_advances_history(
+    endpoint, monkeypatch
+):
+    portal = endpoint.client.portal
+    writer = endpoint.runtime.records
+    key = identifier(open_conversation(endpoint, 1))
+    portal.call(writer.flush)
+    endpoint.clock.advance(1)
+    endpoint.controls["wire_actions"] = [("handover_2", {})]
+    save = endpoint.history.replace_item
+    project = endpoint.scripts.execute_stored_procedure
+    checking, advanced = asyncio.Event(), asyncio.Event()
+    proofs = []
+
+    async def held_projection(*args, **kwargs):
+        checking.set()
+        await advanced.wait()
+        proof = await project(*args, **kwargs)
+        proofs.append(proof)
+        return proof
+
+    async def lost(*args, **kwargs):
+        await asyncio.wait_for(checking.wait(), 1)
+        await save(*args, **kwargs)
+        raise TimeoutError
+
+    monkeypatch.setattr(endpoint.scripts, "execute_stored_procedure", held_projection)
+    with monkeypatch.context() as patch:
+        patch.setattr(endpoint.history, "replace_item", lost)
+        response = endpoint.post(2, conversationId=key)
+        assert parse_sse(response.text)[-1][0] == "error"
+    marker = endpoint.history.records[key]["goodbyeOrder"]
+    endpoint.clock.advance(1)
+    assert identifier(endpoint.post(3, conversationId=key)) == key
+    latest = endpoint.history.records[key]
+    assert latest["goodbyeOrder"] == marker != latest["savedOrder"]
+    portal.call(advanced.set)
+    portal.call(writer.flush)
+    assert proofs[0] == {"current": False, "saved": latest["savedOrder"], "goodbye": marker}
+    versions = endpoint.records._versions[key]
+    assert len(versions) == 4
+    assert versions[-1].document["endReason"] == "goodbye"
+    assert versions[-1].document["turnId"] == marker
+    assert writer.counts["late"] == 1 and not writer.counts["dropped"]
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 @pytest.mark.parametrize("new", [False, True])
 @pytest.mark.parametrize("proof", ["confirmed", "transient", "unavailable"])
 def test_lost_goodbye_save_response_requires_primary_proof(endpoint, monkeypatch, new, proof):
