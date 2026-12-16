@@ -107,6 +107,39 @@ Neither kind is an alternative infrastructure-as-code tool. Each is listed below
 | Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (Managed Identity Contributor on the deployment identity) | [Renaming the repository](#renaming-the-repository) |
 | Run `copy_int_images.py` to copy the int-pinned image tags with the same digests | Once, after the first successful public publication under `ghcr.io/perfectthymetech/allegro/*` and before the next int deploy | Maintainer with read access to the source and write access to both destination packages | [One-time copy of the int tags](image-publishing.md#one-time-copy-of-the-int-tags) |
 
+## Synthetic control API prerequisite
+
+Evaluation is off by default. Do not enable the existing environment's public access
+to accommodate it. Only the control app needs external HTTPS; it must authenticate
+every route. The supervisor job has no ingress. Both providers and the regional
+admission container are private. Terraform creates the container through ARM, not
+the Blob data plane. This storage is **not** the Terraform backend.
+
+Before proposing an enabled plan, the directory administrator checks an **existing**,
+dedicated, single-tenant Entra API and enterprise application in the deployment tenant.
+Preview with read-only `az ad app show --id <api-client-id>` and
+`az ad sp show --id <api-client-id>` in that tenant. Check `AzureADMyOrg`,
+`api://<api-client-id>`, v2 access tokens, no delegated access, credentials or
+redirect URIs, and no reuse of runtime or management audiences. Record only the
+client ID in `app_environment.synthetic_controller.api_client_id`. If missing,
+ambiguous or incorrect, stop. Directory creation/repair requires a separately
+reviewed, tested, idempotent administrator script with preview and rollback per
+the checklist above. The existing application registration script does not set
+up this API. Never grant directory writes to delivery or evaluation.
+
+Verify the immutable GitHub owner and repository IDs, `int-evaluation` main-only
+policy, no bypass or self-review, and the exact federated subject. Before activation,
+check app-only tokens against the tenant, audience and separate principal allowlists
+for dispatch, job and maintenance; reject other callers and cross-route requests.
+Verify effective assignments including inherited ones. Only the controller can
+start the job: its role cannot enforce a bodyless Start. Review the actual code,
+digest promotion, ingress, rights and cost separately. Language's `analyze-text`
+permission covers the operation; enforce English detection and PII only in the job.
+If verification fails, keep admission frozen. To roll back, confirm shutdown and
+retire through protected delivery before the directory administrator removes
+dedicated access or registration via its owning procedure. Never delete shared
+identities or remove Terraform-managed bindings in the directory.
+
 ## Renaming the repository
 
 The product is called Allegro; the repository moves from `marvinbuss/caller-ai` to `marvinbuss/allegro`. The

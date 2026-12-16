@@ -128,11 +128,20 @@ module "synthetic_identity" {
 }
 
 locals {
-  synthetic_principals = { model = "job", language = "job" }
-  synthetic_scopes     = { for key, account in azurerm_cognitive_account.synthetic : key => account.id }
+  synthetic_principals = { model = "job", language = "job", job = "controller", state = "controller" }
+  synthetic_scopes = local.evaluating ? {
+    model    = local.evaluation_services.model_account_id
+    language = local.evaluation_services.language_account_id
+    job      = azurerm_container_app_job.synthetic[0].id
+    state    = azapi_resource.synthetic_container[0].id
+  } : {}
   synthetic_data_actions = {
     model    = ["Microsoft.CognitiveServices/accounts/OpenAI/deployments/chat/completions/action"]
     language = ["Microsoft.CognitiveServices/accounts/Language/analyze-text/action"]
+    state = [
+      "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read",
+      "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write"
+    ]
   }
 }
 
@@ -142,7 +151,13 @@ resource "azurerm_role_definition" "synthetic" {
   name  = "${local.evaluation.names.job}-${each.key}"
   scope = azurerm_resource_group.apps.id
   permissions {
-    data_actions = local.synthetic_data_actions[each.key]
+    actions = each.key == "job" ? [
+      "Microsoft.App/jobs/read",
+      "Microsoft.App/jobs/start/action",
+      "Microsoft.App/jobs/execution/read",
+      "Microsoft.App/jobs/stop/execution/action"
+    ] : []
+    data_actions = lookup(local.synthetic_data_actions, each.key, [])
   }
 }
 

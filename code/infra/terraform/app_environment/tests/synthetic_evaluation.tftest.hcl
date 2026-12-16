@@ -194,6 +194,26 @@ run "isolated_allocation" {
   command = plan
 
   override_module {
+    target          = module.synthetic_identity["job"]
+    override_during = plan
+    outputs = {
+      id           = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-fixture-job"
+      principal_id = "00000000-0000-4000-8000-000000000051"
+      client_id    = "00000000-0000-4000-8000-000000000052"
+    }
+  }
+
+  override_module {
+    target          = module.synthetic_identity["controller"]
+    override_during = plan
+    outputs = {
+      id           = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-fixture-controller"
+      principal_id = "00000000-0000-4000-8000-000000000053"
+      client_id    = "00000000-0000-4000-8000-000000000054"
+    }
+  }
+
+  override_module {
     target          = module.monitoring
     override_during = plan
     outputs = {
@@ -276,6 +296,9 @@ run "isolated_allocation" {
   assert {
     condition = (
       local.synthetic_principals == { job = "controller", state = "controller", model = "job", language = "job" } &&
+      one(azurerm_container_app_job.synthetic[0].identity[0].identity_ids) == module.synthetic_identity["job"].id &&
+      one(azurerm_container_app.synthetic[0].identity[0].identity_ids) == module.synthetic_identity["controller"].id &&
+      alltrue([for key, grant in azurerm_role_assignment.synthetic : grant.principal_id == module.synthetic_identity[local.synthetic_principals[key]].principal_id]) &&
       toset(azurerm_role_definition.synthetic["job"].permissions[0].actions) == toset([
         "Microsoft.App/jobs/read", "Microsoft.App/jobs/start/action", "Microsoft.App/jobs/execution/read", "Microsoft.App/jobs/stop/execution/action"
       ]) &&
