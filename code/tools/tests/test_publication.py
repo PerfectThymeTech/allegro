@@ -38,15 +38,19 @@ def run(
     env = fixture_env(root)
     if index:
         env["GIT_INDEX_FILE"] = str(index)
-    result = subprocess.run(
+    raw = subprocess.run(
         args,
         cwd=root,
         env=env,
-        input=stdin,
+        input=stdin.encode(),
         capture_output=True,
-        text=True,
-        errors="replace",
         timeout=30,
+    )
+    result = subprocess.CompletedProcess(
+        args,
+        raw.returncode,
+        raw.stdout.decode(errors="replace"),
+        raw.stderr.decode(errors="replace"),
     )
     # Pytest's assertion rewriting would include the offending output in a failure.
     check_output(result.stdout, result.stderr)
@@ -97,8 +101,8 @@ def repository(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize("stream", ["stdout", "stderr"])
 def test_fixture_rejects_unsafe_output_without_echo(monkeypatch, tmp_path, stream):
-    result = subprocess.CompletedProcess(["git"], 1, stdout="", stderr="")
-    setattr(result, stream, PRIVATE)
+    result = subprocess.CompletedProcess(["git"], 1, stdout=b"", stderr=b"")
+    setattr(result, stream, PRIVATE.encode())
     monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: result)
     with pytest.raises(pytest.fail.Exception, match="^fixture output disclosed package settings$"):
         run(tmp_path, "git", expected=1)
@@ -391,3 +395,17 @@ def test_outbound_uses_only_advertised_history(repository):
             assert introduction in result.stderr
         else:
             assert "publication_input_invalid" in result.stderr
+
+
+def test_outbound_rejects_malformed_and_non_commit_updates(repository, guard):
+    head = oid(repository)
+    zero = "0" * len(head)
+    for line in (
+        f"HEAD {head} refs/heads/bad..name {zero}\n",
+        f"HEAD {head} refs/heads/main {zero}",
+        f"HEAD {zero} refs/heads/main {head}\n",
+        f"(delete) {head} refs/heads/main {zero}\n",
+        f"HEAD {oid(repository, 'HEAD^{tree}')} refs/tags/tree {zero}\n",
+    ):
+        with pytest.raises(guard.PublicationError, match="^publication_input_invalid"):
+            guard.check_outbound(repository, line.encode())

@@ -1,5 +1,7 @@
 """Reject private feed URLs and relocate unchanged locks against verified public metadata.
 
+`index` checks the active staged snapshot. `outbound` reads Git pre-push updates from stdin
+and checks the complete history to be published, without consulting remote-tracking refs.
 `check` (the default) scans the working files, Git index and locally available history for
 private feed URLs. It reports fixed diagnostics, never matching values. `relocate` rewrites the
 Python and frontend lock files that were resolved through a private mirror so they point at the
@@ -29,6 +31,7 @@ PROJECTS = ("backend", "management", "tools")
 URLS = re.compile(r"https?://[^\s\x00\"'<>`]+", re.IGNORECASE)
 OBJECT_ID = re.compile(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 MAX_BATCH_BYTES = 16 * 1024 * 1024
+MAX_PUSH_BYTES = 1024 * 1024
 INVALID = "publication_input_invalid: correct the input and retry"
 UNAVAILABLE = "publication_git_check_unavailable: restore Git and retry"
 INCOMPLETE = "publication_history_incomplete: run git fetch --refetch --no-filter origin and retry"
@@ -217,6 +220,99 @@ def has_private_origin(content: bytes) -> bool:
     return False
 
 
+def path_prefix(name: str) -> str:
+    safe = re.fullmatch(r"[A-Za-z0-9._/-]+", name) and not re.search(
+        r"feedproxy|\.pkgs\.", name, re.IGNORECASE
+    )
+    return f"{name}: " if safe else ""
+
+
+def check_index(root: Path) -> None:
+    """Read stage-zero blob IDs from the active index, never paths on disk."""
+    args = ("ls-files", "--stage", "--full-name", "-z")
+    snapshot = git(root, *args)
+    paths: dict[bytes, bytes] = {}
+    for record in nul_records(snapshot):
+        header, _, path = record.partition(b"\t")
+        fields = header.split()
+        if not path or len(fields) != 3 or fields[2] != b"0":
+            raise PublicationError(INVALID)
+        if fields[0] not in (b"100644", b"100755", b"120000"):
+            raise PublicationError(INVALID)
+        paths.setdefault(object_id(fields[1]), path)
+    match = first_private_blob(root, list(paths))
+    if match is not None:
+        prefix = path_prefix(paths[match].decode("utf-8", errors="replace"))
+        raise PublicationError(
+            f"{prefix}publication_index_contains_private_origin: correct and re-stage the file"
+        )
+    if git(root, *args) != snapshot:
+        raise PublicationError(INVALID)
+
+
+def push_commits(root: Path, ids: Sequence[bytes]) -> dict[bytes, str]:
+    """Peel annotated tags and reject non-commit targets before walking history."""
+    request = b"".join(object_id(oid) + b"^{}\n" for oid in ids)
+    lines = git(root, "cat-file", "--batch-check", data=request).splitlines()
+    if len(lines) != len(ids):
+        raise PublicationError(INVALID)
+    commits = {}
+    for oid, line in zip(ids, lines, strict=True):
+        if line.endswith(b" missing"):
+            raise PublicationError(INCOMPLETE)
+        fields = line.split()
+        if len(fields) != 3 or fields[1] != b"commit":
+            raise PublicationError(INVALID)
+        commits[oid] = object_id(fields[0]).decode()
+    return commits
+
+
+def check_outbound(root: Path, data: bytes) -> None:
+    """Only the advertised old ID of each update establishes its exclusion boundary."""
+    if not data:
+        return  # Git can invoke pre-push with no updates.
+    if len(data) > MAX_PUSH_BYTES or not data.endswith(b"\n"):
+        raise PublicationError(INVALID)
+    algorithm = git(root, "rev-parse", "--show-object-format").strip()
+    width = {b"sha1": 40, b"sha256": 64}.get(algorithm)
+    if not width:
+        raise PublicationError(UNAVAILABLE)
+    zero = b"0" * width
+    updates: dict[bytes, set[bytes]] = {}
+    ids: set[bytes] = set()
+    for line in data[:-1].split(b"\n"):
+        fields = line.split(b" ")
+        if len(fields) != 4 or re.search(rb"[\x00-\x1f\x7f]", line):
+            raise PublicationError(INVALID)
+        local, new, remote, old = fields
+        if not local or not remote.startswith(b"refs/") or len(new) != width or len(old) != width:
+            raise PublicationError(INVALID)
+        git(root, "check-ref-format", os.fsdecode(remote), failure=INVALID)
+        if new == zero:
+            if local != b"(delete)":
+                raise PublicationError(INVALID)
+            object_id(old)
+            continue
+        if local == b"(delete)":
+            raise PublicationError(INVALID)
+        ids.add(object_id(new))
+        if old != zero:
+            ids.add(object_id(old))
+        updates.setdefault(old, set()).add(new)
+
+    if not updates:
+        return
+    commits = push_commits(root, sorted(ids))
+    for old, tips in updates.items():
+        exclude = [] if old == zero else [commits[old]]
+        match = first_introduction(root, [commits[tip] for tip in sorted(tips)], exclude)
+        if match:
+            raise PublicationError(
+                f"publication_history_contains_private_origin: {match} "
+                "see docs/security.md#package-origin-recovery"
+            )
+
+
 def check_paths(paths: list[Path], root: Path) -> int:
     failed = False
     for path in paths:
@@ -229,11 +325,7 @@ def check_paths(paths: list[Path], root: Path) -> int:
             failed = True
             continue
         if has_private_origin(path.read_bytes()):
-            name = path.relative_to(root).as_posix()
-            safe = re.fullmatch(r"[A-Za-z0-9._/-]+", name) and not re.search(
-                r"feedproxy|\.pkgs\.", name, re.IGNORECASE
-            )
-            prefix = f"{name}: " if safe else ""
+            prefix = path_prefix(path.relative_to(root).as_posix())
             print(f"{prefix}private_package_origin: correct the file and retry", file=sys.stderr)
             failed = True
     return int(failed)
@@ -352,12 +444,18 @@ def execute() -> int:
     parser = PublicationParser(description=__doc__)
     parser.add_argument(
         "command",
-        choices=("check", "inventory", "relocate", "frontend"),
+        choices=("check", "index", "outbound", "inventory", "relocate", "frontend"),
         nargs="?",
         default="check",
     )
     parser.add_argument("--metadata", type=Path)
     options = parser.parse_args()
+    if options.command == "index":
+        check_index(ROOT)
+        return 0
+    if options.command == "outbound":
+        check_outbound(ROOT, sys.stdin.buffer.read(MAX_PUSH_BYTES + 1))
+        return 0
     if options.command == "frontend":
         try:
             path = ROOT / "code/management/reflex.lock/bun.lock"
