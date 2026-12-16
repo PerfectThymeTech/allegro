@@ -631,6 +631,9 @@ class RecordWriter:
         origin: str | None = None,
         discard_turn: bool = False,
     ) -> None:
+        # A rejected final may already have accounted for an in-flight create or resume.
+        if job.kind != "periodic" and job.observer and job.observer.discard:
+            return
         if job.model is not None:
             self._pending_calls.pop(job.model, None)
         self.observe(reason, job.observer, started=job.queued_at, deferred=deferred, origin=origin)

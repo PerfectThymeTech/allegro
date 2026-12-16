@@ -6,7 +6,7 @@ import pytest
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.observability import Telemetry
-from caller_runtime.services.record_writer import RecordWriter
+from caller_runtime.services.record_writer import RecordWriter, Snapshot
 from tests.record_doubles import RecordStore
 from tests.unit.test_metrics import measured as measured
 from tests.unit.test_metrics import points
@@ -89,6 +89,35 @@ async def test_rejected_final_releases_empty_queue_once_without_logging_inline(
         assert points(reader)["caller.saturation"][0].value == 0
     assert counts(reader) == {"dropped": 1}
     assert len(telemetry.events) == 1 and "sk-private" not in str(telemetry.events)
+
+
+async def test_rejected_final_and_failing_inflight_create_are_one_logical_loss(
+    observed, monkeypatch
+):
+    store, replica, writer, telemetry, reader = observed
+    monkeypatch.setattr("caller_runtime.services.record_writer.MAX_PENDING", 1)
+    entered, release = asyncio.Event(), asyncio.Event()
+    create = replica.create_item
+
+    async def held(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return await create(*args, **kwargs)
+
+    monkeypatch.setattr(replica, "create_item", held)
+    replica.failures.extend([503, 503])
+    async with writer:
+        turn = writer.begin(start(store, "chat"), new=True)
+        await asyncio.wait_for(entered.wait(), 1)
+        now = store.clock.utc_now()
+        writer.enqueue(Snapshot("chat", "sweep", now, now))
+        turn.end("stopped")
+        assert writer.counts["dropped"] == 1
+        release.set()
+        await asyncio.wait_for(writer.flush(), 7)
+    assert len(store.attempts) == 2
+    assert counts(reader) == {"failed": 1, "dropped": 1}
+    assert [event["reason_code"] for event in telemetry.events].count("dropped") == 1
 
 
 async def test_diagnostic_failures_never_abort_recording(observed, monkeypatch):
