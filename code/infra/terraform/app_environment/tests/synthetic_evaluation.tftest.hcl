@@ -196,6 +196,32 @@ run "isolated_allocation" {
   command = plan
 
   override_module {
+    target          = module.synthetic_endpoint["model"]
+    override_during = plan
+    outputs = {
+      private_ip_address = "10.0.0.4"
+      private_dns_zone_configs = [
+        {
+          private_dns_zone_id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-network/providers/Microsoft.Network/privateDnsZones/privatelink.cognitiveservices.azure.com"
+          record_sets         = [{ name = "fixture-model", type = "A", ip_addresses = ["10.0.0.4"] }]
+        },
+        {
+          private_dns_zone_id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-network/providers/Microsoft.Network/privateDnsZones/privatelink.openai.azure.com"
+          record_sets = [
+            { name = "another-model", type = "A", ip_addresses = ["10.0.0.5"] },
+            { name = "fixture-model", type = "A", ip_addresses = ["10.0.0.6"] }
+          ]
+        }
+      ]
+    }
+  }
+
+  assert {
+    condition     = local.supervisor_settings.MODEL_PRIVATE_IP == "10.0.0.6"
+    error_message = "Pin the exact model A record in the OpenAI zone, not the first NIC address."
+  }
+
+  override_module {
     target          = module.synthetic_identity["job"]
     override_during = plan
     outputs = {
@@ -342,6 +368,29 @@ run "isolated_allocation" {
     )
     error_message = "Regional execution-correlated telemetry must alert the existing action group."
   }
+}
+
+run "reject_ambiguous_model_address" {
+  command = plan
+
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = var.control })
+  }
+
+  override_module {
+    target          = module.synthetic_endpoint["model"]
+    override_during = plan
+    outputs = {
+      private_ip_address = "10.0.0.4"
+      private_dns_zone_configs = [{
+        private_dns_zone_id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-network/providers/Microsoft.Network/privateDnsZones/privatelink.openai.azure.com"
+        record_sets         = [{ name = "fixture-model", type = "A", ip_addresses = ["10.0.0.4", "10.0.0.6"] }]
+      }]
+    }
+  }
+
+  expect_failures = [azurerm_container_app_job.synthetic[0]]
 }
 
 run "reject_reused_controller_image" {

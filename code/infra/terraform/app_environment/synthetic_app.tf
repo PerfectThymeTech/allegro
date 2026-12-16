@@ -1,11 +1,19 @@
 locals {
+  # The first NIC address need not serve the OpenAI hostname on a multi-zone endpoint.
+  model_private_ips = local.evaluating ? flatten([
+    for zone in module.synthetic_endpoint["model"].private_dns_zone_configs : [
+      for record in zone.record_sets : record.ip_addresses
+      if record.type == "A" && lower(record.name) == lower(local.evaluation.names.model)
+    ] if lower(zone.private_dns_zone_id) == lower(local.zones.openai)
+  ]) : []
+
   supervisor_settings = local.evaluating ? {
     AZURE_CLIENT_ID     = module.synthetic_identity["job"].client_id
     AZURE_TENANT_ID     = var.environment.tenant_id
     CONTROL_ORIGIN      = "https://${local.evaluation.names.controller}.${module.container_app_environment.default_domain}"
     CONTROL_AUDIENCE    = local.control.api_client_id
     MODEL_ENDPOINT      = local.evaluation_services.model_endpoint
-    MODEL_PRIVATE_IP    = module.synthetic_endpoint["model"].private_ip_address
+    MODEL_PRIVATE_IP    = length(local.model_private_ips) == 1 ? local.model_private_ips[0] : null
     MODEL_DEPLOYMENT    = local.evaluation_services.deployment
     LANGUAGE_ENDPOINT   = local.evaluation_services.language_endpoint
     LANGUAGE_PRIVATE_IP = module.synthetic_endpoint["language"].private_ip_address
@@ -30,6 +38,13 @@ resource "azurerm_container_app_job" "synthetic" {
   replica_timeout_in_seconds   = local.limits.timeout_seconds
   replica_retry_limit          = 0
   tags                         = local.tags
+
+  lifecycle {
+    precondition {
+      condition     = length(local.model_private_ips) == 1
+      error_message = "The model endpoint must publish exactly one address for its OpenAI private DNS A record."
+    }
+  }
 
   identity {
     type         = "UserAssigned"

@@ -169,6 +169,12 @@ not evidence. Keep rejecting unreviewed changes and consumer grants.
    audience and route-specific permissions. Reject wrong principals and cross-route
    tokens. The dispatch identity has no ARM, provider or storage role. Initialize the
    private control record only for a new, unused container per the tenant procedure.
+   Verify that the model hostname resolves inside the job network to exactly the
+   private address published for that account in `privatelink.openai.azure.com`.
+   Terraform pins this endpoint-managed A record, not the first NIC address.
+   Missing, ambiguous or mismatched records block use. Check zone links and
+   connection approval; never substitute another private address. Mock plans
+   demonstrate record selection, not Azure DNS resolution.
 2. From a separately approved Azure network outside the VNet without application access,
    require explicit **network-policy refusal** at both public service endpoints. Use
    content-free connectivity checks, never inference or text analysis. A timeout, DNS
