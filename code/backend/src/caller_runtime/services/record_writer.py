@@ -302,9 +302,14 @@ def reconcile(current: Record, job: Snapshot) -> Record:
         raise RecordUnavailable
     if current.end_reason == "goodbye":
         return current
+    if (
+        same
+        and (current.running or current.end_reason == "runtime_restart")
+        and job.at >= current.due_at
+    ):
+        # A sweep only persists the restart already visible to readers at this deadline.
+        return current
     if same and current.end_reason == "runtime_restart":
-        if job.at >= current.due_at:
-            return current
         # A delayed transition admitted before the sweep supersedes its projection.
         current = current.model_copy(
             update={

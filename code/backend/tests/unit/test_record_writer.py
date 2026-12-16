@@ -227,6 +227,56 @@ async def test_pace_retries_and_recover_without_replaying_discarded_work():
         assert all(times[i + 10] - t >= 1 for i, t in enumerate(times[:-10]))
 
 
+@pytest.mark.parametrize("sweep_first", [False, True])
+@pytest.mark.parametrize("stamp", [29, 30, 31])
+@pytest.mark.parametrize("kind", ["periodic", "waiting", "final"])
+async def test_restart_deadline_uses_snapshot_time_in_either_sweep_order(
+    sweep_first, stamp, kind, monkeypatch
+):
+    store = RecordStore()
+    now = store.clock.utc_now
+    origin = now()
+    channel = "text" if kind == "waiting" else "voice"
+    repo = RecordRepository(container=store.replica("a"), utc_now=now)
+    async with RecordWriter(repo, utc_now=now) as writer, worker(store, "b") as sweeper:
+        turn = writer.begin(start(store, "chat", channel), new=True)
+        await writer.flush()
+        # No checkpoint has committed since admission. Queue evidence without yielding
+        # and deliver it at +31, either before or after the competing replica's sweep.
+        pending = []
+        store.clock.advance(stamp)
+        turn.position("desk", "billing")
+        with monkeypatch.context() as patch:
+            patch.setattr(writer, "enqueue", pending.append)
+            if kind == "final":
+                turn.end("stopped")
+            else:
+                turn.submit(kind)
+        (job,) = pending
+        store.clock.advance(31 - stamp)
+        if sweep_first:
+            await sweeper.sweep()
+            await sweeper.flush()
+        writer.enqueue(job)
+        await writer.flush()
+        if not sweep_first:
+            await sweeper.sweep()
+            await sweeper.flush()
+        row = (await repo.load("chat")).record
+        if stamp >= 30:
+            assert row.end_reason == "runtime_restart" and row.outcome == "error"
+            assert row.last_checkpoint_at == row.ended_at == origin
+            assert row.current_agent_id == "welcome" and len(store._versions["chat"]) == 2
+        else:
+            assert row.current_agent_id == "desk"
+            if kind == "periodic":
+                assert row.running and row.last_checkpoint_at == job.at
+            elif kind == "waiting":
+                assert not row.running and row.status == "active" and row.last_reply_at == job.at
+            else:
+                assert row.end_reason == "stopped" and row.ended_at == job.at
+
+
 async def test_sweep_race_and_stale_checkpoint_cannot_revert_a_new_turn():
     store = RecordStore()
     async with worker(store) as a, worker(store, "b") as b:

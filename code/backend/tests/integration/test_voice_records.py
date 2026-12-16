@@ -45,7 +45,6 @@ from tests.integration.test_voice_session_end import (
     settle,
     speak,
     start,
-    to_idle_limit,
 )
 from tests.record_doubles import RecordStore
 from tests.unit.test_record_model import START
@@ -176,6 +175,18 @@ def test_verified_speech_interrupts_unplayed_audio(endpoint, source):
     assert endpoint.records._container.records[browser.ready["sessionId"]]["interruptCount"] == 1
 
 
+async def advance_live_voice(endpoint, clock, seconds):
+    """Advance the simulated conversation without skipping its ten-second heartbeats."""
+    writer = endpoint.runtime.records
+    await writer.flush()
+    while seconds >= 10:
+        clock.advance(10)
+        writer.tick()
+        await writer.flush()
+        seconds -= 10
+    clock.advance(seconds)
+
+
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 def test_expired_queue_clears_the_previous_community_answer(endpoint, admission_case):
     with endpoint.connect() as socket:
@@ -195,7 +206,9 @@ def test_expired_queue_clears_the_previous_community_answer(endpoint, admission_
                 provider_session_id=slot.resources["live"].attempt.provider_session_id,
                 delegation_id="expired-work",
             ).receipt
-            admission_case[3].advance(receipt.work.remaining(executor.utc_now()))
+            await advance_live_voice(
+                endpoint, admission_case[3], receipt.work.remaining(executor.utc_now())
+            )
             emit = AsyncMock()
             assert await executor.process_next(emit=emit)
             assert emit.call_args.args[0]["cleanupStatus"] == "active"
@@ -215,8 +228,10 @@ def test_server_goodbye_keeps_the_actual_end_code(endpoint, admission_case):
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         settle(endpoint)
-        endpoint.client.portal.call(endpoint.runtime.records.flush)
-        to_idle_limit(endpoint, admission_case[3])
+        clock = admission_case[3]
+        slot = endpoint.runtime._sessions[browser.ready["sessionId"]].policy.slot
+        remaining = (slot.idle_expires_at - clock.utc_now()).total_seconds() - 0.5
+        endpoint.client.portal.call(advance_live_voice, endpoint, clock, remaining)
         wait_for(lambda: said(provider, GOODBYE))
         speak(endpoint, GOODBYE)
         assert browser.until_ended()[-1]["code"] == "inactivity"
