@@ -29,6 +29,22 @@ not fail the cases after it. The speech cases use "Mute input" and "Mute output"
 
 Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-markers` is on.
 
+## Package history in CI
+
+**Candidate package history** must succeed for `Project checks` on drafts and ready PRs.
+A prior test pass, reused build or clean final lock cannot replace the
+[commit, push and candidate checks](development-setup.md#package-origin-checks).
+An introduction followed by a revert still fails: use the reported commit SHA for
+[package origin recovery](security.md#package-origin-recovery), not the matching text.
+Missing ancestry or a test merge with the wrong parents also blocks the candidate.
+
+The same job checks the merge group's changes from its base, or the full tested history
+on a push to `main`. Manual dispatch must resolve the selected head to one open PR and
+its current test merge. It also runs **Repository package history** separately across
+all branches and tags. An unrelated contaminated branch fails that report even when
+the candidate passes. The report is not a `Project checks` dependency; `Harness checks`,
+`SDD gates` and `Dependency review` remain independent required checks.
+
 ## Management browser suites
 
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.

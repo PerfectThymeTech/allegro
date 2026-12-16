@@ -368,15 +368,6 @@ settings, but generate files only in [disposable projects](#frontend-and-browser
 The publication guard remains independent and rejects private origins even if someone
 force-stages ignored local settings.
 
-The publication guard scans tracked and untracked nonignored files, the index and all
-locally available Git refs. A pass in a shallow checkout covers only the available history.
-Diagnostics omit unsafe filenames, matching values and Git error output. If Git is unavailable
-or times out, restore it and retry; a failed check is not a clean result.
-
-```text
-uv run --project code/tools --no-sync python code/tools/scripts/check_publication.py check
-```
-
 For the initial relocation, each Python artifact's filename, SHA-256 and size matched public
 PyPI metadata before its URL changed. All three relocated locks pass uv's offline check;
 Bun accepts its registry-relative lock with every version/integrity retained. Public artifact
@@ -385,6 +376,48 @@ Python metadata; local uv/OpenSSL and npm public metadata TLS attempts failed, w
 bypass. Private originals and generated metadata remain ignored. Subsequent relocation uses
 `check_publication.py relocate --metadata <local-metadata.json>` and rejects missing/mismatched
 artifacts before writing. Do not guess URLs or remove lock/integrity checks to make CI pass.
+
+## Package origin checks
+
+[Install the hooks](#install-publication-hooks) before committing. Each diamond blocks
+on a match or an incomplete check. Frontend downloads stay outside the publication
+path: `ci.py frontend`, management tests (`quick` and `test`) and smoke/editor hosts
+discard generated locks rather than writing them back to the checkout.
+
+```mermaid
+flowchart LR
+    S[Staged content] --> C{Commit hook}
+    C -->|Clean| O[Outgoing commits]
+    O --> P{Push hook}
+    P -->|Clean| H{PR history}
+    H -->|Clean| M{Full merge candidate}
+    M -->|Clean| R[Review]
+    L[Tracked lock] -->|Read only copy| W[Ignored disposable workspace]
+    D[Private downloads] --> W
+    W --> G[Generation and tests]
+    G --> X[Discard generated lock]
+```
+
+Run the local check from the repository root with the prepared tools:
+
+```text
+uv run --project code/tools --no-sync python code/tools/scripts/check_publication.py check
+```
+
+| Entry point | What `check_publication.py` checks | What a pass does not prove |
+|---|---|---|
+| Local command above or `publication-origins` in pre-commit | `check`: tracked and nonignored untracked files, the index and history reachable from local refs | No coverage of unfetched refs or changes staged later |
+| Same command in a shallow checkout | `check` sees only available history | A clean tip says nothing about missing ancestors |
+| Contributor or agent commit hook | `index`: the active staged snapshot after earlier listeners, including binary blobs and files absent on disk | Not unstaged changes or prior commits |
+| Contributor or agent push hook | `outbound`: each proposed tip minus its advertised destination history. A new ref needs every reachable commit; deletions send none | Stale tracking refs and other remotes cannot establish a baseline. Running without Git's update stream tests no updates |
+| CI **Candidate package history** | `candidate`: PR commits outside the base, including side branches and the merge resolution, then `check` on the exact test merge with complete base and head ancestry | Not unrelated branches or tags |
+| CI **Repository package history** (manual dispatch) | `check --require-complete` in a separate full checkout of all branches and tags | The flag proves completeness of fetched history, not that an arbitrary local checkout fetched every ref |
+
+For `publication_history_incomplete`, run `git fetch --unshallow origin` for a shallow
+checkout or `git fetch --refetch --no-filter origin` for missing objects. Confirm the
+required refs are present and retry. Restore unavailable Git before retrying a failed
+or timed-out check. Diagnostics omit unsafe filenames, matching values and Git errors.
+For a committed match, stop and follow [package origin recovery](security.md#package-origin-recovery).
 
 ## Locked Python Preparation
 
