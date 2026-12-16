@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 0
-review_rounds: 5
+review_rounds: 6
 updated: 2026-12-16
 ---
 
@@ -99,3 +99,4 @@ on the human's behalf.
 - 2026-12-16 — Pass 3: converged after the duplicate-key fixes (21/21 tasks). All 240 locked offline publication tests, Ruff and action pins passed. Foundation CI 49691348020 passed on 87fcd21. Review decisions for 4938981551 and 4938981560 remain outside this pass.
 - 2026-12-16 — review round 4: 2 applied (maintainer fixes already at head), 0 rejected, 0 escalated; confirmed T020 (36493e44c) and T021 (87fcd212b) in the two already-resolved spec-conformance threads
 - 2026-12-16 — review round 5: 0 applied, 0 rejected, 1 escalated; triage round limit reached for Alpine package inventory coverage (FR-005, FR-011)
+- 2026-12-16 — review round 6: 0 applied, 0 rejected, 2 escalated; triage round limit reached for anonymous image pull verification (FR-006, FR-013) and strict registry and scan JSON decoding (FR-005, FR-008, FR-011, FR-012)
