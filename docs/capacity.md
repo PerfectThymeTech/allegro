@@ -269,8 +269,39 @@ deviation were **10.6 / 0.7 ms** for the 100-record page and **508.1 / 6.0 ms**
 for hourly aggregates. A diagnostic profile of one aggregate pass retained
 strict row validation and round-trip checks; it took 0.816 s under profiling.
 The earlier aggregate 503 was not reproduced, and the five-second read timeout
-was not changed. The prior Windows latency and aggregate failures remain
-unresolved; Windows has not been requalified.
+was not changed.
+
+**Hosted caller requalification (2026-12-16, `5a1b402`).** The complete
+backend suite passed on both [Windows Server 2022](https://github.com/PerfectThymeTech/allegro/actions/runs/49680255484/job/153028535166)
+and [Ubuntu 24.04](https://github.com/PerfectThymeTech/allegro/actions/runs/49680255484/job/153028534880):
+1,652 passed, no skips on each. This includes the five paired runs in each
+mode, unchanged event and model submissions, exact loss accounting and the
+1 ms turn / 0.1 ms frame limits. The Windows job was cancelled **after**
+the backend finished; Ubuntu failed a later frontend audit. Neither job is
+evidence of a green whole pipeline. Quiet pytest output records pass/fail,
+not the individual passing samples.
+
+**Local Windows diagnostic (`54649e3`), not a pass.** A profile of 100
+synthetic turns found 80 ms cumulative in observation, including 40 ms
+constructing initial records and 34 ms updating queue saturation.
+These are profiled totals, not latency percentiles. The local machine
+still missed the limits below. The failures did not reproduce on the
+hosted runners; these observations do not establish a production cause.
+
+| Mode | Turn median / spread (ms) | Frame median / spread (ms) |
+|---|---:|---:|
+| Healthy | 2.7458 / 1.8877 | 0.0888 / 0.3335 |
+| Delayed 3 s | 4.9552 / 1.8185 | 0.0402 / 0.2904 |
+| Failed | 2.7206 / 10.1355 | 0.0079 / 0.2451 |
+| Recovering | 3.5290 / 2.4485 | 0.0944 / 0.1791 |
+| Full queue | 3.7225 / 3.7699 | 0.1271 / 0.0893 |
+
+All 300 paired WebSocket sessions, 15,000 frames and 2,400 text turns
+matched. The metric matched 109 lost turns/sessions of 2,700. Of 1,054
+checkpoint offers, 286 were superseded and 70 depended on failed creates;
+all 698 due checkpoints committed. All 17 competing sweeps were no-ops.
+The short two-reopen fixture now used 12,627 cumulative bytes over nine
+commits, including the bounded prior idle interval for delayed corrections.
 
 ### Before production
 
