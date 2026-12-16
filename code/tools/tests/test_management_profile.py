@@ -2,6 +2,10 @@
 
 import json
 import re
+import subprocess
+import sys
+from copy import deepcopy
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -345,3 +349,170 @@ def test_failed_replace_preserves_last_checkpoint(profile, interrupted_run, tmp_
         profile.write_checkpoint(path, interrupted_run)
     assert profile.read_profile(path)["suite_seconds"] != 10
     assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.fixture
+def native(profile, tmp_path, monkeypatch):
+    import ci
+
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    monkeypatch.setenv("RUNNER_OS", "Windows")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    path = tmp_path / "code/management/test-results/management-profile-v1.json"
+    commands = []
+
+    def invoke(command):
+        monkeypatch.setattr(sys, "argv", ["ci.py", command])
+        ci.main()
+
+    def execute(*args, profile_key=None):
+        commands.append(args)
+        if "pytest" in args and "code/management" in args and "quick" not in args:
+            current = profile.read_profile(path)
+            assert profile_key == (current["run_id"], current["attempt"], current["platform"])
+            assert current["phases"][0]["outcome"] == "passed"
+            assert current["modules"] == [] and current["outcome"] == "incomplete"
+            current.update(
+                modules=_profile(FakeClock(), "windows", "warm")["modules"],
+                suite_seconds=9,
+                outcome="passed",
+            )
+            profile.write_checkpoint(path, current)
+        else:
+            assert profile_key is None
+
+    monkeypatch.setattr(ci, "run", execute)
+    return ci, invoke, path, commands
+
+
+@pytest.mark.parametrize("dependency,frontend", list(product(("true", "false", None), repeat=2)))
+def test_native_profile_matches_summary(
+    profile, native, monkeypatch, tmp_path, dependency, frontend
+):
+    _, invoke, path, commands = native
+    for name, signal in (("DEPENDENCY", dependency), ("FRONTEND", frontend)):
+        key = f"ALLEGRO_{name}_CACHE_HIT"
+        if signal is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, signal)
+    invoke("frontend")
+    invoke("test")
+    run = profile.read_profile(path, expected=("42", 2, "windows"))
+    signals = {"true": True, "false": False, None: None}
+    assert run["kind"] == profile.run_kind(signals[dependency], signals[frontend])
+    assert run["outcome"] == "passed" and run["suite_seconds"] != 9
+    assert len(run["phases"]) == 1
+    markdown = path.with_suffix(".md").read_text(encoding="utf-8")
+    assert markdown == (tmp_path / "summary").read_text(encoding="utf-8") == profile.render(run)
+    assert run["kind"] in markdown.splitlines()[0] and "windows" in markdown.splitlines()[0]
+    assert [c[-2:] for c in commands] == [
+        ("init", "--no-agents"),
+        ("--frontend-only", "--no-zip"),
+        ("install", "chromium"),
+        ("-q", "--tb=short"),
+        ("-q", "--tb=short"),
+    ]
+
+
+def test_local_command_replaces_stale_run_and_quick_leaves_it_alone(native, profile, run):
+    _, invoke, path, commands = native
+    profile.write_checkpoint(path, run)
+    invoke("profile")
+    local = profile.read_profile(path)
+    assert local["run_id"].startswith("local-")
+    assert sum("export" in c for c in commands) == 1
+    assert sum("pytest" in c and "code/management" in c for c in commands) == 1
+    invoke("quick")
+    assert profile.read_profile(path) == local
+
+
+def test_native_rejects_another_attempt_before_use(native, monkeypatch, profile):
+    _, invoke, _, _ = native
+    invoke("frontend")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "3")
+    with pytest.raises(profile.ProfileError, match="profile_mismatch"):
+        invoke("test")
+
+
+@pytest.mark.parametrize("failed", ["export", "pytest"])
+def test_child_failure_survives_reporting(native, profile, failed, monkeypatch, tmp_path):
+    ci, invoke, path, _ = native
+    error = subprocess.CalledProcessError(7, ["private child"])
+
+    def execute(*args, **kwargs):
+        if failed in args and "code/management" in args:
+            raise error
+
+    monkeypatch.setattr(ci, "run", execute)
+    with pytest.raises(subprocess.CalledProcessError) as caught:
+        invoke("profile")
+    assert caught.value is error
+    run = profile.read_profile(path)
+    assert run["outcome"] != "passed"
+    assert run["phases"][0]["outcome"] == ("failed" if failed == "export" else "passed")
+    summary = (tmp_path / "summary").read_text(encoding="utf-8")
+    assert summary == profile.render(run) and "private child" not in summary
+
+
+@pytest.mark.parametrize("primary", [False, True])
+def test_checkpoint_failure_never_hides_child_error(native, profile, monkeypatch, primary):
+    ci, invoke, _, _ = native
+    invoke("frontend")
+    writes = []
+    execute_child = ci.run
+
+    def execute(*args, **kwargs):
+        execute_child(*args, **kwargs)
+        if "code/management" in args:
+
+            def fail(*args):
+                writes.append(True)
+                raise profile.ProfileError("profile_write_failed")
+
+            monkeypatch.setattr(profile, "write_checkpoint", fail)
+            if primary:
+                raise subprocess.CalledProcessError(4, args)
+
+    monkeypatch.setattr(ci, "run", execute)
+    with pytest.raises(subprocess.CalledProcessError if primary else profile.ProfileError):
+        invoke("test")
+    assert writes
+
+
+def test_render_orders_ties_limits_tests_and_keeps_export_separate(profile, run):
+    module = run["modules"][0]
+    other = deepcopy(module)
+    other["module"] = module["module"].replace("synthetic", "alpha")
+    other["tests"][0]["id"] = other["module"] + "::test_a"
+    run["modules"].append(other)
+    text = profile.render(run)
+    assert "export" in text.lower() and "8.000" in text
+    assert text.index(other["module"]) < text.index(module["module"])
+    assert text.index("::test_a") < text.index("::test_open")
+    assert text.count("::test_") == 2
+    row = next(line for line in text.splitlines() if module["module"] in line)
+    assert "9.000" in row and "6.000" in row and "4.000" in row
+    for n in range(12):
+        test = deepcopy(module["tests"][0])
+        test["id"] += f"_{n:02}"
+        module["tests"].append(test)
+    module["seconds"] = 117
+    text = profile.render(run)
+    assert text.index(module["module"]) < text.index(other["module"])
+    assert text.count("::test_") == 10 and "test_open_08" not in text
+
+
+def test_render_validates_first_and_distinguishes_missing_from_zero(profile, interrupted_run):
+    module = interrupted_run["modules"][0]
+    module["phases"][0]["seconds"] = 0
+    text = profile.render(interrupted_run)
+    assert "incomplete" in text.splitlines()[0]
+    row = next(line for line in text.splitlines() if module["module"] in line)
+    assert "0.000" in row and "—" in row
+    module["tests"][0]["id"] += "[private payload]"
+    with pytest.raises(profile.ProfileError, match="^invalid_profile$"):
+        profile.render(interrupted_run)
