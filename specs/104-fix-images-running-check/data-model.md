@@ -15,7 +15,9 @@ host's case. Keep port, path, separator and version exact. A repository prefix,
 different path case, or extra `@digest` on a tag is not a match.
 
 When a named revision read completes a partial serving row, an inactive or
-unhealthy state in either response prevents a pass for that observation.
+unhealthy state in either response prevents a pass for that observation. If
+both responses report different full image references, report both and fail
+with `revisions_unreadable` without retrying that app.
 
 ## One decision per app
 

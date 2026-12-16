@@ -923,6 +923,39 @@ def test_images_running_keeps_named_failures_when_completing_a_row(
     assert (path, APP_API) in context.access.requests
 
 
+@pytest.mark.parametrize("different_repository", ["list", "named", None])
+def test_images_running_reconciles_images_when_completing_a_row(image_case, different_repository):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = copy.deepcopy(world[RUNTIME_REVISIONS]["value"][0])
+    world[RUNTIME_REVISIONS]["value"][0] = listed
+    del listed["properties"]["active"]
+    list_container = listed["properties"]["template"]["containers"][0]
+    named_container = world[path]["properties"]["template"]["containers"][0]
+    expected = list_container["image"]
+    wrong = expected.replace("/x/", "/other/")
+    if different_repository == "list":
+        list_container["image"] = wrong
+    elif different_repository == "named":
+        named_container["image"] = wrong
+    else:
+        named_container["image"] = expected.replace("ghcr.io", "GHCR.IO")
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    if different_repository:
+        assert result.status == "fail"
+        assert f"ca-runtime: expected {expected}" in result.detail
+        assert f"runtime--1 list image {list_container['image']}" in result.detail
+        assert f"named image {named_container['image']}" in result.detail
+        assert "revisions_unreadable" in result.detail and "image_mismatch" in result.detail
+    else:
+        assert result.status == "pass"
+    assert context.access.requests.count((path, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
 @pytest.mark.parametrize(
     ("named_detail", "reason"), [("ImagePullBackOff", "ImagePullBackOff"), (SENTINEL, "Unhealthy")]
 )

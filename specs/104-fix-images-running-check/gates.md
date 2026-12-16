@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-16
 ---
 
@@ -97,3 +97,5 @@ on the human's behalf.
 - 2026-12-16 — review round 1: 3 applied, 0 rejected, 1 escalated
 - 2026-12-16 — review round 2: 2 applied, 0 rejected, 0 escalated
 - 2026-12-16 — Review round 2 verification: all four new fake ARM cases failed before the fixes; 198 checker and delivery tests passed afterward. Offline tools suite: 736 passed, 5 skipped.
+- 2026-12-16 — review round 3: 2 applied, 0 rejected, 0 escalated
+- 2026-12-16 — Review round 3 verification: both conflicting-image cases failed before the fix; all 201 checker and delivery tests passed afterward. Ruff, strict module checks and documentation headings and links passed. The maintainer already updated the PR description.

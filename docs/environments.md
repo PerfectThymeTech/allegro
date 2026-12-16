@@ -160,8 +160,9 @@ it checks each app once without waiting.
 This window limits only the rollout wait, not the duration of the Terraform apply or the CI job.
 
 `images-running` fails an app immediately if the template is wrong, it cannot read the app or revision
-data, or no revision receives traffic. It also fails immediately if a revision serving the expected
-image is inactive or unhealthy.
+data, or no revision receives traffic. If a revision list and a follow-up read report different images
+for the same revision, the check reports both references and fails without retrying. It also fails
+immediately if a revision serving the expected image is inactive or unhealthy.
 
 If either check fails, investigate the reported app and reason or roll back. When both pass, record every
 serving revision and full reference from the `images-running` pass detail as described in

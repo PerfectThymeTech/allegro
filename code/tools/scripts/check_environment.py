@@ -398,7 +398,7 @@ def revision_continuation(link: str, collection: str, version: str) -> str | Non
 
 def serving_detail(
     context: Context, app_id: str, name: str, state: dict[str, Any]
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], str | None]:
     template = state.get("template", {})
     containers = object_at(template).get("containers")
     missing_image = isinstance(template, dict) and "containers" not in template
@@ -409,11 +409,17 @@ def serving_detail(
         "runningState" not in state or state.get("runningStateDetails") is None
     )
     if not (missing_image or missing_diagnostics) and "active" in state and "healthState" in state:
-        return state
+        return state, None
     detail = object_at(fetch_revision(context, app_id, name))
     if detail.get("name", name) != name:
-        return state
+        return state, None
     fields = object_at(detail, "properties")
+    listed_image, named_image = template_image(state), template_image(fields)
+    conflicting_image = (
+        named_image
+        if listed_image and named_image and not image_matches(listed_image, named_image)
+        else None
+    )
     merged = {**fields, **state}
     if missing_image and "template" in fields:
         merged["template"] = fields["template"]
@@ -426,7 +432,7 @@ def serving_detail(
         merged["runningState"] = fields["runningState"]
     if not has_failure or state.get("runningStateDetails") is None:
         merged["runningStateDetails"] = fields.get("runningStateDetails")
-    return merged
+    return merged, conflicting_image
 
 
 def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]] | None:
@@ -470,7 +476,7 @@ def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]
 
     if total_weight not in (0, 100):
         return None
-    return {name: serving_detail(context, app_id, name, serving[name]) for name in sorted(serving)}
+    return dict(sorted(serving.items()))
 
 
 @dataclass
@@ -479,12 +485,15 @@ class ImageObservation:
     detail: str
 
 
-def observe_recipient(revision: str, state: dict[str, Any], expected: str) -> ImageObservation:
+def observe_recipient(
+    revision: str, state: dict[str, Any], expected: str, conflicting_image: str | None
+) -> ImageObservation:
     actual = template_image(state)
     active = state.get("active")
     healthy, reason = revision_health(state)
     unreadable = (
         not actual
+        or conflicting_image is not None
         or not isinstance(active, bool)
         or not isinstance(state.get("healthState"), str)
         or not isinstance(state.get("runningState"), str | None)
@@ -498,14 +507,20 @@ def observe_recipient(revision: str, state: dict[str, Any], expected: str) -> Im
         causes.append("unhealthy")
     if active is False or not healthy:
         causes.append(reason)
-    stale = actual is not None and not image_matches(expected, actual)
-    if stale:
+    mismatch = conflicting_image is not None or (
+        actual is not None and not image_matches(expected, actual)
+    )
+    if mismatch:
         causes.append("image_mismatch")
     if not causes:
         return ImageObservation("pass", f"{revision} {actual}")
-    served = f" served {actual}" if actual else ""
+    if conflicting_image is not None:
+        served = f" list image {actual}, named image {conflicting_image}"
+    else:
+        served = f" served {actual}" if actual else ""
     return ImageObservation(
-        "stale" if stale and not unreadable else "fail", f"{revision}{served}, {', '.join(causes)}"
+        "stale" if mismatch and not unreadable else "fail",
+        f"{revision}{served}, {', '.join(causes)}",
     )
 
 
@@ -547,7 +562,8 @@ def observe_image(context: Context, key: str) -> ImageObservation:
 
     terminal = bool(problems)
     for revision, state in (serving or {}).items():
-        recipient = observe_recipient(revision, state, expected)
+        completed, conflicting_image = serving_detail(context, app_id, revision, state)
+        recipient = observe_recipient(revision, completed, expected, conflicting_image)
         if recipient.status == "pass":
             references.append(f"{name} {recipient.detail}")
         else:
