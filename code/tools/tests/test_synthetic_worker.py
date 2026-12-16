@@ -1,0 +1,164 @@
+"""Synthetic-only provider and supervisor contracts, without Azure credentials or network."""
+
+import json
+from pathlib import Path
+
+import pytest
+from synthetic_fixtures import redaction_sentinels, reviewed_release
+
+
+@pytest.fixture
+def worker(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from synthetic_evaluation import worker
+
+    return worker
+
+
+@pytest.fixture
+def supervisor(worker):
+    from synthetic_evaluation import supervisor
+
+    return supervisor
+
+
+@pytest.mark.parametrize("answers", [[], ["1.1.1.1"], ["10.0.0.2"], ["10.0.0.1", "1.1.1.1"]])
+def test_only_exact_private_addresses(worker, answers):
+    url = "https://fixture.openai.azure.com"
+    assert worker.private_host(url, "10.0.0.1", "model", ["10.0.0.1"]) == url[8:]
+    with pytest.raises(ValueError):
+        worker.private_host(url, "10.0.0.1", "model", answers)
+    with pytest.raises(ValueError):
+        worker.private_host(url + ".example.invalid", "10.0.0.1", "model", ["10.0.0.1"])
+
+
+def responses():
+    return {
+        "model": {
+            "model": "gpt-6-luna-2026-09-22",
+            "choices": [{"finish_reason": "stop", "message": {"content": "OK"}}],
+        },
+        "detection": {
+            "results": {
+                "errors": [],
+                "documents": [{"id": "1", "detectedLanguage": {"iso6391Name": "en"}}],
+            }
+        },
+        "pii": {
+            "results": {
+                "errors": [],
+                "documents": [
+                    {
+                        "id": "1",
+                        "entities": [{"category": "Email", "text": "fixture@example.invalid"}],
+                    }
+                ],
+            }
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "fault", ["wrong_model", "empty", "truncated", "language", "pii", "error", "none"]
+)
+def test_only_complete_smoke_passes(worker, fault):
+    data = responses()
+    if fault == "wrong_model":
+        data["model"]["model"] = "unknown"
+    elif fault == "empty":
+        data["model"]["choices"] = []
+    elif fault == "truncated":
+        data["model"]["choices"][0]["finish_reason"] = "length"
+    elif fault == "language":
+        data["detection"]["results"]["documents"] = []
+    elif fault == "pii":
+        data["pii"]["results"]["documents"][0]["entities"] = []
+    elif fault == "error":
+        data["pii"]["results"]["errors"].append({"message": "must not echo"})
+    if fault == "none":
+        assert worker.score(data) == {"model": True, "detection": True, "pii": True}
+        payloads = worker.payloads()
+        assert payloads["model"]["store"] is False
+        assert payloads["pii"]["parameters"]["loggingOptOut"] is True
+        assert payloads["detection"]["parameters"]["loggingOptOut"] is True
+    else:
+        with pytest.raises(ValueError):
+            worker.score(data)
+
+
+@pytest.mark.parametrize("fault", ["startup", "paused", "cancel", "lost", "outstanding", "none"])
+def test_final_send_checks_deadline_fence_and_never_retries(worker, fault):
+    now = [1800 if fault == "startup" else 1799]
+    events = []
+
+    def message(operation, body):
+        events.append(operation)
+        if operation == "reserve":
+            return {"operation_id": "a" * 32, "ordinal": 500}
+        if operation == "check" and fault == "cancel":
+            raise ValueError("cancelled")
+        return {"ok": True}
+
+    def transport(kind, payload, before_send):
+        if fault == "paused":
+            now[0] += 1
+        before_send()
+        events.append("write")
+        if fault == "lost":
+            raise TimeoutError()
+        if fault == "outstanding":
+            now[0] += 2
+        return responses()[kind]
+
+    client = worker.Client(message, transport, lambda: now[0], 1800)
+    if fault == "none":
+        assert client.call("model", {}) == responses()["model"]
+        assert events == ["reserve", "check", "write", "settle"]
+    else:
+        with pytest.raises((ValueError, TimeoutError)):
+            client.call("model", {})
+        assert events.count("write") == int(fault in ("lost", "outstanding"))
+        assert "settle" not in events
+
+
+def test_refuse_501_before_transport(worker):
+    client = worker.Client(
+        lambda *_: {"ordinal": 501, "operation_id": "a" * 32},
+        lambda *_: pytest.fail("late send"),
+        lambda: 1,
+        1800,
+    )
+    with pytest.raises(ValueError):
+        client.call("model", {})
+
+
+def test_restart_or_missing_identity_never_runs(supervisor, monkeypatch, capsys):
+    monkeypatch.delenv("CONTAINER_APP_JOB_EXECUTION_NAME", raising=False)
+    assert supervisor.main() != 0
+    calls = []
+
+    def refused(*args):
+        calls.append(args)
+        raise ValueError(redaction_sentinels()["exception"])
+
+    assert supervisor.run("fixture-job-1", refused, lambda *_: pytest.fail("not claimed")) != 0
+    assert len(calls) == 1
+    assert redaction_sentinels()["exception"] not in str(capsys.readouterr())
+
+
+def test_hung_scoring_is_terminated(supervisor):
+    import time
+
+    with pytest.raises(TimeoutError):
+        supervisor.bounded_score(time.sleep, 30, 0.1)
+
+
+def test_no_partial_receipt_or_sample_telemetry(supervisor, capsys):
+    binding = {"release": reviewed_release(), "execution_ref": "a" * 32}
+    with pytest.raises(ValueError):
+        supervisor.result(binding, 1, {"model": True})
+    supervisor.event(binding, "failure")
+    assert json.loads(capsys.readouterr().out) == {
+        "event": "failure",
+        "execution_ref": binding["execution_ref"],
+    }
