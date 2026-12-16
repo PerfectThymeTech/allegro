@@ -45,6 +45,18 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   every tool call. Review triage routes short Copilot rounds to a cheaper
   model and names any command or URL it was denied. The agentic workflows
   are compiled with gh-aw v1.4.8 (Copilot CLI 1.0.115).
+- Upgraded from 1.4.0 through 1.5.0 to
+  [agentic-engineering 1.6.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v1.6.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  Manual assignment now recommends GPT-6.3 Astra at High, with Claude
+  reviewers. The denial job can comment on PRs and reports sanitized
+  errors. Sweeps listen for Foundation CI, exclude merge queue completions
+  and recheck paused sessions. Review decisions can be grouped; the compact
+  PR summary links revision-specific evidence. New tasks group dependent
+  changes and keep evidence outside approved task text. The `agentic-sdd`
+  preset is 1.4.1 on Specify CLI 1.4.7. The read-only doctor is optional;
+  automatic continuation stays on and CI recovery stays off. See the
+  [rollout and rollback notes](docs/versioning.md#upgrade-notes).
 
 ### Changed (Allegro differences from the template)
 
