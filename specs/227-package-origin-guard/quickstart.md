@@ -66,7 +66,21 @@ against `5240b77` (test merge `91b53ab`). These results do not certify a later h
 failed with `WebSocketDisconnect`. `ci.py e2e` passed four local runs with the
 prepared environments. The journey, application sources and e2e invocation
 match the base; the local result does not override the required hosted result.
+Replaying the unchanged `Project checks` shell step locally rejected the
+observed outcomes and a missing, skipped, cancelled or failed candidate.
+Only five successes passed. This is not a green [hosted aggregate](https://github.com/PerfectThymeTech/allegro/actions/runs/49927559246/job/153909966413).
 
 The [repository job](https://github.com/PerfectThymeTech/allegro/actions/runs/49927559246/job/153889634159)
 was skipped on the draft by design. Ready PR, dispatch, merge-group and
 main event handling were exercised in fixtures, not by those hosted events.
+
+### Hosted checkpoint
+
+The session verified both wrappers in the active `.git/copilot-hooks`
+directory. After calibrating against direct hook invocations, a passive
+process check matched the prepared interpreter and fixed `publication_hooks.py`
+subcommands in this checkout with Git as parent. During the actual
+[documentation checkpoint](https://github.com/PerfectThymeTech/allegro/commit/0e2c92283b078ee7dd83d2d89ed12306a09ae1da),
+`pre-commit` ran at `7233d50` and `pre-push` at `0e2c922`. The remote
+tracking tip matched the new commit. No hook was replaced for the trial,
+no remote argument was logged and no contaminated commit was sent.

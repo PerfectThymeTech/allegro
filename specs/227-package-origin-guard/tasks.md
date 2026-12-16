@@ -57,7 +57,7 @@ recovery on an isolated fixture without touching published refs.
 
 ## Phase 7: Cross-cutting verification
 
-- [ ] T021 Run `code/tools/scripts/verify_docs.py` and the [quickstart](quickstart.md) on both supported platforms. Verify real hosted checkpoint hook execution without publishing synthetic content, full candidate and separate all-ref outcomes, existing locked checks and unchanged audited locks. Record sanitized evidence and any blockers in `specs/227-package-origin-guard/quickstart.md` (FR-001–FR-015, SC-001–SC-005).
+- [X] T021 Run `code/tools/scripts/verify_docs.py` and the [quickstart](quickstart.md) on both supported platforms. Verify real hosted checkpoint hook execution without publishing synthetic content, full candidate and separate all-ref outcomes, existing locked checks and unchanged audited locks. Record sanitized evidence and any blockers in `specs/227-package-origin-guard/quickstart.md` (FR-001–FR-015, SC-001–SC-005).
 
 ## Dependencies and implementation strategy
 

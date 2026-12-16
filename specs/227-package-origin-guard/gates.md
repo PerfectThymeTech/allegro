@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -85,3 +85,6 @@ on the human's behalf.
 - 2026-12-16 — paused after T020: Phase 6: US4 — Explain checks and recovery done
 - 2026-12-16 — resumed: T021 cross-platform publication evidence at 7233d50
 - 2026-12-16 — implement session: T021 (Phase 7: Cross-cutting verification)
+- 2026-12-16 — T021: observed both active publication hooks under Git at the real 0e2c922 progress checkpoint. At 7233d50, run 49927559246 passed both native jobs (including rendering and audit), images, Terraform and draft candidate. Clean detached all-ref check matched all 22 advertised heads, no tags. No hosted dispatch. Six reviewed files unchanged. See quickstart.md.
+- 2026-12-16 — Required CI remains blocked: the in-process journey reported WebSocketDisconnect on 7233d50, despite four passing local runs. Replaying Project checks rejected those outcomes. Do not infer a green hosted aggregate or merge readiness.
+- 2026-12-16 — implementation complete
