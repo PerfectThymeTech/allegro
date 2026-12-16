@@ -1,6 +1,7 @@
 """Synthetic-only provider and supervisor contracts, without Azure credentials or network."""
 
 import json
+import signal
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -122,9 +123,29 @@ def test_final_send_checks_deadline_fence_and_never_retries(worker, fault):
         assert "settle" not in events
 
 
+@pytest.fixture(params=["portable", "native"] if hasattr(signal, "setitimer") else ["portable"])
+def timer(request, supervisor, monkeypatch):
+    if request.param == "portable":
+        from unittest.mock import Mock
+
+        handlers = {}
+        double = Mock(SIGALRM=14, SIGTERM=15, ITIMER_REAL=0)
+        double.signal.side_effect = handlers.__setitem__
+        double.raise_signal.side_effect = lambda sig: handlers[sig](sig, None)
+        monkeypatch.setattr(supervisor, "signal", double)
+        yield double
+        return
+
+    handlers = {sig: signal.getsignal(sig) for sig in (signal.SIGALRM, signal.SIGTERM)}
+    try:
+        yield signal
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+
+
 @pytest.mark.parametrize("pause", ["expiry", "revoked", "alarm", "lost_response"])
-def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pause):
-    import signal
+def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pause, timer):
     from unittest.mock import MagicMock
 
     import synthetic_protocol as protocol
@@ -148,7 +169,7 @@ def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pa
             if pause == "expiry":
                 clock[0] += 10
             if pause == "alarm":
-                signal.raise_signal(signal.SIGALRM)
+                timer.raise_signal(timer.SIGALRM)
         else:
             assert data == worker.encoded(worker.payloads()["model"])
             events.append("payload")
@@ -167,13 +188,8 @@ def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pa
             return {"operation_id": "a" * 32, "ordinal": 1}
         return {"ok": not (pause == "revoked" and "headers" in events)}
 
-    handlers = {sig: signal.getsignal(sig) for sig in (signal.SIGALRM, signal.SIGTERM)}
-    try:
-        with pytest.raises((ValueError, TimeoutError)):
-            supervisor.smoke({"deadline": 200, "release": {}, "execution_ref": "a" * 32}, message)
-    finally:
-        for sig, handler in handlers.items():
-            signal.signal(sig, handler)
+    with pytest.raises((ValueError, TimeoutError)):
+        supervisor.smoke({"deadline": 200, "release": {}, "execution_ref": "a" * 32}, message)
     expected = ["reserve", "headers"]
     if pause in ("revoked", "lost_response"):
         expected.append("check")
