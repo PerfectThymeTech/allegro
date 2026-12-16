@@ -22,14 +22,23 @@ function allegroProtectFocus(toast) {
         if (box.right + ring <= left || box.left - ring >= right ||
             box.bottom + ring <= top || box.top - ring >= bottom) return;
 
-        let port = target.parentElement;
-        while (port && port !== document.scrollingElement) {
-            if (port.scrollHeight > port.clientHeight &&
-                ["auto", "scroll"].includes(getComputedStyle(port).overflowY)) break;
-            port = port.parentElement;
-        }
-        if (!port) return;
         const distance = Math.ceil(box.bottom + ring - top);
+        const ringTop = box.top - ring - distance;
+        let port = null;
+        for (let p = target.parentElement; p && p !== document.scrollingElement;
+             p = p.parentElement) {
+            const overflow = getComputedStyle(p).overflowY;
+            if (overflow === "visible") continue;
+            // Move the whole panel if scrolling inside it would clip the ring at its top.
+            if (p.getBoundingClientRect().top + p.clientTop > ringTop) {
+                port = null;
+            } else if (!port && ["auto", "scroll"].includes(overflow) &&
+                       p.scrollHeight > p.clientHeight) {
+                port = p;
+            }
+        }
+        port ??= document.scrollingElement;
+        if (!port) return;
         const missing = distance - (port.scrollHeight - port.clientHeight - port.scrollTop);
         // At the last Tab stop there may not be enough content left to scroll.
         if (missing > 0) {

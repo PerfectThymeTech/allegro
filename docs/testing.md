@@ -88,6 +88,8 @@ The counter must update within 100 ms of input. For a 4,096-byte field, expect a
 controlled clock for replacement, hover and expiry. At 320 px, Tab to a button positioned
 behind a hovered toast. The button and its focus ring must clear the toast in both the page
 and a nested scrolling panel, without moving the toast or repeating the status update.
+If the panel is too short to expose the ring above the toast, its outer scroll container
+must move the panel rather than scroll the button out of it.
 
 Browser assertions verify live-region changes, not speech. Repeat with a screen reader in both
 themes and record browser, assistive technology and results, not field contents:

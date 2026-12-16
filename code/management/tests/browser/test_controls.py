@@ -1141,15 +1141,20 @@ def test_toast_after_display_restarts_even_for_identical_text(
     expect_confirmations(confirmations, save, CHECKED, CHECKED, SAVED, expired=True)
 
 
-@pytest.mark.parametrize("nested", [False, True], ids=["page", "scroll-panel"])
-def test_toast_does_not_obscure_keyboard_focus(gallery: Page, confirmations: Locator, nested):
+@pytest.mark.parametrize("layout", ["page", "scroll-panel", "short-panel"])
+def test_toast_does_not_obscure_keyboard_focus(gallery: Page, confirmations: Locator, layout):
     gallery.set_viewport_size({"width": 320, "height": 640})
-    if nested:
-        gallery.get_by_role("main").evaluate("""main => {
-            Object.assign(main.style, {
-                height: "100vh", overflowY: "auto", boxSizing: "border-box"
-            });
-        }""")
+    panel = gallery.get_by_role("main")
+    if layout != "page":
+        panel.evaluate(
+            """(main, short) => {
+                Object.assign(main.style, {
+                    height: short ? "80px" : "100vh", overflowY: "auto", boxSizing: "border-box",
+                    marginBlock: short ? "100vh" : "0", paddingBlock: "0"
+                });
+            }""",
+            layout == "short-panel",
+        )
     checks = confirmations.get_by_role("button", name="Run checks again")
     save = confirmations.get_by_role("button", name="Save preferences")
     tab_to(gallery, checks, limit=80)
@@ -1172,6 +1177,9 @@ def test_toast_does_not_obscure_keyboard_focus(gallery: Page, confirmations: Loc
     )
     expect(save).to_be_in_viewport(ratio=1)
     covered = save.bounding_box()
+    panel_before = panel.bounding_box()
+    if layout == "short-panel":
+        assert panel_before["y"] > footprint["y"] - covered["height"]
     assert footprint["y"] <= covered["y"]
     assert covered["y"] + covered["height"] <= footprint["y"] + footprint["height"]
     assert save.evaluate("""button => {
@@ -1194,8 +1202,14 @@ def test_toast_does_not_obscure_keyboard_focus(gallery: Page, confirmations: Loc
         const rect = button.getBoundingClientRect();
         return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 1));
     }""")
-    if nested:
-        assert gallery.get_by_role("main").evaluate("main => main.scrollTop > 0")
+    if layout != "page":
+        panel_after = panel.bounding_box()
+        assert panel_after["y"] <= visible["y"] - 4
+        assert visible["y"] + visible["height"] + 4 <= panel_after["y"] + panel_after["height"]
+        if layout == "short-panel":
+            assert panel_after["y"] < panel_before["y"]
+        else:
+            assert panel_after["y"] == panel_before["y"]
     gallery.mouse.move(0, 0)
     gallery.clock.fast_forward(3400)
     expect_confirmations(confirmations, save, CHECKED, expired=True)

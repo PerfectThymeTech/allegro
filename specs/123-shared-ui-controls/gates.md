@@ -12,11 +12,11 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 3
+converge: converged
+converge_passes: 4
 converge_gap_passes: 1
 review_rounds: 11
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Gate ledger: 123-shared-ui-controls
@@ -112,3 +112,5 @@ on the human's behalf.
 - 2026-12-15 — T042: Chromium in light and dark verified Tab focus, full outline clearance and hit testing at 320 px in both the page and nested panel while a hovered toast retained placement, lifetime and a single status update. No new speech check was performed.
 - 2026-12-15 — T043: Tab and Enter on Reset prompt restored the initial text and byte count, cleared the error and live message, and preserved the other field in both themes. Local verification: 989 focused unit checks, Ruff and mypy passed. With extra local fixture startup time all 76 Chromium cases passed; fixture teardown reported a process cleanup error. Check the unmodified CI host before convergence.
 - 2026-12-15 — review round 11: 2 applied, 0 rejected, 1 escalated; acknowledged existing T042 and T043 fixes (456dc0c, 53509e4); short nested scrollport focus follow-up awaits a maintainer decision
+- 2026-12-16 — T042 follow-up: both light and dark at 320 px verified the entire control and outline above the hovered toast and inside an 80 px panel near the viewport bottom. Outer scrolling moved the panel, not focus. All 16 affected Chromium cases passed with the standard fixture and teardown; 989 unit cases, Ruff and mypy passed. The status checks do not establish new speech evidence.
+- 2026-12-16 — Converged on pass 4: 43/43 tasks; no remaining implementation gaps across 32 requirements, 8 success criteria and 38 scenarios. Normal [CI on 53509e4](https://github.com/PerfectThymeTech/allegro/actions/runs/49667924950) passed 1,089 backend and 2,433 management tests plus 190 documents and 94 diagrams on both platforms before the short-panel follow-up. Dependency audits failed separately; this is not a green CI or merge claim.
