@@ -1,13 +1,38 @@
 ---
 feature: 192-azure-synthetic-evaluation
-gate: implement
-round: 1
-status: answered
+gate: converge
+round: 5
+status: open
 ---
 
-# Implementation: publication history
+# Open questions: convergence round 5
 
-## Q1: History cleanup
+## Q1: Continue the default-off fixes?
+
+**Question:** After five passes with gaps, should we fix truncated responses (T056) and late receipt acknowledgements (T057) and run another set of convergence passes under the existing scope?
+
+Two offline reproductions remain for [Phase 11](tasks.md#phase-11-convergence):
+
+- **T056:** A private provider response advertised 999,999 bytes but ended after
+  97 bytes of valid JSON. The smoke scorer accepted all three checks.
+- **T057:** A receipt acknowledgement one second after expiry still caused
+  the supervisor to report completion and exit zero. This is a local result,
+  not evidence of a passing workflow.
+
+**Recommended:** A. Fix both cases test-first without changing the approved design or authorizing live actions.
+
+| Option | Description |
+| --- | --- |
+| A | Start Phase 11 and another set of passes for default-off implementation and offline tests only. |
+| B | Give different direction on the remaining gaps. A scope change reopens the design gates. |
+
+Comment `@copilot Q1: A` or `@copilot Q1: B — <direction>` on
+[#193](https://github.com/PerfectThymeTech/allegro/pull/193), or answer in a live session.
+`@copilot continue` alone does not answer this question.
+
+## Implementation: publication history
+
+### Answered Q1: History cleanup
 
 **Question:** Has a maintainer removed the private package index URL from the PR history and verified the unchanged publication guard in a fresh full-history checkout?
 
