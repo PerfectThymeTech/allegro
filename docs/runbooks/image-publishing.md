@@ -167,7 +167,7 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
     $tmp = [IO.Directory]::CreateTempSubdirectory('int-docker-').FullName
     try {
         $link = Join-Path $tmp 'contexts'
-        if ($context -ne 'default') {
+        if ($context -cne 'default') {
             $store = Join-Path $original 'contexts'
             if (!(Test-Path -LiteralPath $store -PathType Container)) {
                 throw 'Missing Docker context store'

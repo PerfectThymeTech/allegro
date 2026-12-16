@@ -832,7 +832,9 @@ def test_int_copy_only_named_contexts_require_a_profile(int_copy_section: str, s
     capture = recipe.split("docker context show", 1)[0]
     if shell == "powershell":
         assert "GetUnresolvedProviderPathFromPSPath($base)" in capture
-        named = recipe.split("if ($context -ne 'default') {", 1)[1].split("\n        }", 1)[0]
+        _, condition, body = recipe.partition("if ($context -cne 'default') {")
+        assert condition, "Only the exact built-in name 'default' may skip the context store"
+        named = body.split("\n        }", 1)[0]
         guard, _ = named.split("New-Item -ItemType Junction", 1)
         assert "if (!(Test-Path -LiteralPath $store -PathType Container))" in guard
         assert "throw" in guard
