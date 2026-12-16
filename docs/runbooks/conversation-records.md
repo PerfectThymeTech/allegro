@@ -56,11 +56,18 @@ These records are operational metadata, not an audit or a source for replay.
 
 ## Roll back or restore
 
-1. Stop or roll back record consumers first. Drain conversations on the outgoing revision
-   and allow the writer's bounded shutdown to finish. Count any discarded work as loss.
-   Disable recording through `records_enabled` or restore the previous runtime revision.
-   Verify text, voice, readiness and `/v1/status`. With recording disabled on the current
-   runtime, authorized record reads return 503 and model observations are local only.
+1. Stop or roll back record consumers first. Set `records_enabled` to `false` on the current
+   runtime through the reviewed environment deployment before rolling back any runtime revision.
+   Drain conversations on the outgoing revision and allow the writer's bounded shutdown to
+   finish. Count any discarded work as loss. Verify text and voice caller continuity,
+   readiness and `/v1/status`. While recording is disabled, valid, authorized record reads
+   return 503 and model observations are local only.
+
+   If a runtime revision rollback is still needed, keep recording disabled and use only a
+   revision verified to read both legacy and extended history and admission documents.
+   If no such revision is verified, stay on the current runtime with recording disabled.
+   Never restore an incompatible reader or delete or reset persisted state to downgrade.
+   Drain the outgoing revision and repeat the checks above.
 2. Preserve the container, index and TTL policy. Never destroy retained data to roll back.
    Remove the records grant only after all writers drain and only if no longer required.
 3. For exceptional deletion obtain written approval and use temporary, narrowly scoped
