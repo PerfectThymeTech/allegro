@@ -88,9 +88,15 @@ def github(client: httpx.Client, token: str) -> Fetch:
     require(token)
 
     def fetch(path: str) -> Any:
-        response = client.get(f"{API}/{path}", headers={"Authorization": "Bearer " + token})
-        require(response.status_code == 200 and len(response.content) <= 4 * 1024**2)
-        result = response.json(object_pairs_hook=strict_object)
+        headers = {"Authorization": "Bearer " + token, "Accept-Encoding": "identity"}
+        with client.stream("GET", f"{API}/{path}", headers=headers) as response:
+            require(response.status_code == 200)
+            require(response.headers.get("Content-Encoding", "identity").lower() == "identity")
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                require(len(body) + len(chunk) <= 4 * 1024**2)
+                body.extend(chunk)
+        result = json.loads(body, object_pairs_hook=strict_object)
         if path.startswith("actions/workflows/synthetic-control.yml/runs?"):
             page = int(path.rsplit("&page=", 1)[1])
             require(positive_int(result["total_count"]))

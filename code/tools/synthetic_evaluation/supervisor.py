@@ -20,6 +20,7 @@ from synthetic_protocol import (
     Signer,
     Throttled,
     Usage,
+    bounded_response,
     decoded,
     emit,
     encoded,
@@ -45,9 +46,12 @@ def post(operation: str, body: Record) -> Record:
         "Content-Type": "application/json",
     }
     with httpx.Client(trust_env=False, timeout=5) as client:
-        response = client.post(origin + "/v1/" + operation, headers=headers, content=encoded(body))
-        require(response.status_code == 200 and len(response.content) <= 16384)
-        return decoded(response.content)
+        request = client.build_request(
+            "POST", origin + "/v1/" + operation, headers=headers, content=encoded(body)
+        )
+        response, data = bounded_response(client, request)
+        require(response.status_code == 200)
+        return decoded(data)
 
 
 def result(binding: Record, fence: int, checks: Record) -> Record:

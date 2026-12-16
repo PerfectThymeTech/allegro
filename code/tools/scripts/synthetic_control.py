@@ -14,6 +14,7 @@ from synthetic_publication import REPO, Fetch, github, human, recheck
 from synthetic_protocol import (
     Record,
     audience,
+    bounded_response,
     decoded,
     digest,
     encoded,
@@ -169,12 +170,14 @@ def oidc(client: httpx.Client, target: str) -> str:
         and parts.hostname
         and parts.hostname.endswith(".actions.githubusercontent.com")
     )
-    response = client.get(
+    request = client.build_request(
+        "GET",
         httpx.URL(url).copy_add_param("audience", target),
         headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]},
     )
-    require(response.status_code == 200 and len(response.content) <= 16384)
-    return str(decoded(response.content)["value"])
+    response, body = bounded_response(client, request)
+    require(response.status_code == 200)
+    return str(decoded(body)["value"])
 
 
 def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: str) -> Record:
@@ -209,7 +212,8 @@ def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: st
             review = protected_review(fetch, run, control["reviewers"])
             recheck(fetch, record["release"])
             binding = grant(run, inputs, record, review, time.time())
-            exchange = client.post(
+            exchange_request = client.build_request(
+                "POST",
                 f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
                 data={
                     "client_id": dispatch_client,
@@ -219,12 +223,13 @@ def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: st
                     "client_assertion_type": ASSERTION_TYPE,
                 },
             )
+            exchange, data = bounded_response(client, exchange_request)
             require(exchange.status_code == 200)
-            authorization = "Bearer " + decoded(exchange.content)["access_token"]
+            authorization = "Bearer " + decoded(data)["access_token"]
 
             def request(method: str, path: str, body: Record) -> Record:
                 token = oidc(client, audience(api, method, path, binding, body))
-                response = client.request(
+                operation = client.build_request(
                     method,
                     origin + path,
                     content=encoded(body) if method == "POST" else None,
@@ -234,12 +239,12 @@ def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: st
                         "Content-Type": "application/json",
                     },
                 )
+                response, result = bounded_response(client, operation)
                 require(
                     response.status_code == 200
-                    and len(response.content) <= 16384
                     and response.headers.get("Cache-Control") == "no-store"
                 )
-                return decoded(response.content)
+                return decoded(result)
 
             return observe(binding, request)
     except Exception:

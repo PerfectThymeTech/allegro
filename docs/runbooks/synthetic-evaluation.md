@@ -253,6 +253,10 @@ again before scoring.
 The supervisor rechecks time and the controller fence after writing HTTP headers,
 immediately before sending the payload. A failed check or lost response never
 triggers another reservation, retry or assumed settlement.
+Control and identity responses (including token exchange) are limited to 16 KiB,
+ARM to 64 KiB and GitHub review metadata to 4 MiB per response. Clients request
+uncompressed bytes and close oversized streams without logging their contents.
+An unreadable Start response still counts as an uncertain launch.
 
 **Every verdict retains the slot until cleanup is confirmed.** Require matching ARM
 terminal state, consistent end time, expected exits and no pending calls, uncertain

@@ -183,6 +183,22 @@ def private_request(
                 connection.close()
 
 
+def bounded_response(
+    client: httpx.Client, request: httpx.Request, limit: int = 16384
+) -> tuple[httpx.Response, bytearray]:
+    request.headers["Accept-Encoding"] = "identity"
+    response = client.send(request, stream=True)
+    try:
+        require(response.headers.get("Content-Encoding", "identity").lower() == "identity")
+        body = bytearray()
+        for chunk in response.iter_bytes():
+            require(len(body) + len(chunk) <= limit)
+            body.extend(chunk)
+        return response, body
+    finally:
+        response.close()
+
+
 def identity(resource: str) -> str:
     endpoint = os.environ["IDENTITY_ENDPOINT"]
     url = urlsplit(endpoint)
@@ -200,11 +216,14 @@ def identity(resource: str) -> str:
         }
     )
     with httpx.Client(trust_env=False, timeout=5) as client:
-        response = client.get(
-            endpoint + "?" + query, headers={"X-IDENTITY-HEADER": os.environ["IDENTITY_HEADER"]}
+        request = client.build_request(
+            "GET",
+            endpoint + "?" + query,
+            headers={"X-IDENTITY-HEADER": os.environ["IDENTITY_HEADER"]},
         )
-        require(response.status_code == 200 and len(response.content) <= 16384)
-        result = decoded(response.content)
+        response, body = bounded_response(client, request)
+        require(response.status_code == 200)
+        result = decoded(body)
         require(
             result["client_id"].lower() == os.environ["AZURE_CLIENT_ID"].lower()
             and result["resource"].rstrip("/") == resource.rstrip("/")

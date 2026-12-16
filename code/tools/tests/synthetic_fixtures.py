@@ -3,6 +3,27 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
+
+
+class OversizedResponse(httpx.SyncByteStream):
+    """Record how far a client reads, even when its caller catches all failures."""
+
+    def __init__(self, limit: int):
+        self.limit = limit
+        self.events = []
+
+    def __iter__(self):
+        self.events.append("limit")
+        yield b" " * self.limit
+        self.events.append("overflow")
+        yield b"sentinel"
+        self.events.append("overread")
+        yield b"{}"
+
+    def close(self):
+        self.events.append("closed")
+
 
 def fixed_clock(seconds: int = 0) -> datetime:
     """UTC relative to the original dispatch, not the start of a replica."""

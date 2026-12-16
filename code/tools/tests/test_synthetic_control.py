@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 from synthetic_fixtures import (
+    OversizedResponse,
     fixed_clock,
     github_responses,
     redaction_sentinels,
@@ -145,11 +146,19 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
         },
     }
     origin = "https://fixture-control.test.swedencentral.azurecontainerapps.io"
-    duplicate = getattr(request, "param", None)
+    fault = getattr(request, "param", "")
+    oversized = fault.startswith("oversize:")
+    host = fault.removeprefix("oversize:")
+    stream = OversizedResponse(4 * 1024**2 if host == "api.github.com" else 16384)
     audiences, routes, binding = [], [], {}
 
     def respond(request):
         url = str(request.url)
+        if oversized and request.url.host == host and not request.url.path.endswith("/cancel"):
+            routes.append(request.url.path)
+            if request.url.path == "/v1/runs":
+                binding.update(json.loads(request.content))
+            return httpx.Response(200, stream=stream, headers={"Cache-Control": "no-store"})
         if url.startswith(publication.API + "/"):
             assert request.headers["authorization"] == "Bearer " + values["GITHUB_TOKEN"]
             path = url.removeprefix(publication.API + "/")
@@ -199,8 +208,8 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
             return httpx.Response(200, json={"ok": True}, headers={"Cache-Control": "no-store"})
         else:
             assert path.endswith("/confirm") and body == {"projection": caller.digest(result)}
-        if (duplicate == "projection" and request.method == "GET") or (
-            duplicate == "confirm" and path.endswith("/confirm")
+        if (fault == "projection" and request.method == "GET") or (
+            fault == "confirm" and path.endswith("/confirm")
         ):
             raw = caller.encoded(result).replace(b'"passed":1', b'"passed":"sentinel","passed":1')
             return httpx.Response(200, content=raw, headers={"Cache-Control": "no-store"})
@@ -222,9 +231,52 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
 
     def run():
         target = {"operation": "run", "pr": release["pr"], "sha": release["source_sha"]}
-        return caller.dispatch(inputs.variables, target, origin, "dispatch-client")
+        result = caller.dispatch(inputs.variables, target, origin, "dispatch-client")
+        if oversized:
+            assert stream.events == ["limit", "overflow", "closed"]
+        return result
 
     return api, images, deliver, apply, run, routes, commands
+
+
+@pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
+@pytest.mark.parametrize(
+    "hosted",
+    [
+        "oversize:api.github.com",
+        "oversize:token.actions.githubusercontent.com",
+        "oversize:login.microsoftonline.com",
+        "oversize:fixture-control.test.swedencentral.azurecontainerapps.io",
+    ],
+    indirect=True,
+)
+def test_dispatch_stops_reading_at_limit(hosted, capsys):
+    _, _, _, _, run, routes, _ = hosted
+    assert run()["status"] == "fail"
+    if routes[0] == "/v1/runs":
+        assert len(routes) == 2 and routes[1].endswith("/cancel")
+    else:
+        assert len(routes) == 1
+    assert "sentinel" not in str(capsys.readouterr())
+
+
+@pytest.mark.parametrize("encoding", ["identity", "gzip"])
+def test_bounded_response_checks_encoding_and_exact_limit(caller, encoding):
+    stream = OversizedResponse(16384)
+
+    def respond(request):
+        assert request.headers["Accept-Encoding"] == "identity"
+        return httpx.Response(200, stream=stream, headers={"Content-Encoding": encoding})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        request = client.build_request("GET", "https://fixture.invalid/")
+        if encoding == "identity":
+            _, body = caller.bounded_response(client, request, 16384 + len(b"sentinel{}"))
+            assert body == b" " * 16384 + b"sentinel{}"
+        else:
+            with pytest.raises(ValueError):
+                caller.bounded_response(client, request)
+            assert stream.events == ["closed"]
 
 
 @pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)

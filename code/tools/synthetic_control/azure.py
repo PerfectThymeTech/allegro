@@ -19,6 +19,7 @@ from synthetic_protocol import (
     Record,
     Throttled,
     audience,
+    bounded_response,
     decoded,
     encoded,
     identity,
@@ -134,8 +135,7 @@ def arm(method: str, path: str, *, before_start: Callable[[], None] | None = Non
                     before_start()
 
             request.extensions["trace"] = trace
-        response = client.send(request)
-        require(len(response.content) <= 65536)
+        response, body = bounded_response(client, request, 65536)
         if response.status_code == 429:
             raise Throttled()
         if path.endswith("/stop"):
@@ -144,7 +144,7 @@ def arm(method: str, path: str, *, before_start: Callable[[], None] | None = Non
         if response.status_code == 202:
             return {"status": 202}
         require(response.status_code == 200)
-        return decoded(response.content)
+        return decoded(body)
 
 
 def configure() -> Controller:

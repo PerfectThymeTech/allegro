@@ -24,6 +24,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
         "connect",
         "late_response",
         "lost_response",
+        "large_start",
+        "large_identity",
+        "large_check",
         "model",
         "receipt",
         "claim",
@@ -37,7 +40,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     import synthetic_protocol as protocol
     from synthetic_control import azure
     from synthetic_evaluation import supervisor, worker
-    from synthetic_fixtures import arm_responses, synthetic_environment
+    from synthetic_fixtures import OversizedResponse, arm_responses, synthetic_environment
     from test_synthetic_worker import responses
 
     record = synthetic_environment()
@@ -140,6 +143,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     initial = state.copy()
     interrupt_rotation = False
     providers, posts = [], []
+    oversized = OversizedResponse(65536 if fault == "large_start" else 16384)
     addresses = {
         "model": settings["MODEL_PRIVATE_IP"],
         "language": settings["LANGUAGE_PRIVATE_IP"],
@@ -203,6 +207,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
             assert request.headers["x-identity-header"] == "fixture"
             resource = url.params["resource"]
             if resource == azure.ARM + "/" and state["run"] and not posts:
+                if fault == "large_identity":
+                    return httpx.Response(200, stream=oversized)
                 if fault == "expiry":
                     ctl.now = lambda: binding["deadline"]
                 if fault == "cancel":
@@ -240,6 +246,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
                         ctl.now = lambda: binding["deadline"]
                     if fault == "lost_response":
                         raise TimeoutError()
+                    if fault == "large_start":
+                        return httpx.Response(200, stream=oversized)
                 return httpx.Response(200, json=started)
             if url.path == job:
                 return httpx.Response(
@@ -291,6 +299,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         if fault == "claim" and url.path == "/v1/claim":
             raw = b'{"fence":"sentinel",' + response.content[1:]
             return httpx.Response(200, content=raw)
+        if fault == "large_check" and url.path == "/v1/check":
+            return httpx.Response(200, stream=oversized)
         return httpx.Response(
             response.status_code, headers=response.headers, content=response.content
         )
@@ -355,11 +365,22 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     assert dispatch("/v1/runs", binding).status_code == 403
     binding.update(run_id=105, execution_ref="a" * 32, nonce="b" * 32)
     assert not posts
-    if fault in ("expiry", "cancel", "connect", "late_response", "lost_response"):
+    if fault in (
+        "expiry",
+        "cancel",
+        "connect",
+        "late_response",
+        "lost_response",
+        "large_start",
+        "large_identity",
+    ):
         assert dispatch("/v1/runs", binding).status_code == 403
         run = state["run"]
         assert run["status"] == "fail" and not providers
-        if fault in ("expiry", "cancel", "connect"):
+        if fault in ("large_start", "large_identity"):
+            assert oversized.events == ["limit", "overflow", "closed"]
+            assert "sentinel" not in str(capsys.readouterr())
+        if fault in ("expiry", "cancel", "connect", "large_identity"):
             assert not posts and run["cleanup"] == "confirmed" and run["host_id"] is None
             assert "terminated_at" not in run
         else:
@@ -385,6 +406,11 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     outcome = supervisor.run(started["name"], supervisor.post, evaluate)
     if fault:
         assert outcome == 1 and state["run"]["receipt"] is None
+        if fault == "large_check":
+            assert oversized.events == ["limit", "overflow", "closed"]
+            assert not providers and state["run"]["pending_calls"]
+            assert "sentinel" not in str(capsys.readouterr())
+            return
         assert (
             providers
             == {"claim": [], "model": ["model"], "receipt": ["model", "detection", "pii"]}[fault]
