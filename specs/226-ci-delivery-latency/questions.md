@@ -1,11 +1,29 @@
 ---
 feature: 226-ci-delivery-latency
 gate: analyze
-round: 3
-status: answered
+round: 4
+status: open
 ---
 
-# Answered question: analysis pass 3
+# Implementation approval
+
+Analysis pass 4 found no unresolved findings or accepted risks. All
+16 [requirements checklist](checklists/requirements.md) items pass.
+
+## Q2: Implementation approval
+
+**Question:** Do you approve the spec, plan, and tasks for implementation?
+
+Why it matters: Implementation starts automatically at T001 once you
+approve. The [spec](spec.md), [plan](plan.md) and [tasks](tasks.md)
+include the separate trusted cancellation controller. No work has started.
+
+| Option | Reply on [PR #236](https://github.com/PerfectThymeTech/allegro/pull/236) |
+| --- | --- |
+| A | `@copilot approve` to start implementation |
+| B | `@copilot Q2: B` followed by the changes you want |
+
+## Answered question: analysis pass 3
 
 **Answer:** [@marvinbuss, 2026-12-16](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7786846334)
 on `3bd9b1d`: Q1: A (I1, carried forward from pass 2). Use a separate
