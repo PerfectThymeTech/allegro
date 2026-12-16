@@ -12,6 +12,7 @@ from synthetic_protocol import (
     digest,
     emit,
     encoded,
+    reference,
     require,
     summary,
 )
@@ -98,27 +99,43 @@ def revoke(
     if run["status"] == "fail":
         signal(run, "failure", elapsed_seconds=run["decided_at"] - binding["requested_at"])
     signal(run, "quarantine")
-    if run.get("stop_intent") and not run.get("stop_requested"):
+    if stop_due(control, run):
         deliver_stop(control, run)
+
+
+def stop_due(control: Controller, run: Record) -> bool:
+    return run.get("stop_intent") is True and (
+        not run.get("stop_requested") or run.get("stop_attempt") in control.unsent_stops
+    )
 
 
 def deliver_stop(control: Controller, run: Record) -> None:
     host = run["host_id"]
 
     def before_stop() -> None:
-        state, tag = control.read()
-        current = state["run"]
-        require(
-            not idle(state)
-            and state["fence"] == run["fence"]
-            and current["binding"] == run["binding"]
-            and current["host_id"] == host
-            and current.get("stop_intent") is True
-            and not current.get("stop_requested")
-        )
-        # A crash or lost response after this write leaves delivery uncertain.
-        current["stop_requested"] = True
-        control.store.write(state, tag)
+        with control.stop_lock:
+            state, tag = control.read()
+            current = state["run"]
+            require(
+                not idle(state)
+                and state["fence"] == run["fence"]
+                and current["binding"] == run["binding"]
+                and current["host_id"] == host
+                and stop_due(control, current)
+            )
+            attempt = reference()
+            previous = control.unsent_stops
+            last_attempt = current.get("stop_attempt")
+            current.update(stop_requested=True, stop_attempt=attempt)
+            # If the checkpoint raises here, the headers cannot have been sent.
+            control.unsent_stops = previous.intersection((last_attempt,)) | {attempt}
+            try:
+                control.store.write(state, tag)
+            except PreconditionFailed:
+                control.unsent_stops = previous
+                raise
+            else:
+                control.unsent_stops = set()
 
     control.arm("POST", host + "/stop", before_stop=before_stop)
 
@@ -228,7 +245,7 @@ def reconcile(control: Controller) -> None:
         state, tag = control.read()
         run = state["run"]
         require(run["binding"] == binding and run["status"] == "fail")
-    elif run.get("stop_intent") and not run.get("stop_requested"):
+    elif stop_due(control, run):
         deliver_stop(control, run)
         state, tag = control.read()
         run = state["run"]

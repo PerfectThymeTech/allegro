@@ -3,6 +3,7 @@
 import re
 from collections.abc import Callable, Mapping
 from fractions import Fraction
+from threading import Lock
 from typing import Any
 
 import synthetic_protocol as protocol
@@ -128,6 +129,8 @@ class Controller:
         self.sizing = record["sizing"]
         self.expected: Record = {}
         self.high_water = 0
+        self.stop_lock = Lock()
+        self.unsent_stops: set[str] = set()
 
     def read(self) -> tuple[Record, Any]:
         state, etag, modified = self.store.read()

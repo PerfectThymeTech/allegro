@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
         "connect",
         "late_response",
         "lost_response",
+        "stop_rotation_ack",
         "large_start",
         "large_identity",
         "large_check",
@@ -149,6 +150,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     lease = str(uuid5(NAMESPACE_URL, controller["CONTROL_STATE"] + '/slot.json#"1"'))
     initial = state.copy()
     interrupt_rotation = False
+    drop_stop_rotation_ack = fault == "stop_rotation_ack"
     providers, posts = [], []
     oversized = OversizedResponse(65536 if fault == "large_start" else 16384)
     addresses = {
@@ -165,7 +167,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     )
 
     def private(host, ip, method, path, headers, data, before_send, *, metadata=None):
-        nonlocal version, state, lease
+        nonlocal version, state, lease, drop_stop_rotation_ack
         assert ip == addresses[host.split(".")[0]]
         if ip == "10.0.0.3":
             if "If-Match" in headers:
@@ -181,6 +183,9 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
                 assert lease == str(
                     uuid5(NAMESPACE_URL, controller["CONTROL_STATE"] + f'/slot.json#"{version}"')
                 )
+                if drop_stop_rotation_ack and state["run"] and state["run"].get("stop_requested"):
+                    drop_stop_rotation_ack = False
+                    raise TimeoutError()
                 return b"", f'"{version}"'
             assert path == "/admission/slot.json"
             if metadata is not None:
@@ -403,6 +408,22 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         return
     assert dispatch("/v1/runs", binding).status_code == 200
     check_recovery()
+    if fault == "stop_rotation_ack":
+        from synthetic_control.execution import reconcile
+
+        cancel = "/v1/runs/" + binding["execution_ref"] + "/cancel"
+        assert dispatch(cancel, binding).status_code == 403
+        assert not drop_stop_rotation_ack and posts == [job + "/start"]
+        assert state["run"]["stop_requested"] and state["run"]["cleanup"] == "quarantined"
+        with monkeypatch.context() as control_env:
+            control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
+            reconcile(azure.configure())  # A fresh process has no proof of non-transmission.
+            assert posts == [job + "/start"]
+            for _ in range(2):
+                reconcile(ctl)
+        assert posts == [job + "/start", started["id"] + "/stop"]
+        assert state["run"]["cleanup"] == "quarantined"
+        return
     addresses["model"] = "192.0.2.1"
     with pytest.raises(ValueError):
         worker.send("model", worker.payloads()["model"], lambda: None)

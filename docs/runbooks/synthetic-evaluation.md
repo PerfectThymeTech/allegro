@@ -247,9 +247,12 @@ If a claim or reservation commits first, cancellation rereads the matching bindi
 and fence and revokes the updated run, retaining pending calls and any decision.
 The controller persists named stop intent before preparing the ARM request. At the
 header write it fences that exact execution and records that delivery may have started.
-Reconciliation can resume intent if preparation or the controller failed before that
-boundary; it never resends a possibly transmitted Stop or treats its reply as proof
-of shutdown.
+Reconciliation can resume intent if preparation failed before that boundary. If the
+Blob checkpoint raises before any ARM headers are sent, the same controller process
+can reconcile that exact attempt after verifying Blob continuity and matching the
+binding, fence and execution name. A restarted controller cannot recover that
+in-memory proof. Never resend a possibly transmitted Stop or treat its reply as
+proof of shutdown.
 After acquiring the ARM identity and preparing the bodyless Start, the controller
 rechecks the exact reservation, fence and deadline, including at the HTTP/1.1
 header write after connection setup. A refusal before transmission
