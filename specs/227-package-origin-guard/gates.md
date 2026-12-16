@@ -68,3 +68,6 @@ on the human's behalf.
 - 2026-12-16 — paused after T008: Phase 3: Stop publication before the first push done
 - 2026-12-16 — resumed: T009 in-flight lock isolation regressions
 - 2026-12-16 — implement session: T009–T013 (Phase 4: US2 — Isolate lock writers)
+- 2026-12-16 — T009–T013: Windows and Ubuntu tooling regressions (including overlapping writers, failure, interruption and concurrent edits) and real frontend preparation passed on d38c393 in [run 49887766689](https://github.com/PerfectThymeTech/allegro/actions/runs/49887766689). The independent Linux image audit still reports frontend_vulnerabilities_detected; no dependency pins or audit rules changed.
+- 2026-12-16 — Linux: 705 tools tests passed (4 opt-in skips); quick and full application suites, npm fallback export, direct smoke and nested editor relay passed. Reviewed locks unchanged; Markdown structure and links passed. Final hosted checkpoint and full CI evidence remain T021.
+- 2026-12-16 — paused after T013: Phase 4: US2 — Isolate lock writers done
