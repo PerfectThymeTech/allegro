@@ -1140,6 +1140,113 @@ def test_synthetic_caller_keeps_existing_delivery_paths_separate():
     ]
 
 
+def test_synthetic_runbook_opens_with_deployment_map_then_run_sequence(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from verify_docs import validate_documents
+
+    root = SCRIPTS.parents[2]
+    path = root / "docs/runbooks/synthetic-evaluation.md"
+    opening = path.read_text(encoding="utf-8").split("\n## ", 1)[0]
+    (_, topology), (_, sequence) = validate_documents([path], root)[:2]
+    assert topology in opening and sequence in opening
+    assert topology.startswith("flowchart LR")
+    assert (
+        topology.index("GitHub")
+        < topology.index("Azure control plane")
+        < topology.index("Private workload")
+    )
+    for edge in ("authenticated Blob", "private endpoint", "inference only", "named GET"):
+        assert edge in topology
+    assert sequence.startswith("sequenceDiagram")
+    offset = 0
+    for event in ("Approve", "apply", "Dispatch", "Start", "Observe", "Confirm", "Final status"):
+        offset = sequence.index(event, offset) + len(event)
+    assert "Stop exact execution" in sequence
+
+
+def test_synthetic_runbook_covers_operation_and_recovery():
+    path = SCRIPTS.parents[2] / "docs/runbooks/synthetic-evaluation.md"
+    body = " ".join(path.read_text(encoding="utf-8").partition("\n## ")[2].split())
+    for control in (
+        "default-off",
+        "independent controller review",
+        "platform owner",
+        "FR-023",
+        "saved plan",
+        "GHCR",
+        "anonymous pull",
+        "private DNS",
+        "network-policy refusal",
+        "int-evaluation",
+        "1,800 seconds",
+        "500 model requests",
+        "zero retries",
+        "/v1/runs/{ref}/cancel",
+        "terminal state",
+        "end time",
+        "expected exits",
+        "pending calls",
+        "residual",
+        "alert",
+        "escalate",
+        "rollback",
+        "retire",
+        "T046",
+    ):
+        assert control.casefold() in body.casefold()
+    for field in (
+        "status",
+        "commit_sha",
+        "image_digest",
+        "model_version",
+        "execution_ref",
+        "counts",
+    ):
+        assert f"`{field}`" in body
+    assert "No live result" in body
+    assert not re.search(r"(?i)\b(?:deployment|smoke|T033) (?:has )?(?:passed|succeeded)\b", body)
+
+
+def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision():
+    path = SCRIPTS.parents[2] / "docs/testing.md"
+    section = path.read_text(encoding="utf-8").split("## Protected synthetic evaluation", 1)
+    assert len(section) == 2
+    handoff = " ".join(section[1].split("\n## ", 1)[0].split())
+    for required in (
+        "runbooks/synthetic-evaluation.md",
+        "pull/193",
+        "pull/183",
+        "T033 remains blocked",
+        "Plan",
+        "Dependencies",
+        "Implementation question",
+        "FR-023",
+        "joint sizing",
+        "plan and apply",
+        "private connectivity",
+        "SHA",
+        "digest",
+        "actual transformation",
+        "reviewed fixtures",
+        "application stores",
+        "FR-033",
+        "SC-014",
+        "release and privacy gates",
+        "evaluation_services",
+        "model_account_id",
+        "model_endpoint",
+        "deployment",
+        "model_version",
+        "language_account_id",
+        "language_endpoint",
+    ):
+        assert required in handoff
+    assert re.search(r"only .{0,60}T044.{0,100}after T031", handoff, re.I)
+    assert re.search(r"T033.{0,100}before T046 and before #183 merges", handoff)
+    assert "Smoke does not replace T033" in handoff
+    assert not re.search(r"(?i)\bT033 (?:is |has )?(?:passed|complete|unblocked)\b", handoff)
+
+
 def test_default_ci_no_longer_uploads_temporary_compiler_diagnostic() -> None:
     root = SCRIPTS.parents[2]
     workflow = yaml.load((root / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
