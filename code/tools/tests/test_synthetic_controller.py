@@ -147,6 +147,45 @@ def test_cancellation_serializes_with_reservation(control, winner, monkeypatch):
     assert control.store.value["used"]["105"] == binding["deadline"]
 
 
+@pytest.mark.parametrize("stage", ["host_id", "challenge", "claim", "sequence"])
+def test_unrelated_cancellation_preserves_active_write(control, monkeypatch, stage):
+    other = {**control.binding, "run_id": 106, "nonce": "e" * 32, "execution_ref": "f" * 32}
+    write = control.store.write
+
+    def race(state, tag):
+        if state["run"][stage]:
+            monkeypatch.setattr(control.store, "write", write)
+            control.cancel_dispatch(other)
+        write(state, tag)
+
+    monkeypatch.setattr(control.store, "write", race)
+    signer = claim(control)
+    control.message("reserve", signer.message("reserve", {"kind": "model"}))
+    state = control.store.value
+    assert state["used"]["106"] == other["deadline"]
+    assert state["run"]["host_id"] == control.responses["start"]["id"]
+    assert state["run"]["status"] == "pending" and state["run"]["model_calls"] == 1
+    assert [path for method, path, _ in control.calls if method == "POST"] == [
+        control.job + "/start"
+    ]
+
+
+def test_same_run_cancellation_wins_over_claim(control, monkeypatch):
+    write = control.store.write
+
+    def race(state, tag):
+        if state["run"]["claim"]:
+            monkeypatch.setattr(control.store, "write", write)
+            control.cancel_dispatch(control.binding)
+        write(state, tag)
+
+    monkeypatch.setattr(control.store, "write", race)
+    with pytest.raises(ValueError):
+        claim(control)
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and run["stop_requested"] and run["claim"] is None
+
+
 def test_expired_or_mismatched_cancellation_cannot_revoke(control):
     control.start(control.binding)
     before = control.store.read()

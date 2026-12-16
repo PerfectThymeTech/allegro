@@ -228,6 +228,9 @@ path and body. Even before submission arrives, the controller consumes that disp
 nonce and reference through expiry in the same conditional record as admission.
 Only a rejected conditional write can be retried; missing confirmation is uncertain.
 Never select the latest execution or stop all jobs. On failure close admission.
+If another dispatch is cancelled during launch or a claim, the controller preserves
+its cancellation markers and retries only a rejected conditional write against the
+unchanged active run. It never retries Start or overwrites a same-run cancellation.
 If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
 deadline revokes authority independently; stop local work and sends by expiry, discard
 late results and request named stop as soon as the exact execution is known.

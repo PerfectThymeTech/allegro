@@ -57,6 +57,7 @@ def revoke(control: Controller, binding: Record, host: str | None = None) -> Non
     state, tag = control.read()
     run = state["run"]
     require(run["binding"] == binding and not idle(state))
+    previous = digest(run)
     if host:
         require(run["host_id"] in (None, host) and host.startswith(control.job + "/executions/"))
         run["host_id"] = host
@@ -67,7 +68,7 @@ def revoke(control: Controller, binding: Record, host: str | None = None) -> Non
     stop = run["host_id"] and not run.get("stop_requested")
     if stop:
         run["stop_requested"] = True
-    control.store.write(state, tag)
+    control.write_run(state, tag, previous)
     if run["status"] == "fail":
         signal(run, "failure", elapsed_seconds=run["decided_at"] - binding["requested_at"])
     signal(run, "quarantine")
@@ -134,9 +135,10 @@ def confirm(control: Controller, binding: Record, body: Record) -> Record:
     require(props["status"] in ("Running", "Succeeded"))
     # The write consuming confirmation must *finish* in time. A lost reply or
     # deadline between writes leaves a non-replayable pending decision, never a pass.
+    previous = digest(run)
     run["confirmation"] = body["projection"]
     control.live(run)
-    control.store.write(state, tag)
+    control.write_run(state, tag, previous)
     checked, tag = control.read()
     require(checked["run"] == run)
     control.live(run)
@@ -144,7 +146,7 @@ def confirm(control: Controller, binding: Record, body: Record) -> Record:
     checked["run"]["decision"] = body["projection"]
     checked["run"]["decision_requested_at"] = control.now()
     control.live(run)
-    control.store.write(checked, tag)
+    control.write_run(checked, tag, digest(run))
     saved, _ = control.read()
     decision = saved["run"]
     require(

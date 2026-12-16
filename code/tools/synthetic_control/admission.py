@@ -161,6 +161,20 @@ class Controller:
             require(state["run"] is None)
         return state, etag
 
+    def write_run(self, state: Record, tag: Any, previous: str) -> None:
+        """Merge a run-only update across unrelated cancellation markers, never a rival run."""
+        run = state["run"]
+        for attempt in range(3):
+            try:
+                self.store.write(state, tag)
+                return
+            except protocol.PreconditionFailed:
+                if attempt == 2:
+                    raise
+                state, tag = self.read()
+                require(state["fence"] == run["fence"] and digest(state["run"]) == previous)
+                state["run"] = run
+
     def live(self, run: Record) -> None:
         now = self.now()
         require(
@@ -321,6 +335,7 @@ class Controller:
         try:
             state, tag = self.read()
             require(state["run"] == run)
+            previous = digest(run)
             self.live(run)
             started = self.arm("POST", self.job + "/start")
             name = started.get("name", "")
@@ -330,7 +345,7 @@ class Controller:
             )
             host = started["id"]
             state["run"]["host_id"] = host
-            self.store.write(state, tag)
+            self.write_run(state, tag, previous)
             self.named(state["run"])
             self.live(state["run"])
             return {"status": "pending", "execution_ref": binding["execution_ref"]}
@@ -344,6 +359,7 @@ class Controller:
     def challenge(self, identity: Record) -> Record:
         state, tag = self.read()
         run = state["run"]
+        previous = digest(run)
         self.live(run)
         require(
             set(identity) == {"name", "key"}
@@ -362,12 +378,14 @@ class Controller:
         }
         run["challenge"] = challenge
         self.live(run)
-        self.store.write(state, tag)
+        self.write_run(state, tag, previous)
+        self.live(run)
         return challenge
 
     def claim(self, proof: Record) -> Record:
         state, tag = self.read()
         run = state["run"]
+        previous = digest(run)
         self.live(run)
         challenge = run["challenge"]
         require(challenge and not run["claim"])
@@ -377,7 +395,7 @@ class Controller:
         run["claim"] = {"key": key, "hash": digest(challenge)}
         run["challenge"] = None
         self.live(run)
-        self.store.write(state, tag)
+        self.write_run(state, tag, previous)
         self.live(run)
         return {"binding": run["binding"], "fence": run["fence"]}
 
@@ -412,6 +430,7 @@ class Controller:
         state, tag = self.read()
         run = state["run"]
         require(run and run["claim"])
+        previous = digest(run)
         message = protocol.verify(run["claim"]["key"], signed)
         body = message["body"]
         run["sequence"] += 1
@@ -442,7 +461,7 @@ class Controller:
             from synthetic_control.execution import finish
 
             finish(self, run, operation, body)
-        self.store.write(state, tag)
+        self.write_run(state, tag, previous)
         if operation != "settle":
             self.live(run)
         return response
