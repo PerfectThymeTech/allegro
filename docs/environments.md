@@ -162,8 +162,10 @@ This window limits only the rollout wait, not the duration of the Terraform appl
 `images-running` fails an app immediately if the template is wrong, it cannot read the app or revision
 data, or no revision receives traffic. If the list is unreadable or shows no traffic, the report gives
 the expected and configured references, not a claim about which image is serving.
-If a revision list and a follow-up read report different images
-for the same revision, the check reports both references and fails without retrying. It also fails
+If a revision list and a follow-up read report different images for the same revision, the check
+reports both references and fails without retrying. A follow-up can omit fields the list supplied,
+but an explicitly malformed template or image (including `null`) fails with `revisions_unreadable`.
+The report retains the valid list reference for diagnosis. The check also fails
 immediately if a revision serving the expected image is inactive or unhealthy.
 If the list lacks a recognized failure reason, the check looks up that serving revision by name.
 It reports a known code such as `ImagePullBackOff`, or falls back to known states or `unknown`.

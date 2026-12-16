@@ -940,6 +940,54 @@ def test_images_running_keeps_named_failures_when_completing_a_row(
     assert (path, APP_API) in context.access.requests
 
 
+@pytest.mark.parametrize(
+    "named",
+    [
+        {"template": None},
+        {"template": {"containers": None}},
+        {"template": {"containers": []}},
+        {"template": {"containers": [{}, {}]}},
+        {"template": {"containers": [None]}},
+        {"template": {"containers": [{"image": None}]}},
+        {"template": {"containers": [{"image": f"invalid {SENTINEL}"}]}},
+    ],
+)
+def test_images_running_rejects_malformed_named_images(image_case, named):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    del listed["active"]
+    container = listed["template"]["containers"][0]
+    container["image"] = container["image"].replace("ghcr.io", "GHCR.IO")
+    world[path] = {"properties": {"active": True, **named}}
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert f"runtime--1 list image {container['image']}" in result.detail
+    assert "revisions_unreadable" in result.detail and "image_mismatch" not in result.detail
+    assert SENTINEL not in result.detail
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 1
+    assert context.access.requests.count((path, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
+@pytest.mark.parametrize("named", [{}, {"template": {}}, {"template": {"containers": [{}]}}])
+def test_images_running_accepts_omitted_named_image_fields(image_case, named):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    del listed["active"]
+    world[path] = {"properties": {"active": True, **named}}
+
+    result = module.images_running(context)
+
+    assert result.status == "pass"
+    assert f"runtime--1 {listed['template']['containers'][0]['image']}" in result.detail
+    assert context.access.requests.count((path, APP_API)) == 1
+
+
 @pytest.mark.parametrize("different_repository", ["list", "named", None])
 def test_images_running_reconciles_images_when_completing_a_row(image_case, different_repository):
     module, world, context = image_case

@@ -402,29 +402,34 @@ def revision_continuation(link: str, collection: str, version: str) -> str | Non
     return f"{collection}?{'&'.join(query)}" if query else None
 
 
+def image_omitted(state: dict[str, Any]) -> bool:
+    template = state.get("template", {})
+    if not isinstance(template, dict):
+        return False
+    if "containers" not in template:
+        return True
+    containers = template["containers"]
+    return (
+        isinstance(containers, list)
+        and len(containers) == 1
+        and isinstance(containers[0], dict)
+        and "image" not in containers[0]
+    )
+
+
 def serving_detail(
     context: Context, app_id: str, name: str, state: dict[str, Any]
-) -> tuple[dict[str, Any], str | None]:
-    template = state.get("template", {})
-    containers = object_at(template).get("containers")
-    missing_image = isinstance(template, dict) and "containers" not in template
-    if isinstance(containers, list) and len(containers) == 1 and isinstance(containers[0], dict):
-        missing_image = "image" not in containers[0]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    missing_image = image_omitted(state)
     has_failure = state.get("active") is False or not revision_health(state)[0]
     listed_reason = revision_reason(state)
     missing_diagnostics = has_failure and ("runningState" not in state or listed_reason is None)
     if not (missing_image or missing_diagnostics) and "active" in state and "healthState" in state:
-        return state, None
+        return state, {}
     detail = object_at(fetch_revision(context, app_id, name))
     if detail.get("name", name) != name:
-        return state, None
+        return state, {}
     fields = object_at(detail, "properties")
-    listed_image, named_image = template_image(state), template_image(fields)
-    conflicting_image = (
-        named_image
-        if listed_image and named_image and not image_matches(listed_image, named_image)
-        else None
-    )
     merged = {**fields, **state}
     if missing_image and "template" in fields:
         merged["template"] = fields["template"]
@@ -437,7 +442,7 @@ def serving_detail(
         merged["runningState"] = fields["runningState"]
     if not has_failure or listed_reason is None:
         merged["runningStateDetails"] = revision_reason(fields)
-    return merged, conflicting_image
+    return merged, fields
 
 
 def serving_revisions(context: Context, app_id: str) -> dict[str, dict[str, Any]] | None:
@@ -491,14 +496,20 @@ class ImageObservation:
 
 
 def observe_recipient(
-    revision: str, state: dict[str, Any], expected: str, conflicting_image: str | None
+    revision: str, state: dict[str, Any], expected: str, named: dict[str, Any]
 ) -> ImageObservation:
     actual = template_image(state)
+    named_image = template_image(named)
+    malformed = named_image is None and not image_omitted(named)
+    conflict = (
+        actual is not None and named_image is not None and not image_matches(actual, named_image)
+    )
     active = state.get("active")
     healthy, reason = revision_health(state)
     unreadable = (
         not actual
-        or conflicting_image is not None
+        or malformed
+        or conflict
         or not isinstance(active, bool)
         or not isinstance(state.get("healthState"), str)
         or not isinstance(state.get("runningState"), str | None)
@@ -512,15 +523,15 @@ def observe_recipient(
         causes.append("unhealthy")
     if active is False or not healthy:
         causes.append(reason)
-    mismatch = conflicting_image is not None or (
-        actual is not None and not image_matches(expected, actual)
-    )
+    mismatch = conflict or (actual is not None and not image_matches(expected, actual))
     if mismatch:
         causes.append("image_mismatch")
     if not causes:
         return ImageObservation("pass", f"{revision} {actual}")
-    if conflicting_image is not None:
-        served = f" list image {actual}, named image {conflicting_image}"
+    if conflict:
+        served = f" list image {actual}, named image {named_image}"
+    elif malformed and actual:
+        served = f" list image {actual}"
     else:
         served = f" served {actual}" if actual else ""
     return ImageObservation(
@@ -566,8 +577,8 @@ def observe_image(context: Context, key: str) -> ImageObservation:
 
     terminal = bool(problems)
     for revision, state in (serving or {}).items():
-        completed, conflicting_image = serving_detail(context, app_id, revision, state)
-        recipient = observe_recipient(revision, completed, expected, conflicting_image)
+        completed, named = serving_detail(context, app_id, revision, state)
+        recipient = observe_recipient(revision, completed, expected, named)
         if recipient.status == "pass":
             references.append(f"{name} {recipient.detail}")
         else:
