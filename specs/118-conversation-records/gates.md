@@ -15,7 +15,7 @@ implement: done
 converge: in-progress
 converge_passes: 3
 converge_gap_passes: 2
-review_rounds: 8
+review_rounds: 9
 updated: 2026-12-16
 ---
 
@@ -127,3 +127,4 @@ on the human's behalf.
 - 2026-12-16 — implementation complete through T064; hosted Windows and Ubuntu backend runs at 5a1b402 each passed 1,652 tests including all unchanged SC-003 and SC-004 assertions. Local Windows timing failures and profiles retained in docs/capacity.md. Review fixes through 3759625: 757 focused tests, strict backend types and Ruff passed.
 - 2026-12-16 — Review follow-up 77b3d0e: ambiguous history save commits require primary goodbye proof; 274 focused tests passed for committed, transient and unresolved outcomes and caller isolation.
 - 2026-12-16 — review round 8: 1 applied (already fixed at head in 77b3d0e), 0 rejected, 0 escalated
+- 2026-12-16 — review round 9: 0 applied, 0 rejected, 2 escalated
