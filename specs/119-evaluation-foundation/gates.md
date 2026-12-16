@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 4
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 5
 accepted_risks: 0
@@ -97,3 +97,4 @@ on the human's behalf.
 - 2026-12-16 — Scope reset at c9164011: maintainer #119 comment 7788079605 and #183 comment 7788079656 supersede implementation round 2 Q1. Both earlier approvals are historical only. Reopen clarify through converge; #252 owns enrichment, T033 (not passed) and any future real-data activation. No implementation or live authorization.
 - 2026-12-16 — Clarify round 4: integrated the human scope decision (#183 comment 7788079656, #119 comment 7788079605). All coverage categories clear, including the three previously selected diagrams. No new questions, no deferrals, checklist 16/16. Scope change, not T033 consent. Fresh plan, tasks, analysis and approval required.
 - 2026-12-16 — Revised plan: absolute real-data denial; preserve storage, audit, expiry metadata and independent purge. Mapped historical model work and protected evidence to #252. Application build, validation, merge, deployment and operations are independent. No change to code.
+- 2026-12-16 — Revised tasks: 30 retained, 21 open. T028/T031/T049 historical only, T032 retention slice kept; T033 transferred unpassed to #252. T050-T055 correct prior code after approval. T043-T048 cover application delivery only. All 66 canonical fields cited.
