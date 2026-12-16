@@ -60,6 +60,60 @@ variable "app_environment" {
   type = object({
     resource_group_name = string
 
+    synthetic_controller = optional(object({
+      digest        = string
+      source_sha    = string
+      api_client_id = string
+      owner_id      = string
+      reviewers     = set(number)
+    }))
+    synthetic_evaluation = optional(object({
+      mode          = string
+      region        = optional(string)
+      capacity      = optional(number)
+      language_tier = optional(string)
+      names = optional(object({
+        model      = string
+        language   = string
+        job        = string
+        controller = string
+        storage    = string
+      }))
+      release = optional(object({
+        source_sha      = string
+        digest          = string
+        fixture_hash    = string
+        image           = string
+        model_version   = string
+        expected_counts = object({ cases = number, checks = number })
+      }))
+      evidence = optional(list(object({
+        category = string
+        owner    = string
+        observed = string
+        expiry   = optional(string)
+      })))
+      sizing = optional(object({
+        fingerprint = string
+        schedule = object({
+          model_calls                 = number
+          cancellation_margin_seconds = number
+          evaluation_seconds          = number
+        })
+        cost_controls = object({
+          cpu               = number
+          memory_gib        = number
+          replicas          = number
+          timeout_seconds   = number
+          planned_run       = number
+          residual_per_hour = number
+          alert_threshold   = number
+          period_hours      = number
+          currency          = string
+        })
+      }))
+    }))
+
     container_apps = object({
       environment_name = string
       runtime = object({
@@ -171,6 +225,25 @@ variable "app_environment" {
       })
     })
   })
+
+  validation {
+    condition = try(
+      try(var.app_environment.synthetic_evaluation.mode, "off") == "off" ? var.app_environment.synthetic_controller == null : (
+        contains(["enabled", "retire"], var.app_environment.synthetic_evaluation.mode) &&
+        can(regex("^sha256:[0-9a-f]{64}$", var.app_environment.synthetic_controller.digest)) &&
+        can(regex("^[0-9a-f]{40}$", var.app_environment.synthetic_controller.source_sha)) &&
+        can(regex("^[1-9][0-9]*$", var.app_environment.synthetic_controller.owner_id)) &&
+        length(var.app_environment.synthetic_controller.reviewers) > 0 &&
+        var.app_environment.synthetic_controller.digest != var.app_environment.synthetic_evaluation.release.digest &&
+        var.app_environment.synthetic_evaluation.release.image == "ghcr.io/perfectthymetech/allegro/synthetic-evaluation" &&
+        var.app_environment.synthetic_evaluation.release.model_version == "2026-09-22" &&
+        can(regex("^sha256:[0-9a-f]{64}$", var.app_environment.synthetic_evaluation.release.digest)) &&
+        can(regex("^[0-9a-f]{40}$", var.app_environment.synthetic_evaluation.release.source_sha)) &&
+        can(regex("^[0-9a-f]{64}$", var.app_environment.synthetic_evaluation.release.fixture_hash))
+      ), false
+    )
+    error_message = "Synthetic delivery requires separate pinned evaluator and controller releases."
+  }
 
   validation {
     condition = alltrue([

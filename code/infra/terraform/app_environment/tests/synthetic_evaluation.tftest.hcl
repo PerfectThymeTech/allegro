@@ -50,15 +50,17 @@ variables {
     language_tier = "S0"
     names         = { model = "fixture-model", language = "fixture-language", job = "fixture-job", controller = "fixture-control", storage = "fixturestorage" }
     release = {
-      source_sha    = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      digest        = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-      fixture_hash  = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-      image         = "ghcr.io/perfectthymetech/allegro/synthetic-evaluation"
-      model_version = "2026-09-22"
+      source_sha      = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      digest          = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      fixture_hash    = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      image           = "ghcr.io/perfectthymetech/allegro/synthetic-evaluation"
+      model_version   = "2026-09-22"
+      expected_counts = { cases = 1, checks = 1 }
     }
     sizing = {
       fingerprint   = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-      cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, alert_threshold = 10, period_hours = 24, currency = "USD" }
+      schedule      = { model_calls = 2, cancellation_margin_seconds = 30, evaluation_seconds = 120 }
+      cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, planned_run = 0.32, residual_per_hour = 5.9, alert_threshold = 10, period_hours = 24, currency = "USD" }
     }
     evidence = [for category in ["model", "language", "network_identity", "handling", "sizing"] : {
       category = category, owner = "fixture", observed = formatdate("YYYY-MM-DD", timestamp())
@@ -68,6 +70,8 @@ variables {
     digest        = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
     api_client_id = "00000000-0000-4000-8000-000000000040"
     owner_id      = "101"
+    source_sha    = "dddddddddddddddddddddddddddddddddddddddd"
+    reviewers     = [103]
   }
   management_signin_secret = "fixture" # pragma: allowlist secret
   environment = {
