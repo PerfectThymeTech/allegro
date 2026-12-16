@@ -337,7 +337,8 @@ class _Audio(Response):
 def create_router(access: RecordingAccess) -> APIRouter:
     router = APIRouter()
 
-    @router.delete("/v1/recordings/runs/{target}")
+    # Match runs first and validate the entire decoded locator, including stray slashes.
+    @router.delete("/v1/recordings/runs/{target:path}")
     async def delete_run(request: Request, target: str) -> Response:
         deadline = asyncio.get_running_loop().time() + 25
 
@@ -361,7 +362,7 @@ def create_router(access: RecordingAccess) -> APIRouter:
         except TimeoutError:
             return failure(503)
 
-    @router.delete("/v1/recordings/{target}")
+    @router.delete("/v1/recordings/{target:path}")
     async def delete(request: Request, target: str) -> Response:
         async def remove(grant: Grant) -> Response:
             if request.query_params:

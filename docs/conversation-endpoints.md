@@ -605,8 +605,9 @@ at or beyond a nonempty end return `416` with `bytes */L` for selected length `L
 
 Missing, unauthorized, expired and still-open individual targets return the same `404`
 before parameter validation. If capture appends while management checks finalization,
-the request also returns an audited `404` without deleting anything. Invalid, repeated
-or unknown parameters return `400`;
+the request also returns an audited `404` without deleting anything. Malformed recording
+and run IDs, including extra or encoded slashes, get the same private `404`; the audit
+omits the invalid ID. Invalid, repeated or unknown parameters return `400`;
 conflicting versions or undrained runs `409`; overload `429`; storage or audit outage `503`.
 Do not infer that a timed-out mutation had no effect. See the
 [full management contract](../specs/122-test-voice-recordings/contracts/management.md).

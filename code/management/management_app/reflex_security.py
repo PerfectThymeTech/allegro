@@ -209,7 +209,7 @@ class ProtectedReflexBoundary:
             recording = (
                 self.recordings
                 and scope["method"] == "DELETE"
-                and re.fullmatch(r"/v1/recordings/(?:runs/)?[^/]+", scope["path"])
+                and scope["path"].startswith("/v1/recordings/")
             )
             if scope["path"] not in self.allowed and not recording:
                 response = JSONResponse(

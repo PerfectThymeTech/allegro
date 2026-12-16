@@ -262,6 +262,70 @@ def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monke
     asyncio.run(scenario())
 
 
+def test_malformed_recording_deletes_are_private_audited_denials(monkeypatch):
+    from management_app.security import Principal
+    from tests.contract.test_recordings import LAB, RUN, missing, private
+    from tests.integration.test_recording_audit import Container
+
+    settings = settings_for(
+        monkeypatch,
+        {"CALLER_RECORDING_ACCOUNT": "synthetic123", "CALLER_RECORDING_ENVIRONMENT": "int"},
+    )
+    audit = Container()
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "call-audit": audit,
+    }
+
+    async def scenario():
+        with patch("management_app.adapters.recording_store.ContainerClient") as client:
+            client.return_value.close = AsyncMock()
+            managed = await compose(settings)
+            managed.api.state.management_startup.expiry.sweep = AsyncMock()
+            async with lifecycle(managed.api, settings):
+                access = managed.api.state.recording_access
+                actor = str(uuid4())
+                ticket = access.identity.sessions.issue(
+                    Principal(actor, TENANT, int(time.time()) + 60, (access.test_role,))
+                )
+                origin = access.identity.policy.origin
+                headers = {
+                    "Cookie": f"{access.identity.cookie_name}={ticket.cookie}",
+                    "Origin": origin,
+                    "X-CSRF-Token": ticket.csrf,
+                }
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=managed.asgi), base_url=origin
+                ) as http:
+                    base = "/v1/recordings/"
+                    absent = missing(await http.delete(base + "invalid", headers=headers))
+                    for prefix in (LAB, "runs/" + RUN):
+                        for suffix in ("/private-locator", "%2Fprivate-locator", "/"):
+                            response = await http.delete(base + prefix + suffix, headers=headers)
+                            private(response)
+                            assert missing(response) == absent
+                    assert (await http.delete("/v1/recordings-other/bad")).status_code == 403
+                    assert (await http.post(base + LAB + "/private-locator")).status_code == 403
+                    audit.offline = True
+                    unavailable = await http.delete(base + LAB + "/bad", headers=headers)
+                    private(unavailable)
+                    assert unavailable.status_code == 503
+                client.return_value.get_blob_client.assert_not_called()
+                client.return_value.list_blobs.assert_not_called()
+                items = list(audit.documents.values())
+                assert [item["action"] for item in items] == ["delete"] * 4 + ["delete_run"] * 3
+                owner = hashlib.sha256(f"{TENANT}\0{actor}".encode()).hexdigest()
+                for item in items:
+                    assert item["actor"] == owner
+                    assert item["outcome"] == "failure" and item["reason"] == "not_found"
+                    assert not {"recordingId", "runId", "checkpoint"} & item.keys()
+                evidence = json.dumps((items, managed.api.state.telemetry.events))
+                assert "private-locator" not in evidence
+
+    asyncio.run(scenario())
+
+
 def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_enforced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
