@@ -1,17 +1,42 @@
 ---
 feature: 222-faster-mermaid-validation
 gate: clarify
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Answered questions: clarify round 1
+# Open questions: clarify round 2
+
+## Q1: Cold and warm runs
+
+**Question:** Must both the median and p95 improve separately with an empty cache and with a filled cache before a platform switches to the faster path? (SC-003)
+
+Why it matters: A platform could be faster when downloads are cached but slower after a lock
+change, and the proportion of cache hits could decide whether a combined benchmark passes.
+
+**Recommended:** Option A — Compare cold and warm runs separately so frequent cache hits cannot
+hide a slowdown on a fresh runner. This requires enough paired samples for both comparisons.
+
+| Option | Description |
+| --- | --- |
+| A | Require lower median and p95 in both cold and warm runs separately. |
+| B | Require lower median and p95 for warm runs only. Report cold performance separately. |
+| C | Require lower median and p95 for a combined sample. Specify the cold-to-warm ratio in your reply. |
+
+All options require matching results in both cache states and separate decisions for Windows
+and Ubuntu. Reply on PR #237 with `@copilot Q1: A` (or `yes`), `@copilot Q1: B` or
+`@copilot Q1: C, ratio 1:4` with your chosen ratio.
+
+## Answered questions: clarify round 1
 
 @marvinbuss [answered Q1–Q5](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7778316920)
 on 2026-12-16: **Q1: A, Q2: A, Q3: A, Q4: A, Q5: A**. The
 [decisions](spec.md#session-2026-12-16) clarify requirements only; they do not approve implementation.
 
-## Q1: Where limited diagram feedback may run
+<details>
+<summary>Round 1 options (answered)</summary>
+
+### Q1: Where limited diagram feedback may run
 
 **Question:** Where may validation render only the diagrams of changed documents instead of every diagram? (FR-013)
 
@@ -28,7 +53,7 @@ Why it matters: A limited run on a pull request could turn the required check gr
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q2: How isolated each diagram render must be
+### Q2: How isolated each diagram render must be
 
 **Question:** Must every diagram keep its own browser process and render one at a time, or may renders run concurrently or share one browser? (FR-009, FR-017)
 
@@ -45,7 +70,7 @@ Why it matters: Sharing a browser or rendering in parallel saves more time but w
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q3: What happens to the current renderer path
+### Q3: What happens to the current renderer path
 
 **Question:** What should happen to today's path, which resolves the renderer package on every run and for every diagram, once the faster path is adopted? (FR-016)
 
@@ -62,7 +87,7 @@ Why it matters: An automatic fallback needs registry access and can hide a broke
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q4: Adopting a smaller saving than expected
+### Q4: Adopting a smaller saving than expected
 
 **Question:** If parity holds but the measured median saving is below the issue's range (under 2:35 on Windows or 0:35 on Ubuntu), should the faster path still be adopted? (SC-001, SC-003)
 
@@ -79,7 +104,7 @@ Why it matters: This decides whether a real but smaller improvement merges or th
 
 You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
 
-## Q5: The diagram that explains a validation run
+### Q5: The diagram that explains a validation run
 
 **Question:** Which diagram should the maintained documentation add to explain a validation run, and what should a reader see in it at a glance? (FR-021)
 
@@ -94,4 +119,4 @@ Why it matters: Principle III requires a Mermaid diagram of the changed flow, an
 | C | Both: the flowchart of option A and the sequence diagram of option B in `docs/development-setup.md` |
 | Short | Provide a different short answer (<=5 words) |
 
-You can reply with the option letter (e.g., "A"), accept the recommendation by saying "yes" or "recommended", or provide your own short answer.
+</details>
