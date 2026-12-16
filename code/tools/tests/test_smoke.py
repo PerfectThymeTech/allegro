@@ -184,6 +184,81 @@ def test_editor_build_module_override_survives_frontend_reinitialization(monkeyp
     assert restored == [True]
 
 
+def test_editor_rebuilds_for_each_origin_and_discards_failed_host_state(monkeypatch, tmp_path):
+    inputs = [(1, "one"), (1, "one"), (2, "one"), (2, "two")]
+    ports = iter((12000 + 2 * i, 12001 + 2 * i) for i in range(len(inputs)))
+    roots, instances, children, events = [], set(), [], []
+
+    def spawn(command, *, env, **options):
+        fixture = Path(env["CALLER_EDITOR_TEST_FIXTURE"])
+        root = fixture.parent
+        data = json.loads(fixture.read_text())
+        web = Path(env["REFLEX_WEB_WORKDIR"])
+        assert web == root / "web"
+        assert data["origin"] == env["API_URL"] == f"https://127.0.0.1:{data['port']}"
+        if "compile_frontend" in command[-1]:
+            assert not children and root not in roots
+            assert env["CALLER_INSTANCE_ID"] not in instances
+            instances.add(env["CALLER_INSTANCE_ID"])
+            revision, identity = inputs[len(roots)]
+            assert data["graph"] == {"revision": revision} and data["identities"] == [identity]
+            roots.append(root)
+            events.append("compile")
+
+            def wait(*, timeout):
+                web.mkdir()
+                (web / "origin").write_text(data["origin"])
+                events.append("built")
+                return 0
+
+            child = SimpleNamespace(wait=wait)
+        else:
+            assert "run_server" in command[-1] and env["__REFLEX_SKIP_COMPILE"] == "true"
+            assert (web / "origin").read_text() == data["origin"]
+            assert root == roots[-1] and len(children) == 1
+            with (root / "sessions.json").open("x") as stream:
+                json.dump({data["identities"][0]: {}}, stream)
+            events.append("serve")
+            child = SimpleNamespace(poll=lambda: None, instance=env["CALLER_INSTANCE_ID"])
+        children.append(child)
+        return child
+
+    def client(*, verify, trust_env, **options):
+        assert verify == str(roots[-1] / "certificate.pem") and not trust_env
+        response = SimpleNamespace(
+            headers={"X-Caller-Instance": children[-1].instance}, raise_for_status=lambda: None
+        )
+        return nullcontext(SimpleNamespace(get=lambda url: response))
+
+    def stop(processes):
+        assert processes == children and len(children) == 2
+        children.clear()
+        events.append("stop")
+
+    monkeypatch.setattr(SMOKE, "ROOT", tmp_path)
+    monkeypatch.setattr(SMOKE, "free_ports", lambda count: next(ports))
+    monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
+    monkeypatch.setattr(SMOKE.ssl, "create_default_context", lambda *, cafile: cafile)
+    monkeypatch.setattr(SMOKE.httpx, "Client", client)
+    monkeypatch.setattr(SMOKE, "owns_port", lambda processes, port: processes == children)
+    monkeypatch.setattr(SMOKE, "stop", stop)
+    monkeypatch.setattr(SMOKE, "restore_frontend_lock", lambda: events.append("restore"))
+    for i, (revision, identity) in enumerate(inputs):
+        with pytest.raises(RuntimeError, match="body failed") if i == 0 else nullcontext():
+            with SMOKE.running_configuration_editor(
+                graph={"revision": revision}, identities=(identity,), mode="local"
+            ) as host:
+                assert host["ui"] == host["management"] == f"https://127.0.0.1:{12000 + 2 * i}"
+                assert host["runtime"] == f"https://127.0.0.1:{12001 + 2 * i}"
+                assert host["certificate"] == str(roots[-1] / "certificate.pem")
+                assert host["sessions"] == {identity: {}}
+                host["sessions"][identity]["dirty"] = True
+                if i == 0:
+                    raise RuntimeError("body failed")
+        assert not roots[-1].exists() and not children
+    assert events == ["compile", "built", "serve", "stop", "restore"] * len(inputs)
+
+
 def test_editor_build_failure_reports_only_safe_category(monkeypatch, tmp_path):
     candidate = "sensitive-editor-fixture-must-not-leak"
     child = SimpleNamespace(wait=lambda **options: 1)

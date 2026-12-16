@@ -68,3 +68,5 @@ on the human's behalf.
 - 2026-12-16 — resumed: T004 (Phase 3: US1)
 - 2026-12-16 — implement session: T004–T010 (Phase 3: US1)
 - 2026-12-16 — paused after T010: Phase 3: US1 done
+- 2026-12-16 — resumed: T011 (Phase 4: US2)
+- 2026-12-16 — implement session: T011–T015 (Phase 4: US2)
