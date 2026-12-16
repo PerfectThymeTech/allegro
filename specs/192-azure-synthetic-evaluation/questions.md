@@ -2,10 +2,10 @@
 feature: 192-azure-synthetic-evaluation
 gate: converge
 round: 5
-status: open
+status: answered
 ---
 
-# Open questions: convergence round 5
+# Convergence round 5: answered
 
 ## Q1: Continue the default-off fixes?
 
@@ -26,9 +26,10 @@ Two offline reproductions remain for [Phase 11](tasks.md#phase-11-convergence):
 | A | Start Phase 11 and another set of passes for default-off implementation and offline tests only. |
 | B | Give different direction on the remaining gaps. A scope change reopens the design gates. |
 
-Comment `@copilot Q1: A` or `@copilot Q1: B — <direction>` on
-[#193](https://github.com/PerfectThymeTech/allegro/pull/193), or answer in a live session.
-`@copilot continue` alone does not answer this question.
+**Answer:** [@marvinbuss chose A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7772372731).
+Implement T056 and T057 and resume convergence under the existing approved
+default-off scope. Offline tests only; no publication, provisioning, activation,
+live evaluation or merge.
 
 ## Implementation: publication history
 
