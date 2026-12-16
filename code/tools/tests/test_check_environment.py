@@ -857,6 +857,25 @@ def test_images_running_keeps_failures_when_completing_a_split(image_case):
     assert "runtime--0" in result.detail and "Unhealthy" in result.detail
 
 
+@pytest.mark.parametrize(
+    ("named_detail", "reason"), [("ImagePullBackOff", "ImagePullBackOff"), (SENTINEL, "Unhealthy")]
+)
+def test_images_running_completes_unhealthy_serving_latest_reason(image_case, named_detail, reason):
+    module, world, context = image_case
+    latest, older = copy.deepcopy(world[RUNTIME_REVISIONS]["value"])
+    world[RUNTIME_REVISIONS]["value"] = [latest, older]
+    latest["properties"]["healthState"] = "Unhealthy"
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    world[path]["properties"]["runningStateDetails"] = named_detail
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "runtime--1" in result.detail and "unhealthy" in result.detail
+    assert reason in result.detail and SENTINEL not in result.detail
+    assert context.access.requests.count((path, APP_API)) == 1
+
+
 def test_images_running_reports_all_failures_and_newest_reason(image_case):
     module, world, context = image_case
     latest, older = world[RUNTIME_REVISIONS]["value"]

@@ -395,7 +395,11 @@ def serving_detail(
     missing_image = isinstance(template, dict) and "containers" not in template
     if isinstance(containers, list) and len(containers) == 1 and isinstance(containers[0], dict):
         missing_image = "image" not in containers[0]
-    if not missing_image and "active" in state and "healthState" in state:
+    has_failure = state.get("active") is False or not revision_health(state)[0]
+    missing_diagnostics = has_failure and (
+        "runningState" not in state or state.get("runningStateDetails") is None
+    )
+    if not (missing_image or missing_diagnostics) and "active" in state and "healthState" in state:
         return state
     detail = object_at(fetch_revision(context, app_id, name))
     if detail.get("name", name) != name:
@@ -404,6 +408,8 @@ def serving_detail(
     fields = object_at(detail, "properties")
     if missing_image and "template" in fields:
         state = {**state, "template": fields["template"]}
+    if state.get("runningStateDetails") is None and "runningStateDetails" in fields:
+        state = {**state, "runningStateDetails": fields["runningStateDetails"]}
     return {**fields, **state}
 
 
