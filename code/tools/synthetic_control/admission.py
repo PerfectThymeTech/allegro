@@ -194,11 +194,7 @@ class Controller:
             "sizing_fingerprint": self.sizing["fingerprint"],
         }
 
-    def reserve_slot(self, binding: Record) -> Record:
-        state, tag = self.read()
-        require(idle(state) and state["frozen"] is False)
-        require(state["reviewed"] == digest(self.record) and state["alerts_verified"] is True)
-        now = self.now()
+    def dispatch_keys(self, binding: Record, state: Record, now: float) -> tuple[str, str, str]:
         require(
             set(binding)
             == {
@@ -222,9 +218,36 @@ class Controller:
             and encoded(binding["release"]) == encoded(self.record["release"])
             and binding["fingerprint"] == self.sizing["fingerprint"]
             and type(binding["requested_at"]) is int
-            and binding["requested_at"] <= now
+            and type(binding["deadline"]) is int
+            and binding["requested_at"] <= now < binding["deadline"]
             and binding["deadline"] == binding["requested_at"] + 1800
         )
+        state["used"] = {key: end for key, end in state["used"].items() if end + 60 >= now}
+        return str(binding["run_id"]), binding["nonce"], binding["execution_ref"]
+
+    def cancel_dispatch(self, binding: Record) -> None:
+        # Retry only a rejected conditional write, never Start or an ambiguous request.
+        for _ in range(3):
+            state, tag = self.read()
+            keys = self.dispatch_keys(binding, state, self.now())
+            try:
+                if state["run"] and encoded(state["run"]["binding"]) == encoded(binding):
+                    self.cancel(binding)
+                else:
+                    require(not set(keys).intersection(state["used"]))
+                    state["used"].update(dict.fromkeys(keys, binding["deadline"]))
+                    self.store.write(state, tag)
+                return
+            except protocol.PreconditionFailed:
+                continue
+        raise ValueError("synthetic_cancellation_conflict")
+
+    def reserve_slot(self, binding: Record) -> Record:
+        state, tag = self.read()
+        require(idle(state) and state["frozen"] is False)
+        require(state["reviewed"] == digest(self.record) and state["alerts_verified"] is True)
+        now = self.now()
+        keys = self.dispatch_keys(binding, state, now)
         schedule = self.sizing["schedule"]
         require(
             now
@@ -239,8 +262,6 @@ class Controller:
             )
             < binding["deadline"]
         )
-        keys = (str(binding["run_id"]), binding["nonce"], binding["execution_ref"])
-        state["used"] = {key: end for key, end in state["used"].items() if end + 60 >= now}
         require(not set(keys).intersection(state["used"]))
         limits = self.sizing["cost_controls"]
         previous = state["exposure"]

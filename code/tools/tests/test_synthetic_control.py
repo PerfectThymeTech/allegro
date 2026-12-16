@@ -371,6 +371,7 @@ def test_only_timely_joint_confirmation_passes(caller, fault, capsys):
         if path == "/v1/runs":
             return {"status": "pending", "execution_ref": binding["execution_ref"]}
         if path.endswith("/cancel"):
+            assert body == binding
             return {}
         if path.endswith("/confirm"):
             assert body == {"projection": caller.digest(result)}

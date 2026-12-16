@@ -21,7 +21,9 @@ class Store:
 
     def write(self, value, etag):
         if etag != self.version:
-            raise ValueError("conflict")
+            from synthetic_protocol import PreconditionFailed
+
+            raise PreconditionFailed("conflict")
         self.value = deepcopy(value)
         self.modified = self.now()
         self.version += 1
@@ -105,6 +107,56 @@ def control(monkeypatch):
 
     controller.reconcile = reconcile
     return controller
+
+
+@pytest.mark.parametrize("winner", ["cancel", "submit", "unrelated"])
+def test_cancellation_serializes_with_reservation(control, winner, monkeypatch):
+    from synthetic_control.admission import Controller
+
+    binding = control.binding
+    other = {**binding, "run_id": 106, "nonce": "e" * 32, "execution_ref": "f" * 32}
+    write = control.store.write
+
+    def race(state, tag):
+        monkeypatch.setattr(control.store, "write", write)
+        if winner == "cancel":
+            control.cancel_dispatch(binding)
+        else:
+            control.start(binding if winner == "submit" else other)
+        write(state, tag)
+
+    monkeypatch.setattr(control.store, "write", race)
+    if winner == "cancel":
+        with pytest.raises(ValueError):
+            control.start(binding)
+    else:
+        control.cancel_dispatch(binding)
+    run = control.store.value["run"]
+    if winner == "submit":
+        assert run["status"] == "fail" and run["stop_requested"]
+    elif winner == "unrelated":
+        assert run["binding"] == other and run["status"] == "pending"
+        assert "stop_requested" not in run
+    else:
+        assert run is None
+        restarted = Controller(control.store, control.arm, control.job, control.record, control.now)
+        restarted.expected = control.expected
+        with pytest.raises(ValueError):
+            restarted.start(binding)
+        assert not any(method == "POST" for method, *_ in control.calls)
+    assert control.store.value["used"]["105"] == binding["deadline"]
+
+
+def test_expired_or_mismatched_cancellation_cannot_revoke(control):
+    control.start(control.binding)
+    before = control.store.read()
+    for change in ({"nonce": "c" * 32}, {"attempt": 2}, {"unexpected": 1}):
+        with pytest.raises(ValueError):
+            control.cancel_dispatch({**control.binding, **change})
+    control.clock[0] = control.binding["deadline"]
+    with pytest.raises(ValueError):
+        control.cancel_dispatch(control.binding)
+    assert control.store.read() == before
 
 
 def test_no_launch_overrides_or_replay(control):

@@ -112,7 +112,7 @@ def observe(
     finally:
         if not confirmed:
             try:
-                request("POST", path + "/cancel", {})
+                request("POST", path + "/cancel", binding)
             except Exception:
                 pass
     return summary(binding, "fail")

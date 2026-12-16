@@ -202,6 +202,11 @@ class Service:
         self.tokens.authenticate(path, headers[b"authorization"].decode())
         ctl = self.control
         if match := RUN.fullmatch(path):
+            if match[2] == "/cancel":
+                require(method == "POST" and body["execution_ref"] == match[1])
+                self.tokens.dispatch(headers[b"x-run-grant"].decode(), method, path, body, body)
+                ctl.cancel_dispatch(body)
+                return {"ok": True}
             state, _ = ctl.read()
             binding = state["run"]["binding"]
             require(binding["execution_ref"] == match[1])
@@ -209,12 +214,8 @@ class Service:
             if match[2] is None:
                 require(method == "GET" and not body)
                 return observe(ctl, binding)
-            require(method == "POST")
-            if match[2] == "/confirm":
-                return confirm(ctl, binding, body)
-            require(not body)
-            ctl.cancel(binding)
-            return {"ok": True}
+            require(method == "POST" and match[2] == "/confirm")
+            return confirm(ctl, binding, body)
         require(method == "POST")
         if path == "/v1/runs":
             self.tokens.dispatch(headers[b"x-run-grant"].decode(), method, path, body, body)

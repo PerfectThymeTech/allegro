@@ -252,7 +252,7 @@ def test_authenticated_synthetic_job(monkeypatch):
             workflow_sha=binding["control_sha"],
             sha=binding["control_sha"],
             event_name="workflow_dispatch",
-            run_id="105",
+            run_id=str(binding["run_id"]),
             run_attempt="1",
             runner_environment="github-hosted",
         )
@@ -269,6 +269,14 @@ def test_authenticated_synthetic_job(monkeypatch):
         ctl.store.write(state, '"0"')
     assert dispatch("/v1/runs", binding, "job").status_code == 403
     assert dispatch("/v1/runs", binding, audience="other").status_code == 403
+    binding.update(run_id=104, execution_ref="c" * 32, nonce="d" * 32)
+    cancel = "/v1/runs/" + binding["execution_ref"] + "/cancel"
+    assert dispatch(cancel, binding, audience="other").status_code == 403
+    assert dispatch(cancel, {**binding, "execution_ref": "e" * 32}).status_code == 403
+    assert not state["used"]
+    assert dispatch(cancel, binding).status_code == 200
+    assert dispatch("/v1/runs", binding).status_code == 403
+    binding.update(run_id=105, execution_ref="a" * 32, nonce="b" * 32)
     assert not posts
     assert dispatch("/v1/runs", binding).status_code == 200
     addresses["model"] = "192.0.2.1"
@@ -283,6 +291,6 @@ def test_authenticated_synthetic_job(monkeypatch):
 
     assert supervisor.run(started["name"], supervisor.post, evaluate) == 0
     assert state["run"]["receipt"] and sorted(providers) == ["detection", "model", "pii"]
-    assert dispatch("/v1/runs/" + binding["execution_ref"] + "/cancel", {}).status_code == 200
+    assert dispatch("/v1/runs/" + binding["execution_ref"] + "/cancel", binding).status_code == 200
     assert posts == [job + "/start", started["id"] + "/stop"]
     assert state["run"]["cleanup"] != "confirmed"

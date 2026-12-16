@@ -28,6 +28,10 @@ def require(ok: object) -> None:
         raise ValueError("synthetic_request_refused")
 
 
+class PreconditionFailed(ValueError):
+    """Conditional storage write lost a race."""
+
+
 class Throttled(Exception):
     """A dependency refused the request. Never retry or log the response."""
 
@@ -149,6 +153,8 @@ def private_request(
                     before_send()
                     connection.send(body)
                 response = connection.getresponse()
+                if response.status == 412 and "If-Match" in headers:
+                    raise PreconditionFailed()
                 if response.status == 429:
                     raise Throttled()
                 require(response.status in (200, 201))

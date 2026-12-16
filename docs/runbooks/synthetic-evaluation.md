@@ -215,6 +215,10 @@ T046 and before #183 merges.
 ## Cancel, reconcile and recover
 
 Cancel the bound run through the protected caller (`POST /v1/runs/{ref}/cancel`).
+The caller sends the original binding with a fresh grant covering the cancellation
+path and body. Even before submission arrives, the controller consumes that dispatch,
+nonce and reference through expiry in the same conditional record as admission.
+Only a rejected conditional write can be retried; missing confirmation is uncertain.
 Never select the latest execution or stop all jobs. On failure close admission.
 If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
 deadline revokes authority independently; stop local work and sends by expiry, discard
