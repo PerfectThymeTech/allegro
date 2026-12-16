@@ -409,3 +409,96 @@ def test_outbound_rejects_malformed_and_non_commit_updates(repository, guard):
     ):
         with pytest.raises(guard.PublicationError, match="^publication_input_invalid"):
             guard.check_outbound(repository, line.encode())
+
+
+def listener(path: Path, body: str):
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(f"#!/bin/sh\n{body}\n".encode())
+    path.chmod(0o755)
+
+
+@pytest.mark.parametrize("redirect", [False, True])
+def test_install_twice_preserves_listeners_and_trailer(repository, redirect):
+    hooks = repository / ".git/hooks"
+    if redirect:
+        hooks = repository / ".git/agent hooks"
+        run(repository, "git", "config", "core.hooksPath", str(hooks))
+    listener(hooks / "prepare-commit-msg", 'echo "Trailer: kept" >> "$1"')
+    trailer = (hooks / "prepare-commit-msg").read_bytes()
+    listener(hooks / "pre-commit", "echo called >> .git/commits")
+    listener(
+        hooks / "pre-push",
+        'test "$1" = origin && test "$2" = "$(git remote get-url origin)" || exit 42\n'
+        "cat >> .git/received",
+    )
+    install(repository)
+    install(repository)
+    run(repository, sys.executable, str(INSTALLER), "verify")
+    assert (hooks / "prepare-commit-msg").read_bytes() == trailer
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    assert "Trailer: kept" in run(repository, "git", "log", "-1", "--format=%B").stdout
+    assert (repository / ".git/commits").read_text() == "called\n"
+    run(repository, "git", "push", "origin", "main")
+    head = oid(repository)
+    assert (repository / ".git/received").read_bytes() == (
+        f"refs/heads/main {head} refs/heads/main {'0' * len(head)}\n".encode()
+    )
+    run(repository, "git", "config", "core.hooksPath", ".git/changed")
+    result = run(repository, sys.executable, str(INSTALLER), "verify", expected=1)
+    assert "publication_hooks_unavailable" in result.stderr
+    install(repository)
+    run(repository, sys.executable, str(INSTALLER), "verify")
+
+
+def test_prior_commit_listener_changes_are_checked(repository):
+    listener(repository / ".git/hooks/pre-commit", f"git add {LOCK.as_posix()}")
+    install(repository)
+    (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
+    result = run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
+    assert "publication_index_contains_private_origin" in result.stderr
+
+
+def test_missing_prior_listener_blocks_install_and_commit(repository):
+    hooks = repository / ".git/hooks"
+    listener(hooks / "pre-commit", "exit 17")
+    install(repository)
+    (hooks / "pre-commit.before-publication").unlink()
+    assert "publication_hooks_unavailable" in install(repository, expected=1).stderr
+    result = run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
+    assert "publication_hooks_unavailable" in result.stderr
+
+
+@pytest.mark.parametrize("hook", ["pre-commit", "pre-push"])
+def test_prior_hook_failure_is_preserved_and_redacted(repository, hook):
+    listener(repository / ".git/hooks" / hook, "echo registry=hidden >&2\nexit 23")
+    install(repository)
+    result = run(repository, "git", "hook", "run", hook, expected=23)
+    assert "publication_hooks_unavailable" in result.stderr
+
+
+@pytest.mark.parametrize("unsafe", ["outside", "tracked", "occupied", "linked", "readonly"])
+def test_unsafe_hook_destination_is_not_modified(repository, unsafe):
+    hooks = repository / ".git/hooks"
+    if unsafe in ("outside", "tracked"):
+        hooks = (repository.parent if unsafe == "outside" else repository) / "shared"
+        run(repository, "git", "config", "core.hooksPath", str(hooks))
+    hooks.mkdir()
+    prior = hooks / "pre-push"
+    listener(prior, "exit 17")
+    if unsafe == "occupied":
+        prior.unlink()
+        prior.mkdir()
+    elif unsafe == "linked":
+        os.link(prior, repository / ".git/other")
+    elif unsafe == "readonly":
+        if os.name == "nt":
+            pytest.skip("Windows directory chmod does not set ACLs")
+        hooks.chmod(0o555)
+    try:
+        result = install(repository, expected=1)
+        assert "publication_hooks_unavailable" in result.stderr and "install" in result.stderr
+        assert not (hooks / "pre-commit").exists()
+        if unsafe != "occupied":
+            assert prior.read_bytes() == b"#!/bin/sh\nexit 17\n"
+    finally:
+        hooks.chmod(0o755)
