@@ -8,12 +8,14 @@ import threading
 import time
 from email.utils import formatdate, parsedate_to_datetime
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 import httpx
 import jwt
 
 from synthetic_control.admission import RUN, Controller, authorize
 from synthetic_protocol import (
+    PreconditionFailed,
     Record,
     Throttled,
     audience,
@@ -32,8 +34,22 @@ ARM = "https://management.azure.com"
 class Blob:
     """Never create or reset the deployment-owned record on boot or a failed read."""
 
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def lease(tag: str) -> str:
+        require(re.fullmatch(r'"[a-zA-Z0-9-]+"', tag))
+        return str(uuid5(NAMESPACE_URL, ENV["CONTROL_STATE"] + "/slot.json#" + tag))
+
     def request(
-        self, data: bytes = b"", tag: str = "", *, metadata: dict[str, str] | None = None
+        self,
+        method: str,
+        tag: str = "",
+        data: bytes = b"",
+        *,
+        previous: str = "",
+        metadata: dict[str, str] | None = None,
     ) -> tuple[bytes, str]:
         origin = ENV["CONTROL_STATE"].removesuffix("/admission")
         ip = ENV["CONTROL_PRIVATE_IP"]
@@ -43,13 +59,21 @@ class Blob:
             "x-ms-version": "2023-11-03",
             "x-ms-date": formatdate(usegmt=True),
         }
+        path = "/admission/slot.json"
         if tag:
-            headers.update({"If-Match": tag, "x-ms-blob-type": "BlockBlob"})
+            headers.update({"If-Match": tag, "x-ms-lease-id": self.lease(previous or tag)})
+        if previous:
+            path += "?comp=lease"
+            headers.update(
+                {"x-ms-lease-action": "change", "x-ms-proposed-lease-id": self.lease(tag)}
+            )
+        elif method == "PUT":
+            headers["x-ms-blob-type"] = "BlockBlob"
         return private_request(
             host,
             ip,
-            "PUT" if tag else "GET",
-            "/admission/slot.json",
+            method,
+            path,
             headers,
             data,
             lambda: None,
@@ -58,8 +82,11 @@ class Blob:
 
     def read(self) -> tuple[Record, str, float | None]:
         metadata: dict[str, str] = {}
-        body, tag = self.request(metadata=metadata)
-        require(re.fullmatch(r'"[a-zA-Z0-9-]+"', tag))
+        with self.lock:
+            _, tag = self.request("HEAD")
+            require(tag)
+            body, current = self.request("GET", tag, metadata=metadata)
+            require(current == tag)
         modified = None
         try:
             stamp = parsedate_to_datetime(metadata.get("modified", ""))
@@ -72,7 +99,15 @@ class Blob:
     def write(self, state: Record, tag: str) -> None:
         data = encoded(state)
         require(len(data) <= 65536 and re.fullmatch(r'"[a-zA-Z0-9-]+"', tag))
-        self.request(data, tag)
+        with self.lock:
+            _, current = self.request("PUT", tag, data)
+            require(current and current != tag)
+            # Only a rejected data write is retryable. Uncertain lease rotation closes admission.
+            try:
+                _, confirmed = self.request("PUT", current, previous=tag)
+            except PreconditionFailed:
+                raise ValueError("synthetic_continuity_lost") from None
+            require(confirmed == current)
 
 
 def arm(method: str, path: str) -> Record:

@@ -7,6 +7,7 @@ import time
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import NAMESPACE_URL, uuid5
 
 import httpx
 import jwt
@@ -121,6 +122,9 @@ def test_authenticated_synthetic_job(monkeypatch):
         "reviewed": protocol.digest(ctl.record),
     }
     version = 1
+    lease = str(uuid5(NAMESPACE_URL, controller["CONTROL_STATE"] + '/slot.json#"1"'))
+    initial = state.copy()
+    interrupt_rotation = False
     providers, posts = [], []
     addresses = {
         "model": settings["MODEL_PRIVATE_IP"],
@@ -136,15 +140,28 @@ def test_authenticated_synthetic_job(monkeypatch):
     )
 
     def private(host, ip, method, path, headers, data, before_send, *, metadata=None):
-        nonlocal version, state
+        nonlocal version, state, lease
         assert ip == addresses[host.split(".")[0]]
         if ip == "10.0.0.3":
+            if "If-Match" in headers:
+                if headers["If-Match"] != f'"{version}"':
+                    raise ValueError("stale")
+                if headers.get("x-ms-lease-id") != lease:
+                    raise ValueError("lease mismatch")
+            if path == "/admission/slot.json?comp=lease":
+                assert method == "PUT" and not data and headers["x-ms-lease-action"] == "change"
+                if interrupt_rotation:
+                    raise protocol.PreconditionFailed()
+                lease = headers["x-ms-proposed-lease-id"]
+                assert lease == str(
+                    uuid5(NAMESPACE_URL, controller["CONTROL_STATE"] + f'/slot.json#"{version}"')
+                )
+                return b"", f'"{version}"'
             assert path == "/admission/slot.json"
             if metadata is not None:
                 metadata["modified"] = azure.formatdate(now, usegmt=True)
             if method == "PUT":
-                if headers["If-Match"] != f'"{version}"':
-                    raise ValueError("stale")
+                assert "If-Match" in headers
                 state = json.loads(data)
                 version += 1
             return protocol.encoded(state), f'"{version}"'
@@ -275,10 +292,28 @@ def test_authenticated_synthetic_job(monkeypatch):
     assert dispatch(cancel, {**binding, "execution_ref": "e" * 32}).status_code == 403
     assert not state["used"]
     assert dispatch(cancel, binding).status_code == 200
+
+    def check_recovery():
+        nonlocal state, version, lease
+        saved = state, version, lease
+        with monkeypatch.context() as control_env:
+            control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
+            assert azure.configure().read()[0] == state
+            # An interrupted handoff leaves a new ETag but the previous lease.
+            version += 1
+            with pytest.raises(ValueError, match="lease mismatch"):
+                azure.configure().read()
+            state, version = initial, 1
+            with pytest.raises(ValueError, match="lease mismatch"):
+                azure.configure().start(binding)
+            state, version, lease = saved
+
+    check_recovery()
     assert dispatch("/v1/runs", binding).status_code == 403
     binding.update(run_id=105, execution_ref="a" * 32, nonce="b" * 32)
     assert not posts
     assert dispatch("/v1/runs", binding).status_code == 200
+    check_recovery()
     addresses["model"] = "192.0.2.1"
     with pytest.raises(ValueError):
         worker.send("model", worker.payloads()["model"], lambda: None)
@@ -291,6 +326,16 @@ def test_authenticated_synthetic_job(monkeypatch):
 
     assert supervisor.run(started["name"], supervisor.post, evaluate) == 0
     assert state["run"]["receipt"] and sorted(providers) == ["detection", "model", "pii"]
+    app.control = azure.configure()
     assert dispatch("/v1/runs/" + binding["execution_ref"] + "/cancel", binding).status_code == 200
     assert posts == [job + "/start", started["id"] + "/stop"]
     assert state["run"]["cleanup"] != "confirmed"
+    interrupt_rotation = True
+    with monkeypatch.context() as control_env:
+        control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
+        before = version
+        with pytest.raises(ValueError, match="synthetic_continuity_lost"):
+            app.control.store.write(state, f'"{version}"')
+        assert version == before + 1
+        with pytest.raises(ValueError, match="lease mismatch"):
+            azure.configure().read()

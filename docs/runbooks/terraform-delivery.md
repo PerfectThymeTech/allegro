@@ -218,10 +218,19 @@ dedicated access or registration via its owning procedure. Never delete shared
 identities or remove Terraform-managed bindings in the directory.
 
 The controller reads one private `admission/slot.json` record and updates it
-only by ETag. It never creates or resets a missing record. A separately authorized
+only by ETag under an infinite Blob lease. It never creates or resets a missing record. A separately authorized
 first deployment needs a private initialization procedure for the new, unused
 container: frozen, fence and exposure zero, empty `charges` and used markers, no run, verified
-consumer count, and alerts unverified. Before activation, verify routing and
+consumer count, and alerts unverified. At creation acquire the infinite lease with
+the UUIDv5 URL-namespace ID of the exact HTTPS slot URL followed by `#` and the
+quoted ETag. The ID is a continuity check, not a credential. Each read requires
+both that lease and the matching ETag. After each conditional write, change the
+lease to the new ETag's ID under `If-Match`; this preserves `Last-Modified`.
+Use the same protocol for protected initialization updates. A restored copy,
+missing lease or interrupted rotation must block admission, including after
+restart. Escalate to the platform owner for reconciliation; never break or
+reacquire a lease to force recovery. This assumes the authorized storage owner
+does not roll back both the record and lease together. Before activation, verify routing and
 bind the review to the hash of the deployed controller's release and sizing
 projection. Missing initialization, uncertain history or a changed projection
 blocks use. Never recreate a lost record to clear a run. A signed receipt and
