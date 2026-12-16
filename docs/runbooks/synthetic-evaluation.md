@@ -247,6 +247,9 @@ dispatched, even a lost response must keep the slot closed.
 If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
 deadline revokes authority independently; stop local work and sends by expiry, discard
 late results and request named stop as soon as the exact execution is known.
+Timer setup and scoring process startup consume the same budget. The supervisor
+withholds input until it can stop and reap the child, which checks the deadline
+again before scoring.
 The supervisor rechecks time and the controller fence after writing HTTP headers,
 immediately before sending the payload. A failed check or lost response never
 triggers another reservation, retry or assumed settlement.

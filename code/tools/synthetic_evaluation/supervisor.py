@@ -5,7 +5,8 @@ import os
 import re
 import signal
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from multiprocessing.connection import Connection
 from typing import Any
 
@@ -69,8 +70,10 @@ def result(binding: Record, fence: int, checks: Record) -> Record:
     }
 
 
-def _score(connection: Connection, score: Callable[..., Any], data: Any) -> None:
+def _score(connection: Connection, score: Callable[..., Any], deadline: float) -> None:
     try:
+        data = decoded(connection.recv_bytes(1024 * 1024))["data"]
+        require(time.monotonic() < deadline)
         connection.send_bytes(encoded(score(data)))
     except Exception:
         connection.send_bytes(b"null")
@@ -78,30 +81,52 @@ def _score(connection: Connection, score: Callable[..., Any], data: Any) -> None
         connection.close()
 
 
+@contextmanager
+def defer_interrupts() -> Iterator[None]:
+    # On Linux a signal can arrive after spawn but before Process.start stores the PID.
+    if not hasattr(signal, "pthread_sigmask"):
+        yield
+        return
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM, signal.SIGTERM})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
 def bounded_score(score: Callable[..., Any], data: Any, seconds: float) -> Record:
     require(seconds > 0)
+    deadline = time.monotonic() + seconds
     context = multiprocessing.get_context("spawn")
-    reader, writer = context.Pipe(False)
-    child = context.Process(target=_score, args=(writer, score, data), daemon=True)
-    child.start()
-    writer.close()
+    parent, child_end = context.Pipe()
+    child = context.Process(target=_score, args=(child_end, score, deadline), daemon=True)
     try:
-        child.join(seconds)
-        if child.is_alive():
+        with defer_interrupts():
+            child.start()
+        child_end.close()
+        payload = encoded({"data": data})
+        if time.monotonic() >= deadline:
+            raise TimeoutError()
+        parent.send_bytes(payload)
+        child.join(max(0, deadline - time.monotonic()))
+        if child.is_alive() or time.monotonic() >= deadline:
             raise TimeoutError()
         require(child.exitcode == 0)
-        value = decoded(reader.recv_bytes(1024))
+        value = decoded(parent.recv_bytes(1024))
         require(value)
         try:
-            reader.recv_bytes(1024)
+            parent.recv_bytes(1024)
         except EOFError:
             return value
         raise ValueError("duplicate_result")
     finally:
-        if child.is_alive():
-            child.kill()
-            child.join()
-        reader.close()
+        with defer_interrupts():
+            if child.pid is not None:
+                if child.is_alive():
+                    child.kill()
+                child.join()
+            child_end.close()
+            parent.close()
 
 
 def interrupt(*_: Any) -> None:
@@ -129,8 +154,10 @@ def smoke(binding: Record, message: Message) -> Record:
     # Linux job only: interrupt socket waits even when GitHub or the controller goes away.
     signal.signal(signal.SIGALRM, interrupt)
     signal.signal(signal.SIGTERM, interrupt)
-    signal.setitimer(signal.ITIMER_REAL, deadline - start)
+    remaining = deadline - clock()
+    require(remaining > 0)
     try:
+        signal.setitimer(signal.ITIMER_REAL, remaining)
         usage = Usage()
         ref = binding["execution_ref"]
         emit("supervisor", "health", ref, **usage.read(time.monotonic()))

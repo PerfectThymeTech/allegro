@@ -226,6 +226,68 @@ def test_restart_or_missing_identity_never_runs(supervisor, monkeypatch, capsys)
     assert redaction_sentinels()["exception"] not in str(capsys.readouterr())
 
 
+@pytest.mark.parametrize("delay", [6, 10, 11])
+def test_alarm_setup_consumes_original_budget(supervisor, worker, monkeypatch, delay):
+    from unittest.mock import Mock
+
+    clock = [100]
+
+    def install(*_):
+        clock[0] = 100 + delay
+
+    signals = Mock()
+    signals.signal.side_effect = install
+    monkeypatch.setattr(supervisor, "signal", signals)
+    monkeypatch.setattr(supervisor, "time", Mock())
+    supervisor.time.time.side_effect = supervisor.time.monotonic.side_effect = lambda: clock[0]
+    monkeypatch.setenv("WORKLOAD_LIMITS", '{"time_budget":30,"maxima":{"seconds_per_case":30}}')
+    monkeypatch.setenv("SCHEDULE", '{"evaluation_seconds":30,"cancellation_margin_seconds":1}')
+    monkeypatch.setattr(worker, "smoke_limit", lambda *_: None)
+    monkeypatch.setattr(worker, "send", Mock(side_effect=AssertionError))
+    message = Mock(side_effect=TimeoutError)
+    with pytest.raises((TimeoutError, ValueError)):
+        supervisor.smoke({"deadline": 111, "release": {}, "execution_ref": "a" * 32}, message)
+    if delay < 10:
+        assert signals.setitimer.call_args_list[0].args == (signals.ITIMER_REAL, 10 - delay)
+        assert signals.setitimer.call_args.args == (signals.ITIMER_REAL, 0)
+        message.assert_called_once_with("reserve", {"kind": "model"})
+    else:
+        signals.setitimer.assert_not_called()
+        message.assert_not_called()
+    worker.send.assert_not_called()
+
+
+def test_interrupt_during_child_start_reaps_child(supervisor, monkeypatch):
+    from unittest.mock import Mock
+
+    context = Mock()
+    parent, child_end = Mock(), Mock()
+    context.Pipe.return_value = parent, child_end
+    child = context.Process.return_value
+    child.start.side_effect = TimeoutError
+    monkeypatch.setattr(supervisor.multiprocessing, "get_context", lambda _: context)
+    with pytest.raises(TimeoutError):
+        supervisor.bounded_score(Mock(), {}, 5)
+    child.kill.assert_called_once()
+    child.join.assert_called_once()
+    parent.close.assert_called_once()
+    child_end.close.assert_called_once()
+    parent.send_bytes.assert_not_called()
+
+
+def test_expired_child_input_never_scores(supervisor, monkeypatch):
+    from unittest.mock import Mock
+
+    connection, score = Mock(), Mock()
+    connection.recv_bytes.return_value = b'{"data":{}}'
+    monkeypatch.setattr(supervisor, "time", Mock())
+    supervisor.time.monotonic.return_value = 100
+    supervisor._score(connection, score, 100)
+    score.assert_not_called()
+    connection.send_bytes.assert_called_once_with(b"null")
+    connection.close.assert_called_once()
+
+
 def test_hung_scoring_is_terminated(supervisor):
     import time
 
