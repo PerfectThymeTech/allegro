@@ -11,7 +11,7 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 6
 converge_gap_passes: 1
@@ -129,3 +129,4 @@ on the human's behalf.
 - 2026-12-16 — paused in converge after pass 6: Phase 11 done; Phase 12 T058–T059 next in a fresh session, offline only
 - 2026-12-16 — resumed: T058 following maintainer continuation on #193 comment 7778848848
 - 2026-12-16 — implement session: T058–T059 (Phase 12: Convergence)
+- 2026-12-16 — implementation complete
