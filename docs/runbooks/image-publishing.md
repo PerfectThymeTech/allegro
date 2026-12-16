@@ -71,7 +71,9 @@ digest rechecks. Blob downloads are capped at 4 GiB per image. Missing, corrupt 
 content fails verification even if the tag is visible. If a blob fails, the summary retains
 the observed manifest digest with `verified=no`. This identifies the tag but does not prove
 pullability. Restore access and verify again; do not republish a written tag.
-For releases, the version and commit must both match the original scanned digest. All actions are
+For releases, the coordinator validates the single manifest and hashes the bytes again for both
+the version and commit tags. Both must match the original scanned digest. An invalid recheck
+leaves the last validated observation in the summary and stops the release. All actions are
 pinned by commit. The workflow has no delete or prune step.
 
 ## Concurrent publications and displaced runs

@@ -411,26 +411,34 @@ def anonymous_pull(
     return {"result": "anonymous_pull_ok", "image": image, "tag": tag, "digest": digest}
 
 
-def digest(
-    client: httpx.Client, image: str, tag: str, *, deadline: float | None = None
-) -> dict[str, str]:
+def _tag_manifest(client: httpx.Client, image: str, tag: str, deadline: float) -> httpx.Response:
     name = repository(image, tag)
-    if deadline is None:
-        deadline = pull_deadline()
     bearer = token(client, name, authenticated=False, deadline=deadline)
     headers = {"Authorization": f"Bearer {bearer}", "Accept-Encoding": "identity", "Accept": ACCEPT}
     response = _pull_manifest(client, f"{REGISTRY}/v2/{name}/manifests/{tag}", headers, deadline)
     _remaining(deadline)
+    return response
+
+
+def digest(
+    client: httpx.Client, image: str, tag: str, *, deadline: float | None = None
+) -> dict[str, str]:
+    response = _tag_manifest(client, image, tag, pull_deadline() if deadline is None else deadline)
     return {"result": "digest", "image": image, "tag": tag, "digest": manifest_digest(response)}
 
 
+def release_tag_digest(client: httpx.Client, image: str, tag: str, *, deadline: float) -> str:
+    value = release_digest(_tag_manifest(client, image, tag, deadline))
+    _remaining(deadline)
+    return value
+
+
 def repair_source(client: httpx.Client, image: str, tag: str) -> dict[str, str]:
-    response = manifest(client, repository(image, tag), tag, authenticated=False)
     return {
         "result": "release_digest",
         "image": image,
         "tag": tag,
-        "digest": release_digest(response),
+        "digest": release_tag_digest(client, image, tag, deadline=pull_deadline()),
     }
 
 

@@ -612,6 +612,38 @@ def test_release_authorization_shares_one_verification_deadline(
 
 
 @pytest.mark.parametrize("image", DIGESTS)
+@pytest.mark.parametrize("tag", [VERSION, TAG])
+@pytest.mark.parametrize("problem", ["malformed", "wrong-bytes", "wrong-type"])
+def test_invalid_recheck_cannot_verify_a_successful_pull(registry, image, tag, problem, capsys):
+    source = SOURCES[image]
+    last_layer = source.json()["layers"][-1]["digest"]
+
+    def after_pull(request):
+        if request.url.path.endswith(f"/{image}/blobs/{last_layer}"):
+            headers = {
+                "Docker-Content-Digest": DIGESTS[image],
+                "Content-Type": INDEX
+                if problem == "wrong-type"
+                else source.headers["Content-Type"],
+            }
+            body = {
+                "malformed": PRIVATE.encode(),
+                "wrong-bytes": source.content + b"\n",
+                "wrong-type": source.content,
+            }[problem]
+            registry.after_copy[image, tag] = httpx.Response(200, headers=headers, content=body)
+
+    registry.client.event_hooks["request"].append(after_pull)
+    summary = assert_stopped(registry, image, capsys)
+    assert ("read", image, last_layer) in registry.history
+    assert "partial publication" in summary and "digest lookup failed" in summary
+    assert (
+        f"{image}: write=written, verified=no, version=`{DIGESTS[image]}`, commit=`unknown`"
+        in summary
+    )
+
+
+@pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize("problem", ["anonymous", "commit", "version", "both"])
 def test_failed_public_verification_is_partial(registry, image, problem, capsys):
     changed = manifest_response(image_manifest(OCI, "d"), OCI)

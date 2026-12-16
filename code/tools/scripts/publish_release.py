@@ -120,8 +120,8 @@ def promote(client, candidate, source, version, outcome, run):
         pulled = verifier.anonymous_pull(client, image, version, deadline=deadline)["digest"]
         outcome.observed = pulled
         outcome.reason = "digest lookup failed"
-        outcome.observed = verifier.digest(client, image, version, deadline=deadline)["digest"]
-        outcome.current = verifier.digest(client, image, source, deadline=deadline)["digest"]
+        outcome.observed = verifier.release_tag_digest(client, image, version, deadline=deadline)
+        outcome.current = verifier.release_tag_digest(client, image, source, deadline=deadline)
     except verifier.AnonymousPullFailed as error:
         if error.observed is not None:
             outcome.observed = error.observed

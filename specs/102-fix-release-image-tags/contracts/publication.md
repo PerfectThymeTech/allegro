@@ -108,8 +108,11 @@ accept image paths, source digests or shell commands from dispatch inputs.
 3. Only after both pass, record commit, version and both expected digests.
    For runtime then management, copy the single preflight digest to its
    version tag using [Buildx](../research.md), then call the verifier's
-   anonymous pull on the version and digest on **both** tags. Require
-   three-way equality. Never build, write a commit tag or delete a tag.
+   anonymous pull on the version and revalidate **both** tag manifests
+   under the same deadline. Require the same single-manifest checks as
+   preflight, including hashing the actual bytes. A matching header alone
+   cannot establish three-way equality. Keep the last validated observation
+   if a recheck fails. Never build, write a commit tag or delete a tag.
 4. Exit 0 only on two verified images. Otherwise exit nonzero and append a
    summary with phase, each affected image and reason. Distinguish preflight
    failure (no writes), write failure before any confirmed write, uncertain
