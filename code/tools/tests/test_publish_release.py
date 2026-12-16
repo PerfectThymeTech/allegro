@@ -425,32 +425,47 @@ def test_index_blocks_pair_and_missing_tag_repair(registry, image, kind, capsys)
     assert not registry.commands
 
 
-@pytest.mark.parametrize(
-    "response",
-    [
-        manifest_response(image_manifest(OCI, "a"), None),
-        manifest_response(image_manifest(OCI, "a"), PRIVATE),
-        manifest_response(image_manifest(OCI, "a"), f"{OCI}; charset=utf-8, {INDEX}"),
-        manifest_response(image_manifest(OCI, "a"), DOCKER),
-        manifest_response(image_manifest(OCI, "a") | {"manifests": []}, OCI),
-        manifest_response(image_manifest(OCI, "a") | {"schemaVersion": 1}, OCI),
-        manifest_response(image_manifest(OCI, "a") | {"config": {}}, OCI),
-        manifest_response(image_manifest(OCI, "a") | {"layers": [None]}, OCI),
-        manifest_response(b'{"mediaType":"index",' + SOURCES["management"].content[1:], OCI),
-        manifest_response(b'{"ignored":[NaN],' + SOURCES["management"].content[1:], OCI),
-        manifest_response(PRIVATE.encode(), OCI),
-        httpx.Response(
+def ambiguous_sources(image):
+    source = SOURCES[image]
+    other = "management" if image == "runtime" else "runtime"
+    media = source.headers["Content-Type"]
+    document = source.json()
+    return {
+        "missing-type": manifest_response(document, None),
+        "unknown-type": manifest_response(document, PRIVATE),
+        "mixed-types": manifest_response(document, f"{media}; charset=utf-8, {INDEX}"),
+        "type-mismatch": manifest_response(document, SOURCES[other].headers["Content-Type"]),
+        "index-fields": manifest_response(document | {"manifests": []}, media),
+        "schema": manifest_response(document | {"schemaVersion": 1}, media),
+        "config": manifest_response(document | {"config": {}}, media),
+        "layers": manifest_response(document | {"layers": [None]}, media),
+        "duplicate-key": manifest_response(b'{"mediaType":"index",' + source.content[1:], media),
+        "invalid-number": manifest_response(b'{"ignored":[NaN],' + source.content[1:], media),
+        "malformed": manifest_response(PRIVATE.encode(), media),
+        "digest-mismatch": httpx.Response(
             200,
-            headers={"Docker-Content-Digest": DIGESTS["runtime"], "Content-Type": OCI},
-            content=SOURCES["management"].content,
+            headers={"Docker-Content-Digest": DIGESTS[other], "Content-Type": media},
+            content=source.content,
         ),
+    }
+
+
+@pytest.mark.parametrize(
+    "image,response",
+    [
+        pytest.param(image, response, id=f"{image}-{case}")
+        for image in SOURCES
+        for case, response in ambiguous_sources(image).items()
     ],
 )
-def test_ambiguous_source_stops_release_before_scan(registry, response, capsys):
-    registry.responses["management", TAG] = response
+def test_ambiguous_source_stops_release_before_scan(registry, image, response, capsys):
+    registry.responses[image, TAG] = response
+    before = registry.manifests.copy()
     assert registry.release() != 0
-    assert not registry.commands
-    assert "management: unsupported" in assert_redacted(registry, capsys)
+    assert not registry.commands and registry.manifests == before
+    summary = assert_redacted(registry, capsys)
+    assert f"{image}: unsupported or ambiguous commit manifest" in summary
+    assert "preflight failed; no writes" in summary
 
 
 @pytest.mark.parametrize("image", DIGESTS)

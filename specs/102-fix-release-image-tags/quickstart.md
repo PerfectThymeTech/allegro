@@ -16,6 +16,7 @@ uv run --project code/tools --locked pytest -q \
 | --- | --- |
 | US1 / SC-001: release a published commit, then a second version | Each time both digest scans precede the first write. Only the two new version destinations are written. Public checks and both digest comparisons pass. |
 | US1 / SC-002: duplicate, finding or scan error on either side | Failure names the blocker; neither image is written. Repeat with a malformed digest, denied access and an ambiguous 404. |
+| US1 / FR-008: ambiguous commit sources | Run each malformed, media-type and digest/body conflict against runtime and management. Require the affected name, no scan and zero writes. With a failed source, an existing version is still reported and a 404 cannot establish absence. |
 | US1: fail second copy, lose a reply or fail verification on either side | Failed summary distinguishes written, unknown and verified states for both images. Replaying a partial release writes nothing. Walk the [repair procedure](contracts/publication.md#partial-publication) against these recorded states. |
 | US1: expire the shared clock during setup, lookup, scan, copy, verification or readback | No write after expiry. After the first write, the summary preserves both outcomes, including any unverified or unknown state. No retry uses the reporting reserve. |
 | US2 / SC-002: one or both commit tags missing | No build or write. Summary names each missing image and gives the `main` recovery. Populate the fake sources and rerun successfully. |
