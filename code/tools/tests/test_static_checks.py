@@ -1,14 +1,17 @@
 """Regression tests for portable, offline repository checks."""
 
 import json
+import os
 import re
 import secrets
 import shlex
+import shutil
 import string
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from textwrap import indent
 
 import httpx
 import json5
@@ -826,10 +829,119 @@ def int_copy_recipe(int_copy_section: str, shell: str) -> str:
     return recipes[0]
 
 
+# Only these reviewed fixtures run, never commands extracted from the runbook.
+CHECKED_CLI = {
+    "bash": """\
+checked_docker() {
+    if ! FAKE_CLI "$@" 2>"$tmp/stderr" || [[ -s $tmp/stderr ]]; then
+        printf '%s\\n' 'Docker failed or wrote to stderr' >&2
+        return 1
+    fi
+}""",
+    "powershell": """\
+function Invoke-CheckedDocker {
+    $diagnostics = Join-Path $tmp 'stderr'
+    FAKE_CLI @args 2> $diagnostics
+    if ($LASTEXITCODE -or (Get-Item -LiteralPath $diagnostics).Length) {
+        throw 'Docker failed or wrote to stderr'
+    }
+}""",
+}
+
+
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_checks_stderr_before_each_context_lookup(
+    int_copy_section: str, shell: str
+) -> None:
+    recipe = int_copy_recipe(int_copy_section, shell)
+    guard = CHECKED_CLI[shell].replace("FAKE_CLI", "docker")
+    assert indent(guard, "    ") in recipe
+    check = "checked_docker" if shell == "bash" else "Invoke-CheckedDocker"
+    lookups = [line for line in recipe.splitlines() if f"{check} context " in line]
+    assert len(lookups) == 4
+    if shell == "bash":
+        assert all(line.endswith(") || exit 1") for line in lookups)
+    cleanup = "trap cleanup EXIT" if shell == "bash" else "try {"
+    assert recipe.index(cleanup) < recipe.index(f"{check} context show")
+
+
+def run_warning_fixture(
+    shell: str, tmp_path: Path, warning: str
+) -> subprocess.CompletedProcess[str]:
+    (tmp_path / "fake.py").write_text(
+        "import os, sys\n"
+        "step = sys.argv[-1]\n"
+        "checks = {'context': 'Default', 'endpoint': 'local'}\n"
+        "assert sys.argv[1:-1] == ([] if step in checks else ['pull', '--'])\n"
+        "print(checks.get(step, 'Digest: ' + step))\n"
+        "if step == os.environ['WARN_AT']: sys.stderr.write('synthetic warning')\n",
+        encoding="utf-8",
+    )
+    if shell == "bash":
+        bash = shutil.which("bash")
+        assert bash
+        launcher = [bash, "--noprofile", "--norc", "-c"]
+        setup = "set -eu\ntmp=.\n"
+        cli = '"$PYTHON_EXE" -I fake.py'
+        work = """
+context=$(checked_docker context) || exit 1
+endpoint=$(checked_docker endpoint) || exit 1
+[[ $context == Default && $endpoint == local ]] || exit 1
+echo work
+checked_docker pull -- runtime || exit 1
+checked_docker pull -- management || exit 1
+"""
+    else:
+        launcher = ["pwsh", "-NoProfile", "-NonInteractive", "-Command"]
+        setup = """
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$tmp = '.'
+"""
+        cli = "& $env:PYTHON_EXE -I fake.py"
+        work = """
+if ((Invoke-CheckedDocker context) -cne 'Default' -or
+    (Invoke-CheckedDocker endpoint) -cne 'local') { exit 1 }
+'work'
+Invoke-CheckedDocker pull '--' runtime
+Invoke-CheckedDocker pull '--' management
+"""
+    return subprocess.run(
+        [*launcher, setup + CHECKED_CLI[shell].replace("FAKE_CLI", cli) + work],
+        env={**os.environ, "PYTHON_EXE": sys.executable, "WARN_AT": warning, "BASH_ENV": ""},
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+@pytest.mark.parametrize(
+    ("warning", "expected"),
+    [
+        ("context", []),
+        ("endpoint", []),
+        ("runtime", ["work", "Digest: runtime"]),
+        ("management", ["work", "Digest: runtime", "Digest: management"]),
+        ("", ["work", "Digest: runtime", "Digest: management"]),
+    ],
+)
+def test_int_copy_stops_on_zero_exit_warning(
+    tmp_path: Path, warning: str, expected: list[str]
+) -> None:
+    shell = "powershell" if sys.platform == "win32" else "bash"
+    result = run_warning_fixture(shell, tmp_path, warning)
+    assert result.stdout.splitlines() == expected
+    assert result.returncode == (1 if warning else 0)
+    assert ("Docker failed or wrote to stderr" in result.stderr) == bool(warning)
+    assert "synthetic warning" not in result.stderr
+
+
 @pytest.mark.parametrize("shell", ["powershell", "bash"])
 def test_int_copy_only_named_contexts_require_a_profile(int_copy_section: str, shell: str) -> None:
     recipe = int_copy_recipe(int_copy_section, shell)
-    capture = recipe.split("docker context show", 1)[0]
+    capture = recipe.split("context show", 1)[0]
     if shell == "powershell":
         assert "GetUnresolvedProviderPathFromPSPath($base)" in capture
         _, condition, body = recipe.partition("if ($context -cne 'default') {")
@@ -863,7 +975,8 @@ def test_int_copy_temporary_sign_in(int_copy_section: str, shell: str) -> None:
     switch = "export DOCKER_CONFIG=" if shell == "bash" else "$env:DOCKER_CONFIG ="
     original, isolated = recipe.split(switch, 1)
     checked, login = isolated.split("docker login ghcr.io", 1)
-    for command in ("docker context show", "docker context inspect", ".Endpoints.docker"):
+    guard = "checked_docker" if shell == "bash" else "Invoke-CheckedDocker"
+    for command in (f"{guard} context show", f"{guard} context inspect", ".Endpoints.docker"):
         assert command in original and command in checked
     for setting in ("currentContext", "cliPluginsExtraDirs", "cli-plugins", "contexts"):
         assert setting in recipe
@@ -926,7 +1039,10 @@ def test_int_copy_anonymous_mode_isolates_both_pulls(int_copy_section: str, shel
     )
     assert "docker login" not in commands and "docker logout" not in commands
     for app in ("runtime", "management"):
-        assert f'docker pull -- "${app}"' in commands
+        if shell == "powershell":
+            assert f"Invoke-CheckedDocker pull '--' \"${app}\"" in commands
+        else:
+            assert f'checked_docker pull -- "${app}" </dev/null || return 1' in commands
     assert "docker buildx" not in commands
     if shell == "powershell":
         assert "Invoke-IntDocker -Anonymous" in commands
@@ -946,7 +1062,7 @@ def test_int_copy_anonymous_mode_isolates_both_pulls(int_copy_section: str, shel
         run = '"$@"'
         assert "if [[ $attempted == yes ]]; then docker logout" in recipe
     common, login = recipe.rsplit(signed, 1)
-    assert common.count("docker context show") == common.count("docker context inspect") == 2
+    assert common.count("context show") == common.count("context inspect") == 2
     assert all(comparison in common for comparison in comparisons)
     login, work = re.split(rf"(?m)^\s*{end}\s*$", login, maxsplit=1)
     assert "docker buildx" not in common + work

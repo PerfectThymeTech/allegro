@@ -113,8 +113,12 @@ The nonempty `credHelpers` map with an empty GHCR suffix prevents Docker from au
 `pass` or Secret Service. This relies on Docker CLI 28.0.4 behavior; confirm equivalent behavior on
 other versions. The unencrypted file warning is expected **only** on the private tmpfs.
 
-In either mode, **stop** on a configuration warning or a context or endpoint mismatch. In signed mode,
-also stop before entering credentials if the Buildx version is missing.
+In either mode, **stop** on a configuration warning or a context or endpoint mismatch. The functions
+stop on any stderr from context or endpoint checks and anonymous pulls, even on exit zero. This includes
+benign diagnostics. They keep stderr in the private temporary directory until cleanup, separate from
+stdout. Discard any digest from a failed step.
+
+In signed mode, also stop before entering credentials if the Buildx version is missing.
 Fix the configuration or trusted plugin paths, install Buildx if needed and
 repeat the check by rerunning the session. Never retry the registry operation to diagnose a missing plugin.
 Enter your GitHub username, then your own short-lived credential only at Docker's hidden password
@@ -138,9 +142,13 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
     $PSNativeCommandUseErrorActionPreference = $true
     $base = $env:DOCKER_CONFIG ? $env:DOCKER_CONFIG : "$HOME\.docker"
     $original = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($base)
-    $context = docker context show
-    $endpoint = docker context inspect --format '{{json .Endpoints.docker}}'
-    if (!$context -or !$endpoint -or $endpoint -eq 'null') { throw 'Missing Docker context' }
+    function Invoke-CheckedDocker {
+        $diagnostics = Join-Path $tmp 'stderr'
+        docker @args 2> $diagnostics
+        if ($LASTEXITCODE -or (Get-Item -LiteralPath $diagnostics).Length) {
+            throw 'Docker failed or wrote to stderr'
+        }
+    }
     $dirs = @()
     $source = Join-Path $original 'config.json'
     if (Test-Path -LiteralPath $source) {
@@ -151,7 +159,7 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
     foreach ($dir in $dirs) {
         if (![IO.Path]::IsPathFullyQualified($dir)) { throw 'Use absolute plugin paths' }
     }
-    $config = @{ currentContext = $context; cliPluginsExtraDirs = $dirs }
+    $config = @{ cliPluginsExtraDirs = $dirs }
     if ($Anonymous) {
         $config.auths = @{}
         $config.credHelpers = @{ 'ghcr.io' = '' }
@@ -167,6 +175,10 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
     $tmp = [IO.Directory]::CreateTempSubdirectory('int-docker-').FullName
     try {
         $link = Join-Path $tmp 'contexts'
+        $context = Invoke-CheckedDocker context show
+        $endpoint = Invoke-CheckedDocker context inspect --format '{{json .Endpoints.docker}}'
+        if (!$context -or !$endpoint -or $endpoint -eq 'null') { throw 'Missing Docker context' }
+        $config.currentContext = $context
         if ($context -cne 'default') {
             $store = Join-Path $original 'contexts'
             if (!(Test-Path -LiteralPath $store -PathType Container)) {
@@ -185,8 +197,8 @@ function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
         }
         $env:DOCKER_AUTH_CONFIG = $env:BUILDX_CONFIG = $env:BUILDX_BUILDER = $null
         $env:DOCKER_CONFIG = $tmp
-        if ((docker context show) -cne $context -or
-            (docker context inspect --format '{{json .Endpoints.docker}}') -cne $endpoint) {
+        if ((Invoke-CheckedDocker context show) -cne $context -or
+            (Invoke-CheckedDocker context inspect --format '{{json .Endpoints.docker}}') -cne $endpoint) {
             throw 'Docker context changed'
         }
         if (!$Anonymous) {
@@ -235,9 +247,6 @@ int_docker() (
     if [[ ${1-} == --anonymous ]]; then mode=anonymous; shift; fi
     original=${DOCKER_CONFIG:-"$HOME/.docker"}
     if [[ $original != /* ]]; then original="$PWD/$original"; fi
-    context=$(docker context show)
-    endpoint=$(docker context inspect --format '{{json .Endpoints.docker}}')
-    [[ -n $context && -n $endpoint && $endpoint != null ]] || exit 1
     system=$(uname -s)
     case $system in
         Linux)
@@ -263,6 +272,15 @@ int_docker() (
     }
     trap cleanup EXIT
     trap 'exit 1' INT TERM HUP
+    checked_docker() {
+        if ! docker "$@" 2>"$tmp/stderr" || [[ -s $tmp/stderr ]]; then
+            printf '%s\n' 'Docker failed or wrote to stderr' >&2
+            return 1
+        fi
+    }
+    context=$(checked_docker context show) || exit 1
+    endpoint=$(checked_docker context inspect --format '{{json .Endpoints.docker}}') || exit 1
+    [[ -n $context && -n $endpoint && $endpoint != null ]] || exit 1
     if [[ $context != default ]]; then
         [[ -d $original/contexts ]] || exit 1
         ln -s "$original/contexts" "$tmp/contexts"
@@ -287,8 +305,8 @@ if json.loads(target.read_text()) != config:
 PY
     unset DOCKER_AUTH_CONFIG BUILDX_CONFIG BUILDX_BUILDER
     export DOCKER_CONFIG="$tmp"
-    actual=$(docker context show)
-    address=$(docker context inspect --format '{{json .Endpoints.docker}}')
+    actual=$(checked_docker context show) || exit 1
+    address=$(checked_docker context inspect --format '{{json .Endpoints.docker}}') || exit 1
     [[ $actual == "$context" && $address == "$endpoint" ]] || exit 1
     if [[ $mode == signed ]]; then
         docker buildx version
@@ -388,10 +406,8 @@ PowerShell:
 Invoke-IntDocker -Anonymous -Work {
     $runtime = Read-Host 'Complete runtime reference'
     $management = Read-Host 'Complete management reference'
-    docker pull -- "$runtime"
-    if ($LASTEXITCODE) { throw 'Runtime pull failed' }
-    docker pull -- "$management"
-    if ($LASTEXITCODE) { throw 'Management pull failed' }
+    Invoke-CheckedDocker pull '--' "$runtime"
+    Invoke-CheckedDocker pull '--' "$management"
 }
 ```
 
@@ -401,8 +417,8 @@ Bash:
 pull_both() {
     read -r -p 'Complete runtime reference: ' runtime
     read -r -p 'Complete management reference: ' management
-    docker pull -- "$runtime" </dev/null || return 1
-    docker pull -- "$management" </dev/null || return 1
+    checked_docker pull -- "$runtime" </dev/null || return 1
+    checked_docker pull -- "$management" </dev/null || return 1
 }
 int_docker --anonymous pull_both
 ```
