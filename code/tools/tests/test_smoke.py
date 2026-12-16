@@ -1,6 +1,7 @@
 """Owned-process and readiness-identity regressions for the local smoke harness."""
 
 import importlib.util
+import os
 import socket
 import sys
 from pathlib import Path
@@ -146,21 +147,88 @@ def test_image_creation_is_loopback_and_hardened(images, monkeypatch: pytest.Mon
     assert "CALLER_INSTANCE_ID=" + "a" * 32 in command
 
 
-def test_editor_build_module_override_survives_frontend_reinitialization(monkeypatch, tmp_path):
+@pytest.fixture
+def checkout(monkeypatch, tmp_path):
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    SMOKE.subprocess.run(["git", "init", "-q", "--template="], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text(".local/\n")
+    lock = tmp_path / "code/management/reflex.lock/bun.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_bytes(b"reviewed")
+    backend = tmp_path / "code/backend/src"
+    backend.mkdir(parents=True)
+    (backend / "input.py").touch()
+    monkeypatch.setattr(SMOKE, "ROOT", tmp_path)
+    return lock
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_smoke_host_owns_copy_until_children_stop(checkout, monkeypatch, nested):
+    from contextlib import nullcontext
+
+    root = SMOKE.ROOT
+    tools = SMOKE.build_tools()
+    started = []
+    stopped = []
+
+    def spawn(command, cwd, env, **options):
+        assert cwd.is_relative_to(root / "code/.local")
+        assert Path(command[0]).is_relative_to(root / "code" / cwd.name / ".venv")
+        assert Path(env["UV_PROJECT_ENVIRONMENT"]) == root / "code" / cwd.name / ".venv"
+        started.append(cwd)
+        return cwd
+
+    def stop(processes):
+        assert all(path.is_dir() for path in processes)
+        stopped.extend(processes)
+
+    monkeypatch.setattr(SMOKE, "stop", stop)
+    monkeypatch.setattr(SMOKE, "wait_ready", lambda *args: None)
+    monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
+    with tools.management_workspace() if nested else nullcontext(root) as parent:
+        monkeypatch.setattr(SMOKE, "ROOT", parent)
+        with SMOKE.running_apps():
+            project = started[-1]
+            assert project.name == "management" and project != parent / "code/management"
+            (project / "reflex.lock/bun.lock").write_bytes(b"generated")
+            assert checkout.read_bytes() == b"reviewed"
+            assert (parent / "code/management/reflex.lock/bun.lock").read_bytes() == b"reviewed"
+        assert len(started) == 2 and stopped == started
+        assert not project.exists()
+
+
+def test_smoke_shutdown_keeps_concurrent_edit(checkout, monkeypatch):
+    stopped = []
+    monkeypatch.setattr(SMOKE.psutil, "Popen", lambda *args, **kwargs: object())
+    monkeypatch.setattr(SMOKE, "wait_ready", lambda *args: None)
+    monkeypatch.setattr(SMOKE, "stop", lambda children: stopped.extend(children))
+    with pytest.raises(RuntimeError, match="^frontend_lock_conflict$"):
+        with SMOKE.running_apps():
+            checkout.write_bytes(b"edited")
+    assert checkout.read_bytes() == b"edited" and len(stopped) == 2
+
+
+def test_editor_build_module_override_survives_frontend_reinitialization(monkeypatch, checkout):
     commands = []
-    restored = []
     child = SimpleNamespace(wait=lambda **kwargs: 1)
 
     def spawn(command, **options):
         commands.append(options["env"])
         assert options["stdin"] == SMOKE.subprocess.DEVNULL
+        assert options["cwd"].is_relative_to(SMOKE.ROOT / "code/.local")
+        assert Path(command[0]).is_relative_to(checkout.parent.parent / ".venv")
+        backend = Path(options["env"]["CALLER_EDITOR_BACKEND_PYTHON"])
+        assert backend.is_relative_to(SMOKE.ROOT / "code/backend/.venv")
+        (options["cwd"] / "reflex.lock/bun.lock").write_bytes(b"generated")
         return child
 
-    monkeypatch.setattr(SMOKE, "ROOT", tmp_path)
     monkeypatch.setattr(SMOKE, "free_ports", lambda count: [12345, 12346])
     monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
     monkeypatch.setattr(SMOKE, "stop", lambda processes: None)
-    monkeypatch.setattr(SMOKE, "restore_frontend_lock", lambda: restored.append(True))
     with pytest.raises(RuntimeError, match="editor_frontend_build_failed"):
         with SMOKE.running_configuration_editor(
             graph={}, identities=("manager-one",), mode="local"
@@ -179,10 +247,11 @@ def test_editor_build_module_override_survives_frontend_reinitialization(monkeyp
         timeout=10,
     )
     assert encoded.stdout == b"\xe2\x9c\x93"
-    assert restored == [True]
+    assert checkout.read_bytes() == b"reviewed"
+    assert not (SMOKE.ROOT / "code/management/test-results/editor-host.log").exists()
 
 
-def test_editor_build_failure_reports_only_safe_category(monkeypatch, tmp_path):
+def test_editor_build_failure_reports_only_safe_category(monkeypatch, checkout):
     candidate = "sensitive-editor-fixture-must-not-leak"
     child = SimpleNamespace(wait=lambda **options: 1)
 
@@ -190,11 +259,9 @@ def test_editor_build_failure_reports_only_safe_category(monkeypatch, tmp_path):
         options["stdout"].write("Prerender: Request failed for /: timeout\n" + candidate)
         return child
 
-    monkeypatch.setattr(SMOKE, "ROOT", tmp_path)
     monkeypatch.setattr(SMOKE, "free_ports", lambda count: [12345, 12346])
     monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
     monkeypatch.setattr(SMOKE, "stop", lambda processes: None)
-    monkeypatch.setattr(SMOKE, "restore_frontend_lock", lambda: None)
     with pytest.raises(
         RuntimeError, match="editor_frontend_build_failed:frontend_prerender_failed"
     ) as rejected:
@@ -208,7 +275,7 @@ def test_editor_build_failure_reports_only_safe_category(monkeypatch, tmp_path):
     assert '"node_error":"none"' in str(rejected.value)
 
 
-def test_editor_server_exit_reports_safe_metadata_without_retry(monkeypatch, tmp_path):
+def test_editor_server_exit_reports_safe_metadata_without_retry(monkeypatch, checkout):
     from contextlib import nullcontext
 
     candidate = "sensitive-server-fixture-must-not-leak"
@@ -222,11 +289,9 @@ def test_editor_server_exit_reports_safe_metadata_without_retry(monkeypatch, tmp
             options["stdout"].write("Traceback (most recent call last):\n" + candidate)
         return child
 
-    monkeypatch.setattr(SMOKE, "ROOT", tmp_path)
     monkeypatch.setattr(SMOKE, "free_ports", lambda count: [12345, 12346])
     monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
     monkeypatch.setattr(SMOKE, "stop", lambda processes: cleaned.extend(processes))
-    monkeypatch.setattr(SMOKE, "restore_frontend_lock", lambda: None)
     monkeypatch.setattr(SMOKE.ssl, "create_default_context", lambda **keywords: object())
     monkeypatch.setattr(SMOKE.httpx, "Client", lambda **keywords: nullcontext())
     with pytest.raises(
@@ -242,34 +307,26 @@ def test_editor_server_exit_reports_safe_metadata_without_retry(monkeypatch, tmp
     assert len(children) == 2 and cleaned == children
 
 
-def test_editor_uses_canonical_absolute_temporary_paths(monkeypatch, tmp_path):
-    from contextlib import contextmanager
-
+def test_editor_uses_canonical_absolute_temporary_paths(monkeypatch, tmp_path, checkout):
     monkeypatch.chdir(tmp_path)
-    temporary = tmp_path / "relative-editor"
-    temporary.mkdir()
     child = SimpleNamespace(wait=lambda **options: 1)
     environments = []
-
-    @contextmanager
-    def relative_directory(**options):
-        yield "relative-editor"
 
     def spawn(*arguments, **options):
         environments.append(options["env"])
         return child
 
-    monkeypatch.setattr(SMOKE, "ROOT", tmp_path)
-    monkeypatch.setattr(SMOKE.tempfile, "TemporaryDirectory", relative_directory)
     monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
     monkeypatch.setattr(SMOKE, "free_ports", lambda count: [12345, 12346])
     monkeypatch.setattr(SMOKE, "stop", lambda processes: None)
-    monkeypatch.setattr(SMOKE, "restore_frontend_lock", lambda: None)
     with pytest.raises(RuntimeError, match="editor_frontend_build_failed"):
         with SMOKE.running_configuration_editor(
             graph={}, identities=("manager-one",), mode="local"
         ):
             pytest.fail("failed_build_was_accepted")
+    temporary = Path(environments[0]["REFLEX_WEB_WORKDIR"]).parent
+    assert temporary.is_relative_to(tmp_path.resolve() / "code/.local")
+    assert temporary.is_absolute() and not temporary.exists()
     assert environments[0]["REFLEX_WEB_WORKDIR"] == str(temporary.resolve() / "web")
     assert environments[0]["CALLER_EDITOR_TEST_FIXTURE"] == str(
         temporary.resolve() / "fixture.json"
