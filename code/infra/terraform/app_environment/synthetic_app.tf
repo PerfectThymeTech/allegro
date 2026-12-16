@@ -66,7 +66,11 @@ locals {
     saturation = "where todouble(signal.cpu_percent) >= ${var.app_environment.monitoring.alerts.cpu_percent} or todouble(signal.memory_percent) >= ${var.app_environment.monitoring.alerts.memory_percent}"
     cost       = "where todouble(signal.period_exposure) >= ${local.limits.alert_threshold} or todouble(signal.residual_per_hour) > ${local.limits.residual_per_hour}"
     quarantine = "where event == 'quarantine'"
-    missing    = "where signal.service == 'synthetic-controller' | summarize started = minif(TimeGenerated, event == 'admitted'), completed = countif(event == 'completed') by execution_ref | where started <= ago(30m) and completed == 0"
+    missing    = <<-KQL
+      where signal.service == 'synthetic-controller' and ContainerAppName_s == '${local.evaluation.names.controller}'
+      | summarize deadline = minif(tolong(signal.deadline_unix), event == 'admitted'), completed = countif(event == 'completed') by execution_ref
+      | where unixtime_seconds_todatetime(deadline) <= now() and completed == 0
+    KQL
   } : {}
 }
 

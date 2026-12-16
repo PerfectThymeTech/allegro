@@ -333,7 +333,10 @@ run "isolated_allocation" {
       strcontains(local.synthetic_signals.saturation, "signal.cpu_percent") &&
       strcontains(local.synthetic_signals.saturation, "signal.memory_percent") &&
       strcontains(local.synthetic_signals.quarantine, "quarantine") &&
-      strcontains(local.synthetic_signals.missing, "completed == 0")
+      strcontains(local.synthetic_signals.missing, "where signal.service == 'synthetic-controller' and ContainerAppName_s == 'fixture-control'") &&
+      strcontains(local.synthetic_signals.missing, "deadline = minif(tolong(signal.deadline_unix), event == 'admitted')") &&
+      strcontains(local.synthetic_signals.missing, "completed = countif(event == 'completed') by execution_ref") &&
+      strcontains(local.synthetic_signals.missing, "unixtime_seconds_todatetime(deadline) <= now() and completed == 0")
     )
     error_message = "Regional execution-correlated telemetry must alert the existing action group."
   }

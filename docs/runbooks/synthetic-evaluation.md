@@ -163,8 +163,11 @@ for the exact environment review comments, fingerprints and build inputs.
    until exit, always-on controller, endpoints, storage and monitoring. Set currency,
    period, thresholds, recipients and escalation. Verify regional ingestion and action
    group delivery for failure, latency over 25 minutes from dispatch, dependency failure
-   or throttling, saturation, cost, quarantine and missing controller completion after
-   30 minutes. A supervisor completion is not a joint verdict.
+   or throttling, saturation, cost, quarantine and missing controller completion.
+   The controller's `admitted` event carries `deadline_unix` in UTC epoch seconds:
+   original dispatch plus 1,800 seconds, not admission or log ingestion plus 1,800.
+   The five-minute alert check flags a missing completion at or after that deadline.
+   Only the controller's `completed` event for the same `execution_ref` counts.
    Check the controller's minute heartbeat and the supervisor's provider-call samples:
    `cpu_percent` is the change in CPU usage divided by elapsed quota; `memory_percent`
    is current usage relative to the container limit. Verify cgroup v2 samples and the

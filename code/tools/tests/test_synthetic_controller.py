@@ -285,6 +285,27 @@ def test_no_launch_overrides_or_replay(control):
     assert control.store.value["run"]["stop_at"] == control.binding["deadline"]
 
 
+def test_missing_completion_deadline_includes_queue_time(control, capsys):
+    binding = control.binding
+    assert control.now() == fixed_clock(420).timestamp()
+    control.start(binding)
+    admission = json.loads(capsys.readouterr().out)
+    assert admission["service"] == "synthetic-controller"
+    assert admission["event"] == "admitted"
+    assert admission["execution_ref"] == binding["execution_ref"]
+    deadline = admission["deadline_unix"]
+    assert deadline == binding["requested_at"] + 1800 == control.store.value["run"]["stop_at"]
+    assert deadline - control.now() == 1380
+    assert not ({"binding", "nonce", "release", "fixture", "output"} & admission.keys())
+
+    control.responses["execution"]["properties"]["status"] = "Running"
+    for second, status in ((1799, "pending"), (1800, "fail")):
+        control.clock[0] = fixed_clock(second).timestamp()
+        control.reconcile()
+        assert (deadline <= control.now()) == (status == "fail")
+        assert control.store.value["run"]["status"] == status
+
+
 @pytest.mark.parametrize("offset", [-1, 0, 1])
 def test_rolling_cost_survives_restart_and_rotation(control, offset, capsys):
     from synthetic_control.admission import Controller

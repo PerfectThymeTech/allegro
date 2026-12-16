@@ -311,6 +311,7 @@ class Controller:
         signal(
             run,
             "admitted",
+            deadline_unix=run["stop_at"],
             period_exposure=state["exposure"],
             residual_per_hour=limits["residual_per_hour"],
         )

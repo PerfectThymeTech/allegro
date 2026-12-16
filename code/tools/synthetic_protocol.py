@@ -44,6 +44,7 @@ def emit(service: str, event: str, ref: str, **metrics: float) -> None:
         and (ref in ("control", "job") or REF.fullmatch(ref))
         and metrics.keys()
         <= {
+            "deadline_unix",
             "elapsed_seconds",
             "period_exposure",
             "residual_per_hour",
