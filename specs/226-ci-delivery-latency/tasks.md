@@ -7,7 +7,7 @@ tests before changing behavior; keep existing commands and exit semantics.
 
 ## Phase 1: Setup
 
-- [ ] T001 Capture minimal synthetic Foundation run, job, step, annotation and independent check responses in `code/tools/tests/fixtures/ci_delivery/` for both [candidate inventories](contracts/delivery.md#candidate-inventory), including same-head events, two native OS legs, group, main, partial retry and early cancellation. Use the Ubuntu interval from `research.md` as a numeric oracle, no real payloads.
+- [X] T001 Capture minimal synthetic Foundation run, job, step, annotation and independent check responses in `code/tools/tests/fixtures/ci_delivery/` for both [candidate inventories](contracts/delivery.md#candidate-inventory), including same-head events, two native OS legs, group, main, partial retry and early cancellation. Use the Ubuntu interval from `research.md` as a numeric oracle, no real payloads.
 
 ## Phase 2: Foundation
 

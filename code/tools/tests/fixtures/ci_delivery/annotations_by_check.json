@@ -1,0 +1,23 @@
+{
+  "1011": [
+    {
+      "annotation_level": "notice",
+      "title": "delivery-v1",
+      "message": "{\"run\":101,\"attempt\":1,\"job\":\"native\",\"os\":\"ubuntu-24.04\",\"event\":\"merge_group\",\"action\":\"checks_requested\",\"head\":\"2222222222222222222222222222222222222222\",\"tested\":\"2222222222222222222222222222222222222222\",\"cache\":\"miss\",\"phases\":[{\"id\":\"test\",\"ordinal\":1,\"elapsed_ms\":900000,\"outcome\":\"success\",\"passed\":12,\"failed\":0,\"skipped\":1}]}"
+    }
+  ],
+  "3011": [
+    {
+      "annotation_level": "notice",
+      "title": "delivery-v1",
+      "message": "{\"run\":103,\"attempt\":1,\"job\":\"native\",\"os\":\"ubuntu-24.04\",\"event\":\"pull_request\",\"action\":\"opened\",\"draft\":true,\"head\":\"3333333333333333333333333333333333333333\",\"base\":\"1111111111111111111111111111111111111111\",\"tested\":\"4444444444444444444444444444444444444444\",\"cache\":\"hit\",\"phases\":[{\"id\":\"test\",\"ordinal\":1,\"elapsed_ms\":30000,\"outcome\":\"success\",\"passed\":12,\"failed\":0,\"skipped\":1}]}"
+    }
+  ],
+  "4011": [
+    {
+      "annotation_level": "notice",
+      "title": "delivery-v1",
+      "message": "{\"run\":104,\"attempt\":1,\"job\":\"native\",\"os\":\"ubuntu-24.04\",\"event\":\"pull_request\",\"action\":\"ready_for_review\",\"draft\":false,\"head\":\"3333333333333333333333333333333333333333\",\"base\":\"1111111111111111111111111111111111111111\",\"tested\":\"4444444444444444444444444444444444444444\",\"cache\":\"hit\",\"phases\":[{\"id\":\"test\",\"ordinal\":1,\"elapsed_ms\":29000,\"outcome\":\"success\",\"passed\":12,\"failed\":0,\"skipped\":1}]}"
+    }
+  ]
+}
