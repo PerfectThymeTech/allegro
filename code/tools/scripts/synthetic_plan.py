@@ -134,6 +134,54 @@ def state_digest(state: Record) -> str:
     return hashlib.sha256(json.dumps(state, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
+def verify_routes(
+    resources: Record, group_id: str, limits: Record, command: Callable[..., str]
+) -> None:
+    group = resources["module.monitoring.azurerm_monitor_action_group.this"]
+    required = {limits["recipient"].casefold(), limits["escalation"].casefold()}
+    if (
+        len(required) != 2
+        or group["id"] != group_id
+        or group["enabled"] is not True
+        or not required <= {item["email_address"].casefold() for item in group["email_receiver"]}
+    ):
+        raise ValueError("synthetic_alert_group_mismatch")
+    for key in ALERTS:
+        alert = resources[f'azurerm_monitor_scheduled_query_rules_alert_v2.synthetic["{key}"]']
+        if (
+            alert["enabled"] is not True
+            or len(alert["action"]) != 1
+            or alert["action"][0]["action_groups"] != [group_id]
+        ):
+            raise ValueError("synthetic_alert_route_mismatch")
+    live = json.loads(
+        command(
+            [
+                "az",
+                "monitor",
+                "action-group",
+                "show",
+                "--ids",
+                group_id,
+                "--output",
+                "json",
+                "--only-show-errors",
+            ]
+        )
+    )
+    if (
+        live["id"].casefold() != group_id.casefold()
+        or live["enabled"] is not True
+        or not required
+        <= {
+            item["emailAddress"].casefold()
+            for item in live["emailReceivers"]
+            if item["status"] == "Enabled"
+        }
+    ):
+        raise ValueError("synthetic_alert_delivery_unconfirmed")
+
+
 def freeze(
     variables: Record, command: Callable[..., str], binary: str, *, applied_state: str | None = None
 ) -> Record:
@@ -230,6 +278,9 @@ def freeze(
             or json.loads(settings["JOB_SETTINGS"])["SIZING_FINGERPRINT"] != sizing["fingerprint"]
         ):
             raise ValueError("synthetic_applied_configuration_mismatch")
+        verify_routes(
+            resources, manifest["services"]["action_group_id"], sizing["cost_controls"], command
+        )
     access = command(
         [
             "az",

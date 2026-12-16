@@ -241,8 +241,11 @@ extend the deadline or release the slot. Cost alerts are not billing caps.
 
 The slot retains timestamped planned charges across releases. Count admissions
 strictly newer than `now - period_hours` plus the proposed run. Keep an outstanding
-reservation even past that boundary and accrue its reviewed residual hourly rate
-after the dispatch deadline until corroborated shutdown. A projected threshold
+reservation even past that boundary. The planned charge covers the first
+`evaluation_seconds` from admission, even on early cancellation. Accrue the
+original residual hourly rate from the end of that interval, **not** from the
+dispatch deadline. Estimate through now while work is uncertain; settle once
+against the corroborated end time, not the later observation time. A projected threshold
 hit freezes admission; a declined run incurs no reservation. Escalate to the
 reviewed owner and backup, reconcile actual Azure charges, and obtain a fresh
 protected unfreeze. Time alone never clears a freeze. A currency change, missing

@@ -63,7 +63,7 @@ def account(state: Record, limits: Record, now: float, *, admitting: bool = Fals
     else:
         run = state["run"]
         end = run.get("terminated_at", now)
-        elapsed = max(0, end - run["stop_at"])
+        elapsed = max(0, end - run["priced_until"])
         if elapsed and end > cutoff:
             residual = Fraction(str(elapsed)) * Fraction(str(run["residual_per_hour"])) / 3600
             total += residual
@@ -280,6 +280,7 @@ class Controller:
             "status": "pending",
             "cleanup": "held",
             "stop_at": binding["deadline"],
+            "priced_until": now + schedule["evaluation_seconds"],
             "residual_per_hour": limits["residual_per_hour"],
             "host_id": None,
             "claim": None,

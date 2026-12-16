@@ -215,6 +215,43 @@ def test_rolling_cost_survives_restart_and_rotation(control, offset, capsys):
         assert len(control.store.value["charges"]) == 1
 
 
+@pytest.mark.parametrize("elapsed", [30, 120, 480, 1800])
+def test_residual_starts_after_original_priced_interval(control, elapsed):
+    control.start(control.binding)
+    control.cancel(control.binding)
+    control.sizing["schedule"]["evaluation_seconds"] = 600
+    control.sizing["cost_controls"]["residual_per_hour"] = 15
+    props = control.responses["execution"]["properties"]
+    props["endTime"] = fixed_clock(420 + elapsed).isoformat()
+    control.clock[0] += elapsed + 90
+    control.reconcile()
+    control.reconcile()
+    state = control.store.value
+    assert state["run"]["cleanup"] == "confirmed"
+    expected = 0.32 + max(0, elapsed - 120) * 5.9 / 3600
+    assert state["exposure"] == pytest.approx(expected)
+    assert sum(amount for _, amount in state["charges"]) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("cancelled", [True, False])
+def test_pending_cost_freezes_before_deadline(control, cancelled):
+    from synthetic_protocol import digest
+
+    control.sizing["cost_controls"]["alert_threshold"] = 0.91
+    control.store.value["reviewed"] = digest(control.record)
+    control.start(control.binding)
+    control.store.value["run"]["pending_calls"] = {"a" * 32: "model"}
+    if cancelled:
+        control.cancel(control.binding)
+    control.clock[0] += 480
+    assert control.now() < control.binding["deadline"]
+    control.reconcile()
+    state = control.store.value
+    assert state["frozen"] and state["run"]["cleanup"] != "confirmed"
+    assert state["exposure"] == pytest.approx(0.91)
+    assert len(state["charges"]) == 1
+
+
 def test_unsettled_cost_never_ages_out(control, capsys):
     control.start(control.binding)
     control.responses["execution"]["properties"]["status"] = "Running"

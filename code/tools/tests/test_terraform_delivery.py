@@ -383,6 +383,8 @@ def evaluation_case(execution_case, monkeypatch, request):
             result.stdout = json.dumps(document)
         if command[:3] == ["az", "account", "get-access-token"]:
             result.stdout = "fixture"
+        if command[:4] == ["az", "monitor", "action-group", "show"]:
+            result.stdout = json.dumps(deliver.action_group)
         return result
 
     def deliver(operation="plan", digest="", *, approve=True, preflight=False):
@@ -675,6 +677,12 @@ def test_apply_never_substitutes_for_cost_review(evaluation_case, fault):
         "cancelled_job",
         "ambiguous_job",
         "other_sha",
+        "recipient",
+        "escalation",
+        "disabled_group",
+        "disabled_email",
+        "misrouted",
+        "disabled_alert",
         "absent",
         "changed",
         "expired",
@@ -708,6 +716,42 @@ def test_only_applied_and_separately_reviewed_state_can_enable(
         "default_domain": host.split(".", 1)[1],
         "public_network_access": "Enabled",
     }
+    group = "module.monitoring.azurerm_monitor_action_group.this"
+    group_id = (
+        "/subscriptions/fixture/resourceGroups/rg/providers/Microsoft.Insights/actionGroups/int"
+    )
+    recipients = [sizing["cost_controls"][key] for key in ("recipient", "escalation")]
+    resources[group] = {
+        "id": group_id,
+        "enabled": True,
+        "email_receiver": [{"email_address": address} for address in recipients],
+    }
+    deliver.action_group = {
+        "id": group_id,
+        "enabled": fault != "disabled_group",
+        "emailReceivers": [
+            {
+                "emailAddress": address,
+                "status": "Disabled" if fault == "disabled_email" else "Enabled",
+            }
+            for address in recipients
+        ],
+    }
+    if fault == "recipient":
+        resources[group]["email_receiver"].pop(0)
+    if fault == "escalation":
+        deliver.action_group["emailReceivers"].pop()
+    for key in synthetic_plan.ALERTS:
+        resources[f'azurerm_monitor_scheduled_query_rules_alert_v2.synthetic["{key}"]'].update(
+            enabled=not (fault == "disabled_alert" and key == "cost"),
+            action=[
+                {
+                    "action_groups": [
+                        "other" if fault == "misrouted" and key == "failure" else group_id
+                    ]
+                }
+            ],
+        )
     resources[synthetic_plan.JOB]["template"] = [
         {"container": [{"image": f"{release['image']}@{release['digest']}"}]}
     ]
@@ -749,7 +793,10 @@ def test_only_applied_and_separately_reviewed_state_can_enable(
     document["values"] = {
         "outputs": {
             "environment_manifest": {
-                "value": {"environment": "int", "services": {"container_environment": "env"}}
+                "value": {
+                    "environment": "int",
+                    "services": {"container_environment": "env", "action_group_id": group_id},
+                }
             }
         },
         "root_module": {

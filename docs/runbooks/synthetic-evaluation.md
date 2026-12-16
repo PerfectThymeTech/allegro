@@ -167,6 +167,14 @@ for the exact environment review comments, fingerprints and build inputs.
    is current usage relative to the container limit. Verify cgroup v2 samples and the
    configured percentage thresholds in the regional workspace; absent metrics are not
    zero. Missing controls or breached thresholds block new runs.
+   Protected delivery checks that all seven enabled rules route to the existing
+   action group in applied state. Both distinct reviewed email addresses must
+   appear there and be enabled in the authenticated Azure Monitor group read.
+   On mismatch, stay frozen. Ask the monitoring owner to restore the intended
+   routing through its own reviewed Terraform change or correct the reviewed
+   cost controls and sizing. Verify actual delivery to both recipients, then
+   obtain fresh plan, apply and enablement reviews. Never bypass the check by
+   changing the private slot or sharing a single recipient.
 4. Only protected delivery may unfreeze the idle, verified release through
    `POST /v1/maintenance` after separate cost and alert approval. Neither Terraform
    apply nor a run approval enables it. If initialization, routing or review cannot be

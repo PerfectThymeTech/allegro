@@ -163,6 +163,11 @@ def reconcile(control: Controller) -> None:
     run = state["run"]
     binding = run["binding"]
     if run["status"] == "pending" and control.now() < run["stop_at"]:
+        if not state["frozen"] and not account(
+            state, control.sizing["cost_controls"], control.now()
+        ):
+            control.store.write(state, tag)
+            signal(run, "failure", period_exposure=state["exposure"])
         return
     if run["status"] == "pending" or (
         run["status"] == "fail" and run["host_id"] and not run.get("stop_requested")
