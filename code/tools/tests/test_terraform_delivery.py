@@ -315,7 +315,7 @@ def test_delivery_applies_only_the_saved_checksum_bound_plan(execution_case):
 
 
 @pytest.fixture
-def evaluation_case(execution_case, monkeypatch):
+def evaluation_case(execution_case, monkeypatch, request):
     from dataclasses import replace
 
     from synthetic_evidence import sizing_fingerprint
@@ -366,9 +366,10 @@ def evaluation_case(execution_case, monkeypatch):
         "names": record["names"],
     }
     reviews = []
-    monkeypatch.setattr(module, "evaluation_publication", lambda *args: proof, raising=False)
+    if getattr(request, "param", None) != "http":
+        monkeypatch.setattr(module, "evaluation_publication", lambda *args: proof, raising=False)
+        monkeypatch.setattr(module, "evaluation_reviews", lambda *args: reviews, raising=False)
     monkeypatch.setattr(module, "evaluation_freeze", lambda *args: status, raising=False)
-    monkeypatch.setattr(module, "evaluation_reviews", lambda *args: reviews, raising=False)
     monkeypatch.setattr(module, "utc_today", lambda: fixed_clock().date(), raising=False)
 
     def runner(command, **kwargs):

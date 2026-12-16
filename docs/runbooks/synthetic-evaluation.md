@@ -106,6 +106,14 @@ production credentials.
    by digest. Compare manifest bytes and registry digest, not a tag or archive checksum.
    Retain the [release binding](../../specs/192-azure-synthetic-evaluation/data-model.md#reviewed-revision).
 
+Before wiring the trusted jobs, verify read access to the protected branch and commits,
+PR head and paginated reviews, collaborator permissions, Actions attempts, jobs,
+artifacts and environment approvals. The run caller also reads environment rules and
+branch policies. Check these reads in both Terraform jobs where publication proof is
+required; `contents: read` and `actions: read` alone do not declare PR review access.
+If any lookup is unavailable, stop and address permissions in the separate workflow
+review. Do not grant the candidate build these permissions or use a personal token.
+
 ## Plan and apply without starting work
 
 The **platform owner** uses the existing healthy `int` foundation and `app_environment`

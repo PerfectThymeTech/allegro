@@ -2,8 +2,12 @@
 
 import hashlib
 import json
+from dataclasses import replace
+from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
+import httpx
 import pytest
 from synthetic_fixtures import (
     fixed_clock,
@@ -27,6 +31,221 @@ def caller(monkeypatch):
     from scripts import synthetic_control
 
     return synthetic_control
+
+
+@pytest.fixture
+def hosted(caller, execution_case, evaluation_case, monkeypatch):
+    import synthetic_publication as publication
+    from synthetic_evidence import sizing_fingerprint
+
+    _, inputs, values, *_ = execution_case
+    inputs = replace(inputs, environment="int")
+    _, deliver, commands, record, _, _, _, app = evaluation_case
+    release, control = record["release"], app["synthetic_controller"]
+    github = github_responses()
+    main = values["GITHUB_SHA"]
+    owner = {"type": "User", "id": 103, "login": "owner"}
+    actor = github["pull"]["user"]
+    dispatch = github["dispatch"]
+    dispatch.update(head_sha=main, actor=actor, created_at=datetime.now(UTC).isoformat())
+    today = datetime.now(UTC).date().isoformat()
+    for item in record["evidence"]:
+        item["observed"] = today
+    for workload in record["sizing"]["workloads"].values():
+        for source in workload["sources"]:
+            source["observed"] = today
+    record["sizing"]["prices"]["observed"] = today
+    monkeypatch.setattr(evaluation_case[0], "utc_today", lambda: datetime.now(UTC).date())
+    images = {release["image"]: b"evaluation", publication.CONTROL: b"control"}
+    release["digest"], control["digest"] = map(publication.sha, images.values())
+    record["sizing"]["fingerprint"] = sizing_fingerprint(
+        record, inputs.variables["environment"]["subscription_id"]
+    )
+    config = inputs.fingerprint
+    source = control["source_sha"]
+    promotion = {
+        **dispatch,
+        "id": 106,
+        "path": ".github/workflows/synthetic-control.yml",
+        "head_sha": source,
+        "conclusion": "success",
+    }
+
+    def approval(comment, environment="int"):
+        return {
+            "user": owner,
+            "comment": comment,
+            "state": "approved",
+            "environments": [{"name": environment}],
+        }
+
+    def jobs(sha, key):
+        return {
+            "total_count": 1,
+            "jobs": [
+                {
+                    "name": "verified-" + key,
+                    "head_sha": sha,
+                    "labels": ["ubuntu-24.04"],
+                    "conclusion": "success",
+                }
+            ],
+        }
+
+    api = {
+        "branches/main": {"protected": True, "commit": {"sha": main}},
+        "pulls/101": github["pull"],
+        "pulls/101/reviews?per_page=100&page=1": github["reviews"],
+        "commits/" + release["source_sha"]: github["commit"],
+        "commits/" + source: {"author": actor},
+        "collaborators/fixture-reviewer/permission": github["permission"],
+        "collaborators/fixture-author/permission": {"user": actor, "permission": "write"},
+        "actions/artifacts/104": github["artifact"],
+        "actions/runs/103": {
+            **dispatch,
+            "id": 103,
+            "head_sha": release["control_sha"],
+            "conclusion": "success",
+        },
+        "actions/runs/103/attempts/1/jobs?per_page=100": jobs(
+            release["control_sha"], caller.digest(release)
+        ),
+        f"actions/workflows/synthetic-control.yml/runs?head_sha={source}&status=success": {
+            "total_count": 1,
+            "workflow_runs": [promotion],
+        },
+        "actions/runs/106/attempts/1/jobs?per_page=100": jobs(source, control["digest"][7:]),
+        "actions/runs/106/approvals": [
+            approval(
+                f"synthetic-control {source} {control['digest']} {config} permissions exposure"
+            )
+        ],
+        "actions/runs/123/approvals": [approval(f"synthetic-plan {config}")],
+        "actions/runs/105": dispatch,
+        "actions/runs/105/approvals": [
+            approval(caller.approval_key(dispatch, record), caller.ENVIRONMENT)
+        ],
+        "environments/int-evaluation": {
+            "can_admins_bypass": False,
+            "deployment_branch_policy": {"custom_branch_policies": True},
+            "protection_rules": [
+                {
+                    "type": "required_reviewers",
+                    "prevent_self_review": True,
+                    "reviewers": [{"type": "User", "reviewer": owner}],
+                }
+            ],
+        },
+        "environments/int-evaluation/deployment-branch-policies": {
+            "total_count": 1,
+            "branch_policies": [{"name": "main", "type": "branch"}],
+        },
+    }
+    origin = "https://fixture-control.test.swedencentral.azurecontainerapps.io"
+    audiences, routes, binding = [], [], {}
+
+    def respond(request):
+        url = str(request.url)
+        if url.startswith(publication.API + "/"):
+            assert request.headers["authorization"] == "Bearer " + values["GITHUB_TOKEN"]
+            path = url.removeprefix(publication.API + "/")
+            if path not in api:
+                return httpx.Response(404)
+            return httpx.Response(200, json=api[path])
+        if request.url.host == "ghcr.io":
+            if request.url.path == "/token":
+                assert "authorization" not in request.headers
+                return httpx.Response(200, json={"token": "anonymous"})
+            repo, digest = request.url.path.removeprefix("/v2/").split("/manifests/")
+            return httpx.Response(
+                200, content=images["ghcr.io/" + repo], headers={"Docker-Content-Digest": digest}
+            )
+        if request.url.host == "token.actions.githubusercontent.com":
+            audiences.append(request.url.params["audience"])
+            return httpx.Response(200, json={"value": "fixture-assertion"})
+        if request.url.host == "login.microsoftonline.com":
+            assert audiences == ["api://AzureADTokenExchange"]
+            assert b"client_assertion=fixture-assertion" in request.content
+            return httpx.Response(200, json={"access_token": "fixture-access"})
+        assert url.startswith(origin + "/v1/runs")
+        path = request.url.path
+        routes.append(path)
+        body = json.loads(request.content or b"{}")
+        if path == "/v1/runs":
+            binding.update(body)
+        assert request.headers["authorization"].split() == ["Bearer", "fixture-access"]
+        assert request.headers["x-run-grant"] == "fixture-assertion"
+        assert audiences[-1] == caller.audience(
+            control["api_client_id"], request.method, path, binding, body
+        )
+        result = caller.summary(binding, "pass")
+        if path == "/v1/runs":
+            result = {"status": "pending", "execution_ref": binding["execution_ref"]}
+        elif request.method == "GET":
+            result = {"status": "pending", "projection": result}
+        else:
+            assert path.endswith("/confirm") and body == {"projection": caller.digest(result)}
+        return httpx.Response(200, json=result, headers={"Cache-Control": "no-store"})
+
+    monkeypatch.setattr(
+        httpx, "Client", partial(httpx.Client, transport=httpx.MockTransport(respond))
+    )
+    for key, value in {
+        **values,
+        "GITHUB_RUN_ID": "105",
+        "GITHUB_WORKFLOW_REF": f"{publication.REPO}/{release['workflow']}@refs/heads/main",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    def apply(plan):
+        api["actions/runs/123/approvals"].append(approval(f"synthetic-apply {config} {plan}"))
+        return deliver("apply", plan)
+
+    def run():
+        target = {"operation": "run", "pr": release["pr"], "sha": release["source_sha"]}
+        return caller.dispatch(inputs.variables, target, origin, "dispatch-client")
+
+    return api, images, deliver, apply, run, routes, commands
+
+
+@pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
+@pytest.mark.parametrize(
+    "fault",
+    ["none", "review", "artifact", "job", "registry", "promotion", "actor", "approval", "policy"],
+)
+def test_hosted_adapters(hosted, fault):
+    api, images, deliver, apply, run, routes, commands = hosted
+    plan = deliver()["plan_sha256"]
+    if fault == "review":
+        api["collaborators/fixture-reviewer/permission"]["permission"] = "read"
+    elif fault == "artifact":
+        api["actions/artifacts/104"]["expired"] = True
+    elif fault == "job":
+        api.pop("actions/runs/103/attempts/1/jobs?per_page=100")
+    elif fault == "registry":
+        images[next(iter(images))] = b"changed"
+    elif fault == "promotion":
+        api["actions/runs/106/approvals"].clear()
+    if fault in ("review", "artifact", "job", "registry", "promotion"):
+        with pytest.raises(ValueError, match="synthetic_delivery_denied"):
+            apply(plan)
+        assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+        return
+    assert apply(plan)["result"] == "terraform_plan_applied"
+    if fault == "actor":
+        api["collaborators/fixture-author/permission"]["permission"] = "read"
+    elif fault == "approval":
+        api["actions/runs/105/approvals"][0]["comment"] += "changed"
+    elif fault == "policy":
+        api["environments/int-evaluation"]["can_admins_bypass"] = True
+    result = run()
+    if fault == "none":
+        assert result["status"] == "pass"
+        path = "/v1/runs/" + result["execution_ref"]
+        assert routes == ["/v1/runs", path, path + "/confirm"]
+    else:
+        assert result == {"status": "fail", "counts": {"passed": 0, "failed": 1}}
+        assert not routes
 
 
 @pytest.mark.parametrize(
