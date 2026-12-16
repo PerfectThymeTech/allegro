@@ -21,6 +21,7 @@ def delivery_case(monkeypatch, tmp_path):
     (folder / "int.tfvars.json").rename(folder / "dev.tfvars.json")
     document = json.loads((folder / "dev.tfvars.json").read_text())
     document["environment"]["name"] = "dev"
+    document["app_environment"].pop("recordings", None)
     (folder / "dev.tfvars.json").write_text(json.dumps(document))
     for stack in ("state", "bootstrap", "app_environment"):
         path = folder / f"{stack}.azurerm.tfbackend.json"
