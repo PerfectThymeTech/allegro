@@ -434,9 +434,12 @@ def evidence_errors(record: Record, subscription_id: str, *, today: date | None 
     # Missing evidence must not mask other findings. Only calculate with validated numbers.
     malformed = {field for field, _ in errors}
     evidence: dict[str, Record] = {}
+    observations: dict[str, str] = {}
     for category, item in _items(record, errors):
         path = f"evidence.{category}"
         _freshness(path, item, today, errors)
+        if calendar_date(item.get("observed")):
+            observations[category] = item["observed"]
         value = item.get("value_or_ref")
         fields = EVIDENCE[category]
         if isinstance(fields, dict) and isinstance(value, dict):
@@ -456,9 +459,13 @@ def evidence_errors(record: Record, subscription_id: str, *, today: date | None 
     if not malformed and sizing["fingerprint"] != sizing_fingerprint(record, subscription_id):
         errors.add(("sizing.fingerprint", "mismatch"))
     _freshness("sizing.prices", sizing["prices"], today, errors)
+    latest = max([sizing["prices"]["observed"], *observations.values()])
     for name, workload in sizing["workloads"].items():
         for source in workload["sources"]:
             _freshness(f"sizing.workloads.{name}.sources", source, today, errors)
+            latest = max(latest, source["observed"])
+    if "sizing" in observations and observations["sizing"] < latest:
+        errors.add(("evidence.sizing.observed", "predates_inputs"))
     if "capacity" not in malformed:
         _capacity(record, model, language, errors)
     _schedule(sizing, errors)

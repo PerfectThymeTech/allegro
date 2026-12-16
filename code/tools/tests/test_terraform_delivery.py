@@ -460,6 +460,45 @@ def test_evaluation_guard_rechecks_before_each_operation(
         assert not any(c[:2] == ["terraform", "plan"] for c in commands)
 
 
+@pytest.mark.parametrize("operation", ["plan", "apply"])
+@pytest.mark.parametrize(
+    "input_kind", ["model", "language", "handling", "network_identity", "price", "source"]
+)
+def test_sizing_cannot_predate_rebound_inputs(
+    evaluation_case, execution_case, operation, input_kind
+):
+    from dataclasses import replace
+
+    from synthetic_evidence import sizing_fingerprint
+    from synthetic_fixtures import fixed_clock
+
+    module, deliver, commands, record, *_ = evaluation_case
+    plan = deliver()["plan_sha256"] if operation == "apply" else ""
+    commands.clear()
+    sizing = record["sizing"]
+    items = {item["category"]: item for item in record["evidence"]}
+    items["price"] = sizing["prices"]
+    items["source"] = sizing["workloads"]["ci"]["sources"][0]
+    for item in items.values():
+        item["observed"] = fixed_clock(-86400).date().isoformat()
+    items[input_kind]["observed"] = fixed_clock().date().isoformat()
+    subscription = items["model"]["value_or_ref"]["subscription_id"]
+    sizing["fingerprint"] = sizing_fingerprint(record, subscription)
+    if operation == "apply":
+        # Model a saved plan that already carries the new fingerprint, not a stale manifest.
+        _, inputs, _, _, blobs, _ = execution_case
+        name = next(key for key in blobs if key.endswith("manifest.json"))
+        manifest = json.loads(blobs[name])
+        manifest["configuration_sha256"] = replace(inputs, environment="int").fingerprint
+        blobs[name] = json.dumps(manifest).encode()
+    with pytest.raises(module.EvidenceError) as denied:
+        deliver(operation, plan)
+    assert denied.value.findings == [
+        {"field": "evidence.sizing.observed", "problem": "predates_inputs"}
+    ]
+    assert not any(c[:2] == ["terraform", operation] for c in commands)
+
+
 def test_evaluation_delivery_binds_plan_and_never_activates(evaluation_case):
     _, deliver, commands, _, _, _, _, _ = evaluation_case
     digest = deliver()["plan_sha256"]

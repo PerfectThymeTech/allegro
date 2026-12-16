@@ -89,7 +89,9 @@ is verified by the offline tests.
    `int` with required individual platform-owner reviewers, self-review and
    admin bypass disabled. Missing protection metadata blocks delivery. Review
    both image bindings, the controller's code, permissions and exposure, and
-   the dated evidence and recalculated sizing on main. The controller reviewer
+   the dated evidence and recalculated sizing on main. The calculation date must
+   be on or after every evidence, workload source and price observation, even
+   with a recomputed fingerprint. Both plan and apply check this. The controller reviewer
    must be independent of its author. The shared publication verifier must
    authenticate this review and both promotions; input fields cannot certify them.
    The separate controller promotion needs an `int` environment review
