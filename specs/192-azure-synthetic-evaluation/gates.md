@@ -11,7 +11,7 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 3
 converge_gap_passes: 3
@@ -115,3 +115,4 @@ on the human's behalf.
 - 2026-12-16 — paused in converge after pass 3: Phase 8 done; Phase 9 T046–T050 require a fresh session, starting with the offline fixture digest finding
 - 2026-12-16 — resumed: T046
 - 2026-12-16 — implement session: T046–T050 (Phase 9: Convergence)
+- 2026-12-16 — implementation complete
