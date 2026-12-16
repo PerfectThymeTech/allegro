@@ -1,22 +1,22 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 3
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 4
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 5
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Gate ledger: 119-evaluation-foundation
@@ -94,3 +94,5 @@ on the human's behalf.
 - 2026-12-15 — Approved for implementation by @marvinbuss (PR #183 comment 7753346448, pass 5 at 6a8260f). Resume offline T049. T033 remains blocked; no publication, deployment or live authorization.
 - 2026-12-15 — Implement session: T049–T033 (Phase 6, US5); only offline T049 is unblocked.
 - 2026-12-15 — Paused after T049 (e16341b): local synthetic build, pinned scan, offline smoke and evaluation lock audit passed. T033 blocked on implementation Q1: #193 is draft; merged shared workflow, protected deployment checks, private connectivity and smoke results not supplied. No publication, deployment or live run authorized.
+- 2026-12-16 — Scope reset at c9164011: maintainer #119 comment 7788079605 and #183 comment 7788079656 supersede implementation round 2 Q1. Both earlier approvals are historical only. Reopen clarify through converge; #252 owns enrichment, T033 (not passed) and any future real-data activation. No implementation or live authorization.
+- 2026-12-16 — Clarify round 4: integrated the human scope decision (#183 comment 7788079656, #119 comment 7788079605). All coverage categories clear, including the three previously selected diagrams. No new questions, no deferrals, checklist 16/16. Scope change, not T033 consent. Fresh plan, tasks, analysis and approval required.
