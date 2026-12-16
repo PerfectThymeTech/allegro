@@ -205,6 +205,14 @@ timely workflow confirmation decide the outcome, not a Start response or a
 clean exit. Even after success, retain the slot until the exact named execution
 has corroborating terminal status, end time, expected exits and no pending calls.
 
+Confirmation consumes the projection once. The conditional decision write is
+not a pass by itself: read the same Blob version over the private connection
+and check `Last-Modified` against the original deadline, reserving two seconds
+for HTTP date precision and clock uncertainty. Verify clock alignment and
+header availability before enabling. Missing, inconsistent or late timing
+evidence fails closed. Cleanup preserves the resolved outcome; never recover
+a passing workflow from the slot after losing the final reply.
+
 The regional workspace watches controller events keyed by opaque `execution_ref`.
 Emit `admitted`, `completed`, `failure`, `dependency_failure` and `quarantine`;
 report numeric `elapsed_seconds`, `cpu_percent`, `memory_percent`, `period_exposure`

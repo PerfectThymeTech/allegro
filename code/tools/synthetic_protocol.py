@@ -125,6 +125,8 @@ def private_request(
     headers: dict[str, str],
     body: bytes,
     before_send: Callable[[], None],
+    *,
+    metadata: dict[str, str] | None = None,
 ) -> tuple[bytes, str]:
     # Connect to the reviewed IP, not a second DNS answer; preserve SNI and hostname checks.
     context = ssl.create_default_context()
@@ -147,6 +149,8 @@ def private_request(
                 require(response.status in (200, 201))
                 data = response.read(65537)
                 require(len(data) <= 65536)
+                if metadata is not None:
+                    metadata["modified"] = response.getheader("Last-Modified") or ""
                 return data, response.getheader("ETag") or ""
             finally:
                 connection.close()

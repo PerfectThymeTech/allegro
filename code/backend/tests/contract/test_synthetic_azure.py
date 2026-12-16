@@ -135,11 +135,13 @@ def test_authenticated_synthetic_job(monkeypatch):
         ],
     )
 
-    def private(host, ip, method, path, headers, data, before_send):
+    def private(host, ip, method, path, headers, data, before_send, *, metadata=None):
         nonlocal version, state
         assert ip == addresses[host.split(".")[0]]
         if ip == "10.0.0.3":
             assert path == "/admission/slot.json"
+            if metadata is not None:
+                metadata["modified"] = azure.formatdate(now, usegmt=True)
             if method == "PUT":
                 if headers["If-Match"] != f'"{version}"':
                     raise ValueError("stale")
@@ -263,6 +265,7 @@ def test_authenticated_synthetic_job(monkeypatch):
 
     with monkeypatch.context() as control_env, pytest.raises(ValueError, match="stale"):
         control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
+        assert ctl.store.read()[2] == now
         ctl.store.write(state, '"0"')
     assert dispatch("/v1/runs", binding, "job").status_code == 403
     assert dispatch("/v1/runs", binding, audience="other").status_code == 403

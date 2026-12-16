@@ -128,11 +128,35 @@ class Controller:
         self.high_water = 0
 
     def read(self) -> tuple[Record, Any]:
-        state, etag = self.store.read()
+        state, etag, modified = self.store.read()
         require(isinstance(state, dict) and state["fence"] >= self.high_water and etag)
         self.high_water = state["fence"]
         if state["fence"]:
             require(state["run"] and state["run"]["fence"] == state["fence"])
+            run = state["run"]
+            if run["status"] == "pending" and "decision" in run:
+                # Only the timestamp of this exact committed Blob version counts. Allow
+                # one second for HTTP date granularity and one for clock uncertainty.
+                if (
+                    modified is not None
+                    and run["binding"]["requested_at"] <= modified
+                    and run["decision_requested_at"] <= modified + 2
+                    and modified + 2 < run["stop_at"]
+                    and modified <= self.now()
+                    and run["stop_at"] == run["binding"]["deadline"]
+                    and run["receipt"]
+                    and not run["pending_calls"]
+                    and run["decision"]
+                    == run.get("confirmation")
+                    == digest(protocol.summary(run["binding"], "pass"))
+                ):
+                    run.update(status="pass", decided_at=modified, cleanup="stopping")
+                else:
+                    run.update(
+                        status="fail",
+                        decided_at=min(self.now(), run["stop_at"]),
+                        cleanup="quarantined",
+                    )
         else:
             require(state["run"] is None)
         return state, etag
@@ -141,6 +165,7 @@ class Controller:
         now = self.now()
         require(
             run["status"] == "pending"
+            and not run.get("decision")
             and run["cleanup"] == "held"
             and run["binding"]["requested_at"] <= now < run["stop_at"]
             and run["stop_at"] == run["binding"]["deadline"]

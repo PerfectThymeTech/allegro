@@ -6,7 +6,7 @@ import os
 import re
 import threading
 import time
-from email.utils import formatdate
+from email.utils import formatdate, parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -32,7 +32,9 @@ ARM = "https://management.azure.com"
 class Blob:
     """Never create or reset the deployment-owned record on boot or a failed read."""
 
-    def request(self, data: bytes = b"", tag: str = "") -> tuple[bytes, str]:
+    def request(
+        self, data: bytes = b"", tag: str = "", *, metadata: dict[str, str] | None = None
+    ) -> tuple[bytes, str]:
         origin = ENV["CONTROL_STATE"].removesuffix("/admission")
         ip = ENV["CONTROL_PRIVATE_IP"]
         host = private_host(origin, ip, "blob")
@@ -44,13 +46,28 @@ class Blob:
         if tag:
             headers.update({"If-Match": tag, "x-ms-blob-type": "BlockBlob"})
         return private_request(
-            host, ip, "PUT" if tag else "GET", "/admission/slot.json", headers, data, lambda: None
+            host,
+            ip,
+            "PUT" if tag else "GET",
+            "/admission/slot.json",
+            headers,
+            data,
+            lambda: None,
+            metadata=metadata,
         )
 
-    def read(self) -> tuple[Record, str]:
-        body, tag = self.request()
+    def read(self) -> tuple[Record, str, float | None]:
+        metadata: dict[str, str] = {}
+        body, tag = self.request(metadata=metadata)
         require(re.fullmatch(r'"[a-zA-Z0-9-]+"', tag))
-        return json.loads(body), tag
+        modified = None
+        try:
+            stamp = parsedate_to_datetime(metadata.get("modified", ""))
+            if stamp.tzinfo is not None:
+                modified = stamp.timestamp()
+        except ValueError, OverflowError:
+            pass
+        return json.loads(body), tag, modified
 
     def write(self, state: Record, tag: str) -> None:
         data = encoded(state)

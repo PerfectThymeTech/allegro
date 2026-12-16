@@ -14,14 +14,16 @@ class Store:
     def __init__(self):
         self.value = {"frozen": False, "fence": 0, "used": {}, "run": None, "exposure": 0}
         self.version = 1
+        self.modified = None
 
     def read(self):
-        return deepcopy(self.value), self.version
+        return deepcopy(self.value), self.version, self.modified
 
     def write(self, value, etag):
         if etag != self.version:
             raise ValueError("conflict")
         self.value = deepcopy(value)
+        self.modified = self.now()
         self.version += 1
 
 
@@ -78,6 +80,7 @@ def control(monkeypatch):
         return arm["execution"]
 
     controller = admission.Controller(Store(), request, job, record, lambda: clock[0])
+    controller.store.now = controller.now
     controller.store.value.update(reviewed=protocol.digest(record), alerts_verified=True)
     controller.expected = {"id": job, "properties": {"template": template}}
     controller.clock = clock
@@ -285,7 +288,7 @@ def test_expiry_after_runner_loss_needs_actual_exit_before_reuse(control, fault)
 
 def test_cancellation_fences_delayed_results_and_rogue_settlements(control):
     signer = claim(control)
-    stale, version = control.store.read()
+    stale, version, _ = control.store.read()
     control.cancel(control.binding)
     with pytest.raises(ValueError):
         control.store.write(stale, version)
@@ -295,7 +298,9 @@ def test_cancellation_fences_delayed_results_and_rogue_settlements(control):
     assert control.store.value["run"]["status"] == "fail"
 
 
-@pytest.mark.parametrize("fault", ["incomplete", "wrong", "paused", "none"])
+@pytest.mark.parametrize(
+    "fault", ["incomplete", "wrong", "paused", "late", "lost", "unknown", "none"]
+)
 def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
     from synthetic_control import execution
     from synthetic_evaluation import supervisor, worker
@@ -345,17 +350,37 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
             execution.confirm(control, binding, {"projection": "0" * 64})
         assert control.store.value["run"]["status"] == "pending"
         return
-    if fault == "paused":
+    if fault in ("paused", "late", "lost", "unknown"):
+        from synthetic_control.admission import Controller
+
         write = control.store.write
+        writes = 0
 
         def delayed(value, tag):
-            control.clock[0] = binding["deadline"]
+            nonlocal writes
+            writes += 1
+            if fault != "unknown" and writes == (1 if fault == "paused" else 2):
+                control.clock[0] = binding["deadline"]
             write(value, tag)
+            if writes == 2 and fault == "unknown":
+                control.store.modified = None
+            if writes == 2 and fault == "lost":
+                raise TimeoutError()
 
         control.store.write = delayed
-        with pytest.raises(ValueError):
+        with pytest.raises((ValueError, TimeoutError)):
             execution.confirm(control, binding, confirmation)
-        control.reconcile()
+        control.store.write = write
+        recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+        recovered.expected = control.expected
+        assert recovered.read()[0]["run"]["status"] != "pass"
+        execution.reconcile(recovered)
+        assert control.store.value["run"]["status"] == "fail"
+        assert control.store.value["run"]["cleanup"] != "confirmed"
+        assert ("POST", control.responses["start"]["id"] + "/stop", None) in control.calls
+        props["status"] = "Succeeded"
+        execution.reconcile(recovered)
+        assert control.store.value["run"]["cleanup"] == "confirmed"
         assert control.store.value["run"]["status"] == "fail"
         return
     assert execution.confirm(control, binding, confirmation) == expected
@@ -369,8 +394,10 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
     control.reconcile()
     assert control.store.value["run"]["cleanup"] == "quarantined"
     props["detailedStatus"]["replicas"][0]["containers"][0]["code"] = 0
+    control.clock[0] = binding["deadline"] + 1
     control.reconcile()
     assert control.store.value["run"]["cleanup"] == "confirmed"
+    assert control.store.value["run"]["status"] == "pass"
     with pytest.raises(ValueError):
         control.start(binding)
 

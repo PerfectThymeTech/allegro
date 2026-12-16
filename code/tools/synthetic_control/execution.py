@@ -140,14 +140,19 @@ def confirm(control: Controller, binding: Record, body: Record) -> Record:
     checked, tag = control.read()
     require(checked["run"] == run)
     control.live(run)
-    decided = control.now()
-    if decided >= run["stop_at"]:
-        raise ValueError("synthetic_expired")
-    run.update(status="pass", decided_at=decided, cleanup="stopping")
-    checked["run"] = run
+    # Never write an unconditional pass using a timestamp sampled before I/O.
+    checked["run"]["decision"] = body["projection"]
+    checked["run"]["decision_requested_at"] = control.now()
+    control.live(run)
     control.store.write(checked, tag)
-    require(control.now() < run["stop_at"])
-    signal(run, "completed", elapsed_seconds=decided - binding["requested_at"])
+    saved, _ = control.read()
+    decision = saved["run"]
+    require(
+        decision["binding"] == binding
+        and decision["status"] == "pass"
+        and control.now() < run["stop_at"]
+    )
+    signal(run, "completed", elapsed_seconds=decision["decided_at"] - binding["requested_at"])
     return projection
 
 
@@ -157,9 +162,11 @@ def reconcile(control: Controller) -> None:
         return
     run = state["run"]
     binding = run["binding"]
-    if run["status"] == "pending":
-        if control.now() < run["stop_at"]:
-            return
+    if run["status"] == "pending" and control.now() < run["stop_at"]:
+        return
+    if run["status"] == "pending" or (
+        run["status"] == "fail" and run["host_id"] and not run.get("stop_requested")
+    ):
         revoke(control, binding)
         state, tag = control.read()
         run = state["run"]
