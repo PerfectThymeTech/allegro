@@ -40,20 +40,22 @@ principals. Assert persisted state and audit outcomes, not just response codes.
    Independently add one ASCII byte to each maximum, also with other fields
    below their limits. Expect `422 limit_exceeded`, the correct path, no
    echo or truncation, and unchanged draft, ETag and version count.
-3. **US5:** real classification is denied by default. In isolated doubles only,
-   enable it with synthetic identifiers. Exercise reader, administrator, editor,
-   tester and combined roles. Reject recorded calls marked synthetic or none.
-   Test pinned copies and trusted references, including mismatched content,
-   timestamp or classification. Reject unknown scenario codes and invalid
-   agent/community IDs on save and draft promotion. Copy across datasets,
-   delete the source and stop inference and the primary retention loop.
-   Immediately before day 89 confirm the reported expiry. At day 89 verify
-   expiry, loss of access and pin refusal. Inject a failed delete, check
-   immediate escalation, then verify independent scheduled purge by day 90
-   from original storage. Restart the service: no resurrection or duplicate audit.
-   Inspect Blob inventory, draft cleanup, all pinned projections and per-field
-   decisions. No surviving original or newly pinnable expired version. Disable
-   the setting and verify even admin reads fail but purging continues.
+3. **US5:** use only invented inputs. With no provider configuration, try
+   all roles and combined grants, including stale enablement configuration.
+   Reject real and recorded sources, relabelling, draft writes, staging,
+   promotion, replay, historical access, pins, copies and ratings. Check
+   that no payload is stored, fetched or sent out. Reject invalid reference
+   IDs and mismatched origin proofs. Confirm authorized non-personal copies
+   survive source deletion without resetting their timestamps.
+   Seed restricted-state fixtures directly into test storage (not an API
+   bypass), including a shared version, copy, draft and legacy result.
+   Confirm content denial before and after expiry, filtered counts, editor
+   deletion by ID and owner discard. With primary maintenance stalled, move
+   from just before day 89 to the cutoff; check the original deadline,
+   structured-only internal projections and non-pinnability across versions.
+   Inject a failed delete. Verify immediate alert and independent purge by
+   day 90 in the object inventory, not just hidden reads. Restart; verify
+   no resurrection, generated fields, provider calls or duplicate audit.
 4. **US4, US6:** correct a rating, verify both records and reject a wrong
    scale. A tester can rate but not edit. Page through 101 callers and compare
    counts before/after filtering. Read complete instructions and rubrics;
@@ -61,71 +63,27 @@ principals. Assert persisted state and audit outcomes, not just response codes.
    one correlated audit event per action, including refusals, and scan all
    output sinks for sentinel content.
 
+## Application verification
+
+After reapproval and implementation, build and scan the service/purge
+image via `uv run --project code/tools --locked python code/tools/scripts/test_images.py`.
+Inspect its contents and startup: no provider module, synthetic qualification
+target, transformation fixtures, worker, model settings or enablement path.
+Verify dependencies, startup, readiness, purge and checks with no provider
+binding, protected workflow, identity grant for inference or live evidence.
+Run with outbound AI traffic forbidden; fail on any attempted call.
+
+Check Terraform and identity previews without changing resources. Verify
+private DNS and endpoints, regional Cosmos/Blob configuration, no keys,
+scoped app/purge identities, no CI data roles, lifecycle tags, monitored
+alerts and repeatable directory setup. Validate application plans with
+`evaluation_services` absent. Ordinary reviewed deployment and recovery
+checks remain required under separate authorization. This guide grants none.
+
 ## Protected verification
 
-**Blocked until available.** Offline tests and image checks need no Azure
-access. Publication, deployment and live runs each need separate authorization.
-Before T033, the #183 maintainer must link the merged #193 and shared workflow
-changes and actual protected deployment, connectivity and smoke results.
-Use normal review and workflow records, not a separate certification.
-
-1. Before provisioning, require independent review of the actual controller,
-   pinned promotion, exposure and permissions. At protected `int` plan and
-   apply validate [FR-023 inputs](research.md#evidence-by-decision-point)
-   and recompute [joint sizing](research.md#sizing-by-model). Reject missing,
-   stale, changed or insufficient inputs, unrelated changes and mismatched
-   plans. Apply only the reviewed private saved plan; never log plan or state.
-   Repeat for Sol before any comparison deployment.
-2. Start with admission closed. Verify owner-reviewed resource limits, priced
-   exposure, alerts and escalation before enabling. Check Sweden Central
-   resources, regional storage and Language separately from global inference.
-   Verify private DNS, managed identity and public access denial for both
-   providers, inference storage disabled and Language logging opt-out.
-   Use #192's private synthetic smoke and probes for the pin, English detection,
-   PII, throttling and throughput. Simulate insufficient remaining lifetime:
-   no provider request. Never probe from the hosted runner.
-
-### Live T033 — required before T046 and merge
-
-Use the standard hosted workflow on trusted main. Check independent review
-of the exact #183 head before build, publication and launch, including after
-approval waits. Build the fixed synthetic target without Azure credentials.
-Verify provenance and scans in the separate publisher; require protected
-promotion and `int-evaluation` review of the SHA, digest and model binding.
-Reject stale approvals, overrides, replay and competing claims. Only the
-private job may run the suite, with its own identity and no application data.
-
-Run the versioned English conversation set against the pinned
-prompt, model and real checks. Include clean controls, each FR-031 category,
-mixed passing/failing fields and instruction-like turns. Compare retained text
-against planted identifiers independently of the detector. Require successful
-inference, expected clean fields and **zero retained identifiers**; a missing,
-skipped, all-dropped or regressed run fails. Apply the
-[quality comparison](research.md#quality-comparison) to `gpt-6-luna`
-(`2026-09-22`) first. Test that timeouts, throttling, malformed responses
-and failed checks never invoke a second model. Only after a documented
-quality deficit compare `gpt-6.2-sol` (`2026-11-17`) under identical conditions.
-Verify one authenticated claim and signed, complete result against the exact
-ARM execution, release and expected checks. A start, clean exit or smoke
-success is insufficient. Keep detailed comparisons and diagnostics in Sweden
-Central without sample content. Report only status, commit SHA, image digest,
-model version, opaque execution reference and aggregate run counts on GitHub.
-Require a reviewed change, demonstrated correction and no
-regression before switching. This is not the #126 engine or a substitute for
-manual agent Test Lab checks.
-
-Verify one execution across revisions, zero retries and refusal before model
-request 501. From original dispatch, include approval and startup in the
-30-minute deadline. Even on runner loss, cancel and durably revoke by expiry;
-reject delayed starts, new sends and late success. Stop the named execution
-as soon as identifiable. A stop acknowledgement is not termination: block
-reuse until terminal state, end time and expected exits agree and no launch
-or remote work remains pending. Do not assume provider cancellation.
-
-### Application checks after T046
-
-Verify the shared provider mapping and distinct application identity, no CI
-store access, role preview and repeatability, real-off default, no storage keys
-or public access, expiry backstop, restart recovery and alert routing. Keep
-real ingestion off pending provider and jurisdictional review and deletion
-drills. Never include live role grants, credentials or sample text in reports.
+Transferred to [#252](https://github.com/PerfectThymeTech/allegro/issues/252)
+with the [original protocol](https://github.com/PerfectThymeTech/allegro/blob/c9164011956250c31f67825916481eeb94354298/specs/119-evaluation-foundation/quickstart.md#protected-verification).
+T033 has not passed. These application checks do not qualify any model.
+There is no protected execution, model evidence or #192/#193 prerequisite
+for #119, including application deployment and merge.

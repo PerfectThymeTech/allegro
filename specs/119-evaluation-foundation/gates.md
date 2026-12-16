@@ -4,7 +4,7 @@ issue: 119
 awaiting: agent
 clarify: passed
 clarify_rounds: 4
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 5
@@ -96,3 +96,4 @@ on the human's behalf.
 - 2026-12-15 — Paused after T049 (e16341b): local synthetic build, pinned scan, offline smoke and evaluation lock audit passed. T033 blocked on implementation Q1: #193 is draft; merged shared workflow, protected deployment checks, private connectivity and smoke results not supplied. No publication, deployment or live run authorized.
 - 2026-12-16 — Scope reset at c9164011: maintainer #119 comment 7788079605 and #183 comment 7788079656 supersede implementation round 2 Q1. Both earlier approvals are historical only. Reopen clarify through converge; #252 owns enrichment, T033 (not passed) and any future real-data activation. No implementation or live authorization.
 - 2026-12-16 — Clarify round 4: integrated the human scope decision (#183 comment 7788079656, #119 comment 7788079605). All coverage categories clear, including the three previously selected diagrams. No new questions, no deferrals, checklist 16/16. Scope change, not T033 consent. Fresh plan, tasks, analysis and approval required.
+- 2026-12-16 — Revised plan: absolute real-data denial; preserve storage, audit, expiry metadata and independent purge. Mapped historical model work and protected evidence to #252. Application build, validation, merge, deployment and operations are independent. No change to code.

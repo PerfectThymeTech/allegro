@@ -20,17 +20,18 @@ No ambient cookie authentication at evaluation. Use `Cache-Control: no-store`.
 | --- | --- |
 | `Configuration.Manager` | Read ordinary assets, create, version, delete, own drafts, rate. Delete by ID without reading content. |
 | Configured tester | Read ordinary assets including full instructions/rubrics, rate; no asset or draft writes. |
-| `Allegro.Administrator` | Read all shared evaluation data, no inherent write or draft rights. |
-| `Evaluation.PersonalData.Reader` | Read real datasets and associated ratings. No inherent writes. |
+| `Allegro.Administrator` | Read shared eligible data only. No inherent write or draft rights. |
+| `Evaluation.PersonalData.Reader` | Reserved role, no inherent access in this release. |
 | Approver only or unrelated | None. |
 
 Combine grants, then enforce restrictions on **every** operation. Only the
-editor owner accesses a draft, even against an administrator. Real reads
-(including checked fields and rating targets) require administrator or reader
-and an enabled environment, even after expiry. Ratings require editor/tester
-in addition. Real create, classification raise and upload require enabled
-environment; no implicit content read in a write response. Disable real access
-by default, not retention or deletion. Filter before paging and counting.
+editor owner accesses an eligible draft. Every role combination is denied
+real-data operations (including historical reads, rating targets, staging
+and promotion). No configuration changes this. Delete by ID as editor or
+discard one's own draft without disclosing data. Never block retention.
+Filter restricted items before paging and counting; recheck before replay.
+Only eligible session-derived callers may enter `needs_review`; reject
+recording origins. Judge model pins are metadata, never resolved here.
 
 ## Resources
 
@@ -49,7 +50,7 @@ completed deletion. Report pending cleanup as `202` until verified.
 | `GET /{kind}/{id}/versions/{v}` | Exact snapshot with availability or `{id,version,deletedAt,counts?}`. References to deleted assets stay resolvable. |
 | `DELETE /{kind}/{id}` or `DELETE /datasets/{id}/versions/{v}` | Editor by ID; remove asset or individual dataset version. |
 | `GET /datasets/{id}/versions/{v}/cases` | Page of ordered case summaries with channel, tag, duration and status. |
-| `GET /datasets/{id}/versions/{v}/cases/{caseId}` | Active case including turns or transcript, per-field check outcomes and passing fields, or expired projection only. |
+| `GET /datasets/{id}/versions/{v}/cases/{caseId}` | Eligible active case with turns or transcript. Never return restricted content. |
 | `GET /datasets/{id}/versions/{v}/cases/{caseId}/audio` | Authorized, active media bytes, never a storage address. |
 | `POST /drafts`, `GET /drafts` | Kind, optional asset ID/base ETag and changes → private draft with ETag; list only own drafts. |
 | `GET`, `PUT`, `DELETE /drafts/{draftId}` | Read, conditionally replace draft changes, or discard. |
@@ -61,9 +62,14 @@ completed deletion. Report pending cleanup as `202` until verified.
 
 All lists use `limit` (1–100) and opaque continuation `cursor` bound to scope
 and filter. Return `{items,nextCursor,total,counts}` with visible totals only.
-Every real dataset version read includes `nextExpiryAt` (nullable), `expiredCases`
-(bounded ID/time pairs, at most 2,000), `pinnable` and `reasonCode`. An expired
-member sets `pinnable:false, reasonCode:dataset_case_expired` for #126.
+Keep version availability fields `nextExpiryAt` (nullable), `expiredCases`
+(bounded ID/time pairs, at most 2,000), `pinnable` and `reasonCode`.
+Internal resolution sets `pinnable:false` for restricted versions, with
+`reasonCode:dataset_case_expired` for any expired member. Expiry metadata
+is not permission to access the version. Do not disclose membership or
+timestamps on `403`. Preserve the structured `ExpiredCase` shape for
+contract tests and #126; remove `checked`, `Checked` and `CheckedField`
+from the unreleased schema, including active cases. No enrichment endpoint.
 No draft is addressable as a version. A trusted run-item resolver belongs to
 #126: support the target shape and contract doubles now, fail closed on unresolved
 references rather than trusting a client classification.
@@ -89,13 +95,13 @@ an internal source reference, attestation or client-set first-storage time.
 
 | `origin.kind` | Authority for content, original time and classification |
 | --- | --- |
-| `fresh_upload` | Server stamps first storage of the new input, including draft content. Recorded calls require `real` for all variants, before staging. |
+| `fresh_upload` | Server stamps first storage of the new input, including draft content. Reject recorded calls for every variant before staging. |
 | `pinned_case_copy` | Resolve `{datasetId,version,caseId}` under the reader's current permissions. Copy the exact active input internally with its original time and effective classification; refuse a weaker destination. |
 | `trusted_source_reference` | Require `{sourceType,sourceId,attestation}` from the source owner. Verify issuer, audience, signature and validity over the reference, content digest, original timestamp and classification; match the actual content before acceptance. |
 
 Do not fetch arbitrary URLs or access another store. Refuse missing, mismatched
-or unverifiable proof without a fresh-upload fallback. On every save, including
-draft promotion to real, validate scenario codes and typed agent/community IDs
+or unverifiable proof without a fresh-upload fallback. Reject any restricted
+source before reading payloads. On draft writes and saves validate codes and typed target IDs
 against the approved reference sets. No free labels. `nextExpiryAt` and
 `expiredCases` use first storage + 89 days, not the day-90 purge deadline.
 
@@ -112,12 +118,18 @@ publication; failure leaves the private draft available for correction.
 or `gateThreshold`, not submitted values, arbitrary keys or exception messages.
 Use `401 authentication_required`, `403 permission_denied` or `real_data_disabled`,
 `404 not_found`, `405 immutable_version` for in-place edits, `428 precondition_required`,
-`409 version_conflict` for stale copies, `410 case_expired` for expired media,
+`409 version_conflict` for stale copies, `410 case_expired` only after authorization,
 `413 audio_too_large`, `429 throttled` and `503 dependency_unavailable`.
 `422` includes `invalid_text`, `limit_exceeded`, `invalid_threshold`,
 `invalid_rating`, `invalid_audio`, `audio_required`, `transcript_required`,
 `transcript_incomplete`, `classification_downgrade`, `recorded_calls_require_real`,
 `unverified_origin`, `unknown_scenario_code`, `unknown_target` and `dataset_case_expired`.
+For an otherwise authorized request with an explicit real marker return
+`403 real_data_disabled`; an inconsistent recorded source labelled as
+ordinary data fails validation with `422 recorded_calls_require_real`.
+This does not invite resubmission as real. Other role failures use
+`403 permission_denied`. Retain both markers for negative validation and
+cleanup; neither appears as a supported management creation option.
 No partial commit on rejection. No fabricated JSON error after bytes have been
 sent: abort a broken stream and emit a correlated failure metric.
 
@@ -131,16 +143,16 @@ sequenceDiagram
     E->>C: Check owner and origin, reserve ID once
     E-->>M: 201 caseId and updated draft ETag
     M->>E: PUT own draft audio with caseId and If-Match
-    E->>E: Check editor, owner, setting, name, PCM and size
+    E->>E: Check editor, owner, eligible origin, name, PCM and size
     E->>B: Stage under opaque ID
     E-->>M: Updated draft ETag
     M->>E: Save with complete transcript and draft ETag
     E->>B: Verify version object
     E->>C: Conditional publish and audit intents
     E-->>M: 201 version and ETag
-    M->>E: GET pinned real audio
+    M->>E: GET pinned audio
     E->>C: Resolve effective policy, membership and deadline
-    alt Forbidden
+    alt Restricted or unauthorized
         E->>C: Audit denial
         E-->>M: 403 fixed code
     else Authorized and active

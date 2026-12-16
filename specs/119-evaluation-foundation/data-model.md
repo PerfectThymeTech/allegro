@@ -15,7 +15,7 @@ erDiagram
     DATASET_VERSION ||--o{ MEMBERSHIP : orders
     MEMBERSHIP }o--|| CASE : references
     CASE ||--o| AUDIO : uses
-    CASE ||--o| CHECKED_FIELDS : preserves
+    CASE ||--o| EXPIRY_METADATA : retains
     MEMBERSHIP o|--o{ RATING : receives
     OWNER ||--o{ DRAFT : edits
 ```
@@ -33,9 +33,9 @@ or paths. Reject an invalid whole save, not just the offending case.
 | --- | --- |
 | Caller version | Name, summary, `voice`, `text` or `voice_then_text` plan, instructions ≤4,096 UTF-8 bytes, persona (language, accent, background, mood, interruptions), positive minute/turn limits, ≤10 criteria of ≤200 characters, judge ID/version pairs. Synthetic; manual `ready`, trusted #160 origin forces `needs_review` until a subsequent editor save. |
 | Judge version | Name, type (`llm`, `code_check`, `audio_check`, `audio_judge`, `human_rating`), scale (`pass_fail`, `one_to_five`), rubric ≤8,192 bytes, pinned deployment/model version for model-based types, inputs (transcript, trace, case), dataset/caller scope, channels, gate flag, inclusive 80–100 percentage threshold and unsure-to-human flag. References only; never execute. |
-| Dataset version | Name, source (`synthetic_speech`, `recorded_calls`, `simulated_callers`, `chats`, `human_ratings`), classification (`none`, `synthetic`, `real`), use (`quality_gate`, `exploratory`, `judge_calibration`), ordered manifest of 0–2,000 distinct case IDs and immutable content references. No independently addressable case history. |
+| Dataset version | Name, source (`synthetic_speech`, `simulated_callers`, `chats`, `human_ratings`), classification (`none`, `synthetic`), use (`quality_gate`, `exploratory`, `judge_calibration`), ordered manifest of 0–2,000 distinct case IDs and immutable content references. `recorded_calls` and `real` are restricted markers, never admitted. No independently addressable case history. |
 | Case | ID, scenario tag, voice/text channel, expected agent or community ID, duration if audio, original storage time, optional deadline. Erasable object holds name, expected result and either text turns or complete transcript (independent limits below); audio is a separate object. At least one turn, each with `caller` or `agent` and nonblank text. No tool fields. |
-| Checked fields | Separate from runnable input, keyed by immutable sample. Name, expected result and summary (≤500 characters), each with `pending`, `passed`, `failed`, `missing` or `unverified`; only `passed` has a value. No caller-supplied outcomes. |
+| Expiry metadata | Internal case projection only: ID, approved scenario code, channel, optional duration, validated target ID and expiry time. No names, labels, generated fields, results, text, media or object links. |
 | Draft | Owner reference, asset kind and reserved ID, base version/ETag (absent for new), own ETag, partial changes and private staging references. One per existing asset/owner, ≤20 new assets per owner. Not a version. |
 | Rating | Immutable ID, server rater and time, judge ID/version and criterion, exactly `pass`/`fail` or integer 1–5 matching the scale, dataset ID/version/case ID or run/item IDs, optional superseded ID. Same rater, target and criterion for corrections; preserve both. |
 | Tombstone | ID, version, deletion time, original dataset counts if applicable. No content. Retain a separate access-policy marker for protected references including ratings. |
@@ -53,7 +53,6 @@ Canonical field names for the constraints above (in descriptive order):
 - `Case.id`, `Case.origin`, `Case.scenarioTag`, `Case.channel`, `Case.expectedTarget`,
   `Case.duration`, `Case.firstStoredAt`, `Case.expiresAt`, `Case.name`,
   `Case.expectedResult`, `Case.turns`, `Case.transcript`, `Case.audioRef`
-- `Checked.name`, `Checked.expectedResult`, `Checked.summary`, `Checked.status`
 - `Draft.owner`, `Draft.kind`, `Draft.assetId`, `Draft.baseVersion`, `Draft.baseEtag`,
   `Draft.etag`, `Draft.changes`, `Draft.staging`
 - `Rating.id`, `Rating.rater`, `Rating.time`, `Rating.judgeId`, `Rating.judgeVersion`,
@@ -72,14 +71,14 @@ Canonical field names for the constraints above (in descriptive order):
 - `Case.origin` is exactly one of the [three input variants](contracts/evaluation.md#case-inputs).
   Derive `Case.firstStoredAt` and the minimum classification from verified
   inputs, never an editor-supplied timestamp. `Dataset.source=recorded_calls`
-  requires `Dataset.classification=real`, even when empty or staged. Copies
-  retain protection regardless of destination source. Do not retain raw
+  always implies real and is refused, even when empty or staged. Refuse
+  real, ambiguous and conflicting origins before staging. Do not retain raw
   attestations or source content in permanent metadata.
 - `Case.scenarioTag` must match the reviewed scenario-code allowlist.
   `Case.expectedTarget` must resolve by kind and ID against the approved
   agent/community catalogue for this environment. Use a versioned, reviewed
   reference set, not client labels or direct reads of management storage.
-  Reject unknowns at save, including when promoting drafts to real. Recheck
+  Reject unknowns on draft writes and saves. Recheck
   on publication; later catalogue changes never rewrite pinned references.
 
 ## Visibility and recovery
@@ -108,7 +107,7 @@ Canonical field names for the constraints above (in descriptive order):
 - Serialize policy changes, publication and reclamation with a conditional
   per-asset fence. With session consistency, validate current policy/epoch
   against the write authority (conditional operation), not a stale cached
-  head. Recheck before releasing protected data. On asset removal block new
+  head. Recheck before releasing eligible data. On asset removal block new
   drafts immediately and sweep all existing drafts. Discard removes private
   objects. An outdated draft stays private after `409`.
 - Deleting a version makes it inaccessible, selects the newest remaining
@@ -120,7 +119,7 @@ Canonical field names for the constraints above (in descriptive order):
   stored references resolve as deleted; never repoint them to latest.
 - For each FR-019 action, persist actor reference, action, entity kind, ID,
   version, outcome and correlation ID. Use a service operation ID plus action
-  and subject (including field for checks) as a unique event key. Project
+  and subject as a unique event key. Project
   committed intents by create-only insert into the original day's bucket,
   then acknowledge; replay cannot duplicate. Persist denials and read
   decisions before replying or sending bytes. Fail closed on audit failure;
@@ -134,25 +133,25 @@ Canonical field names for the constraints above (in descriptive order):
    binding content, original timestamp and classification. Refuse unverifiable
    provenance. Own the copy, never read another store.
    Carry the oldest applicable timestamp on reuse, edits and copies. No
-   expiry for none/synthetic unless deleted or reclassified.
-2. A raise sets a dataset-wide effective policy across history, drafts,
-   ratings and reads without rewriting pinned classification snapshots.
-   Refuse lowering and copying to a weaker classification. Tag all affected
-   originals for lifecycle cleanup. Block access during transition; overdue
-   samples expire immediately, never go to inference. Recheck at publication.
+   expiry for none/synthetic; explicit deletion still applies.
+2. Any restricted marker on the source, head, version, draft or member
+   blocks admission and use, including ratings, audio and historical reads.
+   Never lower classification, accept a promotion to real or copy restricted
+   input. Resolve ownership and deletion authority from metadata. Inventory
+   restricted originals, including staging and copies, without reading
+   payloads. Use original deadlines, never the time of discovery.
 3. `Case.expiresAt` = first storage + 89 days for real data. At that UTC
    instant start deletion against a durable inventory of due objects. A
    separate scheduled purge checks every five minutes even if the service
    loop stalls. Reconcile missing objects idempotently, verify absence of
    every original by first storage + 90 days and escalate any failure
-   immediately. Retry until verified; neither a lease nor a model response
-   extends the deadline. Filter
-   real originals including staging by Blob index tag for a creation-age
-   deletion backstop at 89 days. Never apply to synthetic or checked fields.
+   immediately. Retry until verified; no lease extends the deadline.
+   Tag restricted originals including staging for a Blob creation-age
+   deletion backstop at 89 days. Never apply it to ordinary eligible inputs.
    The backstop cannot enforce an earlier source deadline. See [limitations](research.md).
-4. Every read computes expiry against the clock even during a stalled sweep.
-   Remove originals including all copied audio, names, results and turns;
-   discard draft content and ignore late model replies. Keep only the
-   structured FR-017 fields and individually passing checked text for retained
-   versions. Keep real access controls. Affected versions are never pinnable;
-   no silent replacement, partial run or saving carried expired inputs.
+4. Compute expiry by clock even during a stalled sweep. Retain only the
+   structured projection above for referenced cases. Purge originals, copies,
+   staged data and any legacy derived text. Keep only minimal deletion and
+   audit evidence outside the projection. Every affected version is
+   non-pinnable, even before expiry. Never substitute inputs or expose
+   restricted history; metadata exists for cleanup, not a read exception.
