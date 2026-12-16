@@ -5,10 +5,16 @@ environment. No test is skipped or weakened for speed.
 
 | Tier | Command | Content |
 |------|---------|---------|
-| Quick | `uv run --project code/tools python code/tools/scripts/ci.py quick` (or `pytest -m quick` in `code/backend` or `code/management`) | Unit and contract tests that build no frontend and start no host |
+| Quick | `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick` | Unit and contract tests that build no frontend and start no host |
 | Full | `ci.py test` and `pytest code/tools/tests` | Every test, including integration, owned-host and browser cases (the required gate) |
 | Checks | `ci.py check` | Lock, pre-commit (including `check_modules.py --strict`), Terraform verification and tooling tests |
 | Opt-in | not run by CI | Live provider, real-environment and device acceptance; they need separately approved access |
+
+Use the [prepared environments](development-setup.md#frontend-and-browser-preparation) and
+run from the repository root. Do not start management pytest or Reflex in the tracked
+project. Quick tests initialize only the web skeleton; the full suite initializes a fresh
+project before pytest. Each invocation uses current working inputs and its own ignored
+directory. A `frontend_lock_conflict` preserves the original edits: inspect them and retry.
 
 The full management suite takes several minutes because it builds a frontend and starts an owned
 runtime process for each editor host (the compiled frontend bakes in the host's origin port, so it
@@ -64,14 +70,14 @@ or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in
 With the locked environments and Chromium prepared, run from the repository root:
 
 ```bash
-uv run --directory code/management --locked python -m pytest tests/unit/test_controls.py tests/unit/test_theme.py tests/unit/test_theme_css.py
-uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_controls.py
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
 ```
 
 The browser fixture signs in as `controls-editor` on the management origin and opens `/gallery`
-on the fixture UI origin. Never target a deployed console. To inspect the examples, set
-`PWDEBUG=1` in a graphical session, append `--headed --tracing=off -k gallery_switches_theme`
-to the browser command and step past gallery navigation. Pause before teardown. Use the theme
+on the fixture UI origin. Never target a deployed console. To inspect the examples, start
+the [interactive editor](development-setup.md#published-browser-test-setup), sign in with
+the emitted fixture URL and open `/gallery` on that same origin. Use the theme
 button to check all six groups and **Run setup**, **Conversation timing** and **Agent editor**
 in light and dark without losing edits.
 
@@ -113,8 +119,8 @@ After [development setup](development-setup.md), prepare the frontend and Chromi
 Run these suites serially from the repository root; each builds its own frontend.
 
 ```bash
-uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
-uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_display.py tests/browser/test_status_page.py
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py frontend
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
 ```
 
 `gallery_host` uses `editor_host_factory` with a local fixture identity and synthetic data.
@@ -136,8 +142,8 @@ refreshing the sample must not fetch data. Compare all 52 symbols at four sizes 
   keyboard focus and 24 CSS px targets or equivalent spacing. Repeat with reduced motion
   and forced colours. Exercise the [grid keys](management-frontend.md#tables-and-selection)
   and verify focus, selection and removal independently in two grids.
-- For a manual pass, add `--headed -k gallery_switches` to the pytest command and pause
-  in the debugger after navigation, while the fixture host is still running. With a screen
+- For a manual pass, use the [interactive editor](development-setup.md#published-browser-test-setup)
+  and open `/gallery` on the fixture origin after sign-in. With a screen
   reader, verify heading levels, KPI judgement, column names and selection, individual
   pressed buttons, facts, check states, meter values, timeline order and the Audit log name.
   Record the browser, screen reader and results; accessibility snapshots alone are not speech.

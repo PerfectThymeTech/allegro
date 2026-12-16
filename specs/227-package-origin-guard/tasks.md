@@ -34,7 +34,7 @@ point's simulated write, the tracked and staged lock bytes remain unchanged.
 - [X] T010 [P] [US2] Extend `code/tools/tests/test_smoke.py` for direct smoke/editor and nested runs: verify separate working roots, prepared interpreter selection, fixed conflicts, child shutdown and no tracked restore (FR-007, FR-008).
 - [X] T011 [US2] Implement [Generation ownership](data-model.md#workspace-boundaries) in `code/tools/scripts/ci.py` for frontend, management test and quick paths. Carry working inputs, per-project environments, private resolution and reviewed hashes forward; compare original bytes without writing, handle conflicts and clean only owned outputs (FR-006–FR-008).
 - [X] T012 [US2] Use the same boundary in `code/tools/scripts/smoke.py` and bind the prepared backend interpreter in `code/management/tests/editor_app.py`. Keep port-specific builds, isolate logs, remove automatic tracked restore and verify nested hosts and direct runs (FR-004, FR-007, FR-008).
-- [ ] T013 [US2] Replace unsafe direct generation instructions in `docs/development-setup.md` and `docs/testing.md` with supported isolated entry points. Verify normal, failure and concurrent cases on native Windows and Linux per `specs/227-package-origin-guard/quickstart.md` (FR-006, FR-012, SC-002, SC-003).
+- [X] T013 [US2] Replace unsafe direct generation instructions in `docs/development-setup.md` and `docs/testing.md` with supported isolated entry points. Verify normal, failure and concurrent cases on native Windows and Linux per `specs/227-package-origin-guard/quickstart.md` (FR-006, FR-012, SC-002, SC-003).
 
 ## Phase 5: US3 — Require complete candidate history (P2)
 

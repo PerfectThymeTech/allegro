@@ -363,11 +363,10 @@ and installs the two editable local applications without changing dependency ver
 three-environment preparation and Terraform preparation passed with all public Python locks
 byte-identical afterward. Prepared verification uses no-sync internally, while `ci.py check`
 still explicitly validates all three public locks offline. No frozen/stale-lock bypass is used.
-Frontend helpers and direct smoke/editor shutdown also restore registry-relative saved Bun
-lock entries automatically, including after failed builds. Versions and integrity values are
-preserved. The actual cleanup helper passed against the current lock without metadata changes;
-no manual post-build lock repair is required. The publication guard remains a final independent
-check and still rejects private values if someone stages a local settings file forcibly.
+Frontend, management test and smoke/editor commands use the same process-local mirror
+settings, but generate files only in [disposable projects](#frontend-and-browser-preparation).
+The publication guard remains independent and rejects private origins even if someone
+force-stages ignored local settings.
 
 The publication guard scans tracked and untracked nonignored files, the index and all
 locally available Git refs. A pass in a shallow checkout covers only the available history.
@@ -415,25 +414,35 @@ dependency in management. Neither preparation nor imports prove live SDK or Azur
 
 ## Frontend and Browser Preparation
 
-Initialize the existing configured Reflex project, not a new template:
+After preparing the locked environments, run from the repository root on Windows or Linux:
 
 ```text
-uv run --directory code/management --locked reflex init --no-agents
-uv run --directory code/management --locked reflex export --frontend-only --no-zip
-uv run --directory code/management --locked playwright install chromium
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py frontend
 ```
 
-Do not supply `--template`, replace the app, or create another agent-instructions file.
-Reflex initialization can reformat its saved JSON manifest; compare dependency content, not
-only file bytes. The existing Python source, configuration, Python lock and Bun resolution
-must remain intact. Export compiles the real Reflex app and prepares generated assets under
-`.web/`; retain the saved `reflex.lock/` files and exclude `.web/` and `node_modules/` from Git.
+The helper initializes and exports the existing app in one fresh project and installs
+Chromium. Do not run Reflex directly in the checkout: even a separate web directory
+does not isolate its saved `reflex.lock/`. Waiting for a restore at shutdown would
+still let a concurrent commit capture an intermediate lock.
+
+Each invocation copies current tracked and nonignored untracked inputs under ignored
+`code/.local/`, without copying virtual environments, build caches or local settings.
+It uses the prepared project interpreters. Generated locks, web assets and logs are
+discarded, never copied back. A subsequent [test run](testing.md) prepares its own
+project; it does not rely on a `.web/` left by an earlier command.
+
+`frontend_lock_conflict` means the original lock directory changed during the run.
+Keep the contributor's edits, review additions, deletions and changed bytes, then rerun.
+For `frontend_workspace_invalid`, check that the reviewed lock files are present,
+`code/.local/` is ignored and writable, and inputs are not links or junctions.
+After a forced shutdown, remove only the abandoned directory you own, once its
+children have stopped. Never clear other runs or restore the tracked lock wholesale.
 
 Reflex 0.11.0, Bun 1.4.4 and Node 24.22.3 completed export on native Windows through the
 approved feeds. Reflex 0.11.0 downloads Bun 1.4.4 itself; it falls back to npm when that download
 is blocked, so prepare Bun 1.4.4 first on a restricted network. npm loosens the saved pins and
-replaces the Bun lock with its own, so `ci.py` puts the saved `reflex.lock/` files back after every
-Reflex command and after the management tests. A subsequent frozen Bun install passed. Chromium installation and Linux
+replaces the Bun lock with its own **only in the disposable project**. The reviewed versions
+and integrity hashes in the checkout must remain byte-identical. Chromium installation and Linux
 system-library preparation are separate requirements, not implied by that successful export.
 Provision Playwright's Linux browser libraries using the official platform prerequisites;
 any administrator-only installation must be performed by the operator, not hidden behind an
@@ -494,7 +503,7 @@ authored files and other locks retain the normal whitespace gate.
 ## Owned Local Smoke
 
 ```text
-uv run --project code/tools --locked python code/tools/scripts/smoke.py --browser
+uv run --project code/tools --no-sync python code/tools/scripts/smoke.py --browser
 ```
 
 The harness allocates three free loopback ports, removes inherited live-service settings,
@@ -502,9 +511,9 @@ starts both real applications, and allows at most 120 seconds for readiness afte
 preparation. A generated `CALLER_INSTANCE_ID` is returned as `X-Caller-Instance` so an unrelated
 existing server cannot satisfy its probes. Post-ready health requests have a one-second budget.
 The UI's listening port must also belong to an owned child process, not merely return HTML.
-Browser mode exercises the actual Reflex shell at 360/768/1440 widths and saves screenshots
-under management's ignored `test-results/`. Child process trees are terminated in a `finally`
-block on success or failure. Process logs are temporary and are never committed.
+Browser mode exercises the actual Reflex shell at 360/768/1440 widths. Screenshots and
+process logs stay in the disposable project. Each host builds for its own ports and stops
+its child process trees before disposal, including on failure.
 
 Management's compiled frontend requires an absolute API URL: an empty value failed Node
 prerendering when checked with Reflex 0.10.0. Image builds accept `PUBLIC_API_URL`, defaulting to
@@ -519,25 +528,14 @@ verify an external connection is rejected before any network operation.
 
 ## Start and Recover
 
-Native PowerShell, in separate terminals after preparation:
+For a local health and readiness check on either platform, run the owned harness:
 
-```powershell
-$env:CALLER_MODE = "local"
-uv run --directory code/backend --locked uvicorn caller_runtime.main:app --host 127.0.0.1 --port 8000 --loop asyncio --ws-max-size 65536
-uv run --directory code/management --locked reflex run --env dev --frontend-port 3000 --backend-port 8001 --backend-host 127.0.0.1
+```text
+uv run --project code/tools --no-sync python code/tools/scripts/smoke.py
 ```
 
-Linux equivalents use the same locked commands with `export CALLER_MODE=local`; for example:
-
-```bash
-export CALLER_MODE=local
-uv run --directory code/backend --locked uvicorn caller_runtime.main:app --host 127.0.0.1 --port 8000 --loop asyncio --ws-max-size 65536
-uv run --directory code/management --locked reflex run --env dev --frontend-port 3000 --backend-port 8001 --backend-host 127.0.0.1
-```
-
-Use separate terminals, or the owned smoke harness for automated startup/cleanup. Linux
-commands are exercised by the configured native CI path; no remote/native Linux host result
-has been observed locally. Images were actually exercised on Docker Desktop's Linux engine.
+The harness exits after the checks. For an interactive session, use the
+[isolated editor fixture](#published-browser-test-setup) and stop it with Ctrl+C.
 Images publish runtime port 8000 and unified management port 3000, not development API port
 8001; see [container verification](containers.md). Management images require an absolute
 build-time `PUBLIC_API_URL` matching the browser-visible origin.
