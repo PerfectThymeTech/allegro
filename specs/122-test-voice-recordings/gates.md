@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 4
+review_rounds: 5
 updated: 2026-12-16
 ---
 
@@ -114,3 +114,4 @@ on the human's behalf.
 - 2026-12-16 — Spec review 6370233523 finding 3 (FR-018/019, SC-002): bound recording DELETE routes validate the full decoded locator. Composed tests verify private audited 404s for malformed recording/run IDs without Blob operations or raw IDs, audit outage and unrelated ingress denial. Combined management checks: 272 tests passed with one blocked-socket warning, Ruff and mypy passed. Deployment remains blocked on a separately authorized, verified image pair and reviewed pins.
 - 2026-12-16 — Review 4950075601 (T037, FR-020/022): reproduced a missing alert on first-attempt 503. Mark durable pending owner work separately from request outcome, preserve checkpoint/count progress, exclude independent refusals and clear on completion. Passed 209 synthetic management tests (one blocked-socket warning), Ruff, mypy, Terraform 1.17.2 fmt/validate and 15 mocked app tests. Offline SQL equivalent over synthetic telemetry verified the 299/300-second boundary, progress reset, stalled retry and completion. No live alert or image qualification; reviewed publication and pins still required.
 - 2026-12-16 — review round 4: 0 applied, 0 rejected, 1 escalated; triage round limit reached. The T037 first-failure alert fix is present in d2e1143, but review thread 4950075601 has no pending maintainer triage decision. No code or deployment changes.
+- 2026-12-16 — review round 5: 1 applied, 0 rejected, 1 escalated. Per maintainer decisions in PR #194 (4953721798 and 4953721789), confirmed the existing T037 source fix d2e1143 in the already-resolved thread; this does not qualify the live alert or any image. Keep the enabled int deployment blocked and the T046 image finding unresolved without changing approved rollout scope. The 83a3b845 publication approval does not cover the corrected source. Project checks were not green on the reviewed head: return an exact reviewed SHA containing e3fcc10, 4985551 and d2e1143 (or verified equivalents) only once Project checks pass on that revision, for separate maintainer approval to publish. Before deployment require a successful authorized Publish Images run for that SHA with matching immutable runtime and management tags and digests, passing scans and anonymous-pull evidence, then review both pins and the configuration binding. No publication, pin change, deployment or enablement in this round.
