@@ -15,6 +15,7 @@ import jwt
 from synthetic_control.admission import RUN, Controller, authorize
 from synthetic_protocol import (
     Record,
+    Throttled,
     audience,
     encoded,
     identity,
@@ -71,6 +72,8 @@ def arm(method: str, path: str) -> Record:
             headers={"Authorization": identity(ARM + "/")},
         )
         require(len(response.content) <= 65536)
+        if response.status_code == 429:
+            raise Throttled()
         if path.endswith("/stop"):
             require(response.status_code in (200, 202, 204))
             return {}

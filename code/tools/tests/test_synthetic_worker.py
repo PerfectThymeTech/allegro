@@ -1,6 +1,7 @@
 """Synthetic-only provider and supervisor contracts, without Azure credentials or network."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -169,7 +170,43 @@ def test_no_partial_receipt_or_sample_telemetry(supervisor, capsys):
     with pytest.raises(ValueError):
         supervisor.result(binding, 1, {"model": True})
     supervisor.event(binding, "failure")
-    assert json.loads(capsys.readouterr().out) == {
+    entry = json.loads(capsys.readouterr().out)
+    assert datetime.fromisoformat(entry.pop("timestamp")).tzinfo == UTC
+    assert entry == {
+        "severity": "ERROR",
+        "service": "synthetic-supervisor",
+        "environment": "int",
+        "outcome": "failure",
         "event": "failure",
+        "correlation_id": binding["execution_ref"],
+        "trace_id": "",
+        "span_id": "",
         "execution_ref": binding["execution_ref"],
     }
+
+
+def test_regional_health_and_alert_inputs(supervisor, tmp_path, capsys):
+    import synthetic_protocol as protocol
+
+    ref = "f" * 32
+    sample = protocol.Usage(tmp_path)
+    assert sample.read(0) == {}
+    for name, value in {
+        "cpu.max": "25000 100000",
+        "cpu.stat": "usage_usec 0\n",
+        "memory.current": "90",
+        "memory.max": "100",
+    }.items():
+        (tmp_path / name).write_text(value)
+    assert sample.read(1) == {"memory_percent": 90}
+    (tmp_path / "cpu.stat").write_text("usage_usec 200000\n")
+    protocol.emit("controller", "health", ref, **sample.read(2))
+    entry = json.loads(capsys.readouterr().out)
+    assert entry["cpu_percent"] == 80 and entry["memory_percent"] == 90
+    assert entry["outcome"] == "success" and entry["correlation_id"] == ref
+    for name in ("dependency_failure", "throttled", "quarantine"):
+        protocol.emit("controller", name, ref)
+        assert json.loads(capsys.readouterr().out)["outcome"] == "failure"
+    with pytest.raises(ValueError):
+        protocol.emit("controller", "health", ref, output=redaction_sentinels()["output"])
+    assert not capsys.readouterr().out

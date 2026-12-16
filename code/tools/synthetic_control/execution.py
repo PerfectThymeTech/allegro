@@ -4,7 +4,7 @@ import time
 from datetime import datetime
 
 from synthetic_control.admission import Controller, idle, signal
-from synthetic_protocol import Record, digest, encoded, require, summary
+from synthetic_protocol import Record, Throttled, Usage, digest, emit, encoded, require, summary
 
 TERMINAL = ("Succeeded", "Failed", "Stopped")
 
@@ -68,7 +68,9 @@ def revoke(control: Controller, binding: Record, host: str | None = None) -> Non
     if stop:
         run["stop_requested"] = True
     control.store.write(state, tag)
-    signal(run, "failure" if run["status"] == "fail" else "quarantine")
+    if run["status"] == "fail":
+        signal(run, "failure", elapsed_seconds=run["decided_at"] - binding["requested_at"])
+    signal(run, "quarantine")
     if stop:
         control.arm("POST", run["host_id"] + "/stop")
 
@@ -183,9 +185,27 @@ def reconcile(control: Controller) -> None:
 
 def monitor(control: Controller) -> None:
     """Always-on reconciliation, including recovery. Never relaunch or grant work here."""
+    usage = Usage()
+    next_sample = 0.0
     while True:
+        ref = "control"
         try:
             reconcile(control)
-        except Exception:
-            print('{"event":"dependency_failure","execution_ref":"control"}', flush=True)
+            tick = time.monotonic()
+            if tick >= next_sample:
+                state, _ = control.read()
+                metrics = usage.read(tick)
+                if not idle(state):
+                    binding = state["run"]["binding"]
+                    ref = binding["execution_ref"]
+                    if state["run"]["status"] == "pending":
+                        metrics["elapsed_seconds"] = control.now() - binding["requested_at"]
+                emit("controller", "health", ref, **metrics)
+                next_sample = tick + 60
+        except Exception as error:
+            emit(
+                "controller",
+                "throttled" if isinstance(error, Throttled) else "dependency_failure",
+                ref,
+            )
         time.sleep(1)

@@ -18,6 +18,9 @@ from synthetic_protocol import (
     Message,
     Record,
     Signer,
+    Throttled,
+    Usage,
+    emit,
     encoded,
     identity,
     require,
@@ -26,7 +29,7 @@ from synthetic_protocol import (
 
 def event(binding: Record, name: str) -> None:
     require(REF.fullmatch(binding["execution_ref"]) and name in ("failure", "completed"))
-    print(json.dumps({"event": name, "execution_ref": binding["execution_ref"]}), flush=True)
+    emit("supervisor", name, binding["execution_ref"])
 
 
 def post(operation: str, body: Record) -> Record:
@@ -129,7 +132,24 @@ def smoke(binding: Record, message: Message) -> Record:
     signal.signal(signal.SIGTERM, interrupt)
     signal.setitimer(signal.ITIMER_REAL, deadline - start)
     try:
-        client = worker.Client(message, worker.send, clock, deadline)
+        usage = Usage()
+        ref = binding["execution_ref"]
+        emit("supervisor", "health", ref, **usage.read(time.monotonic()))
+
+        def send(kind: str, payload: Record, before_send: Callable[[], None]) -> Record:
+            try:
+                return worker.send(kind, payload, before_send)
+            except Exception as error:
+                emit(
+                    "supervisor",
+                    "throttled" if isinstance(error, Throttled) else "dependency_failure",
+                    ref,
+                )
+                raise
+            finally:
+                emit("supervisor", "health", ref, **usage.read(time.monotonic()))
+
+        client = worker.Client(message, send, clock, deadline)
         data = {kind: client.call(kind, body) for kind, body in worker.payloads().items()}
         client.check()
         checks = bounded_score(worker.score, data, deadline - clock())
@@ -167,6 +187,8 @@ def run(name: str, request: Message, evaluate: Callable[[Record, Message], Recor
     except Exception:
         if binding and REF.fullmatch(str(binding.get("execution_ref"))):
             event(binding, "failure")
+        else:
+            emit("supervisor", "failure", "job")
         return 1
 
 

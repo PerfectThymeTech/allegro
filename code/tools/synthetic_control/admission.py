@@ -1,6 +1,5 @@
 """Single-use evaluation admission. Only conditional state changes can grant work."""
 
-import json
 import re
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -28,7 +27,7 @@ def authorize(path: str, claims: Record, settings: Mapping[str, str]) -> None:
 def signal(run: Record, event: str, **metrics: float) -> None:
     ref = run["binding"]["execution_ref"]
     require(REF.fullmatch(ref))
-    print(json.dumps({"event": event, "execution_ref": ref, **metrics}), flush=True)
+    protocol.emit("controller", event, ref, **metrics)
 
 
 def idle(state: Record) -> bool:
@@ -240,7 +239,10 @@ class Controller:
             self.named(state["run"])
             self.live(state["run"])
             return {"status": "pending", "execution_ref": binding["execution_ref"]}
-        except Exception:
+        except Exception as error:
+            signal(
+                run, "throttled" if isinstance(error, protocol.Throttled) else "dependency_failure"
+            )
             self.cancel(binding, host)
             raise ValueError("synthetic_launch_uncertain") from None
 

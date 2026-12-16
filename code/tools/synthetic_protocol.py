@@ -4,12 +4,15 @@ import hashlib
 import http.client
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
 import socket
 import ssl
 from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -23,6 +26,66 @@ REF = re.compile("[0-9a-f]{32}")
 def require(ok: object) -> None:
     if not ok:
         raise ValueError("synthetic_request_refused")
+
+
+class Throttled(Exception):
+    """A dependency refused the request. Never retry or log the response."""
+
+
+def emit(service: str, event: str, ref: str, **metrics: float) -> None:
+    failures = {"failure", "dependency_failure", "throttled", "quarantine"}
+    require(
+        service in ("controller", "supervisor")
+        and event in failures | {"health", "admitted", "completed"}
+        and (ref in ("control", "job") or REF.fullmatch(ref))
+        and metrics.keys()
+        <= {
+            "elapsed_seconds",
+            "period_exposure",
+            "residual_per_hour",
+            "cpu_percent",
+            "memory_percent",
+        }
+        and all(type(value) in (int, float) and math.isfinite(value) for value in metrics.values())
+    )
+    entry = {
+        "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "severity": "ERROR" if event in failures else "INFO",
+        "environment": "int",
+        "service": "synthetic-" + service,
+        "event": event,
+        "outcome": "failure" if event in failures else "success",
+        "execution_ref": ref,
+        "correlation_id": ref,
+        "trace_id": "",
+        "span_id": "",
+        **metrics,
+    }
+    print(json.dumps(entry, separators=(",", ":")), flush=True)
+
+
+class Usage:
+    """Container utilization relative to cgroup v2 limits, never host-wide load."""
+
+    def __init__(self, root: Path = Path("/sys/fs/cgroup")):
+        self.root = root
+        self.previous: tuple[float, int] | None = None
+
+    def read(self, now: float) -> dict[str, float]:
+        metrics: dict[str, float] = {}
+        try:
+            current = int((self.root / "memory.current").read_text())
+            metrics["memory_percent"] = 100 * current / int((self.root / "memory.max").read_text())
+            quota, period = map(int, (self.root / "cpu.max").read_text().split())
+            stats = dict(line.split() for line in (self.root / "cpu.stat").read_text().splitlines())
+            usage = int(stats["usage_usec"])
+            if self.previous:
+                start, before = self.previous
+                metrics["cpu_percent"] = (usage - before) * period / (10000 * quota * (now - start))
+            self.previous = now, usage
+        except OSError, ValueError, KeyError, ArithmeticError:
+            pass
+        return metrics
 
 
 def encoded(value: Any) -> bytes:
@@ -79,6 +142,8 @@ def private_request(
                 before_send()
                 connection.endheaders(body)
                 response = connection.getresponse()
+                if response.status == 429:
+                    raise Throttled()
                 require(response.status in (200, 201))
                 data = response.read(65537)
                 require(len(data) <= 65536)

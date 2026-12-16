@@ -328,6 +328,11 @@ run "isolated_allocation" {
         endswith(trimspace(rule.criteria[0].query), "summarize Count = count() by execution_ref")
       ]) &&
       strcontains(local.synthetic_signals.cost, ">= 10") &&
+      strcontains(local.synthetic_signals.latency, "1500") &&
+      strcontains(local.synthetic_signals.dependency, "throttled") &&
+      strcontains(local.synthetic_signals.saturation, "signal.cpu_percent") &&
+      strcontains(local.synthetic_signals.saturation, "signal.memory_percent") &&
+      strcontains(local.synthetic_signals.quarantine, "quarantine") &&
       strcontains(local.synthetic_signals.missing, "completed == 0")
     )
     error_message = "Regional execution-correlated telemetry must alert the existing action group."

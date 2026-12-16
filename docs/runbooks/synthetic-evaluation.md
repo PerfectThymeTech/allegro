@@ -151,12 +151,25 @@ for the exact environment review comments, fingerprints and build inputs.
    capped token and Language charges including abandoned requests, residual hourly compute
    until exit, always-on controller, endpoints, storage and monitoring. Set currency,
    period, thresholds, recipients and escalation. Verify regional ingestion and action
-   group delivery for failure, latency, dependency, saturation, cost, quarantine and
-   missing completion. Missing controls or breached thresholds block new runs.
+   group delivery for failure, latency over 25 minutes from dispatch, dependency failure
+   or throttling, saturation, cost, quarantine and missing controller completion after
+   30 minutes. A supervisor completion is not a joint verdict.
+   Check the controller's minute heartbeat and the supervisor's provider-call samples:
+   `cpu_percent` is the change in CPU usage divided by elapsed quota; `memory_percent`
+   is current usage relative to the container limit. Verify cgroup v2 samples and the
+   configured percentage thresholds in the regional workspace; absent metrics are not
+   zero. Missing controls or breached thresholds block new runs.
 4. Only protected delivery may unfreeze the idle, verified release through
    `POST /v1/maintenance` after separate cost and alert approval. Neither Terraform
    apply nor a run approval enables it. If initialization, routing or review cannot be
    confirmed, keep admission closed.
+
+Both services log UTC `timestamp`, `severity`, `service`, `environment`, `event`,
+`outcome`, `correlation_id` (the opaque `execution_ref`) and empty `trace_id` and
+`span_id` when no trace exists. `control` and `job` identify unbound events only.
+Check `health`, `dependency_failure`, `throttled` and `quarantine` alongside the
+[controller events](terraform-delivery.md#synthetic-control-api-prerequisite).
+Never export the events or add provider diagnostics to them.
 
 ## Run and verify the independent smoke
 
