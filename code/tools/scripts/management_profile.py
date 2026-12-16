@@ -5,6 +5,7 @@ import json
 import re
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 _MODULE = re.compile(r"code/management/tests/(?:[a-z][a-z0-9_]*/)*test_[a-z0-9_]+\.py")
@@ -173,3 +174,53 @@ def write_checkpoint(path: Path, run: dict) -> None:
             Path(stream.name).replace(path)
     except OSError:
         raise ProfileError("profile_write_failed") from None
+
+
+def _duration(seconds: float | None) -> str:
+    return "—" if seconds is None else f"{seconds:.3f}"
+
+
+def ranked_modules(run: dict) -> list[dict]:
+    """Order measured modules first without confusing unstarted work with zero."""
+    return sorted(
+        run["modules"],
+        key=lambda m: (m["seconds"] is None, -(m["seconds"] or 0), m["module"]),
+    )
+
+
+def render(run: dict) -> str:
+    """Render the same validated snapshot for the local file and Actions summary."""
+    validate(run)
+    tests = [test for module in run["modules"] for test in module["tests"]]
+    counts = Counter(test["outcome"] for test in tests)
+    outcomes = ", ".join(f"{counts[key]} {key}" for key in sorted(counts)) or "0 tests"
+    export = run["phases"][0]
+    lines = [
+        f"### Management · {run['platform']} · {run['kind']} · {run['outcome']} · "
+        f"{_duration(run['suite_seconds'])} s · {outcomes}",
+        "",
+        f"Product export: {_duration(export['seconds'])} s ({export['outcome']}). "
+        "All times in seconds. Host spans overlap pytest phases; do not add them to elapsed.",
+        "",
+        "| Module | Elapsed | Setup | Call | Teardown | Compile | Readiness | "
+        "Browser startup | Cleanup |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    columns = (*_TEST_PHASES, "compile", "readiness", "browser_startup", "cleanup")
+    for module in ranked_modules(run):
+        totals: dict[str, float] = {}
+        for record in [module, *module["tests"]]:
+            for phase in record["phases"]:
+                if phase["seconds"] is not None:
+                    name = phase["name"]
+                    totals[name] = totals.get(name, 0.0) + phase["seconds"]
+        cells = [_duration(module["seconds"]), *(_duration(totals.get(k)) for k in columns)]
+        lines.append(f"| `{module['module']}` | " + " | ".join(cells) + " |")
+
+    lines.extend(["", "#### Slowest tests", ""])
+    measured = [test for test in tests if test["seconds"] is not None]
+    for test in sorted(measured, key=lambda t: (-t["seconds"], t["id"]))[:10]:
+        lines.append(f"- `{test['id']}` · {_duration(test['seconds'])} s · {test['outcome']}")
+    if not measured:
+        lines.append("No measured tests.")
+    return "\n".join(lines) + "\n"
