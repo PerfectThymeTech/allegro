@@ -2,7 +2,7 @@
 
 Inputs: [spec](spec.md), [plan](plan.md), [contract](contracts/publication.md)
 and [validation guide](quickstart.md). Paths are relative to the repository
-root. [Implementation approved](questions.md#q7-implementation-approval). Record failing tests
+root. All tasks await human implementation approval. Record failing tests
 before their fixes; a fixture must never print its origin, even on failure.
 
 ## Phase 1: Setup
