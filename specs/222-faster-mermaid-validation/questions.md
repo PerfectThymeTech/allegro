@@ -1,13 +1,37 @@
 ---
 feature: 222-faster-mermaid-validation
-gate: clarify
-round: 2
-status: answered
+gate: analyze
+round: 1
+status: open
 ---
 
-# Answered questions: clarify round 2
+# Analysis questions: pass 1
 
-## Q1: Cold and warm runs
+## Q1: Measuring cache costs before adoption
+
+**Question:** How should we measure actual cache restore and save time on both hosted platforms before either platform switches to the new renderer? (I1, HIGH)
+
+Why it matters: The [plan](plan.md#source-code-repository-root) limits caching to qualified
+platforms, but [T012 and T017–T018](tasks.md) need pre-adoption measurements that include
+[cache transfer time](contracts/validation.md#results-and-timing). A local stopwatch around
+the validator misses the work done by CI.
+
+**Recommended:** Option A — Use a temporary, opt-in benchmark job alongside normal CI.
+It can measure both paths on the same hosted runner without changing the required checks.
+
+| Option | Description |
+| --- | --- |
+| A | Amend the plan, contract, quickstart and T012/T017–T019 to add a temporary benchmark-only job to the existing manual dispatch in `.github/workflows/ci.yml`. Use bounded batches, isolated benchmark cache keys and sanitized per-pair evidence. Remove the job after measurement. |
+| B | Keep the native-only workflow scope. Amend the same artifacts to collect paired runs in a separate maintainer-operated hosted benchmark workflow, with a documented import format and checks for revision, actual cache transfers and matching inputs. |
+| Short | Your own resolution in ten words or fewer. |
+
+Both options leave required validation full and keep the four comparisons independent.
+Reply on PR #237 with `@copilot Q1: A`, `@copilot Q1: B` or a short alternative.
+This decision does not approve implementation.
+
+## Answered questions: clarify round 2
+
+### Q1: Cold and warm runs
 
 **Question:** Must both the median and p95 improve separately with an empty cache and with a filled cache before a platform switches to the faster path? (SC-003)
 

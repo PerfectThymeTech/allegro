@@ -1,13 +1,13 @@
 ---
 feature: 222-faster-mermaid-validation
 issue: 222
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,4 @@ on the human's behalf.
 - 2026-12-16 — clarify passed after 2 rounds; six human answers integrated, 16/16 checklist items pass, fresh scan found no remaining questions
 - 2026-12-16 — plan created with research, data model, validation contract and quickstart; four separate benchmark comparisons required
 - 2026-12-16 — tasks created: 24 unchecked tasks in eight phases covering five user stories
+- 2026-12-16 — analyze pass 1: 1 finding posted as a question (I1 HIGH: pre-adoption cache-transfer measurement). All 28 requirements and success criteria and 8 model fields mapped to 24 tasks; no risks accepted; approval pending.
