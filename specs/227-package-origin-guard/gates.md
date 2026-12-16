@@ -63,3 +63,6 @@ on the human's behalf.
 - 2026-12-16 — paused after T003: Phase 2: Shared checks done
 - 2026-12-16 — resumed: T004 local publication regressions
 - 2026-12-16 — implement session: T004–T008 (Phase 3: Stop publication before the first push)
+- 2026-12-16 — T004–T008: 693 tools tests passed on Linux (4 opt-in image tests skipped); draft gates, pins, Markdown links, full local refs, first-push and base ranges passed. CodeQL: no alerts. Fixed Windows read-only object fixtures; Windows CI validation pending.
+- 2026-12-16 — Session-start install and verify ran in the active redirected directory; clean git hook run checks passed and trailer bytes were unchanged. Real hosted checkpoint invocation still needs T021 evidence. Existing frontend audit findings remain outside this phase.
+- 2026-12-16 — paused after T008: Phase 3: Stop publication before the first push done
