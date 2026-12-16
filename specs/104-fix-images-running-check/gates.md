@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 5
 converge_gap_passes: 0
-review_rounds: 14
+review_rounds: 15
 updated: 2026-12-16
 ---
 
@@ -118,3 +118,5 @@ on the human's behalf.
 - 2026-12-16 — Converged after 5 passes; no new tasks. All 126 images-running and 230 checker/delivery cases passed. Offline tools: 768 passed, 5 Docker-dependent skips. Checker mypy, Ruff, strict modules, offline secrets, whitespace and headings and links in 190 documents passed. No live operations.
 - 2026-12-16 — review round 13: 1 applied, 0 rejected, 0 escalated; acknowledged maintainer fix 9cc8465dd8 already at the PR head for resolved FR-004 thread 4947332661 (126 images-running tests passed)
 - 2026-12-16 — review round 14: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
+- 2026-12-16 — review round 15: 1 applied, 0 rejected, 0 escalated
+- 2026-12-16 — FR-004 review thread 4950850033: two fake ARM cases failed before retaining safe list states (named timeout and unrecognized detail). All 233 checker and delivery tests passed afterward, including reason precedence, redaction, unchanged recipient selection and bounded retries.

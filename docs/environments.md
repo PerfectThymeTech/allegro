@@ -176,8 +176,9 @@ code such as `ImagePullBackOff` from the list. Only when neither read supplies a
 does it fall back to known states or `unknown`.
 When verification fails, the report also includes the newest unhealthy revision's reason, even
 at zero traffic. If the named read fails or supplies no recognized code, the check keeps the
-recognized code from the complete list. A zero-weight revision is not a traffic recipient and
-cannot by itself make `images-running` fail or retry.
+recognized code from the complete list. If neither read supplies a recognized code and the named
+read does not show a healthy revision, the check uses known list states such as `Unhealthy/Stopped`.
+A zero-weight revision is not a traffic recipient and cannot by itself make `images-running` fail or retry.
 
 If either check fails, investigate the reported app and reason or roll back. When both pass, record every
 serving revision and full reference from the `images-running` pass detail as described in

@@ -1214,20 +1214,43 @@ def serve_old_image(world, path=RUNTIME_REVISIONS):
 
 
 @pytest.mark.parametrize(
-    ("named", "reason"),
+    ("listed_detail", "named", "reason"),
     [
-        ("timeout", "ImagePullBackOff"),
-        ("missing", "ImagePullBackOff"),
-        ({}, "ImagePullBackOff"),
-        ({"healthState": "Unhealthy", "runningStateDetails": SENTINEL}, "ImagePullBackOff"),
-        ({"healthState": "Unhealthy", "runningStateDetails": "ErrImagePull"}, "ErrImagePull"),
+        ("ImagePullBackOff", "timeout", "ImagePullBackOff"),
+        ("ImagePullBackOff", "missing", "ImagePullBackOff"),
+        ("ImagePullBackOff", {}, "ImagePullBackOff"),
+        (
+            "ImagePullBackOff",
+            {"healthState": "Unhealthy", "runningStateDetails": SENTINEL},
+            "ImagePullBackOff",
+        ),
+        (
+            "ImagePullBackOff",
+            {"healthState": "Unhealthy", "runningStateDetails": "ErrImagePull"},
+            "ErrImagePull",
+        ),
+        (SENTINEL, "timeout", "Unhealthy/Stopped"),
+        (
+            SENTINEL,
+            {"healthState": "Unhealthy", "runningStateDetails": SENTINEL},
+            "Unhealthy/Stopped",
+        ),
+        (
+            SENTINEL,
+            {"healthState": "Unhealthy", "runningStateDetails": "ErrImagePull"},
+            "ErrImagePull",
+        ),
     ],
 )
-def test_images_running_preserves_zero_weight_newest_reason(image_case, monkeypatch, named, reason):
+def test_images_running_preserves_zero_weight_newest_reason(
+    image_case, monkeypatch, listed_detail, named, reason
+):
     module, world, context = image_case
     serve_old_image(world)
     latest = world[RUNTIME_REVISIONS]["value"][0]["properties"]
-    latest.update(healthState="Unhealthy", runningStateDetails="ImagePullBackOff")
+    latest.update(
+        healthState="Unhealthy", runningState="Stopped", runningStateDetails=listed_detail
+    )
     path = f"{RUNTIME_REVISIONS}/runtime--1"
     world[path] = {"properties": {}}
     if named == "missing":

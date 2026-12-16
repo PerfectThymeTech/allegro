@@ -307,6 +307,7 @@ def revision_state(
     properties: dict[str, Any] | None = None,
     *,
     listed_failure: str | None = None,
+    listed_state_fallback: str | None = None,
 ) -> tuple[bool, str]:
     if properties is None:
         properties = app_properties(context, app["id"])
@@ -318,6 +319,8 @@ def revision_state(
     if listed_failure is not None:
         return False, f"{latest}: {revision_reason(state) or listed_failure}"
     healthy, reason = revision_health(state)
+    if not healthy and listed_state_fallback is not None:
+        reason = revision_reason(state) or listed_state_fallback
     return healthy, f"{latest}: {reason}"
 
 
@@ -456,6 +459,7 @@ def serving_detail(
 class RevisionSnapshot:
     serving: dict[str, dict[str, Any]]
     latest_failure: str | None
+    latest_state_fallback: str | None
 
 
 def serving_revisions(context: Context, app_id: str, latest: object) -> RevisionSnapshot | None:
@@ -466,6 +470,7 @@ def serving_revisions(context: Context, app_id: str, latest: object) -> Revision
     names = set()
     serving = {}
     latest_failure = None
+    latest_state_fallback = None
     total_weight = 0
     while path:
         if path in pages or len(pages) >= MAX_REVISION_PAGES:
@@ -497,12 +502,16 @@ def serving_revisions(context: Context, app_id: str, latest: object) -> Revision
             total_weight += weight
             if weight:
                 serving[name] = state
-            elif name == latest and not revision_health(state)[0]:
-                latest_failure = revision_reason(state)
+            elif name == latest:
+                healthy, reason = revision_health(state)
+                if not healthy:
+                    latest_failure = revision_reason(state)
+                    if latest_failure is None and reason != "unknown":
+                        latest_state_fallback = reason
 
     if total_weight not in (0, 100):
         return None
-    return RevisionSnapshot(dict(sorted(serving.items())), latest_failure)
+    return RevisionSnapshot(dict(sorted(serving.items())), latest_failure, latest_state_fallback)
 
 
 @dataclass
@@ -613,7 +622,11 @@ def observe_image(context: Context, key: str) -> ImageObservation:
         return ImageObservation("pass", "; ".join(references))
     if not isinstance(latest, str) or latest not in serving:
         healthy, reason = revision_state(
-            context, app, properties, listed_failure=snapshot.latest_failure if snapshot else None
+            context,
+            app,
+            properties,
+            listed_failure=snapshot.latest_failure if snapshot else None,
+            listed_state_fallback=snapshot.latest_state_fallback if snapshot else None,
         )
         if not healthy:
             problems.append(reason)
