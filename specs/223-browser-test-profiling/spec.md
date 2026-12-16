@@ -40,6 +40,7 @@ or startup that exceeds its deadline fails the test (`docs/testing.md`).
 - Q: Where should reports be kept? → A: CI artifacts with default retention and run summaries; commit only non-sensitive module durations needed for balancing and the final benchmark summary.
 - Q: How should benchmark runs be obtained? → A: Organic runs only: historical baseline and at least 10 comparable PR runs per variant and platform. Report naturally cold cases and sample sizes separately and honestly; no extra dispatches.
 - Q: How should reporting workflow changes be delivered under the constitution's shared-asset rule? → A: Reuse the existing Foundation CI workflow and management test run. Keep profiling, report generation and optimization outside shared workflow files in this PR; make only necessary wiring changes, such as attaching reports, to the existing `ci.yml` in a dedicated PR coordinated with #236. No standalone browser workflow or extra benchmark runs. The conditional Windows lane remains a separate decision and PR.
+- Q: How do partial or unknown cache restores affect comparisons? → A: Count verified partial cache hits only among identical restore patterns, with at least 10 runs per variant and platform for each pattern. Unknowns are ineligible for timing decisions; preserve every run for test parity.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -50,7 +51,7 @@ of the management suite and sees, per platform, how long each test module took
 and how that time splits into per-test setup, call and teardown, and into the
 host phases: production export, per-origin frontend compilation, server
 readiness, browser startup and cleanup. Modules are ranked by elapsed time,
-separately for cold runs (no reusable caches) and warm runs. The report contains
+separately by cache restore pattern, including unknowns. The report contains
 no caller data, fixture payloads, host URLs or credentials.
 
 **Why this priority**: Every later optimization and any split must be chosen
@@ -59,7 +60,7 @@ or that it moved cost elsewhere.
 
 **Independent Test**: Run the full management suite on one platform and confirm
 the report lists every collected module with its phase durations, ranks them,
-labels the run cold or warm, and contains none of the excluded data, also when a
+labels the restore pattern, and contains none of the excluded data, also when a
 test fails, a host times out or teardown fails.
 
 **Acceptance Scenarios**:
@@ -77,6 +78,9 @@ test fails, a host times out or teardown fails.
 4. **Given** any report, **When** it is scanned for caller data, fixture
    payloads, host URLs (origins, ports), file system paths of temporary hosts,
    tokens, certificates or credentials, **Then** none is found.
+5. **Given** six dependency-only hits, four frontend-only hits and one run
+   with missing evidence, **When** the benchmark is prepared, **Then** neither
+   pattern qualifies for a timing decision and all eleven runs undergo parity checks.
 
 ---
 
@@ -208,8 +212,9 @@ contains each metric for each variant, the sample sizes, and the parity result.
   server readiness, browser startup and each host's cleanup, attributed to the
   module that caused them.
 - **FR-003**: The run MUST produce a per-platform timing report that ranks
-  modules by elapsed time and labels the run as cold or warm; cold and warm
-  rankings MUST be comparable for the same platform. The run summary MUST show
+  modules by elapsed time and identifies the cache restore pattern: cold, warm,
+  mixed (dependency-only or frontend-only), or unknown. Rankings MUST be
+  comparable side by side on the same platform. The run summary MUST show
   a header with platform, run kind, total suite time and outcome counts, a ranked
   module table with phase breakdown, and the ten slowest tests. A matching
   machine-readable report MUST be attached.
@@ -236,7 +241,9 @@ contains each metric for each variant, the sample sizes, and the parity result.
   and the optimized suite on comparable workloads for both platforms, with a
   target reduction of 15–25% and a minimum of 15% on Windows. It MUST use
   organic runs only: the historical baseline and at least 10 comparable PR
-  runs per variant and platform, without extra workflow dispatches. Naturally
+  runs per variant and platform **for each identical verified restore pattern**
+  used in a timing decision, without extra workflow dispatches. Never pool
+  patterns or count unknowns toward a timing decision. Naturally
   cold cases and their actual sample sizes MUST be reported separately; missing
   or insufficient evidence MUST NOT be presented as a completed benchmark.
 - **FR-011**: If the Windows native job's p95 exceeds 35 minutes after the
@@ -247,7 +254,8 @@ contains each metric for each variant, the sample sizes, and the parity result.
 - **FR-012**: When partitioned, the union of the partitions' collected test IDs
   MUST equal the unpartitioned collection exactly, with no duplicates, no missing
   tests and no empty partition; any violation MUST fail the run.
-- **FR-013**: Collected test IDs, counts and outcomes MUST match between Windows
+- **FR-013**: Keep every run for parity regardless of cache evidence or sample
+  size. Collected test IDs, counts and outcomes MUST match between Windows
   (all partitions combined) and Ubuntu; any difference MUST fail the run and name
   the differing IDs.
 - **FR-014**: Every partition MUST block `Project checks` when any of its tests
@@ -306,15 +314,16 @@ contains each metric for each variant, the sample sizes, and the parity result.
 ### Measurable Outcomes
 
 - **SC-001**: 100% of collected management modules appear in every timing
-  report, with all instrumented phases, on both platforms, cold and warm.
+  report, with all instrumented phases, on both platforms for every run kind.
 - **SC-002**: 0 occurrences of caller data, fixture payloads, host URLs, ports,
   temporary paths, tokens, certificates or credentials in any timing report or
   benchmark summary.
 - **SC-003**: The management suite is at least 15% faster on Windows (target
-  15–25%) and not slower on Ubuntu, measured as medians over comparable runs.
+  15–25%) and not slower on Ubuntu, measured as medians within qualifying
+  restore patterns under FR-010.
 - **SC-004**: Collected test IDs, counts and outcomes match between the baseline
-  and optimized suites and between Windows and Ubuntu in 100% of benchmarked
-  runs.
+  and optimized suites and between Windows and Ubuntu in 100% of runs,
+  including those ineligible for timing decisions.
 - **SC-005**: When partitioned, 100% of collected tests run exactly once across
   partitions, no partition is empty, and every injected failure kind (startup,
   timeout, teardown, test failure, skip) in each partition fails `Project checks`.
@@ -327,12 +336,12 @@ contains each metric for each variant, the sample sizes, and the parity result.
 ## Assumptions
 
 - Comparable workloads are runs of the same commit or of commits that do not
-  change the management suite, on the same hosted runner images; the benchmark
-  uses at least 10 comparable organic PR runs per variant and platform, with the
-  historical baseline included and incomplete samples identified.
-- A cold run is one without restored dependency and frontend caches; a warm run
-  restores them. Cold cases are observed only when caches miss naturally and
-  are reported separately, including when none are available.
+  change the management suite, on the same hosted runner images. Report actual
+  sample sizes per pattern and identify incomplete comparisons.
+- A verified miss for both dependency and frontend caches is cold; two hits
+  are warm. A verified hit and miss are mixed, distinguished by which cache
+  was restored. If either result is unverified the pattern is unknown.
+  Report naturally cold cases separately, including when none are available.
 - Queue delay is the time between a job's creation and its start; runner-minutes
   are the billed job minutes for the variant, with Windows minutes counted at
   their billing multiplier.

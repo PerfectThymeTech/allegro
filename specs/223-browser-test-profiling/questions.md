@@ -2,18 +2,23 @@
 feature: 223-browser-test-profiling
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 1
+# Answered questions: analysis pass 1
 
-## Q1: Cache evidence for comparable runs
+### Q1: Cache evidence for comparable runs
 
 **Question:** When only one cache was restored, or restore evidence is missing, how should the profile label the run and should it count toward the ten comparable runs? (A1, HIGH; FR-003, FR-010, SC-001, SC-003)
 
-Why it matters: [FR-003](spec.md#functional-requirements) requires cold or
-warm. The [assumptions](spec.md#assumptions) and [data model](data-model.md#identity-and-lifecycle)
-define neither restored as cold and both restored as warm.
+**Answer:** A, from the maintainer in the project session for #238 on
+2026-12-16. Count verified partial cache hits only among identical restore
+patterns, with at least 10 runs per variant and platform for each pattern.
+Unknowns are ineligible for timing decisions; preserve every run for test parity.
+This resolves A1 without approving implementation or dispatch.
+
+Why it mattered: FR-003 originally required cold or warm, leaving partial
+restores unclassified.
 [Foundation CI](../../.github/workflows/ci.yml#L170-L188) enables uv caching,
 disables setup-node package caching and passes no paired restore signals.
 A dependency-only hit could therefore be neither cold nor warm. Excluding
@@ -27,10 +32,6 @@ misrepresent a speedup. An unknown cache state is not a failed test.
 | A | Amend FR-003, FR-010 and the assumptions to allow mixed and unknown labels. Count verified mixed runs only within like-for-like cohorts of at least ten per variant and platform. Never pool different restore patterns or count unknowns. |
 | B | Keep only fully cold or fully warm runs eligible. Mark mixed or unknown evidence unclassified, show it separately and leave the benchmark incomplete until enough qualifying organic runs exist. |
 | Short | Supply another classification and eligibility rule. |
-
-Apply the decision to the profile contract, `Run.kind` and T003, T006,
-T019-T021. Neither choice changes cache policy, authorizes dispatches,
-changes shared YAML here or grants implementation approval.
 
 ## Pass 1 coverage
 

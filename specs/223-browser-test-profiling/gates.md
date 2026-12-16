@@ -1,12 +1,12 @@
 ---
 feature: 223-browser-test-profiling
 issue: 223
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 1
 accepted_risks: 0
 approval: pending
@@ -54,3 +54,5 @@ on the human's behalf.
 - 2026-12-16 — plan created or updated: existing Foundation CI producer, offline parity and organic comparison; shared wiring and conditional pilot separate
 - 2026-12-16 — tasks created or updated: T001-T023; pilot and shared workflow changes excluded
 - 2026-12-16 — analyze pass 1: 1 finding posted as a question (A1 HIGH: partial or unknown cache restores and benchmark eligibility); no implementation approval
+- 2026-12-16 — analysis pass 1 Q1: maintainer selected A in the project session for #238 only; reopen clarification and downstream gates for the cache eligibility rule
+- 2026-12-16 — A1 resolved by maintainer Q1 A; fresh clarification scan after two rounds found no remaining questions; checklist 16/16
