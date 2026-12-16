@@ -170,3 +170,41 @@ class Signer:
 
 def reference() -> str:
     return secrets.token_hex(16)
+
+
+def audience(api: str, method: str, path: str, binding: Record, body: Record) -> str:
+    fields = (
+        "v1",
+        api,
+        method,
+        path,
+        binding["release"]["repository_id"],
+        binding["control_sha"],
+        binding["run_id"],
+        binding["attempt"],
+        binding["execution_ref"],
+        binding["nonce"],
+        digest(body),
+        digest(binding["release"]),
+        binding["fingerprint"],
+        binding["requested_at"],
+        binding["deadline"],
+    )
+    statement = hashlib.sha256()
+    for field in fields:
+        raw = str(field).encode()
+        statement.update(len(raw).to_bytes(4, "big") + raw)
+    return "allegro:int-evaluation:v1:" + statement.hexdigest()
+
+
+def summary(binding: Record, status: str) -> Record:
+    require(status in ("pass", "fail"))
+    release = binding["release"]
+    return {
+        "status": status,
+        "commit_sha": release["source_sha"],
+        "image_digest": release["digest"],
+        "model_version": release["model_version"],
+        "execution_ref": binding["execution_ref"],
+        "counts": {"passed": int(status == "pass"), "failed": int(status == "fail")},
+    }

@@ -1,0 +1,246 @@
+"""Trusted main dispatch helper, imported by the separately reviewed hosted workflow."""
+
+import os
+import re
+import time
+from collections.abc import Callable
+from datetime import datetime
+from urllib.parse import urlsplit
+
+import httpx
+from synthetic_evidence import COMMIT, evidence_errors, positive_int, structure_errors
+from synthetic_publication import REPO, Fetch, github, human, recheck
+
+from synthetic_protocol import (
+    Record,
+    audience,
+    digest,
+    encoded,
+    reference,
+    require,
+    summary,
+)
+
+type Request = Callable[[str, str, Record], Record]
+ENVIRONMENT = "int-evaluation"
+ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+
+
+def approval_key(run: Record, record: Record) -> str:
+    return "synthetic-run " + digest([run["id"], run["run_attempt"], run["head_sha"], record])
+
+
+def new_binding(run: Record, record: Record) -> Record:
+    created = datetime.fromisoformat(run["created_at"])
+    require(created.tzinfo is not None)
+    start = int(created.timestamp())
+    return {
+        "run_id": run["id"],
+        "attempt": run["run_attempt"],
+        "control_sha": run["head_sha"],
+        "requested_at": start,
+        "deadline": start + 1800,
+        "release": record["release"],
+        "fingerprint": record["sizing"]["fingerprint"],
+        "execution_ref": reference(),
+        "nonce": reference(),
+    }
+
+
+def grant(run: Record, inputs: Record, record: Record, approval: str, now: float) -> Record:
+    release = record["release"]
+    require(not structure_errors({"mode": "retire", "release": release}))
+    require(
+        run["event"] == "workflow_dispatch"
+        and run["head_branch"] == "main"
+        and run["path"] == release["workflow"]
+        and run["repository"]["full_name"] == REPO
+        and run["repository"]["id"] == release["repository_id"]
+        and COMMIT.fullmatch(run["head_sha"])
+        and positive_int(run["id"])
+        and type(run["run_attempt"]) is int
+        and run["run_attempt"] == 1
+        and run["id"] != release["run_id"]
+        and approval == approval_key(run, record)
+        and encoded(inputs)
+        == encoded({"operation": "run", "pr": release["pr"], "sha": release["source_sha"]})
+    )
+    binding = new_binding(run, record)
+    schedule = record["sizing"]["schedule"]
+    needed = sum(
+        schedule[key]
+        for key in (
+            "startup_seconds",
+            "evaluation_seconds",
+            "verification_seconds",
+            "cancellation_margin_seconds",
+        )
+    )
+    require(binding["requested_at"] <= now and now + needed < binding["deadline"])
+    return binding
+
+
+def observe(
+    binding: Record,
+    request: Request,
+    clock: Callable[[], float] = time.time,
+    wait: Callable[[float], None] = time.sleep,
+) -> Record:
+    path = "/v1/runs/" + binding["execution_ref"]
+    success = summary(binding, "pass")
+    pending = {"status": "pending", "execution_ref": binding["execution_ref"]}
+    confirmed = False
+    try:
+        require(clock() < binding["deadline"])
+        require(request("POST", "/v1/runs", binding) == pending)
+        for _ in range(360):
+            require(clock() < binding["deadline"])
+            response = request("GET", path, {})
+            if response == pending:
+                wait(5)
+                continue
+            require(
+                encoded(response) == encoded({"status": "pending", "projection": success})
+                and clock() < binding["deadline"]
+            )
+            final = request("POST", path + "/confirm", {"projection": digest(success)})
+            require(encoded(final) == encoded(success) and clock() < binding["deadline"])
+            confirmed = True
+            return success
+    except Exception:
+        pass
+    finally:
+        if not confirmed:
+            try:
+                request("POST", path + "/cancel", {})
+            except Exception:
+                pass
+    return summary(binding, "fail")
+
+
+def protected_review(fetch: Fetch, run: Record, owners: list[int]) -> str:
+    branch = fetch("branches/main")
+    require(branch["protected"] is True and branch["commit"]["sha"] == run["head_sha"])
+    env = fetch("environments/" + ENVIRONMENT)
+    rules = [rule for rule in env["protection_rules"] if rule["type"] == "required_reviewers"]
+    require(
+        env["can_admins_bypass"] is False
+        and len(rules) == 1
+        and rules[0]["prevent_self_review"] is True
+        and env["deployment_branch_policy"]["custom_branch_policies"] is True
+    )
+    policies = fetch(f"environments/{ENVIRONMENT}/deployment-branch-policies")
+    require(
+        policies["total_count"] == len(policies["branch_policies"]) == 1
+        and policies["branch_policies"][0]["name"] == "main"
+        and policies["branch_policies"][0]["type"] == "branch"
+    )
+    reviewers = {
+        human(entry["reviewer"]) for entry in rules[0]["reviewers"] if entry["type"] == "User"
+    }
+    require(len(reviewers) == len(rules[0]["reviewers"]) and reviewers <= set(owners))
+    history = fetch(f"actions/runs/{run['id']}/approvals")
+    reviews = [
+        item
+        for item in history
+        if any(entry["name"] == ENVIRONMENT for entry in item["environments"])
+    ]
+    require(
+        len(reviews) == 1
+        and reviews[0]["state"] == "approved"
+        and human(reviews[0]["user"]) in reviewers - {human(run["actor"])}
+    )
+    actor = run["actor"]["login"]
+    require(re.fullmatch("[a-zA-Z0-9-]{1,39}", actor))
+    permission = fetch(f"collaborators/{actor}/permission")
+    require(
+        human(permission["user"]) == human(run["actor"])
+        and permission["permission"] in ("admin", "write", "maintain")
+    )
+    return str(reviews[0]["comment"])
+
+
+def oidc(client: httpx.Client, target: str) -> str:
+    url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+    parts = urlsplit(url)
+    require(
+        parts.scheme == "https"
+        and parts.hostname
+        and parts.hostname.endswith(".actions.githubusercontent.com")
+    )
+    response = client.get(
+        httpx.URL(url).copy_add_param("audience", target),
+        headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]},
+    )
+    require(response.status_code == 200 and len(response.content) <= 16384)
+    return str(response.json()["value"])
+
+
+def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: str) -> Record:
+    """All settings except the three closed inputs are from trusted promoted configuration."""
+    try:
+        app = variables["app_environment"]
+        record, control = app["synthetic_evaluation"], app["synthetic_controller"]
+        tenant = variables["environment"]["tenant_id"]
+        api = control["api_client_id"]
+        require(
+            record["mode"] == "enabled"
+            and not evidence_errors(record, variables["environment"]["subscription_id"])
+            and re.fullmatch(
+                "https://"
+                + re.escape(record["names"]["controller"])
+                + r"\.[a-z0-9-]+\.swedencentral\.azurecontainerapps\.io",
+                origin,
+            )
+            and re.fullmatch("[a-f0-9-]{36}", tenant)
+            and os.environ["RUNNER_ENVIRONMENT"] == "github-hosted"
+            and os.environ["GITHUB_RUN_ATTEMPT"] == "1"
+            and os.environ["GITHUB_REPOSITORY_OWNER_ID"] == control["owner_id"]
+            and os.environ["GITHUB_REF"] == "refs/heads/main"
+            and os.environ["GITHUB_WORKFLOW_REF"]
+            == f"{REPO}/{record['release']['workflow']}@refs/heads/main"
+        )
+        with httpx.Client(timeout=10, trust_env=False) as client:
+            fetch = github(client, os.environ["GITHUB_TOKEN"])
+            run_id = int(os.environ["GITHUB_RUN_ID"])
+            run = fetch(f"actions/runs/{run_id}")
+            require(run["id"] == run_id and run["head_sha"] == os.environ["GITHUB_SHA"])
+            review = protected_review(fetch, run, control["reviewers"])
+            recheck(fetch, record["release"])
+            binding = grant(run, inputs, record, review, time.time())
+            exchange = client.post(
+                f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+                data={
+                    "client_id": dispatch_client,
+                    "scope": "api://" + api + "/.default",
+                    "grant_type": "client_credentials",
+                    "client_assertion": oidc(client, "api://AzureADTokenExchange"),
+                    "client_assertion_type": ASSERTION_TYPE,
+                },
+            )
+            require(exchange.status_code == 200)
+            authorization = "Bearer " + exchange.json()["access_token"]
+
+            def request(method: str, path: str, body: Record) -> Record:
+                token = oidc(client, audience(api, method, path, binding, body))
+                response = client.request(
+                    method,
+                    origin + path,
+                    content=encoded(body) if method == "POST" else None,
+                    headers={
+                        "Authorization": authorization,
+                        "X-Run-Grant": token,
+                        "Content-Type": "application/json",
+                    },
+                )
+                require(
+                    response.status_code == 200
+                    and len(response.content) <= 16384
+                    and response.headers.get("Cache-Control") == "no-store"
+                )
+                result: Record = response.json()
+                return result
+
+            return observe(binding, request)
+    except Exception:
+        return {"status": "fail", "counts": {"passed": 0, "failed": 1}}
