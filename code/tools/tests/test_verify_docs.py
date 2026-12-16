@@ -63,6 +63,10 @@ def test_references_include_decoded_links_images_and_duplicate_fragments(verify_
     assert target.title == "Second"
     assert target.fragments == {"second", "again", "again-1"}
 
+    (docs / "second file.md").write_text("# Second\n\n## Again\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"invalid_local_document_fragment: .*first\.md"):
+        verify_docs.validate_documents(verify_docs.discover_documents(tmp_path), tmp_path)
+
 
 @pytest.mark.parametrize(
     ("text", "category"),
@@ -83,6 +87,8 @@ def test_invalid_document_fails_even_after_a_valid_diagram(verify_docs, tmp_path
     with pytest.raises(ValueError, match=category) as error:
         verify_docs.validate_documents([first, broken], tmp_path)
     assert "broken.md" in str(error.value)
+    if category == "empty_mermaid_diagram":
+        assert str(error.value).endswith("broken.md:3")
 
 
 def test_missing_corpus_fails_before_renderer_preparation(verify_docs, tmp_path, monkeypatch):

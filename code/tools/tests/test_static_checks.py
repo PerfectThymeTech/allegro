@@ -1128,8 +1128,8 @@ def test_documentation_structure_and_links(tmp_path: Path, monkeypatch, text, va
     document.write_text(text)
     (tmp_path / "target.md").write_text("# Target\n")
     if valid:
-        diagrams = module.validate_documents([document], tmp_path)
-        assert len(diagrams) == 1 and "A --> B" in diagrams[0][1]
+        diagrams = module.validate_documents([document], tmp_path).diagrams
+        assert len(diagrams) == 1 and "A --> B" in diagrams[0].source
     else:
         with pytest.raises(ValueError):
             module.validate_documents([document], tmp_path)
@@ -1165,7 +1165,7 @@ def test_root_document_links_assets_and_fragments_are_verified(tmp_path, monkeyp
         + "\nHistorical literal code/docs/acceptance/result.md is not a navigable link.\n"
     )
     if broken is None:
-        assert verify_docs.validate_documents([document], tmp_path) == []
+        assert verify_docs.validate_documents([document], tmp_path).diagrams == []
         assert "Historical literal code/docs" in document.read_text()
     else:
         with pytest.raises(ValueError):
@@ -1572,14 +1572,10 @@ def test_diagram_rendering_prepares_once_then_forbids_package_network(
         lambda *arguments, **keywords: SimpleNamespace(stdout=str(browser)),
     )
     monkeypatch.setattr(module, "renderer_browser", lambda prepared, values: (prepared, "prepared"))
-    monkeypatch.setattr(
-        module,
-        "validate_documents",
-        lambda paths, root: [
-            (tmp_path / "first.md", "flowchart LR\n A --> B"),
-            (tmp_path / "second.md", "flowchart LR\n B --> C"),
-        ],
-    )
+    for name, edge in (("first", "A --> B"), ("second", "B --> C")):
+        (tmp_path / "docs" / f"{name}.md").write_text(
+            f"# {name}\n\n```mermaid\nflowchart LR\n {edge}\n```\n", encoding="utf-8"
+        )
     commands = []
 
     def execute(arguments, values, log):

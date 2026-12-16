@@ -13,13 +13,41 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import psutil
 from ci import ROOT, build_failure_category, environment
 from markdown_it import MarkdownIt
+from markdown_it.token import Token
 from smoke import stop
+
+
+@dataclass(frozen=True)
+class Document:
+    title: str
+    fragments: set[str]
+    references: dict[Path, set[str]]
+
+
+@dataclass(frozen=True)
+class DiagramLocation:
+    path: Path
+    line: int
+    index: int
+
+
+@dataclass(frozen=True)
+class Diagram:
+    location: DiagramLocation
+    source: str
+
+
+@dataclass(frozen=True)
+class Corpus:
+    documents: dict[Path, Document]
+    diagrams: list[Diagram]
 
 
 def renderer_launcher() -> list[str]:
@@ -131,8 +159,7 @@ def discover_documents(root: Path) -> list[Path]:
     return sorted(paths)
 
 
-def heading_fragments(path: Path) -> set[str]:
-    tokens = MarkdownIt().parse(path.read_text(encoding="utf-8"))
+def heading_fragments(tokens: list[Token]) -> set[str]:
     fragments: set[str] = set()
     for index, token in enumerate(tokens):
         if token.type != "heading_open":
@@ -152,18 +179,30 @@ def heading_fragments(path: Path) -> set[str]:
     return fragments
 
 
-def validate_documents(paths: list[Path], root: Path) -> list[tuple[Path, str]]:
-    diagrams = []
-    fragments: dict[Path, set[str]] = {}
+def validate_documents(paths: list[Path], root: Path) -> Corpus:
+    parser = MarkdownIt()
+    documents: dict[Path, Document] = {}
+    diagrams: list[Diagram] = []
+    resolved_root = root.resolve()
     for path in paths:
-        tokens = MarkdownIt().parse(path.read_text(encoding="utf-8"))
-        if sum(token.type == "heading_open" and token.tag == "h1" for token in tokens) != 1:
+        relative = path.relative_to(root)
+        tokens = parser.parse(path.read_text(encoding="utf-8"))
+        titles = [
+            tokens[i + 1].content
+            for i, token in enumerate(tokens)
+            if token.type == "heading_open" and token.tag == "h1"
+        ]
+        if len(titles) != 1:
             raise ValueError(f"document_requires_one_title: {path}")
+        references: dict[Path, set[str]] = {}
         for token in tokens:
             if token.type == "fence" and token.info.strip() == "mermaid":
+                if token.map is None:
+                    raise ValueError(f"missing_diagram_location: {path}")
+                location = DiagramLocation(relative, token.map[0] + 1, len(diagrams))
                 if not token.content.strip():
-                    raise ValueError(f"empty_mermaid_diagram: {path}")
-                diagrams.append((path, token.content))
+                    raise ValueError(f"empty_mermaid_diagram: {path}:{location.line}")
+                diagrams.append(Diagram(location, token.content))
             for child in token.children or []:
                 if child.type not in {"link_open", "image"}:
                     continue
@@ -177,20 +216,30 @@ def validate_documents(paths: list[Path], root: Path) -> list[tuple[Path, str]]:
                         if target.path
                         else path.resolve()
                     )
-                    if not resolved.is_relative_to(root.resolve()) or not resolved.is_file():
+                    if not resolved.is_relative_to(resolved_root) or not resolved.is_file():
                         raise ValueError(f"invalid_local_document_link: {path}")
-                    if target.fragment and resolved.suffix.lower() == ".md":
-                        if resolved not in fragments:
-                            fragments[resolved] = heading_fragments(resolved)
-                        if unquote(target.fragment) not in fragments[resolved]:
-                            raise ValueError(f"invalid_local_document_fragment: {path}")
-    return diagrams
+                    anchors = references.setdefault(resolved.relative_to(resolved_root), set())
+                    if target.fragment:
+                        anchors.add(unquote(target.fragment))
+        documents[relative] = Document(titles[0], heading_fragments(tokens), references)
+
+    # Resolve forward references after collecting headings, including links outside discovery.
+    fragments = {path: document.fragments for path, document in documents.items()}
+    for source, document in documents.items():
+        for target_path, anchors in document.references.items():
+            if not anchors or target_path.suffix.lower() != ".md":
+                continue
+            if target_path not in fragments:
+                text = (root / target_path).read_text(encoding="utf-8")
+                fragments[target_path] = heading_fragments(parser.parse(text))
+            if not anchors.issubset(fragments[target_path]):
+                raise ValueError(f"invalid_local_document_fragment: {root / source}")
+    return Corpus(documents, diagrams)
 
 
 def main() -> None:
-    paths = discover_documents(ROOT)
-    diagrams = validate_documents(paths, ROOT)
-    if not diagrams:
+    corpus = validate_documents(discover_documents(ROOT), ROOT)
+    if not corpus.diagrams:
         raise RuntimeError("no_architecture_diagrams_found")
     launcher = renderer_launcher()
     values = environment()
@@ -244,10 +293,11 @@ def main() -> None:
         directory = Path(temporary)
         configuration = directory / "browser.json"
         configuration.write_text(json.dumps({"executablePath": browser}), encoding="utf-8")
-        for index, (path, source) in enumerate(diagrams):
+        for item in corpus.diagrams:
+            index = item.location.index
             diagram = directory / f"diagram-{index}.mmd"
-            rendered = output / f"{path.stem}-{index}.svg"
-            diagram.write_text(source, encoding="utf-8")
+            rendered = output / f"{item.location.path.stem}-{index}.svg"
+            diagram.write_text(item.source, encoding="utf-8")
             print(
                 json.dumps({"event": "diagram_render_started", "diagram_index": index}), flush=True
             )
@@ -283,8 +333,8 @@ def main() -> None:
         json.dumps(
             {
                 "result": "documentation_verified",
-                "documents": len(paths),
-                "rendered_mermaid_diagrams": len(diagrams),
+                "documents": len(corpus.documents),
+                "rendered_mermaid_diagrams": len(corpus.diagrams),
                 "browser_version": browser_version,
             }
         )
