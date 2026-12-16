@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 1
+converge_passes: 2
 converge_gap_passes: 0
 review_rounds: 7
 updated: 2026-12-16
@@ -103,3 +103,5 @@ on the human's behalf.
 - 2026-12-16 — review round 5: 0 applied, 0 rejected, 1 escalated
 - 2026-12-16 — review round 6: 1 applied, 0 rejected, 0 escalated
 - 2026-12-16 — review round 7: 3 applied, 0 rejected, 0 escalated; verified maintainer fixes already at the PR head (72a5e98, 203ffeb, 6744b05). All 160 offline checker tests passed.
+- 2026-12-16 — Review fixes (FR-004, FR-005): 3 reason cases, 2 configured-reference cases and 7 malformed named-image cases failed before their fixes. All 215 checker and delivery tests now pass, including omitted fields, conflicting references, bounded reads and no extra waits.
+- 2026-12-16 — Converged after 2 passes; no new tasks. Offline tools: 752 passed, 5 Docker-dependent skips, one timeout passed in isolation. Ruff, strict modules, application types, 76 Terraform tests and 190 document link/heading checks passed. The all-refs publication guard found unrelated local history; it passed on a clean single-branch clone at 6744b05. No live operations.
