@@ -79,3 +79,7 @@ on the human's behalf.
 - 2026-12-16 — paused after T017: Phase 5: US3 — Require complete candidate history done
 - 2026-12-16 — resumed: T018 fixture-only recovery rehearsal
 - 2026-12-16 — implement session: T018–T020 (Phase 6: US4 — Explain checks and recovery)
+- 2026-12-16 — T018–T020: rehearsal used local fixtures only. Reverted history failed, a matching replacement passed fresh complete, index, outbound and candidate checks; verified mismatch, same-tree drift and original SHA inventory. The diagnostic link failed before T019 and passed afterward. No published history repair.
+- 2026-12-16 — Phase 6 Linux: 247 focused tests passed; tools 722 passed, 4 opt-in image skips. Links and structure passed for 210 documents and 101 diagrams, including an exact match to the approved flow. Local render blocked by missing prepared Chromium. Effective hooks and complete local guard passed. Workflows unchanged; reviewed locks match main after base sync 96d4e0b (#245).
+- 2026-12-16 — Hosted run 49916421163 (1153fa4): draft candidate passed, both native tooling and app test steps passed. Windows cancelled during rendering; Ubuntu and images failed the frontend audit before the base sync. T021 still needs current candidate, aggregate, audit and native evidence, ready, dispatch/all-ref, merge group, main and actual hosted checkpoint hook invocation. No extra dispatch.
+- 2026-12-16 — paused after T020: Phase 6: US4 — Explain checks and recovery done
