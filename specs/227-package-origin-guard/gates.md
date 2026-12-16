@@ -61,3 +61,5 @@ on the human's behalf.
 - 2026-12-16 — T002 before T003: 15 new publication regressions failed as expected; 5 existing fixture tests passed
 - 2026-12-16 — T003: 669 tools tests passed on Linux, 4 opt-in image tests skipped; full local history, branch range, unchanged all-ref scan and draft gates passed
 - 2026-12-16 — paused after T003: Phase 2: Shared checks done
+- 2026-12-16 — resumed: T004 local publication regressions
+- 2026-12-16 — implement session: T004–T008 (Phase 3: Stop publication before the first push)

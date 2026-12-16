@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 GUARD = Path("code/tools/scripts/check_publication.py")
+INSTALLER = GUARD.with_name("publication_hooks.py")
 LOCK = Path("reflex.lock/bun.lock")
 PUBLIC = "https://registry.npmjs.org/example\n"
 PRIVATE = "https://" + "feedproxy" + ".example.invalid/npm/example\n"
@@ -31,11 +32,17 @@ def fixture_env(root: Path) -> dict[str, str]:
     return env
 
 
-def run(root: Path, *args: str, expected: int = 0) -> subprocess.CompletedProcess[str]:
+def run(
+    root: Path, *args: str, expected: int = 0, stdin: str = "", index: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    env = fixture_env(root)
+    if index:
+        env["GIT_INDEX_FILE"] = str(index)
     result = subprocess.run(
         args,
         cwd=root,
-        env=fixture_env(root),
+        env=env,
+        input=stdin,
         capture_output=True,
         text=True,
         errors="replace",
@@ -153,8 +160,7 @@ def test_clean_range_does_not_narrow_local_all_ref_check(repository, guard):
     assert result.stderr.strip() == "publication_history_contains_private_origin"
 
 
-@pytest.mark.parametrize("side_change", [True, False])
-def test_history_visits_side_parents_and_merge_resolutions(repository, guard, side_change):
+def merge_history(repository, side_change):
     def commit(message, tree, *parents):
         args = [arg for parent in parents for arg in ("-p", parent)]
         return run(repository, "git", "commit-tree", tree, *args, "-m", message).stdout.strip()
@@ -167,9 +173,13 @@ def test_history_visits_side_parents_and_merge_resolutions(repository, guard, si
     left = commit("Main", clean, base)
     right = commit("Side", changed if side_change else clean, base)
     merge = commit("Merge", clean if side_change else changed, left, right)
-    assert guard.first_introduction(repository, [merge], [base]) == (
-        right if side_change else merge
-    )
+    return merge, right if side_change else merge
+
+
+@pytest.mark.parametrize("side_change", [True, False])
+def test_history_visits_side_parents_and_merge_resolutions(repository, guard, side_change):
+    merge, introduction = merge_history(repository, side_change)
+    assert guard.first_introduction(repository, [merge], [oid(repository)]) == introduction
 
 
 def test_blob_limit_rejects_oversize_without_reading_contents(repository, guard, monkeypatch):
@@ -208,7 +218,9 @@ def test_required_history_must_be_complete_before_exclusion(repository, guard, m
         (repository / ".git/shallow").write_bytes((head + "\n").encode())
     else:
         obj = head if missing == "commit" else oid(repository, f"HEAD:{LOCK.as_posix()}")
-        (repository / ".git/objects" / obj[:2] / obj[2:]).unlink()
+        loose = repository / ".git/objects" / obj[:2] / obj[2:]
+        loose.chmod(0o600)  # Git writes read-only objects; Windows requires write access to unlink.
+        loose.unlink()
     with pytest.raises(guard.PublicationError) as error:
         guard.first_introduction(repository, [head], [head])
     message = str(error.value)
@@ -263,3 +275,119 @@ def test_check_suppresses_unsafe_filenames(repository):
 def test_invalid_cli_input_cannot_echo_settings(repository):
     result = run(repository, sys.executable, str(GUARD), "registry=fixture", expected=1)
     assert result.stderr.startswith("publication_input_invalid")
+
+
+def install(repository: Path, expected=0):
+    shutil.copyfile(Path(__file__).resolve().parents[3] / INSTALLER, repository / INSTALLER)
+    return run(repository, sys.executable, str(INSTALLER), "install", expected=expected)
+
+
+@pytest.mark.parametrize("deleted", [True, False])
+def test_commit_rechecks_exact_index(repository, deleted):
+    if deleted:
+        run(repository, "git", "config", "core.hooksPath", ".git/copilot-hooks")
+    install(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean control")
+    head = oid(repository)
+    (repository / LOCK).write_bytes(b"\0" + PRIVATE.encode())
+    run(repository, "git", "add", str(LOCK))
+    if deleted:
+        (repository / LOCK).unlink()
+    else:
+        (repository / LOCK).write_text(PUBLIC, encoding="utf-8")
+    result = run(repository, "git", "commit", "-m", "Blocked", expected=1)
+    assert "publication_index_contains_private_origin" in result.stderr
+    assert LOCK.as_posix() in result.stderr and "re-stage" in result.stderr
+    assert oid(repository) == head
+
+
+def test_index_uses_alternate_snapshot_and_rejects_changes(repository, guard, monkeypatch):
+    index = repository / ".git/alternate"
+    run(repository, "git", "read-tree", "HEAD", index=index)
+    run(repository, sys.executable, str(GUARD), "index", index=index)
+    (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
+    run(repository, "git", "add", str(LOCK), index=index)
+    run(repository, sys.executable, str(GUARD), "index")
+    result = run(repository, sys.executable, str(GUARD), "index", index=index, expected=1)
+    assert "publication_index_contains_private_origin" in result.stderr
+
+    def change_index(root, ids):
+        run(root, "git", "add", str(LOCK))
+        return None
+
+    monkeypatch.setattr(guard, "first_private_blob", change_index)
+    with pytest.raises(guard.PublicationError, match="^publication_input_invalid"):
+        guard.check_index(repository)
+
+
+def reverted(repository):
+    (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
+    run(repository, "git", "commit", "-am", "Introduction")
+    introduction = oid(repository)
+    run(repository, "git", "revert", "--no-edit", "HEAD")
+    return introduction
+
+
+@pytest.mark.parametrize("case", ["empty", "stale", "tag", "merge", "existing"])
+def test_push_blocks_every_update_before_transfer(repository, case):
+    base = oid(repository)
+    if case == "existing":
+        run(repository, "git", "push", "origin", "main")
+    before = run(repository, "git", "ls-remote", "origin").stdout
+    ref = "main"
+    if case == "merge":
+        merge, introduction = merge_history(repository, False)
+        ref = f"{merge}:refs/heads/merge"
+    else:
+        introduction = reverted(repository)
+    if case == "stale":
+        run(repository, "git", "update-ref", "refs/remotes/origin/main", oid(repository))
+        other = repository.parent / "other.git"
+        run(repository, "git", "init", "--bare", str(other))
+        run(repository, "git", "remote", "add", "other", str(other))
+        run(repository, "git", "push", "other", "main")
+        run(repository, "git", "config", "core.hooksPath", ".git/copilot-hooks")
+    if case == "tag":
+        run(repository, "git", "tag", "-a", "release", "-m", "Release")
+        ref = "refs/tags/release"
+    install(repository)
+    result = run(repository, "git", "push", "origin", f"{base}:refs/heads/clean", ref, expected=1)
+    assert "publication_history_contains_private_origin" in result.stderr
+    assert (
+        introduction in result.stderr
+        and "docs/security.md#package-origin-recovery" in result.stderr
+    )
+    assert run(repository, "git", "ls-remote", "origin").stdout == before
+
+
+def test_clean_first_push_deletion_and_incomplete_history(repository):
+    install(repository)
+    run(repository, "git", "push", "origin", "HEAD:refs/heads/new")
+    assert oid(repository.parent / "receiver.git", "new") == oid(repository)
+    run(repository, "git", "push", "origin", ":refs/heads/new")
+    (repository / ".git/shallow").write_bytes((oid(repository) + "\n").encode())
+    result = run(repository, "git", "push", "origin", "main", expected=1)
+    assert "publication_history_incomplete" in result.stderr and "--unshallow" in result.stderr
+    assert not run(repository, "git", "ls-remote", "origin").stdout
+
+
+def test_outbound_uses_only_advertised_history(repository):
+    introduction = reverted(repository)
+    head = oid(repository)
+    update = f"refs/heads/main {head} refs/heads/main "
+    run(repository, sys.executable, str(GUARD), "outbound", stdin=update + introduction + "\n")
+    for old in ("0" * 40, "f" * 40, "--all", "0" * 39):
+        result = run(
+            repository,
+            sys.executable,
+            str(GUARD),
+            "outbound",
+            stdin=update + old + "\n",
+            expected=1,
+        )
+        if old.startswith("f"):
+            assert "publication_history_incomplete" in result.stderr
+        elif len(old) == 40:
+            assert introduction in result.stderr
+        else:
+            assert "publication_input_invalid" in result.stderr
