@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 6
+converge_passes: 7
 converge_gap_passes: 0
 review_rounds: 9
 updated: 2026-12-16
@@ -116,3 +116,4 @@ on the human's behalf.
 - 2026-12-16 — Pass 6: converged after T027–T029. No gaps across 13 requirements, 4 success criteria, 12 scenarios, 7 plan targets and 29 tasks. All 359 offline publication and int-copy tests passed, including 104 focused cases. Windows/Linux script type checks, action pins, documentation links and applicable hooks in a full-depth branch clone passed. Hosted Windows and Linux source and tooling checks passed on 5ce5010 (run 49794735443). Integrated the ledger-only round 9 acknowledgements before recording this pass.
 - 2026-12-16 — T030 (review 6371729835, finding 1): both moved-tag summary tests and the workflow guard failed before the fix. The commit job now reports the verified pull digest directly, without a second lookup. Failed pulls still report validated evidence as unverified. 361 offline publication and int-copy tests and action pins passed.
 - 2026-12-16 — T031 (review 6371729835, finding 2): all eight listing/manifest timeout and size regressions read past the limit before the fix. Authorization, listing and destination now share one 30 s deadline and one access context with bounded streams. Expiry or oversize blocks the commit job before build with a fixed error. All 369 offline publication and int-copy tests passed.
+- 2026-12-16 — Pass 7: converged after T030 and T031. No gaps across 13 requirements, 4 success criteria, 12 scenarios, 7 plan targets and 31 tasks. All 369 locked offline publication and int-copy tests passed. Windows/Linux verifier type checks, workflow pins, documentation links and applicable hooks on a full-depth branch clone passed. Hosted Windows and Linux source and tooling checks passed on 0ce0c58 (run 49807694563). Independent review is still required.
