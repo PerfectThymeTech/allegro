@@ -783,6 +783,34 @@ def test_images_running_completes_only_serving_rows_by_name(image_case, missing)
         assert result.status == "fail" and "revisions_unreadable" in result.detail
 
 
+@pytest.mark.parametrize("named_image", [None, f"invalid {SENTINEL}"])
+def test_images_running_reports_configured_not_served_for_unreadable_recipient(
+    image_case, named_image
+):
+    module, world, context = image_case
+    template = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = template["image"]
+    configured = expected.replace("ghcr.io", "GHCR.IO")
+    template["image"] = configured
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    del world[RUNTIME_REVISIONS]["value"][0]["properties"]["template"]
+    world[path] = {"properties": {}}
+    if named_image is not None:
+        world[path]["properties"]["template"] = {"containers": [{"image": named_image}]}
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert f"ca-runtime: expected {expected}" in result.detail
+    assert f"configured {configured}" in result.detail and "served" not in result.detail
+    assert "runtime--1" in result.detail and "revisions_unreadable" in result.detail
+    assert SENTINEL not in result.detail
+    for request in (RUNTIME_ID, RUNTIME_REVISIONS, path):
+        assert context.access.requests.count((request, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
 @pytest.mark.parametrize(
     "page",
     [

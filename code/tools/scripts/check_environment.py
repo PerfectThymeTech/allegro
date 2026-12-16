@@ -496,7 +496,7 @@ class ImageObservation:
 
 
 def observe_recipient(
-    revision: str, state: dict[str, Any], expected: str, named: dict[str, Any]
+    revision: str, state: dict[str, Any], expected: str, named: dict[str, Any], configured: str
 ) -> ImageObservation:
     actual = template_image(state)
     named_image = template_image(named)
@@ -529,14 +529,14 @@ def observe_recipient(
     if not causes:
         return ImageObservation("pass", f"{revision} {actual}")
     if conflict:
-        served = f" list image {actual}, named image {named_image}"
+        reference = f"list image {actual}, named image {named_image}"
     elif malformed and actual:
-        served = f" list image {actual}"
+        reference = f"list image {actual}"
     else:
-        served = f" served {actual}" if actual else ""
+        reference = f"served {actual}" if actual else f"configured {configured}"
     return ImageObservation(
         "stale" if mismatch and not unreadable else "fail",
-        f"{revision}{served}, {', '.join(causes)}",
+        f"{revision} {reference}, {', '.join(causes)}",
     )
 
 
@@ -564,7 +564,8 @@ def observe_image(context: Context, key: str) -> ImageObservation:
     image = template_image(properties)
     problems = []
     references = []
-    serving = {}
+    serving = None
+    terminal = True
     if image is None or not image_matches(expected, image):
         problems.append(
             f"configured {image}, template_mismatch" if image else "template_unreadable"
@@ -575,15 +576,15 @@ def observe_image(context: Context, key: str) -> ImageObservation:
             reason = "revisions_unreadable" if serving is None else "no_serving_revision"
             problems.append(f"configured {image}, {reason}")
 
-    terminal = bool(problems)
-    for revision, state in (serving or {}).items():
-        completed, named = serving_detail(context, app_id, revision, state)
-        recipient = observe_recipient(revision, completed, expected, named)
-        if recipient.status == "pass":
-            references.append(f"{name} {recipient.detail}")
-        else:
-            problems.append(recipient.detail)
-            terminal |= recipient.status == "fail"
+        terminal = not serving
+        for revision, state in (serving or {}).items():
+            completed, named = serving_detail(context, app_id, revision, state)
+            recipient = observe_recipient(revision, completed, expected, named, image)
+            if recipient.status == "pass":
+                references.append(f"{name} {recipient.detail}")
+            else:
+                problems.append(recipient.detail)
+                terminal |= recipient.status == "fail"
 
     if not problems:
         return ImageObservation("pass", "; ".join(references))
