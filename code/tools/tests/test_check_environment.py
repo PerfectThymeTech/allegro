@@ -941,6 +941,37 @@ def test_images_running_keeps_named_failures_when_completing_a_row(
 
 
 @pytest.mark.parametrize(
+    ("named_detail", "reason"),
+    [
+        (None, "ImagePullBackOff"),
+        (SENTINEL, "ImagePullBackOff"),
+        ("ErrImagePull", "ErrImagePull"),
+    ],
+)
+def test_images_running_keeps_safe_reason_when_named_read_finds_inactive(
+    image_case, named_detail, reason
+):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    del listed["active"]
+    listed["runningStateDetails"] = "ImagePullBackOff"
+    world[path] = {"properties": {"active": False}}
+    if named_detail is not None:
+        world[path]["properties"]["runningStateDetails"] = named_detail
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    image = listed["template"]["containers"][0]["image"]
+    assert f"runtime--1 served {image}, inactive, {reason}" in result.detail
+    assert SENTINEL not in result.detail
+    assert context.access.requests.count((path, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
+@pytest.mark.parametrize(
     "named",
     [
         {"template": None},

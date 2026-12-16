@@ -167,8 +167,10 @@ reports both references and fails without retrying. A follow-up can omit fields 
 but an explicitly malformed template or image (including `null`) fails with `revisions_unreadable`.
 The report retains the valid list reference for diagnosis. The check also fails
 immediately if a revision serving the expected image is inactive or unhealthy.
-If the list lacks a recognized failure reason, the check looks up that serving revision by name.
-It reports a known code such as `ImagePullBackOff`, or falls back to known states or `unknown`.
+If a failed revision lacks a recognized reason in the list, the check looks it up by name.
+If the named read reveals a failure but supplies no recognized reason, the check keeps a known
+code such as `ImagePullBackOff` from the list. Only when neither read supplies a recognized code
+does it fall back to known states or `unknown`.
 
 If either check fails, investigate the reported app and reason or roll back. When both pass, record every
 serving revision and full reference from the `images-running` pass detail as described in

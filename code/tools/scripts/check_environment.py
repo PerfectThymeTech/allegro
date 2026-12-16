@@ -441,7 +441,7 @@ def serving_detail(
     if state.get("runningState") in (None, *READY_REVISION_STATES) and "runningState" in fields:
         merged["runningState"] = fields["runningState"]
     if not has_failure or listed_reason is None:
-        merged["runningStateDetails"] = revision_reason(fields)
+        merged["runningStateDetails"] = revision_reason(fields) or listed_reason
     return merged, fields
 
 
