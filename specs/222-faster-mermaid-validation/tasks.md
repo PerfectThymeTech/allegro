@@ -14,7 +14,7 @@ Start only after approval. Tests are required by FR-018 and constitution IX.
 
 **Checkpoint:** Both paths can use the same corpus, diagram identities and safe measurements.
 
-- [ ] T002 In `code/tools/tests/test_verify_docs.py` test discovery, single titles, local links, images and duplicate fragments, empty fences, duplicate diagrams, missing corpus and original fence lines across files. Preserve existing `code/tools/tests/test_static_checks.py` coverage (FR-011, FR-013, FR-018).
+- [X] T002 In `code/tools/tests/test_verify_docs.py` test discovery, single titles, local links, images and duplicate fragments, empty fences, duplicate diagrams, missing corpus and original fence lines across files. Preserve existing `code/tools/tests/test_static_checks.py` coverage (FR-011, FR-013, FR-018).
 - [ ] T003 Add `Document.references` and `Diagram.location` per [data-model.md](data-model.md) in `code/tools/scripts/verify_docs.py`. Preserve sorted full discovery and source identity before filtering; verify T002.
 
 ## Phase 3: US1 — Timed full validation (P1)

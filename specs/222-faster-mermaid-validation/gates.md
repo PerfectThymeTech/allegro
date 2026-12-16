@@ -58,3 +58,5 @@ on the human's behalf.
 - 2026-12-16 — approved for implementation by @marvinbuss (PR #237 comment 7786739872, revision 4022d7b); T018 benchmark dispatch not authorized.
 - 2026-12-16 — implement session: T001 (Phase 1: Setup)
 - 2026-12-16 — paused after T001: Phase 1: Setup done
+- 2026-12-16 — resumed: T002 after phase 1 (PR #237 comment 7788240832). Keep full validation; coordinate later Foundation CI work with #235 (package origins) and #236 (delivery checks). No benchmark dispatch authorized.
+- 2026-12-16 — implement session: T002–T003 (Phase 2: Foundational prerequisites)
