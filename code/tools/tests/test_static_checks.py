@@ -1,6 +1,7 @@
 """Regression tests for portable, offline repository checks."""
 
 import json
+import os
 import re
 import secrets
 import shlex
@@ -486,73 +487,165 @@ def test_frontend_cleanup_command_needs_no_metadata(publication, monkeypatch, tm
     ]
 
 
-@pytest.mark.parametrize("failed", [False, True])
-def test_frontend_commands_always_restore_public_lock(monkeypatch, tmp_path, failed):
+@pytest.fixture
+def generation(monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(SCRIPTS))
-    from types import SimpleNamespace
-
     import ci
 
     monkeypatch.setattr(ci, "ROOT", tmp_path)
-    lock = tmp_path / "code/management/reflex.lock/bun.lock"
-    lock.parent.mkdir(parents=True)
-    lock.write_text("{}")
-    commands = []
+    for key in list(os.environ):
+        if key.startswith("GIT_") or key in ("CI", "GITHUB_ACTIONS", "NPM_CONFIG_REGISTRY"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    subprocess.run(["git", "init", "-q", "--template="], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text(".local/\n.web/\n.venv/\n.env\n")
+    project = tmp_path / "code/management"
+    lock = project / "reflex.lock"
+    lock.mkdir(parents=True)
+    (lock / "bun.lock").write_bytes(b"sha512-reviewed\n")
+    (lock / "package.json").write_bytes(b'{"devDependencies":{"vite":"8.3.4"}}')
+    subprocess.run(["git", "add", "code"], cwd=tmp_path, check=True)
+    (project / "new.py").write_text("working input")
+    (project / ".env").write_text("ignored")
+    local = tmp_path / "code/.local"
+    local.mkdir()
+    (local / "feeds.toml").write_text(
+        '[environment]\nNPM_CONFIG_REGISTRY = "https://mirror.example.invalid/npm/"\n'
+    )
+    monkeypatch.setenv("BUN_CONFIG_DEFAULT_REGISTRY", "https://explicit.example.invalid/")
+    return ci, lock
 
-    def execute(command, **options):
+
+@pytest.mark.parametrize("action", ["frontend", "test", "quick"])
+def test_generation_keeps_worktree_and_index_portable_during_writes(
+    generation, monkeypatch, action, capsys
+):
+    from threading import Event, Thread
+    from types import SimpleNamespace
+
+    import psutil
+
+    ci, lock = generation
+    roots = set()
+    commands = []
+    writing, resume = Event(), Event()
+    errors = []
+
+    def spawn(command, *, cwd, env, stdout, **options):
+        roots.add(cwd)
         commands.append(command)
-        if len(commands) == 1 and failed:
-            raise subprocess.CalledProcessError(1, command)
-        return SimpleNamespace(returncode=0)
+        assert cwd.is_relative_to(ci.ROOT / "code/.local")
+        assert Path(command[0]).is_relative_to(lock.parent / ".venv")
+        assert (cwd / "new.py").read_text() == "working input"
+        assert not (cwd / ".env").exists()
+        assert not (cwd.parent / ".local/feeds.toml").exists()
+        if not (
+            env["NPM_CONFIG_REGISTRY"].startswith("https://mirror.example.invalid/")
+            and env["BUN_CONFIG_DEFAULT_REGISTRY"].startswith("https://explicit.example.invalid/")
+        ):
+            raise RuntimeError("mirror_precedence_changed")
+        if "export" in command or "pytest" in command:
+            copy = cwd / "reflex.lock"
+            assert (copy / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+            (copy / "bun.lock").unlink()
+            (copy / "package.json").write_text('{"devDependencies":{"vite":"^8.3.4"}}')
+            private = "https://" + "feedproxy" + ".example.invalid"
+            (copy / "package-lock.json").write_text(private)
+            stdout.write("registry=" + private)
+            writing.set()
+            assert resume.wait(10)
+        return SimpleNamespace(wait=lambda **options: 0)
 
-    monkeypatch.setattr(ci.subprocess, "run", execute)
-    if failed:
-        with pytest.raises(subprocess.CalledProcessError):
-            ci.run("uv", "run", "reflex", "export")
+    def generate():
+        try:
+            ci.main()
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            writing.set()
+
+    monkeypatch.setattr(sys, "argv", ["ci.py", action])
+    monkeypatch.setattr(ci, "run", lambda *args: None)
+    monkeypatch.setattr(psutil, "Popen", spawn)
+    thread = Thread(target=generate)
+    thread.start()
+    try:
+        assert writing.wait(10)
+        assert sorted(p.name for p in lock.iterdir()) == ["bun.lock", "package.json"]
+        subprocess.run(["git", "add", "code/management/reflex.lock"], cwd=ci.ROOT, check=True)
+        for path, reviewed in (
+            ("bun.lock", b"sha512-reviewed\n"),
+            ("package.json", b'{"devDependencies":{"vite":"8.3.4"}}'),
+        ):
+            staged = subprocess.check_output(
+                ["git", "show", f":code/management/reflex.lock/{path}"], cwd=ci.ROOT
+            )
+            if staged != reviewed or (lock / path).read_bytes() != reviewed:
+                pytest.fail("tracked_lock_changed", pytrace=False)
+    finally:
+        resume.set()
+        thread.join(10)
+    if errors:
+        raise errors[0]
+    assert len(roots) == 1 and not roots.pop().exists()
+    assert [cmd[2] for cmd in commands] == {
+        "frontend": ["reflex", "reflex", "playwright"],
+        "test": ["reflex", "pytest"],
+        "quick": ["pytest"],
+    }[action]
+    assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+    if any("feedproxy" in stream or "registry=" in stream for stream in capsys.readouterr()):
+        pytest.fail("generation_output_disclosed", pytrace=False)
+
+
+@pytest.mark.parametrize("change", ["edit", "add", "delete"])
+def test_overlapping_generation_preserves_contributor_changes(generation, change):
+    ci, lock = generation
+    with pytest.raises(RuntimeError, match="^frontend_lock_conflict$"):
+        with ci.management_workspace() as first:
+            with pytest.raises(RuntimeError, match="^frontend_lock_conflict$"):
+                with ci.management_workspace() as second:
+                    assert first != second and first.exists()
+                    target = lock / ("new.lock" if change == "add" else "bun.lock")
+                    if change == "delete":
+                        target.unlink()
+                    else:
+                        target.write_bytes(b"contributor")
+            assert not second.exists() and first.exists()
+    assert not first.exists()
+    if change == "delete":
+        assert not target.exists()
     else:
-        ci.run("uv", "run", "reflex", "export")
-    assert len(commands) == 2
-    assert commands[1][-1] == "frontend"
-    assert "--no-sync" in commands[1]
+        assert target.read_bytes() == b"contributor"
 
 
-@pytest.mark.parametrize(
-    "command",
-    [
-        ("uv", "run", "--directory", "code/management", "--locked", "reflex", "init"),
-        ("uv", "run", "--directory", "code/management", "--locked", "python", "-m", "pytest"),
-    ],
-)
-def test_reflex_runs_leave_the_saved_frontend_lock_as_found(monkeypatch, tmp_path, command):
-    # Falling back to npm on the Windows runner, Reflex loosened vite to ^8.3.4 and swapped the
-    # Bun lock for npm's; the audit's checks then ran against the rewritten lock.
-    monkeypatch.syspath_prepend(str(SCRIPTS))
-    from types import SimpleNamespace
+@pytest.mark.parametrize("exception", [KeyboardInterrupt, RuntimeError])
+def test_generation_disposes_only_owned_writes(generation, exception):
+    ci, lock = generation
+    with pytest.raises(exception):
+        with ci.management_workspace() as work:
+            (work / "code/management/reflex.lock/bun.lock").unlink()
+            raise exception
+    assert not work.exists()
+    assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
 
-    import ci
 
-    monkeypatch.setattr(ci, "ROOT", tmp_path)
-    directory = tmp_path / "code/management/reflex.lock"
-    directory.mkdir(parents=True)
-    (directory / "bun.lock").write_text("{}")
-    (directory / "package.json").write_text('{"devDependencies": {"vite": "8.3.4"}}')
-    commands = []
-
-    def execute(arguments, **options):
-        commands.append(arguments)
-        if len(commands) == 1:
-            (directory / "bun.lock").unlink()
-            (directory / "package-lock.json").write_text("{}")
-            (directory / "package.json").write_text('{"devDependencies": {"vite": "^8.3.4"}}')
-        return SimpleNamespace(returncode=0)
-
-    monkeypatch.setattr(ci.subprocess, "run", execute)
-    ci.run(*command)
-    assert sorted(path.name for path in directory.iterdir()) == ["bun.lock", "package.json"]
-    assert (directory / "bun.lock").read_text() == "{}"
-    package = json.loads((directory / "package.json").read_text())
-    assert package["devDependencies"]["vite"] == "8.3.4"
-    assert commands[-1][-1] == "frontend"
+@pytest.mark.parametrize("link", ["local", "input"])
+def test_generation_rejects_linked_paths(generation, link):
+    ci, lock = generation
+    try:
+        if link == "local":
+            local = ci.ROOT / "code/.local"
+            local.rename(ci.ROOT / "outside")
+            local.symlink_to(ci.ROOT / "outside", target_is_directory=True)
+        else:
+            (lock.parent / "linked").symlink_to(lock / "bun.lock")
+    except OSError:
+        pytest.skip("symbolic links unavailable")
+    with pytest.raises(RuntimeError, match="^frontend_workspace_invalid$"):
+        with ci.management_workspace():
+            pytest.fail("linked input accepted")
 
 
 @pytest.mark.parametrize("digest", ["a" * 64, "b" * 64])
