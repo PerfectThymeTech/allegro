@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
         "connect",
         "late_response",
         "lost_response",
+        "async_start",
         "stop_rotation_ack",
         "large_start",
         "large_identity",
@@ -265,6 +266,14 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
                         ctl.now = lambda: binding["deadline"]
                     if fault == "lost_response":
                         raise TimeoutError()
+                    if fault == "async_start":
+                        return httpx.Response(
+                            202,
+                            headers={
+                                "Location": "https://management.azure.com/fixture-operation",
+                                "Retry-After": "1",
+                            },
+                        )
                     if fault == "large_start":
                         return httpx.Response(200, stream=oversized)
                 return httpx.Response(200, json=started)
@@ -390,6 +399,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         "connect",
         "late_response",
         "lost_response",
+        "async_start",
         "large_start",
         "large_identity",
     ):
@@ -409,6 +419,11 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
             )
         assert dispatch("/v1/runs", binding).status_code == 403
         assert posts.count(job + "/start") <= 1
+        if fault == "async_start":
+            assert run["host_id"] is None
+            fresh = {**binding, "run_id": 106, "execution_ref": "e" * 32, "nonce": "f" * 32}
+            assert dispatch("/v1/runs", fresh).status_code == 403
+            assert posts == [job + "/start"]
         return
     assert dispatch("/v1/runs", binding).status_code == 200
     check_recovery()

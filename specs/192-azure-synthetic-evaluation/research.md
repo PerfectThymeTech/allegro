@@ -582,3 +582,24 @@ without proving private transport, replay prevention, receipt projection
 and cancellation is not a minimal fix. No such service is selected.
 The revised proposal supplements ARM with authenticated application proof;
 it still gives the runner no direct route to the evaluator or mutable template.
+
+### Open platform evidence: asynchronous Jobs Start
+
+The [Jobs Start contract](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/jobs/start?view=rest-resource-manager-containerapps-2026-07-01)
+documents `Location` and `Retry-After` for `202`; that is not evidence that the
+terminal operation response identifies the exact job execution. The
+[ARM async permission guidance](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/async-operations#permission-for-tracking-async-status)
+also warns that scope limited to an individual resource is not sufficient for
+async operation tracking. Neither reference proves this controller can read
+the required operation with its approved job-scoped role.
+
+**Open, platform owner:** Supply the exact authenticated operation URL and
+terminal response contract, evidence that the operation comes from the one
+bodyless Start and identifies the named execution on that job, and proof of
+the minimum effective read permission under the approved scope. Wider
+permissions require separate review. Until then, quarantine unresolved starts
+and block further admission. Do not retry Start, list executions, infer an ID,
+expand RBAC or run a live probe in this PR. Continue to require named cleanup
+even when that operation resolves after cancellation or expiry, and offline
+adapter coverage for both resolvable and unresolved responses. The unresolved
+mock is regression coverage only, not platform qualification.

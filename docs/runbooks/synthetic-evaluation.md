@@ -290,6 +290,16 @@ ARM to 64 KiB and GitHub review metadata to 4 MiB per response. Clients request
 uncompressed bytes and close oversized streams without logging their contents.
 An unreadable Start response still counts as an uncertain launch.
 
+**Async Start release blocker:** A `202` without a verified named execution
+quarantines the start and blocks new admission. Do not retry Start, list
+executions or infer an ID. Before qualifying this path, the platform owner
+must document the exact operation URL and terminal response, show how it binds
+to the single Start and its named execution, and demonstrate the minimum read
+permission under the approved job scope. Review any wider permission separately.
+Require offline tests for resolvable and unresolved responses, including named
+cleanup if cancellation or expiry happens before the operation resolves. Mock
+responses do not qualify the platform path.
+
 **Every verdict retains the slot until cleanup is confirmed.** Require matching ARM
 terminal state, consistent end time, expected exits and no pending calls, uncertain
 launch or delayed work. A 202, silence or local socket closure proves neither shutdown
