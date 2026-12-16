@@ -73,3 +73,4 @@ on the human's behalf.
 - 2026-12-16 — paused after T001: Phase 1: Setup done
 - 2026-12-16 — resumed: T002 (Phase 2: Foundation)
 - 2026-12-16 — implement session: T002–T005 (Phase 2: Foundation)
+- 2026-12-16 — paused after T005: Phase 2: Foundation done
