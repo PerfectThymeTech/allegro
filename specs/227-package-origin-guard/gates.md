@@ -83,3 +83,5 @@ on the human's behalf.
 - 2026-12-16 — Phase 6 Linux: 247 focused tests passed; tools 722 passed, 4 opt-in image skips. Links and structure passed for 210 documents and 101 diagrams, including an exact match to the approved flow. Local render blocked by missing prepared Chromium. Effective hooks and complete local guard passed. Workflows unchanged; reviewed locks match main after base sync 96d4e0b (#245).
 - 2026-12-16 — Hosted run 49916421163 (1153fa4): draft candidate passed, both native tooling and app test steps passed. Windows cancelled during rendering; Ubuntu and images failed the frontend audit before the base sync. T021 still needs current candidate, aggregate, audit and native evidence, ready, dispatch/all-ref, merge group, main and actual hosted checkpoint hook invocation. No extra dispatch.
 - 2026-12-16 — paused after T020: Phase 6: US4 — Explain checks and recovery done
+- 2026-12-16 — resumed: T021 cross-platform publication evidence at 7233d50
+- 2026-12-16 — implement session: T021 (Phase 7: Cross-cutting verification)
