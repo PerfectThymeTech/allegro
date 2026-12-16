@@ -12,6 +12,7 @@ from pathlib import Path
 import httpx
 import scan_publication
 import verify_published_images as verifier
+from copy_process import CopyStopUnconfirmed, run_copy
 
 IMAGES = ("runtime", "management")
 ROOT = "ghcr.io/perfectthymetech/allegro"
@@ -91,7 +92,7 @@ def resolve(client, source, version, *, deadline):
     return candidates, blockers
 
 
-def reconcile(client, candidate, version, outcome, deadline):
+def reconcile(client, candidate, version, outcome, deadline, *, timed_out):
     """A failed Buildx invocation can still have committed the manifest."""
     outcome.write = "unknown"
     if time.monotonic() >= deadline:
@@ -107,21 +108,23 @@ def reconcile(client, candidate, version, outcome, deadline):
         # An unreadable response is not evidence that the write failed.
         return
     if observed is None:
-        outcome.write = "absent"
+        # A request already accepted by the registry can finish after the local timeout.
+        if not timed_out:
+            outcome.write = "absent"
     else:
         outcome.observed = observed
         if observed == candidate.digest:
             outcome.write = "written"
 
 
-def promote(client, candidate, source, version, outcome, run, deadline):
+def promote(client, candidate, source, version, outcome, copy, deadline):
     image = candidate.repository
     remaining = deadline - time.monotonic()
     if remaining < 1:
         outcome.reason = "release deadline reached"
         return
     try:
-        run(
+        copy(
             [
                 "docker",
                 "buildx",
@@ -132,13 +135,16 @@ def promote(client, candidate, source, version, outcome, run, deadline):
                 f"{image}:{version}",
                 candidate.reference,
             ],
-            capture_output=True,
             timeout=min(300, remaining),
-            check=True,
         )
-    except OSError, subprocess.SubprocessError:
-        outcome.reason = "copy failed"
-        reconcile(client, candidate, version, outcome, deadline)
+    except CopyStopUnconfirmed:
+        outcome.write = "unknown"
+        outcome.reason = "copy termination unconfirmed"
+        return
+    except (OSError, subprocess.SubprocessError) as error:
+        timed_out = isinstance(error, subprocess.TimeoutExpired)
+        outcome.reason = "copy timed out" if timed_out else "copy failed"
+        reconcile(client, candidate, version, outcome, deadline, timed_out=timed_out)
         return
 
     outcome.write = "written"
@@ -163,7 +169,7 @@ def promote(client, candidate, source, version, outcome, run, deadline):
     outcome.reason = "verified" if outcome.verified else "digest mismatch"
 
 
-def publish(client, candidates, source, version, report, run, deadline):
+def publish(client, candidates, source, version, report, copy, deadline):
     print(f"### Release `{version}` from `{source}`\n", file=report)
     for candidate in candidates:
         print(f"- {candidate.name}: scanned `{candidate.digest}`", file=report)
@@ -172,7 +178,7 @@ def publish(client, candidates, source, version, report, run, deadline):
     outcomes = {candidate.name: Outcome() for candidate in candidates}
     for candidate in candidates:
         outcome = outcomes[candidate.name]
-        promote(client, candidate, source, version, outcome, run, deadline)
+        promote(client, candidate, source, version, outcome, copy, deadline)
         if not outcome.verified:
             break
 
@@ -199,7 +205,7 @@ def publish(client, candidates, source, version, report, run, deadline):
     return 0 if success else 2
 
 
-def main(*, client=None, run=subprocess.run):
+def main(*, client=None, run=subprocess.run, copy=run_copy):
     sha = os.environ.get("GITHUB_SHA", "")
     version = os.environ.get("RELEASE_VERSION", "")
     started = os.environ.get("RELEASE_STARTED", "")
@@ -239,7 +245,7 @@ def main(*, client=None, run=subprocess.run):
             if blockers:
                 print("Release preflight failed; no writes", *blockers, sep="\n\n", file=report)
                 return 2
-            return publish(registry, candidates, source, version, report, run, deadline)
+            return publish(registry, candidates, source, version, report, copy, deadline)
 
 
 if __name__ == "__main__":

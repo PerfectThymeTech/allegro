@@ -162,6 +162,10 @@ deadline stops publication, check **both** outcomes in the summary. A confirmed 
 `written` even if verification ran out of time. A copy that timed out without conclusive readback
 is `unknown`, not safe to repeat. No further copy starts after expiry.
 
+On timeout the coordinator stops the Docker launcher and its Buildx process group before
+checking the destination. If shutdown cannot be confirmed, it skips that check. A 404 after
+a timeout still means `unknown`: a registry request may already be in flight.
+
 After a copy error, the coordinator spends at most 30 seconds checking the destination, including
 anonymous authorization. An expired, oversized, invalid or conflicting response leaves the write
 `unknown`. Inspect both tags before taking any action; `unknown` does not mean absent.

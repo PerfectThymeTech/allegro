@@ -145,7 +145,11 @@ reporting by limiting this readback to at most 30 seconds, including anonymous
 authorization (64 KiB) and the manifest or error response (4 MiB). Only a
 validated matching manifest confirms the write. Only explicit absence
 confirms a missing tag. On timeout, oversize, malformed or conflicting
-evidence keep the write `unknown`. Do not retry a write.
+evidence keep the write `unknown`. Reserve part of the copy timeout to
+stop and wait for the entire Docker/Buildx process group before readback.
+Skip readback if termination cannot be confirmed. After a timeout, even
+a conclusive 404 cannot exclude a pending remote write. Only a validated
+matching manifest can settle that timeout as written. Do not retry a write.
 
 The runbook must give the release maintainer these recovery steps:
 

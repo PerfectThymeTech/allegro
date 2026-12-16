@@ -139,7 +139,10 @@ class ReleaseRegistry:
     def release(self):
         import publish_release
 
-        return publish_release.main(client=self.client, run=self.run)
+        def copy(command, *, timeout):
+            self.run(command, timeout=timeout, capture_output=True, check=True)
+
+        return publish_release.main(client=self.client, run=self.run, copy=copy)
 
     @property
     def copies(self):
@@ -735,6 +738,36 @@ def test_expiry_between_verified_runtime_and_management_copy(
     assert "runtime: write=written, verified=yes" in summary
     assert "management: write=not attempted, verified=no" in summary
     assert "partial publication" in summary and "deadline" in summary
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+def test_unconfirmed_copy_shutdown_skips_readback(registry, image, monkeypatch, capsys):
+    from copy_process import CopyStopUnconfirmed
+
+    run = registry.run
+
+    def fail_to_stop(command, **kwargs):
+        result = run(command, **kwargs)
+        if f"{ROOT}/{image}:{VERSION}" in command:
+            raise CopyStopUnconfirmed(PRIVATE)
+        return result
+
+    monkeypatch.setattr(registry, "run", fail_to_stop)
+    summary = assert_stopped(registry, image, capsys)
+    assert f"{image}: write=unknown, verified=no" in summary
+    assert "termination unconfirmed" in summary
+    assert registry.history[-1] == registry.copies[-1]
+
+
+@pytest.mark.parametrize("image", DIGESTS)
+def test_timed_out_copy_cannot_prove_absence_from_a_single_read(registry, image, capsys):
+    registry.failures[f"{ROOT}/{image}:{VERSION}"] = "timeout"
+    registry.after_copy[image, VERSION] = httpx.Response(
+        404, json={"errors": [{"code": "MANIFEST_UNKNOWN"}]}
+    )
+    summary = assert_stopped(registry, image, capsys)
+    assert f"{image}: write=unknown, verified=no" in summary
+    assert registry.history[-1] == ("read", image, VERSION)
 
 
 @pytest.mark.parametrize("image", DIGESTS)

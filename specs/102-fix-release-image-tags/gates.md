@@ -16,7 +16,7 @@ converge: converged
 converge_passes: 9
 converge_gap_passes: 0
 review_rounds: 11
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Gate ledger: 102-fix-release-image-tags
@@ -124,3 +124,4 @@ on the human's behalf.
 - 2026-12-16 — T033 (review 6377563682, finding 1, applied): 16 combined source/destination cases failed before the fix. Both packages now report a confirmed duplicate independently of source failure; without source evidence a 404 remains inconclusive. The same deadline shrank from 9 to 5 seconds in the fake registry, with no scans or writes. All 401 offline publication and int-copy checks passed.
 - 2026-12-16 — T034 (review 6377563682, finding 2, applied): expanded 12 management-only cases to 24 named cases across both images. Mismatch fixtures pair the affected image bytes with a media type or digest from the other package. All 40 focused cases (24 ambiguous sources and 16 combined diagnostics) passed with no scans or writes.
 - 2026-12-16 — Pass 9: converged after T033 and T034, addressing both findings in review 6377563682. No gaps across 13 requirements, 4 success criteria, 12 scenarios, 7 plan targets and 34 tasks. All 413 locked offline publication and int-copy cases passed, including 40 focused regressions. Script type checks for Windows and Linux, action pins, documentation links and applicable hooks on a full-depth branch clone passed. Hosted CI and independent conformance review remain separate gates.
+- 2026-12-17 — T035 (4954121791, applied): the old launcher allowed a synthetic late write. The owned Docker group now stops and is waited for within the copy budget before readback. Failed shutdown skips readback; a timeout plus 404 stays unknown. The real local launcher regression passed on Windows and an offline Ubuntu process-group check prevented a delayed write. Both images passed timeout and no-retry cases.

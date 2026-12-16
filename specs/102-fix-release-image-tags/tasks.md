@@ -71,6 +71,7 @@ assert the actionable summary and zero writes, restore them and rerun.
 - [X] T032 [US1] Charge setup and every publication phase to one release-job deadline, reserving time for the redacted summary. Exercise expiry before and after writes offline, preserving both outcomes and stopping further writes without retries (FR-008, FR-013).
 - [X] T033 [US1] Check each version destination even after its source fails. Report confirmed duplicates alongside source blockers, never infer absence without a verified source, and test both packages with the existing release deadline and zero writes (FR-002, FR-003, FR-008, FR-012).
 - [X] T034 [US1] Run every ambiguous-source regression for runtime and management with image-specific media and digest mismatches. Require a named blocker, no scan and zero writes for each case (FR-008, FR-012, T018).
+- [X] T035 [US1] Stop and wait for the owned copy process group before reconciling a timeout. Test a launcher with a late-writing child and retain uncertainty when termination or the remote write cannot be confirmed (FR-008, FR-013).
 
 ## Dependencies and execution order
 
