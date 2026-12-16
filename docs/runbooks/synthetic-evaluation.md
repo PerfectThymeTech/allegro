@@ -93,7 +93,8 @@ production credentials.
    dispatch `prepare` with only the PR number and full reviewed head SHA. Use the first
    attempt on GitHub-hosted `ubuntu-24.04`; leave `TF_RUNNER_LABELS` unset. Verify GitHub
    API access, immutable owner and repository IDs, same-repository head and current
-   independent human approval with write authority. Recheck before build, publication
+   independent human approval with write authority, including for a bot-authored revision.
+   Exclude the PR and commit authors by account ID. Recheck before build, publication
    and execution. A changed SHA needs fresh review, build and promotion.
 2. **Build job:** verify checkout HEAD without persisted credentials. Use the fixed
    synthetic target, pinned bases and bounded context. No Azure, package write, secrets
@@ -133,7 +134,8 @@ for the exact environment review comments, fingerprints and build inputs.
   for CI plus the T046 application, separate from runtime: peak RPM/TPM, both Language
   rates, request and document maxima, bursts, reserves, backlog and time budget. At plan
   and again immediately before apply reject missing or insufficient evidence, age over
-  30 days, earlier expiry or changed terms, capacity or assumptions.
+  30 days, earlier expiry or changed terms, capacity or assumptions. The final UTC-date
+  check happens after preflight and saved-plan inspection; a rollover can invalidate the plan.
 - Require **independent controller review** by a second authorized user: actual code,
   separate main build and pinned promotion, external HTTPS exposure and effective rights.
   Check the [tenant and private state prerequisites](terraform-delivery.md#synthetic-control-api-prerequisite).

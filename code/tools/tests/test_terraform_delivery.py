@@ -476,6 +476,47 @@ def test_evaluation_guard_rechecks_before_each_operation(
         assert not any(c[:2] == ["terraform", "plan"] for c in commands)
 
 
+@pytest.mark.parametrize("boundary", ["expiry", "day_31"])
+def test_evidence_rollover_during_apply_preflight(
+    evaluation_case, execution_case, monkeypatch, boundary
+):
+    from dataclasses import replace
+
+    from synthetic_evidence import sizing_fingerprint
+    from synthetic_fixtures import fixed_clock
+
+    module, deliver, commands, record, proof, *_ = evaluation_case
+    model = record["evidence"][0]
+    subscription = model["value_or_ref"]["subscription_id"]
+    day = 0 if boundary == "expiry" else 29
+    today = fixed_clock(day * 86400).date()
+    if boundary == "expiry":
+        model["expiry"] = today.isoformat()
+        record["sizing"]["fingerprint"] = sizing_fingerprint(record, subscription)
+        proof["reviewed_configuration"] = replace(execution_case[1], environment="int").fingerprint
+    monkeypatch.setattr(module, "utc_today", lambda: today)
+    plan = deliver()["plan_sha256"]
+    commands.clear()
+    freeze = module.evaluation_freeze
+
+    def cross_midnight(*args, **kwargs):
+        nonlocal today
+        today = fixed_clock((day + 1) * 86400).date()
+        return freeze(*args, **kwargs)
+
+    monkeypatch.setattr(module, "evaluation_freeze", cross_midnight)
+    with pytest.raises(module.EvidenceError) as denied:
+        deliver("apply", plan)
+    expected = (
+        {"field": "evidence.model.expiry", "problem": "expired"}
+        if boundary == "expiry"
+        else {"field": "sizing.prices.observed", "problem": "not_current"}
+    )
+    assert expected in denied.value.findings
+    assert any(c[:3] == ["terraform", "show", "-json"] for c in commands)
+    assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+
+
 @pytest.mark.parametrize("operation", ["plan", "apply"])
 @pytest.mark.parametrize(
     "input_kind", ["model", "language", "handling", "network_identity", "price", "source"]

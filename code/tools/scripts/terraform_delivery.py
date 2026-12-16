@@ -517,6 +517,14 @@ def verify_apply_job(values: dict[str, str]) -> None:
         raise ValueError("synthetic_apply_unconfirmed")
 
 
+def verify_evaluation_evidence(inputs: DeliveryInputs) -> None:
+    record = inputs.variables["app_environment"]["synthetic_evaluation"]
+    if errors := evidence_errors(
+        record, inputs.variables["environment"]["subscription_id"], today=utc_today()
+    ):
+        raise EvidenceError(errors)
+
+
 def evaluation_guard(
     inputs: DeliveryInputs,
     values: dict[str, str],
@@ -546,15 +554,11 @@ def evaluation_guard(
     ):
         raise ValueError("synthetic_configuration_invalid")
     retiring = record["mode"] == "retire"
-    errors = (
-        structure_errors(record)
-        if retiring
-        else evidence_errors(
-            record, inputs.variables["environment"]["subscription_id"], today=utc_today()
-        )
-    )
-    if errors:
-        raise EvidenceError(errors)
+    if retiring:
+        if errors := structure_errors(record):
+            raise EvidenceError(errors)
+    else:
+        verify_evaluation_evidence(inputs)
     configuration = inputs.fingerprint
     comment = f"synthetic-{operation} {configuration} {digest}".strip()
     history = [
@@ -899,6 +903,8 @@ def deliver(
                 raise ValueError("terraform_configuration_changed")
             if evaluation["mode"] != "off":
                 verify_plan(inputs, binding, manifest, plan.read_bytes(), expected_digest)
+            if evaluation["mode"] == "enabled":
+                verify_evaluation_evidence(inputs)
             command(
                 [binary, "apply", "-input=false", "-no-color", "-lock-timeout=300s", str(plan)],
                 timeout=5400,
