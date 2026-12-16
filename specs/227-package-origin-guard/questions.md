@@ -1,45 +1,37 @@
 ---
 feature: 227-package-origin-guard
-gate: clarify
-round: 2
-status: answered
+gate: analyze
+round: 1
+status: open
 ---
 
-# Answered questions: clarify round 2
+# Analysis pass 1: first push to a new branch
 
-[Round 1 (Q1–Q3)](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7777615611)
-is [recorded in the spec](spec.md#clarifications). These questions do not
-reopen those decisions or request implementation approval.
+[Q1–Q3](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7777615611)
+and [Q4–Q5](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7778595432)
+are [recorded in the spec](spec.md#clarifications). All 15 requirements and
+five success criteria map to [tasks](tasks.md). One conflict remains before
+implementation approval can be requested.
 
-[Round 2: Q4: A, Q5: A](https://github.com/PerfectThymeTech/allegro/pull/235#issuecomment-7778595432)
-was integrated into FR-013 and FR-010 on 2026-12-16. Approval remains pending.
+## Q6: First push without a verified starting point
 
-## Q4: Reading the publication checks diagram
+**Question:** When pushing a new branch with complete local history but no verified record of which commits the destination already has, should the guard scan the entire branch or stop until that record is available? (I1, HIGH)
 
-**Question:** How should the documentation diagram show where private downloads stop and which checks protect each step from staging to pull request review? (FR-013)
+Why it matters: A stale local record or a different remote could hide a contaminated commit that has never reached this destination.
 
-Why it matters: Contributors need to see at a glance why a clean working copy or final tree cannot prove that every commit is clean.
+**Recommended:** Option A: Scan all commits reachable from the new tip when no baseline can be verified. This covers first publication even to an empty destination without trusting stale records.
 
-**Recommended:** Option A: Show the publication steps left to right, with private downloads ending in a separate disposable workspace. This makes both the isolation boundary and each blocking check visible together.
-
-| Option | Description |
-| --- | --- |
-| A | One flow: staged content → commit hook → outgoing commits → push hook → PR history and candidate checks. Show isolated generation alongside it, with no write back to the tracked lock. |
-| B | Two stacked views: private downloads and disposable generation above, then a timeline below showing where each check blocks a commit, push or merge. |
-
-## Q5: History outside the pull request
-
-**Question:** Should a private origin found only on an unrelated branch block an otherwise clean pull request? (FR-010)
-
-Why it matters: The existing guard scans every branch and tag present in a checkout, so fetching other branches can make one incident block unrelated work.
-
-**Recommended:** Option A: Check the full history of the base, PR head and merge candidate without fetching unrelated branches into that checkout. Keep the existing all-ref guard intact and attribute failures to the history that contains them.
+The [edge case](spec.md#edge-cases) excludes commits on *any* remote
+reference, and the [assumptions](spec.md#assumptions) treat missing references
+as missing history. The [push contract](contracts/publication.md#git-boundaries)
+instead distinguishes an unknown destination baseline from missing commits.
 
 | Option | Description |
 | --- | --- |
-| A | No. Run the unchanged all-ref guard on a full-depth candidate checkout. A repository-wide scan still fails wherever it sees the unrelated origin. |
-| B | Yes. Fetch all branches and tags for the required check and block every PR until the unrelated history is clean. |
+| A | Align the spec with the contract: exclude only verified destination history, otherwise scan the entire new branch. Cover empty, stale and different remotes in T004/T006. |
+| B | Require a verified destination baseline, including proof of an empty destination. Align the spec, contract and T004/T006 to block until verified. |
+| Short | Provide a different resolution in ten words or fewer. |
 
-Both options fail drafts and ready PRs for any contaminated PR commit,
-including an introduction followed by a revert. Neither permits missing
-ancestry to count as a pass.
+Both options block missing ancestry and leave the agreed PR and repository
+checks unchanged. Reply on [PR #235](https://github.com/PerfectThymeTech/allegro/pull/235)
+with `@copilot Q6: A` or your choice. This is not implementation approval.

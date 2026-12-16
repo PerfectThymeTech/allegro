@@ -1,13 +1,13 @@
 ---
 feature: 227-package-origin-guard
 issue: 227
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,4 @@ on the human's behalf.
 - 2026-12-16 — clarify passed after 2 round(s); fresh scan found no remaining questions
 - 2026-12-16 — plan created or updated
 - 2026-12-16 — tasks created or updated
+- 2026-12-16 — analyze pass 1: 1 finding posted as Q6 (I1 HIGH: destination baseline versus missing ancestry); 20/20 requirements and criteria mapped, 0 accepted risks
