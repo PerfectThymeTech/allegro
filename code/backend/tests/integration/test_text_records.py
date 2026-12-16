@@ -137,6 +137,36 @@ def test_goodbye_in_history_fences_another_replica_before_final(endpoint, monkey
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_competing_history_save_cannot_prove_stale_restored_position(endpoint, monkeypatch):
+    portal = endpoint.client.portal
+    writer = endpoint.runtime.records
+    key = identifier(open_conversation(endpoint, 1))
+    portal.call(writer.flush)
+    stale = deepcopy(endpoint.history.records[key])
+    endpoint.clock.advance(1)
+    endpoint.controls["wire_actions"] = [("handover_1", {})]
+    assert identifier(endpoint.post(2, conversationId=key)) == key
+    portal.call(writer.flush)
+    latest = deepcopy(endpoint.history.records[key])
+    assert latest["savedOrder"] != stale["savedOrder"]
+    assert latest["activeAgentId"] == "b-entry" and stale["activeAgentId"] == "routing"
+    versions = deepcopy(endpoint.records._versions[key])
+
+    async def stale_read(**kwargs):
+        return stale
+
+    monkeypatch.setattr(endpoint.history, "read_item", stale_read)
+    endpoint.clock.advance(1)
+    events = parse_sse(endpoint.post(3, conversationId=key).text)
+    assert events[-1][0] == "error" and events[-1][1]["reason"] == "work_busy"
+    portal.call(writer.flush)
+    assert endpoint.history.records[key] == latest
+    assert endpoint.records._versions[key] == versions
+    assert writer.counts["unresolved"] == writer.counts["dropped"] == 1
+    assert not writer.counts["late"]
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 @pytest.mark.parametrize("stage", ["before_reply", "saving", "save_failure"])
 def test_disconnect_and_background_goodbye_share_one_decision(endpoint, monkeypatch, stage):
     portal = endpoint.client.portal
@@ -654,7 +684,7 @@ async def test_delayed_community_answer_preserves_latest_turn_and_changes_idle_o
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("proof", ["save", "recheck", "late_save"])
+@pytest.mark.parametrize("proof", ["save", "recheck", "late_save", "own_order"])
 async def test_transient_primary_failure_waits_for_proof_in_the_same_dispatch(proof):
     store = RecordStore()
     attempts = []
@@ -668,6 +698,8 @@ async def test_transient_primary_failure_waits_for_proof_in_the_same_dispatch(pr
         retried.set()
         if proof == "late_save":
             raise PermissionError("history_order_unavailable")
+        if proof == "own_order":
+            return HistoryOrder(current=False, saved=turn.nonce, goodbye=turn.nonce)
         return HistoryOrder(current=True, saved=None, goodbye=None)
 
     async with worker(store) as writer:
@@ -682,7 +714,7 @@ async def test_transient_primary_failure_waits_for_proof_in_the_same_dispatch(pr
         assert not turn.discard and len(store._versions["chat"]) == 2
         if proof != "save":
             await asyncio.wait_for(retried.wait(), 1.9)
-        if proof != "recheck":
+        if proof not in ("recheck", "own_order"):
             turn.history_saved()
         turn.end("goodbye")
         await asyncio.wait_for(writer.flush(), 1)

@@ -244,7 +244,7 @@ class Observer:
                 self.writer.observe("failed", self)
             else:
                 self.late = proof.goodbye is not None and proof.goodbye < self.nonce
-                self.verified = self.verified or proof.current or proof.saved is not None
+                self.verified = self.verified or proof.current or proof.saved == self.nonce
             if self.verified or self.late or rechecked:
                 break
             with suppress(TimeoutError):
