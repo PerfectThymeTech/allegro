@@ -296,13 +296,15 @@ def management_workspace() -> Iterator[Path]:
             raise RuntimeError("frontend_lock_conflict") from None
 
 
-def management(*commands: tuple[str, ...]) -> None:
+def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: int = 1800) -> None:
     import psutil
     from smoke import stop
 
     run("uv", "lock", "--check", "--offline", "--project", "code/management")
     with management_workspace() as work:
         values = project_environment(work, "management")
+        if ui_url is not None:
+            values["CALLER_UI_URL"] = ui_url
         for command in commands:
             log = work / "process.log"
             with log.open("w", encoding="utf-8") as output:
@@ -316,7 +318,7 @@ def management(*commands: tuple[str, ...]) -> None:
                 )
                 try:
                     # The management suite alone takes about 15 minutes on the Windows runner.
-                    result = process.wait(timeout=1800)
+                    result = process.wait(timeout=timeout)
                 except BaseException:
                     stop([process])
                     raise
