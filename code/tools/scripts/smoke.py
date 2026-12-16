@@ -15,9 +15,10 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
@@ -28,6 +29,48 @@ import httpx
 import psutil
 
 ROOT = Path(__file__).resolve().parents[3]
+Phase = Callable[[str, float | None, str], None]
+
+
+class _HostTiming:
+    """One serial host; finish cleanup only after its log and temporary directory close."""
+
+    def __init__(self, phase: Phase | None):
+        self.phase = phase
+        self.name = None
+        self.primary = None
+
+    def __enter__(self):
+        return self
+
+    def start(self, name):
+        if self.phase:
+            self.name = name
+            self.phase(name, None, "incomplete")
+            self.started = time.monotonic()
+
+    def finish(self, error=None):
+        if not self.name:
+            return
+        outcome = "passed"
+        if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)) or (
+            isinstance(error, RuntimeError)
+            and error.args == ("editor_readiness_deadline_exceeded",)
+        ):
+            outcome = "timeout"
+        elif error is not None:
+            outcome = "failed" if self.name == "compile" else "error"
+        self.phase(self.name, time.monotonic() - self.started, outcome)
+        self.name = None
+
+    def cleanup(self):
+        self.primary = sys.exception()
+        self.finish(self.primary)
+        self.start("cleanup")
+
+    def __exit__(self, exc_type, error, traceback):
+        # A failing test or startup propagating through a successful cleanup isn't a cleanup error.
+        self.finish(None if error is self.primary else error)
 
 
 def build_tools() -> ModuleType:
@@ -132,7 +175,7 @@ def wait_ready(urls: dict[str, str], instance: str, processes: list[psutil.Popen
 
 
 @contextmanager
-def running_apps() -> Iterator[dict[str, str]]:
+def running_apps(*, phase: Phase | None = None) -> Iterator[dict[str, str]]:
     runtime, management, ui = free_ports(3)
     urls = {
         "runtime": f"http://127.0.0.1:{runtime}",
@@ -157,7 +200,10 @@ def running_apps() -> Iterator[dict[str, str]]:
         }
     )
     processes: list[psutil.Popen] = []
-    with tempfile.TemporaryDirectory(prefix="caller-smoke-") as temporary:
+    with (
+        _HostTiming(phase) as timing,
+        tempfile.TemporaryDirectory(prefix="caller-smoke-") as temporary,
+    ):
         with (Path(temporary) / "process.log").open("w+", encoding="utf-8") as output:
             try:
                 commands = [
@@ -196,6 +242,7 @@ def running_apps() -> Iterator[dict[str, str]]:
                         "127.0.0.1",
                     ],
                 ]
+                timing.start("readiness")
                 for command in commands:
                     processes.append(
                         psutil.Popen(
@@ -207,15 +254,17 @@ def running_apps() -> Iterator[dict[str, str]]:
                         )
                     )
                 wait_ready(urls, environment["CALLER_INSTANCE_ID"], processes)
+                timing.finish()
                 yield urls
             finally:
+                timing.cleanup()
                 stop(processes)
                 restore_frontend_lock()
 
 
 @contextmanager
 def running_configuration_editor(
-    *, graph: dict, identities: tuple[str, ...], mode: str
+    *, graph: dict, identities: tuple[str, ...], mode: str, phase: Phase | None = None
 ) -> Iterator[dict]:
     if mode != "local":
         raise ValueError("test_identity_live_mode_prohibited")
@@ -247,7 +296,10 @@ def running_configuration_editor(
         }
     )
     processes: list[psutil.Popen] = []
-    with tempfile.TemporaryDirectory(prefix="caller-editor-") as temporary:
+    with (
+        _HostTiming(phase) as timing,
+        tempfile.TemporaryDirectory(prefix="caller-editor-") as temporary,
+    ):
         directory = Path(temporary).resolve()
         fixture = directory / "fixture.json"
         fixture.write_text(
@@ -266,6 +318,7 @@ def running_configuration_editor(
         environment["REFLEX_WEB_WORKDIR"] = str(directory / "web")
         with (directory / "process.log").open("w+", encoding="utf-8") as output:
             try:
+                timing.start("compile")
                 build = psutil.Popen(
                     [
                         "uv",
@@ -294,6 +347,7 @@ def running_configuration_editor(
                         + ":"
                         + json.dumps(metadata, separators=(",", ":"))
                     )
+                timing.finish()
                 environment.update(
                     {
                         "__REFLEX_SKIP_COMPILE": "true",
@@ -302,6 +356,7 @@ def running_configuration_editor(
                         "UV_OFFLINE": "1",
                     }
                 )
+                timing.start("readiness")
                 deadline = time.monotonic() + 120
                 fixture_document = json.loads(fixture.read_text())
                 fixture_document["readiness_deadline"] = deadline
@@ -354,6 +409,7 @@ def running_configuration_editor(
                             Event().wait(0.1)
                     else:
                         raise RuntimeError("editor_readiness_deadline_exceeded")
+                timing.finish()
                 yield {
                     "ui": origin,
                     "management": origin,
@@ -363,7 +419,8 @@ def running_configuration_editor(
                     "processes": processes,
                     "sessions": json.loads((directory / "sessions.json").read_text()),
                 }
-            except BaseException:
+            except BaseException as error:
+                timing.finish(error)
                 output.flush()
                 log = ROOT / "code/management/test-results/editor-host.log"
                 log.parent.mkdir(parents=True, exist_ok=True)
@@ -375,6 +432,7 @@ def running_configuration_editor(
                     shutil.copytree(renderer.parent, retained, dirs_exist_ok=True)
                 raise
             finally:
+                timing.cleanup()
                 stop(processes)
                 restore_frontend_lock()
 
