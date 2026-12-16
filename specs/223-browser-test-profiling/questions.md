@@ -1,26 +1,44 @@
 ---
 feature: 223-browser-test-profiling
 gate: clarify
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open questions: clarify round 2
 
-Answered by @marvinbuss in [PR #238](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7778368235): Q1 C with coordination and coverage constraints; Q2 the #232 pilot criteria; Q3 A; Q4 A; Q5 B. The complete answers are recorded in the specification's Clarifications section.
+Round 1 was answered by @marvinbuss in [PR #238](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7778368235). The complete answers are recorded in the specification's Clarifications section.
 
 The agent paused because these decisions need a human. Answer them from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
 
 - **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: yes, Q3: B, Q4: A, Q5: recommended`.
+  example: `@copilot Q1: A`.
 - **In a live agent session**, answer in chat when the agent asks.
 
 `yes` or `recommended` accepts the recommended option. You can also answer in
 your own words in five words or fewer for short-answer questions. Write
 `defer Qn: <reason>` to defer a low-impact clarify question.
 
-## Q1: Delivering the CI workflow change
+## Q1: Compliant delivery of reporting workflow changes
+
+**Question:** How should the reporting workflow changes be delivered given that the constitution requires shared `.github/` assets to change only in dedicated pull requests? (FR-021)
+
+Why it matters: The requested reporting changes in this feature PR conflict with Constitution XIII, which takes precedence over the shared-file guidance in `docs/process.md`.
+
+**Recommended:** Option A: retain reporting and optimization in this feature while a coordinated dedicated PR delivers the workflow change without weakening required checks.
+
+| Option | Description |
+| --- | --- |
+| A | Deliver the reporting workflow changes in a separate dedicated PR, coordinated with #236; this feature PR delivers the reporting and optimization outside shared assets |
+| B | Pursue a separate constitution amendment first; only if it is ratified and permits the change, put the reporting workflow change in this feature PR |
+| Short | Provide another constitution-compliant delivery route |
+
+The separate Windows lane PR remains as already answered. No implementation or workflow dispatch is authorized by answering this question.
+
+## Round 1: answered
+
+### Q1: Delivering the CI workflow change
 
 **Question:** Should the changes to `.github/workflows/ci.yml` that this feature needs (publishing the timing report and, if piloted, the extra Windows lane wired into `Project checks`) land in this feature's pull request? (FR-021)
 
@@ -35,7 +53,7 @@ Why it matters: `.github/` is a shared asset (Constitution XIII), so the answer 
 | C | Reporting in this pull request, the pilot lane in a separate dedicated pull request |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q2: Rule for keeping or reverting the pilot lane
+### Q2: Rule for keeping or reverting the pilot lane
 
 **Question:** Which measurable rule should decide whether the extra Windows lane is kept after the pilot, rather than restoring the single Windows lane? (FR-017)
 
@@ -51,7 +69,7 @@ Why it matters: The issue says to retain the unsplit path "if contention, flakin
 | D | No fixed rule: the agent reports the figures and a maintainer decides in the pull request |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q3: What the timing report shows first
+### Q3: What the timing report shows first
 
 **Question:** How should the timing report and the testing documentation's CI lane diagram be structured, and what should a reader see at a glance? (FR-003, FR-020)
 
@@ -66,7 +84,7 @@ Why it matters: The report is read in the CI run summary on any device and drive
 | C | Machine-readable file only, no run summary; diagram as A |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q4: Where reports are kept
+### Q4: Where reports are kept
 
 **Question:** Where should timing reports and the benchmark summary be kept, and for how long? (FR-003, FR-016)
 
@@ -81,7 +99,7 @@ Why it matters: Module balancing and the keep-or-revert decision need earlier me
 | C | Committed only: reports are copied into the repository after each benchmark |
 | Short | Provide a different short answer (<=5 words) |
 
-## Q5: How benchmark runs are obtained
+### Q5: How benchmark runs are obtained
 
 **Question:** How should the runs behind the medians and p95 figures be collected for each variant (baseline, optimized, and the pilot if run), cold and warm? (FR-010, FR-016)
 
