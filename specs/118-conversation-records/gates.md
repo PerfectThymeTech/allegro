@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 6
 converge_gap_passes: 2
-review_rounds: 17
+review_rounds: 18
 updated: 2026-12-16
 ---
 
@@ -141,3 +141,4 @@ on the human's behalf.
 - 2026-12-16 — Review r4944587809 and r4944785481: the maintainer chose both corrections. 19cf07f reconciles a timely periodic checkpoint only for its retained restart owner; the coupled failure fix rejects genuinely late waits, including lost_client, without partial rows or a completion receipt. Both commit orders at +0/+20/+31/+32 yield 32 seconds, no reopen and no loss; without a timely checkpoint, waits at or after +30 drop once. Legacy, truncated, genuine restart and goodbye controls retained.
 - 2026-12-16 — Convergence pass 6: 64/64 tasks; 278 focused tests passed including deterministic steady/overload, telemetry and projection tests. Six wall-clock benchmarks were excluded from this local run. Uncached Ruff lint/format, strict mypy and architecture checks passed. No performance thresholds changed and no hosted result assumed.
 - 2026-12-16 — review round 17: 2 applied (maintainer-confirmed fixes already at head in 19cf07f and 76a67c1), 0 rejected, 0 escalated
+- 2026-12-16 — review round 18: 0 applied, 0 rejected, 1 escalated
