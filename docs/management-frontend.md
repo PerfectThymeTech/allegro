@@ -74,7 +74,8 @@ visible focus outline: 2 px `--focus`, 2 px offset, 6 px radius.
 
 Import display factories from `management_app.components`. The page owns the data, permissions,
 selection and event handlers. Components render supplied values and children; they do not fetch
-data or persist state. Pass untrusted strings as text, never as markup.
+data or persist state. Pass untrusted strings as text, never as markup. For shared buttons, chips,
+inputs and feedback, see [Actions and form controls](#actions-and-form-controls).
 
 - Use `page_container` (or its flush variant) and one `page_header` (`h1`, regular or compact).
   Keep inline items and actions outside the heading. A `card` takes body children and optional
@@ -218,14 +219,101 @@ flowchart TD
 
 In both themes:
 
-- Focus: every focusable element shows a 2 px `--focus` outline with a 2 px offset and a 6 px
-  radius, graph nodes and edges included. The 6 px corners apply only while focused; at rest
-  each control keeps its own radius.
+- Keyboard focus normally uses a 2 px `--focus` outline with a 2 px offset and a 6 px radius,
+  graph nodes and edges included. Select options draw the ring inside the popup to avoid
+  clipping. At rest each control keeps its own radius.
 - Forced colours (Windows high contrast): focus outlines use `Highlight`, controls and graph node
   borders use `CanvasText`, and the current page and selected items get a `Highlight` outline.
   Graph nodes keep their solid or dashed borders and their selected border width.
 - Reduced motion: with `prefers-reduced-motion: reduce`, no animation or transition runs, and a
   loading spinner shows as a still ring.
+
+## Actions and form controls
+
+Import the Console v2 factories from `management_app.components`. Mount
+`shared_control_styles()` once on the page, including when a select or tooltip renders in a
+portal. The frame already includes these styles for the Community and Agent, Settings and
+Status pages, which use Retry. The [fixture gallery](testing.md#shared-controls-gallery) demonstrates the controls;
+existing pages adopt them in their own redesigns except for the shared data-area Retry button.
+
+The page owner supplies names, unique field IDs, current values and handlers. Use `Choice`
+with a stable key and visible label for each option. Pass an enabled key as the value, update
+it in `on_change`, and give `tabs` one panel per key. Keep transient state local to the
+mounted control or its owner. Changing theme should not reset an edit.
+
+| Factory | Owner inputs and variants | Keyboard and focus |
+|---|---|---|
+| `button`, `icon_button` | Supply either `on_click` or a local `href` (a link). Use `default`, `primary`, `ghost` or `danger`, with optional `sm` or `wide` size. A toggle button can pass `pressed`; links cannot. Icon-only buttons take a name and icon, not `wide`. | Enter activates either; Space activates a button. Hover or focus shows the icon's name; Escape dismisses the tooltip. Disabled and busy actions skip Tab and reject activation. An action becoming busy keeps focus and width, shows a spinner and announces “Working”. |
+| `segmented` | Name the group and supply choices, optionally with icons. | Tab to an enabled option. Enter or Space makes it the only pressed option. |
+| `tabs` | Name the list and supply choices and panels. | Only the selected tab is a Tab stop. Left/Right wrap and select, skipping disabled tabs. Home/End select the first/last enabled tab. Tab enters its panel. |
+| `switch` | Supply a boolean and optionally `show_state=True` for On/Off. | Space toggles the named switch without moving focus. |
+| `slider` | Supply integer bounds, step, value, `unit` and `spoken_unit`. Choose `voice` or `ok` fill. Use `described_by` for a hint ID. | Focus preserves an off-step value. Arrows move to the next step in that direction, Page Up/Down to the tenth, Home/End to the bounds. Clicking the track also works without dragging. |
+| `stepper` | Supply bounds, step, value and distinct `decrease` and `increase` names. | Enter or Space changes the value once. The new value is announced. At a limit, focus moves from the newly disabled button to the other button. |
+| `select_trigger` | Supply a name, choices and selected key. A choice can specify `chip_variant` for the trigger. | Enter opens the list. Arrows skip disabled options. Enter commits and Escape cancels; both return focus to the trigger. |
+| `field` with `text_input` or `textarea` | Pass an ID and label, optional chip, note, hint, byte limit and owner error. Inputs can have an icon. Textareas use `mono` or `prose` and grow to `max_height`, then scroll. | The label focuses its control. Hints, counts and errors describe it. Read-only text remains focusable; disabled text does not. |
+
+Use text-bearing indicators, not clickable substitutes. `chip` supports `default`, `voice`,
+`text`, `agent`, `tool`, `warn`, `danger`, `ok`, `draft` and `gating`, plus `sm` size.
+Choose an icon or a dot; gating supplies its own shield. `count_badge` supports `default`,
+`live`, `warn`, `ok` and `draft`. `status_dot` pairs a decorative default or live dot with
+state text. `key_hint` displays a key sequence without registering a shortcut. None adds a
+Tab stop. If a button or chip label does not fit, the full text wraps below the fixed-height
+control. This visual copy adds neither a second announcement nor a keyboard stop.
+
+### Edit and confirmation feedback
+
+```mermaid
+sequenceDiagram
+    participant Editor
+    participant Field
+    participant Owner as Page owner
+    participant Server
+    participant Toast as Polite status region
+    Editor->>Field: Type or paste
+    Field->>Field: Count UTF-8 bytes and update inline feedback
+    Field->>Owner: Relay complete value, edit ID and reset ID if subscribed
+    Owner-->>Field: Acknowledge the same IDs or explicitly reset
+    opt Product submission, never the gallery
+        Owner->>Server: Submit through the existing action
+        alt Rejected
+            Server-->>Owner: Validation failure
+            Owner-->>Field: Supply inline error
+        else Accepted
+            Server-->>Owner: Result
+            Owner->>Owner: Show the lasting outcome
+            Owner->>Toast: Confirm with a fresh result ID and plain text
+        end
+    end
+```
+
+`text_input`, `textarea`, `slider` and `stepper` keep edits local while the owner replies.
+For asynchronous owners, bind `value`, `edit_id` and `reset_id` together (IDs start at zero).
+Handle `on_change(value, edit_id, reset_id)` by echoing the same IDs with the value. Discard
+older replies in the owner too: compare reset ID first, then edit ID. To replace a draft
+deliberately, increment `reset_id` and supply the replacement with `edit_id=0` in one update,
+even when resetting to an earlier edit. A synchronous setter can consume just the value;
+it still needs a new reset ID to replace local edits.
+
+`field(..., byte_limit=...)` counts locally; use `byte_counter` for a standalone count.
+Warn at 90% rounded up (3,687 of 4,096 bytes). Exactly at the limit is valid. Keep excess
+text and announce the overflow once, rearming at or below the limit. Recovery clears only
+the length error. The owner clears a server error explicitly. The server remains authoritative:
+neither a counter nor a disabled control validates or authorizes a submission. Never log field
+contents or send them to telemetry.
+
+Mount one `toast_region(result_id, message)` with reactive values and an initially empty
+message. Confirm only results already visible elsewhere, never errors. Each displayed result
+updates the polite region once without moving focus. A fresh ID distinguishes repeated text.
+Only the newest result appears; there is no queue. Replacement cancels the old timer. Hover
+pauses dismissal and leaving restarts the full 3.4 seconds without repeating the announcement.
+If the fixed toast would cover keyboard focus, the control's scroll container moves just
+enough to reveal the control and focus outline. Focus stays on the control.
+
+**Shared assets.** Use design names such as `i-play`, `i-copy` and `i-shield` for controls.
+The shared icon catalogue supplies their drawings. Only symbols missing from the catalogue
+use the explicit Lucide fallback. The gallery uses shared cards and tiles for run setup,
+conversation timing and agent editing. Display examples use the same chips and actions,
+including Copy and Refresh. The small Retry button calls only its owning area's handler.
 
 ## Graph Conventions
 
@@ -307,7 +395,7 @@ within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
 the Status page (`test_status_page.py`), the Settings page (`test_settings_page.py`),
-the component gallery (`test_display.py`) and the two
+the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
 a runtime status double and delayed or failing responses. See [testing](testing.md).

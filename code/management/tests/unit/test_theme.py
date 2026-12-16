@@ -55,6 +55,42 @@ def design_pairs() -> list[tuple[str, str, tuple[str, ...], str]]:
 
 DESIGN_PAIRS = design_pairs()
 
+# Shared controls also appear on selected and hovered dataset rows.
+CONTROL_PAIRS = [
+    ("on-btn", "btn", (), "text"),
+    ("bg", "fg", (), "text"),
+    ("fg-2", "code-bg", (), "text"),
+    ("fg-subtle", "surface-3", (), "text"),
+    ("fg-subtle", "surface-3", (), "graphic"),
+    ("control-line", "surface-3", (), "graphic"),
+    ("control-line", "code-bg", (), "graphic"),
+    ("danger", "code-bg", (), "graphic"),
+    ("focus", "hover", ("surface",), "graphic"),
+    ("fg-2", "chip-bg", ("hover", "surface"), "text"),
+    ("fg-2", "chip-bg", ("sel-bg", "surface"), "text"),
+    *((fill, "surface-3", (), "graphic") for fill in ("voice", "ok")),
+]
+for surface in ("surface", "surface-2"):
+    CONTROL_PAIRS.extend(
+        (ink, surface, (), "text")
+        for ink in ("fg", "fg-2", "fg-muted", "fg-subtle", "text-ink", "warn-ink", "danger-ink")
+    )
+    CONTROL_PAIRS.extend(
+        (f"{family}-ink", f"{family}-soft", (surface,), "text") for family in FAMILIES
+    )
+    CONTROL_PAIRS.extend(
+        (ink, surface, (), "graphic")
+        for ink in ("control-line", "focus", "fg", "agent", "voice", "ok", "danger")
+    )
+    CONTROL_PAIRS += [
+        ("fg-2", "chip-bg", (surface,), "text"),
+        ("fg-muted", "chip-bg", (surface,), "text"),
+        ("fg", "hover", (surface,), "text"),
+        ("fg-2", "hover", (surface,), "text"),
+        ("fg", "hover", (surface,), "graphic"),
+        ("agent", "agent-soft", (surface,), "graphic"),
+    ]
+
 
 def parse(value: str) -> Colour:
     if _HEX.fullmatch(value):
@@ -128,6 +164,13 @@ def test_theme_declares_every_design_pair_with_its_kind():
     assert all(pair.kind == "text" for pair in theme.TEXT_PAIRS)
     assert all(pair.kind == "graphic" for pair in theme.GRAPHIC_PAIRS)
     assert set(DESIGN_PAIRS) <= declared()
+
+
+@pytest.mark.parametrize("mode", theme.THEMES)
+@pytest.mark.parametrize("pair", CONTROL_PAIRS, ids=pair_id)
+def test_shared_control_stack_is_declared_and_meets_minimum(pair, mode):
+    assert measure(*pair[:3], mode) >= MINIMUM[pair[3]]
+    assert pair in declared()
 
 
 @pytest.mark.parametrize("mode", theme.THEMES)

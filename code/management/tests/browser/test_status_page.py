@@ -119,7 +119,10 @@ def test_slow_status_shows_loading_and_failure_offers_retry(browser: Browser, ru
         error = page.get_by_test_id("page-error")
         expect(error).to_contain_text("Status unavailable")
         fixture_call(runtime_up, "/_test/fault", path="/v1/status")
-        error.get_by_role("button", name="Retry", exact=True).click()
+        retry = error.get_by_role("button", name="Retry", exact=True)
+        expect(retry).to_contain_class("allegro-size-sm")
+        expect(retry).to_have_css("height", "28px")
+        retry.click()
         expect(card(page, "text")).to_be_visible()
         expect(page.get_by_test_id("page-error")).to_have_count(0)
     finally:

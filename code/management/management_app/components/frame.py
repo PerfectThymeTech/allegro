@@ -17,6 +17,7 @@ import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.brand import brand_mark
+from management_app.components.control_styles import control_styles
 from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
 from management_app.security import PAGE_ROUTES
@@ -392,6 +393,7 @@ def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
         rx.Component,
         rx.box(
             rx.el.style(FRAME_CSS),
+            control_styles() if page in {"communities", "settings", "status"} else None,
             SessionProbe.create(page=page),
             gate("loading", _loading()),
             gate("anonymous", login_view()),

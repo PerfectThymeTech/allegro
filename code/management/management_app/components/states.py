@@ -4,6 +4,7 @@ from typing import Any, Final, Literal, cast
 
 import reflex as rx
 
+from management_app.components.controls import button
 from management_app.components.display import Text
 from management_app.components.icons import IconName, icon, icon_tile
 from management_app.theme import var
@@ -41,7 +42,7 @@ def error_state(message: Text, *, on_retry: Any) -> rx.Component:
         rx.el.div(
             icon("i-warn"),
             rx.el.span(message, overflow_wrap="anywhere"),
-            rx.button("Retry", type="button", on_click=on_retry, variant="outline"),
+            button("Retry", size="sm", on_click=on_retry),
             role="alert",
             data_testid="page-error",
             display="flex",
