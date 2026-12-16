@@ -2,12 +2,12 @@
 
 Inputs: [spec](spec.md), [plan](plan.md), [contract](contracts/publication.md)
 and [validation guide](quickstart.md). Paths are relative to the repository
-root. All tasks await human implementation approval. Record failing tests
+root. [Implementation approved](questions.md#q7-implementation-approval). Record failing tests
 before their fixes; a fixture must never print its origin, even on failure.
 
 ## Phase 1: Setup
 
-- [ ] T001 Build local-only Git fixtures in `code/tools/tests/test_publication.py` with isolated configuration, disposable receiving repositories, synthetic origin fragments, clean controls and output assertions that cannot reveal matched values (FR-004, FR-011).
+- [X] T001 Build local-only Git fixtures in `code/tools/tests/test_publication.py` with isolated configuration, disposable receiving repositories, synthetic origin fragments, clean controls and output assertions that cannot reveal matched values (FR-004, FR-011).
 
 ## Phase 2: Shared checks
 
