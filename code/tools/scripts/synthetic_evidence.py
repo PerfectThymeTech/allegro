@@ -425,6 +425,36 @@ def _cost(sizing: Record, errors: Errors) -> None:
         errors.add(("sizing.cost_controls.residual_per_hour", "insufficient"))
 
 
+def smoke_errors(release: Record, sizing: Record) -> Errors:
+    """Trusted main's reviewed smoke profile. Do not load a candidate image or its modules."""
+    errors: Errors = set()
+    if (
+        release["fixture_hash"]
+        != "63d920904e8cd55ffaf6ea3d5af310ed21eaa61eafc3317234905aaf9ae45e8f"
+    ):
+        errors.add(("release.fixture_hash", "unsupported_fixture"))
+    if release["expected_counts"] != {"cases": 1, "checks": 3}:
+        errors.add(("release.expected_counts", "mismatch"))
+    if sizing["schedule"]["model_calls"] != 1:
+        errors.add(("sizing.schedule.model_calls", "mismatch"))
+    # Match the worker's serialized model request plus framing, and its largest Language body.
+    minimum = {
+        "input_tokens": 142 + 64,
+        "output_tokens": 64,
+        "context_tokens": 142 + 64 + 64,
+        "documents": 1,
+        "document_chars": 62,
+        "request_bytes": 198,
+    }
+    ci = sizing["workloads"]["ci"]
+    if ci["k"] < minimum["context_tokens"]:
+        errors.add(("sizing.workloads.ci.k", "insufficient"))
+    for field, required in minimum.items():
+        if ci["maxima"][field] < required:
+            errors.add((f"sizing.workloads.ci.maxima.{field}", "insufficient"))
+    return errors
+
+
 def evidence_errors(record: Record, subscription_id: str, *, today: date | None = None) -> Errors:
     """Recalculate an enabled record on each invocation, never granting deployment authority."""
     errors = structure_errors(record)

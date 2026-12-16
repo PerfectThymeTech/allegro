@@ -26,7 +26,13 @@ from uuid import UUID
 
 import httpx
 from ci import ROOT
-from synthetic_evidence import controller_errors, evidence_errors, positive_int, structure_errors
+from synthetic_evidence import (
+    controller_errors,
+    evidence_errors,
+    positive_int,
+    smoke_errors,
+    structure_errors,
+)
 from synthetic_plan import check_changes, state_digest
 from synthetic_plan import freeze as evaluation_freeze
 from validate_environment import validate as validate_environment_files
@@ -582,6 +588,8 @@ def evaluation_guard(
             or proof["reviewed_exposure"] is not True
         ):
             raise ValueError("synthetic_promotion_invalid")
+        if errors := smoke_errors(proof["release"], record["sizing"]):
+            raise EvidenceError(errors)
     status = evaluation_freeze(inputs.variables, command, binary)
     if status["frozen"] is not True or status["idle"] is not True:
         raise ValueError("synthetic_cleanup_unconfirmed")

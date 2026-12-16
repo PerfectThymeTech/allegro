@@ -316,6 +316,7 @@ def test_delivery_applies_only_the_saved_checksum_bound_plan(execution_case):
 
 @pytest.fixture
 def evaluation_case(execution_case, monkeypatch, request):
+    import hashlib
     from dataclasses import replace
 
     from synthetic_evidence import sizing_fingerprint
@@ -334,6 +335,12 @@ def evaluation_case(execution_case, monkeypatch, request):
     inputs = replace(inputs, environment="int")
     app = inputs.variables["app_environment"]
     record = synthetic_environment()
+    fixture = SCRIPTS.parent / "synthetic_evaluation/fixture.json"
+    record["release"].update(
+        fixture_hash=hashlib.sha256(fixture.read_bytes()).hexdigest(),
+        expected_counts={"cases": 1, "checks": 3},
+    )
+    record["sizing"]["schedule"]["model_calls"] = 1
     record["evidence"][0]["value_or_ref"]["subscription_id"] = env["subscription_id"]
     record["sizing"]["fingerprint"] = sizing_fingerprint(record, env["subscription_id"])
     app["synthetic_evaluation"] = record
@@ -505,6 +512,77 @@ def test_sizing_cannot_predate_rebound_inputs(
     assert denied.value.findings == [
         {"field": "evidence.sizing.observed", "problem": "predates_inputs"}
     ]
+    assert not any(c[:2] == ["terraform", operation] for c in commands)
+
+
+@pytest.mark.parametrize("operation", ["plan", "apply"])
+@pytest.mark.parametrize("fault", ["fixture", "counts", "schedule", "payload", "exact"])
+def test_verified_smoke_must_fit_before_provisioning(
+    evaluation_case, execution_case, operation, fault, monkeypatch
+):
+    from dataclasses import replace
+
+    from synthetic_evidence import sizing_fingerprint
+
+    monkeypatch.syspath_prepend(str(SCRIPTS.parent))
+    from synthetic_evaluation import worker
+
+    module, deliver, commands, record, proof, *_ = evaluation_case
+    plan = deliver()["plan_sha256"] if operation == "apply" else ""
+    commands.clear()
+    _, inputs, _, _, blobs, _ = execution_case
+    sizing = record["sizing"]
+    if fault == "fixture":
+        record["release"]["fixture_hash"] = "e" * 64
+        expected = {"release.fixture_hash"}
+    elif fault == "counts":
+        record["release"]["expected_counts"] = {"cases": 2, "checks": 6}
+        expected = {"release.expected_counts"}
+    elif fault == "schedule":
+        sizing["schedule"]["model_calls"] = 2
+        expected = {"sizing.schedule.model_calls"}
+    else:
+        bodies = worker.payloads()
+        shortfall = int(fault == "payload")
+        maxima = sizing["workloads"]["ci"]["maxima"]
+        maxima.update(
+            input_tokens=len(worker.encoded(bodies["model"])) + 64 - shortfall,
+            output_tokens=bodies["model"]["max_completion_tokens"] - shortfall,
+            request_bytes=max(len(worker.encoded(body)) for body in bodies.values()) - shortfall,
+            document_chars=len(bodies["pii"]["analysisInput"]["documents"][0]["text"]) - shortfall,
+        )
+        maxima["context_tokens"] = maxima["input_tokens"] + maxima["output_tokens"]
+        sizing["workloads"]["ci"]["k"] = maxima["context_tokens"]
+        expected = {"sizing.workloads.ci.k"} | {
+            f"sizing.workloads.ci.maxima.{key}"
+            for key in (
+                "input_tokens",
+                "output_tokens",
+                "context_tokens",
+                "document_chars",
+                "request_bytes",
+            )
+        }
+    sizing["fingerprint"] = sizing_fingerprint(
+        record, inputs.variables["environment"]["subscription_id"]
+    )
+    proof.update(
+        release=record["release"].copy(),
+        reviewed_configuration=replace(inputs, environment="int").fingerprint,
+    )
+    if operation == "apply":
+        name = next(key for key in blobs if key.endswith("manifest.json"))
+        manifest = json.loads(blobs[name])
+        manifest["configuration_sha256"] = proof["reviewed_configuration"]
+        blobs[name] = json.dumps(manifest).encode()
+    monkeypatch.setattr(worker, "payloads", lambda: pytest.fail("privileged worker import"))
+    if fault == "exact":
+        deliver(operation, plan)
+        assert any(c[:2] == ["terraform", operation] for c in commands)
+        return
+    with pytest.raises(module.EvidenceError) as denied:
+        deliver(operation, plan)
+    assert {item["field"] for item in denied.value.findings} == expected
     assert not any(c[:2] == ["terraform", operation] for c in commands)
 
 
