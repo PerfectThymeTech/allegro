@@ -72,6 +72,8 @@ def scan(target: str, run=subprocess.run) -> str:
             SCANNER,
             "image",
             "--quiet",
+            "--cache-backend",
+            "memory",
             "--image-src",
             "remote" if remote else "docker",
             "--scanners",

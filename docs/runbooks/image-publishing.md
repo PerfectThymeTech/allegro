@@ -60,8 +60,8 @@ including LOW and UNKNOWN. HIGH and CRITICAL vulnerabilities block; MEDIUM alone
 incomplete or unreadable scan blocks publication. A successful Trivy exit without an Alpine package
 inventory counts as `incomplete scan`, not as a clean image. Duplicate JSON keys and nonstandard
 numbers anywhere in the report produce `scan failed`. Only redacted results belong in logs and summaries.
-The scanner captures the report in memory with Docker container logging disabled. Do not print the
-JSON, matched content or registry credentials. Fix findings in a new commit.
+Both paths keep Trivy's scan cache and report in memory and disable Docker container logging.
+Do not print the JSON, matched content or registry credentials. Fix findings in a new commit.
 
 Each new tag must pass `--operation anonymous-pull` and report its digest in the job summary.
 The check streams the public manifest, configuration and every layer without Docker login or

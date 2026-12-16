@@ -68,7 +68,9 @@ malformed results, missing scan coverage or execution errors. Request
 Alpine OS result with a nonempty inventory of named, versioned packages.
 Evaluate every result in memory: any secret blocks regardless of severity; only
 HIGH or CRITICAL vulnerabilities block. Return nonzero on a blocked or
-incomplete scan. Keep stdout and stderr private, including on timeout.
+incomplete scan. Use `--cache-backend memory` so Trivy does not write
+findings to its filesystem scan cache. Disable Docker logging and keep
+stdout and stderr private, including on timeout.
 Emit only validated image identifiers and fixed result categories to logs
 and summaries. Never persist raw reports or expose matches or credentials.
 

@@ -507,6 +507,9 @@ def test_publication_scan_policy(registry, image, remote, output, failure, allow
     [scan] = [cmd for cmd in registry.commands if cmd[-1] == target and cmd[1] == "run"]
     assert "--log-driver=none" in scan[2 : scan.index(TRIVY)]
     assert scan[scan.index(TRIVY) + 1] == "image"
+    options = scan[scan.index(TRIVY) + 2 : -1]
+    assert options.count("--cache-backend") == 1
+    assert options[options.index("--cache-backend") + 1] == "memory"
     assert scan[scan.index("--image-src") + 1] == ("remote" if remote else "docker")
     assert scan[scan.index("--scanners") + 1] == "vuln,secret"
     assert "--list-all-pkgs" in scan
