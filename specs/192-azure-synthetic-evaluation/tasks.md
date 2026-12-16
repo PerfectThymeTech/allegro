@@ -82,7 +82,7 @@ recover safely and identify all prerequisites and remaining blockers for T033.
 ## Phase 6: Polish and cross-cutting validation
 
 - [X] T029 Validate the offline journey in `code/tools/tests/test_synthetic_control.py` across publication, both delivery checks, joint proof and result filtering, including cancellation, expiry with runner loss, delayed cleanup and rollback; run existing Terraform checks, project checks and tests per `docs/testing.md` (SC-001–SC-007).
-- [ ] T030 Verify the ordinary protected deployment and handoff procedure in `docs/runbooks/synthetic-evaluation.md` against `specs/192-azure-synthetic-evaluation/quickstart.md`; distinguish disabled implementation, activation, smoke and #183's actual suite. Never claim unobserved live results (SC-001–SC-008).
+- [X] T030 Verify the ordinary protected deployment and handoff procedure in `docs/runbooks/synthetic-evaluation.md` against `specs/192-azure-synthetic-evaluation/quickstart.md`; distinguish disabled implementation, activation, smoke and #183's actual suite. Never claim unobserved live results (SC-001–SC-008).
 
 ## Dependencies and execution order
 

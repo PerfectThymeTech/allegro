@@ -79,6 +79,8 @@ sequenceDiagram
 This is a **default-off** procedure, not authorization. No live result is recorded here.
 Leave the [optional inputs](../environments.md#synthetic-evaluation-inputs) absent for
 [offline checks](../../specs/192-azure-synthetic-evaluation/quickstart.md#offline-after-implementation).
+These checks use doubles. They do not establish hosted access, private connectivity,
+independent review of the deployed controller or authorization to activate it.
 Before use, require merged helpers and separately reviewed, merged workflow wiring for
 publication, promotion, activation and run control. If a step is unavailable, stop;
 do not substitute a manual Azure start. Obtain separate authorization for publication,
@@ -179,6 +181,15 @@ authorization and a request-specific GitHub OIDC grant to the controller, never 
 - Report only `status`, `commit_sha`, `image_digest`, `model_version`, `execution_ref`
   and aggregate `counts` on GitHub. Omit unknown identifiers. Never copy fixtures,
   response bodies, plan contents, logs or exceptions. Smoke is not #183's T033 suite.
+
+## Hand off to #183
+
+Keep T033 blocked until the [handoff checklist](../testing.md#protected-synthetic-evaluation-handoff-to-183)
+has non-sensitive references for the prerequisite merges, reviews and actual deployment
+checks. The smoke receipt covers one case and three checks only. Do not reuse it or its
+approval for #183. Its maintainer must obtain fresh review and promotion of the exact
+suite SHA and digest and run the actual transformation on the reviewed fixtures before
+T046 and before #183 merges.
 
 ## Cancel, reconcile and recover
 
