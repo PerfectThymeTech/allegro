@@ -11,6 +11,7 @@ into a `failed` flag instead of an exception.
 import math
 from typing import Any, get_args
 
+from opentelemetry.metrics import Observation
 from opentelemetry.sdk.metrics import AlwaysOffExemplarFilter, Counter, Histogram, MeterProvider
 from opentelemetry.sdk.metrics.export import (
     AggregationTemporality,
@@ -176,7 +177,20 @@ class RuntimeMetrics:
         )
         self._admissions = meter.create_counter("caller.admissions", unit="{admission}")
         self._dependencies = meter.create_counter("caller.dependency.failures", unit="{failure}")
-        self._saturation = meter.create_gauge("caller.saturation", unit="1")
+        # Saturation is a last-value gauge. Sample the bounded resource map
+        # at collection, not through the SDK pipeline on every queue change.
+        saturation: dict[str, float] = {}
+        self._saturation = saturation
+        meter.create_observable_gauge(
+            "caller.saturation",
+            unit="1",
+            callbacks=[
+                lambda _: [
+                    Observation(value, {"resource": name})
+                    for name, value in saturation.copy().items()
+                ]
+            ],
+        )
         self._records = meter.create_counter("caller.records", unit="{record}")
         self._record_duration = meter.create_histogram("caller.record.duration", unit="s")
         self._closed = False
@@ -230,7 +244,7 @@ class RuntimeMetrics:
         self._open()
         if resource not in RESOURCES:
             raise ValueError("invalid_saturation_metric_label")
-        self._saturation.set(finite(ratio, maximum=1), {"resource": resource})
+        self._saturation[resource] = finite(ratio, maximum=1)
 
     def record(self, result: str, *, origin: str | None = None) -> None:
         self._open()

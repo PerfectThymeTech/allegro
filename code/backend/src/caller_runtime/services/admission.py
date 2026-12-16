@@ -143,7 +143,7 @@ class TestAdmissionService:
     def _heartbeat(self, current: AuthoritySnapshot, candidate: TestAuthority) -> TestAuthority:
         """Refresh this owner's heartbeat while it holds a slot, and prune the others."""
         high = candidate.utc_high_water
-        holders = {slot.owner_id for slot in current.authority.slots}
+        holders = current.slot_owner_ids
         owners = {
             owner: seen
             for owner, seen in candidate.owners.items()
@@ -854,10 +854,7 @@ class TestAdmissionService:
         try:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
-                slot = next(
-                    (entry for entry in current.authority.slots if entry.session_id == session_id),
-                    None,
-                )
+                slot = current.slot(session_id)
                 if slot is None or slot.owner_epoch != owner_epoch:
                     raise AdmissionError("stale_owner")
                 if slot.terminal_fence:
@@ -870,14 +867,7 @@ class TestAdmissionService:
                     continue
                 except AuthorityUnavailable:
                     observed = await self.repository.read(deadline=deadline)
-                    fenced = next(
-                        (
-                            entry
-                            for entry in observed.authority.slots
-                            if entry.session_id == session_id
-                        ),
-                        None,
-                    )
+                    fenced = observed.slot(session_id)
                     if (
                         fenced is None
                         or fenced.owner_epoch != owner_epoch
@@ -886,10 +876,7 @@ class TestAdmissionService:
                         raise
                     return fenced
                 observed = await self.repository.read(deadline=deadline)
-                fenced = next(
-                    (entry for entry in observed.authority.slots if entry.session_id == session_id),
-                    None,
-                )
+                fenced = observed.slot(session_id)
                 if fenced is None or fenced.owner_epoch != owner_epoch or not fenced.terminal_fence:
                     raise AdmissionError("authority_unavailable")
                 return fenced
@@ -902,8 +889,9 @@ class TestAdmissionService:
         if session_id not in self._locks:
             try:
                 observed = await self.repository.read(deadline=deadline)
-                self._prune(observed.authority)
-                if all(slot.session_id != session_id for slot in observed.authority.slots):
+                authority = observed.authority
+                self._prune(authority)
+                if all(slot.session_id != session_id for slot in authority.slots):
                     return True
             except AuthorityUnavailable:
                 return False
@@ -941,14 +929,7 @@ class TestAdmissionService:
                             continue
                         except AuthorityUnavailable:
                             observed = await self.repository.read(deadline=deadline)
-                            persisted = next(
-                                (
-                                    entry
-                                    for entry in observed.authority.slots
-                                    if entry.session_id == session_id
-                                ),
-                                None,
-                            )
+                            persisted = observed.slot(session_id)
                             if persisted is None:
                                 self._forget(session_id)
                                 return True
@@ -974,14 +955,12 @@ class TestAdmissionService:
                         continue
                     except AuthorityUnavailable:
                         observed = await self.repository.read(deadline=deadline)
-                        if any(
-                            entry.session_id == session_id for entry in observed.authority.slots
-                        ):
+                        if observed.slot(session_id) is not None:
                             return False
                         self._forget(session_id)
                         return True
                     observed = await self.repository.read(deadline=deadline)
-                    if any(entry.session_id == session_id for entry in observed.authority.slots):
+                    if observed.slot(session_id) is not None:
                         return False
                     self._forget(session_id)
                     return True

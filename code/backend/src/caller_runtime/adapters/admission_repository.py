@@ -60,20 +60,53 @@ class _AuthorityBody:
     core: bytes
     releases: list[dict[str, str]]
     release_bytes: int
+    first_expiry: datetime | None
 
     @classmethod
     def prepare(
         cls, model: TestAuthority, previous: _AuthorityBody | None = None
     ) -> _AuthorityBody:
         core = model.model_dump_json(by_alias=True, exclude={"released_turns"}).encode()
-        if previous and previous.model.released_turns == model.released_turns:
-            rows, size = previous.releases, previous.release_bytes
+        turns = model.released_turns
+        if previous and previous.model.released_turns == turns:
+            rows, size, expiry = previous.releases, previous.release_bytes, previous.first_expiry
+        elif previous and previous.releases and previous.model.released_turns == turns[:-1]:
+            # A single removal normally appends to the window. Account for the
+            # comma and new row, not another serialization of the entire array.
+            last = turns[-1].model_dump(mode="json")
+            rows = [*previous.releases, last]
+            size = previous.release_bytes + 1 + len(_encode(last))
+            assert previous.first_expiry is not None
+            expiry = min(previous.first_expiry, turns[-1].until)
         else:
-            rows = [turn.model_dump(mode="json") for turn in model.released_turns]
+            rows = [turn.model_dump(mode="json") for turn in turns]
             size = len(b',"releasedTurns":') + len(_encode(rows)) if rows else 0
+            expiry = min((turn.until for turn in turns), default=None)
         if len(core) + size > 128 * 1024:
             raise AuthorityUnavailable()
-        return cls(model, core, rows, size)
+        return cls(model, core, rows, size, expiry)
+
+    def transition(self, candidate: TestAuthority) -> _AuthorityBody:
+        # Ordinary attempt and settlement writes do not change the release
+        # window. Reconcile it on removal or expiry, including unordered legacy rows.
+        gap = self.model.order_gap_until
+        now = candidate.utc_high_water
+        if (
+            (self.first_expiry is None or now < self.first_expiry)
+            and (gap is None or now < gap)
+            and len(self.model.slots) == len(candidate.slots)
+            and all(
+                a.session_id == b.session_id
+                for a, b in zip(self.model.slots, candidate.slots, strict=True)
+            )
+        ):
+            if self.releases or gap:
+                candidate = candidate.model_copy(
+                    update={"released_turns": self.model.released_turns, "order_gap_until": gap}
+                )
+        else:
+            candidate = candidate.with_releases(self.model)
+        return self.prepare(candidate, self)
 
     def document(self) -> dict[str, Any]:
         body = self.model.model_dump(mode="json", by_alias=True, exclude={"released_turns"})
@@ -380,9 +413,8 @@ class TestAdmissionRepository:
             changes = candidate.model_dump_json(
                 by_alias=True, exclude={"released_turns", "order_gap_until"}, warnings="error"
             )
-            checked = TestAuthority.model_validate_json(changes).with_releases(previous)
-            body = _AuthorityBody.prepare(checked, current._body)
-            verify_transition(previous, checked, released=released, writer=writer)
+            body = current._body.transition(TestAuthority.model_validate_json(changes))
+            verify_transition(previous, body.model, released=released, writer=writer)
             async with asyncio.timeout_at(deadline):
                 document = await self._container.replace_item(
                     item=AUTHORITY_ID,

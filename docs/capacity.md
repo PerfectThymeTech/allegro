@@ -179,8 +179,54 @@ write per model per replica per minute. Recording adds no model dispatch or toke
 
 ### Caller and read latency
 
-**Phase 14 caller requalification (Windows, 2026-12-16, T065): not qualified.**
-The latest run kept all 25 real-path pairs described below on the first
+**T065 after admission snapshot reuse (Windows, 2026-12-16): not qualified.**
+The [hosted baseline at `546b2057`](https://github.com/PerfectThymeTech/allegro/actions/runs/49892271776)
+failed all five Windows turn cases and four on Ubuntu. The following
+local Windows run measures the subsequent changes, not that hosted build.
+It used the first 12 logical processors, the same 25 matched pairs and
+unchanged timers and limits. Values are enabled minus disabled p95 in
+seed order. All frame medians met 0.1 ms; no turn median met 1 ms.
+
+| Mode / path | Paired differences (ms) | Median (ms) | Spread (ms) |
+|---|---|---:|---:|
+| Healthy / turn | 10.5016, 34.3067, 33.8207, 17.8487, 11.8574 | 17.8487 | 23.8051 |
+| Healthy / frame | 0.0253, 0.0777, 0.0311, -0.0584, -0.0212 | 0.0253 | 0.1361 |
+| Delayed 3 s / turn | 10.2284, 5.5409, 19.9555, 15.0412, 5.0553 | 10.2284 | 14.9002 |
+| Delayed 3 s / frame | 0.0464, -0.0113, 0.0591, -0.0125, -0.0428 | -0.0113 | 0.1019 |
+| Failed / turn | 7.4654, 32.7901, 10.1997, 3.2705, 6.6958 | 7.4654 | 29.5196 |
+| Failed / frame | 0.0082, 0.1017, -0.0163, -0.0076, -0.0868 | -0.0076 | 0.1885 |
+| Recovering / turn | 7.6473, 8.1161, 16.6496, 32.3499, 53.8850 | 16.6496 | 46.2377 |
+| Recovering / frame | -0.0259, 0.0228, -0.0148, 0.0390, 0.1041 | 0.0228 | 0.1300 |
+| Full queue / turn | 25.6835, -43.9222, 37.6842, 4.8759, 13.0239 | 13.0239 | 81.6064 |
+| Full queue / frame | 0.1350, -0.0058, 0.0449, 0.0394, 0.0403 | 0.0403 | 0.1408 |
+
+All 25 pairs matched caller output and model submissions. Independent
+loss counts matched telemetry (0, 12, 4, 1 and 169 in table order). The
+steady and seven-cycle peaks were 16 and 20 attempts/s, with 0 and 111
+losses respectively. The controlled-cost regression passed.
+
+Profiling identified repeated release-window work, record copies and
+synchronous saturation updates. In 60 alternating local comparisons with
+`546b2057`, appending to 23 releases saved a median 177.6 microseconds,
+updating a last-value gauge saved 21.7 microseconds and creating a record
+with one handover saved 23.1 microseconds. These are isolated operations,
+not additive or evidence of a whole-turn improvement.
+
+**Separate format experiment, not deployed or used in qualification.**
+With 32-character keys and turn orders, a versioned delimited string
+round-tripped the same keys, orders and UTC expiries in memory. The
+`releasedTurns` field shrank from 2,785 to 2,098 bytes for 23 releases,
+and from 12,067 to 9,070 for 100. In 60 alternating trials simulating
+JSON encoding and decoding for 12 replacements and 24 reads, median
+savings were 1.0915 and 4.2660 ms respectively, excluding conversion,
+validation and network time. The current reader rejected both compact
+samples. Keep the existing format: any change would first need compatible
+readers across the runtime, recovery tools and rollback revisions, and
+full qualification including validation. Waiting 22 seconds alone cannot
+rewrite a stored document.
+
+**Earlier Phase 14 requalification (Windows, 2026-12-16, T065): not qualified.**
+This run kept all 25 real-path pairs described below on the first
 12 logical processors of a shared host. The five values in each row are
 enabled minus disabled p95, in seed order. All frame
 medians passed 0.1 ms; **every turn median exceeded 1 ms**. No failed pair

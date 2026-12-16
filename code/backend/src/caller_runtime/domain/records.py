@@ -504,7 +504,8 @@ class Record(RecordSummary):
         ):
             if len(rows) > count or (len(rows) != count and not self.truncated):
                 raise ValueError("invalid_record_count")
-            size += sum(_row_bytes(row) for row in rows) + max(0, len(rows) - 1)
+            if rows:
+                size += sum(_row_bytes(row) for row in rows) + len(rows) - 1
         if self._rows() > MAX_ROWS or size > DETAIL_BYTES:
             raise ValueError("record_details_too_large")
         self._detail_bytes = size
@@ -550,11 +551,12 @@ class Record(RecordSummary):
         if row.result == "applied":
             if row.path == "routing" and row.community_id is not None:
                 record = self.visit_community(row.community_id, row.offset_ms, order=order)
-            record = record.model_copy(
-                update={
-                    "current_agent_id": row.to_agent_id,
-                    "current_community_id": row.community_id,
-                }
+            return record._append(
+                "handovers",
+                "handover_count",
+                row,
+                current_agent_id=row.to_agent_id,
+                current_community_id=row.community_id,
             )
         return record._append("handovers", "handover_count", row)
 

@@ -168,12 +168,16 @@ class Observer:
 
     @_isolated
     def position(self, agent: str, community: str | None) -> None:
+        if self.delta.current_agent_id == agent and self.delta.current_community_id == community:
+            return
         self.delta = self.delta.model_copy(
             update={"current_agent_id": agent, "current_community_id": community}
         )
 
     @_isolated
     def facts(self, /, **values: bool) -> None:
+        if all(getattr(self.delta.facts, key) is value for key, value in values.items()):
+            return
         self.delta = self.delta.model_copy(
             update={"facts": self.delta.facts.model_copy(update=values)}
         )

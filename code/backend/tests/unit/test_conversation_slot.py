@@ -69,6 +69,8 @@ def authority(slots=(), **changes) -> TestAuthority:
 
 
 def test_released_text_predecessors_are_per_conversation_bounded_and_expire():
+    from caller_runtime.adapters.admission_repository import _AuthorityBody
+
     current = authority()
     now = current.utc_high_water
     for i in range(101):
@@ -81,7 +83,13 @@ def test_released_text_predecessors_are_per_conversation_bounded_and_expire():
         prior = current.model_copy(
             update={"slots": [TestSlot.model_validate_json(json.dumps(slot))]}
         )
+        prepared = _AuthorityBody.prepare(prior).transition(authority())
         current = current.with_releases(prior)
+        assert prepared.model == current
+        assert prepared.document() == current.model_dump(mode="json", by_alias=True)
+        assert len(prepared.core) + prepared.release_bytes == len(
+            current.model_dump_json(by_alias=True).encode()
+        )
         if i < 100:
             assert current.next_order("other", now).predecessors == ()
     assert len(current.released_turns) == 100
@@ -92,6 +100,26 @@ def test_released_text_predecessors_are_per_conversation_bounded_and_expire():
         not later.released_turns
         and later.next_order("chat", later.utc_high_water).predecessors == ()
     )
+
+
+def test_release_window_tracks_the_first_expiry_even_for_unsorted_rows():
+    from caller_runtime.adapters.admission_repository import _AuthorityBody
+
+    rows = [
+        {"key": "chat", "nonce": f"{i:032x}", "until": at(expiry)}
+        for i, expiry in enumerate((719, 703, 715))
+    ]
+    current = authority(releasedTurns=rows, orderGapUntil=at(701))
+    prepared = _AuthorityBody.prepare(current)
+    for second, expected in ((700, 3), (701, 3), (703, 2), (715, 1), (719, 0)):
+        changed = authority(utcHighWater=at(second))
+        prepared = prepared.transition(changed)
+        assert len(prepared.model.released_turns) == expected
+        assert (prepared.model.order_gap_until is not None) == (second < 701)
+        assert prepared.document() == json.loads(prepared.model.model_dump_json(by_alias=True))
+        assert len(prepared.core) + prepared.release_bytes == len(
+            prepared.model.model_dump_json(by_alias=True).encode()
+        )
 
 
 def closing(reason, started, close_by):
