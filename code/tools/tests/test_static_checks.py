@@ -1004,7 +1004,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     # The harness requires `Project checks`; it passes only when every application job passed.
     project = workflow["jobs"]["project"]
     assert project["name"] == "Project checks" and project["if"] == "always()"
-    assert set(project["needs"]) == set(application)
+    assert set(project["needs"]) == {*application, "candidate-history"}
     assert "needs.*.result" in project["steps"][0]["env"]["RESULTS"]
     native = workflow["jobs"]["native"]
     assert set(native["strategy"]["matrix"]["os"]) == {"windows-2022", "ubuntu-24.04"}
@@ -1047,6 +1047,88 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
             assert not step.get("uses", "").startswith("actions/setup-python@")
     assert "secrets." not in source
     assert "id-token" not in source
+
+
+def test_candidate_history_is_required_even_for_drafts_and_dispatch():
+    workflow = yaml.load(
+        (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
+    )
+    events = workflow["on"]
+    assert {"opened", "synchronize", "reopened", "ready_for_review"} <= set(
+        events["pull_request"]["types"]
+    )
+    assert events["merge_group"]["types"] == ["checks_requested"]
+    assert events["push"]["branches"] == ["main"]
+    jobs = workflow["jobs"]
+    job = jobs["candidate-history"]
+    assert not {"if", "needs", "continue-on-error"} & job.keys()
+    assert job["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert all("continue-on-error" not in step for step in job["steps"])
+    resolve = next(step for step in job["steps"] if step.get("id") == "candidate")
+    checkout = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+    scan = next(s for s in job["steps"] if "check_publication.py" in s.get("run", ""))
+    assert job["steps"].index(resolve) < job["steps"].index(checkout) < job["steps"].index(scan)
+    assert "if" not in resolve
+    for fragment in (
+        "workflow_dispatch",
+        "commits/${GITHUB_SHA}/pulls",
+        "--paginate",
+        '.state == "open"',
+        ".head.sha == $sha",
+        "length == 1",
+        ".merge_commit_sha",
+        ".base.sha",
+        "exit 1",
+    ):
+        assert fragment in resolve["run"]
+    assert "if" not in checkout and "if" not in scan
+    assert checkout["with"]["ref"] == "${{ steps.candidate.outputs.merge }}"
+    assert scan["run"].endswith("code/tools/scripts/check_publication.py candidate")
+    assert "--locked" in scan["run"]
+    for key, field in (("BASE", "base"), ("HEAD", "head")):
+        value = scan["env"]["PUBLICATION_" + key]
+        assert f"github.event.pull_request.{field}.sha" in value
+        assert f"github.event.merge_group.{field}_sha" in value
+        assert f"steps.candidate.outputs.{field}" in value
+    assert scan["env"]["PUBLICATION_MERGE"] == checkout["with"]["ref"]
+    assert "GH_TOKEN" not in scan["env"]
+
+    project = jobs["project"]
+    assert "candidate-history" in project["needs"] and "repository-history" not in project["needs"]
+    assert not jobs["harness"].get("needs") and not jobs["dependency-review"].get("needs")
+    aggregate = project["steps"][0]
+    assert "needs.*.result" in aggregate["env"]["RESULTS"]
+    # Require a positive success for every job, not just the absence of failures.
+    assert "for result in ${RESULTS}" in aggregate["run"]
+    assert 'if [ "${result}" != "success" ]' in aggregate["run"]
+    assert "exit 1" in aggregate["run"]
+
+
+def test_repository_history_is_an_independent_complete_dispatch_report():
+    jobs = yaml.load(
+        (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
+    )["jobs"]
+    report = jobs["repository-history"]
+    assert report["if"] == "github.event_name == 'workflow_dispatch'"
+    assert "needs" not in report and "continue-on-error" not in report
+    assert report["permissions"] == {"contents": "read"}
+    scan = report["steps"][-1]
+    assert scan["run"].endswith("code/tools/scripts/check_publication.py check --require-complete")
+    assert "--locked" in scan["run"] and "if" not in scan
+    for job, depth, tags in (
+        (jobs["candidate-history"], "2147483647", "false"),
+        (report, "0", "true"),
+    ):
+        assert int(job["timeout-minutes"]) > 0
+        assert all("continue-on-error" not in step for step in job["steps"])
+        [checkout] = [s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@")]
+        assert checkout["with"]["persist-credentials"] == "false"
+        assert checkout["with"]["fetch-depth"] == depth
+        assert checkout["with"]["fetch-tags"] == tags
+        assert "filter" not in checkout["with"]
+        for step in job["steps"]:
+            if "uses" in step:
+                assert re.fullmatch(r"[\w/-]+@[0-9a-f]{40}", step["uses"])
 
 
 def test_default_ci_no_longer_uploads_temporary_compiler_diagnostic() -> None:
