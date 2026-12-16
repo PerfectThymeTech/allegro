@@ -18,6 +18,10 @@ checks took 36:53 (median) on Windows and 15:28 on Ubuntu. In ten paired logs th
 management test suite took 19:54 on Windows and 6:42 on Ubuntu. This identifies
 the expensive suite, not its internal cause
 ([slow Windows example](https://github.com/PerfectThymeTech/allegro/actions/runs/49563443737)).
+In that example the Windows job's test step (both applications) took 28:46 and
+its documentation and Mermaid render step 8:28; on Ubuntu the same steps took
+11:15 and 2:11. The render step is outside this feature's scope, but it counts
+toward the Windows job time that the 35-minute pilot trigger measures.
 
 Today every management browser module starts its own owned editor host: it
 compiles a frontend for that host's origin, starts the host with its own TLS
