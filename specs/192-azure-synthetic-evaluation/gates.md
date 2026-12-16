@@ -97,3 +97,4 @@ on the human's behalf.
 - 2026-12-16 — paused after T025: Phase 4: User Story 2 – Run one reviewed revision (P1) done
 - 2026-12-16 — resumed: T026
 - 2026-12-16 — implement session: T026–T028 (Phase 5: User Story 3 – Hand off to #183 (P2))
+- 2026-12-16 — paused after T028: Phase 5: User Story 3 – Hand off to #183 (P2) done
