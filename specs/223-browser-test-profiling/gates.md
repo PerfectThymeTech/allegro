@@ -50,3 +50,4 @@ on the human's behalf.
 - 2026-12-16 — clarify round 2: 1 answered, 0 deferred
 - 2026-12-16 — clarify passed after 2 rounds; fresh scan found no remaining questions
 - 2026-12-16 — paused after clarification at maintainer request; planning awaits continuation
+- 2026-12-16 — resumed: planning on #238 after exact tree transfer b98db4c9; answers #238 comment 7778368235 and #242 comment 7778750375
