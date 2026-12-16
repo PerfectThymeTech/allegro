@@ -8,12 +8,17 @@ public indexes.
 """
 
 import argparse
+import hashlib
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import tomllib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -162,54 +167,162 @@ def run(*arguments: str) -> None:
     values = environment()
     if arguments[:2] in (("uv", "export"), ("uv", "lock")):
         values["UV_DEFAULT_INDEX"] = "https://pypi.org/simple"
-    # Reflex rewrites its saved lock when it installs; falling back to npm it loosens the pins and
-    # swaps the Bun lock for npm's. Its commands and the management tests leave the lock as found.
-    saved = (
-        save_frontend_lock()
-        if "reflex" in arguments or ("code/management" in arguments and "pytest" in arguments)
-        else None
+    subprocess.run(arguments, cwd=ROOT, env=values, check=True, timeout=1800)
+
+
+def checkout_root() -> Path:
+    # Management tests load the copy of smoke.py in a sibling disposable project.
+    if ROOT.parent.name == ".local" and ROOT.parent.parent.name == "code":
+        return ROOT.parents[2]
+    return ROOT
+
+
+def project_python(project: str) -> Path:
+    venv = checkout_root() / "code" / project / ".venv"
+    return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def project_environment(work: Path, project: str) -> dict[str, str]:
+    values = environment()
+    venv = project_python(project).parent.parent
+    directory = work / "code" / project
+    values.update(
+        UV_PROJECT_ENVIRONMENT=str(venv),
+        UV_NO_SYNC="1",
+        PATH=str(project_python(project).parent) + os.pathsep + values.get("PATH", ""),
+        PYTHONPATH=str(directory / "src" if project == "backend" else directory),
+        REFLEX_WEB_WORKDIR=str(directory / ".web"),
+        REFLEX_STATES_WORKDIR=str(directory / ".states"),
     )
-    try:
-        # The management suite alone takes about 15 minutes on the Windows runner.
-        subprocess.run(arguments, cwd=ROOT, env=values, check=True, timeout=1800)
-    finally:
-        if saved is not None:
-            restore_frontend_lock(saved)
+    return values
 
 
-def save_frontend_lock() -> dict[Path, bytes]:
-    directory = ROOT / "code/management/reflex.lock"
-    if not directory.is_dir():
-        return {}
-    return {path: path.read_bytes() for path in directory.iterdir() if path.is_file()}
+def check_entry(path: Path) -> None:
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or (
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise ValueError
+    if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+        raise ValueError
 
 
-def restore_frontend_lock(saved: dict[Path, bytes] | None = None) -> None:
-    directory = ROOT / "code/management/reflex.lock"
-    if saved is not None and directory.is_dir():
-        for path in directory.iterdir():
-            if path.is_file() and path not in saved:
-                path.unlink()
-        for path, content in saved.items():
-            path.write_bytes(content)
-    if not (directory / "bun.lock").is_file():
-        return
-    subprocess.run(
+def lock_snapshot(root: Path) -> dict[str, bytes]:
+    directory = root / "code/management/reflex.lock"
+    for path in (root / "code", directory.parent, directory):
+        check_entry(path)
+    result = {}
+    for path in directory.iterdir():
+        check_entry(path)
+        result[path.name] = hashlib.sha256(path.read_bytes()).digest()
+    return result
+
+
+def copy_inputs(work: Path, locks: dict[str, bytes]) -> None:
+    # Select paths with Git's ignore rules, but copy current bytes, not HEAD or the index.
+    listing = subprocess.run(
         [
-            "uv",
-            "run",
-            "--project",
-            str(ROOT / "code/tools"),
-            "--no-sync",
-            "python",
-            str(ROOT / "code/tools/scripts/check_publication.py"),
-            "frontend",
+            "git",
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            "code/management",
+            "code/contracts",
+            "code/tools/scripts",
+            "code/backend",
         ],
-        cwd=ROOT,
-        env=environment(),
+        cwd=checkout_root(),
+        capture_output=True,
         check=True,
         timeout=30,
-    )
+    ).stdout
+    if not listing.endswith(b"\0"):
+        raise ValueError
+    # An outer Reflex run may have switched from Bun to npm in its disposable project.
+    lock = Path("code/management/reflex.lock")
+    inputs = [Path(os.fsdecode(name)) for name in listing[:-1].split(b"\0")]
+    inputs = [path for path in inputs if not path.is_relative_to(lock)]
+    inputs.extend(lock / name for name in locks)
+    for relative in inputs:
+        source = ROOT / relative
+        if not source.exists() and not source.is_symlink():
+            continue  # Tracked file deleted in the working tree.
+        for path in relative.parents:
+            check_entry(ROOT / path)
+        check_entry(source)
+        target = work / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+
+
+@contextmanager
+def management_workspace() -> Iterator[Path]:
+    """Give every lock writer its own project. Never restore or remove original files."""
+    local = checkout_root() / "code/.local"
+    try:
+        check_entry(local.parent)
+        local.mkdir(exist_ok=True)
+        check_entry(local)
+        subprocess.run(
+            ["git", "check-ignore", "-q", "code/.local/"],
+            cwd=checkout_root(),
+            capture_output=True,
+            check=True,
+            timeout=30,
+        )
+        before = lock_snapshot(ROOT)
+        temporary = tempfile.TemporaryDirectory(dir=local, prefix="g")
+    except OSError, ValueError, subprocess.SubprocessError:
+        raise RuntimeError("frontend_workspace_invalid") from None
+    try:
+        with temporary as directory:
+            work = Path(directory).resolve()
+            try:
+                copy_inputs(work, before)
+                if lock_snapshot(work) != before:
+                    raise ValueError
+            except OSError, ValueError, subprocess.SubprocessError:
+                raise RuntimeError("frontend_workspace_invalid") from None
+            yield work
+    finally:
+        try:
+            unchanged = lock_snapshot(ROOT) == before
+        except OSError, ValueError:
+            unchanged = False
+        if not unchanged:
+            raise RuntimeError("frontend_lock_conflict") from None
+
+
+def management(*commands: tuple[str, ...]) -> None:
+    import psutil
+    from smoke import stop
+
+    run("uv", "lock", "--check", "--offline", "--project", "code/management")
+    with management_workspace() as work:
+        values = project_environment(work, "management")
+        for command in commands:
+            log = work / "process.log"
+            with log.open("w", encoding="utf-8") as output:
+                process = psutil.Popen(
+                    [str(project_python("management")), *command],
+                    cwd=work / "code/management",
+                    env=values,
+                    stdin=subprocess.DEVNULL,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                )
+                try:
+                    # The management suite alone takes about 15 minutes on the Windows runner.
+                    result = process.wait(timeout=1800)
+                except BaseException:
+                    stop([process])
+                    raise
+            if result:
+                phase = command[1] if command[0] == "-m" else "initialization"
+                raise RuntimeError(f"management_{phase}_failed:{build_failure_category(log)}")
 
 
 def prepare_local() -> None:
@@ -386,22 +499,23 @@ def main() -> None:
     arguments = parser.parse_args()
     if arguments.command == "prepare":
         prepare()
-    elif arguments.command == "quick":
+    elif arguments.command in ("quick", "test"):
         # Fast tier only: unit and contract tests; the full tier (`test`) stays the required gate.
-        for project in ("backend", "management"):
-            run(
-                "uv",
-                "run",
-                "--directory",
-                f"code/{project}",
-                "--locked",
-                "python",
-                "-m",
-                "pytest",
-                "-q",
-                "-m",
-                "quick",
+        quick = arguments.command == "quick"
+        options = ("-m", "quick") if quick else ("--tb=short",)
+        tests = ("pytest", "-q", *options)
+        run("uv", "run", "--directory", "code/backend", "--locked", "python", "-m", *tests)
+        # Quick tests need the PostCSS skeleton but never install packages or export a UI.
+        init = (
+            (
+                "-c",
+                "from reflex.utils.frontend_skeleton import initialize_web_directory; "
+                "initialize_web_directory()",
             )
+            if quick
+            else ("-m", "reflex", "init", "--no-agents")
+        )
+        management(init, ("-m", *tests))
     elif arguments.command == "diagnostics":
         collect_editor_diagnostic()
     elif arguments.command == "e2e":
@@ -418,51 +532,11 @@ def main() -> None:
             "--tb=short",
         )
     elif arguments.command == "frontend":
-        run(
-            "uv",
-            "run",
-            "--directory",
-            "code/management",
-            "--locked",
-            "reflex",
-            "init",
-            "--no-agents",
+        management(
+            ("-m", "reflex", "init", "--no-agents"),
+            ("-m", "reflex", "export", "--frontend-only", "--no-zip"),
+            ("-m", "playwright", "install", "chromium"),
         )
-        run(
-            "uv",
-            "run",
-            "--directory",
-            "code/management",
-            "--locked",
-            "reflex",
-            "export",
-            "--frontend-only",
-            "--no-zip",
-        )
-        run(
-            "uv",
-            "run",
-            "--directory",
-            "code/management",
-            "--locked",
-            "playwright",
-            "install",
-            "chromium",
-        )
-    elif arguments.command == "test":
-        for project in ("backend", "management"):
-            run(
-                "uv",
-                "run",
-                "--directory",
-                f"code/{project}",
-                "--locked",
-                "python",
-                "-m",
-                "pytest",
-                "-q",
-                "--tb=short",
-            )
     else:
         check()
 

@@ -589,10 +589,10 @@ def test_generation_keeps_worktree_and_index_portable_during_writes(
     if errors:
         raise errors[0]
     assert len(roots) == 1 and not roots.pop().exists()
-    assert [cmd[2] for cmd in commands] == {
+    assert [cmd[2] if cmd[1] == "-m" else "skeleton" for cmd in commands] == {
         "frontend": ["reflex", "reflex", "playwright"],
         "test": ["reflex", "pytest"],
-        "quick": ["pytest"],
+        "quick": ["skeleton", "pytest"],
     }[action]
     assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
     if any("feedproxy" in stream or "registry=" in stream for stream in capsys.readouterr()):
@@ -628,6 +628,53 @@ def test_generation_disposes_only_owned_writes(generation, exception):
             (work / "code/management/reflex.lock/bun.lock").unlink()
             raise exception
     assert not work.exists()
+    assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+
+
+@pytest.mark.parametrize("interrupted", [True, False])
+def test_generation_failure_never_prints_child_settings(
+    generation, monkeypatch, capsys, interrupted
+):
+    import psutil
+    import smoke
+
+    ci, lock = generation
+    stopped = []
+    monkeypatch.setattr(ci, "run", lambda *args: None)
+    monkeypatch.setattr(smoke, "stop", lambda children: stopped.extend(children))
+
+    class Child:
+        def wait(self, **options):
+            if interrupted:
+                raise KeyboardInterrupt
+            return 1
+
+    def spawn(*args, cwd, stdout, **options):
+        (cwd / "reflex.lock/bun.lock").unlink()
+        stdout.write("registry=" + "https://" + "feedproxy" + ".example.invalid\n")
+        return Child()
+
+    monkeypatch.setattr(psutil, "Popen", spawn)
+    with pytest.raises(KeyboardInterrupt if interrupted else RuntimeError) as failure:
+        ci.management(("-m", "reflex", "export"))
+    output = str(failure.value) + "".join(capsys.readouterr())
+    if "feedproxy" in output or "registry=" in output:
+        pytest.fail("generation_output_disclosed", pytrace=False)
+    assert bool(stopped) == interrupted
+    assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+
+
+def test_nested_generation_uses_the_outer_fallback_lock(generation, monkeypatch):
+    ci, lock = generation
+    with ci.management_workspace() as outer:
+        relative = lock.relative_to(ci.ROOT)
+        (outer / relative / "bun.lock").unlink()
+        (outer / relative / "package-lock.json").write_bytes(b"fallback")
+        with monkeypatch.context() as patch:
+            patch.setattr(ci, "ROOT", outer)
+            with ci.management_workspace() as inner:
+                assert (inner / relative / "package-lock.json").read_bytes() == b"fallback"
+                assert not (inner / relative / "bun.lock").exists()
     assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
 
 
@@ -1397,25 +1444,29 @@ def test_the_repository_holds_the_old_product_name_only_in_historical_records(pr
     assert product_name.findings(product_name.tracked()) == []
 
 
-def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch):
-    monkeypatch.syspath_prepend(str(SCRIPTS))
-    import ci
+def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch, generation):
+    from types import SimpleNamespace
 
+    import psutil
+
+    ci, lock = generation
     commands = []
     monkeypatch.setattr(ci, "run", lambda *arguments: commands.append(arguments))
+
+    def spawn(command, **options):
+        commands.append(tuple(command))
+        return SimpleNamespace(wait=lambda **kwargs: 0)
+
+    monkeypatch.setattr(psutil, "Popen", spawn)
     monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
     ci.main()
-    assert len(commands) == 2
-    assert {command[command.index("--directory") + 1] for command in commands} == {
-        "code/backend",
-        "code/management",
-    }
-    assert all("pytest" in command and "--locked" in command for command in commands)
-    assert all(
-        command[command.index("--locked") + 1 : command.index("--locked") + 4]
-        == ("python", "-m", "pytest")
-        for command in commands
-    )
+    backend, locked, init, management = commands
+    assert backend[:7] == ("uv", "run", "--directory", "code/backend", "--locked", "python", "-m")
+    assert locked == ("uv", "lock", "--check", "--offline", "--project", "code/management")
+    assert init[1:] == ("-m", "reflex", "init", "--no-agents")
+    assert Path(management[0]).is_relative_to(lock.parent / ".venv")
+    assert management[1] == "-m"
+    assert backend[7:] == management[2:] == ("pytest", "-q", "--tb=short")
     assert all(
         not {"-k", "--ignore", "--live-endurance", "--execute"} & set(command)
         for command in commands
