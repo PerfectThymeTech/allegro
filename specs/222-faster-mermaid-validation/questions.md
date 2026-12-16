@@ -2,7 +2,7 @@
 feature: 222-faster-mermaid-validation
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -20,7 +20,8 @@ authorize benchmark dispatch. T018 requires separate authorization.
 | A | Approve: start implementation. |
 | B | Request changes and describe them. |
 
-Reply on PR #237 with `@copilot approve` or `@copilot Q1: B` followed by the requested changes.
+**Answer:** @marvinbuss [approved implementation](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7786739872)
+on 2026-12-16 at `4022d7b`. Benchmark dispatch still requires separate authorization under T018.
 
 ## Answered questions: analysis pass 1
 
