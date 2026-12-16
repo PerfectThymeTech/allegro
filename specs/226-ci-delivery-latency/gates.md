@@ -71,3 +71,5 @@ on the human's behalf.
 - 2026-12-16 — approved for implementation by @marvinbuss (PR #236 comment 7787889209, Q2 at ced6128; 16/16 checklist items passing)
 - 2026-12-16 — implement session: T001 (Phase 1: Setup)
 - 2026-12-16 — paused after T001: Phase 1: Setup done
+- 2026-12-16 — resumed: T002 (Phase 2: Foundation)
+- 2026-12-16 — implement session: T002–T005 (Phase 2: Foundation)
