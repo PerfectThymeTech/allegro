@@ -6,6 +6,7 @@ import pytest
 from playwright.sync_api import Browser, Locator, Request, expect
 
 from tests.browser.test_configuration_editor import keyboard_reach
+from tests.browser.test_theme import token as theme_token
 from tests.conftest import configuration_graph_document
 from tests.icon_reference import assert_design_drawings
 
@@ -149,7 +150,7 @@ def test_gallery_switches_theme_without_fetching_data(browser: Browser, gallery_
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_gallery_control_handoff(browser: Browser, gallery_host, theme):
-    """Check the temporary controls until the second of #188 and #189 integrates both sets."""
+    """The display section uses real shared controls, including the area-local Retry."""
     with browser.new_context(ignore_https_errors=True, color_scheme=theme) as context:
         context.grant_permissions(["clipboard-read", "clipboard-write"], origin=gallery_host["ui"])
         context.add_cookies(gallery_host["sessions"]["gallery-user"])
@@ -158,34 +159,43 @@ def test_gallery_control_handoff(browser: Browser, gallery_host, theme):
         expect(page.locator("html")).to_contain_class(theme)
         expect(page.get_by_test_id("theme-toggle")).to_have_count(1)
         facts = page.locator("dl").filter(has_text="Retention")
-        expect(facts.locator("dd").get_by_text("Private", exact=True)).to_be_visible()
+        expect(facts.locator("dd .allegro-chip")).to_have_text("Private")
         copy = facts.get_by_role("button", name="Copy reference")
+        expect(copy).to_contain_class("allegro-icon-button")
         expect(copy.locator("svg")).to_have_attribute("aria-hidden", "true")
         page.evaluate("navigator.clipboard.writeText('')")
         copy.press("Enter")
         page.wait_for_function("async () => await navigator.clipboard.readText() === 'DEMO-42'")
-        page.get_by_role("link", name="View metrics").press("Enter")
+        metrics = page.get_by_role("link", name="View metrics")
+        expect(metrics).to_contain_class("allegro-button")
+        metrics.press("Enter")
         expect(page.locator("#metrics")).to_be_in_viewport()
 
         datasets = page.get_by_role("grid", name="Datasets", exact=True)
         for version in ("v2", "v4", "v1"):
-            expect(datasets.get_by_role("gridcell", name=version, exact=True)).to_be_visible()
+            cell = datasets.get_by_role("gridcell", name=version, exact=True)
+            expect(cell.locator(".allegro-chip")).to_have_text(version)
         health = page.get_by_role("group", name="Service health")
         rows = health.get_by_role("listitem")
         expect(rows).to_have_count(3)
         for row, state in zip(rows.all(), ("Healthy", "Healthy", "Idle 3 days"), strict=True):
-            expect(row.get_by_text(state, exact=True)).to_be_visible()
-        expect(health.get_by_role("button", name="Refresh")).to_contain_class("rt-variant-ghost")
+            expect(row.locator(".allegro-chip")).to_have_text(state)
+        refresh = health.get_by_role("button", name="Refresh")
+        expect(refresh).to_contain_class("allegro-button-ghost")
         call = page.get_by_role("group", name="Conversation example")
-        for channel in ("Voice", "Text"):
-            expect(call.get_by_text(channel, exact=True)).to_be_visible()
+        expect(call.locator(".allegro-chip")).to_have_text(["Voice", "Text"])
         for example in (facts, datasets, health, call):
             expect(example.locator(".rt-Badge")).to_have_count(0)
         area = page.get_by_role("region", name="Runs · card area")
         _area_action(area, "Fail")
         retry = area.get_by_role("button", name="Retry")
-        expect(retry).to_contain_class("rt-variant-outline")
-        retry.press("Space")
+        expect(retry).to_contain_class("allegro-size-sm")
+        expect(retry).to_have_css("height", "28px")
+        expect(page.get_by_test_id("control-styles")).to_have_count(1)
+        keyboard_reach(page, retry)
+        expect(retry).to_have_css("outline-style", "solid")
+        expect(retry).to_have_css("box-shadow", f"{theme_token(page, 'surface')} 0px 0px 0px 4px")
+        page.keyboard.press("Space")
         expect(area.get_by_text("Retries: 1")).to_be_visible()
         _area_action(area, "Complete")
         expect(area.get_by_text("Runs loaded.")).to_be_visible()
@@ -214,7 +224,10 @@ def test_gallery_focus_targets_and_system_preferences(browser: Browser, gallery_
         assert main.evaluate("el => el.getAnimations({subtree: true}).length") == 0
         _area_action(area, "Fail")
         expect(area.get_by_role("alert")).to_be_visible()
-        targets = main.locator("button, a[href], input, tr[aria-selected]")
+        display = main.get_by_role("region", name="Layout and data display")
+        targets = (
+            main.locator("header").or_(display).locator("button, a[href], input, tr[aria-selected]")
+        )
         assert targets.evaluate_all("""elements => {
             const boxes = elements.map(el => el.getBoundingClientRect());
             return boxes.every((a, i) => {
@@ -234,7 +247,7 @@ def test_gallery_focus_targets_and_system_preferences(browser: Browser, gallery_
             if target.get_attribute("tabindex") != "-1":
                 keyboard_reach(page, target)
                 expect(target).to_have_css("outline-style", "solid")
-        for selected in main.locator('[aria-selected="true"], [aria-pressed="true"]').all():
+        for selected in display.locator('[aria-selected="true"], [aria-pressed="true"]').all():
             expect(selected).to_have_css("outline-style", "solid")
         dot = (
             main.get_by_role("list", name="Session timeline").locator('[aria-hidden="true"]').first
@@ -278,7 +291,7 @@ def _check_page_header(page):
     expect(subtitle).to_have_css("margin-top", "4px")
     toggle = header.get_by_role("button", name="Compact header")
     expect(header.get_by_text("Regular", exact=True)).to_be_visible()
-    actions = toggle.locator("..")
+    actions = toggle.locator("../..")
     expect(actions).to_have_css("gap", "8px")
     right = "el => el.getBoundingClientRect().right"
     bottom = "el => el.getBoundingClientRect().bottom"
@@ -535,6 +548,9 @@ def _check_grid_activation(page, grid: Locator, other: Locator):
     expect(billing).to_have_attribute("aria-selected", "true")
     remove.click()
     expect(remove).to_be_focused()
+    expect(remove).to_be_disabled()
+    page.keyboard.press("Enter")
+    expect(grid.locator("tbody tr")).to_have_count(2)
     expect(billing).to_have_count(0)
     expect(grid.get_by_role("row", selected=True)).to_have_count(0)
     page.keyboard.press("Tab")

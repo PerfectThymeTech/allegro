@@ -12,14 +12,18 @@ from management_app.components import (
     TableRow,
     audit_log,
     audit_row,
+    button,
     card,
     card_grid,
     check_row,
+    chip,
+    count_badge,
     data_table,
     empty_state,
     facts,
     fallback_icon,
     icon,
+    icon_button,
     icon_tile,
     inline_notice,
     kpi_card,
@@ -52,13 +56,12 @@ def display_header() -> rx.Component:
         inline=section_label(rx.cond(compact.value, "Compact", "Regular")),
         subtitle="Preview the shared Console components.",
         actions=[
-            rx.button(
+            theme_toggle(),
+            button(
                 "Compact header",
-                variant="outline",
-                aria_pressed=compact.value,
+                pressed=compact.value,
                 on_click=compact.set(~compact.value),
             ),
-            theme_toggle(),
         ],
         compact=compact.value,
     )
@@ -106,11 +109,11 @@ def _cards() -> rx.Component:
                 title="Sample dataset",
                 tile=icon_tile("i-dataset", tone="text"),
                 subtext="Updated just now",
-                right=rx.el.a(
+                right=button(
                     "View metrics",
-                    href="#metrics",
-                    color=var("voice-ink"),
-                    text_decoration="underline",
+                    href="/gallery/#metrics",
+                    size="sm",
+                    variant="ghost",
                 ),
                 span=2,
             ),
@@ -142,25 +145,20 @@ def _queue_grid() -> rx.Component:
     queues = rx.client_state(samples)
     selected = rx.client_state("help")
     count = rx.client_state(0)
+    remove = queues.set(queues.value.filter(lambda row: row["key"] != selected.value))
+    clear = selected.set("")
     return card(
         rx.el.div(
             rx.el.span(f"Queue activations: {count.value}"),
-            rx.button(
+            button(
                 "Reset queues",
-                variant="outline",
                 on_click=[queues.set(samples), selected.set("help"), count.set(0)],
             ),
-            rx.button(
-                "Reverse queues", variant="outline", on_click=queues.set(queues.value.reverse())
-            ),
-            rx.button(
+            button("Reverse queues", on_click=queues.set(queues.value.reverse())),
+            button(
                 "Remove selected queue",
-                variant="outline",
-                aria_disabled=selected.value == "",
-                on_click=[
-                    queues.set(queues.value.filter(lambda row: row["key"] != selected.value)),
-                    selected.set(""),
-                ],
+                disabled=selected.value == "",
+                on_click=rx.call_function(f"() => {{ {remove}(); {clear}(); }}"),
             ),
             display="flex",
             align_items="center",
@@ -313,7 +311,7 @@ def _lists() -> rx.Component:
                     "International support desk for business accounts",
                     "Available for incoming calls on weekdays",
                     tone="voice",
-                    right=rx.el.span("Live"),
+                    right=chip("Live", variant="ok", size="sm"),
                 ),
                 list_row("i-chat", "Chat", "Messages only", tone="text"),
                 variant="bordered",
@@ -323,8 +321,8 @@ def _lists() -> rx.Component:
         card(
             row_group(
                 "Divided rows",
-                list_row("i-dataset", "Test cases", "Recently imported", right=rx.el.span("50")),
-                list_row("i-judge", "Judges", "Ready", tone="agent", right=rx.el.span("3")),
+                list_row("i-dataset", "Test cases", "Recently imported", right=count_badge("50")),
+                list_row("i-judge", "Judges", "Ready", tone="agent", right=count_badge("3")),
                 variant="divided",
             ),
             title="Divided rows",
@@ -366,16 +364,16 @@ def _checks_and_facts() -> rx.Component:
         card(
             facts(
                 ("Retention", "30 days"),
-                ("Access", "Private"),
+                ("Access", chip("Private", size="sm")),
                 (
                     "Reference",
                     rx.flex(
                         reference,
-                        rx.icon_button(
-                            icon("i-copy", size=14),
-                            aria_label="Copy reference",
+                        icon_button(
+                            "Copy reference",
+                            "i-copy",
                             on_click=rx.set_clipboard(reference),
-                            variant="outline",
+                            size="sm",
                         ),
                         gap=var("sp-6"),
                         align="center",
@@ -460,10 +458,10 @@ def _area_example(*, card_sized: bool) -> rx.Component:
     retries = rx.client_state(0)
     failure = "RuntimeError: HTTP 503, trace-private, request-private"
     controls = rx.flex(
-        rx.button("Load", on_click=outcome.set("pending")),
-        rx.button("Complete", variant="outline", on_click=outcome.set("ready")),
-        rx.button("Fail", variant="outline", on_click=outcome.set(failure)),
-        rx.button("Empty", variant="outline", on_click=outcome.set("empty")),
+        button("Load", variant="primary", on_click=outcome.set("pending")),
+        button("Complete", on_click=outcome.set("ready")),
+        button("Fail", on_click=outcome.set(failure)),
+        button("Empty", on_click=outcome.set("empty")),
         rx.el.span(f"Retries: {retries.value}", color=var("fg-muted")),
         align="center",
         wrap="wrap",
@@ -477,7 +475,7 @@ def _area_example(*, card_sized: bool) -> rx.Component:
             "i-dataset",
             "No datasets yet",
             "Create a dataset to start testing.",
-            action=rx.button("Create dataset", on_click=outcome.set("ready")),
+            action=button("Create dataset", variant="primary", on_click=outcome.set("ready")),
         )
     )
     area = page_content(
@@ -596,7 +594,7 @@ def _datasets() -> rx.Component:
                         rx.el.strong(name),
                         source,
                         cases,
-                        version,
+                        chip(version, size="sm"),
                         owner,
                         rx.el.span(time_display(instant, mode="date"), color=var("fg-subtle")),
                     ],
@@ -617,7 +615,7 @@ def _service_health() -> rx.Component:
     def status(label, timestamp, state):
         return rx.flex(
             rx.el.span(label, timestamp, color=var("fg-subtle"), font_size=var("fs-12")),
-            rx.el.span(state),
+            chip(state, variant="ok" if state == "Healthy" else "warn", size="sm"),
             align="center",
             gap=var("sp-8"),
             style={"@media (max-width: 560px)": {"flex_direction": "column", "align_items": "end"}},
@@ -661,10 +659,11 @@ def _service_health() -> rx.Component:
                 " · times in ",
                 time_display(checked.value, mode="zone"),
             ),
-            right=rx.button(
-                icon("i-refresh", size=14),
+            right=button(
                 "Refresh",
+                icon="i-refresh",
                 variant="ghost",
+                size="sm",
                 on_click=checked.set("2026-12-10T22:44:00Z"),
             ),
         ),
@@ -690,7 +689,12 @@ def _conversation() -> rx.Component:
                 gap=var("sp-16"),
             ),
             title=rx.el.span(time_display("2026-11-11T22:41:02Z"), " · 3 min 12 s"),
-            right=rx.flex(rx.el.span("Voice"), rx.el.span("Text"), gap=var("sp-6")),
+            right=rx.flex(
+                chip("Voice", variant="voice", size="sm"),
+                chip("Text", variant="text", size="sm"),
+                gap=var("sp-6"),
+                wrap="wrap",
+            ),
         ),
         role="group",
         aria_label="Conversation example",

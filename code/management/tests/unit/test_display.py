@@ -87,7 +87,8 @@ def test_page_content_preserves_owner_content_safe_copy_and_retry(monkeypatch, o
     assert message in rendered and "private" not in rendered and "503" not in rendered
     assert '"data-testid":"page-loading"' in rendered and 'role:"status"' in rendered
     assert '"data-testid":"page-error"' in rendered and 'role:"alert"' in rendered
-    assert rendered.count('"Retry"') == 1
+    assert rendered.count('aria-label":"Retry"') == 1
+    assert "allegro-button-default allegro-size-sm" in rendered
     assert rendered.count(f'"{owner.get_full_name()}.load"') == 1
 
 

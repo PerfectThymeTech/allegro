@@ -1,5 +1,25 @@
-"""Shared Console display primitives for page and component authors."""
+"""Shared Console component factories for use by page owners."""
 
+from management_app.components.control_fields import byte_counter, field, text_input, textarea
+from management_app.components.control_selection import (
+    Choice,
+    segmented,
+    select_trigger,
+    slider,
+    stepper,
+    switch,
+    tabs,
+)
+from management_app.components.control_styles import control_styles as shared_control_styles
+from management_app.components.control_toast import toast_region
+from management_app.components.controls import (
+    button,
+    chip,
+    count_badge,
+    icon_button,
+    key_hint,
+    status_dot,
+)
 from management_app.components.display import (
     KpiDelta,
     MeterSegment,
@@ -31,6 +51,7 @@ from management_app.components.table import TableColumn, TableRow, data_table
 from management_app.components.time_display import time_display
 
 __all__ = [
+    "Choice",
     "IconName",
     "KpiDelta",
     "MeterSegment",
@@ -38,17 +59,24 @@ __all__ = [
     "TableRow",
     "audit_log",
     "audit_row",
+    "button",
+    "byte_counter",
     "card",
     "card_grid",
     "check_row",
+    "chip",
+    "count_badge",
     "data_table",
     "empty_state",
     "error_state",
     "facts",
     "fallback_icon",
+    "field",
     "icon",
+    "icon_button",
     "icon_tile",
     "inline_notice",
+    "key_hint",
     "kpi_card",
     "large_number",
     "list_row",
@@ -60,10 +88,21 @@ __all__ = [
     "page_header",
     "row_group",
     "section_label",
+    "segmented",
+    "select_trigger",
     "selectable_row",
     "separator",
+    "shared_control_styles",
+    "slider",
+    "status_dot",
+    "stepper",
+    "switch",
+    "tabs",
+    "text_input",
+    "textarea",
     "tile_group",
     "time_display",
     "timeline",
     "timeline_event",
+    "toast_region",
 ]
