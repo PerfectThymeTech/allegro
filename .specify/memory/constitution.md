@@ -124,16 +124,32 @@ confer no automatic exemption.
 Record the highest applicable track and rationale before implementation:
 
 - **Enhanced** for changes to trust boundaries, sensitive data handling, infrastructure,
-  irreversible writes or material cost. Add threat, failure, cost and recovery analysis and
-  require independent review by each affected domain owner before approving the design.
+  irreversible writes or material cost. Add threat, failure, cost and recovery analysis.
+  Each affected domain owner MUST independently review the design before approval unless
+  the disabled increment exception below applies.
 - **Compact** only for a localized restoration of an existing requirement without enhanced
   risk or a new commitment. A short `spec.md` MAY include the plan and tasks inline. Cite the
   requirement, reproduction, expected result and bounded fix. Write the failing regression first.
 - **Standard** otherwise. Standard and enhanced changes require `spec.md`, `plan.md` (**how**)
   and `tasks.md` with requirement-to-test traceability.
 
-Reassess on new evidence or changed scope. If uncertain, use the higher track. Stop affected
-work until missing evidence and renewed human approval cover any escalation.
+**Disabled increment exception.** For a reversible pre-production increment, a human MAY
+defer only the Enhanced domain design reviews until after implementation and merge. Before
+approval, the design MUST explain how the increment stays inactive in every environment and
+how to undo it. Record in `gates.md` the rationale, planned proof, each deferred review, its
+accountable owner and a linked activation issue. A human MUST explicitly approve the deferral
+with the design and tasks (XI).
+
+Before merge, tests and configuration comparisons MUST prove the feature is off by default
+and in every environment, that absent or invalid settings, upgrades and rollback preserve
+existing behavior, and that there are no new live effects, including changes to privacy,
+access grants, provisioning, writes or cost. A flag alone is not proof. Each affected owner
+MUST complete any deferred independent review of the resulting design and record the decision
+against the revision before first activation or any affected live operation, whichever comes first.
+
+Reassess on new evidence or changed scope. If uncertain, use the higher track. Active effects
+or uncertainty about isolation or reversibility rule out deferral. Stop affected work until
+the required reviews, evidence and renewed human approval cover any escalation.
 
 ### XI. Humans Own Intent and Decisions
 
@@ -238,8 +254,9 @@ from simulations. If one action crosses several boundaries, meet **all** of them
 
 | Before | Required evidence and decision |
 | --- | --- |
-| Design approval | Spec: behavior, sensitivity, failures, measurable acceptance and documentation. Plan: track, Azure feasibility (I), call targets (VI), affected contracts, Terraform, threats, controls, tests and rollback. Complete applicable independent review (X). |
-| Merge | Prove correctness, regression coverage and safe defaults (IX, XIII). Pass CI, secret and dependency scans (XV), policy and Terraform checks as applicable, independent reviews and `SDD gates`. Human merge MUST NOT activate unqualified behavior. |
+| Design approval | Spec: behavior, sensitivity, failures, measurable acceptance and documentation. Plan: track, Azure feasibility (I), call targets (VI), affected contracts, Terraform, threats, controls, tests and rollback. Complete domain reviews or document the permitted deferral (X) for human approval (XI). |
+| Merge | Prove correctness, regression coverage, safe defaults and any claimed inactivity (IX, X, XIII). Pass CI, secret and dependency scans (XV), applicable policy and Terraform checks, independent code and spec reviews (XIV) and `SDD gates`. Human merge MUST NOT activate unqualified behavior. |
+| First activation or affected live operation, whichever comes first | For a deferral (X), complete all deferred reviews and resolve findings before any such action, including publication, live planning, provisioning, deployment or live qualification. Obtain separate human authorization for the action. |
 | Terraform plan / apply | An environment reviewer other than the run author approves planning, then reviews the exact plan, impact, cost and recovery before separately approving apply. Apply only that verified plan; changes require fresh review. Verify deployed state afterward. |
 | Activation | Verify actual quota, connectivity, access, privacy, monitoring, rollback and applicable accessibility and behavior checks. Require explicit human authorization for the environment and audience. Restrict live qualification to approved tests; disable or roll back on failure. |
 | Production release | Before exposure, a maintainer MUST verify applicable live results, security dispositions (II), privacy and jurisdictional obligations, load and failure targets (VI), alerts (VII), WCAG 2.2 AA (XVII), agent evaluations or the XVIII transition check, runbooks and rollback, then explicitly approve release. |
@@ -257,8 +274,12 @@ MINOR for new or expanded guidance, PATCH for clarifications) and the last-amend
 ratification date. Follow-ups to dependent guidance go in separate pull requests; retired numbers
 aren't reused. Deviations outside a principle's own exception path require an amendment.
 
-Approved work retains its criteria, evidence deadlines and controls. This amendment grants no
-waiver or operational authorization. Until separately adopted procedures enforce a new track
-or delegation, maintainers MUST keep the existing gates and artifact requirements.
+Approved work retains its criteria, evidence deadlines and controls. After adoption, new or
+revised scope awaiting approval, including in-flight work, MAY use X within existing gates.
+For a revision, update the affected artifacts, reopen dependent gates, repeat clarification
+and analysis, and obtain fresh human approval of the design and tasks before resuming (XI).
+No retroactive waiver, gate bypass or operational authorization follows. Until separately
+adopted procedures enforce a new track or delegation, maintainers MUST keep the existing
+gates and artifact requirements.
 
-**Version**: 4.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-16
+**Version**: 5.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-17

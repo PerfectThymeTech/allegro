@@ -34,6 +34,8 @@ def test_evaluation_pytest_tiers(commands, monkeypatch, tier):
     import ci
 
     monkeypatch.setattr(sys, "argv", ["ci.py", tier])
+    monkeypatch.setattr(ci, "management", lambda *args: None)
+    monkeypatch.setattr(ci, "clear_editor_diagnostic", lambda: None)
     ci.main()
     (command,) = [cmd for cmd in commands if "code/evaluation" in cmd]
     assert "--locked" in command and "pytest" in command
