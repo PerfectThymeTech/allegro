@@ -142,6 +142,23 @@ refreshing the sample must not fetch data. Compare all 52 symbols at four sizes 
   pressed buttons, facts, check states, meter values, timeline order and the Audit log name.
   Record the browser, screen reader and results; accessibility snapshots alone are not speech.
 
+## Evaluation foundation
+
+Use the [offline validation guide](../specs/119-evaluation-foundation/quickstart.md)
+with invented data and no provider configuration. Run the evaluation unit, contract
+and integration suites, management evaluation contracts and `ci.py e2e`. Verify exact
+pins, stale ETags, owner-only drafts, WAV limits, filtered counts, immutable ratings
+and real-data denial even with combined grants. Seed restricted states only in doubles.
+Advance the clock to day 89, stop primary maintenance, fail a delete, restart purge
+and verify absent objects by day 90, one audit outcome and no content in telemetry.
+
+Run `verify_terraform.py check` and `run_pester.py` from `code/tools/scripts` through the
+locked tools environment. Check the mocked storage-only and digest-bound plans,
+including identity separation, private DNS, lifecycle policy and alert thresholds.
+Preview role provisioning against the fake CLI, not a directory. Follow the
+[operations runbook](runbooks/evaluation.md) for separately authorized release checks;
+no offline result qualifies a model or proves live connectivity.
+
 ## Actual-image smoke scans
 
 `code/tools/scripts/test_images.py` (the **Linux image health and browser smoke** CI job) creates a
@@ -157,9 +174,9 @@ cleanup failure if there was no original error). `code/tools/tests/test_image_sc
 scans, shared arguments, failure cases and cleanup with a stubbed Docker.
 
 With networking disabled and a read-only filesystem, the evaluation smoke check
-verifies the default import command, non-root user, storage transport and packaged
-source hashes. It exercises the API lifespan, health, unavailable readiness without
-configured probes, and independent purge over an empty inventory. Provider modules,
+verifies the module entry point, default `api` argument, non-root user, storage transport
+and packaged source hashes. It exercises both `api` and `purge` with SDK doubles,
+including the API lifespan, readiness, health and independent cleanup. Provider modules,
 qualification fixtures, unexpected network attempts or enablement settings fail
 the check. This does not qualify a model, publish an image or grant access to Azure.
 

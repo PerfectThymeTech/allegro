@@ -267,15 +267,15 @@ async def smoke():
     main.CosmosClient = MagicMock()
     main.ContainerClient = MagicMock()
     cosmos = main.CosmosClient.return_value
+    cosmos.__aenter__.return_value = cosmos
     container = cosmos.get_database_client.return_value.get_container_client.return_value
     container.read = AsyncMock()
-    cosmos.close = AsyncMock()
     main.ContainerClient.return_value.get_container_properties = AsyncMock()
     main.ContainerClient.return_value.close = AsyncMock()
     assert await main.run('api') == 0 and container.query_items.called
     container.reset_mock()
     assert await main.run('purge') == 0 and container.query_items.called
-    assert cosmos.close.await_count == 2
+    assert cosmos.__aenter__.await_count == cosmos.__aexit__.await_count == 2
 
 asyncio.run(smoke())
 assert not attempts

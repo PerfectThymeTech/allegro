@@ -107,14 +107,15 @@ async def run(mode: str) -> int:
                 client_id=str(UUID(os.environ["AZURE_CLIENT_ID"]))
             )
             stack.push_async_callback(credential.close)
-            cosmos = CosmosClient(
-                endpoint,
-                credential=credential,
-                retry_total=2,
-                connection_timeout=5,
-                read_timeout=10,
+            cosmos = await stack.enter_async_context(
+                CosmosClient(
+                    endpoint,
+                    credential=credential,
+                    retry_total=2,
+                    connection_timeout=5,
+                    read_timeout=10,
+                )
             )
-            stack.push_async_callback(cosmos.close)
             container = ContainerClient(
                 storage,
                 "evaluation",

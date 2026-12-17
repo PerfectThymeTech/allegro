@@ -1,13 +1,27 @@
 ---
 feature: 119-evaluation-foundation
-gate: analyze
-round: 6
-status: answered
+gate: implement
+round: 3
+status: open
 ---
 
-# Approval request: synthetic and non-personal foundation
+# Implementation question: Terraform module documentation
 
-## Q1: Revised implementation approval (answered)
+## Q1: Required storage module README
+
+**Question:** May I create `code/infra/terraform/modules/evaluation-storage/README.md` for T048?
+
+The [structure check](https://github.com/PerfectThymeTech/allegro/actions/runs/49955985610/job/153979611121)
+requires this file in every module. The approved tasks name the storage implementation
+and operations runbook but not this file. The local structure check reproduces the failure.
+
+**Recommended:** Request the README describing the module inputs, outputs, identity-only
+access, lifecycle limitations and link to the deletion runbook. Keep the check unchanged.
+
+Reply on PR #183: `@copilot Q1: proceed, create code/infra/terraform/modules/evaluation-storage/README.md and finish T048`.
+This does not authorize any live action or change the approved design.
+
+## Revised implementation approval (analysis pass 6, answered)
 
 **Answer:** [@marvinbuss approved](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7789665563)
 the revised design at `4136d3a7` after pass 6 (`efa33845`). Begin with

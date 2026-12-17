@@ -1,7 +1,7 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 4
 plan: done
@@ -110,3 +110,4 @@ on the human's behalf.
 - 2026-12-17 — paused after T041: Phase 8 done (44/51; next T042). T038–T041 through 8009a76: filtered counts and history, signed management requests and synthetic audio replay across both services. Synced with main at e0cac8a. Offline: 235 evaluation tests, 3,148 quick tests, 2 E2E journeys and locked checks (700 tooling passed, 4 skipped). No live actions or real data. T033 not passed; qualification remains with #252.
 - 2026-12-17 — resumed: T042 evaluation directory roles
 - 2026-12-17 — implement session: T042–T048 (Phase 9, infrastructure, delivery and documentation)
+- 2026-12-17 — T042–T047 completed through eb36845. T048 blocked: the new evaluation-storage module requires README.md (CI run 49955985610, job 153979611121); see implement Q1. Local Terraform verification passed 81 mock tests and configuration scan, 36 Pester tests passed, both image modes passed offline after the Cosmos lifecycle fix, 221 documents and 106 diagrams verified. No deployment or live data; T033 remains unpassed under #252.

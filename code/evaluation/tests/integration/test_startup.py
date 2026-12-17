@@ -38,6 +38,7 @@ def clients(monkeypatch, signing_key):
     ):
         client.close = AsyncMock()
         monkeypatch.setattr(main, name, MagicMock(return_value=client))
+    cosmos.__aenter__.return_value = cosmos
     container = cosmos.get_database_client.return_value.get_container_client.return_value
     container.read = AsyncMock(return_value={"id": "container"})
     blob.get_container_properties = AsyncMock(return_value={})
@@ -79,7 +80,9 @@ def test_service_probes_and_shutdown(clients, monkeypatch):
 
     monkeypatch.setattr(main, "serve", serve)
     assert asyncio.run(main.run("api")) == 0
-    for client in (credential, cosmos, blob):
+    cosmos.__aenter__.assert_awaited_once()
+    cosmos.__aexit__.assert_awaited_once()
+    for client in (credential, blob):
         client.close.assert_awaited_once()
 
 
@@ -92,4 +95,5 @@ def test_purge_reports_failure_then_restarts_without_api(clients, monkeypatch):
     container.query_items.side_effect = None
     assert asyncio.run(main.run("purge")) == 0
     main.serve.assert_not_called()
-    assert cosmos.close.await_count == blob.close.await_count == 2
+    assert cosmos.__aenter__.await_count == cosmos.__aexit__.await_count == 2
+    assert blob.close.await_count == 2
