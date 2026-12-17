@@ -1,13 +1,57 @@
 ---
 feature: 192-azure-synthetic-evaluation
-gate: converge
-round: 5
-status: answered
+gate: analyze
+round: 7
+status: open
 ---
 
-# Convergence round 5: answered
+# Analysis pass 7: revised implementation approval
 
-## Q1: Continue the default-off fixes?
+## Q1: Approve the revised disabled implementation after independent owner review
+
+**Question:** After independent domain-owner review, do you approve the revised #192 design at `13cde2c22efe9820417751e4ca59005d24e9e8f9` and tasks T060–T069 for default-off implementation and offline testing only?
+
+Why it matters: approval starts implementation. The
+[maintainer decision](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7789665595)
+requested this design, not approval. The previous approval and convergence
+do not cover the changed scope.
+
+**Recommended:** Obtain and link independent Azure platform/identity, Terraform delivery/networking and evaluation/privacy owner reviews of this revision first. Then approve only the disabled work, or request changes.
+
+| Option | Description |
+| --- | --- |
+| A | After the required reviews, comment `@copilot approve` on #193 with reviewer, scope, revision and decision links for each domain. Record evidence in the ledger before implementing. |
+| B | Comment `@copilot Q1: B` with the changes needed. Keep approval pending while evidence or decisions are missing. |
+
+Review the [spec](spec.md), [plan](plan.md), [tasks](tasks.md) and
+[contract](contracts/evaluation.md). The proposal limits application-only
+delivery to a proven no-op or exact reviewed app digest changes and matching
+manifest leaves. The observer follows only one authenticated Start operation
+within strict bounds, with cleanup-only recovery and durable quarantine.
+#252 owns live qualification and model integration; #183 stays independent.
+No production adapter assumptions, grants, workflow changes, provisioning,
+publication, activation, live execution or merge. #250 and #251 remain holds.
+
+### Analysis coverage
+
+| Scope | Trace | Result |
+| --- | --- | --- |
+| FR-001–010, SC-001/002/006/007 | T001–T016, T037–T038, T043–T045, T060–T063, T069 | Disabled isolation, proof, whole-configuration review and exact saved-plan recheck |
+| FR-011–022, SC-003–006 | T017–T025, T029, T031–T059, T064–T067, T069 | One Start, original operation only, fenced claims and cleanup, no live qualification |
+| FR-023/024, SC-008 | T026–T030, T068–T069 | Current handoff, historical traceability and negative dependency tests |
+| 70 constrained fields | T005–T007, T021–T022, T024, T032, T062, T066–T067 | All explicit references resolve to their canonical sections |
+
+All 24 requirements and eight criteria have task coverage; 24 acceptance
+scenarios, 69 tasks (59 previously completed, ten open), 16/16 checklist
+items. No unmapped tasks, unresolved design inconsistencies, duplicate
+requirements, open ambiguities or accepted risks. This is artifact analysis,
+not independent review, implementation completion or a live result.
+
+# Historical answers (prior scope and approvals superseded where revised)
+
+## Convergence round 5: answered
+
+### Answered Q1: Continue the default-off fixes?
 
 **Question:** After five passes with gaps, should we fix truncated responses (T056) and late receipt acknowledgements (T057) and run another set of convergence passes under the existing scope?
 
