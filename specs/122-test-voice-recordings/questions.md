@@ -2,7 +2,7 @@
 feature: 122-test-voice-recordings
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Disabled increment: one approval decision
@@ -23,7 +23,8 @@ invalid settings, upgrade, rollback and no new live effects before merge.
 | A | Explicitly approve the deferral, revised design and T046–T047 together for the disabled increment only. |
 | B | Request changes, or require the domain reviews before implementation. |
 
-Reply in the existing session with the decision and revision. Approval
+**Answer: A.** [@marvinbuss approved the deferral, revised design and T046–T047](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7807730661)
+at `3b67ac5995015cee2d090eb6281e4cccff41edaa` on 2026-12-17. Approval
 permits implementation only. @marvinbuss is accountable for application,
 privacy/security and infrastructure/operations review and `int` activation
 on [#267](https://github.com/PerfectThymeTech/allegro/issues/267), not a

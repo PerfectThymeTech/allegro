@@ -1,7 +1,7 @@
 ---
 feature: 122-test-voice-recordings
 issue: 122
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 1
@@ -39,7 +39,10 @@ on the human's behalf.
 
 ## Disabled increment review proposal
 
-**Pending explicit approval; no sign-off or live authority.** [#270](https://github.com/PerfectThymeTech/allegro/pull/270)
+**Approved for disabled implementation only; no domain sign-off or live authority.**
+[@marvinbuss approved the deferral, design and T046–T047](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7807730661)
+at `3b67ac5995015cee2d090eb6281e4cccff41edaa` on 2026-12-17.
+[#270](https://github.com/PerfectThymeTech/allegro/pull/270)
 adopted Constitution v5 at `04be720`. A1 concerned the v4 deadline for a
 still-unapproved revision. The [scope decision](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314)
 and [direction to proceed disabled](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7805045740)
@@ -174,3 +177,4 @@ and human merge are not deferred. Live SC-003/004 remain pending on #267.
 - 2026-12-17 — Proposed X/XI deferral recorded above with the rationale, T046–T047 proof, three accountable reviews, #267 and reversal path. The active main-push publisher is a separate pre-merge blocker until publication prevention is verified or the first-operation gates are met. No exceptions to CI, independent code/spec review or human authority.
 - 2026-12-17 — T046 and T047 revised under X: test-first unbound defaults, invalid settings, legacy status, no extra probes, rollback, all-environment and cost comparison, and release-trigger review. No implementation or completion claims.
 - 2026-12-17 — Analysis pass 4, design 3b67ac5995015cee2d090eb6281e4cccff41edaa, main 04be720: A1 addressed by the revised X design and proof obligations, not accepted as risk. All 26 FRs, seven SCs and 47 tasks checked; 16/16 checklist items, no remaining design findings. Await one explicit XI decision on the proposed three-review deferral, revised spec/plan and T046–T047 together. No deferral or implementation approved yet. Enabled inputs and automatic publication still prevent merge. Prior evidence is not current inactivity proof.
+- 2026-12-17 — Approved for implementation by @marvinbuss (Q1 A, #194 issuecomment-7807730661): Constitution X/XI design review deferral, revised spec and plan at 3b67ac5995015cee2d090eb6281e4cccff41edaa, T046–T047 only. No live action; #267 and the publication hold remain.
