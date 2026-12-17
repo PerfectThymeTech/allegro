@@ -2,12 +2,19 @@
 feature: 226-ci-delivery-latency
 gate: analyze
 round: 9
-status: open
+status: answered
 ---
 
 # Design decisions and approval
 
-## Q8: Renewed approval for disabled tools and review timing
+## Answered question: analysis pass 9
+
+### Q8: Renewed approval for disabled tools and review timing
+
+[Q8:A by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7811086344)
+approves the offline-only design and tasks at `4cc6dbc2` and explicitly
+defers all four design reviews to the deadline below. All pre-merge
+proof, independent code and spec reviews, and operational restrictions stand.
 
 **Question:** Do you approve the offline-only spec, plan and tasks at 4cc6dbc2 (T031 first, then T013–T030) and explicitly defer all four Enhanced design reviews until before first activation or any affected live operation, whichever comes first?
 

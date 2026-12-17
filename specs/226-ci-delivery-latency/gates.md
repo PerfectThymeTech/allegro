@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 4
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 9
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -39,15 +39,17 @@ on the human's behalf.
 
 ## Proposed review deferrals
 
-**Enhanced, Constitution v5 X/XI — pending human decision, none granted.**
+**Enhanced, Constitution v5 X/XI — all four deferrals approved by
+@marvinbuss in [Q8:A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7811086344)
+for `4cc6dbc2cc178e88cc34b0e804807d97b9645db0`. Reviews remain outstanding.**
 Only the revised [disabled increment](plan.md#disabled-increment-proposal-x-and-xi)
-is eligible to request deferral. The draft at `31070456` has reachable
+is covered. The draft at `31070456` has reachable
 network and ambient file paths; it cannot merge as-is. CI maintainers
 own T031 first, then T013–T030. Supplied data and isolated tests let this
 reversible increment ship without a live consumer. Earlier approvals,
 test coverage and evidence deadlines are not waived.
 
-| Independent design review proposed for deferral | Accountable owner and activation follow-up | Required decision on resulting revision |
+| Deferred independent design review | Accountable owner and activation follow-up | Required decision on resulting revision |
 | --- | --- | --- |
 | CI/check policy | CI check-policy maintainer [#262](https://github.com/PerfectThymeTech/allegro/issues/262); CI integration maintainer and catalog owner [#265](https://github.com/PerfectThymeTech/allegro/issues/265) | Verify event, checkout and attempt binding, landed inventories, four independent checks, no substitution, skips or shadow enforcement. |
 | Actions security | Actions security owner [#264](https://github.com/PerfectThymeTech/allegro/issues/264) | Check hostile inputs, redaction, least privilege, isolation, no live adapter and no cancellation on ambiguity or races. |
@@ -68,8 +70,8 @@ each independent owner must record reviewer, exact resulting SHA, rationale,
 outcome and resolved findings here and on the linked issue. Require separate
 human authorization for that operation. No late review by dependency order.
 If isolation or rollback is uncertain, stop for prior reviews, reopened
-gates and renewed approval. No review, live evidence or authorization is
-claimed by this proposal.
+gates and renewed approval. No review completion, live evidence or
+operational authorization is claimed.
 
 ## Accepted risks
 
@@ -140,3 +142,4 @@ claimed by this proposal.
 - 2026-12-17 — Plan rechecked for Q7:A. Research now distinguishes e0cac8a matrix and empty-list behavior, #253 Windows separation and #235 at 255fbb9c (exactly five successes). W3 still requires named checkout and attempt receipts. No requirement, workflow, plan boundary or proof change; prior clarification stands.
 - 2026-12-17 — Task revision for Q6:A: T016/017/021/024/025 check fixture integrity independently. T018/019/023/026/027 first assert all paired behaviors, then implement and pass in the same push. Exact quickstart commands mapped to both pushes. All 31 IDs, checkboxes, requirement references, negative cases and T031-first order retained.
 - 2026-12-17 — Analyze pass 9 at 4cc6dbc2cc178e88cc34b0e804807d97b9645db0 passed after @marvinbuss Q6:A and Q7:A (7810787049). C1 resolved: independent fixtures, five test-first behavior pushes with matching checks, no parallel path collisions. I4 resolved: historical matrix and empty-list behavior distinguished from five mandatory successes. 20/20 FR, 5/5 buildable SC, 6/6 field groups; SC-004/005 rollout targets. All 31 tasks mapped including T001 shared setup; checklist 16/16; no unresolved or new findings, no accepted risks. Q8 requests renewed explicit approval for the revised offline proposal and all four review deferrals. Neither granted. T031 not started.
+- 2026-12-17 — Approved for implementation by @marvinbuss (Q8:A, PR #236 comment 7811086344): offline-only spec, plan and tasks at 4cc6dbc2cc178e88cc34b0e804807d97b9645db0, T031 first then T013–T030. Explicitly deferred CI/check policy, Actions security, runner/API cost and affected producer reviews until before first activation or any affected live operation, whichever comes first. Owners and linked issues above. Retain all pre-merge proof and independent code/spec reviews. No workflow changes, new permissions, live reads, dispatches, activation, enforcement or merge.
