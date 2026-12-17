@@ -142,7 +142,7 @@ def test_the_repository_tree_is_valid():
     import check_terraform_structure as module
 
     found, roots, modules = module.check()
-    assert found == [] and (roots, modules) == (3, 13)
+    assert found == [] and (roots, modules) == (3, 14)
 
 
 def test_the_monitoring_module_alerts_on_handover_failures():

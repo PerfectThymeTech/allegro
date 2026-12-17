@@ -27,15 +27,23 @@ def contract_names(section: str) -> set[str]:
     return names
 
 
-def terraform_names(module: str) -> set[str]:
+def terraform_names(module: str, *, evaluation: bool = False, secrets: bool = False) -> set[str]:
     text = TERRAFORM.read_text(encoding="utf-8")
     block = re.search(rf'module "{module}" \{{(.*?)\n\}}\n', text, re.DOTALL)
     assert block is not None
     names: set[str] = set()
-    for key in ("settings", "secret_references"):
-        part = re.search(rf"{key}\s*=\s*\{{(.*?)\n  \}}", block.group(1), re.DOTALL)
+    keys = ("secret_references",) if secrets else ("settings", "secret_references")
+    for key in keys:
+        part = re.search(rf"{key}\s*=\s*(?:merge\()?\{{(.*?)\n  \}}", block.group(1), re.DOTALL)
         if part:
-            names.update(re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=", part.group(1), re.MULTILINE))
+            base, _, optional = part.group(1).partition("}, local.evaluation_client ? {")
+            values = optional if evaluation else base
+            entries = re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=\s*(.+)$", values, re.MULTILINE)
+            for name, value in entries:
+                assert name not in names
+                if key == "secret_references":
+                    assert value.endswith(".secret_id")
+                names.add(name)
     return names
 
 
@@ -66,23 +74,21 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
         "CALLER_EVALUATION_KEY_ID",
         "CALLER_EVALUATION_KEY_PEM",
     }
+    assert terraform_names("management_app", evaluation=True) == evaluation
     assert (
         application_names(ROOT / "code/management/management_app/settings.py")
         == expected | evaluation
     )
 
 
-def test_the_two_secret_settings_are_only_key_vault_references_in_terraform() -> None:
-    text = TERRAFORM.read_text(encoding="utf-8")
-    block = re.search(r"secret_references\s*=\s*\{(.*?)\n  \}", text, re.DOTALL)
-    assert block is not None
-    assert set(re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=", block.group(1), re.MULTILINE)) == {
-        "CALLER_ENTRA_CLIENT_SECRET",
-        "CALLER_SIGNING_KEY_PEM",
-    }
+def test_secret_settings_are_only_key_vault_references_in_terraform() -> None:
     contract = CONTRACT.read_text(encoding="utf-8")
     secrets = re.findall(r"^\| `(CALLER_[A-Z_]+)` \| \*\*yes\*\*", contract, re.MULTILINE)
     assert set(secrets) == {"CALLER_ENTRA_CLIENT_SECRET", "CALLER_SIGNING_KEY_PEM"}
+    assert terraform_names("management_app", secrets=True) == set(secrets)
+    assert terraform_names("management_app", evaluation=True, secrets=True) == {
+        "CALLER_EVALUATION_KEY_PEM"
+    }
 
 
 def test_the_runtime_tuning_settings_come_only_from_the_optional_tuning_object() -> None:
