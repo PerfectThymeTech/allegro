@@ -1,9 +1,9 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
-clarify: in-progress
-clarify_rounds: 3
+awaiting: agent
+clarify: passed
+clarify_rounds: 4
 plan: pending
 tasks: pending
 analyze: pending
@@ -132,3 +132,4 @@ claimed by this proposal.
 - 2026-12-17 — Clarify round 4 scan: one scope decision (Q5), no answer or deferral assumed. FR-020, US1 and SC-002 now propose isolated verification only, without moving evidence deadlines. Earlier report layout stands. Checklist 16/16 unchanged, no new ambiguity markers. Reconciled #235 at 255fbb9c. Review only the proposal until human confirmation.
 - 2026-12-17 — Proposal 66a9afdf: Q5 combines the open clarification and explicit XI approval request for T031 then T013–T030 and all four review deferrals. Cross-check: 20 FRs, 7 SCs (2 rollout targets), six field groups referenced; 31 distinct tasks. Formal analyze pass 8 blocked by clarify, plan and tasks prerequisites. After the answer repeat /speckit-clarify, /speckit-plan, /speckit-tasks and /speckit-analyze before recording approval; reopen for any changes. No new implementation.
 - 2026-12-17 — Merge 31070456: preserved #235 package history and isolated management supervision with opt-in counts, sanitized failure and cleanup. Local Windows checks: 153 producer/policy tests and 42 selected static checks passed including scanner retry; Docker scan and two symlink cases unavailable. No workflow diff or live qualification. Not full-suite, inactivity or overhead proof.
+- 2026-12-17 — Clarify round 4: Q5:A by @marvinbuss, PR #236 comment 7810292458 on 66a9afdf. One answered, none deferred as clarification. Explicitly conditional on unchanged clean revalidation, including all four proposed design-review deferrals. No approval recorded yet. Fresh scope, failure, visual, privacy, cost, evidence and rollback scan: no remaining requirement questions, checklist 16/16 unchanged.

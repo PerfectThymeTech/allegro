@@ -69,6 +69,7 @@ merging #236 neither completes the rollout nor authorizes activation.
 
 - Q: Reconcile the design now or after the Windows change lands? → A: [Reconcile now](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7791638437). Preserve historical requirements by landed workflow digest. [#253](https://github.com/PerfectThymeTech/allegro/pull/253) separates Windows validation; #235 independently adds mandatory candidate history. Keep [#238](https://github.com/PerfectThymeTech/allegro/pull/238) profiling separate, all four checks independent and draft selection shadow-only. Independent review and renewed approval precede conflicting implementation.
 - Q: Which change delivers the tools first? → A: [Pass 5 Q2: A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7799807813). #236 proves safe defaults, regression, overhead and the full existing suite. Separate workflow PRs prove notice delivery, receipts and shadow results. Link their issues, owners and acceptance criteria before approval. #253 has landed; #238's new approval is producer recognition only.
+- Q: What scope does the disabled increment cover? → A: [Round 4 Q5: A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7810292458). Offline only at `66a9afdf`, removing live reads and automatic producer hooks first. Approval of the design, tasks and four review deferrals is conditional on unchanged revalidation with no new findings. No operational authority.
 
 ## User Scenarios & Testing *(mandatory)*
 

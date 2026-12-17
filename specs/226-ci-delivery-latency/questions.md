@@ -2,12 +2,18 @@
 feature: 226-ci-delivery-latency
 gate: clarify
 round: 4
-status: open
+status: answered
 ---
 
 # Design decisions and approval
 
-## Q5: Disabled scope and four review deferrals
+## Answered question: clarify round 4
+
+### Q5: Disabled scope and four review deferrals
+
+[A by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7810292458):
+offline only, with approval conditional on unchanged revalidation and no
+new findings. Otherwise stop for a new decision before implementation.
 
 **Question:** Do you approve the offline-only scope, design and tasks at 66a9afdf (T031 first, then T013–T030) and explicitly defer all four Enhanced design reviews until before the first activation or affected live operation, whichever comes first?
 
