@@ -68,6 +68,35 @@ require a three-minute median PR improvement, no worse p95, at most 10% extra to
 cost and no new flakes. Nightly completion cannot prove PR latency; retain the unsplit
 path without qualifying evidence and a separate decision.
 
+### Compare benchmark observations offline
+
+The `benchmark` command reads an observation array and its adjacent profiles.
+It does not start tests, retrieve artifacts, or write results to the repository.
+
+```text
+uv run --project code/tools --locked python code/tools/scripts/management_profile.py benchmark test-results/observations.json
+```
+
+Use the [observation contract](../specs/223-browser-test-profiling/contracts/profile.md#offline-tools).
+Supply `revision` as the full lowercase tested SHA and `run_id` as a decimal string.
+Use `tier: full`, the workflow filename and the job identifier. In `jobs`, provide
+each billed job once with unique `job_id` (the measured one matches `job`), `runner`
+(`windows` or `ubuntu`), UTC `created_at`, `started_at`, `completed_at`,
+`billed_minutes` and a consistent `unit_rate` per runner class. Use `new_flake`
+true, false or null for unassessed. Do not include raw logs or historical aggregates;
+keep those aggregates separate as context. An interrupted profile is `incomplete`;
+its observation can record `cancelled`.
+
+Read JSON from stdout. `counts` reports overlapping categories, including missing
+profiles, unmatched or ambiguous nightlies, unknown cache evidence and reruns.
+`cohorts` uses an opaque group ID shared across variants. It reports sample counts,
+median and nearest-rank p95 in seconds, total billed minutes per runner class and
+average normalized cost per run. `sufficient` applies to one group, not both
+platforms. Check `complete` before interpreting target indicators. An incomplete
+comparison exits nonzero; invalid inputs can instead return a diagnostic on stderr.
+Check the source metadata or report the missing evidence. A complete comparison is
+not authorization to change setup or adopt a pilot.
+
 ## Management browser suites
 
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.

@@ -1,11 +1,23 @@
 ---
 feature: 223-browser-test-profiling
-gate: analyze
-round: 3
-status: answered
+gate: implement
+round: 2
+status: open
 ---
 
-# Scoped approval: analysis pass 3
+# Human hold after T020
+
+## Q1: Scope after offline tooling
+
+**Question:** Should #238 remain paused, or is there a new, explicitly scoped decision for further work after T020?
+
+**Recommended:** Remain paused. The [scoped approval](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7790231883)
+ends at T020. T024 is next in the task file, not authorized. T013-T015 and
+T021-T023 are also blocked. A continuation alone is not permission to start
+them. No producer integration, browser or workflow changes, benchmark runs,
+capacity, split, adoption or gain claims are approved.
+
+## Scoped approval: analysis pass 3
 
 ### Q1: Revised measurement plan
 

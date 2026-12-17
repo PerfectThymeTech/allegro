@@ -614,10 +614,12 @@ def test_render_validates_first_and_distinguishes_missing_from_zero(profile, int
         profile.render(interrupted_run)
 
 
-def _observation(directory, platform, number, *, kind="warm", variant="baseline"):
+def _observation(directory, platform, number, *, kind="warm", variant="baseline", seconds=None):
     windows = platform == "windows"
     run = _profile(FakeClock(), platform, kind)
     run["run_id"] = str(number)
+    if seconds is not None:
+        run["suite_seconds"] = seconds
     name = f"profile-{number}.json"
     (directory / name).write_text(json.dumps(run), encoding="utf-8")
     job = "windows" if windows else "native"
@@ -808,10 +810,11 @@ def _cohorts(directory, count=10):
         for _ in range(count):
             revision = f"{len(rows) + 1:040x}"
             for platform in ("windows", "ubuntu"):
-                row = _observation(directory, platform, len(rows) + 1, variant=variant)
-                row["revision"] = revision
                 seconds = 85 if platform == "windows" and variant == "optimized" else 100
-                _update_profile(directory, row, suite_seconds=seconds)
+                row = _observation(
+                    directory, platform, len(rows) + 1, variant=variant, seconds=seconds
+                )
+                row["revision"] = revision
                 rows.append(row)
     return rows
 
@@ -928,7 +931,7 @@ def test_benchmark_mixed_patterns_and_unknown_parity(profile, tmp_path, capsys):
 
 @pytest.mark.parametrize("evidence", ["missing", "unmatched", "ambiguous", "failed", "cancelled"])
 def test_benchmark_reports_gaps_without_claims(profile, tmp_path, capsys, evidence):
-    rows = _cohorts(tmp_path)
+    rows = _cohorts(tmp_path, 1)
     if evidence == "unmatched":
         rows[-1]["revision"] = "b" * 40
     elif evidence == "ambiguous":
@@ -946,6 +949,45 @@ def test_benchmark_reports_gaps_without_claims(profile, tmp_path, capsys, eviden
     assert report["counts"][evidence] == 1
     assert report["decision"] == "incomplete"
     assert not any("target_met" in c for c in report["cohorts"])
+
+
+def test_benchmark_missing_observation_cannot_hide_other_drift(profile, tmp_path, capsys):
+    rows = _cohorts(tmp_path, 1)
+    (tmp_path / rows[0]["profile"]).unlink()
+    path = tmp_path / rows[-1]["profile"]
+    path.write_text(path.read_text().replace("test_open", "test_extra"))
+    assert _offline(profile, tmp_path, rows, "benchmark") == 1
+    captured = capsys.readouterr()
+    assert "test_extra" in captured.err
+    counts = json.loads(captured.out)["counts"]
+    assert counts["missing"] == 1 and counts["parity_differences"] == 2
+
+
+def test_benchmark_rejects_conflicting_billing_for_one_run(profile, tmp_path, observations, capsys):
+    windows, ubuntu = observations
+    windows.update(
+        workflow="ci.yml",
+        job="native",
+        event="pull_request",
+        checks_completed_at=ubuntu["checks_completed_at"],
+    )
+    _update_profile(tmp_path, windows, run_id=ubuntu["run_id"])
+    assert _offline(profile, tmp_path, observations, "benchmark") == 1
+    assert "invalid_profile" in capsys.readouterr().err
+
+
+def test_benchmark_cli_reports_insufficient_evidence(profile, tmp_path, observations):
+    path = tmp_path / "observations.json"
+    path.write_text(json.dumps(observations), encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, profile.__file__, "benchmark", str(path)],
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 1 and not result.stderr
+    report = json.loads(result.stdout)
+    assert report["decision"] == "incomplete"
+    assert [c["count"] for c in report["cohorts"]] == [1, 1]
 
 
 @pytest.mark.parametrize(
@@ -992,8 +1034,9 @@ def test_benchmark_rejects_invalid_inputs(profile, tmp_path, observations, capsy
         row["checks_completed_at"] = row["completed_at"]
     else:
         row["suite_seconds"] += 1
-    assert _offline(profile, tmp_path, observations, "benchmark") != 0
+    assert _offline(profile, tmp_path, observations, "benchmark") == 1
     captured = capsys.readouterr()
+    assert captured.err
     assert "private-value" not in captured.err + captured.out
     assert "Traceback" not in captured.err
 

@@ -81,3 +81,4 @@ on the human's behalf.
 - 2026-12-17 — T016: failing offline comparison cases reproduce missing CLI. Awaiting human beyond T020; no automatic relay during the scoped local sessions.
 - 2026-12-17 — paused after T018: Phase 5 complete. T016 regression failed before T017; 164 offline profile tests, Ruff, module checks and guide links passed. Next local session may resume approved T019-T020 only; automatic continuation held. Awaiting human beyond T020.
 - 2026-12-17 — resumed: Phase 6 T019-T020 only under #238 comment 7790231883. Automatic continuation held; human decision required beyond this scope.
+- 2026-12-17 — STOP after T020: scoped approval #238 comment 7790231883 exhausted. T019 reproduced the missing command. T020: 198 synthetic/local profile tests passed; Ruff, module and documentation checks passed. No live evidence or gain. T024 and all of T013-T015, T021-T023 require a separate explicit human decision. No automatic continuation.
