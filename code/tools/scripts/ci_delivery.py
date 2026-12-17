@@ -1,16 +1,19 @@
 """Normalize Foundation Actions history without retaining logs, arbitrary labels or URLs."""
 
+import argparse
 import io
 import json
+import math
 import os
 import re
+import statistics
 import time
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from http.client import HTTPException, HTTPSConnection
 from urllib.parse import urlencode
 
@@ -915,3 +918,352 @@ def load_slice(content: bytes, *, repository: str, cutoff: str) -> Slice:
         return data
     except ValueError, TypeError, KeyError, AttributeError, RecursionError:
         raise ValueError("Invalid reporting slice") from None
+
+
+def distribution(values, runs):
+    ordered = sorted(values)
+    return {
+        "observations": len(ordered),
+        "runs": runs,
+        "median": statistics.median(ordered) if ordered else None,
+        "p95": ordered[math.ceil(0.95 * len(ordered)) - 1] if ordered else None,
+        "provisional": runs < 30,
+    }
+
+
+def _metric(samples, comparable):
+    samples = list(samples)
+    known = [(r, value) for r, value in samples if value is not None]
+    result = distribution([v for _, v in known], len({r.id for r, _ in known}))
+    result["excluded"] = len(samples) - len(known)
+    result["completed_runs"] = len(
+        {r.id for r, _ in known if r.conclusion in ("success", "failure", "timed_out")}
+    )
+    result["provisional"] = not comparable or result["completed_runs"] < 30
+    return result
+
+
+def _executed(run):
+    for attempt in run.attempts.values():
+        for job in attempt.jobs.values():
+            yield attempt.number, job
+
+
+def _cost(runs):
+    minutes = Counter()
+    retried = repeated = missing = 0
+    for run in runs:
+        for attempt, job in _executed(run):
+            duration = (job.execution_s or 0) / 60
+            minutes[run.conclusion or "unfinished"] += duration
+            if job.execution_s is None and job.reason != "not-started":
+                missing += 1
+            if attempt > 1:
+                retried += 1
+                repeated += duration
+    terminal = sum(v for k, v in minutes.items() if k != "unfinished")
+    return dict(
+        minutes=dict(minutes),
+        total_minutes=sum(minutes.values()),
+        cancelled_share=minutes["cancelled"] / terminal if terminal else None,
+        missing_intervals=missing,
+        retried_jobs=retried,
+        repeat_minutes=repeated,
+    )
+
+
+def _summarize(runs, incomplete):
+    cohorts, jobs, phases = [], [], []
+    groups = defaultdict(list)
+    for run in runs:
+        cache = tuple(sorted({(job.leg, job.cache) for _, job in _executed(run)}))
+        groups[run.event_class, run.workflow_sha, run.required, cache].append(run)
+    for (event, blob, inventory, cache), group in groups.items():
+        label = dict(event=event, workflow=blob, inventory=inventory, cache_states=cache)
+        comparable = (
+            bool(inventory) and not incomplete and event not in ("pr", "manual", "scheduled")
+        )
+        by_job = defaultdict(list)
+        by_phase = defaultdict(list)
+        for run in group:
+            for _, job in _executed(run):
+                key = job.name, job.os, job.cache
+                by_job[key].append((run, job))
+                detail = {p["id"] for p in job.phases}
+                for step in job.steps:
+                    if step.id != "unknown" and step.id not in detail:
+                        by_phase[key, step.id, step.ordinal].append((run, asdict(step)))
+                for phase in job.phases:
+                    by_phase[key, phase["id"], phase["ordinal"]].append((run, phase))
+        signals = {
+            name: _metric(((r, getattr(r, name)) for r in group), comparable)
+            for name in ("project_s", "required_s", "first_failure_s")
+        }
+        cost = _cost(group)
+        share = cost["cancelled_share"]
+        median = signals["required_s"]["median"]
+        coverage = sum(
+            bool(r.required)
+            and set(r.required)
+            <= {
+                j.leg
+                for _, j in _executed(r)
+                if j.conclusion in ("success", "failure", "timed_out")
+            }
+            for r in group
+        )
+        cohorts.append(
+            dict(
+                **label,
+                **signals,
+                **cost,
+                starts=len(group),
+                covered=coverage,
+                provisional=signals["required_s"]["provisional"],
+                outcomes=dict(Counter(r.conclusion or "unfinished" for r in group)),
+                exclusions=dict(Counter(r.exclusion for r in group if r.exclusion)),
+                retries=sum(r.retries for r in group),
+                below_30_minutes=None if median is None else median < 1800,
+                below_15_percent=None if share is None else share < 0.15,
+            )
+        )
+        for (name, platform, state), samples in by_job.items():
+            timings = {
+                metric: _metric(((r, getattr(j, metric)) for r, j in samples), comparable)
+                for metric in ("queue_s", "execution_s")
+            }
+            jobs.append(
+                dict(
+                    **label,
+                    job=name,
+                    os=platform,
+                    cache=state,
+                    **timings,
+                    minutes=sum((j.execution_s or 0) for _, j in samples) / 60,
+                )
+            )
+        for ((name, platform, state), phase, ordinal), samples in by_phase.items():
+            times = _metric(
+                (
+                    (r, p["elapsed_ms"] / 1000 if p["elapsed_ms"] is not None else None)
+                    for r, p in samples
+                ),
+                comparable,
+            )
+            counts = [p for _, p in samples if "passed" in p]
+            phases.append(
+                dict(
+                    **label,
+                    job=name,
+                    os=platform,
+                    cache=state,
+                    id=phase,
+                    ordinal=ordinal,
+                    duration_s=times,
+                    counted=len(counts),
+                    counts={k: sum(p[k] for p in counts) for k in ("passed", "failed", "skipped")}
+                    if counts
+                    else None,
+                )
+            )
+    events = defaultdict(list)
+    for run in runs:
+        events[EVENTS[run.event]].append(run)
+    demand = {event: dict(starts=len(group), **_cost(group)) for event, group in events.items()}
+    return {"demand": demand, "cohorts": cohorts, "jobs": jobs, "phases": phases}
+
+
+def report(data: Slice, *, boundary=None, run_id=None):
+    """One reduction for the on-demand reader and the previous complete UTC week."""
+    runs = [r for r in data.runs.values() if run_id is None or r.id == run_id]
+    gaps = list(data.gaps)
+    if run_id is not None and not runs:
+        gaps.append(f"run:{run_id}")
+    incomplete = bool(
+        gaps
+        or any(
+            j.execution_s is None and j.reason != "not-started"
+            for r in runs
+            for _, j in _executed(r)
+        )
+    )
+    result = dict(
+        schema=data.schema,
+        repository=data.repository,
+        start=data.start,
+        end=data.end,
+        cutoff=data.cutoff,
+        gaps=gaps,
+        unfinished=data.unfinished,
+        incomplete=incomplete,
+        **_summarize(runs, incomplete),
+        runs=[asdict(r) for r in runs],
+    )
+    if boundary:
+        _require(_clock(boundary) and data.start < boundary < data.end)
+        result["periods"] = []
+        for start, end in ((data.start, boundary), (boundary, data.end)):
+            sample = [r for r in runs if start <= r.created_at < end]
+            days = _seconds(start, end) / 86400
+            pulls = Counter(r.pr for r in sample if r.pr)
+            cost = _cost(sample)
+            result["periods"].append(
+                dict(
+                    start=start,
+                    end=end,
+                    days=days,
+                    starts=len(sample),
+                    starts_per_day=len(sample) / days,
+                    starts_per_pr=dict(pulls),
+                    minutes_per_day=cost["total_minutes"] / days,
+                    **cost,
+                    **_summarize(sample, incomplete),
+                )
+            )
+    return result
+
+
+def _number(value):
+    return "—" if value is None else f"{value:.2f}"
+
+
+def _display(metric):
+    label = " provisional" if metric["provisional"] else ""
+    return (
+        f"{_number(metric['median'])}/{_number(metric['p95'])} "
+        f"({metric['runs']} runs, {metric['observations']} values, "
+        f"{metric['excluded']} excluded){label}"
+    )
+
+
+def markdown(data):
+    lines = [
+        f"## Foundation delivery: {data['start']} to {data['end']} · cutoff {data['cutoff']}",
+        "Times: median/p95 seconds. — = unavailable. Provisional figures are not baselines.",
+    ]
+    if data["incomplete"]:
+        lines.append(
+            f"**Incomplete history**: {len(data['gaps'])} gaps; missing intervals excluded."
+        )
+
+    def section(rows, render, limit=100):
+        lines.extend(render(row) for row in rows[:limit])
+        if len(rows) > limit:
+            lines.append(f"\n{len(rows) - limit} omitted; see JSON or use `--run`.")
+
+    for cohort in data["cohorts"][:100]:
+        event = cohort["event"]
+        blob = cohort["workflow"] or "unknown revision"
+        lines.extend(
+            [
+                "",
+                f"### {event} · {blob} · {cohort['starts']} starts",
+                "| Job | Platform | Cache | Queue | Execution | Runner minutes |",
+                "|---|---|---|---|---|---|",
+            ]
+        )
+        rows = [
+            j
+            for j in data["jobs"]
+            if all(j[k] == cohort[k] for k in ("event", "workflow", "inventory", "cache_states"))
+        ]
+        section(
+            rows,
+            lambda j: (
+                f"| {j['job']} | {j['os']} | {j['cache']} | {_display(j['queue_s'])} "
+                f"| {_display(j['execution_s'])} | {_number(j['minutes'])} |"
+            ),
+        )
+        share = cohort["cancelled_share"]
+        costs = ", ".join(f"{k}: {v:.2f}" for k, v in cohort["minutes"].items())
+        lines.extend(
+            [
+                "",
+                f"Last required: {_display(cohort['required_s'])} · Project: "
+                f"{_display(cohort['project_s'])} · First failure: "
+                f"{_display(cohort['first_failure_s'])}",
+                f"Runner minutes by outcome: {costs} "
+                f"· Cancelled: {_number(share * 100 if share is not None else None)}% · "
+                f"Retried jobs: {cohort['retried_jobs']} ({cohort['repeat_minutes']:.2f} min) · "
+                f"Covered: {cohort['covered']}/{cohort['starts']} · "
+                f"Exclusions: {cohort['exclusions']}",
+            ]
+        )
+    if len(data["cohorts"]) > 100:
+        lines.append(f"\n{len(data['cohorts']) - 100} cohorts omitted; see JSON.")
+    for event, summary in data["demand"].items():
+        share = summary["cancelled_share"]
+        lines.append(
+            f"\n{event}: {summary['starts']} starts, {summary['total_minutes']:.2f} "
+            f"runner minutes, {_number(share * 100 if share is not None else None)}% cancelled."
+        )
+    lines.extend(
+        [
+            "",
+            "### Phases",
+            "| Event / workflow | Job / OS | Cache | Phase | Seconds | Passed / failed / skipped |",
+            "|---|---|---|---|---|---|",
+        ]
+    )
+
+    def phase_line(p):
+        counts = p["counts"]
+        totals = (
+            "/".join(str(counts[k]) for k in ("passed", "failed", "skipped")) if counts else "—"
+        )
+        return (
+            f"| {p['event']} / {(p['workflow'] or 'unknown')[:12]} | {p['job']} / {p['os']} | "
+            f"{p['cache']} | {p['id']} #{p['ordinal']} | {_display(p['duration_s'])} | {totals} |"
+        )
+
+    section(data["phases"], phase_line)
+    for period in data.get("periods", []):
+        lines.append(
+            f"\n{period['start']} to {period['end']}: {period['starts']} starts, "
+            f"{period['starts_per_day']:.2f}/day, "
+            f"{period['minutes_per_day']:.2f} runner minutes/day."
+        )
+    lines.extend(["", "### Runs"])
+    section(
+        data["runs"],
+        lambda r: (
+            f"- [{r['id']}](https://github.com/{data['repository']}/actions/runs/{r['id']}) "
+            f"{r['event']} · {r['conclusion'] or 'unfinished'} · "
+            f"tested {r['tested'] or 'unknown'} · "
+            f"{r['exclusion'] or 'reported'}"
+        ),
+    )
+    section(data["gaps"], lambda gap: f"- Gap: {gap}")
+    return "\n".join(lines)
+
+
+def main(argv=None, *, reader=None, cutoff=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--from", dest="start", required=True)
+    parser.add_argument("--until", required=True)
+    parser.add_argument("--run", type=int)
+    parser.add_argument("--boundary", help="UTC checkpoint adoption timestamp inside the window")
+    parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    args = parser.parse_args(argv)
+    cutoff = cutoff or _stamp(datetime.now(UTC))
+    if not (
+        _clock(args.start)
+        and _clock(args.until)
+        and args.start < args.until <= cutoff
+        and _seconds(args.start, args.until) <= 7 * 86400
+        and (args.run is None or _positive(args.run))
+        and (
+            args.boundary is None
+            or (_clock(args.boundary) and args.start < args.boundary < args.until)
+        )
+    ):
+        parser.error("Use a completed UTC interval of at most seven days and a positive run ID")
+    reader = reader or Reader("PerfectThymeTech/allegro")
+    data = collect(reader, args.start, args.until, cutoff=cutoff)
+    output = report(data, boundary=args.boundary, run_id=args.run)
+    print(json.dumps(output, allow_nan=False) if args.format == "json" else markdown(output))
+    return int(bool(output["gaps"]))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -35,6 +35,25 @@ Supply the reviewed workflow blob and event inventory for the tested commit. An 
 revision is not evidence of a smaller suite. For a pull request, the source head alone
 does not identify the tested merge commit. These fixtures do not establish a live baseline.
 
+For an on-demand read, use the tools Python environment and existing read access to
+Actions, checks and contents (`GH_TOKEN` or `GITHUB_TOKEN`). For example:
+
+```sh
+uv run --project code/tools --locked python code/tools/scripts/ci_delivery.py --from 2026-12-15T00:00:00Z --until 2026-12-16T00:00:00Z
+```
+
+Use a completed UTC interval of at most seven days, excluding the end. Add `--run ID`
+for a single run, `--format json` for the complete records or `--boundary UTC` for
+before/after demand. Exit 1 means missing history (including a quota stop); 2 means
+invalid arguments. The reader never starts tests. Scheduled collection is not wired.
+
+Compare like workflow versions, suites, platforms, event classes and cache states.
+Historical Windows results stay with their original suite. Scheduled and manual
+observations are diagnostic, never evidence for routine validation. Unknown inventories
+and samples below 30 comparable completed runs remain provisional. Parallel jobs add
+runner-minutes, not elapsed latency. Cancelled minutes are observed cost, not necessarily
+recoverable waste. A missing independent result is not replaced by Project latency.
+
 Use `code/tools/tests/test_ci_observe.py` with the same pytest command to exercise
 `ci_observe.Recorder` and the `delivery-v1` notice format. The recorder uses monotonic
 milliseconds and accepts aggregate passed, failed and skipped counts. It never needs

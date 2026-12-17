@@ -403,6 +403,22 @@ def test_demand_denominators_thresholds_cancellation_and_before_after(delivery):
     assert periods[0]["starts_per_day"] == pytest.approx(5 / 3)
 
 
+def test_diagnostic_windows_runs_are_never_routine_evidence(delivery):
+    history = History()
+    for i, event in enumerate(("schedule", "workflow_dispatch"), 106):
+        history.runs.append(dict(history.runs[3], id=i, event=event))
+        windows = dict(history.jobs["102/1"]["jobs"][1], id=i * 10, run_id=i)
+        history.jobs[f"{i}/1"] = {"jobs": [windows], "total_count": 1}
+    data = collect(delivery, history)
+    report = delivery.report(data)
+    assert report["demand"]["main"]["starts"] == 1
+    assert report["demand"]["pr"]["starts"] == 3
+    for event in ("scheduled", "manual"):
+        (row,) = [j for j in report["jobs"] if j["event"] == event]
+        assert row["os"] == "windows-2022" and row["execution_s"]["provisional"]
+    assert all(data.runs[i].exclusion == "diagnostic" for i in (106, 107))
+
+
 def test_cli_window_json_markdown_and_failure_codes(delivery, capsys):
     args = ["--from", START, "--until", END, "--run", "104"]
     assert (
