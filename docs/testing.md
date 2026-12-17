@@ -49,10 +49,10 @@ Supply the reviewed workflow blob and event inventory for the tested commit. An 
 revision is not evidence of a smaller suite. For a pull request, the source head alone
 does not identify the tested merge commit. These fixtures do not establish a live baseline.
 
-**Offline verification only.** Do not run the draft reader against GitHub, supply a
-token or enable producer observation. The [proposed disabled increment](../specs/226-ci-delivery-latency/plan.md#disabled-increment-proposal-x-and-xi)
-requires removing those paths before merge. The following reporting contract is
-exercised with supplied responses; live use requires separate review and approval.
+**Offline verification only.** The reader requires a supplied source of responses.
+Direct command-line use exits with `offline source required` before accessing
+credentials or the network. The [disabled increment](../specs/226-ci-delivery-latency/plan.md#disabled-increment-proposal-x-and-xi)
+has no live adapter. The following options apply to injected replay in tests only.
 
 Use a completed UTC interval of at most seven days, excluding the end. Add `--run ID`
 for a single run, `--format json` for the complete records or `--boundary UTC` for
@@ -76,9 +76,9 @@ reader joins it by check ID and validates the run, attempt, job, OS and candidat
 Missing or invalid notices leave provider timings intact, not a zero count or a cache
 miss. A recording or write error must not change the measured command's exit status.
 
-Keep `CI_DELIVERY_DIR` and `CI_DELIVERY_COUNTS` unset outside isolated tests.
-The draft observer can write to an inherited directory. In tests the pytest
-plugin counts each item once, including setup skips and teardown errors. Only the
+Normal producers do not load the observer. Neither `CI_DELIVERY_DIR` nor
+`CI_DELIVERY_COUNTS` enables it. Tests supply private temporary sinks and
+explicitly register a counter for setup skips, calls and teardown errors. Only the
 three totals cross the process boundary. `ci_observe.read_phases` reads the numbered
 delivery records, not #223 browser profiles. Delete the directory after use.
 

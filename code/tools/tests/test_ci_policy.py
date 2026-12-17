@@ -43,6 +43,20 @@ def test_foundation_retains_independent_gates_and_full_ubuntu_work():
                 assert re.search("@[0-9a-f]{40}$", step["uses"])
 
 
+def test_normal_producers_have_no_delivery_wiring():
+    scripts = ROOT / "code/tools/scripts"
+    for path in (
+        scripts / "ci.py",
+        scripts / "run_pester.py",
+        scripts / "test_images.py",
+        scripts / "verify_terraform.py",
+        WORKFLOWS / "ci.yml",
+        WORKFLOWS / "windows-validation.yml",
+    ):
+        source = path.read_text(encoding="utf-8")
+        assert not re.search(r"CI_DELIVERY_|ci_observe|ci_delivery|delivery-v1", source), path
+
+
 def test_completed_utc_week_and_collection_limits(delivery):
     assert delivery.previous_week("2026-12-16T14:23:10Z") == (
         "2026-12-07T00:00:00Z",

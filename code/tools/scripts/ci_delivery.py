@@ -1,10 +1,9 @@
-"""Normalize Foundation Actions history without retaining logs, arbitrary labels or URLs."""
+"""Replay supplied Foundation history offline without retaining logs or arbitrary labels."""
 
 import argparse
 import io
 import json
 import math
-import os
 import re
 import statistics
 import time
@@ -14,8 +13,6 @@ from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime, timedelta
-from http.client import HTTPException, HTTPSConnection
-from urllib.parse import urlencode
 
 from ci_observe import ACTIONS, JOBS, PHASES, _unique, _valid_phase, decode
 
@@ -452,8 +449,10 @@ class Reader:
     """One shared request/time budget for discovery, detail, retries and slice reads."""
 
     def __init__(
-        self, repository, fetch=None, *, workflow=FOUNDATION, limit=850, seconds=300, reserve=50
+        self, repository, fetch, *, workflow=FOUNDATION, limit=850, seconds=300, reserve=50
     ):
+        if not callable(fetch):
+            raise TypeError("offline source required")
         if workflow not in (FOUNDATION, WINDOWS):
             raise ValueError("Unknown reporting source")
         self.workflow = workflow
@@ -462,37 +461,11 @@ class Reader:
         ] in (".", ".."):
             raise ValueError("Invalid repository")
         self.repository = repository
-        self.fetch = fetch or self._github
+        self.fetch = fetch
         self.left = limit
         self.reserve = reserve
         self.deadline = time.monotonic() + seconds
-        self.reset = None
         self.cache = {}
-
-    def _github(self, path, params):
-        headers = {"Accept": "application/vnd.github+json", "User-Agent": "allegro-ci-delivery"}
-        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-        if token:
-            headers["Authorization"] = "Bearer " + token
-        connection = HTTPSConnection(
-            "api.github.com", timeout=min(15, self.deadline - time.monotonic())
-        )
-        try:
-            connection.request(
-                "GET", f"/repos/{self.repository}/{path}?{urlencode(params)}", headers=headers
-            )
-            response = connection.getresponse()
-            self.reset = int(response.getheader("X-RateLimit-Reset", "0"))
-            if response.status != 200:
-                if response.status in (403, 429):
-                    self.left = 0
-                raise Incomplete
-            content = response.read(MAX_RESPONSE + 1)
-            if len(content) > MAX_RESPONSE:
-                raise Incomplete
-            return json.loads(content), int(response.getheader("X-RateLimit-Remaining", "0"))
-        finally:
-            connection.close()
 
     def get(self, path, **params):
         if self.left <= 0 or time.monotonic() >= self.deadline:
@@ -502,7 +475,7 @@ class Reader:
             value, remaining = self.fetch(path, params)
             self.left = min(self.left, remaining - self.reserve)
             return value
-        except ValueError, OSError, HTTPException, RecursionError:
+        except ValueError, OSError, RecursionError:
             raise Incomplete from None
 
     def once(self, path, **params):
@@ -1298,7 +1271,8 @@ def main(argv=None, *, reader=None, cutoff=None):
     ):
         parser.error("Use a completed UTC interval of at most seven days and a positive run ID")
     workflow = WINDOWS if args.windows else FOUNDATION
-    reader = reader or Reader("PerfectThymeTech/allegro", workflow=workflow)
+    if reader is None:
+        parser.error("offline source required")
     if reader.workflow != workflow:
         parser.error("Reader does not match requested workflow")
     data = collect(reader, args.start, args.until, cutoff=cutoff)

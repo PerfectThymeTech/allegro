@@ -484,6 +484,31 @@ def test_diagnostic_windows_runs_are_never_routine_evidence(delivery, capsys):
     assert all(r["exclusion"] == "diagnostic" and r["required"] is None for r in report["runs"])
 
 
+def test_direct_command_refuses_before_credentials_or_network(delivery, monkeypatch, capsys):
+    import http.client
+    import os
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("offline reader attempted provider access")
+
+    monkeypatch.setattr(http.client.HTTPSConnection, "connect", forbidden)
+    monkeypatch.setattr(delivery, "HTTPSConnection", forbidden, raising=False)
+    original = os.environ.get
+
+    def lookup(key, *args):
+        if key in {"GH_TOKEN", "GITHUB_TOKEN"}:
+            forbidden()
+        return original(key, *args)
+
+    monkeypatch.setattr(os.environ, "get", lookup)
+    with pytest.raises(SystemExit) as error:
+        delivery.main(["--from", START, "--until", END], cutoff=END)
+    assert error.value.code == 2
+    assert "offline source required" in capsys.readouterr().err
+    with pytest.raises(TypeError):
+        delivery.Reader(REPO)
+
+
 def test_cli_window_json_markdown_and_failure_codes(delivery, capsys):
     args = ["--from", START, "--until", END, "--run", "104"]
     assert (

@@ -22,7 +22,6 @@ import httpx
 import jsonschema
 import psutil
 from ci import environment
-from ci_observe import local_phase, observe_pytest
 from smoke import ROOT, free_ports, stop
 
 CONTRACT = json.loads((ROOT / "code/contracts/foundation.openapi.json").read_text())
@@ -218,16 +217,15 @@ def verify_browser(url: str) -> None:
         "--screenshot=on",
         "--tb=short",
     ]
-    with observe_pytest("smoke", values):
-        process = psutil.Popen(command, cwd=ROOT, env=values)
-        try:
-            code = process.wait(timeout=180)
-            if code != 0:
-                raise subprocess.CalledProcessError(code, command)
-        except subprocess.TimeoutExpired, psutil.TimeoutExpired:
-            raise RuntimeError("image_browser_deadline_exceeded") from None
-        finally:
-            stop([process])
+    process = psutil.Popen(command, cwd=ROOT, env=values)
+    try:
+        code = process.wait(timeout=180)
+        if code != 0:
+            raise subprocess.CalledProcessError(code, command)
+    except subprocess.TimeoutExpired, psutil.TimeoutExpired:
+        raise RuntimeError("image_browser_deadline_exceeded") from None
+    finally:
+        stop([process])
 
 
 def verify_start_address(image: str) -> None:
@@ -247,16 +245,15 @@ def verify_start_address(image: str) -> None:
         "-p",
         "no:cacheprovider",
     ]
-    with observe_pytest("smoke", values):
-        process = psutil.Popen(command, cwd=ROOT, env=values)
-        try:
-            code = process.wait(timeout=300)
-            if code != 0:
-                raise subprocess.CalledProcessError(code, command)
-        except subprocess.TimeoutExpired, psutil.TimeoutExpired:
-            raise RuntimeError("image_start_address_deadline_exceeded") from None
-        finally:
-            stop([process])
+    process = psutil.Popen(command, cwd=ROOT, env=values)
+    try:
+        code = process.wait(timeout=300)
+        if code != 0:
+            raise subprocess.CalledProcessError(code, command)
+    except subprocess.TimeoutExpired, psutil.TimeoutExpired:
+        raise RuntimeError("image_start_address_deadline_exceeded") from None
+    finally:
+        stop([process])
 
 
 def main() -> None:
@@ -277,45 +274,39 @@ def main() -> None:
     try:
         docker("volume", "create", cache)
         cache_created = True
-        with local_phase("build"):
-            docker("build", "--tag", runtime, "code/backend")
+        docker("build", "--tag", runtime, "code/backend")
         images.append(runtime)
-        with local_phase("scan"):
-            scan_image(runtime, cache, docker)
-        with local_phase("build"):
-            docker(
-                "build",
-                "--tag",
-                management,
-                "--build-arg",
-                f"PUBLIC_API_URL={urls['management']}",
-                "code/management",
-            )
+        scan_image(runtime, cache, docker)
+        docker(
+            "build",
+            "--tag",
+            management,
+            "--build-arg",
+            f"PUBLIC_API_URL={urls['management']}",
+            "code/management",
+        )
         images.append(management)
-        with local_phase("scan"):
-            scan_image(management, cache, docker)
-        with local_phase("smoke"):
-            for image, service in ((runtime, "caller-runtime"), (management, "management")):
-                offline(image, service)
-                user = docker("image", "inspect", "--format", "{{.Config.User}}", image)
-                if user != "10001:10001":
-                    raise RuntimeError("nonroot_image_required")
-            for image, host, internal in (
-                (runtime, runtime_port, 8000),
-                (management, management_port, 3000),
-            ):
-                container = create(image, host, internal, instance)
-                containers.append(container)
-                docker("start", container)
-            wait_ready(urls, containers, instance)
-            with httpx.Client(timeout=1, trust_env=False) as client:
-                for service, url in urls.items():
-                    for route in ("/healthz", "/readyz"):
-                        started = time.monotonic()
-                        verify_response(client.get(url + route), instance, service)
-                        if time.monotonic() - started >= 1:
-                            raise RuntimeError("image_health_latency_exceeded")
-                client.get(urls["management"] + "/").raise_for_status()
+        scan_image(management, cache, docker)
+        for image, service in ((runtime, "caller-runtime"), (management, "management")):
+            offline(image, service)
+            if docker("image", "inspect", "--format", "{{.Config.User}}", image) != "10001:10001":
+                raise RuntimeError("nonroot_image_required")
+        for image, host, internal in (
+            (runtime, runtime_port, 8000),
+            (management, management_port, 3000),
+        ):
+            container = create(image, host, internal, instance)
+            containers.append(container)
+            docker("start", container)
+        wait_ready(urls, containers, instance)
+        with httpx.Client(timeout=1, trust_env=False) as client:
+            for service, url in urls.items():
+                for route in ("/healthz", "/readyz"):
+                    started = time.monotonic()
+                    verify_response(client.get(url + route), instance, service)
+                    if time.monotonic() - started >= 1:
+                        raise RuntimeError("image_health_latency_exceeded")
+            client.get(urls["management"] + "/").raise_for_status()
         verify_browser(urls["management"])
         verify_start_address(management)
         print(

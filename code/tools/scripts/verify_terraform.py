@@ -21,7 +21,6 @@ from pathlib import Path
 
 import httpx
 from ci import ROOT
-from ci_observe import local_phase
 
 BASE = ROOT / "code/infra/terraform"
 ROOTS = (BASE / "state", BASE / "bootstrap", BASE / "app_environment")
@@ -236,10 +235,7 @@ def check(*, scan: bool = True) -> None:
     binary = require_toolchain()
     native_tests = 0
     directories = (*ROOTS, *modules())
-    with (
-        local_phase("terraform") as counts,
-        tempfile.TemporaryDirectory(prefix="caller-tf-check-") as temporary,
-    ):
+    with tempfile.TemporaryDirectory(prefix="caller-tf-check-") as temporary:
         values = verification_environment(Path(temporary))
         execute(binary, ["fmt", "-check", "-recursive", str(BASE)], directory=ROOT, values=values)
         if environment_findings():
@@ -248,10 +244,8 @@ def check(*, scan: bool = True) -> None:
             execute(binary, ["validate", "-no-color"], directory=directory, values=values)
             result = execute(binary, ["test", "-json"], directory=directory, values=values)
             native_tests += native_test_count(result.stdout)
-        counts.update(passed=native_tests, failed=0, skipped=0)
     if scan:
-        with local_phase("scan"):
-            scan_configuration()
+        scan_configuration()
     print(
         json.dumps(
             {

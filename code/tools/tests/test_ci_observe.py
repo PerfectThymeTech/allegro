@@ -110,7 +110,7 @@ def test_rejects_untrusted_values_on_both_sides(observe, notice, field, value, c
     else:
         payload[field] = value
     assert observe.decode([dict(notice, message=json.dumps(payload))]) is None
-    assert not observe.emit(payload)
+    assert not observe.emit(payload, write=print)
     assert capsys.readouterr() == ("", "")
 
 
@@ -122,7 +122,7 @@ def test_rejects_partial_counts_duplicate_invocations_and_unbounded_lists(observ
         [{k: v for k, v in phase.items() if k != "failed"}],
         [dict(phase, ordinal=i + 1) for i in range(observe.MAX_PHASES + 1)],
     ):
-        assert not observe.emit(dict(payload, phases=phases))
+        assert not observe.emit(dict(payload, phases=phases), write=print)
 
 
 def test_monotonic_phase_counts_and_failed_command_are_preserved(observe, notice):
@@ -184,7 +184,7 @@ def test_oversized_encoding_and_incompatible_phase_do_not_emit(observe, notice):
     ]
     with pytest.raises(ValueError, match="Oversized"):
         observe.encode(payload)
-    assert not observe.emit(dict(payload, phases=[dict(phase, id="terraform")]))
+    assert not observe.emit(dict(payload, phases=[dict(phase, id="terraform")]), write=print)
 
 
 def joined(number, annotations, **options):
@@ -280,26 +280,52 @@ def test_pytest_outcomes_count_each_item_once_including_setup_and_teardown(obser
     assert counts.totals() == {"passed": 1, "failed": 2, "skipped": 1}
 
 
-def test_existing_pytest_invocation_records_only_counts(observe, tmp_path, monkeypatch):
-    phase = "tools"
+def test_inherited_directory_does_not_enable_observation(observe, tmp_path, monkeypatch):
+    import ci
+
     monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
-    env = {}
-    with observe.observe_pytest(phase, env):
+    monkeypatch.delenv("CI_DELIVERY_COUNTS", raising=False)
+    expected = ci.environment()
+    seen = []
+    monkeypatch.setattr(ci.subprocess, "run", lambda *args, **kw: seen.append(kw["env"]))
+    ci.run("uv", "run", "--directory", "code/backend", "pytest")
+    assert not list(tmp_path.iterdir())
+    assert len(seen) == 1
+    if seen[0] != expected:
+        pytest.fail("delivery changed child environment", pytrace=False)
+
+
+def test_existing_pytest_invocation_records_only_counts(observe, tmp_path):
+    phase = "tools"
+    script = """
+import json, pytest, sys
+from ci_observe import TestCounts
+counts = TestCounts()
+result = pytest.main(sys.argv[2:], plugins=[counts])
+with open(sys.argv[1], 'x', encoding='ascii') as sink:
+    json.dump(counts.totals(), sink)
+sys.exit(result)
+"""
+    with observe.observe_counts(phase, tmp_path) as sink:
         result = subprocess.run(
             [
                 sys.executable,
-                "-m",
-                "pytest",
+                "-c",
+                script,
+                str(sink),
                 "-q",
+                "-p",
+                "no:cacheprovider",
                 str(Path(__file__).with_name("test_run_pester.py")),
                 "-k",
                 "test_a_missing_powershell_fails_without_claiming_success",
             ],
-            env=os.environ | env,
+            env=os.environ | {"PYTHONPATH": str(Path(observe.__file__).parent)},
             capture_output=True,
             timeout=30,
         )
     assert result.returncode == 0, result.stderr
+    assert not sink.exists()
     (row,) = observe.read_phases(tmp_path)
     assert row["id"] == phase and row["outcome"] == "success"
     assert row["passed"] == 1 and row["skipped"] == row["failed"] == 0
@@ -311,26 +337,38 @@ def test_full_invocations_are_unchanged_and_observation_survives_failure(
 ):
     import ci
 
-    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
+    monkeypatch.delenv("CI_DELIVERY_COUNTS", raising=False)
     monkeypatch.setattr(ci, "management_workspace", lambda: nullcontext(tmp_path))
     calls = []
 
     def run(command, *, cwd, env, check, timeout):
         assert check and timeout == 1800
-        assert ("CI_DELIVERY_COUNTS" in env) == ("pytest" in command)
-        calls.append(command)
+        assert "CI_DELIVERY_COUNTS" not in env
+        if "pytest" in command:
+            phase = "backend" if "code/backend" in command else "journey"
+            with observe.local_phase(phase, tmp_path):
+                calls.append(command)
+        else:
+            calls.append(command)
 
     @contextmanager
     def spawn(command, *, cwd, env):
         assert cwd == tmp_path / "code/management"
         tests = "pytest" in command
-        assert ("CI_DELIVERY_COUNTS" in env) == tests
+        assert "CI_DELIVERY_COUNTS" not in env
         if tests:
             assert "-p no:cacheprovider -p pytest_summary" in env["PYTEST_ADDOPTS"]
-            assert "ci_observe" in env["PYTEST_PLUGINS"].split(",")
+            assert "ci_observe" not in env.get("PYTEST_PLUGINS", "").split(",")
         calls.append(command)
         yield SimpleNamespace(wait=lambda timeout: 7 if tests else 0), ci.ChildOutput()
 
+    management = ci.management
+
+    def observed_management(*commands):
+        with observe.local_phase("management", tmp_path):
+            management(*commands)
+
+    monkeypatch.setattr(ci, "management", observed_management)
     monkeypatch.setattr(ci.subprocess, "run", run)
     monkeypatch.setattr(ci, "owned_process", spawn)
     monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
@@ -368,20 +406,18 @@ def test_full_invocations_are_unchanged_and_observation_survives_failure(
     ]
 
 
-def test_disabled_or_broken_recording_preserves_pytest_exit(observe, tmp_path, monkeypatch):
-    monkeypatch.delenv("CI_DELIVERY_DIR", raising=False)
-    env = {}
-    with observe.observe_pytest("management", env):
-        assert env == {}
+def test_disabled_or_broken_recording_preserves_pytest_exit(observe, tmp_path):
+    with observe.observe_counts("management", None) as sink:
+        assert sink is None
     path = tmp_path / "file"
     path.touch()
-    monkeypatch.setenv("CI_DELIVERY_DIR", str(path))
     with (
         pytest.raises(subprocess.CalledProcessError) as exc,
-        observe.observe_pytest("management", env),
+        observe.observe_counts("management", path) as sink,
     ):
+        assert sink is None
         raise subprocess.CalledProcessError(5, ["pytest"])
-    assert exc.value.returncode == 5 and env == {}
+    assert exc.value.returncode == 5 and path.read_bytes() == b""
 
 
 @pytest.mark.parametrize("os_name", ["ubuntu-24.04", "windows-2022"])
@@ -402,9 +438,8 @@ def test_producer_missing_vs_interrupted_and_cache_evidence(observe, os_name):
     assert interrupted.observation_reason == "interrupted"
 
 
-def test_optional_profile_does_not_duplicate_counts_or_elapsed_time(observe, tmp_path, monkeypatch):
-    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
-    with observe.local_phase("management") as counts:
+def test_optional_profile_does_not_duplicate_counts_or_elapsed_time(observe, tmp_path):
+    with observe.local_phase("management", tmp_path) as counts:
         counts.update(passed=5, failed=0, skipped=0)
     original = observe.read_phases(tmp_path)
     assert len(original) == 1 and original[0]["passed"] == 5
@@ -412,11 +447,10 @@ def test_optional_profile_does_not_duplicate_counts_or_elapsed_time(observe, tmp
     assert observe.read_phases(tmp_path) == original
 
 
-def test_tools_phase_cleanup_preserves_original_error_and_ordinal(observe, tmp_path, monkeypatch):
-    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
-    with observe.local_phase("build"):
+def test_tools_phase_cleanup_preserves_original_error_and_ordinal(observe, tmp_path):
+    with observe.local_phase("build", tmp_path):
         pass
-    with pytest.raises(RuntimeError, match="original"), observe.local_phase("build"):
+    with pytest.raises(RuntimeError, match="original"), observe.local_phase("build", tmp_path):
         raise RuntimeError("original")
     assert [(p["ordinal"], p["outcome"]) for p in observe.read_phases(tmp_path)] == [
         (1, "success"),
@@ -427,17 +461,18 @@ def test_tools_phase_cleanup_preserves_original_error_and_ordinal(observe, tmp_p
 def test_pester_counts_do_not_replace_process_status(observe, tmp_path, monkeypatch):
     import run_pester
 
-    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
     monkeypatch.setattr(run_pester.shutil, "which", lambda _: "pwsh")
 
-    def run(command, *, cwd, check, timeout, env):
+    def run(command, *, cwd, check, timeout):
         assert not check and timeout == 900 and "$c.Run.Exit = $true" in command[-1]
         assert command[-1].count("Invoke-Pester") == 1
-        Path(env["CI_DELIVERY_COUNTS"]).write_text('{"passed":8,"failed":1,"skipped":2}')
+        sink.write_text('{"passed":8,"failed":1,"skipped":2}')
         return SimpleNamespace(returncode=7)
 
     monkeypatch.setattr(run_pester.subprocess, "run", run)
-    assert run_pester.main(tmp_path) == 7
+    with pytest.raises(SystemExit) as exc, observe.observe_counts("pester", tmp_path) as sink:
+        raise SystemExit(run_pester.main(tmp_path))
+    assert exc.value.code == 7
     (row,) = observe.read_phases(tmp_path)
     assert (row["id"], row["passed"], row["failed"], row["skipped"], row["outcome"]) == (
         "pester",
@@ -454,16 +489,33 @@ def test_terraform_keeps_validated_test_total_separate_from_scan_failure(
 ):
     import verify_terraform as tf
 
-    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
     monkeypatch.setattr(tf, "require_toolchain", lambda: Path("terraform"))
     monkeypatch.setattr(tf, "environment_findings", lambda: [])
     summary = dict(status="pass", passed=2, failed=0, skipped=0, errored=0)
     output = json.dumps(dict(type="test_summary", test_summary=summary))
     monkeypatch.setattr(tf, "execute", lambda *a, **kw: SimpleNamespace(stdout=output))
 
-    def fail():
-        raise RuntimeError("scan failed")
+    temporary = tf.tempfile.TemporaryDirectory
+    native_test_count = tf.native_test_count
+    totals = []
 
+    def count(text):
+        total = native_test_count(text)
+        totals.append(total)
+        return total
+
+    @contextmanager
+    def workspace(**kwargs):
+        with observe.local_phase("terraform", tmp_path) as counts, temporary(**kwargs) as directory:
+            yield directory
+            counts.update(passed=sum(totals), failed=0, skipped=0)
+
+    def fail():
+        with observe.local_phase("scan", tmp_path):
+            raise RuntimeError("scan failed")
+
+    monkeypatch.setattr(tf, "native_test_count", count)
+    monkeypatch.setattr(tf.tempfile, "TemporaryDirectory", workspace)
     monkeypatch.setattr(tf, "scan_configuration", fail)
     with pytest.raises(RuntimeError, match="scan failed"):
         tf.check()

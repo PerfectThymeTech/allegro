@@ -11,7 +11,7 @@ analyze_passes: 9
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -143,3 +143,5 @@ operational authorization is claimed.
 - 2026-12-17 — Task revision for Q6:A: T016/017/021/024/025 check fixture integrity independently. T018/019/023/026/027 first assert all paired behaviors, then implement and pass in the same push. Exact quickstart commands mapped to both pushes. All 31 IDs, checkboxes, requirement references, negative cases and T031-first order retained.
 - 2026-12-17 — Analyze pass 9 at 4cc6dbc2cc178e88cc34b0e804807d97b9645db0 passed after @marvinbuss Q6:A and Q7:A (7810787049). C1 resolved: independent fixtures, five test-first behavior pushes with matching checks, no parallel path collisions. I4 resolved: historical matrix and empty-list behavior distinguished from five mandatory successes. 20/20 FR, 5/5 buildable SC, 6/6 field groups; SC-004/005 rollout targets. All 31 tasks mapped including T001 shared setup; checklist 16/16; no unresolved or new findings, no accepted risks. Q8 requests renewed explicit approval for the revised offline proposal and all four review deferrals. Neither granted. T031 not started.
 - 2026-12-17 — Approved for implementation by @marvinbuss (Q8:A, PR #236 comment 7811086344): offline-only spec, plan and tasks at 4cc6dbc2cc178e88cc34b0e804807d97b9645db0, T031 first then T013–T030. Explicitly deferred CI/check policy, Actions security, runner/API cost and affected producer reviews until before first activation or any affected live operation, whichever comes first. Owners and linked issues above. Retain all pre-merge proof and independent code/spec reviews. No workflow changes, new permissions, live reads, dispatches, activation, enforcement or merge.
+- 2026-12-17 — Implement session: T031 then T013–T015 (Phase 3, US1), offline only; checklist 16/16.
+- 2026-12-17 — T031: four offline regressions failed before removal (credential lookup trapped, automatic producer wiring, backend and failed image scan writes). All four producers now match main 04be7209 byte-for-byte; no workflow changes. Supplied offline fetch and explicit test sinks only. Windows: 157 passed, 1 Docker scan unavailable; Ruff and Markdown checks passed. Not live, full-suite or all-environment proof.

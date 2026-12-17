@@ -1,7 +1,6 @@
-"""Collect optional Foundation timings and exchange only bounded delivery-v1 notices."""
+"""Exercise bounded delivery-v1 observations with explicit offline test sinks."""
 
 import json
-import os
 import re
 import time
 from collections import Counter
@@ -155,7 +154,7 @@ def decode(annotations: list[dict]) -> dict | None:
     return payload if _valid(payload) else None
 
 
-def emit(payload: dict, write: Callable[[str], object] = print) -> bool:
+def emit(payload: dict, write: Callable[[str], object]) -> bool:
     """Best effort only: a failed observation must not replace the command's result."""
     try:
         write(f"::notice title={TITLE}::{encode(payload)}")
@@ -228,10 +227,9 @@ def read_phases(directory: Path) -> list[dict]:
 
 
 @contextmanager
-def local_phase(name: str):
-    """Opt in with an empty, private job directory. Never intercept the command exception."""
-    directory = os.environ.get("CI_DELIVERY_DIR")
-    if not directory:
+def local_phase(name: str, directory: Path | None):
+    """Record only in a supplied private test directory, preserving command exceptions."""
+    if directory is None:
         yield {}
         return
     recorder = Recorder()
@@ -241,11 +239,10 @@ def local_phase(name: str):
     finally:
         with suppress(Exception):
             (phase,) = recorder.phases
-            root = Path(directory)
-            previous = read_phases(root)
+            previous = read_phases(directory)
             if len(previous) < MAX_PHASES:
                 phase["ordinal"] = 1 + sum(p["id"] == name for p in previous)
-                with (root / f"delivery-{len(previous)}.json").open(
+                with (directory / f"delivery-{len(previous)}.json").open(
                     "x", encoding="ascii"
                 ) as stream:
                     json.dump(phase, stream, separators=(",", ":"))
@@ -269,49 +266,16 @@ class TestCounts:
         return {key: counts[key] for key in COUNTERS}
 
 
-def pytest_configure(config):
-    """Invoked as a plugin only for the observed pytest child, not its subprocesses."""
-    with suppress(Exception):
-        path = os.environ.pop("CI_DELIVERY_COUNTS", None)
-        if not path:
-            return
-        counts = TestCounts()
-        config.pluginmanager.register(counts)
-
-        def finish():
-            with suppress(Exception), Path(path).open("x", encoding="ascii") as stream:
-                json.dump(counts.totals(), stream)
-
-        config.add_cleanup(finish)
-
-
-def observe_pytest(name: str, env: dict[str, str]):
-    """Collect only three integers from the existing invocation, with no pytest flags."""
-    return observe_counts(name, env, pytest=True)
-
-
 @contextmanager
-def observe_counts(name: str, env: dict[str, str], *, pytest=False):
-    """Read aggregate counts from one child; a missing result leaves counts unknown."""
+def observe_counts(name: str, directory: Path | None):
+    """Give the test harness a private count sink; missing totals stay unknown."""
     path = None
-    with suppress(Exception):
-        directory = os.environ.get("CI_DELIVERY_DIR")
-        if directory and (root := Path(directory).resolve()).is_dir():
-            path = root / f"counts-{uuid4().hex}.json"
-            env["CI_DELIVERY_COUNTS"] = str(path)
-            if pytest:
-                env.update(
-                    PYTEST_PLUGINS=",".join(
-                        filter(None, [env.get("PYTEST_PLUGINS"), "ci_observe"])
-                    ),
-                    PYTHONPATH=os.pathsep.join(
-                        filter(None, [env.get("PYTHONPATH"), str(Path(__file__).parent)])
-                    ),
-                )
-            env.pop("CI_DELIVERY_DIR", None)
-    with local_phase(name) as counts:
+    with suppress(OSError):
+        if directory is not None and directory.is_dir():
+            path = directory / f"counts-{uuid4().hex}.json"
+    with local_phase(name, directory) as counts:
         try:
-            yield path is not None
+            yield path
         finally:
             if path is not None:
                 with suppress(Exception):

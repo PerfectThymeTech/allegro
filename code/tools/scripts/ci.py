@@ -24,7 +24,7 @@ import tomllib
 import warnings
 from collections import deque
 from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Thread
 from typing import TYPE_CHECKING, BinaryIO
@@ -273,16 +273,7 @@ def run(*arguments: str) -> None:
     values = environment()
     if arguments[:2] in (("uv", "export"), ("uv", "lock")):
         values["UV_DEFAULT_INDEX"] = "https://pypi.org/simple"
-    phase = nullcontext()
-    if values.get("CI_DELIVERY_DIR") and "pytest" in arguments and "quick" not in arguments:
-        from ci_observe import observe_pytest
-
-        for project in ("tools", "backend", "e2e"):
-            if f"code/{project}" in arguments:
-                phase = observe_pytest("journey" if project == "e2e" else project, values)
-                break
-    with phase:
-        subprocess.run(arguments, cwd=ROOT, env=values, check=True, timeout=1800)
+    subprocess.run(arguments, cwd=ROOT, env=values, check=True, timeout=1800)
 
 
 def checkout_root() -> Path:
@@ -643,7 +634,6 @@ def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: i
             values["CALLER_UI_URL"] = ui_url
         for command in commands:
             env = values
-            observation = nullcontext()
             if command[:2] == ("-m", "pytest"):
                 env = {
                     **values,
@@ -651,23 +641,18 @@ def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: i
                     "PYTEST_ADDOPTS": values.get("PYTEST_ADDOPTS", "")
                     + " -p no:cacheprovider -p pytest_summary",
                 }
-                if env.get("CI_DELIVERY_DIR") and "quick" not in command:
-                    from ci_observe import observe_pytest
-
-                    observation = observe_pytest("management", env)
-            with observation:
-                with owned_process(
-                    [str(project_python("management")), *command],
-                    cwd=work / "code/management",
-                    env=env,
-                ) as (process, log):
-                    result = process.wait(timeout=timeout)
-                if result:
-                    phase = command[1] if command[0] == "-m" else "initialization"
-                    if phase == "pytest":
-                        # Exit without a supervisor traceback or absolute paths.
-                        raise SystemExit(f"management_pytest_failed:{pytest_summary(log)}")
-                    raise RuntimeError(f"management_{phase}_failed:{build_failure_category(log)}")
+            with owned_process(
+                [str(project_python("management")), *command],
+                cwd=work / "code/management",
+                env=env,
+            ) as (process, log):
+                result = process.wait(timeout=timeout)
+            if result:
+                phase = command[1] if command[0] == "-m" else "initialization"
+                if phase == "pytest":
+                    # Exit both CLI entry points without a supervisor traceback or absolute paths.
+                    raise SystemExit(f"management_pytest_failed:{pytest_summary(log)}")
+                raise RuntimeError(f"management_{phase}_failed:{build_failure_category(log)}")
 
 
 def prepare_local() -> None:
