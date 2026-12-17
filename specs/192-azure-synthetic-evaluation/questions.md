@@ -2,12 +2,18 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 9
-status: open
+status: answered
 ---
 
 # Protected evaluation design decisions
 
-## Q1: Approve the disabled design, tasks and all three review deferrals
+## Answered Q1: Disabled design, tasks and all three review deferrals
+
+**Answer:** [@marvinbuss chose A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7810330656)
+for `310e5a58a65199b3eec112ad156545bea9136d31`, its ownership and proof plan,
+and offline T060–T071 only. All three design reviews are deferred, not waived.
+The pre-merge inactivity, upgrade and rollback proof and the earlier-of-first-use
+deadline below still apply. No grant, live action, activation or merge is authorized.
 
 **Question:** Do you explicitly approve design 310e5a58a65199b3eec112ad156545bea9136d31, T060–T071 for disabled implementation and offline testing only, and deferring all three Enhanced domain design reviews until after implementation and merge but before first activation or any affected live operation, whichever comes first?
 

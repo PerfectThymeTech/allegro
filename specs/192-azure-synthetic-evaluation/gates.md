@@ -1,7 +1,7 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 5
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 9
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 0
@@ -39,8 +39,9 @@ on the human's behalf.
 
 ## Proposed review deferral
 
-**Pending human decision, not granted.** Enhanced track, Constitution 5.0.0
-X/XI. Only the pending disabled pre-production design and T060–T071 are in
+**Deferral explicitly approved, reviews outstanding.** [@marvinbuss, Q1 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7810330656)
+approved `310e5a58a65199b3eec112ad156545bea9136d31` and the ownership and
+proof plan under Constitution 5.0.0 X/XI. Only the disabled design and offline T060–T071 are in
 scope. The [earlier approval](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7752009201)
 does not transfer. Existing deployment review and all earlier obligations stand.
 
@@ -50,7 +51,7 @@ source or image target changes. Synthetic resources and grants are conditional;
 the omitted mock plan contained none. The increment can be reverted without
 live state changes. This preliminary assessment is **not** final merge proof.
 
-| Proposed deferred independent design review | Accountable owner | Activation issue and evidence required |
+| Deferred independent design review | Accountable owner | Activation issue and evidence required |
 | --- | --- | --- |
 | Azure platform/identity | Azure platform owner for `int` | [#250](https://github.com/PerfectThymeTech/allegro/issues/250): authenticate the one operation, verify identity scope, cleanup, recovery and cost controls |
 | Terraform delivery/networking | Protected `app_environment` delivery owner | [#251](https://github.com/PerfectThymeTech/allegro/issues/251): verify frozen proof, state and access continuity, network isolation, DNS and rollback |
@@ -64,13 +65,13 @@ reviews, CI, scans, convergence and human merge. Any effect or uncertainty
 invalidates the proposal: stop, reopen affected gates and obtain owner
 reviews and fresh approval first.
 
-If explicitly approved, **all three** owners must independently record
+**All three** owners must independently record
 reviewer identity, scope, resulting revision, decision, evidence and resolved
 findings here and on the linked issues before the earlier of first activation
 or **any** affected live operation, including publication, planning,
 provisioning, deployment or qualification. No waiting until #252 runs.
 Retain #250 and #251 as separate activation holds. No owner disposition,
-implementation approval, live authorization or waiver is recorded here.
+live authorization or waiver is recorded here.
 
 ## Accepted risks
 
@@ -189,3 +190,5 @@ implementation approval, live authorization or waiver is recorded here.
 - 2026-12-17 — V5 plan: preliminary configuration and publication comparison at cb6f69e0 vs 04be7209, inactive rollback and mandatory final proof. Independent reviews proposed for deferral only; no approval or live effects.
 - 2026-12-17 — T069 revised for mandatory pre-merge proof: stage and workflow comparisons, mocked upgrades and rollback, effective access, writes and publication. T060–T071 remain unchecked.
 - 2026-12-17 — Pass 9: no unresolved artifact findings or accepted risks. 24 FR, 8 SC, 26 scenarios, 70 field citations, 16/16 checklist items. Review target https://github.com/PerfectThymeTech/allegro/tree/310e5a58a65199b3eec112ad156545bea9136d31/specs/192-azure-synthetic-evaluation supersedes 5e8829ac for pending work. Await one explicit human decision on this design, T060–T071 and all three proposed X/XI deferrals. No reviews, implementation, merge, activation or live action approved.
+- 2026-12-17 — Approved by @marvinbuss on #193 https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7810330656: Q1 A, design 310e5a58a65199b3eec112ad156545bea9136d31, ownership/proof plan and T060–T071 disabled offline implementation only. Azure platform/identity, Terraform delivery/networking and evaluation/privacy design reviews explicitly deferred past implementation and merge but due with findings resolved before first activation or affected live operation, whichever comes first. Preserve pre-merge T069 proof, #250/#251 holds, independent #183 and #252 live T033. No grants, publication, live plan, provisioning, deployment, activation or merge.
+- 2026-12-17 — Implement session: Phase 13 only, T060–T063 and T070–T071. Requirements checklist 16/16.
