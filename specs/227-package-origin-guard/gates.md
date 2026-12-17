@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 3
+converge_passes: 4
 converge_gap_passes: 1
 review_rounds: 3
 updated: 2026-12-17
@@ -107,3 +107,5 @@ on the human's behalf.
 - 2026-12-17 — converged after 3 pass(es); focused tests green
 - 2026-12-17 — review round 3: 0 applied, 0 rejected, 6 escalated
 - 2026-12-17 — Review round 3: the four decided threads cite landed fixes 2c14166, c023295 and e751768, but stay open as handoffs: local uv sync and pytest were denied and Project checks was pending at 503f4fd. Two new findings were escalated: pytest failure diagnostics (ci.py:548) and nested POSIX process-group ownership (ci.py:502).
+- 2026-12-17 — Convergence pass 4 at 8c81bfd: same 15 FR, 5 SC, 15 scenarios, 9 edge cases, 4 decisions, 17 active principles and 23 tasks; no new implementation gaps. [Nested ownership](https://github.com/PerfectThymeTech/allegro/pull/235#discussion_r4960241616) under T012: Linux worker survived an outer timeout before 0def383f. A dedicated outer session now includes separate nested groups, and owns their disposable directories. [Relay event](https://github.com/PerfectThymeTech/allegro/pull/235#discussion_r4960469638) restored by 8c81bfd without raw details. No change to pytest disclosure pending the separate maintainer decision.
+- 2026-12-17 — Converged after 4 passes; focused tests green. Linux 148 passed; Windows repeated the changed host, collector and generation cases (58 passed, 2 symlink skips), including nested worker termination before disposal and split event filtering. Ruff, module reachability, action pins, whitespace, offline secret checks and documentation structure passed. Hosted checks, independent reviews and thread dispositions remain separate.
