@@ -6,8 +6,9 @@
 
 Production hosting, identity, networking, storage, observability, and delivery tooling MUST use
 Azure services and Azure-compatible tools by default. OpenAI realtime model integrations MUST
-be designed for Azure-hosted operation, with model availability, regional support, and service
-quotas verified before a design is approved. A non-Azure platform dependency MUST have a
+be designed for Azure-hosted operation. Before design approval, verify documented model and
+region support and compare required capacity with published limits. Verify actual quota and
+connectivity in the target environment before use. A non-Azure platform dependency MUST have a
 documented capability gap, security and operational assessment, and maintainer approval before
 adoption. This keeps platform operations and trust boundaries consistent.
 
@@ -43,11 +44,12 @@ of these hold:
 
 ### III. Documentation as a Deliverable
 
-Code, features, and designs MUST be documented in the same change that introduces or modifies
-them: interfaces (purpose, inputs, outputs, failures, security assumptions), features (behavior,
-configuration, usage, recovery), and services (setup, contracts, dependencies, deployment,
-rollback, runbook). Architectural decisions MUST be recorded. Designs MUST be Markdown with
-Mermaid diagrams of the affected boundaries, data flows, and sequences, updated with the design.
+Document affected behavior, configuration, use, recovery and architectural decisions in the
+same change. Markdown designs MUST include Mermaid diagrams for changed boundaries, flows
+or sequences; contracts for changed interfaces (purpose, inputs, outputs, failures and security);
+research for unresolved feasibility or risk; and runbooks for changed setup, dependencies,
+deployment, operations or rollback.
+Link unchanged material and explain omissions, regardless of track.
 
 ### IV. Bounded Services
 
@@ -88,10 +90,10 @@ exclusion, and for production call paths alert delivery, before release.
 ### VIII. Terraform Infrastructure as Code
 
 All infrastructure MUST be defined in Terraform, with pinned Terraform and provider versions and
-a committed lock file. Changes MUST pass formatting, validation, and security checks, have their plan
-reviewed before apply, and document impact and recovery. State MUST use an access-controlled,
-encrypted, locked remote backend; state and plan files MUST NOT be committed or logged. Another
-IaC tool requires an amendment.
+a committed lock file. Changes MUST pass formatting, validation and security checks, document
+impact and recovery, and receive independent plan review before apply. State MUST use an
+access-controlled, encrypted, locked remote backend; state and plan files MUST NOT be committed
+or logged. Another IaC tool requires an amendment.
 
 An administrative prerequisite Terraform cannot or should not perform MAY run as a reviewed,
 idempotent script with a preview mode, and a one-time manual data-plane rollback step MAY follow
@@ -106,30 +108,47 @@ before or with the implementation that fail without it. New or changed executabl
 have automated tests in the same change, with meaningful assertions on normal, boundary, and
 failure paths in proportion to risk, and contract, integration, or end-to-end tests where
 interactions or critical journeys change. Every bug fix MUST include a regression test that fails
-without the fix. Required tests MUST run in CI; missing, failing, skipped, or weakened tests block
-merge and release. A feature is done when `/speckit-converge` reports `Converged`, all tasks are
-checked, and CI is green.
+without the fix. Every track MUST run correctness and regression tests in CI before merge.
+Missing, failing, skipped or weakened required tests block merge and release. Live qualification
+is additional evidence, not a substitute. `Converged` from `/speckit-converge`, completed tasks
+and green CI establish implementation completion, not permission to activate or release.
 
 ### X. Specification Before Code
 
-Every behavior change MUST trace back to a GitHub issue and a specification in
-`specs/<NNN>-<slug>/`, where `NNN` is the zero-padded issue number. Specifications describe
-**what** and **why**; plans describe **how**. Code that implements behavior missing from the spec
-is a defect, even if it works. Changes that don't alter behavior (documentation, CI, dependency
-bumps, and tooling, including the harness under `.github/` and `tooling/`) MAY skip the spec only
-with the `sdd:exempt` label and a stated reason.
+Every change MUST link a GitHub issue. Behavior changes require a spec (**what** and **why**)
+in `specs/<NNN>-<slug>/` using the zero-padded issue number. Unspecified behavior is a defect.
+Only a demonstrated absence of behavior change permits skipping the spec, with `sdd:exempt` and
+a recorded reason. File names, tooling (including the harness), CI and dependency changes
+confer no automatic exemption.
+
+Record the highest applicable track and rationale before implementation:
+
+- **Enhanced** for changes to trust boundaries, sensitive data handling, infrastructure,
+  irreversible writes or material cost. Add threat, failure, cost and recovery analysis and
+  require independent review by each affected domain owner before approving the design.
+- **Compact** only for a localized restoration of an existing requirement without enhanced
+  risk or a new commitment. A short `spec.md` MAY include the plan and tasks inline. Cite the
+  requirement, reproduction, expected result and bounded fix. Write the failing regression first.
+- **Standard** otherwise. Standard and enhanced changes require `spec.md`, `plan.md` (**how**)
+  and `tasks.md` with requirement-to-test traceability.
+
+Reassess on new evidence or changed scope. If uncertain, use the higher track. Stop affected
+work until missing evidence and renewed human approval cover any escalation.
 
 ### XI. Humans Own Intent and Decisions
 
-People decide what gets built and whether it ships; agents propose:
+Implementation MUST wait for explicit human approval of the design and tasks recorded with
+scope, decisions and approver in `gates.md`. A human MAY resolve related clarification and
+analysis questions and approve the resulting proposal in one response. Repeat both checks
+until nothing remains open. Agents MUST NOT approve, answer for people or infer consent
+from silence.
 
-- A human answers every clarify question and analyze finding; agents MUST NOT answer their own
-  questions or treat silence as consent.
-- Clarify and analyze repeat until nothing remains open. CRITICAL and HIGH findings are fixed,
-  never accepted.
-- Implementation starts only after human approval recorded in `gates.md`; a human merges every
-  pull request.
-- An idea assessment's verdict takes effect only after a person accepts it.
+Implementers MAY fix a technical defect within approved scope without renewed approval or
+acknowledgment. Cite the decision and regression evidence. Ambiguity, risk acceptance or changes
+to scope, acceptance criteria, design decisions, privacy, security, safety, cost or external
+commitments MUST return to a human. Reopen affected gates and dependent decisions and obtain
+fresh approval before proceeding. CRITICAL and HIGH analysis findings MUST be fixed, never
+accepted. Only a human may accept an assessment verdict or merge a PR.
 
 ### XII. Retired (merged into IX)
 
@@ -143,14 +162,24 @@ Since 3.0.0, test-first acceptance is part of Principle IX. The number stays res
 - Feature numbers come from issue numbers (or timestamps), never sequential counters.
 - Shared assets (this constitution, `.specify/`, `tooling/`, `.github/`) change only in their own
   pull requests.
-- Large features are split into independently merged sub-issues.
+- Split large features into independently testable and mergeable sub-issues, each with its own
+  branch, PR and ledger. Cite the approved parent design revision and name the increment owner,
+  acceptance criteria, dependencies, remaining work and activation owner. Reuse unchanged design
+  evidence, not blanket approval. Each increment MUST work independently with its new capability
+  off by default. Prove absent or invalid configuration and upgrades preserve existing behavior
+  without new side effects. Otherwise block merge. Activation is a separate human decision;
+  merging a part does not complete the parent.
 
 ### XIV. Separation of Duties
 
-The agent that implements a change MUST NOT review it. Every pull request gets Copilot code
-review, the spec-conformance reviewer (checking `spec.md`, `plan.md`, `tasks.md`, and this
-constitution), and the CI checks, including `SDD gates`. Findings are fixed, or a human dismisses
-them with a reason.
+Implementers MUST NOT review their own work. Every PR requires independent Copilot code and
+spec-conformance reviews against this constitution and the applicable artifacts, and CI including
+`SDD gates`. Record each disposition with a fix and test evidence, proof a finding is inapplicable,
+or an explicit human rationale for a permitted dismissal. Escalate disputes to a human.
+Unresolved findings block merge. No disposition may waive a mandatory control.
+
+Independent reviewers MUST recheck changed behavior, affected dependencies and related findings.
+Reuse unaffected evidence; repeat full review if impact is uncertain. Required CI still runs.
 
 ### XV. Secure Supply Chain and Agent Credentials
 
@@ -168,8 +197,12 @@ comment saying why it exists.
 
 ### XVI. Simplicity and Traceability
 
-Choose the simplest design that meets the spec, and record rejected alternatives with reasons in
-`plan.md`. The commit that lands on the default branch MUST be a Conventional Commit ending with
+Choose the simplest design that meets the spec. Prefer existing facilities. A new service,
+store, abstraction or orchestration layer MUST trace to a concrete requirement or measured need
+that existing facilities cannot meet. Record rejected alternatives and reasons in the plan;
+track speculative improvements separately.
+
+The commit that lands on the default branch MUST be a Conventional Commit ending with
 `Refs #<issue>`. With squash merges, that is the pull request's title and body; branch commits
 aren't kept and aren't bound by this rule.
 
@@ -198,15 +231,18 @@ retention controls.
 
 ## Development Workflow and Quality Gates
 
-Features follow the gated cycle in [`docs/process.md`](../../docs/process.md). Gate state lives in
-`specs/<feature>/gates.md`; the `SDD gates` check blocks merge until every gate has passed.
+Follow [`docs/process.md`](../../docs/process.md). Link evidence, owner, revision and target
+environment where applicable from `specs/<feature>/gates.md`. Missing evidence blocks the
+corresponding action. Record outstanding live checks and their owners as pending, never passed
+from simulations. If one action crosses several boundaries, meet **all** of them first.
 
-1. Specifications MUST define behavior, data sensitivity, failure behavior, documentation
-   deliverables, and measurable acceptance criteria, including capacity targets for call paths.
-2. Plans MUST identify Azure dependencies and quotas, contracts, Terraform resources, threats and
-   controls, Mermaid designs, and the tests that show compliance with these principles.
-3. Before a production release, maintainers MUST verify security findings, runbooks, and rollback
-   readiness. Missing evidence blocks release.
+| Before | Required evidence and decision |
+| --- | --- |
+| Design approval | Spec: behavior, sensitivity, failures, measurable acceptance and documentation. Plan: track, Azure feasibility (I), call targets (VI), affected contracts, Terraform, threats, controls, tests and rollback. Complete applicable independent review (X). |
+| Merge | Prove correctness, regression coverage and safe defaults (IX, XIII). Pass CI, secret and dependency scans (XV), policy and Terraform checks as applicable, independent reviews and `SDD gates`. Human merge MUST NOT activate unqualified behavior. |
+| Terraform plan / apply | An environment reviewer other than the run author approves planning, then reviews the exact plan, impact, cost and recovery before separately approving apply. Apply only that verified plan; changes require fresh review. Verify deployed state afterward. |
+| Activation | Verify actual quota, connectivity, access, privacy, monitoring, rollback and applicable accessibility and behavior checks. Require explicit human authorization for the environment and audience. Restrict live qualification to approved tests; disable or roll back on failure. |
+| Production release | Before exposure, a maintainer MUST verify applicable live results, security dispositions (II), privacy and jurisdictional obligations, load and failure targets (VI), alerts (VII), WCAG 2.2 AA (XVII), agent evaluations or the XVIII transition check, runbooks and rollback, then explicitly approve release. |
 
 ## Governance
 
@@ -221,4 +257,8 @@ MINOR for new or expanded guidance, PATCH for clarifications) and the last-amend
 ratification date. Follow-ups to dependent guidance go in separate pull requests; retired numbers
 aren't reused. Deviations outside a principle's own exception path require an amendment.
 
-**Version**: 3.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-11
+Approved work retains its criteria, evidence deadlines and controls. This amendment grants no
+waiver or operational authorization. Until separately adopted procedures enforce a new track
+or delegation, maintainers MUST keep the existing gates and artifact requirements.
+
+**Version**: 4.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-16
