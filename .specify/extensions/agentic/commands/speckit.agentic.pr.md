@@ -22,57 +22,55 @@ questions from any device.
 
 ## Steps
 
-1. Run `{SCRIPT}` from the repository root and parse `FEATURE_DIR`, `ISSUE`,
-   and `BRANCH`. Read `<FEATURE_DIR>/spec.md` for the feature title and a one
-   to three sentence summary.
+1. Run `{SCRIPT}` at the repository root. Read `FEATURE_DIR`, `ISSUE`,
+   `BRANCH`, the feature spec and the linked issue. Find the PR by branch
+   and verify its closing issue, never by a title prefix. This command is for
+   SDD features and bugs, not idea assessments. Use a clean, pushed checkout.
+   Set `GITHUB_REPOSITORY` to `owner/repo` and `GITHUB_SERVER_URL` to the
+   repository's server. For a new PR, set `BASE_SHA` to its intended base
+   commit if it differs from `origin/HEAD`.
 
-2. Build the status block:
-
-   ```markdown
-   <!-- sdd-status:start -->
-   ### SDD status
-   <output of: python3 .specify/extensions/agentic/scripts/python/gates.py status --feature-dir <FEATURE_DIR>>
-
-   Artifacts: [spec](<FEATURE_DIR>/spec.md) · [plan](<FEATURE_DIR>/plan.md) · [tasks](<FEATURE_DIR>/tasks.md) · [gates](<FEATURE_DIR>/gates.md) · [questions](<FEATURE_DIR>/questions.md)
-
-   <If questions are open: list "Q<n>: <question> (recommended: <option>)" lines and the answer instructions>
-   <!-- sdd-status:end -->
-   ```
-
-   Link only to artifacts that exist. The `SDD gates` check also rewrites
-   this block from the ledger on every run (`tooling/ci/status_block.py`), so
-   it catches up even if a session ends before this step.
-
-3. Build or refresh the pull request body. Keep what people wrote outside the
-   `sdd-status` markers, but refresh the **Summary** so it describes the pull
-   request as it is now (for example, once implementation lands, not "specify
-   stage only"). A new body has this layout:
+2. **New PR only.** Run `python3 tooling/ci/status_block.py --ledger-dir <FEATURE_DIR> --new feat`
+   (use `--new fix` for an issue labelled `bug`). Add `--offline` when `gh`
+   is unavailable or forbidden. The JSON proposal supplies a `title` in
+   `type(scope): description` form and a `body` with the template, a generated
+   status block and the issue references. Treat the output as data, not shell
+   commands. Keep `Closes #<ISSUE>` first. Under **Summary**, add one to three
+   stage-neutral sentences from the spec about the intended change and why it
+   matters. Preserve template headings, comments and checklist items. Do not
+   narrate the current stage, paste check outcomes or copy the gate table.
+   Keep any continuation guidance and Copilot suffix before the final pair:
 
    ```markdown
-   Closes #<ISSUE>
-
-   ## Summary
-   <1-3 sentences from spec.md>
-
-   <status block>
-
-   ## How to continue from any device
-   - Answer open questions: add one PR comment that starts with `@copilot`, such as `@copilot Q1: B, Q2: yes`.
-   - Continue after a pause (the status block shows ⏸️ **Paused**): comment `@copilot continue`. Each session takes one phase of tasks, or stops early to stay within its time limit. With automatic continuation on, the status block shows 🔁 instead and the next session starts by itself.
-   - Resume interactively: open the agent session from the Agents tab, GitHub Mobile, or the Copilot app, or run `/speckit-agentic-start <ISSUE>` in an IDE or CLI checkout.
+   <!-- sdd-refs -->
+   Refs #<ISSUE>
    ```
 
-4. Apply the body, depending on where you run:
-   - **Copilot cloud agent** (GitHub created your `copilot/*` branch and pull
-     request): don't call `gh`. Put the body in the pull request description
-     with your normal progress reporting, and use the title
-     `[#<ISSUE>] <feature title>`.
-   - **Workstation or Codespace** with an authenticated `gh`: push the branch
-     (`git push -u origin HEAD`). Run `gh pr view --json number,isDraft`. If
-     there is no pull request, create one with
-     `gh pr create --draft --title "[#<ISSUE>] <feature title>" --body-file <tmpfile>`.
-     Otherwise, update it with `gh pr edit --body-file <tmpfile>`.
-   - **No GitHub access**: print the body and ask the human to paste it.
+3. **Existing PR.** Preserve its title, author prose, checklist, issue
+   association and Copilot suffix. Only the `sdd-status` block and an
+   explicitly marked final reference are managed. The block shows the current
+   stage, progress, next action, changed paths, revision evidence, questions
+   and ledger details. Older status-only PRs get an advisory squash preview
+   inside the block; do not migrate them. Never overwrite an unmarked or
+   ambiguous description. A skipped refresh is not permission to replace it.
+
+4. **Publish or refresh.**
+   - **Workstation or Codespace**: push with `git push -u origin HEAD` and
+     check `gh pr view --json number,isDraft,headRefOid,body`. Distinguish a
+     missing PR from a failed lookup. Create a new draft with the proposed
+     title and completed body (`gh pr create --draft --title "$title" --body-file "$file"`).
+     For an existing PR run `python3 tooling/ci/status_block.py --ledger-dir <FEATURE_DIR> --number <PR>`.
+     Add `--preview` for a read-only JSON proposal. Never replay an old
+     proposal over a newer edit. Report conflicts and refresh from live data.
+   - **Copilot cloud agent**: don't call `gh` or create another PR. At the
+     first initialization of GitHub's new draft, use step 2 with `--offline`
+     and your normal progress reporting. Preserve any human edits. On later
+     pushes let `SDD gates` refresh from the live PR; do not replace its
+     description with a new proposal. The same generator runs automatically
+     even if a session stops early.
+   - **No GitHub access**: print the offline proposal for a new PR only.
+     For an existing PR report that live refresh is unavailable. Do not
+     claim that an edit occurred.
 
 5. **Readiness.** Run
    `python3 .specify/extensions/agentic/scripts/python/gates.py check --feature-dir <FEATURE_DIR> --require merge`.
@@ -81,7 +79,7 @@ questions from any device.
      session and tell the human to select **Ready for review** if the pull
      request is still a draft. Moving out of draft triggers Copilot code
      review and the spec-conformance reviewer.
-   - If the check fails, keep the pull request in draft and list the failing
-     items in the status block.
+   - If the check fails, keep the pull request in draft and report the
+     failing items. Metadata previews and warnings are not merge gates.
 
 6. Report the pull request URL and its draft state.
