@@ -9,20 +9,24 @@ status: open
 
 ## Q1: Purge-only access boundary
 
-**Question:** After independent platform, security and privacy reviews, which cleanup boundary should accompany the storage-only test environment?
+**Question:** Where are the independent platform, security and privacy review decisions for Option A at local revision `3b442bcb`?
+
+**Direction selected:** @marvinbuss chose Option A for `int` storage:
+isolate mutable cleanup metadata from immutable versions and ratings,
+and restrict lifecycle tagging. The reported reviews are not yet verified.
+The selection is not implementation approval.
 
 Why it matters: storage and lifecycle rules are active effects. `6babd6cf`
 and its conditional approval and review deferrals are superseded. No
 implementation, permission change, image publication or deployment authorized.
 
-**Recommended:** A — isolate mutable cleanup manifests and restricted tag authority; reject wider access and preserve verified deletion.
+For each domain, supply the reviewer, revision, decision, rationale,
+conditions and non-sensitive review reference covering the [int design](plan.md#provisioning-boundary),
+[Option A](plan.md#option-a-independent-cleanup-without-content-authority)
+and [proof matrix](quickstart.md#provisioning-proof-matrix). The design
+revision is `3b442bcb2550313addad7409d1e5c77685b6b3de`.
 
-| Option | Required evidence |
-| --- | --- |
-| A | Link independent decisions on the exact [int design](plan.md#provisioning-boundary), [Option A](plan.md#option-a-independent-cleanup-without-content-authority) and [proof matrix](quickstart.md#provisioning-proof-matrix), including cost, tag constraints, access, rollback and erasure. |
-| B | Describe a narrower alternative and link the same independent reviews. |
-
-Return the selection and review links locally. Reconcile findings, repeat
+Return the references locally. Reconcile findings, repeat
 clarification and analysis and obtain explicit approval for the final design
 and tasks before T062. No live authorization follows. @marvinbuss owns
 later deployment after main. Resolve the #119 auto-close conflict and
@@ -49,13 +53,12 @@ to immutable bodies and ratings. An ETag is not an authorization boundary.
 Tag changes can affect deletion of eligible objects too. Do not broaden access,
 skip tagging, rely on API uptime or treat an expiry audit as proof of cleanup.
 
-For A, review isolation, tag scope, migration of existing inventory, cost and
-rollback without resetting clocks or losing pending deletions. B: propose a
-different reviewed boundary. Either must preserve append-only audit, no Blob
+Review isolation, tag scope, migration of existing inventory, cost and
+rollback without resetting clocks or losing pending deletions. Preserve append-only audit, no Blob
 uploads, day-89 expiry, verified removal by day 90 and failure alerts.
 
-The [prior direction-only request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801588164)
-is not answered by this proposal. Independent reviews must precede approval.
+The [prior request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801588164)
+does not establish independent review of this revision.
 
 ## Implementation round 3: required storage module README (answered)
 
