@@ -73,3 +73,5 @@ on the human's behalf.
 - 2026-12-17 — paused after T012: Phase 4: US2 — Verified downloads and direct launch (P1) done
 - 2026-12-17 — resumed: T013 after phase 4 (PR #237 comment 7791277200). No benchmark dispatch.
 - 2026-12-17 — implement session: T013–T015 (Phase 5: US3 — Located failures and cleanup)
+- 2026-12-17 — T013–T015: tools 757 passed, 4 opt-in image tests skipped. Real Linux Chrome rendered the valid fixture, classified malformed syntax, and blocked a loopback image with no request received. A real hung launcher and child stopped at the test deadline. Full split and verified offline direct paths matched 220 documents, 101 diagrams and all 404 ordered location/phase outcomes. CodeQL: 0 alerts. Native fixtures run in both CI jobs; hosted results not yet confirmed. No benchmark dispatch or qualification.
+- 2026-12-17 — paused after T015: Phase 5: US3 — Located failures and cleanup (P1) done
