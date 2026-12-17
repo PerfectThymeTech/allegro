@@ -9,7 +9,7 @@ status: open
 
 ## Q1: Revised default-off implementation
 
-**Question:** After independent domain-owner review, do you approve [design `fa0b2d59`](https://github.com/PerfectThymeTech/allegro/tree/fa0b2d59458590a4be264239ea75124eaaf82f4c/specs/192-azure-synthetic-evaluation) and T060–T071 for default-off implementation and offline tests only?
+**Question:** After independent domain-owner review, do you approve [design `5e8829ac`](https://github.com/PerfectThymeTech/allegro/tree/5e8829ac8922b3b631e42fe52f8f3aafefbd4999/specs/192-azure-synthetic-evaluation) and T060–T071 for default-off implementation and offline tests only?
 
 **Recommended:** Obtain all three independent owner reviews on this exact revision before approving. Record each reviewer's scope, decision and evidence link in the ledger.
 
