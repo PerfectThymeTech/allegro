@@ -1,5 +1,13 @@
 # Publish Images contract
 
+**Scope:** the operational contract below is for #102, not an interface
+for the [offline child](../plan.md#proposed-independent-increment). That
+test accepts only fixed synthetic events in process and asserts readiness
+and dispatch counts. Missing or conflicting acknowledgements deny the pair.
+No CLI, environment input, files, network, external process, journal,
+publisher call, repair, credentials or exported decision. A failed assertion
+fails the test, never triggers a retry. No simulated event is operational proof.
+
 ## Dispatch and isolation (FR-004, FR-005, FR-007, FR-010)
 
 Keep `push` to `main`, `v*` tag pushes and `workflow_dispatch`. Ignore

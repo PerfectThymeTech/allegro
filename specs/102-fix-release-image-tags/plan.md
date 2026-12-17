@@ -10,7 +10,57 @@ other registry writes as prohibited; this plan does not enforce a hold.
 No code, workflow, access, registry, infrastructure or activation
 authorization follows from this plan.
 
-## Summary
+## Proposed independent increment
+
+**Decision requested:** accept only the [O1–O3 boundary](spec.md#offline-increment-boundary)
+for a separate release-tooling sub-issue of [#102](https://github.com/PerfectThymeTech/allegro/issues/102).
+Keep #196 blocked. After a human endorses this boundary, cite that exact
+parent revision and decision in the child's own issue, branch from current
+`main` (not this PR), PR and ledger. No cherry-pick of publisher changes.
+Run the child's clarification, analysis and explicit design/task approval
+before coding. Acceptance of the split is not approval of T038 or of code.
+
+**Child track: Standard**, conditional on the [caller audit](research.md#inactive-boundary).
+This is a new executable example, not a Compact bug fix. In one pytest
+module under `code/tools/tests`, compare two synthetic attempt histories
+with explicit expected events. No change to a real trust boundary, data,
+infrastructure or write path; no new dependency, service, live cost or
+job. Keep the finite cases inside the existing tools test budget. No
+Enhanced review is deferred. Stop and reassess as Enhanced if isolation,
+cost or reversibility is uncertain. No exception is requested for #196.
+
+```mermaid
+flowchart LR
+    P[Existing pytest discovery] --> A[In-memory attempt A]
+    A --> B[Replay B against retained claims]
+    B --> C[Assert simulated dispatch counts]
+    C --> D[Discard all state]
+```
+
+**Independent value:** catch a model that trusts a 404, keys versions by
+commit or admits half a pair. This is not evidence for a real writer.
+Use only test-local data and helpers, no imports from or by production
+code, no settings or activation hook. Delete the module to undo it; no
+state migration. The [proof matrix](quickstart.md#offline-child-only)
+is required on the child's exact revision. No application, Azure, call
+target, interface or runbook changes apply; document test use in the
+child's quickstart. No parent implementation prerequisite for the replay.
+
+**Merge is a different decision.** `main` pushes even for test-only diffs
+can invoke publication. Before merging the child or a revert, CI and release
+owners must independently demonstrate the FR-019 hold, including the actual
+merge trigger, with no unapproved publication or live effects. Do not rely
+on a path convention, a failed job or a new switch. Missing evidence blocks
+merge, not preparation on an isolated branch after child approval. Require
+all existing checks, scans, independent code and spec reviews, convergence,
+`SDD gates` and human merge. No route from the replay to activation.
+
+**Remaining owner:** release engineering coordinates any later activation
+under #102. All four domain reviews below, protected transfer, platform
+qualification, T038–T048 and separate human authorization remain required.
+Any operational reuse needs a newly reviewed scope, not an import from tests.
+
+## Parent summary
 
 Keep independent builds on `main`. Both paths must prove destination absence
 and apply the same redacted scan policy: every secret blocks publication,
@@ -59,7 +109,10 @@ requires independent release/registry, CI, security/identity and Azure platform
 owner review of this revision before renewed implementation approval. All four
 reviews remain outstanding; record each reviewer, decision and evidence before
 approval. Privilege, resource and cost decisions are not inherited. No
-implementation while any review or gate is open.
+parent implementation while any review or gate is open. Under Constitution
+5.0.0 X/XIII the active workflow and manual routes also rule out treating
+the current branch as a disabled increment. These are blocking gaps both
+before and after this design review.
 
 ## Project structure
 

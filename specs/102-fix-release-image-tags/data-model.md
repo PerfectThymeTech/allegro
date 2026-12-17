@@ -1,5 +1,18 @@
 # Publication state
 
+## Offline projection
+
+For [O1–O3](spec.md#offline-increment-boundary) use only synthetic package
+and version tuples, attempt labels A/B, acknowledgement events and a
+dispatch trace in one process. Project `Destination.key` by tuple equality,
+not by commit. Assume all non-claim checks passed. Reproduce `Pair.ready`
+only after both acknowledgements for this attempt, runtime then management.
+Retain claims across simulated attempts even on lost acknowledgement;
+discard everything between cases. A missing-tag observation changes
+nothing. No persistent schema, clock, decision or clearance in this model.
+
+## Parent state
+
 **Proposed, not provisioned.** Azure platform owns journal storage and
 restore; release engineering owns recovery; security reviews federation.
 The existing workflow and manual repair path remain capable of writes, so

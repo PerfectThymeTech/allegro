@@ -1,5 +1,42 @@
 # Validate release publication without publishing
 
+## Offline child only
+
+Planned checks for a **separate approved child**, not commands to run on
+#196. Use the prepared locked tools environment without network access.
+
+```bash
+uv run --offline --project code/tools --locked pytest -q code/tools/tests/test_publication_claim_replay.py
+```
+
+1. O1: for each package and same/moved commit, demonstrate the unsafe
+   absence-only control would admit B. Retain A's claim after lost reply,
+   observe absence, then settle A. Assert one dispatch for that destination
+   by A and none by B, before and after settlement. Repeat in reverse case
+   order to detect leaked state.
+2. O2: with other checks satisfied, omit, lose or conflict either
+   acknowledgement, including a stale attempt. Require zero pair dispatches.
+   Both fresh acknowledgements permit one per destination; another version
+   remains independent. Reject the wrong package and duplicate acknowledgements
+   as substitutes for the missing sibling.
+3. O3: on the exact child base and candidate compare tracked trees and
+   callers. Allow only the new test module and child's own SDD artifacts.
+   Require unchanged imports outside tests, build contexts, entry points,
+   workflows, grants, locks, Terraform, defaults and every environment
+   (including `int` and any additional targets). Verify no collection-time
+   work, environment reads, external I/O or retained state in the replay.
+   Compare absent, invalid and existing settings, fresh checkout and
+   upgrade: no operational difference. In a disposable offline tree remove
+   only the child additions and require the base tree and prior tests back.
+   Do not push a rollback as a test.
+4. Record revisions, diff, case counts, tooling results and rollback proof
+   in the child ledger. Require normal CI including `ci.py check`, reviews
+   and scans. Separately require CI/release evidence of the protected hold
+   before any `main` push; a comparison of unchanged YAML cannot prove it.
+   Missing evidence stops merge. No live operation is part of this exercise.
+
+## Parent validation
+
 After implementation, use the [prepared development environment](../../docs/development-setup.md)
 with Python 3.14, uv, Bash and the locked tools project. Run from the repository
 root. No Git tag, credentials, Docker daemon or live GHCR writes are needed

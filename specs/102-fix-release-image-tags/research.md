@@ -1,5 +1,28 @@
 # Release tag publication decisions
 
+## Inactive boundary
+
+Compared [main at 04be7209](https://github.com/PerfectThymeTech/allegro/tree/04be7209139035cbe09bc5db921cf7137f403905)
+with [the existing PR implementation](https://github.com/PerfectThymeTech/allegro/tree/0abaf9dbfc389c7f797f5f112a3f082617133845).
+A clean integration preview still differs in `.github/workflows/images.yml`.
+No workflow was moved or disabled by this assessment.
+
+| Path | Reachability and consequence |
+| --- | --- |
+| `main` → `images.yml` | Every push to `main`, `v*` tags and manual dispatch qualify without a path filter. The repository-ID check passes here. Both matrix jobs can build and push with package write access. No activation setting is required. Even merging or reverting tests can start this workflow. |
+| PR → `images.yml` | Classification selects an active commit push or `publish_release.py` with package write access. The latter calls `scan_publication`, `copy_process` and the shared verifier; the commit flow also runs provenance and scan checks. This is not an inert workflow diff. |
+| Shared verifier and manual routes | Both revisions call `verify_published_images.py` directly; `copy_int_images.py` imports it and can apply historical copies. The PR runbook still describes reruns and direct `imagetools create` repair outside the coordinator. Treat these as blocked routes, not instructions to execute. |
+| Clean child → `ci.py check` | Existing native CI discovers `code/tools/tests` with pytest. Neither image context (`code/backend`, `code/management`) contains it. `Project checks` also requires images, Terraform, e2e and candidate history. No CI edit or production import is needed. |
+
+**Decision:** use one test-only replay on clean `main`. A helper added to
+the shared verifier would change reachable code; even an unused helper on
+#196 would leave active changes in the same merge. Reusing branch-only
+fixtures would couple the child to that implementation. A feature flag
+cannot govern old refs or a manual copy. Removing or transferring the
+workflow first violates Q2. A store, live registry or new lane would add
+effects without improving this counterexample. Recheck all callers and
+defaults on the actual child base; this audit is not that proof.
+
 ## Which runs can collide? (FR-004, FR-009)
 
 **Decision.** Hold `images-commit-${{ github.sha }}` for the workflow and
