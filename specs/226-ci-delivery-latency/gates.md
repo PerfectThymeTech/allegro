@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 4
 accepted_risks: 0
@@ -83,3 +83,4 @@ on the human's behalf.
 - 2026-12-17 — Clarify round 2: 1 answered (implementation Q1), 0 deferred. Revalidated requirements 16/16; visual structure unchanged.
 - 2026-12-17 — Clarify passed after 2 rounds; fresh scan found no remaining questions.
 - 2026-12-17 — Plan updated: four revision-specific inventories, landed blob evidence, distinct Foundation receipts and separate #238 profile endpoints. Constitution X/XIII: CI policy, security, cost and producer reviews pending; workflow integration belongs in dedicated PRs. No activation or new permissions.
+- 2026-12-17 — Tasks updated: stable T001–T030 and original 12 ticks. Require digest replay, negative receipt tests, #238 handoff and dedicated workflow evidence. No implementation in this revision.
