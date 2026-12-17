@@ -2,27 +2,22 @@
 feature: 222-faster-mermaid-validation
 gate: implement
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation: hosted pilot evidence
 
-## Q1: T018 pilot run
+## Answered questions: implementation round 2
+
+### Q1: T018 pilot run
 
 **Question:** What is the Actions run URL for the one authorized Foundation CI pilot?
 
-**Recommended:** After the current PR head passes required checks and Foundation CI is idle, run the pilot once and reply `@copilot Q1: <run URL>` on PR #237.
-
-This session could inspect Actions but could not dispatch. A maintainer should check for
-an existing pilot first. If none exists, run this once from an authenticated checkout:
-
-```text
-gh workflow run ci.yml --repo PerfectThymeTech/allegro --ref copilot/ci-reduce-mermaid-setup-time -f benchmark_mermaid=true
-```
-
-Wait for completion before posting the link. Include failed or incomplete runs; do not
-retry. The [evidence guide](quickstart.md#comparison-before-switching) describes the four
-artifacts. The separate Windows validation workflow is not the pilot.
+**Answer:** @marvinbuss [supplied](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7802467215)
+[run 50018217715](https://github.com/PerfectThymeTech/allegro/actions/runs/50018217715),
+attempt 1 at `dd3cc05`. The [verified pilot](research.md#t018-pilot--2026-12-17) provides
+two matched pairs per group, not the required 20. Hold T018 here. No retries, further
+dispatches, T019 changes or adoption are authorized.
 
 ## Answered questions: implementation round 1
 
