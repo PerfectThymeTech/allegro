@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 5
 plan: done
 tasks: done
-analyze: pending
+analyze: in-progress
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
