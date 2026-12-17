@@ -45,7 +45,7 @@ mandatory suite.
 
 [Analysis pass 1 answers](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780326441)
 
-- Q: What does `Project checks` aggregate? → A: All mandatory candidate jobs and legs. The five application legs are the baseline, not a cap. Once integrated, [#235's candidate-history job](https://github.com/PerfectThymeTech/allegro/pull/235) is also required, including on drafts ([Q1 addendum](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780424374)). The four top-level checks block independently; report the last applicable result by event.
+- Q: What does `Project checks` aggregate? → A: All mandatory candidate jobs and legs. The five application legs were the original baseline, not a cap. Once integrated, [#235's candidate-history job](https://github.com/PerfectThymeTech/allegro/pull/235) is also required, including on drafts ([Q1 addendum](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780424374)). The four top-level checks block independently; report the last applicable result by event.
 - Q: Does a ready transition supersede an active same-head draft? → A: Yes. Start fresh full validation and protect the newest ready run from delayed older events.
 - Q: What must be verified before merge? → A: Fixture parity, available organic history, overhead and full-suite evidence. #232 verifies live scheduling, cohorts and rollout comparisons before #241.
 - Q: How should weekly collection stay within quota? → A: Collect bounded slices of short-lived validated, sanitized records, deduplicate, reconcile late retries and recover gaps without more Foundation permissions or test runs.
@@ -54,6 +54,10 @@ mandatory suite.
 [Analysis pass 3 answer](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7786846334)
 
 - Q: Who may cancel earlier PR work? → A: Only a separate trusted controller, after rechecking that the target is an older Foundation CI run on the same PR. Leave ambiguous runs alone. Fresh full ready validation never depends on cancellation.
+
+### Session 2026-12-17
+
+- Q: Reconcile the design now or after the Windows change lands? → A: [Reconcile now](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7791638437). Preserve historical requirements by landed workflow digest. [#253](https://github.com/PerfectThymeTech/allegro/pull/253) separates Windows validation; #235 independently adds mandatory candidate history. Keep [#238](https://github.com/PerfectThymeTech/allegro/pull/238) profiling separate, all four checks independent and draft selection shadow-only. Independent review and renewed approval precede conflicting implementation.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -99,6 +103,10 @@ the 30-run threshold without presenting fixtures as a live baseline.
 6. **Given** a run interrupted before its producer starts, **When** the
    report is read, **Then** it retains the outcome and available clocks,
    identifies unavailable detail and omits unknown comparisons.
+7. **Given** runs spanning either policy change, **When** comparing them,
+   **Then** retain each original inventory and separate event, platform and
+   workflow cohorts. Unknown revisions cannot establish a baseline. Neither
+   nightly nor manual Windows observations add to routine demand or latency.
 
 ---
 
@@ -142,13 +150,17 @@ aggregated required check fails.
 7. **Given** a draft run still in progress, **When** the same head becomes
    ready, **Then** a fresh full suite starts even if both runs overlap.
    A delayed older event cannot cancel, displace or satisfy the ready run.
-8. **Given** a draft using the integrated #235 workflow, **When** all five
-   application legs pass but candidate history is missing or fails,
+8. **Given** a draft using the integrated #235 workflow, **When** all other
+   applicable legs pass but candidate history fails or lacks a receipt,
    **Then** `Project checks` fails and names the history job and reason.
    The report shows the gap or failure even for a docs-only selection.
 9. **Given** a delayed or repeated event, **When** run identity or ordering
    is uncertain or changes on recheck, **Then** no cancellation is requested
    and the newest ready run remains protected.
+10. **Given** a candidate after #253, **When** Ubuntu native, images,
+    Terraform, journey and, if integrated, candidate history all succeed
+    with matching receipts, **Then** `Project checks` needs no Windows result.
+    A green Windows run on the same commit cannot replace any missing receipt.
 
 ---
 
@@ -262,7 +274,10 @@ are listed and incomplete comparisons are excluded, not counted as matches.
   retried jobs.
 - **FR-007**: The report MUST state the number of runs each figure is based
   on and flag any figure based on fewer than 30 comparable runs as not yet a
-  baseline.
+  baseline. Classify by actual landed workflow digest and event, preserving
+  earlier inventories. Unrecognized revisions MUST remain visible but outside
+  baselines and coverage claims. Report separate Windows validation by event
+  (nightly or manual), never as routine candidate time or cost.
 - **FR-008**: Maintainers MUST be able to run a command for a chosen period.
   A scheduled workflow MUST publish the report weekly. It MUST collect
   bounded slices within the available quota, validate and retain only
@@ -296,14 +311,17 @@ are listed and incomplete comparisons are excluded, not counted as matches.
   A previous run for that commit MUST NOT substitute for the new run.
 - **FR-011**: `Project checks` MUST require success from every mandatory
   candidate job and leg for the workflow revision and event, including on
-  drafts. The baseline is native Windows, native Ubuntu, images, Terraform
-  and the in-process journey. Once #235 integrates, its candidate-history
-  job MUST also pass, without duplicating the origin check. `Project checks`
+  drafts. Always require native Ubuntu, images, Terraform and the in-process
+  journey. Native Windows is additionally required only on pre-#253 revisions.
+  From #235 independently require its single candidate-history job, whichever
+  change lands first. Each required job MUST supply distinct proof of full
+  completion for this candidate, event, run and attempt. `Project checks`
   MUST fail and name the job and reason for missing,
   skipped, cancelled, failed or stale work. It MUST NOT aggregate the
   other independent top-level checks.
-- **FR-012**: No draft-only, partial or shadow result MAY satisfy
-  `Project checks` or any other required check.
+- **FR-012**: No draft-only, partial or shadow result, separate nightly or
+  manual Windows run, browser profile or all-ref report MAY satisfy a
+  candidate receipt or any required check, even on an identical commit.
 - **FR-013**: `Project checks`, `Harness checks`, `SDD gates`,
   `Dependency review` and every independently required scan MUST keep their
   names, existing triggers and pass conditions; the feature MUST NOT add blanket
@@ -329,7 +347,9 @@ are listed and incomplete comparisons are excluded, not counted as matches.
   (a missed failure). Omit unknown comparisons from estimates and parity
   counts, retaining the run and the reason for exclusion. Where applicable,
   candidate history MUST remain mandatory in both actual and projected
-  coverage. Its cost is never a potential saving.
+  coverage. Its cost is never a potential saving. Compare against the full
+  inventory for that revision only. Exclude separate Windows validation
+  from both sides, never as saved work or a missed candidate failure.
 
 #### Targets and rollback
 
@@ -393,5 +413,7 @@ are listed and incomplete comparisons are excluded, not counted as matches.
   test counts and cache status.
 - The upstream checkpoint batching and validation work is out of scope; this
   feature measures demand before and after it lands and only coordinates.
-- "Comparable runs" are completed runs of the same event class on the same
-  workflow definition, excluding manual dispatches.
+- Comparable runs share the same workflow and landed definition, event
+  class, platform, suite variant and cache conditions. Manual dispatches
+  cannot fill a cohort. #238 owns profile parity and benchmark decisions;
+  neither profile availability nor parity controls delivery measurements.

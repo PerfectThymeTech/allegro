@@ -1,17 +1,17 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 2
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 4
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -79,3 +79,6 @@ on the human's behalf.
 - 2026-12-17 — T006–T012 at a4b1093: independent reporting only. Synthetic 416-run quota recovery matched the reference after a late retry. #253 Windows validation is a separate diagnostic reader, not routine proof. Pester: 34 passed, 0 failed, 0 skipped; opt-in counts matched. No live baseline, weekly operation or per-job overhead qualification claimed.
 - 2026-12-17 — Stopped before T013 at maintainer request (PR #236 comment 7789946201). Implement Q1 awaits #253 design reconciliation. Prior approval at ced6128 does not authorize revised inventories or workflow changes. Reopen affected gates and obtain renewed approval and Enhanced review before affected work. No scheduling, permission, selection, gate or workflow changes.
 - 2026-12-17 — Verification: 783 tools tests passed, 4 existing opt-in Linux image cases skipped. CodeQL reported zero Python alerts through a9f1a18; the final rerun after the isolated Windows reader timed out. Full hosted evidence remains outstanding. Awaiting human Q1 before T013.
+- 2026-12-17 — Implement Q1: A from @marvinbuss on c8a89d3 (PR #236 comment 7791638437). Reopened clarify and all dependent gates for #253/#235, separated #238 handoff and cleared previous approval. Enhanced: candidate trust, controller authority and scheduled cost require independent domain review before renewed approval. Design only; T001–T012 preserved, T013 not started.
+- 2026-12-17 — Clarify round 2: 1 answered (implementation Q1), 0 deferred. Revalidated requirements 16/16; visual structure unchanged.
+- 2026-12-17 — Clarify passed after 2 rounds; fresh scan found no remaining questions.
