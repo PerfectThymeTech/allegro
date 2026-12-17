@@ -1,21 +1,37 @@
 ---
 feature: 223-browser-test-profiling
 gate: implement
-round: 2
+round: 3
 status: open
 ---
 
-# Human hold after T020
+# Human hold after T024
 
-## Q1: Scope after offline tooling
+## Q1: Evidence and scope after producer recognition
+
+**Question:** Should #238 remain paused, or is there a new explicit decision supported by qualifying evidence for the remaining work?
+
+**Recommended:** Remain paused. The [T024-only approval](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7799807769)
+is exhausted. T013-T015 and T021-T023 remain blocked. Producer recognition
+does not supply artifact publication, verified cache signals or measurements.
+
+The next dependency is dedicated reporting wiring coordinated with #236,
+then qualifying organic full Ubuntu PR and separately matched scheduled
+Windows evidence under the [comparison contract](contracts/profile.md).
+Do not dispatch runs to fill gaps. T013 requires qualifying baselines and
+explicit human direction; a continuation alone is not approval.
+
+## Answered: scope after T020
+
+### Q1: Scope after offline tooling
 
 **Question:** Should #238 remain paused, or is there a new, explicitly scoped decision for further work after T020?
 
-**Recommended:** Remain paused. The [scoped approval](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7790231883)
-ends at T020. T024 is next in the task file, not authorized. T013-T015 and
-T021-T023 are also blocked. A continuation alone is not permission to start
-them. No producer integration, browser or workflow changes, benchmark runs,
-capacity, split, adoption or gain claims are approved.
+**Answer:** [@marvinbuss approved conflict resolution and T024 only](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7799807769)
+at `00dd42c9ca2e0ccd70e1d979850248e5597fa1ab`. Recognize the Windows validation
+workflow and job introduced by [#253](https://github.com/PerfectThymeTech/allegro/pull/253)
+without changing invocations, workflow wiring or browser coverage. Stop after T024.
+T013-T015 and T021-T023 remain blocked.
 
 ## Scoped approval: analysis pass 3
 

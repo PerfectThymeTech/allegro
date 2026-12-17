@@ -62,7 +62,7 @@ p95, queues, costs and threshold boundaries. Only organic data proves a gain.
 **Check:** Identify the existing scheduled job without changing its workload.
 Requires the reviewed scheduling and metadata handoff. Stop if unavailable.
 
-- [ ] T024 [US1] After explicit approval, cover recognized and unrelated job, OS and event combinations in `code/tools/tests/test_management_profile.py` first. Extend `_profile_key` in `code/tools/scripts/ci.py` for the confirmed Windows validation identity without adding an invocation, changing tests under management or editing YAML. Verify v1 compatibility and report missing restore signals as unknown (FR-001 through FR-005, FR-021).
+- [X] T024 [US1] After explicit approval, cover recognized and unrelated job, OS and event combinations in `code/tools/tests/test_management_profile.py` first. Extend `_profile_key` in `code/tools/scripts/ci.py` for the confirmed Windows validation identity without adding an invocation, changing tests under management or editing YAML. Verify v1 compatibility and report missing restore signals as unknown (FR-001 through FR-005, FR-021).
 
 ## Phase 8: US2 - Measured setup work (blocked)
 

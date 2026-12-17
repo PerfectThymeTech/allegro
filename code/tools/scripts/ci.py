@@ -387,12 +387,32 @@ def check() -> None:
 def _profile_key(command: str) -> ProfileKey | None:
     if command == "profile":
         return f"local-{uuid4().hex}", 1, "local"
-    if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("GITHUB_JOB") != "native":
+    if os.getenv("GITHUB_ACTIONS") != "true":
         return None
+    repository = os.getenv("GITHUB_REPOSITORY")
+    workflow, _, ref = os.getenv("GITHUB_WORKFLOW_REF", "").partition("@")
+    if not repository or not ref:
+        return None
+    event = os.getenv("GITHUB_EVENT_NAME")
+    identity = os.getenv("GITHUB_WORKFLOW"), os.getenv("GITHUB_JOB"), os.getenv("RUNNER_OS")
+    if (
+        workflow == f"{repository}/.github/workflows/windows-validation.yml"
+        and identity == ("Windows validation", "windows", "Windows")
+        and event in ("schedule", "workflow_dispatch")
+    ):
+        platform = "windows"
+    elif (
+        workflow == f"{repository}/.github/workflows/ci.yml"
+        and identity == ("Foundation CI", "native", "Linux")
+        and event in ("pull_request", "merge_group", "push", "workflow_dispatch")
+    ):
+        platform = "ubuntu"
+    else:
+        return None
+
     import management_profile as profile
 
     try:
-        platform = {"Linux": "ubuntu", "Windows": "windows"}[os.environ["RUNNER_OS"]]
         return os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"]), platform
     except KeyError, ValueError:
         raise profile.ProfileError("profile_identity_invalid") from None

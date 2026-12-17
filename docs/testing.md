@@ -51,7 +51,13 @@ Success prints the matched count. A nonzero exit indicates invalid or missing ev
 failed work or parity drift. Inspect the category and safe IDs, correct the input or
 report the gap. Never dispatch a replacement, drop a failing case or share raw logs.
 
-For the separate scheduling change, time Ubuntu PRs from workflow creation to
+The existing `frontend` and `test` steps produce the same v1 profile in Foundation CI
+(`ci.yml`, `native`, Linux) and Windows validation (`windows-validation.yml`,
+`windows`, Windows, scheduled or manual). Other jobs leave the profile untouched.
+The producer does not upload artifacts. Legacy native Windows profiles remain
+readable but do not count as nightlies.
+
+Time Ubuntu PRs from workflow creation to
 `Project checks`, and Windows nightlies from workflow creation to Windows validation
 completion. Include queueing once. Compare only like workloads, events, runner images,
 tiers and verified restore patterns, with at least ten distinct green first attempts

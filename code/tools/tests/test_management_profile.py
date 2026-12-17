@@ -358,7 +358,13 @@ def native_cli(profile, tmp_path, monkeypatch):
 
     monkeypatch.setattr(ci, "ROOT", tmp_path)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    monkeypatch.setenv("GITHUB_JOB", "native")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF", "owner/repo/.github/workflows/windows-validation.yml@refs/heads/main"
+    )
+    monkeypatch.setenv("GITHUB_WORKFLOW", "Windows validation")
+    monkeypatch.setenv("GITHUB_JOB", "windows")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
     monkeypatch.setenv("GITHUB_RUN_ID", "42")
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
     monkeypatch.setenv("RUNNER_OS", "Windows")
@@ -395,6 +401,94 @@ def native(native_cli, profile, monkeypatch):
 
     monkeypatch.setattr(ci, "run", execute)
     return ci, invoke, path, commands
+
+
+@pytest.mark.parametrize(
+    ("platform", "event"),
+    [
+        ("windows", "schedule"),
+        ("windows", "workflow_dispatch"),
+        ("ubuntu", "pull_request"),
+        ("ubuntu", "merge_group"),
+        ("ubuntu", "push"),
+        ("ubuntu", "workflow_dispatch"),
+    ],
+)
+def test_validation_profile_preserves_v1_and_unsplit_commands(
+    native, profile, monkeypatch, platform, event
+):
+    _, invoke, path, commands = native
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    if platform == "ubuntu":
+        monkeypatch.setenv("GITHUB_WORKFLOW", "Foundation CI")
+        monkeypatch.setenv(
+            "GITHUB_WORKFLOW_REF", "owner/repo/.github/workflows/ci.yml@refs/heads/main"
+        )
+        monkeypatch.setenv("GITHUB_JOB", "native")
+        monkeypatch.setenv("RUNNER_OS", "Linux")
+    elif event == "workflow_dispatch":
+        monkeypatch.setenv(
+            "GITHUB_WORKFLOW_REF",
+            "owner/repo/.github/workflows/windows-validation.yml@refs/heads/topic",
+        )
+    monkeypatch.delenv("ALLEGRO_DEPENDENCY_CACHE_HIT", raising=False)
+    monkeypatch.delenv("ALLEGRO_FRONTEND_CACHE_HIT", raising=False)
+    invoke("frontend")
+    invoke("test")
+    run = profile.read_profile(path, expected=("42", 2, platform))
+    assert run["kind"] == "unknown" and run["outcome"] == "passed"
+    assert path.with_suffix(".md").read_text(encoding="utf-8") == profile.render(run)
+    _assert_unsplit_commands(commands)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"GITHUB_ACTIONS": "false"},
+        {"GITHUB_EVENT_NAME": "pull_request"},
+        {"GITHUB_EVENT_NAME": "push"},
+        {"GITHUB_EVENT_NAME": "merge_group"},
+        {"GITHUB_EVENT_NAME": ""},
+        {"GITHUB_JOB": "native"},
+        {"GITHUB_JOB": "images"},
+        {"RUNNER_OS": "Linux"},
+        {"RUNNER_OS": "macOS"},
+        {"GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/other.yml@refs/heads/main"},
+        {"GITHUB_WORKFLOW_REF": "a/b/.github/workflows/windows-validation.yml@refs/heads/main"},
+        {"GITHUB_WORKFLOW_REF": ""},
+        {"GITHUB_WORKFLOW": "Foundation CI"},
+        {"GITHUB_JOB": "native", "RUNNER_OS": "Linux", "GITHUB_EVENT_NAME": "workflow_dispatch"},
+        {
+            "GITHUB_WORKFLOW": "Foundation CI",
+            "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/ci.yml@refs/heads/main",
+            "GITHUB_JOB": "native",
+            "RUNNER_OS": "Linux",
+        },
+        {
+            "GITHUB_WORKFLOW": "Foundation CI",
+            "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/ci.yml@refs/heads/main",
+            "GITHUB_JOB": "native",
+            "GITHUB_EVENT_NAME": "pull_request",
+        },
+    ],
+)
+def test_unrelated_validation_never_touches_evidence(native_cli, monkeypatch, changes):
+    ci, invoke, path = native_cli
+    for key, value in changes.items():
+        monkeypatch.setenv(key, value)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"untouched")
+    commands = []
+
+    def execute(*args, profile_key=None):
+        assert profile_key is None
+        commands.append(args)
+
+    monkeypatch.setattr(ci, "run", execute)
+    invoke("frontend")
+    invoke("test")
+    _assert_unsplit_commands(commands)
+    assert path.read_bytes() == b"untouched"
 
 
 @pytest.mark.parametrize("dependency,frontend", list(product(("true", "false", None), repeat=2)))
