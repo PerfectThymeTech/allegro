@@ -17,10 +17,11 @@ from evaluation.datasets import Catalogue
 from evaluation.maintenance import Maintenance
 from evaluation.media import MAX_WAV, Blob
 from evaluation.observability import Telemetry, correlation_id
-from evaluation.policy import Clock, Verifier
+from evaluation.policy import Clock, Verifier, authorize
+from evaluation.ratings import RunResolver
 from evaluation.settings import Settings
 from evaluation.store import Store
-from evaluation.validation import Refusal, read_body
+from evaluation.validation import Refusal, decode, identifier, read_body
 
 type Probes = Mapping[str, Callable[[], Awaitable[bool]]]
 
@@ -40,10 +41,21 @@ def create_app(
     telemetry: Telemetry | None = None,
     blob: Blob | None = None,
     catalogue: Catalogue | None = None,
+    resolve_run: RunResolver | None = None,
 ) -> FastAPI:
     verifier = Verifier(settings, control, now)
     monitor = telemetry or Telemetry(settings.environment)
-    store = Store(settings, control, records, audit, now, monitor, blob=blob, catalogue=catalogue)
+    store = Store(
+        settings,
+        control,
+        records,
+        audit,
+        now,
+        monitor,
+        blob=blob,
+        catalogue=catalogue,
+        resolve_run=resolve_run,
+    )
     maintenance = Maintenance(store)
 
     @asynccontextmanager
@@ -161,6 +173,43 @@ def create_app(
             status_code=200 if available else 503,
             headers={"Cache-Control": "no-store"},
         )
+
+    @app.post("/v1/ratings")
+    async def rate(request: Request) -> JSONResponse:
+        request.state.kind = "ratings"
+        op = assets.mutation(request, Action.RATE)
+        authorize(settings, op.actor, "rate")
+        if request.query_params:
+            raise Refusal("invalid_text")
+        result = await store.rate(op, assets.body_of(request))
+        rating_id = result["ratingId"]
+        return JSONResponse(
+            {"id": rating_id}, status_code=201, headers={"Location": "/v1/ratings/" + rating_id}
+        )
+
+    @app.get("/v1/ratings/{id}")
+    async def rating(request: Request, id: str) -> JSONResponse:
+        request.state.kind = "ratings"
+        request.state.action = Action.READ
+        request.state.entity = identifier(id, "id")
+        if request.query_params:
+            raise Refusal("invalid_text")
+        return JSONResponse(await store.rating(request.state.actor, id))
+
+    @app.get("/v1/ratings")
+    async def ratings(request: Request) -> JSONResponse:
+        request.state.kind = "ratings"
+        request.state.action = Action.READ
+        actor = request.state.actor
+        authorize(settings, actor, "read")
+        query = request.query_params
+        if set(query) - {"target", "limit", "cursor"} or len(query.multi_items()) != len(query):
+            raise Refusal("invalid_text")
+        raw = query.get("limit", "100")
+        if not re.fullmatch(r"[1-9][0-9]?|100", raw):
+            raise Refusal("invalid_text", "limit")
+        target = decode(query.get("target", "").encode())
+        return JSONResponse(await store.ratings(actor, target, int(raw), query.get("cursor")))
 
     app.include_router(cases.routes(store))
     app.include_router(drafts.routes(store))

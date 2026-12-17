@@ -1,6 +1,7 @@
 """Publish staged evaluation records through one conditional organization transaction."""
 
 import asyncio
+import hmac
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -39,9 +40,10 @@ from evaluation.manifests import (
 from evaluation.media import Blob, Media, pcm
 from evaluation.observability import Signal, Telemetry
 from evaluation.policy import Actor, Batch, Clock, Document, attest, authorize, restricted
+from evaluation.ratings import TARGET, RunResolver, make_rating, validate_input
 from evaluation.retention import projection, sample_key
 from evaluation.settings import Settings
-from evaluation.validation import Refusal
+from evaluation.validation import Refusal, validate
 
 LIMITS = {"callers": 200, "judges": 50, "datasets": 100}
 
@@ -132,6 +134,7 @@ class Store:
         *,
         blob: Blob | None = None,
         catalogue: Catalogue | None = None,
+        resolve_run: RunResolver | None = None,
     ) -> None:
         self.settings = settings
         self.partition = settings.tenant
@@ -142,6 +145,7 @@ class Store:
         self.journal = Journal(self.partition, control, audit, now, self.telemetry)
         self.media = Media(blob, self.telemetry)
         self.catalogue = catalogue or Catalogue("unconfigured", frozenset(), frozenset())
+        self.resolve_run = resolve_run
 
     async def _find(self, key: str) -> Document | None:
         try:
@@ -189,7 +193,12 @@ class Store:
             owner=op.actor.subject,
         )
         result = previous["result"]
-        if "id" in result:
+        if "ratingId" in result:
+            pointer = await self._get("rating:" + result["ratingId"])
+            guards = await self._rating_guards(op.actor, pointer["target"])
+            if guards:
+                await self._fence(guards)
+        elif "id" in result:
             kind, asset = result["kind"], result["id"]
             head_key = f"head:{kind}:{asset}"
             pin_key = f"pin:{kind}:{asset}:{result['version']}"
@@ -266,10 +275,11 @@ class Store:
         return result
 
     async def _body(self, pointer: Document) -> Document:
-        publication = pointer["publication"]
+        publication: str = pointer["publication"]
+        bucket = self.partition + ":" + pointer.get("recordBucket", publication)
         for attempt in range(3):
             try:
-                item = await self.records.read(self.partition + ":" + publication, publication)
+                item = await self.records.read(bucket, publication)
                 return dict(item["content"])
             except KeyError:
                 if attempt == 2:
@@ -304,7 +314,12 @@ class Store:
         return entries
 
     async def _stage(
-        self, writes: Batch, content: Document, manifest: Manifest | None = None
+        self,
+        writes: Batch,
+        content: Document,
+        manifest: Manifest | None = None,
+        *,
+        rating_bucket: str | None = None,
     ) -> str:
         if restricted(content) or (manifest and any(map(restricted, manifest.entries.values()))):
             raise Refusal("real_data_disabled", status=403)
@@ -314,16 +329,21 @@ class Store:
         self.telemetry.signals[Signal.SATURATION].record(size / 2_000_000)
         if size > 1_900_000:
             raise Refusal("limit_exceeded")
-        publication = manifest.publication if manifest else uuid4().hex
+        if rating_bucket:
+            publication: str = content["id"]
+        else:
+            publication = manifest.publication if manifest else uuid4().hex
         if manifest and manifest.transfers:
             self.media.storage()
-        bucket = self.partition + ":" + publication
+        bucket = self.partition + ":" + (rating_bucket or publication)
         marker = "stage:" + publication
         stage = {
             "started": self.now().timestamp(),
             "publication": publication,
             "count": len(manifest.entries) if manifest else 0,
         }
+        if rating_bucket:
+            stage["recordBucket"] = rating_bucket
         await self.control.commit(self.partition, {marker: (None, stage)})
         staged = await self._get(marker)
         await self.records.commit(bucket, {publication: (None, {"content": content})})
@@ -407,7 +427,7 @@ class Store:
             marker["erased"] = True
             await self.control.commit(self.partition, {key: (marker["_etag"], marker)})
         for item in [*(f"cases:{offset}" for offset in range(0, count, CHUNK_SIZE)), publication]:
-            await self.erase_record(publication, item)
+            await self.erase_record(marker.get("recordBucket", publication), item)
         await self.control.delete(self.partition, key)
 
     async def recover(self) -> None:
@@ -666,6 +686,150 @@ class Store:
             entries = await self._eligible_entries(pointer)
         yield pointer["publication"], entries
         await self._fence(guards)
+
+    async def _rating_guards(self, actor: Actor, target: Document) -> dict[str, Document]:
+        authorize(self.settings, actor, "read")
+        validate(TARGET, target)
+        denied = Refusal("permission_denied", status=403)
+        if "runId" in target:
+            if self.resolve_run is None:
+                raise denied
+            policy = await self.resolve_run(actor, target["runId"], target["itemId"])
+            if policy == "real":
+                raise Refusal("real_data_disabled", status=403)
+            if policy not in ("synthetic", "none"):
+                raise denied
+            return {}
+
+        key = "head:datasets:" + target["datasetId"]
+        head = await self._find(key)
+        if not head or head.get("deletedAt"):
+            raise denied
+        authorize(self.settings, actor, "read", real=restricted(head))
+        pin = f"pin:datasets:{target['datasetId']}:{target['version']}"
+        pointer = await self._find(pin)
+        if not pointer or target["caseId"] not in await self._eligible_entries(pointer):
+            raise denied
+        return {key: head, pin: pointer}
+
+    async def _check_rating_read(
+        self, actor: Actor, target: Document, guards: dict[str, Document]
+    ) -> None:
+        if guards:
+            await self._fence(guards)
+        else:
+            await self._rating_guards(actor, target)
+
+    @staticmethod
+    def _rating_bucket(target: Document) -> str:
+        return "ratings:" + sha256(json.dumps(target, sort_keys=True).encode()).hexdigest()
+
+    async def rate(self, op: Mutation, body: Document) -> Document:
+        authorize(self.settings, op.actor, "rate")
+        validate_input(body)
+        if receipt := await self.replay(op):
+            return receipt
+        target = body["target"]
+        guards = await self._rating_guards(op.actor, target)
+        judge = body["judgeId"]
+        key = "head:judges:" + judge
+        head = await self._find(key)
+        pin = await self._find(f"pin:judges:{judge}:{body['judgeVersion']}")
+        if not head or head.get("deletedAt") or not pin or pin.get("deletedAt"):
+            raise Refusal("unknown_target", "judgeVersion")
+        authorize(
+            self.settings, op.actor, "read", real=restricted(head) or await self._restricted(pin)
+        )
+        scale = (await self._body(pin))["scale"]
+        guards[key] = head
+        writes: Batch = {k: (v["_etag"], v) for k, v in guards.items()}
+        previous = None
+        if predecessor := body.get("supersedes"):
+            pointer = await self._find("rating:" + predecessor)
+            if not pointer or pointer["target"] != target:
+                raise Refusal("invalid_rating", "supersedes")
+            previous = await self._body(pointer)
+        rating = make_rating(body, scale, op.actor.subject, self.now(), previous)
+        rating_id = rating["id"]
+        if predecessor:
+            # Create-only: two concurrent corrections cannot fork a chain.
+            writes["successor:" + predecessor] = (None, {"ratingId": rating_id})
+        bucket = self._rating_bucket(target)
+        count = await self._find(bucket) or {"total": 0, "cursorSeed": uuid4().hex}
+        position = count["total"]
+        writes[bucket] = (count.get("_etag"), {**count, "total": position + 1})
+        writes[f"{bucket}:{position}"] = (None, {"ratingId": rating_id})
+        writes["rating:" + rating_id] = (
+            None,
+            {"target": target, "publication": rating_id, "recordBucket": bucket},
+        )
+        await self._stage(writes, rating, rating_bucket=bucket)
+        if "runId" in target:
+            await self._rating_guards(op.actor, target)
+        return await self._commit(
+            op,
+            writes,
+            {"ratingId": rating_id},
+            Action.RATE,
+            "ratings",
+            rating_id,
+            permission="rate",
+            real=False,
+        )
+
+    async def rating(self, actor: Actor, rating_id: str) -> Document:
+        authorize(self.settings, actor, "read")
+        pointer = await self._get("rating:" + rating_id)
+        target = pointer["target"]
+        guards = await self._rating_guards(actor, target)
+        rating = await self._body(pointer)
+        await self._check_rating_read(actor, target, guards)
+        return rating
+
+    async def ratings(
+        self, actor: Actor, target: Document, limit: int, cursor: str | None
+    ) -> Document:
+        guards = await self._rating_guards(actor, target)
+        bucket = self._rating_bucket(target)
+        count = await self._find(bucket)
+        total = count["total"] if count else 0
+
+        def token(offset: int) -> str:
+            if not count:
+                raise Refusal("invalid_text", "cursor")
+            scope = f"{actor.subject}:{limit}:{offset}".encode()
+            signature = hmac.digest(count["cursorSeed"].encode(), scope, "sha256")
+            return f"{offset}." + signature.hex()
+
+        start = 0
+        if cursor is not None:
+            offset = cursor.partition(".")[0]
+            if not offset.isascii() or not offset.isdecimal() or len(offset) > 16:
+                raise Refusal("invalid_text", "cursor")
+            start = int(offset)
+            if (
+                not 0 < start < total
+                or start % limit
+                or not hmac.compare_digest(token(start).encode(), cursor.encode())
+            ):
+                raise Refusal("invalid_text", "cursor")
+        end = min(start + limit, total)
+        items = []
+        for position in range(start, end):
+            entry = await self._find(f"{bucket}:{position}")
+            if not entry:
+                raise Refusal("dependency_unavailable", status=503)
+            items.append(
+                await self._body({"publication": entry["ratingId"], "recordBucket": bucket})
+            )
+        counts = await self.visible_counts(actor)
+        await self._check_rating_read(actor, target, guards)
+        return {
+            "items": items,
+            "total": total,
+            "counts": counts,
+            "nextCursor": token(end) if end < total else None,
+        }
 
     async def visible_counts(self, actor: Actor) -> dict[str, int]:
         counts = dict.fromkeys(LIMITS, 0)
