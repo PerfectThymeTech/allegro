@@ -2,12 +2,17 @@
 feature: 119-evaluation-foundation
 gate: analyze
 round: 6
-status: open
+status: answered
 ---
 
 # Approval request: synthetic and non-personal foundation
 
-## Q1: Revised implementation approval
+## Q1: Revised implementation approval (answered)
+
+**Answer:** [@marvinbuss approved](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7789665563)
+the revised design at `4136d3a7` after pass 6 (`efa33845`). Begin with
+T050 refusal and purge regressions. T033 remains unpassed under #252.
+This authorizes implementation only, not live actions or real-data use.
 
 **Question:** Do you approve the revised #119 spec, plan and tasks at `4136d3a7` for implementation, starting with T050?
 
@@ -23,9 +28,6 @@ publication, deployment, provisioning or live operations are authorized.
 | --- | --- |
 | A | Approve the [revised design and tasks](https://github.com/PerfectThymeTech/allegro/tree/4136d3a73eb0466dbcb58045f40ae71eec5e0003/specs/119-evaluation-foundation). |
 | B | Request changes and describe them. Implementation stays blocked. |
-
-Reply on [#183](https://github.com/PerfectThymeTech/allegro/pull/183) with
-`@copilot approve` or `@copilot Q1: B` followed by the requested changes.
 
 ## Analysis pass 6
 

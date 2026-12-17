@@ -1,7 +1,7 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 4
 plan: done
@@ -9,14 +9,14 @@ tasks: done
 analyze: passed
 analyze_passes: 6
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Gate ledger: 119-evaluation-foundation
@@ -99,3 +99,4 @@ on the human's behalf.
 - 2026-12-16 — Revised plan: absolute real-data denial; preserve storage, audit, expiry metadata and independent purge. Mapped historical model work and protected evidence to #252. Application build, validation, merge, deployment and operations are independent. No change to code.
 - 2026-12-16 — Revised tasks: 30 retained, 21 open. T028/T031/T049 historical only, T032 retention slice kept; T033 transferred unpassed to #252. T050-T055 correct prior code after approval. T043-T048 cover application delivery only. All 66 canonical fields cited.
 - 2026-12-16 — Analysis pass 6 clean at 4136d3a7: 31 active requirements and 16 success criteria mapped, 66/66 fields cited, 16/16 checklist. No unresolved findings or accepted risks. Both earlier approvals superseded. Awaiting explicit human approval to start T050 only as the next task, not T033 or any live action.
+- 2026-12-17 — Approved for implementation by @marvinbuss in #183 comment 7789665563: 4136d3a73eb0466dbcb58045f40ae71eec5e0003, pass 6 at efa33845. T050 first, non-personal foundation only. No live actions; T033 unpassed under #252.
