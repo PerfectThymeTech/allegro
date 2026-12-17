@@ -1,4 +1,18 @@
-# Design decisions: faster Mermaid validation
+# Design decisions and historical Mermaid evidence
+
+## Current decision: measure the existing run
+
+Use the ordinary validator with optional in-process observations. The pilot separated
+launcher and browser costs, but its two pairs per group cannot establish a tail or
+justify adoption. Reuse the location and timing work, not its alternate installation,
+comparison or split command paths. A second renderer, dormant dispatch and cross-step
+handoff all add dependencies and ways to diverge without helping diagnose one run.
+Step duration alone cannot locate a slow fence. A version probe is not render startup;
+report missing signals instead of estimating them or launching an extra browser.
+
+Everything below records **historical** decisions and measurements, not current tasks,
+approval or instructions to run a benchmark. See the [original plan](https://github.com/PerfectThymeTech/allegro/blob/4022d7bee2c5fdd4493094b687ae26d9e25c9a22/specs/222-faster-mermaid-validation/plan.md)
+and [pre-rescope draft](https://github.com/PerfectThymeTech/allegro/tree/d4a2806c1c0b09b7a5bf5ed3800cabf2a26f9b95/specs/222-faster-mermaid-validation).
 
 ## What the baseline establishes
 
@@ -77,7 +91,7 @@ validations across both platforms rather than shortening the required check.
 
 **Neither platform qualifies.** [Foundation CI 50018217715](https://github.com/PerfectThymeTech/allegro/actions/runs/50018217715)
 was the [one authorized dispatch](questions.md#answered-questions-implementation-round-2),
-attempt 1 at `dd3cc058f1c8903ee6aea3479b72eb96cf43ed2c`. The [comparison command](quickstart.md#comparison-before-switching)
+attempt 1 at `dd3cc058f1c8903ee6aea3479b72eb96cf43ed2c`. The [comparison command](https://github.com/PerfectThymeTech/allegro/blob/dd3cc058f1c8903ee6aea3479b72eb96cf43ed2c/specs/222-faster-mermaid-validation/quickstart.md#comparison-before-switching)
 accepted **2 of 20 required pairs in each group**, with zero invalid, failed or incomplete
 pairs. Both totals improved in every group, but at n=2 nearest-rank p95 is just the slower
 leg of each path. Keep both existing defaults and T018 open. No further runs are authorized.
@@ -120,7 +134,7 @@ Existing hosted transfers and warm saves were `null` (not applicable).
 | Ubuntu / 1 | 201.713 → 155.282 | 185.770 → 154.251 | 460.965 | 2494.352 | 1239.417 | 97,878,671 |
 | Ubuntu / 2 | 155.201 → 143.332 | 149.746 → 129.204 | 543.642 | 3497.733 | 2558.565 | 97,878,671 |
 
-At this revision the [job](../../.github/workflows/ci.yml) and [collector](../../code/tools/scripts/verify_docs.py)
+At this revision the [job](https://github.com/PerfectThymeTech/allegro/blob/dd3cc058f1c8903ee6aea3479b72eb96cf43ed2c/.github/workflows/ci.yml) and [collector](https://github.com/PerfectThymeTech/allegro/blob/dd3cc058f1c8903ee6aea3479b72eb96cf43ed2c/code/tools/scripts/verify_docs.py)
 require the benchmark run/attempt/slot prefix and OS, architecture, Node and lock key
 (lock SHA-256 `aee8314952ec566d2849783d322c0cb2dfa8b99118423af90fbc5c5b71e4eeea`).
 Warm preparation requires the complete SHA-512-verified set and installs offline.

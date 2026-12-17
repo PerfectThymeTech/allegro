@@ -27,7 +27,7 @@ dispatches, T019 changes or adoption are authorized.
 
 **Recommended:** Authorize one pilot only, capped at 200 additional runner minutes plus normal CI.
 
-Check the [paired evidence](quickstart.md#comparison-before-switching) before spending runner
+Check the [paired evidence](https://github.com/PerfectThymeTech/allegro/blob/4022d7bee2c5fdd4493094b687ae26d9e25c9a22/specs/222-faster-mermaid-validation/quickstart.md#comparison-before-switching) before spending runner
 time on more batches. The pilot adds two Windows and two Ubuntu jobs, at most two concurrent.
 A dispatch also repeats normal CI and cancels an active run on the same ref.
 
@@ -42,8 +42,8 @@ dispatches. Neither renderer default changes on dispatch.
 
 **Question:** Do you approve the spec, plan, and tasks for implementation?
 
-Why it matters: Analysis pass 2 found no unresolved findings. Approving the [spec](spec.md),
-[plan](plan.md) and [tasks](tasks.md) starts implementation automatically. It does **not**
+Why it matters: Analysis pass 2 found no unresolved findings. Approving the [original design
+and tasks](https://github.com/PerfectThymeTech/allegro/tree/4022d7bee2c5fdd4493094b687ae26d9e25c9a22/specs/222-faster-mermaid-validation) starts implementation automatically. It does **not**
 authorize benchmark dispatch. T018 requires separate authorization.
 
 | Option | Description |
@@ -60,9 +60,9 @@ on 2026-12-16 at `4022d7b`. Benchmark dispatch still requires separate authoriza
 
 **Question:** How should we measure actual cache restore and save time on both hosted platforms before either platform switches to the new renderer? (I1, HIGH)
 
-Why it matters: The [plan](plan.md#source-code-repository-root) limits caching to qualified
-platforms, but [T012 and T017–T018](tasks.md) need pre-adoption measurements that include
-[cache transfer time](contracts/validation.md#results-and-timing). A local stopwatch around
+Why it matters: The [original plan](https://github.com/PerfectThymeTech/allegro/blob/8e2153ae/specs/222-faster-mermaid-validation/plan.md#source-code-repository-root) limits caching to qualified
+platforms, but T012 and T017–T018 need pre-adoption measurements that include
+cache transfer time. A local stopwatch around
 the validator misses the work done by CI.
 
 **Recommended:** Option A — Use a temporary, opt-in benchmark job alongside normal CI.

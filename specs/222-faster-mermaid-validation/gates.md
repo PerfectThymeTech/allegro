@@ -4,7 +4,7 @@ issue: 222
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 2
@@ -86,3 +86,4 @@ on the human's behalf.
 - 2026-12-17 — paused at T018 by maintainer request: verified all four archives, full location and SVG parity, measured transfers and costs in research.md. Each OS/cache group has 2/20 matched pairs, none invalid. Neither platform qualifies. Single pilot authorization exhausted; no retry, dispatch, T019 or default change.
 - 2026-12-17 — Scope reopened from d4a2806c per maintainer direction relayed by the Project: prepare timing and diagnostics only; defer qualification and activation. Reopened clarify through converge and cleared prior approval for spec, plan and task changes. T018 remains incomplete on #222; no new spend, implementation or workflow changes authorized.
 - 2026-12-17 — Clarify re-scan after the scope decision and two answered rounds: full checks, sequential isolation and the existing top-to-bottom visual retained; cache and shortcut branches deferred with their features. All coverage categories clear, 16/16 checklist items unchanged, no further questions. No implementation approval.
+- 2026-12-17 — Plan updated: Standard track; one existing full path, default-off diagnostics. After renewed approval and #235 integration, remove draft benchmark and candidate surfaces with zero net workflow changes. Existing pilot and decisions preserved, no new qualification.
