@@ -522,7 +522,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         "uncertain",
     ],
 )
-def test_offline_original_start(monkeypatch, case, capsys):
+def test_offline_original_start(monkeypatch, case, capsys, caplog):
+    caplog.set_level("INFO", logger="httpx")
     tools = Path(__file__).resolve().parents[3] / "tools"
     monkeypatch.syspath_prepend(str(tools))
     monkeypatch.syspath_prepend(str(tools / "tests"))
@@ -605,4 +606,7 @@ def test_offline_original_start(monkeypatch, case, capsys):
     if case == "large":
         assert oversized.events == ["limit", "overflow", "closed"]
     captured = capsys.readouterr()
-    assert not any(s in captured.out + captured.err for s in (handle, "Bearer offline", "sentinel"))
+    assert not any(
+        s in captured.out + captured.err + caplog.text
+        for s in (handle, "Bearer offline", "sentinel")
+    )

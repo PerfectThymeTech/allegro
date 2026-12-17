@@ -2,9 +2,10 @@
 
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from fractions import Fraction
 from threading import Lock
-from typing import Any
+from typing import Any, Protocol
 
 import synthetic_protocol as protocol
 from synthetic_protocol import REF, Record, digest, encoded, reference, require
@@ -13,6 +14,27 @@ JOB_ROUTES = {"/v1/" + name for name in ("claim", "reserve", "check", "settle", 
 RUN = re.compile(r"/v1/runs/([a-f0-9]{32})(/cancel|/confirm)?")
 RATES = {"model": "r", "detection": "d", "pii": "p"}
 type RateHistory = list[tuple[str, float]]
+
+
+@dataclass(frozen=True, repr=False)
+class PendingStart:
+    handle: str
+    wait: int
+
+    def __post_init__(self) -> None:
+        require(REF.fullmatch(self.handle) and type(self.wait) is int and 1 <= self.wait <= 60)
+
+
+class StartObserver(Protocol):
+    def start(self, job: str, before_start: Callable[[], None]) -> PendingStart | Record: ...
+
+    def read(self, job: str, handle: str, timeout: float) -> PendingStart | Record: ...
+
+
+def execution_id(job: str, result: Record) -> str:
+    name = result.get("name", "")
+    require(re.fullmatch("[a-z0-9-]{1,128}", name) and result["id"] == job + "/executions/" + name)
+    return result["id"]
 
 
 def authorize(path: str, claims: Record, settings: Mapping[str, str]) -> None:
@@ -124,8 +146,12 @@ class Controller:
         job: str,
         record: Record,
         now: Callable[[], float],
+        *,
+        offline: StartObserver | None = None,
     ):
         self.store, self.arm, self.job, self.record, self.now = store, arm, job, record, now
+        self.offline = offline
+        self.owner = reference()
         self.sizing = record["sizing"]
         self.expected: Record = {}
         self.high_water = 0
@@ -192,6 +218,12 @@ class Controller:
 
     def live(self, run: Record) -> None:
         now = self.now()
+        if "start_owner" in run or "operation" in run:
+            require(
+                self.intact(run) and run["start_owner"] == self.owner and not run.get("uncertain")
+            )
+            if not run["claim"]:
+                require(now < run["operation"]["startup"])
         require(
             run["status"] == "pending"
             and not run.get("decision")
@@ -347,6 +379,65 @@ class Controller:
         require(normalize(props["template"]) == normalize(self.expected["properties"]["template"]))
         return props
 
+    def operation_digest(self, run: Record) -> str:
+        return digest(
+            [
+                self.job,
+                run["binding"],
+                run["fence"],
+                run["start_owner"],
+                run["operation"],
+                run["host_id"],
+            ]
+        )
+
+    def intact(self, run: Record) -> bool:
+        return (
+            isinstance(run.get("operation"), dict)
+            and "start_owner" in run
+            and run.get("operation_digest") == self.operation_digest(run)
+            and run["stop_at"] == run["binding"]["deadline"]
+            and encoded(run["binding"]["release"]) == encoded(self.record["release"])
+            and run["binding"]["fingerprint"] == self.sizing["fingerprint"]
+        )
+
+    def accept_operation(self, reserved: Record, reply: PendingStart, sent: float) -> Record:
+        accepted = self.now()
+        cutoff = min(accepted + 60, reserved["stop_at"] + 60)
+        require(accepted + reply.wait < cutoff)
+        operation = {
+            "handle": reply.handle,
+            "accepted": accepted,
+            "cutoff": cutoff,
+            "startup": min(sent + self.sizing["schedule"]["startup_seconds"], reserved["stop_at"]),
+            "next": accepted + reply.wait,
+            "attempts": 0,
+            "in_flight": None,
+        }
+        # Cancellation may win while Start is in flight. Preserve its decision
+        # and still capture the original operation for named cleanup.
+        for _ in range(3):
+            state, tag = self.read()
+            run = state["run"]
+            require(
+                not idle(state)
+                and state["fence"] == reserved["fence"]
+                and encoded(run["binding"]) == encoded(reserved["binding"])
+                and run["host_id"] is None
+                and not run["claim"]
+                and "operation" not in run
+                and run["status"] in ("pending", "fail")
+            )
+            run["start_owner"] = self.owner
+            run["operation"] = operation
+            run["operation_digest"] = self.operation_digest(run)
+            try:
+                self.store.write(state, tag)
+                return run
+            except protocol.PreconditionFailed:
+                continue
+        raise ValueError("synthetic_operation_conflict")
+
     def start(self, binding: Record) -> Record:
         run = self.reserve_slot(binding)
         host = None
@@ -365,14 +456,18 @@ class Controller:
             require(state["run"] == run)
             previous = digest(run)
             self.live(run)
-            started = self.arm("POST", self.job + "/start", before_start=before_start)
-            require(attempted)
-            name = started.get("name", "")
-            require(
-                re.fullmatch("[a-z0-9-]{1,128}", name)
-                and started["id"] == self.job + "/executions/" + name
+            sent = self.now()
+            started = (
+                self.offline.start(self.job, before_start)
+                if self.offline is not None
+                else self.arm("POST", self.job + "/start", before_start=before_start)
             )
-            host = started["id"]
+            require(attempted)
+            if isinstance(started, PendingStart):
+                require(self.offline is not None)
+                self.live(self.accept_operation(run, started, sent))
+                return {"status": "pending", "execution_ref": binding["execution_ref"]}
+            host = execution_id(self.job, started)
             state["run"]["host_id"] = host
             self.write_run(state, tag, previous)
             self.live(state["run"])
@@ -404,7 +499,7 @@ class Controller:
                     elapsed_seconds=current["decided_at"] - binding["requested_at"],
                 )
                 raise ValueError("synthetic_not_launched") from None
-            self.cancel(binding, host)
+            self.cancel(binding, host, fence=run["fence"])
             raise ValueError("synthetic_launch_uncertain") from None
 
     def challenge(self, identity: Record) -> Record:

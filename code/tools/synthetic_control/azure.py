@@ -13,8 +13,9 @@ from uuid import NAMESPACE_URL, uuid5
 import httpx
 import jwt
 
-from synthetic_control.admission import RUN, Controller, authorize
+from synthetic_control.admission import RUN, Controller, PendingStart, authorize, execution_id
 from synthetic_protocol import (
+    REF,
     PreconditionFailed,
     Record,
     Throttled,
@@ -31,6 +32,77 @@ from synthetic_protocol import (
 ENV = os.environ
 GITHUB = "https://token.actions.githubusercontent.com"
 ARM = "https://management.azure.com"
+
+
+class OfflineStart:
+    """Exercise the logical protocol only. No network transport or Azure identity."""
+
+    def __init__(self, reply: Callable[[httpx.Request], httpx.Response]):
+        self.reply = reply
+
+    def start(self, job: str, before_start: Callable[[], None]) -> PendingStart | Record:
+        return self._request(job, None, 5, before_start)
+
+    def read(self, job: str, handle: str, timeout: float) -> PendingStart | Record:
+        require(REF.fullmatch(handle) and 0 < timeout <= 5)
+        return self._request(job, handle, timeout, None)
+
+    def _request(
+        self, job: str, handle: str | None, timeout: float, before_start: Callable[[], None] | None
+    ) -> PendingStart | Record:
+        require(re.fullmatch(r"/[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*", job))
+        require(not {".", ".."}.intersection(job.split("/")))
+        base = "https://controller.invalid" + job
+        url = base + "/operations/" + handle if handle else base + "/start"
+
+        # HTTPX logs client request URLs at INFO. Only the in-memory handler
+        # may see the private operation path, never the client logger.
+        def exchange(request: httpx.Request) -> httpx.Response:
+            return self.reply(
+                httpx.Request(
+                    request.method, url, headers=request.headers, extensions=request.extensions
+                )
+            )
+
+        with httpx.Client(
+            transport=httpx.MockTransport(exchange),
+            timeout=timeout,
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
+            request = client.build_request(
+                "GET" if handle else "POST", base, headers={"Authorization": "Bearer offline"}
+            )
+            if before_start is not None:
+                before_start()
+            try:
+                response, body = bounded_response(client, request, 65536)
+                require(
+                    response.status_code in ((200,) if handle else (200, 202))
+                    and not {"location", "retry-after", "azure-asyncoperation"}.intersection(
+                        response.headers
+                    )
+                )
+                return self._decode(job, base, handle, response.status_code, decoded(body))
+            except httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError, RecursionError:
+                raise ValueError("synthetic_operation_uncertain") from None
+
+    @staticmethod
+    def _decode(
+        job: str, base: str, handle: str | None, status: int, result: Record
+    ) -> PendingStart | Record:
+        if handle or status == 202:
+            operation = result.pop("operation")
+            prefix = base + "/operations/"
+            require(isinstance(operation, str) and operation.startswith(prefix))
+            token = operation[len(prefix) :]
+            require(REF.fullmatch(token) and (handle is None or token == handle))
+            if result.get("status") == "pending":
+                require(set(result) == {"status", "wait"})
+                return PendingStart(token, result["wait"])
+        require(status == 200 and result.pop("status") == "bound" and set(result) == {"id", "name"})
+        execution_id(job, result)
+        return result
 
 
 class Blob:
