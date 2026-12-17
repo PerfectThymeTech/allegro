@@ -32,6 +32,7 @@ AREAS = {
         [change(MANAGEMENT)],
         [change("code/management/assets/favicon.ico")],
         [change("code/management/tests/browser/test_controls.py")],
+        [change("code/management/tests/browser/test_configuration_editor.py")],
         [rename("code/management/assets/old.svg", "code/management/assets/new.svg")],
     ],
     "journey": [[change("code/e2e/tests/test_live_journey.py")]],
@@ -82,6 +83,7 @@ FALLBACKS = {
             "code/management/management_app/bun.lock",
             "code/backend/src/requirements-dev.txt",
             "code/backend/src/setup.py",
+            "code/backend/src/dependencies.py",
             "code/infra/terraform/bootstrap/.terraform.lock.hcl",
             "code/infra/terraform/modules/key-vault/versions.tf",
         )
@@ -96,8 +98,10 @@ FALLBACKS = {
             "code/management/assets/settings.json",
             "code/e2e/tests/pytest.ini",
             "code/infra/terraform/bootstrap/providers.tf",
+            "code/infra/terraform/bootstrap/backend.tf",
             "code/infra/environments/int/bootstrap.azurerm.tfbackend.json",
             "docs/.github/workflows/example.md",
+            "docs/AGENTS.md",
         )
     ],
     "shared": [
@@ -105,6 +109,7 @@ FALLBACKS = {
         [change("code/tools/scripts/ci.py")],
         [change("code/backend/tests/conftest.py")],
         [change("code/management/tests/fixtures/common.py")],
+        [change("code/backend/tests/shared.py")],
         [change("code/e2e/tests/shared/clock.py")],
     ],
     "unknown": [
@@ -168,3 +173,77 @@ def test_rename_fixtures_distinguish_missing_sides_from_cross_area_moves():
         for case in FALLBACKS["mixed"]
         for item in case
     )
+
+
+@pytest.fixture
+def classify(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    from ci_impact import classify
+
+    return classify
+
+
+@pytest.mark.parametrize(
+    ("area", "buckets"),
+    [
+        ("backend", ("quick", "journey", "images")),
+        ("management", ("quick", "browser", "journey", "images")),
+        ("journey", ("journey",)),
+        ("terraform", ("terraform",)),
+        ("images", ("images",)),
+        ("docs", ("docs",)),
+    ],
+)
+def test_each_mapped_area_selects_only_its_shadow_buckets(classify, area, buckets):
+    for case in AREAS[area]:
+        selection = classify(case, complete=True)
+        assert selection.version == "impact-v1"
+        assert selection.buckets == buckets
+        assert selection.reason == area
+        assert classify(case[::-1], complete=True) == selection
+
+
+@pytest.mark.parametrize("reason", FALLBACKS)
+def test_full_fallback_beats_narrow_matches_in_any_order(classify, reason):
+    for case in FALLBACKS[reason]:
+        selection = classify(case, complete=True)
+        assert selection.buckets == ("full",)
+        assert selection.reason == reason
+        if case:
+            assert classify([change("docs/guide.md"), *case], complete=True) == selection
+            assert classify([*case, change("docs/guide.md")], complete=True) == selection
+
+
+def test_incomplete_or_malformed_inputs_are_not_predictions_of_reduced_work(classify):
+    expected = classify([], complete=True)
+    assert expected.reason == "incomplete" and expected.buckets == ("full",)
+    for complete in (None, False, 1, "true"):
+        assert classify([change(DOC)], complete=complete) == expected
+    for case in (None, DOC, [None], [{"filename": DOC}], [rename(DOC, DOC)], [change(None)]):
+        assert classify(case, complete=True) == expected
+
+
+def test_reasons_are_bounded_and_do_not_retain_input(classify, capsys):
+    paths = [
+        change("docs/separate.md"),
+        change("code/management/assets/secret.unknown"),
+        change("code/backend/src/pyproject.toml", "removed"),
+        change("code/backend/src/caller_runtime/settings.py"),
+    ]
+    selection = classify(paths, complete=True)
+    assert selection.reason == "dependency" and selection.buckets == ("full",)
+    assert classify(paths[::-1], complete=True) == selection
+    hostile = classify([*paths, change("docs/../private.md")], complete=True)
+    assert hostile.reason == "unsafe" and hostile.buckets == ("full",)
+    assert "private" not in repr(hostile) and "secret" not in repr(selection)
+    assert capsys.readouterr() == ("", "")
+
+
+def test_all_exclusion_pairs_choose_the_same_reason_in_either_order(classify):
+    ranked = ["incomplete", "unsafe", "dependency", "control", "shared", "unknown", "mixed"]
+    for i, reason in enumerate(ranked):
+        first = next(case for case in FALLBACKS[reason] if case)
+        for lower in ranked[i + 1 :]:
+            changes = first + FALLBACKS[lower][0]
+            assert classify(changes, complete=True).reason == reason
+            assert classify(changes[::-1], complete=True).reason == reason
