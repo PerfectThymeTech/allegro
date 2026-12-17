@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 3
 accepted_risks: 0
@@ -88,3 +88,4 @@ on the human's behalf.
 - 2026-12-17 — Maintainer scope decision via project: prepare standalone offline tools on #238 only, after #235. Parent #223 remains open. Reopened scope and all downstream gates; no renewed implementation, qualification or activation approval. Prior checkpoint 1686b8bf.
 - 2026-12-17 — Scope rescan: standalone offline tools and disabled defaults, no parent performance acceptance. Original answers retained, no further functional clarification; checklist 16/16. Resolve increment tracking at analysis.
 - 2026-12-17 — Standard offline increment design revised. #235 first; preserve T024 recognition but no implicit recording. Defer #236 and real qualification to parent register. One proposed inactive-default push, no implementation.
+- 2026-12-17 — Scope revised: 18 prior task ticks retained. Six uncompleted tasks T013-T015 and T021-T023 moved to the open #223 parent register, not completed. T025 alone proposed after #235 and renewed approval.

@@ -1,9 +1,13 @@
-# Tasks: Profile management browser tests
+# Tasks: Standalone offline management profiling tools
 
 **Input:** [spec](spec.md), [plan](plan.md), [data model](data-model.md),
 [profile contract](contracts/profile.md), [validation guide](quickstart.md).
-Tasks are for #238 after explicit implementation approval. None changes shared
-assets, dispatches a workflow, buys capacity or enables a lane.
+Only T025 is proposed for renewed approval on #238. T001-T012, T016-T020
+and T024 describe previously approved work, not new pushes. Preserve their
+tests; T025 supersedes their automatic recording and CI summary expectations.
+T013-T015 and T021-T023 remain open under [#223](https://github.com/PerfectThymeTech/allegro/issues/223)
+in the [parent register](plan.md#parent-register); do not tick or reuse their
+IDs here. No integration, live evidence, workflow edits or activation.
 
 ## Phase 1: Setup
 
@@ -29,16 +33,11 @@ files, including a valid incomplete snapshot on induced interruption.
 
 ## Phase 4: US2 - Guard setup isolation (P1)
 
-**Independent check:** Compare like-for-like instrumented unsplit runs on
-both platforms. Verify isolation and the same assertions, timing limits and
-manifest across the change. A missing comparison is not a passing result.
+**Independent check:** Use the existing isolation and command regressions
+to verify unchanged coverage, assertions, timing limits and cleanup.
 
 - [X] T011 [P] [US2] Extend `code/tools/tests/test_smoke.py` to guard distinct origins, fixture identities, mutable state, TLS, temporary roots, no overlapping heavy operations, cleanup after failure and compilation per origin. Exercise differing inputs before allowing any reuse (FR-006, FR-008).
 - [X] T012 [P] [US2] Add regression checks in `code/tools/tests/test_management_profile.py` for the unchanged product export command, separation from the editor fixture and unchanged management invocation. Verify the actual product output after `ci.py frontend` excludes fixture routes and editor assets; exercise existing real browser and WCAG checks without editing assertions (FR-007, FR-009, SC-007).
-
-T013-T015 keep their IDs and move after the independent offline phases.
-The [evidence decision](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7789665545)
-does not authorize them. T001-T012 retain their original completion record.
 
 ## Phase 5: US3 - Supply parity evidence for a separate decision (P2)
 
@@ -57,58 +56,37 @@ p95, queues, costs and threshold boundaries. Only organic data proves a gain.
 - [X] T019 [US4] Write failing offline tests in `code/tools/tests/test_management_profile.py` for nine versus ten per exact cohort. Neither a manual run nor a former Windows PR may top up nine nightlies. Never pool Ubuntu main with PRs or six dependency-only and four frontend-only hits. Reject unknowns for timing but check their parity. Cover differing workloads, tiers, images, missing evidence, no cold cases, historical aggregates, retries, cancellations, failures, duplicate billing and unsafe inputs. Check 15% Windows, Ubuntu non-regression, 35 minutes, 180 seconds, p95, 10% cost and new flakes; a nightly endpoint cannot satisfy PR latency criteria (FR-010, FR-013, FR-016, FR-017).
 - [X] T020 [US4] Implement offline `benchmark` in `code/tools/scripts/management_profile.py` per [data-model.md](data-model.md) Benchmark observation, Decision and `Run.kind` and the [contract](contracts/profile.md). Validate provenance, compare manifests via T017 before filtering, group separately by exact event and cohort, and report actual sample sizes, exclusions, gaps, distinct queue-inclusive endpoints, median, nearest-rank p95, runner-minutes and normalized cost. Verify T019 and aspirational medians. No benchmark execution or adoption on missing evidence (SC-003, SC-004, SC-006).
 
-## Phase 7: US1 - Scheduled producer integration (separate from offline work)
+## Phase 7: US1 - Recognize the existing validation identities
 
-**Check:** Identify the existing scheduled job without changing its workload.
-Requires the reviewed scheduling and metadata handoff. Stop if unavailable.
+**Check:** Identify the designated jobs and exclude unrelated events using
+controlled inputs, independent of live reporting.
 
 - [X] T024 [US1] After explicit approval, cover recognized and unrelated job, OS and event combinations in `code/tools/tests/test_management_profile.py` first. Extend `_profile_key` in `code/tools/scripts/ci.py` for the confirmed Windows validation identity without adding an invocation, changing tests under management or editing YAML. Verify v1 compatibility and report missing restore signals as unknown (FR-001 through FR-005, FR-021).
 
-## Phase 8: US2 - Measured setup work (blocked)
+## Phase 8: US2 - Keep the increment inactive by default (P1)
 
-**Stop before T013.** Require qualifying unsplit baselines for both cohorts,
-matched manifests, and explicit human direction to proceed. Reapproval of
-offline work is not that direction. Preserve browser setup and test inventory.
+**Prerequisites:** Renewed human approval, #235 landed and its workspace
+behavior reconciled. Stop for reanalysis if the landed design changes the
+contract. No waiting for #236, no parallel implementation and no live run.
 
-- [ ] T013 [US2] Use `code/management/test-results/management-profile-v1.json` from qualifying Ubuntu PR and separately matched Windows nightly baselines to identify repeated work in `code/management/tests/conftest.py`, `code/management/tests/editor_app.py`, `code/management/tests/browser/` or `code/tools/scripts/smoke.py`. Record the selected operation and equivalence proof in `docs/testing.md`, not raw timings. Stop on missing evidence or if none is safe.
-- [ ] T014 [US2] Freeze the management collection and capture the qualifying green pre-change baseline from T013 before changing setup. Write a failing operation-count regression for that measured candidate in `code/tools/tests/test_smoke.py`, including a non-equivalent input that still needs independent preparation. Keep the benchmarked management inventory unchanged.
-- [ ] T015 [US2] Eliminate only the proven duplicate within its ownership interval in the T013-selected file under `code/management/tests/` or `code/tools/scripts/smoke.py`. Verify T011-T014, unchanged product export and serial host lifecycles. Compare organic cohorts with T020-T021 before retaining the optimization (FR-006 through FR-010).
+- [ ] T025 [US2] Make recording explicit-local-only and document that boundary in one push (FR-001 to FR-009, FR-019 to FR-021; SC-001, SC-002, SC-007).
+  Write regressions first in `code/tools/tests/test_management_profile.py` and
+  `code/management/tests/contract/test_profile_recorder.py`. Cover both T024
+  identities, unrelated jobs, stale keys/checkpoints, invalid or absent input,
+  upgrade, disabled paths, and one explicit simulated local invocation.
+  In `code/tools/scripts/ci.py` separate recognition from activation, keep
+  the local child scoped, and suppress automatic checkpoints and summary
+  writes. Restore ordinary Playwright defaults in `code/management/pyproject.toml`;
+  scope cleanup isolation to the recorded child and align the invocation
+  guards in `code/management/tests/conftest.py` and `code/management/tests/profile_recorder.py`.
+  Update `docs/testing.md` in the same push. Do not edit browser modules,
+  workflow definitions, host lifetimes, test inventory or coverage policy.
+  Verify with `uv run --project code/tools --locked pytest code/tools/tests/test_management_profile.py code/tools/tests/test_smoke.py`
+  and `uv run --directory code/management --locked python -m pytest tests/contract/test_profile_recorder.py`
+  plus the [quickstart checks](quickstart.md#focused-checks) from `code/tools/scripts/ci.py`.
+  Expect passing offline tests, v1 compatibility, exact original commands and
+  exits by default, unchanged locks and output paths, no automatic writes,
+  and valid docs. Record observed results in ledger history, not this list.
 
-## Phase 9: US4 - Measured adoption (blocked)
-
-**Check:** Both event-specific comparisons and full parity must support the result.
-
-- [ ] T021 [US4] Only after T015 and T020, use `code/tools/scripts/management_profile.py` on at least ten comparable organic runs per variant and exact cohort under FR-010. Keep Ubuntu PR and Windows schedule separate. Report natural cold, unknown, missing and insufficient counts. Publish only the sanitized final summary in `docs/testing.md` and, if needed, module names and seconds in `specs/223-browser-test-profiling/module-durations.json`. Leave incomplete without evidence or if targets are missed. Retain unsplit; never manufacture runs (FR-010, FR-016 through FR-018).
-
-## Phase 10: Documentation and verification
-
-- [ ] T022 Complete `docs/testing.md` with the local command, phase meanings, exclusions, default retention, failure recovery, optimization rollback and a Mermaid job graph separating Foundation `Project checks` from Windows nightly/manual validation. Distinguish conditional future labelled partitions. Verify through the existing docs checks (FR-020).
-- [ ] T023 Verify `specs/223-browser-test-profiling/quickstart.md` against the two validation sources and reporting integration coordinated with #236. Confirm attachment, summaries, job identities, coverage and offline parity failures without a Windows PR gate, extra invocation, dispatch or capacity. Do not sign off external wiring until observed (FR-003, FR-013, FR-016, FR-021).
-
-## Dependencies and implementation strategy
-
-```mermaid
-flowchart LR
-  S[Setup] --> F[Schema]
-  F --> A[US1 profiling MVP]
-  A --> I[US2 isolation guards]
-  A --> C[US3 parity and handoff]
-  C --> D[US4 offline benchmark]
-  D --> H[Scheduled producer and reporting handoff]
-  I --> G[Matched baselines and explicit proceed]
-  H --> G
-  G --> B[US2 isolated optimization]
-  B --> E[Organic evidence]
-  E --> V[Docs and verification]
-```
-
-T001-T003 precede all stories. Within US1, T004-T006 can proceed independently;
-then integrate in order. Within US2, T011 and T012 can proceed separately.
-Collect unoptimized evidence before applying T015. US3 can start after US1:
-T016 and T018 use separate files. T019-T020 require T017 and can proceed while
-waiting for evidence, not concurrently editing the same tests. T024 is a
-separate integration phase, not an offline prerequisite. T021 requires
-both T015 and T020; T022-T023 require the measured outcome and integration.
-Never parallelize heavy browser activity on one host. Independent reviews,
-human approval and convergence remain required. Only the separate pilot PR,
-if authorized, may demonstrate live partition-specific SC-005.
+T025 depends on the retained tooling, not on the deferred parent register.
+Stop after verifying this increment. Qualification and activation are separate.
