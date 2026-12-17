@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Gate ledger: 222-faster-mermaid-validation
@@ -64,3 +64,6 @@ on the human's behalf.
 - 2026-12-16 — paused after T003: Phase 2: Foundational prerequisites done
 - 2026-12-16 — resumed: T004 after phase 2 (PR #237 comment 7789564430). Checked #235 and #236; neither changes the native documentation step.
 - 2026-12-16 — implement session: T004–T007 (Phase 3: US1 — Timed full validation)
+- 2026-12-17 — T004–T007: local full and split modes matched at all 100 locations (210 documents). After syncing main e0cac8a3, tools: 700 passed, 4 skipped; split validation: 220 documents, 101 diagrams in order, all 408 timings observed. No benchmark dispatch or platform qualification.
+- 2026-12-17 — Hosted evidence pending: run 49937557892 showed both named Ubuntu steps after application tests; Windows queued. Inspect both native logs on the next completed revision before relying on readiness timings.
+- 2026-12-17 — paused after T007: Phase 3: US1 — Timed full validation (P1) done
