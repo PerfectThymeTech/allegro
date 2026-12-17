@@ -1100,6 +1100,6 @@ if __name__ == "__main__":
     try:
         main()
     except subprocess.CalledProcessError as error:
-        if sys.argv[1:] not in (["test"], ["frontend"], ["profile"]):
+        if sys.argv[1:] != ["profile"]:
             raise
         raise SystemExit(error.returncode) from None

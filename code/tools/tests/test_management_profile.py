@@ -708,15 +708,31 @@ def test_profile_key_is_child_scoped(profile, monkeypatch, tmp_path):
     assert keys == [None, None, None]
 
 
-def test_native_cli_propagates_child_exit_status(profile, monkeypatch):
+@pytest.mark.parametrize("command", ["test", "frontend"])
+def test_default_cli_keeps_child_failure_unchanged(profile, command, monkeypatch):
     import ci
 
     def fail(args, **kwargs):
         raise subprocess.CalledProcessError(7, args)
 
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
+    monkeypatch.setattr(sys, "argv", ["ci.py", command])
     monkeypatch.setattr(subprocess, "run", fail)
+    with pytest.raises(subprocess.CalledProcessError) as caught:
+        runpy.run_path(ci.__file__, run_name="__main__")
+    assert caught.value.returncode == 7
+
+
+def test_profile_cli_propagates_child_exit_status(profile, monkeypatch):
+    import ci
+
+    def fail(*args, **kwargs):
+        raise subprocess.CalledProcessError(7, "child")
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(sys, "argv", ["ci.py", "profile"])
+    monkeypatch.setattr(profile, "publish", fail)
     with pytest.raises(SystemExit) as caught:
         runpy.run_path(ci.__file__, run_name="__main__")
     assert caught.value.code == 7
