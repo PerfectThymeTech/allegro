@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -104,3 +104,5 @@ on the human's behalf.
 - 2026-12-17 — resumed: T028 from f1cb40f1 after verifying the approved ledger, completed checklist and no competing continuation. Phase 4: developer guide and full verification only.
 - 2026-12-17 — T028 verification pending: guide 56acc22a on f1cb40f1. Local Windows checked all 240 documents and 105 locations. The full render failed on the first existing fence. A separate guide render produced a structurally valid SVG but exceeded the 300 s deadline; cleanup reported smoke_process_cleanup_failed and a locked temporary profile, masking the timeout as unclassified. Not a rendering pass. No deadlines or isolation changed. Verify the guide on ordinary native CI; retain this Windows gap for convergence.
 - 2026-12-17 — Local ci.py check lacked prepared Terraform (now prepared) and reported publication_history_contains_private_origin on unrelated local history. Full ancestry of the candidate and main clean, complete independent checkout of all advertised heads and tags passed the guard; no affected refs modified or published. Prior Ubuntu job 154372931816 passed before the guide change. T028 remains open pending exact candidate verification.
+- 2026-12-17 — T028 verified on e3883893: Ubuntu Foundation CI 50082716391 attempt 1 passed all required checks, including ci.py check and verify_docs.py. All 240 documents and 105 ordered SVG passes including guide index 30; one preparation and no timing by default. See research.md for the local Windows cleanup and timeout classification gap. No benchmark, hosted retry or Windows dispatch.
+- 2026-12-17 — implementation complete for T025–T028; convergence must assess the Windows failure evidence.

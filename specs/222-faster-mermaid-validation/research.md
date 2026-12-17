@@ -10,6 +10,29 @@ handoff all add dependencies and ways to diverge without helping diagnose one ru
 Step duration alone cannot locate a slow fence. A version probe is not render startup;
 report missing signals instead of estimating them or launching an extra browser.
 
+## Full validation evidence (T028, 2026-12-17)
+
+The [ordinary Ubuntu job](https://github.com/PerfectThymeTech/allegro/actions/runs/50082716391/job/154407528689)
+on [e3883893](https://github.com/PerfectThymeTech/allegro/commit/e38838932e94dd65b4fd6bbac16d92ae2ffd3268)
+passed `ci.py check` (971 tools tests passed, four skipped), full `verify_docs.py` and
+the dependency audit. One preparation, 240 documents, all 105 diagram starts and passes
+in order (indices 0–104), one `documentation_verified` summary, no opt-in timing events.
+Discovery places the [new flowchart](../../docs/development-setup.md#diagnose-a-slow-or-failed-mermaid-validation)
+at index 30, opening line 684. Harness checks, dependency review, SDD gates and
+[Project checks](https://github.com/PerfectThymeTech/allegro/actions/runs/50082716391/job/154425459507)
+passed on that revision. The workflows, renderer dependencies and audit match `04be7209`.
+
+**Windows limitation:** Local document checks found the same counts, but the full
+diagnostic run failed at the first existing diagram. In an isolated guide check,
+the SVG was structurally valid but the renderer exceeded its 300-second deadline.
+Process cleanup failed and the temporary profile remained locked. Both temporary
+profiles were removed after the processes exited. This is not a Windows pass.
+A disposable fixture on `e3883893` reproduced the diagnostic gap without starting
+a browser: a renderer timeout alone reported `diagram_renderer_timeout:launcher_or_package`;
+the same timeout followed by a cleanup error reported `diagram_renderer_failed:unclassified`.
+Both exited 1 and preserved the location. The second lost the timeout and cleanup causes.
+No benchmark or Windows workflow was dispatched.
+
 Everything below records **historical** decisions and measurements, not current tasks,
 approval or instructions to run a benchmark. See the [original plan](https://github.com/PerfectThymeTech/allegro/blob/4022d7bee2c5fdd4493094b687ae26d9e25c9a22/specs/222-faster-mermaid-validation/plan.md)
 and [pre-rescope draft](https://github.com/PerfectThymeTech/allegro/tree/d4a2806c1c0b09b7a5bf5ed3800cabf2a26f9b95/specs/222-faster-mermaid-validation).

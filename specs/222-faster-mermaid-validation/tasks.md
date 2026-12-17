@@ -50,7 +50,7 @@ dispatch, retry, qualification, switch or activation is part of these tasks.
 
 ## Phase 4: Documentation and final verification
 
-- [ ] T028 Update `docs/development-setup.md` with the single flowchart, opt-in,
+- [X] T028 Update `docs/development-setup.md` with the single flowchart, opt-in,
   unavailable timings, safe diagnostics and recovery (FR-021, SC-008, SC-009, SC-010).
   Follow [quickstart.md](quickstart.md): `uv run --project code/tools --locked python code/tools/scripts/ci.py check`
   and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py`
