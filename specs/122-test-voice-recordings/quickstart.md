@@ -22,7 +22,7 @@ After approval and before any rollout, compare the candidate to the current
 reviewed `main` base without printing settings. Both commands must exit zero:
 
 ```sh
-git diff --exit-code --quiet origin/main HEAD -- code/infra/environments
+git diff --exit-code --quiet origin/main -- code/infra/environments
 uv run --project code/tools --locked python code/tools/scripts/validate_environment.py
 ```
 
