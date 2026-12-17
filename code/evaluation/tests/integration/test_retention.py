@@ -139,3 +139,30 @@ def test_non_personal_copy_keeps_its_clock_and_survives_source_deletion(
         assert len(blob.objects) == 1 and not blob.tagged
 
     asyncio.run(run())
+
+
+def test_retry_after_manifest_conflict_preserves_eligible_sibling(
+    restricted, restart, clock, records, blob, audit
+):
+    async def run():
+        await restricted(member=True)
+        chunk = records.records["tenant:originalv1", "cases:0"]
+        sibling = {"firstStoredAt": clock.now().isoformat(), "textRef": "ordinary.json"}
+        chunk["entries"].append(["ordinary", sibling])
+        blob.objects["ordinary.json"] = b"synthetic"
+        worker = restart()
+        pin = "pin:datasets:original:v1"
+        locator = await worker._get(pin)
+        await worker._fence({pin: {**locator, "count": 2}})
+        clock.advance(timedelta(days=89))
+        records.fail_next("commit", FileExistsError())
+        await purge(worker)
+        await purge(restart())
+        entries = await worker._entries({**locator, "count": 2})
+        assert entries["ordinary"] == sibling
+        assert set(blob.objects) == {"ordinary.json"}
+        assert not blob.reads and not blob.tagged
+        assert len(audit.events) == 1
+        assert projection(entries, clock.now())["reasonCode"] == "dataset_case_expired"
+
+    asyncio.run(run())

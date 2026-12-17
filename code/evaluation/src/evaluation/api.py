@@ -14,7 +14,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from evaluation import assets, cases, drafts
 from evaluation.audit import Action, Documents, Sink
 from evaluation.datasets import Catalogue
-from evaluation.maintenance import Maintenance, Processor
+from evaluation.maintenance import Maintenance
 from evaluation.media import MAX_WAV, Blob
 from evaluation.observability import Telemetry, correlation_id
 from evaluation.policy import Clock, Verifier
@@ -40,12 +40,11 @@ def create_app(
     telemetry: Telemetry | None = None,
     blob: Blob | None = None,
     catalogue: Catalogue | None = None,
-    processor: Processor | None = None,
 ) -> FastAPI:
     verifier = Verifier(settings, control, now)
     monitor = telemetry or Telemetry(settings.environment)
     store = Store(settings, control, records, audit, now, monitor, blob=blob, catalogue=catalogue)
-    maintenance = Maintenance(store, processor)
+    maintenance = Maintenance(store)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -117,8 +116,6 @@ def create_app(
                                 request.state.version,
                             ),
                         )
-                        if (due := getattr(request.state, "deadline", None)) and now() >= due:
-                            response = Refusal("case_expired", status=410).response(correlation)
             except Refusal as error:
                 try:
                     await journal.record(

@@ -1,7 +1,5 @@
-"""Absolute sample deadlines and a restartable purge independent of inference."""
+"""Clock-based availability and verified removal from durable sample inventory."""
 
-from collections.abc import AsyncIterator
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import TYPE_CHECKING
@@ -9,20 +7,31 @@ from uuid import uuid4
 
 from evaluation.audit import Action
 from evaluation.datasets import deadline
-from evaluation.deidentification import FIELDS
-from evaluation.manifests import REFS, Entries, fields, summary
+from evaluation.manifests import CHUNK_SIZE, REFS, Entries, fields, summary
 from evaluation.observability import Signal
 from evaluation.policy import Batch, Document
+from evaluation.policy import restricted as is_restricted
+from evaluation.validation import Refusal
 
 if TYPE_CHECKING:
     from evaluation.store import Store
 
 
-def projection(entries: Entries, now: datetime) -> Document:
+def expiry(entry: Document) -> datetime:
+    if "expiresAt" in entry:
+        return datetime.fromisoformat(entry["expiresAt"])
+    return deadline(entry)
+
+
+def projection(entries: Entries, now: datetime, *, restricted: bool = False) -> Document:
     future = []
     expired = []
+    blocked = restricted
     for case, entry in entries.items():
-        due = deadline(entry)
+        if not restricted and not is_restricted(entry):
+            continue
+        blocked = True
+        due = expiry(entry)
         if due <= now:
             expired.append({"id": case, "expiresAt": due.isoformat()})
         else:
@@ -30,8 +39,10 @@ def projection(entries: Entries, now: datetime) -> Document:
     return {
         "nextExpiryAt": min(future).isoformat() if future else None,
         "expiredCases": expired,
-        "pinnable": not expired,
-        "reasonCode": "dataset_case_expired" if expired else None,
+        "pinnable": not blocked,
+        "reasonCode": "dataset_case_expired"
+        if expired
+        else ("real_data_disabled" if blocked else None),
     }
 
 
@@ -41,134 +52,149 @@ def sample_key(entry: Document) -> str:
     return "sample:" + sha256(ref.encode()).hexdigest()
 
 
-async def detail(store: Store, case: str, entry: Document, real: bool) -> Document:
-    result = {**summary(case, entry), **fields(entry)}
-    due = deadline(entry) if real else None
-    result["expiresAt"] = due.isoformat() if due else None
-    if due:
-        state = await store._find(sample_key(entry)) or {}
-        checked = (await store._body(state))["checked"] if state.get("publication") else {}
-        if store.now() >= due or state.get("expired"):
-            result["status"] = "expired"
-            passed = {k: v["value"] for k, v in checked.items() if v["status"] == "passed"}
-            if passed:
-                result["checked"] = passed
-            return result
-        result["checked"] = checked or {field: {"status": "pending"} for field in FIELDS}
-    result.update(await store.media.content(entry), firstStoredAt=entry["firstStoredAt"])
+def expired_fields(entry: Document) -> Document:
+    result = fields(entry)
+    if "duration" in entry:
+        result["duration"] = entry["duration"]
+    result["expiresAt"] = expiry(entry).isoformat()
     return result
 
 
-@dataclass(frozen=True)
-class Sample:
-    case: str
-    version: str
-    locator: Document
-    entry: Document
-
-    @property
-    def key(self) -> str:
-        return sample_key(self.entry)
-
-    @property
-    def due(self) -> datetime:
-        return deadline(self.entry)
+async def detail(store: Store, case: str, entry: Document, real: bool) -> Document:
+    if real or is_restricted(entry):
+        if store.now() < expiry(entry):
+            raise Refusal("real_data_disabled", status=403)
+        return {"id": case, "status": "expired", **expired_fields(entry)}
+    return {
+        **summary(case, entry),
+        **fields(entry),
+        **await store.media.content(entry),
+        "firstStoredAt": entry["firstStoredAt"],
+        "expiresAt": None,
+    }
 
 
-async def inventory(store: Store, *, drafts: bool) -> AsyncIterator[Sample]:
-    """Committed locators, not a volatile queue, own all retention work."""
-    for prefix in ("pin:datasets:", "draft:") if drafts else ("pin:datasets:",):
-        async for pointer in store.control.scan(store.partition, prefix):
-            if not pointer.get("count") or pointer.get("deletedAt") or pointer.get("closed"):
-                continue
-            try:
-                if prefix == "draft:":
-                    asset = pointer["assetId"]
-                    version = ""
-                else:
-                    _, _, asset, version = pointer["id"].split(":")
-                if not pointer.get("real"):
-                    head = await store._find("head:datasets:" + asset)
-                    if not head or head["policy"] != "real":
-                        continue
-                entries = await store._entries(pointer)
-                tag = drafts and not pointer.get("tagged")
-                for case, entry in entries.items():
-                    if any(k in entry for k in REFS):
-                        sample = Sample(case, version, pointer, entry)
-                        yield sample
-                # On a policy raise, tag historical objects only after the
-                # conditional publication succeeded. Retry interrupted passes.
-                if tag:
-                    for entry in entries.values():
-                        if "firstStoredAt" in entry and deadline(entry) > store.now():
-                            for field in REFS:
-                                if ref := entry.get(field):
-                                    await store.media.storage().protect(ref)
-                    await store._fence({pointer["id"]: {**pointer, "tagged": True}})
-            except Exception:
-                store.telemetry.signals[Signal.PURGE_FAILURE].record(1)
-
-
-def check_events(store: Store, sample: Sample, checks: Document, correlation: str) -> Batch:
-    events: Batch = {}
-    for field in FIELDS:
-        event = store.journal.intent(
-            "deidentification", correlation, Action.CHECK, "cases", sample.case, sample.version
-        )
-        event.update(field=field, outcome=checks.get(field, {}).get("status", "unverified"))
-        events[f"audit:check:{sample.key}:{field}"] = (None, {"event": event})
-    return events
-
-
-async def expire(store: Store, sample: Sample) -> None:
-    state = await store._find(sample.key) or {}
+async def expire(store: Store, case: str, version: str, entry: Document) -> None:
+    key = sample_key(entry)
+    state = await store._find(key) or {}
+    if store.now() > expiry(entry):
+        store.telemetry.signals[Signal.PURGE_LATE].record(1)
+    for field in REFS:
+        if ref := entry.get(field):
+            await store.media.erase(ref)
+    if legacy := state.get("publication"):
+        await store.erase_record(legacy, legacy)
     if state.get("expired"):
         return
-    if store.now() > sample.due:
-        store.telemetry.signals[Signal.PURGE_LATE].record(1)
-    # Verify every object before acknowledgement. A crash can only repeat
-    # an idempotent erase, never extend a lease or enable another read.
-    for field in REFS:
-        if ref := sample.entry.get(field):
-            await store.media.erase(ref)
-    event = store.journal.intent(
-        "retention", uuid4().hex, Action.EXPIRY, "cases", sample.case, sample.version
-    )
-    audit_key = "audit:expiry:" + sample.key
-    result: Document = {"expired": True}
-    writes: Batch = {sample.key: (state.get("_etag"), result), audit_key: (None, {"event": event})}
-    if "publication" in state:
-        result["publication"] = state["publication"]
-    elif sample.version:
-        writes.update(check_events(store, sample, {}, event["correlationId"]))
+    event = store.journal.intent("retention", uuid4().hex, Action.EXPIRY, "cases", case, version)
+    audit_key = "audit:expiry:" + key
+    writes: Batch = {
+        key: (state.get("_etag"), {"expired": True}),
+        audit_key: (None, {"event": event}),
+    }
     try:
         await store.control.commit(store.partition, writes)
     except FileExistsError:
-        if not (await store._get(sample.key)).get("expired"):
+        if not (await store._get(key)).get("expired"):
             raise
         return
     await store.journal.project(audit_key, event)
 
 
+class Sweep:
+    def __init__(self, store: Store):
+        self.store = store
+        self.wake = store.now() + timedelta(minutes=5)
+        self.failed = False
+
+    def failure(self) -> None:
+        self.failed = True
+        self.store.telemetry.signals[Signal.PURGE_FAILURE].record(1)
+
+    async def chunk(self, pointer: Document, version: str, real: bool, offset: int) -> None:
+        store = self.store
+        bucket = store.partition + ":" + pointer["publication"]
+        key = f"cases:{offset}"
+        chunk = await store.records.read(bucket, key)
+        entries = dict(chunk["entries"])
+        if len(entries) != min(CHUNK_SIZE, pointer["count"] - offset):
+            raise ValueError("incomplete_manifest")
+        changed = False
+        for case, entry in entries.items():
+            if not (real or is_restricted(entry)) or not any(k in entry for k in REFS):
+                continue
+            try:
+                due = expiry(entry)
+                if due <= store.now():
+                    await expire(store, case, version, entry)
+                    entries[case] = expired_fields(entry)
+                    changed = True
+                else:
+                    self.wake = min(self.wake, due)
+                    if not pointer.get("tagged"):
+                        for field in REFS:
+                            if ref := entry.get(field):
+                                await store.media.storage().protect(ref)
+            except Exception:
+                self.failure()
+        # A failed erase leaves its references in place for the next independent pass.
+        if changed:
+            await store.records.commit(
+                bucket, {key: (chunk["_etag"], {"entries": list(entries.items())})}
+            )
+
+    async def inventory(self, prefix: str) -> None:
+        store = self.store
+        async for pointer in store.control.scan(store.partition, prefix):
+            if not pointer.get("count") or pointer.get("deletedAt") or pointer.get("closed"):
+                continue
+            try:
+                if prefix == "draft:":
+                    asset, version = pointer["assetId"], ""
+                else:
+                    _, _, asset, version = pointer["id"].split(":")
+                head = await store._find("head:datasets:" + asset)
+                real = is_restricted(head or {}) or await store._restricted(pointer)
+                for offset in range(0, pointer["count"], CHUNK_SIZE):
+                    try:
+                        await self.chunk(pointer, version, real, offset)
+                    except Exception:
+                        self.failure()
+                if real and not self.failed and not pointer.get("tagged"):
+                    await store._fence({pointer["id"]: {**pointer, "tagged": True}})
+            except Exception:
+                self.failure()
+
+    async def retire_legacy(self) -> None:
+        # Include orphaned results and leases, even if their owning locator is gone.
+        store = self.store
+        async for state in store.control.scan(store.partition, "sample:"):
+            if not any(k in state for k in ("publication", "lease", "until")):
+                continue
+            try:
+                if legacy := state.get("publication"):
+                    await store.erase_record(legacy, legacy)
+                await store.control.commit(
+                    store.partition,
+                    {state["id"]: (state["_etag"], {"expired": bool(state.get("expired"))})},
+                )
+            except Exception:
+                self.failure()
+
+
 async def purge(store: Store) -> float:
     """One independent scheduled-job pass. Return seconds to the next primary wakeup."""
-    wake = store.now() + timedelta(minutes=5)
-    failed = False
-    try:
-        async for sample in inventory(store, drafts=True):
-            try:
-                if sample.due <= store.now():
-                    await expire(store, sample)
-                else:
-                    wake = min(wake, sample.due)
-            except Exception:
-                failed = True
-                store.telemetry.signals[Signal.PURGE_FAILURE].record(1)
-        await store.recover()
-    except Exception:
-        failed = True
-        store.telemetry.signals[Signal.PURGE_FAILURE].record(1)
-    if not failed:
+    sweep = Sweep(store)
+    for prefix in ("pin:datasets:", "draft:"):
+        try:
+            await sweep.inventory(prefix)
+        except Exception:
+            sweep.failure()
+    for recover in (sweep.retire_legacy, store.recover):
+        try:
+            await recover()
+        except Exception:
+            sweep.failure()
+    if not sweep.failed:
         store.telemetry.signals[Signal.HEARTBEAT].record(1)
-    return max(0, (wake - store.now()).total_seconds())
+    return max(0, (sweep.wake - store.now()).total_seconds())

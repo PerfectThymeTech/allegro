@@ -374,8 +374,13 @@ class Store:
         await self._fence({key: head})
         return candidates
 
-    async def _reclaim(self, key: str, publication: str) -> None:
+    async def erase_record(self, publication: str, key: str) -> None:
         bucket = self.partition + ":" + publication
+        await self.records.delete(bucket, key)
+        if await self.records.metadata(bucket, key) is not None:
+            raise TimeoutError("deletion_unverified")
+
+    async def _reclaim(self, key: str, publication: str) -> None:
         marker = await self._find(key)
         if not marker or marker.get("committed"):
             return
@@ -396,25 +401,13 @@ class Store:
                 sample = sample_key({"textRef": ref})
                 state = await self._find(sample)
                 if state:
-                    if checked := state.get("publication"):
-                        scope = self.partition + ":" + checked
-                        await self.records.delete(scope, checked)
-                        try:
-                            await self.records.read(scope, checked)
-                        except KeyError:
-                            pass
-                        else:
-                            raise TimeoutError("deletion_unverified")
+                    if legacy := state.get("publication"):
+                        await self.erase_record(legacy, legacy)
                     await self.control.delete(self.partition, sample)
             marker["erased"] = True
             await self.control.commit(self.partition, {key: (marker["_etag"], marker)})
         for item in [*(f"cases:{offset}" for offset in range(0, count, CHUNK_SIZE)), publication]:
-            await self.records.delete(bucket, item)
-            try:
-                await self.records.read(bucket, item)
-            except KeyError:
-                continue
-            raise TimeoutError("deletion_unverified")
+            await self.erase_record(publication, item)
         await self.control.delete(self.partition, key)
 
     async def recover(self) -> None:
@@ -512,8 +505,12 @@ class Store:
             await self._quota(writes, kind, 1, LIMITS[kind])
         else:
             head = await self._get(head_key)
+            authorize(self.settings, op.actor, "write", real=restricted(head))
             if head.get("deletedAt") or expected != head["etag"]:
                 raise conflict()
+        base = await self._base_entries(asset, head.get("latest"), kind)
+        if kind == "datasets" and content.get("classification") != "real":
+            validate_dataset(content, partial=False, manifest=bool(draft))
         reclassified = (
             not new and kind == "datasets" and head["policy"] != content["classification"]
         )
@@ -538,7 +535,6 @@ class Store:
                     ),
                 )
             raise
-        base = await self._base_entries(asset, head.get("latest"), kind)
         if kind == "callers":
             writes.update(await judge_fences(content, self._find))
         number = head.get("counter", 0) + 1
@@ -546,7 +542,6 @@ class Store:
         etag = revision()
         manifest = None
         if kind == "datasets" and content.get("cases"):
-            validate_dataset(content, partial=False, manifest=bool(draft))
             manifest = Manifest(asset, version)
             await publication_manifest(
                 manifest,

@@ -43,7 +43,6 @@ class Action(StrEnum):
     DISCARD = "discard"
     READ = "read"
     EXPIRY = "expiry"
-    CHECK = "check"
     RATE = "rate"
     REQUEST = "request"
 
@@ -96,4 +95,7 @@ class Journal:
 
     async def drain(self) -> None:
         async for item in self.control.scan(self.partition, "audit:"):
+            if item["id"].startswith("audit:check:"):
+                await self.control.delete(self.partition, item["id"])
+                continue
             await self.project(item["id"], item["event"])

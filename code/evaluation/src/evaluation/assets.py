@@ -128,7 +128,8 @@ def routes(store: Store) -> APIRouter:
         op = mutation(request, Action.CREATE)
         authorize(store.settings, op.actor, "write")
         body = body_of(request)
-        validate_asset(kind, body)
+        if kind != "datasets":
+            validate_asset(kind, body)
         return published(kind, await store.publish(op, kind, body))
 
     @router.post("/{kind}/{id}/versions")
@@ -143,7 +144,8 @@ def routes(store: Store) -> APIRouter:
             return await save_draft(
                 store, op, body["draftId"], body["etag"], target=(kind, id, expected)
             )
-        validate_asset(kind, body)
+        if kind != "datasets":
+            validate_asset(kind, body)
         return published(kind, await store.publish(op, kind, body, id, expected))
 
     @router.get("/{kind}/{id}")

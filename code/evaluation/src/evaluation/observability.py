@@ -25,7 +25,6 @@ def correlation_id(value: str | None) -> str:
 
 class Signal(StrEnum):
     SATURATION = "saturation"
-    BACKLOG = "backlog.seconds"
     PURGE_LATE = "purge.late"
     PURGE_FAILURE = "purge.failure"
     HEARTBEAT = "purge.heartbeat"
@@ -46,7 +45,7 @@ class Telemetry:
         self.signals = {signal: meter.create_histogram("evaluation." + signal) for signal in Signal}
 
     def failure(self, dependency: str) -> None:
-        if dependency not in {"store", "audit", "blob", "model", "privacy"}:
+        if dependency not in {"store", "audit", "blob"}:
             dependency = "other"
         self.failures.add(1, {"dependency": dependency})
 
