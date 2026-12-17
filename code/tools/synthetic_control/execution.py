@@ -3,7 +3,15 @@
 import time
 from datetime import datetime
 
-from synthetic_control.admission import Controller, account, idle, signal
+from synthetic_control.admission import (
+    Controller,
+    PendingStart,
+    account,
+    execution_id,
+    has_operation,
+    idle,
+    signal,
+)
 from synthetic_protocol import (
     PreconditionFailed,
     Record,
@@ -72,6 +80,15 @@ def finish(control: Controller, run: Record, operation: str, body: Record) -> No
     run["receipt"] = digest(body)
 
 
+def fail(run: Record, now: float) -> None:
+    if run["status"] == "pending":
+        run["status"] = "fail"
+        run["decided_at"] = min(now, run["stop_at"])
+    run["cleanup"] = "quarantined"
+    if run["host_id"]:
+        run["stop_intent"] = True
+
+
 def revoke(
     control: Controller, binding: Record, host: str | None = None, *, fence: int | None = None
 ) -> None:
@@ -91,12 +108,7 @@ def revoke(
                 run["host_id"] in (None, host) and host.startswith(control.job + "/executions/")
             )
             run["host_id"] = host
-        if run["status"] == "pending":
-            run["status"] = "fail"
-            run["decided_at"] = min(control.now(), run["stop_at"])
-        run["cleanup"] = "quarantined"
-        if run["host_id"]:
-            run["stop_intent"] = True
+        fail(run, control.now())
         try:
             control.store.write(state, tag)
             break
@@ -113,6 +125,8 @@ def revoke(
 
 
 def stop_due(control: Controller, run: Record) -> bool:
+    if has_operation(run) and (control.offline is None or not control.intact(run)):
+        return False
     return run.get("stop_intent") is True and (
         not run.get("stop_requested") or run.get("stop_attempt") in control.unsent_stops
     )
@@ -182,6 +196,8 @@ def observe(control: Controller, binding: Record) -> Record:
     run = state["run"]
     require(run["binding"] == binding)
     control.live(run)
+    if not run["host_id"]:
+        return {"status": "pending", "execution_ref": binding["execution_ref"]}
     props = control.named(run)
     if props["status"] in ("Failed", "Stopped"):
         revoke(control, binding)
@@ -231,12 +247,151 @@ def confirm(control: Controller, binding: Record, body: Record) -> Record:
     return projection
 
 
+def complete_read(
+    control: Controller, reserved: Record, result: PendingStart | Record | None
+) -> None:
+    """Commit one observation against its reservation, not the pre-I/O ETag."""
+    for attempt in range(3):
+        state, tag = control.read()
+        run = state["run"]
+        if (
+            idle(state)
+            or state["fence"] != reserved["fence"]
+            or not control.intact(run)
+            or run["operation"]["handle"] != reserved["operation"]["handle"]
+            or encoded(run["binding"]) != encoded(reserved["binding"])
+            or run.get("uncertain")
+        ):
+            return
+        operation = run["operation"]
+        now = control.now()
+        host = None
+        if isinstance(result, dict):
+            try:
+                host = execution_id(control.job, result)
+            except KeyError, TypeError, ValueError:
+                result = None
+        if run["host_id"]:
+            if run["host_id"] == host:
+                return
+            run["uncertain"] = True
+        elif not operation["in_flight"] or run["operation_digest"] != reserved["operation_digest"]:
+            return
+        elif result is None or now > operation["in_flight"]["until"] or now >= operation["cutoff"]:
+            run["uncertain"] = True
+        elif isinstance(result, PendingStart):
+            if (
+                result.handle != operation["handle"]
+                or operation["attempts"] >= 12
+                or now + result.wait >= operation["cutoff"]
+            ):
+                run["uncertain"] = True
+            else:
+                operation.update(in_flight=None, next=now + result.wait)
+        else:
+            require(host)
+            run["host_id"] = host
+            operation["in_flight"] = None
+        if (
+            run.get("uncertain")
+            or run["status"] == "fail"
+            or run["start_owner"] != control.owner
+            or now >= operation["startup"]
+        ):
+            fail(run, now)
+        try:
+            control.write_operation(state, tag)
+        except PreconditionFailed:
+            if attempt == 2:
+                raise
+            continue
+        if run["status"] == "fail":
+            signal(run, "quarantine")
+        return
+
+
+def poll_start(control: Controller, state: Record, tag: object) -> None:
+    """One monitor tick: no retries, no caller-driven observation, no new Start."""
+    run = state["run"]
+    observer = control.offline
+    now = control.now()
+    if (
+        not control.intact(run)
+        or observer is None
+        or (
+            run["start_owner"] == control.owner and control.operation_ack != run["operation_digest"]
+        )
+    ):
+        if not run.get("uncertain"):
+            run["uncertain"] = True
+            fail(run, now)
+            control.store.write(state, tag)
+            signal(run, "quarantine")
+        return
+    operation = run["operation"]
+    if run["status"] == "pending" and (
+        run["start_owner"] != control.owner or (not run["claim"] and now >= operation["startup"])
+    ):
+        revoke(control, run["binding"], fence=run["fence"])
+        state, tag = control.read()
+        if (
+            state["fence"] != run["fence"]
+            or state["run"]["operation_digest"] != run["operation_digest"]
+        ):
+            return
+        run = state["run"]
+        operation = run["operation"]
+        now = control.now()
+    if run["host_id"] or run.get("uncertain"):
+        return
+    if operation["in_flight"] or now >= operation["cutoff"] or operation["attempts"] >= 12:
+        run["uncertain"] = True
+        fail(run, now)
+        control.store.write(state, tag)
+        signal(run, "quarantine")
+        return
+    if now < operation["next"]:
+        return
+    operation["attempts"] += 1
+    operation["in_flight"] = {"id": reference(), "until": min(now + 5, operation["cutoff"])}
+    control.write_operation(state, tag)
+    current, _ = control.read()
+    if (
+        current["fence"] != run["fence"]
+        or not control.intact(current["run"])
+        or current["run"]["operation_digest"] != run["operation_digest"]
+        or current["run"].get("uncertain")
+    ):
+        return
+    remaining = operation["in_flight"]["until"] - control.now()
+    result = None
+    if 0 < remaining <= 5:
+        try:
+            result = observer.read(control.job, operation["handle"], remaining)
+        except TimeoutError, ValueError, OSError, Throttled:
+            signal(run, "dependency_failure")
+    complete_read(control, run, result)
+
+
 def reconcile(control: Controller) -> None:
     state, tag = control.read()
     if idle(state):
         return
     run = state["run"]
     binding = run["binding"]
+    if has_operation(run):
+        poll_start(control, state, tag)
+        state, tag = control.read()
+        if idle(state) or state["fence"] != run["fence"]:
+            return
+        run = state["run"]
+    elif (
+        run["status"] == "pending"
+        and not run["host_id"]
+        and run.get("start_owner", control.owner) != control.owner
+    ):
+        revoke(control, binding, fence=run["fence"])
+        return
     if run["status"] == "pending" and control.now() < run["stop_at"]:
         if not state["frozen"] and not account(
             state, control.sizing["cost_controls"], control.now()
@@ -270,7 +425,7 @@ def reconcile(control: Controller) -> None:
             control.store.write(state, tag)
             signal(run, "quarantine", period_exposure=state["exposure"])
 
-    if not run["host_id"] or run["pending_calls"]:
+    if not run["host_id"] or run["pending_calls"] or run.get("uncertain"):
         outstanding()
         return
     uncertain = False

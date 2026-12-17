@@ -930,7 +930,13 @@ def test_original_start_cleanup_only(control, original, when):
             return result
 
         original.start.side_effect = late
-    control.start(control.binding)
+        # The delayed response already spent the startup budget. It can be
+        # observed across the dispatch deadline only to find the Stop target.
+        with pytest.raises(ValueError, match="synthetic_launch_uncertain"):
+            control.start(control.binding)
+        assert control.store.value["run"]["status"] == "fail"
+    else:
+        control.start(control.binding)
     if when == "before":
         control.cancel_dispatch(control.binding)
 
@@ -1002,12 +1008,17 @@ def test_original_start_permanent_uncertainty(control, original, fault):
     original.start.assert_called_once()
 
 
-@pytest.mark.parametrize("fault", ["intact", "missing", "changed", "in_flight", "lost_write"])
+@pytest.mark.parametrize(
+    "fault", ["intact", "missing", "changed", "in_flight", "lost_write", "lost_start"]
+)
 def test_original_start_restart_never_resumes_work(control, original, fault):
     from synthetic_control.admission import Controller
     from synthetic_control.execution import reconcile
 
-    control.start(control.binding)
+    if fault == "lost_start":
+        control.reserve_slot(control.binding)
+    else:
+        control.start(control.binding)
     control.clock[0] += 1
     if fault in ("in_flight", "lost_write"):
         write = control.store.write
@@ -1091,3 +1102,55 @@ def test_original_start_rechecks_conditional_binding(control, original, race):
         run = control.store.value["run"]
         assert run["status"] == "fail" and run["cleanup"] == "quarantined"
         assert run["host_id"] == child["id"]
+
+
+@pytest.mark.parametrize("bound", [True, False])
+def test_original_start_lost_observation_ack_blocks_work(control, original, bound):
+    from synthetic_control.admission import PendingStart
+
+    control.start(control.binding)
+    if not bound:
+        original.read.return_value = PendingStart("d" * 32, 1)
+    write = control.store.write
+
+    def lost(value, tag):
+        write(value, tag)
+        if not value["run"]["operation"]["in_flight"]:
+            raise TimeoutError()
+
+    control.store.write = lost
+    control.clock[0] += 1
+    with pytest.raises(TimeoutError):
+        control.reconcile()
+    control.store.write = write
+    if bound:
+        with pytest.raises(ValueError):
+            control.challenge({"name": control.responses["start"]["name"], "key": "c" * 64})
+    control.clock[0] += 1
+    control.reconcile()
+    original.read.assert_called_once()
+    run = control.store.value["run"]
+    assert run["uncertain"] and run["status"] == "fail" and run["cleanup"] == "quarantined"
+    assert not run["challenge"]
+
+
+def test_original_start_expiry_during_named_get_blocks_claim(control, original):
+    from synthetic_protocol import Signer
+
+    control.start(control.binding)
+    control.clock[0] += 1
+    control.reconcile()
+    signer = Signer(control.responses["start"]["name"])
+    challenge = control.challenge(signer.identity)
+    arm = control.arm
+
+    def delayed(*args, **kwargs):
+        control.clock[0] = control.store.value["run"]["operation"]["startup"]
+        return arm(*args, **kwargs)
+
+    control.arm = delayed
+    with pytest.raises(ValueError):
+        control.claim(signer.prove(challenge))
+    assert not control.store.value["run"]["claim"]
+    control.reconcile()
+    assert control.store.value["run"]["stop_requested"]

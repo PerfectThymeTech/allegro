@@ -17,6 +17,7 @@ from synthetic_fixtures import (
     synthetic_environment,
 )
 from test_synthetic_controller import control as control
+from test_synthetic_controller import original as original
 from test_synthetic_publication import image
 from test_synthetic_worker import responses
 from test_terraform_delivery import delivery_case as delivery_case
@@ -544,8 +545,10 @@ def promoted_profile(caller, evaluation_case, control, monkeypatch, request):
     return binding, deliver, plan
 
 
-@pytest.mark.parametrize("scenario", ["success", "cancel", "runner_loss", "extra_field"])
-def test_offline_smoke_journey(promoted_profile, caller, control, scenario, monkeypatch, capsys):
+@pytest.mark.parametrize("scenario", ["success", "pending", "cancel", "runner_loss", "extra_field"])
+def test_offline_smoke_journey(
+    promoted_profile, caller, control, scenario, monkeypatch, capsys, request
+):
     from synthetic_control import execution
     from synthetic_evaluation import supervisor, worker
 
@@ -555,6 +558,24 @@ def test_offline_smoke_journey(promoted_profile, caller, control, scenario, monk
     ref = binding["execution_ref"]
     path = f"/v1/runs/{ref}"
     sentinel = redaction_sentinels()["output"]
+    if scenario == "pending":
+        adapter = request.getfixturevalue("original")
+        monkeypatch.setenv("SCHEDULE", json.dumps(control.sizing["schedule"]))
+
+        def advance(seconds):
+            assert not control.store.value["run"]["claim"]
+            control.clock[0] += seconds
+            control.reconcile()
+
+        monkeypatch.setattr(supervisor.time, "sleep", advance)
+        monkeypatch.setattr(supervisor, "conservative_clock", lambda: control.now)
+    success = scenario in ("success", "pending")
+    waits = []
+
+    def wait(seconds):
+        waits.append(seconds)
+        control.clock[0] += seconds
+
     monkeypatch.setenv("RELEASE", json.dumps(release))
     monkeypatch.setenv("SIZING_FINGERPRINT", binding["fingerprint"])
     monkeypatch.setenv("MODEL_DEPLOYMENT", "gpt-6-luna")
@@ -575,7 +596,7 @@ def test_offline_smoke_journey(promoted_profile, caller, control, scenario, monk
         client = worker.Client(message, transport, control.now, grant["deadline"])
         return worker.score({k: client.call(k, v) for k, v in worker.payloads().items()})
 
-    def request(method, route, body):
+    def dispatch(method, route, body):
         if route == "/v1/runs":
             return control.start(body)
         if route == path + "/cancel":
@@ -586,6 +607,11 @@ def test_offline_smoke_journey(promoted_profile, caller, control, scenario, monk
         assert method == "GET" and route == path
         if scenario == "cancel":
             raise InterruptedError(sentinel)
+        if scenario == "pending" and not waits:
+            pending = execution.observe(control, binding)
+            assert pending == {"status": "pending", "execution_ref": ref}
+            assert not control.store.value["run"]["claim"]
+            return pending
         with monkeypatch.context() as clock:
             clock.setattr(supervisor.time, "time", control.now)
             assert supervisor.run(control.responses["start"]["name"], job_request, evaluate) == 0
@@ -600,14 +626,14 @@ def test_offline_smoke_journey(promoted_profile, caller, control, scenario, monk
         control.reconcile()
         assert control.store.value["run"]["decided_at"] == binding["deadline"]
     else:
-        report = caller.observe(binding, request, control.now, lambda _: None)
+        report = caller.observe(binding, dispatch, control.now, wait)
         assert report == {
-            "status": "pass" if scenario == "success" else "fail",
+            "status": "pass" if success else "fail",
             "commit_sha": release["source_sha"],
             "image_digest": release["digest"],
             "model_version": release["model_version"],
             "execution_ref": ref,
-            "counts": {"passed": int(scenario == "success"), "failed": int(scenario != "success")},
+            "counts": {"passed": int(success), "failed": int(not success)},
         }
 
     control.reconcile()
@@ -615,14 +641,20 @@ def test_offline_smoke_journey(promoted_profile, caller, control, scenario, monk
         control.maintenance("freeze")
     posts = [path for method, path, _ in control.calls if method == "POST"]
     expected = [control.job + "/start"]
-    if scenario != "success":
+    if scenario == "pending":
+        assert waits == [5]
+        adapter.start.assert_called_once()
+        adapter.read.assert_called_once()
+        assert control.store.value["run"]["stop_at"] == binding["deadline"]
+        expected = []
+    if not success:
         expected.append(control.responses["start"]["id"] + "/stop")
     assert posts == expected
     control.clock[0] = binding["deadline"] + 60
     props["status"] = "Succeeded"
     props["endTime"] = fixed_clock(1850).isoformat()
     control.reconcile()
-    assert control.store.value["run"]["status"] == ("pass" if scenario == "success" else "fail")
+    assert control.store.value["run"]["status"] == ("pass" if success else "fail")
     frozen = control.maintenance("freeze")
     assert frozen["idle"] and frozen["frozen"]
     dispatch = {
@@ -641,13 +673,24 @@ def test_offline_smoke_journey(promoted_profile, caller, control, scenario, monk
 
 @pytest.mark.parametrize("promoted_profile", ["suite"], indirect=True)
 @pytest.mark.parametrize("fault", [None, "fixture", "profile", "counts", "settlements"])
-def test_offline_reviewed_suite_promotion_to_verdict(promoted_profile, control, fault):
+@pytest.mark.parametrize("pending", [False, True])
+def test_offline_reviewed_suite_promotion_to_verdict(
+    promoted_profile, control, fault, pending, request
+):
     from synthetic_control import execution
     from synthetic_protocol import Signer, digest, summary
 
     binding, _, _ = promoted_profile
     release = binding["release"]
+    if pending:
+        adapter = request.getfixturevalue("original")
     control.start(binding)
+    if pending:
+        control.clock[0] += 1
+        control.reconcile()
+        adapter.start.assert_called_once()
+        adapter.read.assert_called_once()
+        assert control.store.value["run"]["binding"] == binding
     signer = Signer(control.responses["start"]["name"])
     claim = control.claim(signer.prove(control.challenge(signer.identity)))
     for kind, count in {"model": 2, "detection": 3, "pii": 2}.items():

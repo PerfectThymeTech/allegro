@@ -318,7 +318,8 @@ ARM to 64 KiB and GitHub review metadata to 4 MiB per response. Clients request
 uncompressed bytes and close oversized streams without logging their contents.
 An unreadable Start response still counts as an uncertain launch.
 
-**Async Start release blocker:** A `202` without a verified named execution
+**Async Start release blocker ([#250](https://github.com/PerfectThymeTech/allegro/issues/250)):**
+The live adapter makes no operation request. A `202` without a verified named execution
 quarantines the start and blocks new admission. Do not retry Start, list
 executions or infer an ID. Before qualifying this path, the platform owner
 must document the exact operation URL and terminal response, show how it binds
@@ -327,6 +328,23 @@ permission under the approved job scope. Review any wider permission separately.
 Require offline tests for resolvable and unresolved responses, including named
 cleanup if cancellation or expiry happens before the operation resolves. Mock
 responses do not qualify the platform path.
+
+The offline adapter uses only in-memory replies, not an Azure response schema.
+The monitor reserves each read in private state before I/O and checks the
+operation, dispatch, release and fence again afterward. Allow at most 12 reads
+of 64 KiB and five seconds each, clipped to the earlier of first acceptance
+plus 60 seconds and dispatch deadline plus 60 seconds. Wait at least one second
+or the longer verified interval. Never extend startup or the original deadline.
+The caller sees only pending and its execution reference until identification;
+the supervisor still needs a matching named GET, template, challenge and claim.
+
+On restart, fail pending resolution and keep the slot. Only an intact original
+operation with remaining budget and no uncertain read may continue, for cleanup
+alone. A name learned after cancellation, expiry or recovery permits only the
+fenced named Stop and exit checks. Missing state, conflicting names, lost replies,
+ambiguous writes or exhausted limits require quarantine, not a fresh poll budget,
+manual unlock or a second Start. Never copy a handle, URL or credential into a
+report. Keep the independent #251 hold and leave live T033 to #252.
 
 **Every verdict retains the slot until cleanup is confirmed.** Require matching ARM
 terminal state, consistent end time, expected exits and no pending calls, uncertain

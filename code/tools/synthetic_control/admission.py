@@ -60,6 +60,10 @@ def idle(state: Record) -> bool:
     return state["run"] is None or state["run"]["cleanup"] == "confirmed"
 
 
+def has_operation(run: Record) -> bool:
+    return "operation" in run or "operation_digest" in run
+
+
 def account(state: Record, limits: Record, now: float, *, admitting: bool = False) -> bool:
     """Keep the current reservation until settlement, even outside the rolling window."""
     cutoff = now - 3600 * limits["period_hours"]
@@ -152,6 +156,7 @@ class Controller:
         self.store, self.arm, self.job, self.record, self.now = store, arm, job, record, now
         self.offline = offline
         self.owner = reference()
+        self.operation_ack: str | None = None
         self.sizing = record["sizing"]
         self.expected: Record = {}
         self.high_water = 0
@@ -216,13 +221,16 @@ class Controller:
                 require(state["fence"] == run["fence"] and digest(state["run"]) == previous)
                 state["run"] = run
 
-    def live(self, run: Record) -> None:
+    def live(self, run: Record, *, claiming: bool = False) -> None:
         now = self.now()
-        if "start_owner" in run or "operation" in run:
+        if has_operation(run):
             require(
-                self.intact(run) and run["start_owner"] == self.owner and not run.get("uncertain")
+                self.intact(run)
+                and run["start_owner"] == self.owner
+                and not run.get("uncertain")
+                and (not run["host_id"] or self.operation_ack == run["operation_digest"])
             )
-            if not run["claim"]:
+            if claiming or not run["claim"]:
                 require(now < run["operation"]["startup"])
         require(
             run["status"] == "pending"
@@ -354,6 +362,8 @@ class Controller:
             "language_calls": {},
             "receipt": None,
         }
+        if self.offline is not None:
+            run["start_owner"] = self.owner
         state["run"] = run
         self.live(run)
         self.store.write(state, tag)
@@ -401,6 +411,13 @@ class Controller:
             and run["binding"]["fingerprint"] == self.sizing["fingerprint"]
         )
 
+    def write_operation(self, state: Record, tag: object) -> None:
+        run = state["run"]
+        run["operation_digest"] = self.operation_digest(run)
+        self.store.write(state, tag)
+        # A visible write with a lost acknowledgement must not enable a claim.
+        self.operation_ack = run["operation_digest"]
+
     def accept_operation(self, reserved: Record, reply: PendingStart, sent: float) -> Record:
         accepted = self.now()
         cutoff = min(accepted + 60, reserved["stop_at"] + 60)
@@ -425,14 +442,13 @@ class Controller:
                 and encoded(run["binding"]) == encoded(reserved["binding"])
                 and run["host_id"] is None
                 and not run["claim"]
-                and "operation" not in run
+                and run["start_owner"] == self.owner
+                and not has_operation(run)
                 and run["status"] in ("pending", "fail")
             )
-            run["start_owner"] = self.owner
             run["operation"] = operation
-            run["operation_digest"] = self.operation_digest(run)
             try:
-                self.store.write(state, tag)
+                self.write_operation(state, tag)
                 return run
             except protocol.PreconditionFailed:
                 continue
@@ -543,9 +559,9 @@ class Controller:
         require(self.named(run)["status"] == "Running")
         run["claim"] = {"key": key, "hash": digest(challenge)}
         run["challenge"] = None
-        self.live(run)
+        self.live(run, claiming=True)
         self.write_run(state, tag, previous)
-        self.live(run)
+        self.live(run, claiming=True)
         return {"binding": run["binding"], "fence": run["fence"]}
 
     def reserve(
