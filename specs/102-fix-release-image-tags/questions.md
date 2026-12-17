@@ -2,7 +2,7 @@
 feature: 102-fix-release-image-tags
 gate: analyze
 round: 4
-status: open
+status: superseded
 ---
 
 # Approval to implement

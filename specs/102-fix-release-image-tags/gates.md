@@ -1,12 +1,12 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 5
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 6
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 4
 accepted_risks: 0
 approval: pending
@@ -149,3 +149,5 @@ on the human's behalf.
 - 2026-12-17 — tasks revalidated with historical workflow work excluded from final feature scope
 - 2026-12-17 — analyze passed after 4 passes; pending independent reviews and renewed implementation approval
 - 2026-12-17 — review round 14: 1 applied (existing reservation-order documentation verified; thread already resolved), 0 rejected, 3 escalated. Maintainer confirmed Q2:A: keep publication and write recovery on hold; T038 needs independent proof of the protected hold before CI-owner transfer, and T045/T046 need guarded enforcement and matching runbook guidance. No implementation approval or operational authorization.
+- 2026-12-17 — Reopened all dependent gates for the requested inactive increment assessment under adopted Constitution 5.0.0 (main 04be7209139035cbe09bc5db921cf7137f403905, PR #270). Preserve the prior design decisions, evidence and hold. No implementation, deferral, workflow transfer, publication or merge approved.
+- 2026-12-17 — Clarify round 6: applied the explicit request to separate inactive work where feasible and the existing maintainer Q1:A/Q2:A decisions (PR comment 7799683748). No new intent questions or deferrals; 16/16 requirements checklist items remain checked. An offline-only child is a proposal for human decision, not authority to start T038. Prior approval question superseded, not answered.

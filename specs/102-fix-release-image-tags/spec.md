@@ -6,9 +6,11 @@
 
 **Issue**: #102
 
-**Status**: Revised design for human review, 2026-12-17. **Enhanced**:
-irreversible tag writes and a new cross-run trust boundary. The original
-approval does not cover this revision. Hold affected retries and releases.
+**Status**: Design only, 2026-12-17. **Enhanced**: irreversible writes
+and a cross-run trust boundary. [#102](https://github.com/PerfectThymeTech/allegro/issues/102)
+remains the parent. **#196 is not inactive** and cannot use a disabled
+increment approval. Hold publication, retries and write repairs. The
+only proposed early work is the separate [offline replay](#offline-increment-boundary).
 
 **Restores**: FR-036 of `specs/004-int-environment-setup` (published versions MUST NOT be overwritten) and FR-002 of `specs/098-fix-image-publish-path` (published tags stay immutable), which today hold only while operators prevent overlapping publishers. It also makes the release path of User Story 1, scenario 2 of `specs/098-fix-image-publish-path` work for the normal case, a release of a commit that `main` already published.
 
@@ -38,6 +40,29 @@ Maintainer decisions on PR #196 are **design direction only**, not permission to
 - Q: What protects a destination after its run ends? → A: [Durable per-destination uncertainty](https://github.com/PerfectThymeTech/allegro/pull/196#discussion_r4955821865) blocks later writers until authoritative reconciliation or audited maintainer clearance. Neither elapsed time nor another missing-tag response suffices (FR-017–018).
 - Q: Who owns the durable journal and what access may trusted publishers have? → A: Azure platform owns journal storage and restore; release engineering owns recovery; security reviews short-lived, table-scoped federation for trusted publishing jobs only. Publishers may read and insert claims and read decisions, but cannot clear uncertainty. A separately authenticated maintainer appends audited decisions with independent registry-owner evidence. PRs, classification and smoke remain unprivileged (FR-010, SC-004, FR-017–018; @marvinbuss, PR #196 comment 7799683748).
 - Q: How should owners prevent legacy writers and direct repairs from bypassing the destination hold? → A: CI and release owners first establish and prove a protected hold for both writers, including old refs, historical reruns, missing or invalid activation settings and direct manual copies. Only then may the existing workflow changes move to a dedicated CI-owner PR. Interim recovery is read-only; a future missing-only repair requires audited clearance, fresh checks and a new exclusive claim (FR-009–010, FR-013, FR-017–019; @marvinbuss, PR #196 comment 7799683748).
+
+## Offline increment boundary
+
+The new request is to separate inactive implementation from activation
+where feasible, without revisiting [Q1/Q2](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7799683748).
+The release tooling owner can prepare one independent child of #102 from
+clean current `main`: a test-only, in-memory replay of a delayed tag write.
+Its user is a maintainer who needs a repeatable example of why a second
+missing-tag response cannot safely permit a successor. It does not fix the
+live publisher. No implementation is requested on this branch.
+
+| Child acceptance | Required observation |
+| --- | --- |
+| O1 — late settlement (FR-004, FR-017, SC-005) | For each package, A reserves a destination and loses confirmation. B observes a simulated 404 for the same version, including after a commit change. A settles late. B never dispatches; exactly one simulated write occurred. |
+| O2 — scope and pair barrier (FR-007, FR-012, FR-017) | An unacknowledged, partial or conflicting reservation on either side prevents both simulated copies. Only two fresh acknowledgements for the same attempt make the pair ready. An unrelated destination is independent. |
+| O3 — isolation and removal | Synthetic data only. No real identities, storage, credentials, writes, side effects outside the test process or operational callers in any environment. Removing the child leaves existing behavior and configuration unchanged. |
+
+Exclude actual verification, fixtures imported by existing publishers,
+process control, real persistence, access grants, workflow or smoke
+changes, clearance, repair, recovery, infrastructure and all live actions.
+Those remain under the parent requirements below and the existing owner
+gates. The child cannot close #102, satisfy T038, or authorize a merge.
+The child has no activation switch; any reuse outside tests is new scope.
 
 ## Background
 
