@@ -37,6 +37,32 @@ proposals below are **superseded history**, not current instructions.
   until [#251](https://github.com/PerfectThymeTech/allegro/issues/251) is verified.
   Real consumer grants cannot satisfy this no-access-change class.
 
+## Design feasibility and risk
+
+Public documentation checked 2026-12-17, **not tenant evidence**. Microsoft's
+[Global Standard matrix](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability?pivots=standard#global-standard)
+lists `gpt-6-luna` `2026-09-22` in Sweden Central. The
+[catalogue](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure)
+lists Chat Completions and 922,000 input / 128,000 output / 1,050,000 context
+tokens. [Published Tier 1 limits](https://learn.microsoft.com/en-us/azure/foundry/openai/quotas-limits)
+for this SKU are 250 RPM and 250,000 TPM. The
+[offline sizing example](../../code/tools/tests/synthetic_fixtures.py)
+requires 2 + 3 + 1 reserve = 6 RPM and 2 × 1,000 + 3 × 2,000 + 1,000
+reserve = 9,000 TPM. Its 1,000 input / 1,000 output / 2,000 context ceiling
+fits the catalogue. Including reserve, detection needs 8 RPM and PII 10 RPM,
+below [S0's 300 RPM per feature](https://learn.microsoft.com/en-us/azure/ai-services/language-service/concepts/data-limits);
+200 text elements fit the synchronous 5,120 limit. The disabled paths make
+zero live calls. These numbers demonstrate the design, not actual headroom,
+eligibility or #252 workload sizing. Recompute actual combined demand,
+burst, unit conversion and pricing under FR-004 before provisioning.
+
+| Threat or failure | Cost, containment and recovery |
+| --- | --- |
+| Forged handle, uncertain launch or late name | Deny work; bound authenticated reads and retain the occupied slot. Charge for outstanding operations and residual compute until confirmed exit. Platform owner reconciles named evidence; never retry Start or clear quarantine by timeout. |
+| Stale baseline, hidden grant, swapped plan or lost lock | No apply, no grant, keep admission frozen. Delivery owner reconciles state and effective rights, then requests fresh whole-configuration and saved-plan reviews; no partial apply or automatic rollback. |
+| Upgrade or rollback with a pending operation or old manifest | Reject unknown state, incompatible records and missing proof. No migration by assumption. Restore a reviewed compatible version only while frozen after positive idle and continuity checks. Recreate a refused plan under fresh approval. |
+| Premature consumer enablement | Retain #250 and #251. No paid operations from tests or merge. Separate publication, provisioning, activation, live qualification and release decisions still apply. |
+
 ## Pass 4 alternative: observable controls
 
 **Current design.** [Pass 5 answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124)

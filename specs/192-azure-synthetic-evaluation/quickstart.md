@@ -50,7 +50,7 @@ sequenceDiagram
     GH->>ARM: Plan via existing root and save privately
     Owner->>GH: Review plan and confirm evidence at apply
     GH->>ARM: Revalidate and apply exact saved plan frozen
-    Owner->>GH: Review cost controls before enabling
+    Owner->>GH: Verify both holds cleared and review cost controls before enabling
     GH->>Guard: Protected delivery enables reviewed release
     Owner->>GH: Dispatch run, start clock before queue and approval
     Owner->>GH: Approve unique run, SHA and digest
@@ -80,6 +80,25 @@ sequenceDiagram
     Guard->>ARM: Match terminal state, end time and expected exits
     Guard->>Guard: Keep slot while launch, exit or remote work uncertain
 ```
+
+### Application-only decision
+
+```mermaid
+flowchart TD
+    A[Protected whole-configuration review] --> B{Existing enabled allocation?}
+    B -->|No| C[Existing off or isolated lifecycle checks]
+    B -->|Yes| D[Freeze and prove idle]
+    D --> E{Complete unchanged boundary and eligible app diff?}
+    E -->|Yes| F[Bind private saved bytes, class and evidence]
+    F --> G[Owner reviews exact plan]
+    G --> H{Same proof, bytes, review, lock and idle at apply?}
+    H -->|Yes| I[Apply only reviewed changes or finish no-op; stay frozen]
+    E -->|No or uncertain| J[Refuse preservation]
+    H -->|No or uncertain| J
+```
+
+This diagram covers a preservation request only. Neither it nor the offline
+operation sequence authorizes a live adapter or a new grant.
 
 ## Offline, after implementation
 

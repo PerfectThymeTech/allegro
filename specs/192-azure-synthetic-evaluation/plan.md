@@ -47,6 +47,27 @@ through a separately reviewed change. Smoke never clears live T033.
 
 ## Constitution Check
 
+**Enhanced track (constitution 4.0.0, I/X/XIII).** This revision changes
+infrastructure delivery and a trust boundary with material cost. The
+[previous design](https://github.com/PerfectThymeTech/allegro/tree/447c02c/specs/192-azure-synthetic-evaluation)
+and [its approval](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7752009201)
+are historical evidence, not approval of this revision. Keep the full gates.
+Before implementation approval, record independent domain-owner review of
+this revision: Azure platform/identity (operation trust, scope, cost and
+recovery), Terraform delivery/networking (state continuity and access proof)
+and evaluation/privacy (handoff and content limits). Record reviewer, scope,
+decision and revision in the ledger. All remain pending. See
+[documented feasibility](research.md#design-feasibility-and-risk).
+
+The platform owner owns this disabled increment (FR-001–024, SC-001–008)
+and the subsequent `int` activation decision with the maintainer. The #252
+owner separately owns qualification and any real-data release decision.
+No call path, agent behavior or UI changes; call performance and UI checks
+are not applicable. Reuse the [operating and rollback procedures](../../docs/runbooks/synthetic-evaluation.md)
+and [delivery controls](../../docs/runbooks/terraform-delivery.md) for unchanged
+steps; document the new paths with their implementation. No live rollout
+is part of this design approval.
+
 | Principles | Before research → design check |
 | --- | --- |
 | I, II, XV | Azure and managed identity for live work. Reviewed synthetic source, digest, private service calls, no app permissions. External control ingress and controller authority require review. |
