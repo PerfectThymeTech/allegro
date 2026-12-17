@@ -3,12 +3,13 @@
 ## Producer and files
 
 `uv run --project code/tools --locked python code/tools/scripts/ci.py profile`
-is the proposed single local command after setup. It invokes the existing
-frontend and test operations once in sequence. In each validation job keep the
-existing `frontend` and `test` commands; pass their common run ID, attempt
-and platform through the ignored checkpoint. Do not add `profile` as a CI
-step. Do not attach a stale export from a previous local run. Partial, quick
-and unrelated pytest invocations cannot overwrite a full-run report.
+is the sole explicit local recording entry point in the proposed increment.
+It invokes the existing frontend and test operations once in sequence.
+Ordinary `frontend`, `test`, quick and direct pytest invocations never opt in,
+including on upgrades with stale files or inherited environment values.
+Recognizing a valid T024 workflow, event, OS and job is not permission to
+record. No CI switch or workflow step is introduced. A stale checkpoint
+cannot authorize a new recording or be mistaken for its result.
 
 Use `code/management/test-results/management-profile-v1.json` and its `.md`
 sibling. Use the [data model](../data-model.md) as a closed schema. Reject
@@ -24,8 +25,8 @@ clearly marking incomplete data. Show product export separately. Follow with
 modules ranked by elapsed time, total and setup/call/teardown, compile,
 readiness, browser startup and cleanup columns, then the slowest ten tests
 (all if fewer). Distinguish missing from zero. The JSON retains every test
-and phase, not just the displayed top ten. Append the same safe Markdown to
-`GITHUB_STEP_SUMMARY` when present. Never upload the containing directory.
+and phase, not just the displayed top ten. Keep both files local. Do not
+append to `GITHUB_STEP_SUMMARY` or upload artifacts in this increment.
 
 Write atomically within the target directory. Checkpoint the collection and
 completed work before the next expensive operation; flush on handled exits
@@ -36,7 +37,11 @@ separately using fixed categories; never turn a test failure into success or
 replace the primary error. A successful test process with missing or invalid
 required evidence must fail validation independently.
 
-## Coordination with #236
+## Coordination with #236 (deferred to #223)
+
+This is an interface reservation only. Neither the offline tools nor their
+acceptance require this integration. [#263](https://github.com/PerfectThymeTech/allegro/issues/263)
+does not own profile upload. No data collection or activation is authorized.
 
 Proposed artifact `management-profile-v1-<platform>-<run_id>-<attempt>`,
 default retention. Agree name, version, cache signals and scope with #236
@@ -70,8 +75,8 @@ insufficient evidence prints sample counts and exits nonzero as incomplete.
   Validate each observation as above. Report historical baseline and
   instrumented pre/post cohorts separately if evidence differs. Include
   historical totals as context only where exact parity cannot be verified.
-  Collect the instrumented unsplit baseline organically before optimization.
-  No selection by timing or rerunning a failing revision to qualify it.
+  For later parent qualification, obtain unsplit baselines organically before
+  optimization. No selection by timing or rerunning a failing revision to qualify it.
 
 Each observation supplies `repository`, `workflow`, `event`, `job`, `run_id`,
 `attempt`, `revision` (full actual checkout SHA), `workload`,

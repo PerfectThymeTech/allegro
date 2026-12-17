@@ -5,6 +5,32 @@ Decisions for [#223](https://github.com/PerfectThymeTech/allegro/issues/223),
 sets the benchmark and keep criteria. The [second answer](https://github.com/PerfectThymeTech/allegro/pull/242#issuecomment-7778750375)
 refines delivery of shared wiring, not the thresholds.
 
+## Revised increment decision (2026-12-17)
+
+**Decision:** Keep the existing offline tools and explicit local command.
+Separate recognized CI identity from permission to record. Reuse the v1
+schema and accepted test inventory; no new workflow, service or activation
+flag is needed. The sections below retain parent research, not a requirement
+to collect profiles or optimize in #238.
+
+**Evidence:** At `1686b8bf`, `code/tools/scripts/ci.py:387-418,474-524`
+turns recognized jobs into recording keys and appends summaries even though
+artifact wiring is absent. `code/management/pyproject.toml:47` changes the
+default Playwright output for all tests. The recorder inspects an inherited
+key and a fixed checkpoint (`code/management/tests/profile_recorder.py:22-40`).
+Hiding an upload alone would therefore not make this increment inactive.
+The normal path must leave these outputs alone; an explicitly profiled child
+still needs isolation from Playwright cleanup. T025 must prove both.
+
+**Alternatives rejected:** Removing T024 loses the tested Windows identity
+boundary. Treating job identity as consent introduces side effects on upgrade.
+Waiting for #236 would couple a local reader to an independent delivery project.
+[#263](https://github.com/PerfectThymeTech/allegro/issues/263) covers Foundation
+timings, not profile upload. Doing that integration here would change shared
+assets. [#235](https://github.com/PerfectThymeTech/allegro/pull/235) goes first
+because its isolated management workspace affects paths, child environment
+and cleanup; use its landed design rather than anticipating its final code.
+
 ## Where time belongs
 
 **Decision:** Measure the existing `ci.py frontend` production export separately
@@ -55,7 +81,7 @@ keeps verified partial restores usable without treating a dependency hit as
 equivalent to a frontend hit. Unverified restores do not support timing
 decisions; test parity still covers every run.
 
-**Evidence at 5894e5cb:** `.github/workflows/ci.yml:157-194,281-295` enables uv caching,
+**Historical evidence at 5894e5cb:** `.github/workflows/ci.yml:157-194,281-295` enables uv caching,
 disables setup-node package caching, and aggregates native, images, Terraform
 and e2e. It does not currently supply both cache restore results to pytest or
 attach a management profile. The proposed [#236 delivery contract](https://github.com/PerfectThymeTech/allegro/pull/236)
@@ -67,8 +93,10 @@ Coordinate the artifact version, cache signals and name before wiring.
 replaces the paired-PR assumption. The scheduling owner identified
 `windows-validation.yml` / `windows` for scheduled and manual validation,
 distinct from `ci.yml` / `native`. At the checkpoint,
-`code/tools/scripts/ci.py:387-398` returns no profile key outside `native`;
-the existing full tests will not by themselves produce a scheduled profile.
+`code/tools/scripts/ci.py:387-398` returned no profile key outside `native`.
+[#253](https://github.com/PerfectThymeTech/allegro/pull/253) subsequently
+landed and T024 added the separate identity checks. Keep that recognition
+without enabling collection.
 The [#236 handoff](https://github.com/PerfectThymeTech/allegro/blob/b990561b0f16d4e82b98e6c6b85d2bbc529bfefb/specs/226-ci-delivery-latency/contracts/delivery.md)
 already separates tested SHA from head. Retain that distinction for the
 two event sources. Do not infer a matching checkout from timestamps or

@@ -1,6 +1,8 @@
 # Management profile data model
 
-The version is in the [contract](contracts/profile.md) filename. Timings are
+The version is in the [contract](contracts/profile.md) filename. The increment
+reads local inputs only. Workflow identities describe supplied observations,
+not enabled producers. No new persistence or migration is required. Timings are
 finite nonnegative seconds from monotonic clocks. Counts and totals are
 derived from the same records for JSON and Markdown. Never sum overlapping
 layers. Wall-clock job data stays in the offline benchmark input.
