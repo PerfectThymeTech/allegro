@@ -597,6 +597,10 @@ Use Text or Speech explicitly. Text shares the configured backend without microp
 
 ### Optional test recording
 
+All checked-in environments, including `int`, are unbound. Speech works without a
+recording notice or switch. [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+tracks separate activation; it does not replace each tester's choice.
+
 In **Speech**, when available, the line above Start and mute says:
 
 > Turn on Record this session to keep this voice session for playback. Only you can play it.

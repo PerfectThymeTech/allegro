@@ -128,8 +128,28 @@ run "every_service_is_wired_with_the_configured_images" {
   command = plan
 
   assert {
-    condition     = length(azapi_resource.recordings) == 0 && !contains(keys(module.runtime_app.settings), "CALLER_RECORDING_ACCOUNT") && !contains(keys(module.management_app.settings), "CALLER_RECORDING_ACCOUNT")
-    error_message = "Unbound environments must not provision or bind recording storage."
+    condition = (
+      output.environment_manifest.recordings == null &&
+      length(azapi_resource.recordings) == 0 &&
+      length(azapi_update_resource.recording_blobs) == 0 &&
+      length(azapi_resource.recording_container) == 0 &&
+      length(azapi_resource.recording_policy) == 0 &&
+      length(module.recording_endpoint) == 0 &&
+      length(output.environment_manifest.private_endpoints) == 3 &&
+      length(azurerm_role_definition.recordings) == 0 &&
+      length(azurerm_role_assignment.recordings) == 0 &&
+      length(azurerm_monitor_diagnostic_setting.recordings) == 0 &&
+      length(azurerm_monitor_scheduled_query_rules_alert_v2.recordings) == 0
+    )
+    error_message = "An unbound upgrade must add no storage, endpoint, grants or monitoring."
+  }
+
+  assert {
+    condition = alltrue([
+      for name in concat(keys(module.runtime_app.settings), keys(module.management_app.settings)) :
+      !strcontains(name, "RECORDING")
+    ])
+    error_message = "Neither app may receive recording settings on an unbound upgrade."
   }
 
   assert {

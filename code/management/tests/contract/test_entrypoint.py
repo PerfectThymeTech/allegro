@@ -3,11 +3,16 @@
 import asyncio
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
 from management_app.fingerprint import fingerprint_of
-from management_app.live import LiveManagementApplication, reviewed_fingerprint
+from management_app.live import (
+    LiveManagementApplication,
+    build_live_management,
+    reviewed_fingerprint,
+)
 from management_app.management_app import create_app_from_environment
 from management_app.settings import Settings, StartupError
 from tests.unit.test_live_settings import complete, load
@@ -152,8 +157,14 @@ def test_bad_store_cannot_be_reviewed_or_started(monkeypatch, environment, accou
     }
     with pytest.raises(StartupError, match=f"^{reason}$"):
         fingerprint_of(values)
+    clients = Mock()
+    monkeypatch.setattr("management_app.live.AzureClients", clients)
     with pytest.raises(StartupError, match=f"^{reason}$"):
-        load(monkeypatch, values).validate_startup()
+        asyncio.run(build_live_management(load(monkeypatch, values)))
+    clients.assert_not_called()
+    monkeypatch.delenv("CALLER_RECORDING_ACCOUNT")
+    monkeypatch.delenv("CALLER_RECORDING_ENVIRONMENT")
+    assert reviewed_fingerprint(load(monkeypatch, complete()).live()) == UNBOUND_FINGERPRINT
 
 
 def test_live_mode_returns_the_composing_application(monkeypatch: pytest.MonkeyPatch) -> None:

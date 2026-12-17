@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -178,3 +178,6 @@ and human merge are not deferred. Live SC-003/004 remain pending on #267.
 - 2026-12-17 — T046 and T047 revised under X: test-first unbound defaults, invalid settings, legacy status, no extra probes, rollback, all-environment and cost comparison, and release-trigger review. No implementation or completion claims.
 - 2026-12-17 — Analysis pass 4, design 3b67ac5995015cee2d090eb6281e4cccff41edaa, main 04be720: A1 addressed by the revised X design and proof obligations, not accepted as risk. All 26 FRs, seven SCs and 47 tasks checked; 16/16 checklist items, no remaining design findings. Await one explicit XI decision on the proposed three-review deferral, revised spec/plan and T046–T047 together. No deferral or implementation approved yet. Enabled inputs and automatic publication still prevent merge. Prior evidence is not current inactivity proof.
 - 2026-12-17 — Approved for implementation by @marvinbuss (Q1 A, #194 issuecomment-7807730661): Constitution X/XI design review deferral, revised spec and plan at 3b67ac5995015cee2d090eb6281e4cccff41edaa, T046–T047 only. No live action; #267 and the publication hold remain.
+- 2026-12-17 — implement session: T046–T047 (Phase 10: Cross-cutting verification and delivery)
+- 2026-12-17 — T046: against main 04be7209139035cbe09bc5db921cf7137f403905, quiet all-environment comparison failed only on int before restoration and passed afterward; both pins and fingerprint unchanged. Reproduced the unexpected legacy status field and one unbound runtime probe, now omitted and zero. Pinned mocked Terraform 79 passed (3 roots/13 modules), including no unbound storage, endpoint, settings, roles, grants, diagnostics or alerts and continued bound cleanup. Validator 59 passed, existing public range warning unchanged. Invalid app settings fail before Azure clients; synthetic status, entrypoints, voice, five-slot capacity (isolated rerun), per-start consent, hidden controls, mute, stop and text checks passed.
+- 2026-12-17 — T046: six synthetic two-app journeys passed including opt-out, explicit refusal with working audio/cleanup and bound opt-in. Replayed the same unbound fixture and speech helper with exact main sources, new runtime/old management, both new, then both stages in reverse. Each strict reader accepted status. Identical reviewed fingerprint, one Live session, two model calls, 14 ordinary session writes, zero recording audit/history writes or availability probes at all five steps. No recording client, worker, playback routes or expiry monitor in the unbound composition. No live measurements or new image claims.

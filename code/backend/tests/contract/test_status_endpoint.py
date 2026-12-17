@@ -84,12 +84,13 @@ def counting():
 AUTH = {"Authorization": "Bearer workload"}
 
 
-def test_only_the_workload_can_read_enabled_recording_availability():
+@pytest.mark.parametrize("available", [True, False])
+def test_only_the_workload_can_read_bound_recording_availability(available):
     connect, hosts = counting()
-    client, _, _ = build(connect, bindings=replace(BINDINGS, test_recording_available=True))
+    client, _, _ = build(connect, bindings=replace(BINDINGS, test_recording_available=available))
     assert client.get("/v1/status").status_code == 401 and not hosts
     response = client.get("/v1/status", headers=AUTH)
-    assert response.json()["voice"]["testRecordingAvailable"] is True
+    assert response.json()["voice"]["testRecordingAvailable"] is available
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -137,7 +138,6 @@ def test_status_body_matches_the_contract_and_names_no_secret() -> None:
         "endpointHost": "caller-int-live.openai.azure.com",
         "region": "swedencentral",
         "model": "gpt-live-1",
-        "testRecordingAvailable": False,
         "reachable": True,
         "checkedAt": "2026-11-11T10:00:00Z",
         "lastCallOutcome": None,

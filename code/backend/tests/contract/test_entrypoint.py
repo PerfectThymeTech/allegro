@@ -1,11 +1,13 @@
 """The container entrypoint: local mode stays health-only, live mode refuses with one code."""
 
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
 
 from caller_runtime.entrypoint import create_app_from_environment
+from caller_runtime.live import build_live_runtime
 from caller_runtime.settings import StartupError
 from tests.unit.test_live_settings import complete, load
 
@@ -69,8 +71,15 @@ def test_invalid_recording_settings_refuse_live_start(
         "CALLER_RECORDING_ENVIRONMENT": environment,
         "CALLER_RECORDING_ACCOUNT": account,
     }
+    clients = Mock()
+    monkeypatch.setattr("caller_runtime.live.AzureClients", clients)
     with pytest.raises(StartupError, match=f"^{reason}$"):
-        load(monkeypatch, values).validate_startup()
+        build_live_runtime(load(monkeypatch, values))
+    clients.assert_not_called()
+    for name in ("RECORDING_ACCOUNT", "RECORDING_ENVIRONMENT", "TEST_RECORDING_ENABLED"):
+        monkeypatch.delenv(f"CALLER_{name}")
+    restored = load(monkeypatch, complete()).live()
+    assert not restored.test_recording_enabled and restored.recording_endpoint is None
 
 
 def test_live_mode_without_settings_refuses_with_one_code(monkeypatch: pytest.MonkeyPatch) -> None:

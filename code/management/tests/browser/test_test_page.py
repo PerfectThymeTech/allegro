@@ -165,6 +165,8 @@ def test_recording_choice_precedes_permission_and_is_never_remembered(browser, c
         with page.expect_response("**/v1/console/recording-availability"):
             mode.select_option("speech")
         expect(choice).to_be_hidden()
+        expect(page.get_by_text(DISCLOSURE, exact=True)).to_be_hidden()
+        expect(page.locator("#test-start")).to_be_enabled()
         available = True
         mode.select_option("text")
         mode.select_option("speech")

@@ -190,6 +190,11 @@ serving revision and full reference from the `images-running` pass detail as des
 
 ## Test recording binding
 
+The disabled increment keeps every environment, including `int`, unbound. Preserve both
+image references and the reviewed fingerprint. No recording resources, grants, settings
+or alerts are added. Reject invalid inputs before rollout and retain the working pair.
+The first binding is separate work under [#267](https://github.com/PerfectThymeTech/allegro/issues/267).
+
 `app_environment.recordings` is optional. Omit it for unbound environments. Binding
 `account_name` provisions dedicated private regional storage, endpoint, grants, deletion
 policy, diagnostics and alerts even when `enabled` is false (the default). Only `int` may

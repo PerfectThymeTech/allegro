@@ -32,7 +32,7 @@ class StatusBindings:
     live_region: str
     max_output_tokens: int
     voice: str
-    test_recording_available: bool = False
+    test_recording_available: bool | None = None
 
 
 async def status_body(probe: StatusProbe, bindings: StatusBindings) -> dict[str, Any]:
@@ -54,7 +54,12 @@ async def status_body(probe: StatusProbe, bindings: StatusBindings) -> dict[str,
             "endpointHost": bindings.live_host,
             "region": bindings.live_region,
             "model": LIVE_MODEL,
-            "testRecordingAvailable": bindings.test_recording_available,
+            # Older management revisions require the exact unbound voice schema.
+            **(
+                {"testRecordingAvailable": bindings.test_recording_available}
+                if bindings.test_recording_available is not None
+                else {}
+            ),
             "reachable": voice_ok,
             "checkedAt": voice_at,
             "lastCallOutcome": voice_outcome,

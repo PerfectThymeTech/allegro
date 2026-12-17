@@ -561,7 +561,9 @@ content (see [monitoring](runbooks/monitoring.md)).
 
 ## Test recordings v1
 
-The workload-only `GET /v1/status` reports `voice.testRecordingAvailable`. Management exposes
+Only a bound runtime adds `voice.testRecordingAvailable` to workload-only `GET /v1/status`.
+An unbound runtime omits the field so older strict readers still work. Unbound management
+answers `false` locally without a runtime or model probe. Management exposes
 only `{"available":true}` or `{"available":false}` to testers at
 `GET /v1/console/recording-availability`. Treat absent, stale or failed probes as unavailable.
 Availability is **not** consent. See [the per-session choice](configuration-guide.md#optional-test-recording).

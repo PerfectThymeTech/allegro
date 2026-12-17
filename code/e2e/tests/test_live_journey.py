@@ -115,9 +115,12 @@ class Late(httpx.AsyncBaseTransport):
     """Routes to an app that is built after the caller."""
 
     target: httpx.AsyncBaseTransport | None = None
+    status_requests = 0
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         assert self.target is not None
+        if request.url.path == "/v1/status":
+            self.status_requests += 1
         return await self.target.handle_async_request(request)
 
 
@@ -256,7 +259,13 @@ def runtime_environment() -> dict[str, str]:
 
 
 def load[T](monkeypatch: pytest.MonkeyPatch, values: dict[str, str], settings: type[T]) -> T:
-    for name in {*management_environment(), *runtime_environment()}:
+    for name in {
+        *management_environment(),
+        *runtime_environment(),
+        "CALLER_RECORDING_ACCOUNT",
+        "CALLER_RECORDING_ENVIRONMENT",
+        "CALLER_TEST_RECORDING_ENABLED",
+    }:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
@@ -289,7 +298,7 @@ class Journey:
         )
         management_settings = ManagementSettings()
         runtime_settings = load(monkeypatch, runtime, RuntimeSettings)
-        late = Late()
+        self.transport = Late()
         self.management = asyncio.run(
             build_live_management(
                 management_settings,
@@ -308,7 +317,7 @@ class Journey:
                     }
                 ),
                 http=identity_keys(),
-                test_transport=late,
+                test_transport=self.transport,
             )
         )
         composition = build_live_runtime(
@@ -328,14 +337,14 @@ class Journey:
             configuration_transport=httpx.ASGITransport(app=self.management.api),
             text_transport=model_transport(self.model_requests),
         )
-        if recording is not None:
-            composition.runtime._live_socket_factory = AsyncMock(
-                side_effect=lambda *a, **kw: Live()
-            )
+        self.live = AsyncMock(side_effect=lambda *a, **kw: Live())
+        composition.runtime._live_socket_factory = self.live
+        self.service = composition.runtime
+        self.service.status._connect = AsyncMock()
         self.runtime = create_app(
             runtime_settings, dependencies=composition.dependencies, runtime=composition.runtime
         )
-        late.target = httpx.ASGITransport(app=self.runtime)
+        self.transport.target = httpx.ASGITransport(app=self.runtime)
 
     def publish(self, prompt: str) -> None:
         """An editor publishes: the welcome agent gets a new prompt (through the repository)."""
@@ -543,26 +552,8 @@ class Blob:
         self.metadata, self.data = None, b""
 
 
-@pytest.mark.parametrize("enabled,request_record", [(True, True), (True, False), (False, True)])
-def test_tester_voice_through_both_apps(monkeypatch, enabled, request_record):
-    blob = Blob()
-    container = Mock(close=AsyncMock())
-    container.get_blob_client.return_value = blob
-    for app in ("caller_runtime", "management_app"):
-        monkeypatch.setattr(
-            f"{app}.adapters.recording_store.ContainerClient", Mock(return_value=container)
-        )
-    world = Journey(monkeypatch, recording=enabled)
-    world.publish(PUBLISHED_PROMPT)
-    api = world.management.api
-    api.state.ready = True
-    headers = bearer_headers()
-    with (
-        TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client,
-        ExitStack() as stack,
-    ):
-        stack.callback(api.state.recording_access.service.playback.close)
-
+def speech(client, api, headers, request_record):
+    with ExitStack() as stack:
         # Route the relay's real authenticated upgrade back through the same ASGI portal.
         async def connect(url, *, additional_headers, subprotocols, **options):
             connection = client.websocket_connect(
@@ -612,6 +603,81 @@ def test_tester_voice_through_both_apps(monkeypatch, enabled, request_record):
             assert packet["bytes"] == frame + ASSISTANT
             socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
             assert receive_until(socket, "ended")[-1]["cleanupStatus"] == "complete"
+        return ready, ticket
+
+
+@pytest.mark.parametrize("request_record", [False, True])
+def test_unbound_upgrade_preserves_legacy_speech_and_status(monkeypatch, request_record):
+    from management_app.adapters.runtime_status_client import checked
+
+    storage = Mock(side_effect=AssertionError("unbound storage access"))
+    for app in ("caller_runtime", "management_app"):
+        monkeypatch.setattr(f"{app}.adapters.recording_store.ContainerClient", storage)
+    world = Journey(monkeypatch)
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+    headers = bearer_headers()
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        response = client.get("/v1/console/recording-availability", headers=headers)
+        assert response.status_code == 200 and response.json() == {"available": False}
+        assert world.transport.status_requests == 0
+        assert world.service.recording.recorder is None
+        assert api.state.management_startup.expiry is None
+        assert not hasattr(api.state, "recording_access")
+        assert not any(path.startswith("/v1/recordings") for path in api.openapi()["paths"])
+        status = client.get(
+            "/v1/status",
+            headers={
+                "Host": RUNTIME_HOST,
+                "Authorization": "Bearer "
+                + workload_token(
+                    RUNTIME_REGISTRATION, "Caller.Management", oid=MANAGEMENT_PRINCIPAL
+                ),
+            },
+        )
+        assert status.status_code == 200
+        assert "testRecordingAvailable" not in checked(status.json())["voice"]
+        ready, _ = speech(client, api, headers, request_record)
+        if request_record:
+            assert ready["recording"] == {"active": False}
+        else:
+            assert "recording" not in ready
+        assert world.transport.status_requests == 0
+        # Same synthetic greeting and routing requests as the pre-recording pair.
+        assert len(world.model_requests) == 2
+        world.live.assert_awaited_once()
+        assert not any(
+            event["event"].startswith("recording.") and event["event"] != "recording.refused"
+            for event in world.runtime.state.telemetry.events
+        )
+    storage.assert_not_called()
+    assert not world.calls.records
+
+
+@pytest.mark.parametrize("enabled,request_record", [(True, True), (True, False), (False, True)])
+def test_tester_voice_through_both_apps(monkeypatch, enabled, request_record):
+    blob = Blob()
+    container = Mock(close=AsyncMock())
+    container.get_blob_client.return_value = blob
+    for app in ("caller_runtime", "management_app"):
+        monkeypatch.setattr(
+            f"{app}.adapters.recording_store.ContainerClient", Mock(return_value=container)
+        )
+    world = Journey(monkeypatch, recording=enabled)
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+    headers = bearer_headers()
+    with (
+        TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client,
+        ExitStack() as stack,
+    ):
+        stack.callback(api.state.recording_access.service.playback.close)
+        response = client.get("/v1/console/recording-availability", headers=headers)
+        assert response.json() == {"available": enabled}
+        assert world.transport.status_requests == 1
+        ready, ticket = speech(client, api, headers, request_record)
 
         telemetry = world.runtime.state.telemetry
         if not request_record or not enabled:

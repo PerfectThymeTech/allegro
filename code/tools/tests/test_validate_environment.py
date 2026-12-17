@@ -53,6 +53,16 @@ def test_repository_int_environment_is_valid():
     assert report.errors == []
 
 
+def test_invalid_recording_upgrade_can_revert_to_the_unbound_inputs(base):
+    original = read(base)
+    assert "recordings" not in original["app_environment"]
+    for binding in ({"enabled": True}, {"account_name": "synthetic123", "enabled": "false"}):
+        mutate(base, "app_environment.recordings", binding)
+        assert any(key.startswith("app_environment.recordings.") for key, _ in problems(base))
+        write(base, original)
+        assert not problems(base)
+
+
 def test_recordings_require_a_dedicated_account_and_explicit_int_only_enablement(base):
     setting = "app_environment.recordings"
     account = {"account_name": "callerintrecordings"}

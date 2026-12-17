@@ -6,6 +6,22 @@ audio for checks. Never attach audio, peaks, credentials, raw requests, provider
 storage paths to an incident. See [policy](../security.md#test-voice-recordings),
 [API](../conversation-endpoints.md#test-recordings-v1) and [alerts](monitoring.md#recording-alerts).
 
+## Unbound delivery and reversal
+
+Leave all environments unbound. Verify [the disabled upgrade](../../specs/122-test-voice-recordings/quickstart.md#disabled-increment-fr-002-and-sc-001)
+against the unchanged inputs: no new settings, grants, storage, recording alerts, playback
+routes or sweep. Reject bad inputs without replacing the working configuration. To undo
+this source increment, revert it through review. Check the previous application pair in
+reverse upgrade order with the same inputs: legacy status, admission, speech, stop and
+cleanup must work without a migration or erasure. Never remove a bound store as rollback.
+
+[#267](https://github.com/PerfectThymeTech/allegro/issues/267) owns activation. Complete
+independent application, privacy/security and infrastructure/operations reviews and
+resolve findings against the resulting revision before activation or the first affected
+live operation, whichever comes first. Require separate authorization for each operation.
+Pushing to `main` triggers image publication: block merge unless the release owner verifies
+prevention or publication prerequisites, including #196, are met. Do not reuse the old pair.
+
 ## Before enabling capture
 
 1. Review the `int` [environment binding](../environments.md#test-recording-binding), the
@@ -55,7 +71,7 @@ storage paths to an incident. See [policy](../security.md#test-voice-recordings)
 ## Expiry and reconciliation
 
 Access ends at UTC start plus 30 days. Azure lifecycle deletes append blobs by **creation**
-age, asynchronously. Management independently lists metadata at startup and hourly even with
+age, asynchronously. Bound management independently lists metadata at startup and hourly even with
 capture off (256 per page, 50-minute pass, resume at the last completed page). It conditionally
 removes expired objects using a system audit. Compare the oldest start and remaining count
 with sweep results and Azure `StorageDelete` diagnostics; distinguish service lifecycle actions

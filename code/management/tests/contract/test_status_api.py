@@ -135,6 +135,20 @@ def test_availability_refuses_non_testers_and_foreign_origins_before_fetch(secur
     fetch.assert_not_awaited()
 
 
+def test_unbound_tester_gets_local_unavailability_without_disabling_status(security):
+    identity, _ = security
+    client = console(identity, None)
+    signed_in(identity, client, TESTER)
+    response = client.get(AVAILABILITY, headers={"Origin": ORIGIN})
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json() == {"available": False}
+
+    general, runtime, _ = build(identity)
+    signed_in(identity, general, TESTER)
+    assert general.get("/v1/status").json()["status"] == RUNTIME_BODY
+    assert runtime.calls == 1
+
+
 def test_availability_accepts_only_the_verified_tester_application(security, signing_key):
     identity, _ = security
     body = RUNTIME_BODY | {"voice": RUNTIME_BODY["voice"] | {"testRecordingAvailable": True}}
