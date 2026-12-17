@@ -13,6 +13,7 @@ from pathlib import Path
 from threading import Event
 from time import monotonic
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import psutil
@@ -192,6 +193,63 @@ def test_stream_filters_split_and_oversized_records_without_losing_privacy_signa
     assert len(output.tail) == 65536
     with pytest.raises(RuntimeError, match="editor_private_marker_detected"):
         output.check_privacy()
+
+
+@pytest.fixture
+def windows_command(monkeypatch, tmp_path):
+    tools = SMOKE.build_tools()
+    job = Mock()
+    process = Mock()
+    process.poll.return_value = None
+    reader = Mock(ident=1)
+    monkeypatch.setattr(tools, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(tools, "WindowsJob", lambda: job)
+    monkeypatch.setattr(psutil, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(tools, "Thread", lambda **kwargs: reader)
+    command = tools.owned_process(["worker"], cwd=tmp_path, env={}, marker=b"private-marker")
+    return command, process, reader, job
+
+
+@pytest.mark.parametrize("gone", [psutil.NoSuchProcess(123), ProcessLookupError()])
+def test_fallback_kill_preserves_timeout_after_exit(windows_command, gone):
+    command, process, reader, job = windows_command
+    timeout = subprocess.TimeoutExpired("worker", 1)
+    process.kill.side_effect = gone
+    with pytest.raises(subprocess.TimeoutExpired) as caught:
+        with command as (_, output):
+            output.complete = True
+            output.check_privacy = Mock(wraps=output.check_privacy)
+            raise timeout
+
+    assert caught.value is timeout
+    job.terminate.assert_called_once_with()
+    process.kill.assert_called_once_with()
+    process.wait.assert_called_once_with(timeout=5)
+    reader.join.assert_called_once_with(timeout=5)
+    output.check_privacy.assert_called_once_with()
+    job.kernel.CloseHandle.assert_called_once_with(job.handle)
+
+
+def test_fallback_kill_propagates_denied_termination(windows_command):
+    command, process, _, job = windows_command
+    process.kill.side_effect = psutil.AccessDenied(123)
+    with pytest.raises(psutil.AccessDenied):
+        with command:
+            raise subprocess.TimeoutExpired("worker", 1)
+    job.kernel.CloseHandle.assert_called_once_with(job.handle)
+
+
+@pytest.mark.parametrize("failure", ["process_output_incomplete", "editor_private_marker_detected"])
+def test_fallback_kill_still_checks_output_after_exit(windows_command, failure):
+    command, process, _, job = windows_command
+    process.kill.side_effect = psutil.NoSuchProcess(123)
+    with pytest.raises(RuntimeError, match=failure):
+        with command as (_, output):
+            if failure == "editor_private_marker_detected":
+                output.feed(b"private-marker")
+                output.complete = True
+            raise subprocess.TimeoutExpired("worker", 1)
+    job.kernel.CloseHandle.assert_called_once_with(job.handle)
 
 
 def test_outer_timeout_reaps_nested_editor_group_before_disposal(checkout):

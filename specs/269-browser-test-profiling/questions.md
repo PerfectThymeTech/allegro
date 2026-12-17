@@ -2,14 +2,21 @@
 feature: 269-browser-test-profiling
 gate: converge
 round: 1
-status: open
+status: answered
 ---
 
-# Convergence pass 1: verification hold
+# Answered: convergence pass 1 verification hold
 
-## Q1: Separate Windows cleanup failure
+### Q1: Separate Windows cleanup failure
 
 **Question:** Should the Windows process-cleanup race be tracked separately while this draft stays paused?
+
+**Answer:** [@marvinbuss directed separate tracking in #271](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7809915834)
+and a hold pending that fix and subsequent Windows verification. The
+[supervisor fix](https://github.com/PerfectThymeTech/allegro/pull/272)
+landed on main at `4ad90a1b48e5c0033089176bd205b80fab3c650e`.
+Resume only T026's unchanged offline selection. No SC-007 waiver, retry,
+profiling change, parent work or activation is authorized.
 
 **Recommended:** Track a separate supervisor fix. The images case passed in both selections. The original workspace
 failure was not reproduced, and a different cleanup failure prevented

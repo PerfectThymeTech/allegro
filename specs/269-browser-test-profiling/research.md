@@ -163,8 +163,37 @@ the kill ran, masking the expected timeout. This test, `WindowsJob`,
 definitions as in `255fbb9c` (#235). The later cleanup failure is not an
 explanation for the earlier copy failure.
 
-**Disposition.** T026 remains open; the full Windows selection did not pass.
+**Initial disposition.** T026 remained open; the full Windows selection did not pass.
 No T025 fix is justified by F1 alone. Track the confirmed Windows cleanup
 race as a separate supervisor fix with a deterministic regression, preserving
 the original exception, process ownership, bounded cleanup and privacy checks.
 Do not infer a pass from the isolated result or from Ubuntu CI.
+
+### Verification after the separate supervisor fix
+
+The [maintainer decision](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7809915834)
+tracked the cleanup race in [#271](https://github.com/PerfectThymeTech/allegro/issues/271).
+[PR #272](https://github.com/PerfectThymeTech/allegro/pull/272) landed as
+`4ad90a1b48e5c0033089176bd205b80fab3c650e`. The fallback kill now tolerates
+an already-gone process while retaining the bounded wait, reader, privacy and
+handle checks. It does not change workspace copy or lock validation.
+
+On Windows, with `b5f5561b` and that exact main revision integrated in a
+private checkout, the original selection ran once, with the standard
+fixtures, no diagnostic observer and unchanged timeouts. CPython 3.14.10,
+pytest 9.2.0 and psutil 7.2.2: **277 passed, zero failed or skipped**
+in 161.28 seconds. This is a test result, not performance evidence.
+
+| Selection | Passed |
+| --- | ---: |
+| `test_management_profile.py`, including `changes6` (`images`) | 228 |
+| `test_smoke.py`, including nested timeout and five new fallback cases | 46 |
+| Unprivileged native jobs, independent Windows validation, full native commands | 3 |
+
+All 277 node IDs were distinct. The original images assertion verified the
+same commands and untouched sentinel. The nested timeout and new tests
+covered process disappearance, genuine access failure, incomplete output
+and privacy enforcement. The isolated recorder contract also passed with
+reviewed locks unchanged. The precise underlying cause of the first copy
+failure is still unknown; it did not recur. Only the separate cleanup race
+is attributed to #272. No check was relaxed and no profiling run was used.
