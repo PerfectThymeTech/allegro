@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from contextlib import nullcontext
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -171,7 +172,16 @@ def run(*arguments: str) -> None:
     )
     try:
         # The management suite alone takes about 15 minutes on the Windows runner.
-        subprocess.run(arguments, cwd=ROOT, env=values, check=True, timeout=1800)
+        phase = nullcontext()
+        if values.get("CI_DELIVERY_DIR") and "pytest" in arguments and "quick" not in arguments:
+            from ci_observe import observe_pytest
+
+            for project in ("tools", "backend", "management", "e2e"):
+                if f"code/{project}" in arguments:
+                    phase = observe_pytest("journey" if project == "e2e" else project, values)
+                    break
+        with phase:
+            subprocess.run(arguments, cwd=ROOT, env=values, check=True, timeout=1800)
     finally:
         if saved is not None:
             restore_frontend_lock(saved)

@@ -283,7 +283,7 @@ def test_existing_pytest_invocation_records_only_counts(observe, tmp_path, monke
     phase = "tools"
     monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
     env = {}
-    with observe.pytest_phase(phase, env):
+    with observe.observe_pytest(phase, env):
         result = subprocess.run(
             [
                 sys.executable,
@@ -291,6 +291,8 @@ def test_existing_pytest_invocation_records_only_counts(observe, tmp_path, monke
                 "pytest",
                 "-q",
                 str(Path(__file__).with_name("test_run_pester.py")),
+                "-k",
+                "test_a_missing_powershell_fails_without_claiming_success",
             ],
             env=os.environ | env,
             capture_output=True,
@@ -299,21 +301,65 @@ def test_existing_pytest_invocation_records_only_counts(observe, tmp_path, monke
     assert result.returncode == 0, result.stderr
     (row,) = observe.read_phases(tmp_path)
     assert row["id"] == phase and row["outcome"] == "success"
-    assert row["passed"] == 3 and row["skipped"] == row["failed"] == 0
+    assert row["passed"] == 1 and row["skipped"] == row["failed"] == 0
     assert "test_run_pester" not in json.dumps(row)
+
+
+def test_full_invocations_are_unchanged_and_observation_survives_failure(
+    observe, tmp_path, monkeypatch
+):
+    import ci
+
+    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
+    monkeypatch.setattr(ci, "save_frontend_lock", lambda: None)
+    calls = []
+
+    def run(command, *, cwd, env, check, timeout):
+        assert check and timeout == 1800 and "CI_DELIVERY_COUNTS" in env
+        calls.append(command)
+        if "code/management" in command:
+            raise subprocess.CalledProcessError(7, command)
+
+    monkeypatch.setattr(ci.subprocess, "run", run)
+    monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
+    with pytest.raises(subprocess.CalledProcessError) as exc:
+        ci.main()
+    assert exc.value.returncode == 7
+    monkeypatch.setattr(sys, "argv", ["ci.py", "e2e"])
+    ci.main()
+    assert calls == [
+        (
+            "uv",
+            "run",
+            "--directory",
+            f"code/{p}",
+            "--locked",
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "--tb=short",
+        )
+        for p in ("backend", "management", "e2e")
+    ]
+    assert [(p["id"], p["outcome"]) for p in observe.read_phases(tmp_path)] == [
+        ("backend", "success"),
+        ("management", "failure"),
+        ("journey", "success"),
+    ]
 
 
 def test_disabled_or_broken_recording_preserves_pytest_exit(observe, tmp_path, monkeypatch):
     monkeypatch.delenv("CI_DELIVERY_DIR", raising=False)
     env = {}
-    with observe.pytest_phase("management", env):
+    with observe.observe_pytest("management", env):
         assert env == {}
     path = tmp_path / "file"
     path.touch()
     monkeypatch.setenv("CI_DELIVERY_DIR", str(path))
     with (
         pytest.raises(subprocess.CalledProcessError) as exc,
-        observe.pytest_phase("management", env),
+        observe.observe_pytest("management", env),
     ):
         raise subprocess.CalledProcessError(5, ["pytest"])
     assert exc.value.returncode == 5 and env == {}

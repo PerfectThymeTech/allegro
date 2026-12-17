@@ -1,10 +1,14 @@
 """Collect optional Foundation timings and exchange only bounded delivery-v1 notices."""
 
 import json
+import os
 import re
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from pathlib import Path
+from uuid import uuid4
 
 TITLE = "delivery-v1"
 MAX_BYTES = 4096
@@ -194,3 +198,119 @@ class Recorder:
             except Exception:
                 # Catch recording failures only, never the exception from the measured work.
                 pass
+
+
+def cache_state(evidence: str | None, *, enabled=True) -> str:
+    if not enabled:
+        return "not-applicable"
+    return {"true": "hit", "false": "miss", "partial": "partial"}.get(evidence, "unknown")
+
+
+def read_phases(directory: Path) -> list[dict]:
+    """Read only this job's sequential, bounded delivery records, never browser profiles."""
+    phases = []
+    ordinals = Counter()
+    for index in range(MAX_PHASES):
+        path = directory / f"delivery-{index}.json"
+        if not path.is_file() or path.is_symlink():
+            break
+        with path.open("rb") as stream:
+            phase = json.loads(stream.read(MAX_BYTES + 1), object_pairs_hook=_unique)
+        if not _valid_phase(phase) or not any(phase["id"] in ids for ids in PHASES.values()):
+            raise ValueError("Invalid local phase")
+        ordinals[phase["id"]] += 1
+        if phase["ordinal"] != ordinals[phase["id"]]:
+            raise ValueError("Invalid local ordinal")
+        phases.append(phase)
+    return phases
+
+
+@contextmanager
+def local_phase(name: str):
+    """Opt in with an empty, private job directory. Never intercept the command exception."""
+    directory = os.environ.get("CI_DELIVERY_DIR")
+    if not directory:
+        yield {}
+        return
+    recorder = Recorder()
+    try:
+        with recorder.phase(name) as counts:
+            yield counts
+    finally:
+        with suppress(Exception):
+            (phase,) = recorder.phases
+            root = Path(directory)
+            previous = read_phases(root)
+            if len(previous) < MAX_PHASES:
+                phase["ordinal"] = 1 + sum(p["id"] == name for p in previous)
+                with (root / f"delivery-{len(previous)}.json").open(
+                    "x", encoding="ascii"
+                ) as stream:
+                    json.dump(phase, stream, separators=(",", ":"))
+
+
+class TestCounts:
+    """One result per pytest item. A teardown error supersedes the call outcome."""
+
+    def __init__(self):
+        self.items = {}
+
+    def pytest_runtest_logreport(self, report):
+        with suppress(Exception):
+            if report.outcome == "failed":
+                self.items[report.nodeid] = "failed"
+            elif report.outcome == "skipped" or report.when == "call":
+                self.items.setdefault(report.nodeid, report.outcome)
+
+    def totals(self):
+        counts = Counter(self.items.values())
+        return {key: counts[key] for key in COUNTERS}
+
+
+def pytest_configure(config):
+    """Invoked as a plugin only for the observed pytest child, not its subprocesses."""
+    with suppress(Exception):
+        path = os.environ.pop("CI_DELIVERY_COUNTS", None)
+        if not path:
+            return
+        counts = TestCounts()
+        config.pluginmanager.register(counts)
+
+        def finish():
+            with suppress(Exception), Path(path).open("x", encoding="ascii") as stream:
+                json.dump(counts.totals(), stream)
+
+        config.add_cleanup(finish)
+
+
+@contextmanager
+def observe_pytest(name: str, env: dict[str, str]):
+    """Collect only three integers from the existing invocation, with no pytest flags."""
+    path = None
+    with suppress(Exception):
+        directory = os.environ.get("CI_DELIVERY_DIR")
+        if directory and (root := Path(directory).resolve()).is_dir():
+            path = root / f"counts-{uuid4().hex}.json"
+            env.update(
+                CI_DELIVERY_COUNTS=str(path),
+                PYTEST_PLUGINS=",".join(filter(None, [env.get("PYTEST_PLUGINS"), "ci_observe"])),
+                PYTHONPATH=os.pathsep.join(
+                    filter(None, [env.get("PYTHONPATH"), str(Path(__file__).parent)])
+                ),
+            )
+            env.pop("CI_DELIVERY_DIR", None)
+    with local_phase(name) as counts:
+        try:
+            yield
+        finally:
+            if path is not None:
+                with suppress(Exception):
+                    if path.is_file() and not path.is_symlink() and path.stat().st_size <= 256:
+                        with path.open("rb") as stream:
+                            values = json.loads(stream.read(256), object_pairs_hook=_unique)
+                        if values.keys() == COUNTERS and all(
+                            _integer(v, 0, 2**31 - 1) for v in values.values()
+                        ):
+                            counts.update(values)
+                with suppress(OSError):
+                    path.unlink(missing_ok=True)

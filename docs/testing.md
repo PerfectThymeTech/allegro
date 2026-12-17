@@ -62,6 +62,12 @@ reader joins it by check ID and validates the run, attempt, job, OS and candidat
 Missing or invalid notices leave provider timings intact, not a zero count or a cache
 miss. A recording or write error must not change the measured command's exit status.
 
+Producer observation is off by default. To sample an existing full invocation, set
+`CI_DELIVERY_DIR` to a fresh empty temporary directory for that job only. The pytest
+plugin counts each item once, including setup skips and teardown errors. Only the
+three totals cross the process boundary. `ci_observe.read_phases` reads the numbered
+delivery records, not #223 browser profiles. Delete the directory after use.
+
 ## Management browser suites
 
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.
