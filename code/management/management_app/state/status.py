@@ -12,22 +12,26 @@ from management_app.state.editor_draft import EditorServices
 Document = dict[str, Any]
 
 
-def when(value: object) -> str:
-    """`2026-11-11T10:00:00Z` as `2026-11-11 10:00:00 UTC`; nothing as `Never`."""
-    if not isinstance(value, str) or not value:
-        return "Never"
-    return value[:19].replace("T", " ") + " UTC"
+def _field(label: str, value: str, instant: str = "") -> dict[str, str]:
+    return {"label": label, "value": value, "instant": instant}
+
+
+def _time_field(label: str, instant: object, prefix: str = "") -> dict[str, str]:
+    if not isinstance(instant, str) or not instant:
+        return _field(label, prefix + "–" if prefix else "Never")
+    return _field(label, prefix, instant)
 
 
 def reachable(value: object) -> str:
     return "Reachable" if value is True else "Unreachable"
 
 
-def last_call(model: Document) -> str:
+def last_call(model: Document) -> dict[str, str]:
     outcome = model.get("lastCallOutcome")
     if outcome is None:
-        return "No call yet"
-    return f"{'Succeeded' if outcome == 'success' else 'Failed'} at {when(model.get('lastCallAt'))}"
+        return _field("Last call", "No call yet")
+    prefix = "Succeeded at " if outcome == "success" else "Failed at "
+    return _time_field("Last call", model.get("lastCallAt"), prefix)
 
 
 def sections(body: Document) -> list[Document]:
@@ -38,11 +42,9 @@ def sections(body: Document) -> list[Document]:
             "id": "status-runtime",
             "title": "Conversation service",
             "state": reachable(runtime.get("reachable")),
-            "fields": [
-                {"label": "Checked", "value": when(runtime.get("checkedAt"))},
-            ]
+            "fields": [_time_field("Checked", runtime.get("checkedAt"))]
             + (
-                [{"label": "Last success", "value": when(runtime.get("lastSuccessAt"))}]
+                [_time_field("Last success", runtime.get("lastSuccessAt"))]
                 if not runtime.get("reachable")
                 else []
             ),
@@ -58,10 +60,10 @@ def sections(body: Document) -> list[Document]:
             "title": "Text model",
             "state": reachable(text.get("reachable")),
             "fields": [
-                {"label": "Foundry service", "value": str(text.get("endpointHost", ""))},
-                {"label": "Deployment", "value": str(text.get("deployment", ""))},
-                {"label": "Checked", "value": when(text.get("checkedAt"))},
-                {"label": "Last call", "value": last_call(text)},
+                _field("Foundry service", str(text.get("endpointHost", ""))),
+                _field("Deployment", str(text.get("deployment", ""))),
+                _time_field("Checked", text.get("checkedAt")),
+                last_call(text),
             ],
         }
     )
@@ -71,11 +73,11 @@ def sections(body: Document) -> list[Document]:
             "title": "Voice model",
             "state": reachable(voice.get("reachable")),
             "fields": [
-                {"label": "Foundry service", "value": str(voice.get("endpointHost", ""))},
-                {"label": "Region", "value": str(voice.get("region", ""))},
-                {"label": "Deployment", "value": str(voice.get("model", ""))},
-                {"label": "Checked", "value": when(voice.get("checkedAt"))},
-                {"label": "Last call", "value": last_call(voice)},
+                _field("Foundry service", str(voice.get("endpointHost", ""))),
+                _field("Region", str(voice.get("region", ""))),
+                _field("Deployment", str(voice.get("model", ""))),
+                _time_field("Checked", voice.get("checkedAt")),
+                last_call(voice),
             ],
         }
     )
