@@ -7,11 +7,23 @@ Resume only after independent domain review and renewed human approval.
 Paths are repository-relative. Write failing tests before changing behavior;
 keep existing commands and exit semantics.
 
-**Workflow dependencies:** follow the [ownership boundary](plan.md#constitution-check).
-CI owners implement workflow changes in dedicated PRs, not #236. For T013,
-T014, T018, T019 and T026 link the separately reviewed revision and verify
-the stated result in `specs/226-ci-delivery-latency/gates.md`. Do not tick
-an integration task on a proposal, fixture or handoff alone.
+**Tools first.** All tasks below belong to #236. No task edits workflows,
+requires a downstream PR to land or authorizes activation. Before approval,
+link the dedicated SDD issues and confirm the proposed owners and acceptance
+criteria in the [integration register](plan.md#integration-register).
+Record issue references and independent domain reviews in `gates.md`.
+
+| Tools handoff | Separate owner and required integration evidence |
+| --- | --- |
+| T013–T015 → W1 | CI integration: real producer summaries, notice round-trip and wired overhead |
+| T009–T010, T014 → W2 | CI reporting: bounded scheduled collection, provenance and weekly parity |
+| T017, T019–T020 → W3 | CI check policy: live ready events, named receipts, failure propagation and independent checks |
+| T016, T018 → W4 | Actions security: trusted controller isolation and safe rechecks |
+| T021–T028 → W5 | CI integration and [#230](https://github.com/PerfectThymeTech/allegro/issues/230): observed shadow selections alongside full results, no enforcement |
+
+These are handoffs, not completed integrations. Each owning PR must prove
+the register's criteria in its own ledger. [#232](https://github.com/PerfectThymeTech/allegro/issues/232)
+tracks their combined outcome separately.
 
 ## Phase 1: Setup
 
@@ -36,21 +48,21 @@ then compare CLI and weekly output from identical input without any selector.
 - [X] T010 [US1] Implement shared weekly/CLI reduction, statistics, sample thresholds, queue-first tables, phase drill-down, demand comparison and typed JSON in `code/tools/scripts/ci_delivery.py` following [data-model.md](data-model.md#cohorts-and-calculations) and [the contract](contracts/delivery.md#maintainer-reader). Show incomplete windows and exclusions explicitly (FR-006–FR-008, FR-018; SC-001, SC-002, SC-004, SC-005).
 - [X] T011 [US1] Record disjoint outcomes and timings from existing tools, backend, management and journey pytest invocations in `code/tools/scripts/ci.py` and `code/tools/scripts/ci_observe.py` per [data-model.md](data-model.md#identity-and-lifecycle) `Phase.observation`. Keep #223 detail optional; verify the producer agreement with #238/#242, no duplicate profiling (FR-002–FR-005).
 - [X] T012 [US1] Instrument existing image build, scan, smoke and test boundaries in `code/tools/scripts/test_images.py`, Terraform summaries in `code/tools/scripts/verify_terraform.py` and Pester results in `code/tools/scripts/run_pester.py` per [data-model.md](data-model.md#identity-and-lifecycle) `Phase.observation`; preserve failure and cleanup paths (FR-002–FR-005).
-- [ ] T013 [US1] First extend `code/tools/tests/test_ci_delivery.py` for all four [inventory cases](contracts/delivery.md#candidate-inventory), both landing orders, unknown digests, retries and separate nightly/manual Windows cohorts. In `code/tools/scripts/ci_delivery.py` retain historical mappings and register only verified landed workflow blobs by event per [data-model.md](data-model.md#identity-and-lifecycle) `Run.candidate` and `Job.execution`. Verify the dedicated `.github/workflows/ci.yml` integration with `code/tools/scripts/ci_observe.py`: event/checkout identity, cache outputs, harness counts, summary and notice per executing producer including the failure probe. No extra tests in CI, raw output or status dependency (FR-001–FR-008).
-- [ ] T014 [US1] Verify the dedicated `.github/workflows/ci-delivery.yml` default-branch hourly collection and weekly reduction per [the slice contract](contracts/delivery.md#incremental-collection). Test parity across digest boundaries, artifact retention, pins, summary limits, unchanged Foundation permissions and no dispatch or test triggers in `code/tools/tests/test_ci_policy.py` and `code/tools/tests/test_ci_delivery.py` (FR-007, FR-008).
-- [ ] T015 [US1] Document reporting, `--windows`, retention, failure modes and Mermaid timing sequence in `docs/testing.md`. Confirm the [#238 handoff](contracts/delivery.md#optional-producer-data) before profile wiring; test absent, duplicate and mismatched inputs, cache separation and distinct endpoints without double counting in `code/tools/tests/test_ci_observe.py`. Follow [pre-merge checks](quickstart.md#pre-merge-evidence-after-approval) for organic history, interrupted runs, notice round-trip, two-minute diagnosis and overhead under 10 s per job. Record actual samples and gaps separately from fixtures in `specs/226-ci-delivery-latency/gates.md` (SC-001–SC-003).
+- [ ] T013 [US1] First extend `code/tools/tests/test_ci_delivery.py` for the [landed #253 identities and four inventory cases](contracts/delivery.md#candidate-inventory), wrong workflow/event, unknown blobs, retries and separate nightly/manual Windows. In `code/tools/scripts/ci_delivery.py` retain historical mappings and register verified landed blobs only per [data-model.md](data-model.md#identity-and-lifecycle) `Run.candidate` and `Job.execution`. Keep unlanded #235 cases synthetic (FR-001–FR-008).
+- [ ] T014 [US1] In `code/tools/tests/test_ci_observe.py` and `code/tools/tests/test_ci_policy.py` first test clean installs, upgrades and absent, invalid or broken opt-in across existing producers. Preserve commands, counts and exits without new side effects. Test local summary/notice serialization, harness and probe counts, unknown cache state and isolation from [#238 T024](contracts/delivery.md#optional-producer-data). Address gaps in `code/tools/scripts/ci_observe.py` and existing producer hooks only. No workflow or profile wiring (FR-003–FR-005, FR-008, FR-020).
+- [ ] T015 [US1] Document reporting, `--windows`, retention, failure modes, opt-in and Mermaid timing sequence in `docs/testing.md`. Verify [slice parity](contracts/delivery.md#incremental-collection) across digests under simulated quota in `code/tools/tests/test_ci_delivery.py`. Follow [pre-merge checks](quickstart.md#pre-merge-evidence-after-approval) for organic history, interrupted runs, two-minute diagnosis and real observer overhead under 10 s per job. Record samples and gaps separately from fixtures in `specs/226-ci-delivery-latency/gates.md` (FR-007, FR-008; SC-001–SC-003).
 
 ## Phase 4: US2 — Full validation for the current candidate (P1)
 
-**Independent check:** replay ready twice without a push. Both events start
-full runs; uncertain ordering prevents cancellation, not validation. Invalid
-or missing mandatory evidence must still block the aggregate.
+**Independent check:** replay two ready events without a push. Expect two
+distinct full-run identities and no cancellation on uncertain ordering.
+Reject invalid or missing evidence offline, without changing the live gate.
 
-- [ ] T016 [P] [US2] In `code/tools/tests/test_ci_policy.py` replay the [offline controller cases](quickstart.md#offline-checks-first) with fake GitHub reads and writes. Assert the exact older ID only after recheck for new revisions and same-SHA ready events. Cover stale, repeated, ambiguous, changed-on-recheck, cross-PR and non-PR events, and protect queued and running ready runs. Assert isolated permissions, trusted checkout only, no artifacts and fresh validation without the controller (FR-009, FR-010; SC-006).
-- [ ] T017 [P] [US2] Extend `code/tools/tests/test_static_checks.py` to assert exact dependencies for all four [inventories](contracts/delivery.md#candidate-inventory). Exercise valid, empty, missing, duplicate, wrong-SHA, prior-attempt, draft-only, skipped, failed, timeout and cancelled evidence. Swap equal-count sets and substitute same-SHA nightly/manual Windows, profiles or all-ref reports: reject all. Test drafts missing #235 result or receipt after integration, no duplicate scans and no Windows dependency after #253. Preserve Ubuntu commands, scans, pins, permissions, timeouts, names and four independent checks (FR-011–FR-013).
-- [ ] T018 [US2] Implement the [rechecked cancellation contract](contracts/delivery.md#pr-cancellation) in `code/tools/scripts/ci_cancel.py`. Verify separate `.github/workflows/ci.yml` and `.github/workflows/ci-cancel.yml` integration isolates runs and starts fresh full validation on every ready transition. Only the trusted default-branch controller may cancel; no PR checkout or artifact use. Preserve Foundation and reporter permissions. Leave uncertain cases running (FR-009, FR-010; SC-006).
-- [ ] T019 [US2] Verify the dedicated `.github/workflows/ci.yml` reducer requires named successes and [distinct terminal receipts](contracts/delivery.md#candidate-inventory) in `Project checks` on `always()`, naming every offending job/reason. Require Ubuntu native, images, Terraform and journey; native Windows only before #253; #235's single `candidate-history` from integration even on drafts. Verify actual checkout and event binding independently of telemetry per [data-model.md](data-model.md#identity-and-lifecycle) `Run.candidate` and `Attempt.number` (FR-011–FR-013).
-- [ ] T020 [US2] Document candidate identity, reruns, controller trust and ordering checks, safe overlap, disabling cancellation, missing evidence and independent checks in `docs/testing.md`; verify the event matrix, reducer cases and separate last-applicable signal per event from `specs/226-ci-delivery-latency/quickstart.md` (FR-006, FR-009–FR-012; SC-006).
+- [ ] T016 [P] [US2] In `code/tools/tests/test_ci_policy.py` replay the [offline controller cases](quickstart.md#offline-checks-first) with paired metadata snapshots. Expect only the proven older ID after recheck, never a write. Cover stale, repeated, ambiguous, changed-on-recheck, cross-PR and non-PR events and protect queued and running ready runs (FR-009, FR-010; SC-006).
+- [ ] T017 [P] [US2] In `code/tools/tests/test_ci_delivery.py` test synthetic receipts for all four [inventories](contracts/delivery.md#candidate-inventory): valid, empty, missing, duplicate, wrong-SHA, prior-attempt, draft-only, skipped, failed, timeout and cancelled. Reject equal-count swaps, same-SHA Windows diagnostics, profiles, all-ref substitution and drafts missing applicable #235 evidence (FR-011–FR-013).
+- [ ] T018 [US2] Implement only the pure [rechecked cancellation decision](contracts/delivery.md#pr-cancellation) in `code/tools/scripts/ci_cancel.py`. Return no target on uncertainty. No live adapter, credentials, network or workflow entry point (FR-009, FR-010, FR-020; SC-006).
+- [ ] T019 [US2] Implement offline fixture evaluation of [distinct terminal receipts](contracts/delivery.md#candidate-inventory) in `code/tools/tests/test_ci_delivery.py` against named membership, reporting job/reason. Bind checkout and event per [data-model.md](data-model.md#identity-and-lifecycle) `Run.candidate` and `Attempt.number`. Never mint receipts from observations or publish a gate result (FR-011–FR-013).
+- [ ] T020 [US2] Document candidate identity, retries, future controller trust, safe overlap, missing evidence and independent checks in `docs/testing.md`. Verify offline event cases and separate last-applicable signals; run existing `code/tools/tests/test_static_checks.py` checks against unchanged workflows. Distinguish proposed W3/W4 behavior from landed policy (FR-006, FR-009–FR-013; SC-006).
 
 ## Phase 5: US3 — Define impact without changing execution (P2)
 
@@ -66,15 +78,15 @@ and fixed reasons without network, checkout or workflow changes.
 **Independent check:** replay a draft with failures inside and outside the
 selection; report both and leave the same full result. No enforcement mode.
 
-- [ ] T024 [P] [US4] Test event-pinned diff retrieval, pagination, changed bases, fork restrictions and conservative fallback in `code/tools/tests/test_ci_impact.py`; test the absence of selection-driven skips or switches in `code/tools/tests/test_ci_policy.py` (FR-015, FR-016).
+- [ ] T024 [P] [US4] Test supplied diff pages, changed bases, fork restrictions and conservative fallback in `code/tools/tests/test_ci_impact.py`; test the absence of selection-driven skips or switches in `code/tools/tests/test_ci_policy.py` (FR-015, FR-016).
 - [ ] T025 [P] [US4] Test mixed failures, nested/absent spans, missed counts, actual vs projected minutes and time to first failure in `code/tools/tests/test_ci_delivery.py` across all inventories. Keep historical Windows failures and applicable #235 cost and failures even on docs-only drafts; exclude separate Windows diagnostics. Distinguish absent producers from missing required selections and exclude unknown comparisons without dropping history (FR-016, FR-017; SC-007).
-- [ ] T026 [US4] Obtain the draft snapshot with bounded read-only access in `code/tools/scripts/ci_impact.py` after measurement tests and #230 coordination. Verify each executing draft producer in the dedicated `.github/workflows/ci.yml` integration emits `Shadow.selection` per [data-model.md](data-model.md#identity-and-lifecycle), including full fallback. No paths in reports or execution changes (FR-015, FR-016).
+- [ ] T026 [US4] Validate supplied draft snapshots offline in `code/tools/scripts/ci_impact.py` after measurement tests and #230 alignment. Produce `Shadow.selection` per [data-model.md](data-model.md#identity-and-lifecycle), including full fallback. No network, producer wiring, paths in reports or execution changes (FR-015, FR-016, FR-020).
 - [ ] T027 [US4] Add per-run and aggregate comparisons after phase tables in `code/tools/scripts/ci_delivery.py`, using [data-model.md](data-model.md#identity-and-lifecycle) `Shadow.selection` and `Phase.observation`. Use the same revision-specific Foundation inventory on both sides, keeping applicable history fixed. Flag every known miss; report reasons and exclude unknown comparisons from estimates and agreement counts (FR-017; SC-007).
 - [ ] T028 [US4] Extend `docs/testing.md` with pilot interpretation, #241 handoff and immediate return to full validation on missed failures or lost signals. Verify no enforcement path exists in `.github/workflows/ci.yml` (FR-016, FR-019; SC-007).
 
 ## Phase 7: Cross-cutting verification
 
-- [ ] T029 Run the offline and pre-merge [quickstart](quickstart.md) checks, workflow lint, action pin and documentation validation. Require quota fixture parity separately from available organic history, measured overhead and real full-suite evidence (applicable inventory, independent checks, counts and scans). Recheck mappings after every integration and record landed revisions, digests, results and gaps in `specs/226-ci-delivery-latency/gates.md` (SC-001–SC-003, SC-006, SC-007).
+- [ ] T029 Run the #236 [quickstart](quickstart.md) checks, workflow lint, pins and documentation validation. Require safe-default and upgrade regressions, quota fixture parity, available organic history, measured overhead and real full-suite evidence for this tools revision (applicable jobs, independent checks, counts and scans). Record digests, results and gaps in `specs/226-ci-delivery-latency/gates.md`; never claim live W1–W5 evidence (FR-020; SC-001–SC-003, SC-006, SC-007).
 - [ ] T030 Document the #232 handoff in `docs/testing.md`: CI maintainers verify the live schedule, ≥30 comparable real runs per event class and matched pre/post-batching demand, coverage, misses and signal distributions before considering #241. Exercise the comparison on fixtures only for acceptance; never claim live results from simulations or dispatch benchmarks (FR-018, FR-019; SC-002, SC-004, SC-005).
 
 ## Dependencies and execution order
@@ -88,7 +100,8 @@ concurrently or overlap heavy browser workloads.
 ## Implementation strategy
 
 The measurement-only MVP is phases 1–3. Preserve it if later work is
-deferred. The live #232 baseline is not a prerequisite for shadow work:
+deferred. The live #232 baseline is not a prerequisite for offline replay:
 no reduced execution in this issue, even after a successful comparison.
 Keep real rollout evidence distinct from fixture tests. Do not claim
-convergence with missing required verification.
+convergence with missing tools verification. Convergence here does not
+close the integration register or constitute approval for any consumer.

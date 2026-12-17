@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 3
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 5
 accepted_risks: 0
@@ -89,3 +89,4 @@ on the human's behalf.
 - 2026-12-17 — Clarify round 3: pass 5 Q2 answered, 0 deferred. FR-020 and SC-002 distinguish tools acceptance from integration evidence. Checklist still 16/16; presentation unchanged.
 - 2026-12-17 — Clarify passed after 3 rounds; fresh scan found no remaining requirement questions. Integration issue links and domain review remain pre-approval evidence.
 - 2026-12-17 — Plan updated for Q2:A. Landed #253 commit 4d5b5a9 and workflow IDs 398048547 / 457635107 with both blobs verified. #238 comment 7799807769 covers its T024 recognition only. W1–W5 proposed in plan; integration issue links, owner confirmation and independent reviews pending. #232 tracks overall delivery.
+- 2026-12-17 — Tasks updated for Q2:A. T001–T012 unchanged. T013–T030 require only tools, offline checks, documentation and current-suite evidence. Live acceptance follows W1–W5 in their own PRs, not a condition for tools convergence.
