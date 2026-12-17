@@ -281,6 +281,32 @@ def test_normal_producers_have_no_delivery_wiring():
         assert not re.search(r"CI_DELIVERY_|ci_observe|ci_delivery|delivery-v1", source), path
 
 
+@pytest.mark.parametrize(
+    ("workflow", "required"),
+    [
+        ("ci.yml", {"native", "images", "terraform", "e2e", "candidate-history"}),
+        ("windows-validation.yml", {"windows"}),
+    ],
+)
+def test_draft_predictions_cannot_route_or_skip_validation(workflow, required):
+    config = yaml.load((WORKFLOWS / workflow).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    assert not re.search(
+        r"ci_impact|impact-v1|shadow|selection|github\.event\.pull_request\.draft",
+        str(config),
+        re.IGNORECASE,
+    )
+    for event in config["on"].values():
+        if isinstance(event, dict):
+            assert not {"paths", "paths-ignore"}.intersection(event)
+    for name in required:
+        job = config["jobs"][name]
+        assert "if" not in job and "continue-on-error" not in job
+        assert all("if" not in step and "continue-on-error" not in step for step in job["steps"])
+    if workflow == "ci.yml":
+        assert set(config["jobs"]["project"]["needs"]) == required
+        assert config["jobs"]["project"]["if"] == "always()"
+
+
 def test_offline_install_upgrade_and_rollback_preserve_commands(tmp_path, monkeypatch, capsys):
     source = ROOT / "code/tools/scripts"
     scripts = tmp_path / "code/tools/scripts"

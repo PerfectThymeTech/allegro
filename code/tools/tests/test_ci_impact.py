@@ -1,5 +1,6 @@
 """Offline draft impact examples, independent of Git, Actions and test execution."""
 
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -247,3 +248,74 @@ def test_all_exclusion_pairs_choose_the_same_reason_in_either_order(classify):
             changes = first + FALLBACKS[lower][0]
             assert classify(changes, complete=True).reason == reason
             assert classify(changes[::-1], complete=True).reason == reason
+
+
+def draft_snapshot():
+    event = {"base": "a" * 40, "head": "b" * 40, "merge_base": "c" * 40}
+    state = dict(event, changed_files=3, accessible=True)
+    pages = [
+        [change(DOC), change("docs/old.md", "removed")],
+        [rename("docs/before.md", "docs/after.md")],
+    ]
+    return {
+        "event": event,
+        "before": state.copy(),
+        "after": state.copy(),
+        "truncated": False,
+        "pages": [
+            dict(number=i, base=event["merge_base"], head=event["head"], files=files)
+            for i, files in enumerate(pages, 1)
+        ],
+    }
+
+
+def snapshot_faults():
+    for field in ("base", "head", "merge_base"):
+        yield ("after", field), "d" * 40
+        yield ("event", field), "e" * 40
+    for stage in ("before", "after"):
+        yield (stage, "accessible"), False
+        yield (stage, "changed_files"), 4
+    yield ("truncated",), True
+    yield ("pages",), draft_snapshot()["pages"][1:]
+    yield ("pages",), draft_snapshot()["pages"][:1]
+    yield ("pages", 1, "number"), 1
+    yield ("pages", 1, "number"), 3
+    yield ("pages", 1, "base"), "a" * 40
+    yield ("pages", 0, "head"), "f" * 40
+    yield ("pages", 1, "files"), []
+    yield ("pages", 1, "files"), [change(DOC)]
+    yield ("pages", 1, "files"), [change("docs/new.md", "renamed")]
+
+
+def altered_snapshot(path, value):
+    snapshot = draft_snapshot()
+    record = snapshot
+    for key in path[:-1]:
+        record = record[key]
+    record[path[-1]] = value
+    return snapshot
+
+
+def test_snapshot_fixture_is_pinned_across_pages_and_both_observations():
+    snapshot = draft_snapshot()
+    event, pages = snapshot["event"], snapshot["pages"]
+    assert snapshot["before"] == snapshot["after"] == dict(event, changed_files=3, accessible=True)
+    assert snapshot["before"] is not snapshot["after"]
+    assert [page["number"] for page in pages] == list(range(1, len(pages) + 1))
+    assert all((p["base"], p["head"]) == (event["merge_base"], event["head"]) for p in pages)
+    files = [item for page in pages for item in page["files"]]
+    assert len({item["filename"] for item in files}) == snapshot["before"]["changed_files"]
+    assert {item["status"] for item in files} == {"modified", "removed", "renamed"}
+
+
+@pytest.mark.parametrize(("path", "value"), list(snapshot_faults()))
+def test_snapshot_fault_changes_only_the_designated_field(path, value):
+    original = draft_snapshot()
+    changed = altered_snapshot(path, deepcopy(value))
+    prior, current = original, changed
+    for key in path[:-1]:
+        prior, current = prior[key], current[key]
+    assert current[path[-1]] == value != prior[path[-1]]
+    current[path[-1]] = prior[path[-1]]
+    assert changed == original
