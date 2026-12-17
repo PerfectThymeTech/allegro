@@ -3,8 +3,11 @@
 import base64
 import hashlib
 import json
+import os
 import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 from types import SimpleNamespace
 
 import pytest
@@ -462,3 +465,146 @@ def test_failed_render_reports_interrupted_totals_without_summary(verify_docs, r
         "rendering",
         "total",
     ]
+
+
+@pytest.mark.parametrize(
+    "reference,category",
+    [
+        ("absent.md", "invalid_local_document_link"),
+        ("one.md#absent", "invalid_local_document_fragment"),
+    ],
+)
+def test_invalid_reference_stops_before_any_render(
+    verify_docs, renderer, tmp_path, reference, category
+):
+    referring = tmp_path / "docs/two.md"
+    referring.write_text(f"# Two\n\n[broken]({reference})\n")
+    with pytest.raises(ValueError, match=category) as failure:
+        verify_docs.main()
+    assert "two.md" in str(failure.value)
+    assert not renderer.calls
+
+
+@pytest.mark.parametrize(
+    "svg",
+    [
+        None,
+        "<svg",
+        '<notsvg viewBox="0 0 1 1"><g/><g/><g/><g/></notsvg>',
+        '<svg xmlns="urn:other" viewBox="0 0 1 1"><g/><g/><g/><g/></svg>',
+        '<svg viewBox="0 0 0 1"><g/><g/><g/><g/></svg>',
+        '<svg viewBox="0 0 1 -1"><g/><g/><g/><g/></svg>',
+        '<svg viewBox="0 0 NaN 1"><g/><g/><g/><g/></svg>',
+        '<svg viewBox="0 0 1 inf"><g/><g/><g/><g/></svg>',
+        '<svg viewBox="bad 0 1 1"><g/><g/><g/><g/></svg>',
+        '<svg viewBox="0 0 1 1"><g/><g/><g/></svg>',
+    ],
+)
+def test_missing_or_invalid_svg_cannot_reuse_a_previous_result(
+    verify_docs, renderer, tmp_path, monkeypatch, capsys, svg
+):
+    corpus = verify_docs.validate_documents([tmp_path / "docs/one.md"], tmp_path)
+    output = tmp_path / "output"
+    output.mkdir()
+    valid = '<svg viewBox="0 0 1 1"><g/><g/><g/><g/></svg>'
+    for name in ("one-0.svg", "diagram-0.svg"):
+        (output / name).write_text(valid)
+
+    def execute(arguments, values, log, observation):
+        rendered = Path(arguments[arguments.index("-o") + 1])
+        assert not rendered.exists()
+        if svg is not None:
+            rendered.write_text(svg)
+
+    monkeypatch.setattr(verify_docs, "run_renderer", execute)
+    with pytest.raises(verify_docs.RendererError, match="rendered_diagram_empty_or_invalid"):
+        verify_docs.render(corpus, renderer.env, output, verify_docs.Timings(1), "browser")
+    records = events(capsys)
+    assert records[-1] == {
+        "event": "diagram_render_failed",
+        "document": "docs/one.md",
+        "line": 3,
+        "diagram_index": 0,
+        "category": "rendered_diagram_empty_or_invalid",
+    }
+    assert not any(r["event"] == "diagram_render_passed" for r in records)
+    assert not (output / "diagram-0.svg").exists()
+
+
+@pytest.mark.parametrize("direct", [False, True])
+def test_render_is_offline_in_a_fresh_sandbox(verify_docs, renderer, tmp_path, monkeypatch, direct):
+    corpus = verify_docs.validate_documents([tmp_path / "docs/one.md"], tmp_path)
+    profiles = []
+
+    def execute(arguments, values, log, observation):
+        assert values["NPM_CONFIG_OFFLINE"] == "true"
+        config = json.loads(Path(arguments[arguments.index("-p") + 1]).read_text(encoding="utf-8"))
+        assert config["executablePath"] == "browser"
+        assert "--no-sandbox" not in config["args"]
+        assert "--disable-setuid-sandbox" not in config["args"]
+        assert "--proxy-bypass-list=<-loopback>" in config["args"]
+        assert "--host-resolver-rules=MAP * ~NOTFOUND" in config["args"]
+        assert any(arg.startswith("--proxy-server=") for arg in config["args"])
+        assert observation.profile == Path(config["userDataDir"])
+        assert observation.profile.is_dir() and not any(p.exists() for p in profiles)
+        profiles.append(observation.profile)
+        Path(arguments[arguments.index("-o") + 1]).write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 0 1 1"><g/><g/><g/><g/></svg>'
+        )
+
+    monkeypatch.setattr(verify_docs, "run_renderer", execute)
+    candidate = verify_docs.Candidate(["node", "cli.js"], "key", False) if direct else None
+    verify_docs.render(corpus, renderer.env, tmp_path, verify_docs.Timings(1), "browser", candidate)
+    assert len(set(profiles)) == 2 and not any(p.exists() for p in profiles)
+
+
+@pytest.mark.skipif(
+    os.environ.get("GITHUB_JOB") != "native" and os.environ.get("CALLER_MERMAID_TESTS") != "1",
+    reason="native CI or CALLER_MERMAID_TESTS=1 with a prepared sandboxed browser",
+)
+def test_real_isolated_mermaid_syntax_and_offline_image(verify_docs, tmp_path, capsys):
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            self.send_error(404)
+
+    values = verify_docs.environment()
+    if values.get("GITHUB_ACTIONS") == "true":
+        # Native tools tests precede Playwright's browser install; use the same CI Chrome.
+        browser, _ = verify_docs.renderer_browser("", values)
+    else:
+        browser, _ = verify_docs.prepared_browser(values)
+    with verify_docs.candidate_renderer(tmp_path / "downloads") as candidate:
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_port}/image.png"
+                cases = [
+                    ("A --> B", None),
+                    ("A --> ]", "diagram_renderer_failed:diagram_syntax_invalid"),
+                    (
+                        f'A@{{ img: "{url}", label: "image", w: 50, h: 50 }} --> B',
+                        "diagram_network_blocked",
+                    ),
+                ]
+                for source, category in cases:
+                    path = tmp_path / "example.md"
+                    path.write_text(f"# Title\n\n```mermaid\nflowchart LR\n{source}\n```\n")
+                    corpus = verify_docs.validate_documents([path], tmp_path)
+                    args = corpus, values, tmp_path, verify_docs.Timings(1), browser, candidate
+                    if category:
+                        with pytest.raises(verify_docs.RendererError, match=category):
+                            verify_docs.render(*args)
+                        failure = events(capsys)[-1]
+                        assert failure["document"] == "example.md" and failure["line"] == 3
+                        assert failure["category"] == category
+                    else:
+                        verify_docs.render(*args)
+                        assert events(capsys)[-1]["event"] == "diagram_render_passed"
+            finally:
+                server.shutdown()
+                thread.join()
+    assert not requests
