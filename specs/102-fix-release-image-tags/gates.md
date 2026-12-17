@@ -2,11 +2,11 @@
 feature: 102-fix-release-image-tags
 issue: 102
 awaiting: agent
-clarify: passed
+clarify: in-progress
 clarify_rounds: 4
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -139,3 +139,4 @@ on the human's behalf.
 - 2026-12-17 — clarify round 4: 0 questions; revised requirements have no remaining ambiguities
 - 2026-12-17 — plan updated for Q1/Q2 ownership, protected hold and review evidence
 - 2026-12-17 — tasks updated to cover protected hold, scoped publisher roles and read-only interim recovery
+- 2026-12-17 — SC-004 updated to specify OIDC and journal roles; rechecking clarification and downstream gates

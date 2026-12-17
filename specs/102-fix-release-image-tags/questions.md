@@ -7,8 +7,9 @@ status: answered
 
 # Analysis pass 3: publication ownership and cutover (answered)
 
-**Design decisions only.** The [four maintainer decisions](spec.md#session-2026-12-17)
-stand. The [earlier approval](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7743572590)
+**Design decisions only.** The four round-12 decisions in the
+[clarification record](spec.md#session-2026-12-17) stand. The
+[earlier approval](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7743572590)
 does not cover this revision. [Round 13](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7792927333)
 left all eight threads open. **Keep affected publication, retries and repairs
 on hold.** The ledger does not stop either workflow. Do not use the current
