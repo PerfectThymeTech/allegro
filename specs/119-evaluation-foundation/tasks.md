@@ -97,7 +97,7 @@ across copies and non-pinnable structured expiry with no AI dependencies
 **Test independently:** rate a case, correct it and read both; reject scale and
 permission mismatches with one event per attempt (SC-003, SC-005, SC-017).
 
-- [ ] T034 [P] [US4] Test scale and correction invariants in `code/evaluation/tests/unit/test_ratings.py` (FR-005).
+- [X] T034 [P] [US4] Test scale and correction invariants in `code/evaluation/tests/unit/test_ratings.py` (FR-005).
 - [ ] T035 [P] [US4] Test editor/tester access to eligible targets and denial of reader-only, unresolved and real targets even with combined grants, including corrections, reads, counts, trusted run-item doubles and exact audit in `code/evaluation/tests/contract/test_ratings.py` (FR-013–014, FR-016, FR-019, SC-017).
 - [ ] T036 [US4] Implement `code/evaluation/src/evaluation/ratings.py` per `data-model.md` `Rating.id`, `Rating.rater`, `Rating.time`, `Rating.judgeId`, `Rating.judgeVersion`, `Rating.criterion`, `Rating.target`, `Rating.verdict`, `Rating.score`, `Rating.supersedes`.
 - [ ] T037 [US4] Persist and expose rating chains in `code/evaluation/src/evaluation/store.py` and `code/evaluation/src/evaluation/api.py`; test concurrent corrections and fail-closed unresolved targets in `code/evaluation/tests/integration/test_ratings.py`.
