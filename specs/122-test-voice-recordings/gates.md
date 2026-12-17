@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 5
-updated: 2026-12-16
+review_rounds: 6
+updated: 2026-12-17
 ---
 
 # Gate ledger: 122-test-voice-recordings
@@ -116,3 +116,4 @@ on the human's behalf.
 - 2026-12-16 — review round 4: 0 applied, 0 rejected, 1 escalated; triage round limit reached. The T037 first-failure alert fix is present in d2e1143, but review thread 4950075601 has no pending maintainer triage decision. No code or deployment changes.
 - 2026-12-16 — review round 5: 1 applied, 0 rejected, 1 escalated. Per maintainer decisions in PR #194 (4953721798 and 4953721789), confirmed the existing T037 source fix d2e1143 in the already-resolved thread; this does not qualify the live alert or any image. Keep the enabled int deployment blocked and the T046 image finding unresolved without changing approved rollout scope. The 83a3b845 publication approval does not cover the corrected source. Project checks were not green on the reviewed head: return an exact reviewed SHA containing e3fcc10, 4985551 and d2e1143 (or verified equivalents) only once Project checks pass on that revision, for separate maintainer approval to publish. Before deployment require a successful authorized Publish Images run for that SHA with matching immutable runtime and management tags and digests, passing scans and anonymous-pull evidence, then review both pins and the configuration binding. No publication, pin change, deployment or enablement in this round.
 - 2026-12-16 — Review 6381576083 (FR-019, T024/T029/T031): reproduced 429 on saturation with failed audit completion. Before headers return fixed 503 if the refusal audit cannot be confirmed, otherwise 429. Verified no media reads, one completion attempt and safe event, retained pending audit and no response substitution after headers. Offline: 188 tests passed; Ruff and mypy passed. The publication and deployment hold remains unchanged.
+- 2026-12-17 — review round 6: 0 applied, 0 rejected, 4 escalated; triage round limit reached and no pending maintainer decisions. PR #194 threads 4956034816 and 4956161361: T037 can lose a stalled deletion when the last request ages out; use durable pending state and last confirmed progress. Thread 4956161349: T046 release hold remains; the int pins predate the reviewed fixes, and a separately authorized, verified replacement pair and reviewed binding are required. Thread 4956161358: FR-016/018/019 require audited missing-equivalent 404 when a blob disappears during individual authorization, without changing outage or post-header behavior. No code, pin, publication, or deployment changes.
