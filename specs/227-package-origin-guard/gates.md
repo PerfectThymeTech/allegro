@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: in-progress
-converge_passes: 1
+converge: converged
+converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-17
@@ -95,3 +95,5 @@ on the human's behalf.
 - 2026-12-17 — implement session: T022–T023 (Phase 8: Convergence)
 - 2026-12-17 — T023 (FR-004, FR-010, SC-005): both new fixtures erroneously returned success before the fix. The complete report now fails on merge-only text and binary side history with clean tips; the isolated candidate passes. Linux: 276 focused tests passed; ci.py check passed (760 passed, 4 skipped). Local complete scan passed with all 20 advertised refs matching before and after. No dispatch; reviewed locks unchanged.
 - 2026-12-17 — implementation complete
+- 2026-12-17 — Convergence pass 2: 15 FR, 5 SC, 15 scenarios, 9 edge cases, 4 plan decisions, 17 active principles and 23 tasks checked. No gaps. At c6fad86 the Linux locked checks, quick suites, in-process journey, complete history and lock comparison passed. [Hosted evidence](quickstart.md#verification-at-717c1cf-2026-12-17) covers the earlier head only. Maintainers must confirm final CI and independent reviews before merge; no hosted dispatch was requested.
+- 2026-12-17 — converged after 2 pass(es); tests green
