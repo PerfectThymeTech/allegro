@@ -319,3 +319,74 @@ def test_fixed_errors_and_no_redirect_or_echo(session, signing_key, status, capl
         asyncio.run(client(session, signing_key, reply).call(session[1], "getCounts"))
     assert error.value.code == codes.get(status, "dependency_unavailable")
     assert "private-content" not in str(error.value) + caplog.text
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        PAGE | {"counts": COUNTS | {"datasets": -1}},
+        PAGE | {"total": 1, "items": [SNAPSHOT]},
+        PAGE | {"total": 1, "items": [{"kind": "datasets", "pinnable": False}]},
+        PAGE | {"total": 1, "items": [{"kind": "datasets", "classification": "real"}]},
+    ],
+)
+def test_malformed_or_restricted_pages_are_not_returned(session, signing_key, body):
+    from management_app.adapters.evaluation import EvaluationError
+
+    def reply(sent):
+        return httpx.Response(
+            200,
+            json=body,
+            headers={
+                "X-Correlation-ID": sent.headers["X-Correlation-ID"],
+                "Cache-Control": "no-store",
+            },
+        )
+
+    with pytest.raises(EvaluationError):
+        asyncio.run(
+            client(session, signing_key, reply).call(
+                session[1], "listAssets", path={"kind": "datasets"}
+            )
+        )
+
+
+def test_binding_is_optional_reviewed_and_separate_from_test_permits(monkeypatch, signing_key):
+    from cryptography.hazmat.primitives import serialization
+
+    from management_app.fingerprint import fingerprint_of
+    from management_app.live import build_resources, reviewed_fingerprint
+    from management_app.settings import StartupError
+    from tests.unit.test_live_settings import complete, load
+
+    base = complete()
+    assert not any(
+        name.startswith("evaluation") for name in load(monkeypatch, base).live().non_secret()
+    )
+    binding = base | {"CALLER_EVALUATION_ENDPOINT": ENDPOINT, "CALLER_EVALUATION_KEY_ID": "eval"}
+    reviewed = fingerprint_of(binding)
+    assert reviewed != fingerprint_of(base)
+    assert reviewed != fingerprint_of(binding | {"CALLER_EVALUATION_KEY_ID": "other"})
+    assert reviewed != fingerprint_of(
+        binding | {"CALLER_EVALUATION_ENDPOINT": "https://other.invalid"}
+    )
+    with pytest.raises(StartupError, match="settings_missing"):
+        load(monkeypatch, binding).live()
+    for bad in ("http://other.invalid", ENDPOINT + "/path", base["CALLER_RUNTIME_ENDPOINT"]):
+        with pytest.raises(StartupError, match="settings_invalid"):
+            fingerprint_of(binding | {"CALLER_EVALUATION_ENDPOINT": bad})
+    pem = signing_key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ).decode()
+    live = load(
+        monkeypatch,
+        binding
+        | {
+            "CALLER_EVALUATION_KEY_PEM": pem,
+            "CALLER_SIGNING_KEY_PEM": pem,
+        },
+    ).live()
+    assert reviewed_fingerprint(live) == reviewed
+    assert pem not in repr(live) and "evaluation_key_pem" not in live.non_secret()
+    with pytest.raises(StartupError, match="key_invalid"):
+        build_resources(live, None, None)

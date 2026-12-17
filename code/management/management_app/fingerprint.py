@@ -17,7 +17,12 @@ from management_app.live import reviewed_fingerprint
 from management_app.settings import Settings, StartupError
 
 IGNORED = frozenset(
-    {"CALLER_ENTRA_CLIENT_SECRET", "CALLER_SIGNING_KEY_PEM", "CALLER_REVIEWED_FINGERPRINT"}
+    {
+        "CALLER_ENTRA_CLIENT_SECRET",
+        "CALLER_SIGNING_KEY_PEM",
+        "CALLER_EVALUATION_KEY_PEM",
+        "CALLER_REVIEWED_FINGERPRINT",
+    }
 )
 
 

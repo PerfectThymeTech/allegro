@@ -60,7 +60,16 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     expected = contract_names("Management")
     assert expected, "the contract table was not found"
     assert terraform_names("management_app") == expected
-    assert application_names(ROOT / "code/management/management_app/settings.py") == expected
+    # The optional evaluation binding is independent of the original int deployment.
+    evaluation = {
+        "CALLER_EVALUATION_ENDPOINT",
+        "CALLER_EVALUATION_KEY_ID",
+        "CALLER_EVALUATION_KEY_PEM",
+    }
+    assert (
+        application_names(ROOT / "code/management/management_app/settings.py")
+        == expected | evaluation
+    )
 
 
 def test_the_two_secret_settings_are_only_key_vault_references_in_terraform() -> None:

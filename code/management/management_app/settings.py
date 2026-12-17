@@ -3,7 +3,7 @@
 Independent of the backend settings and free of live clients: local mode never discovers
 credentials and needs no other setting. Live mode needs every management setting of the
 application-settings contract; a missing or invalid one stops the start with one fixed reason code
-and a message that never holds a value (the two secret settings arrive as Key Vault references that
+and a message that never holds a value (the secret settings arrive as Key Vault references that
 the platform resolves). Content tracing is forbidden and validation errors hide their input.
 `composition_fingerprint` ties a reviewed resource manifest to the settings it was reviewed under.
 """
@@ -31,6 +31,7 @@ REASON_CODES = (
 )
 GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 ORIGIN = re.compile(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?")
+EVALUATION_ORIGIN = re.compile(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:443)?")
 ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 DATABASE = IDENTIFIER
@@ -76,13 +77,17 @@ class LiveSettings:
     signing_key_id: str
     entra_client_secret: str = field(repr=False)
     signing_key_pem: str = field(repr=False)
+    evaluation_endpoint: str | None = None
+    evaluation_key_id: str | None = None
+    evaluation_key_pem: str | None = field(default=None, repr=False)
 
     def non_secret(self) -> dict[str, str | int]:
         """Every setting that is not a secret, for the reviewed-composition fingerprint."""
         return {
             name: value
             for name, value in self.__dict__.items()
-            if name not in {"entra_client_secret", "signing_key_pem"}
+            if value is not None
+            and name not in {"entra_client_secret", "signing_key_pem", "evaluation_key_pem"}
         }
 
 
@@ -148,6 +153,9 @@ class Settings(BaseSettings):
     permit_audience: str | None = None
     signing_key_id: str | None = None
     signing_key_pem: SecretStr | None = Field(default=None, repr=False)
+    evaluation_endpoint: str | None = None
+    evaluation_key_id: str | None = None
+    evaluation_key_pem: SecretStr | None = Field(default=None, repr=False)
 
     @model_validator(mode="after")
     def validate_privacy(self) -> Self:
@@ -159,7 +167,7 @@ class Settings(BaseSettings):
         """Validate every live setting; raises `StartupError` with one fixed reason code.
 
         `reviewable` skips what a reviewer cannot hold before the apply (the review reference, the
-        reviewed fingerprint and the two secrets) so the fingerprint tool can run on the rest.
+        reviewed fingerprint and secrets) so the fingerprint tool can run on the rest.
         """
         client = _match(GUID, self.azure_client_id)
         reference = (self.review_reference or "").strip()
@@ -169,6 +177,22 @@ class Settings(BaseSettings):
         if len(origins) != 1:
             raise StartupError("settings_invalid")
         pem = ""
+        endpoint = key_id = evaluation_pem = None
+        if any(
+            value is not None
+            for value in (self.evaluation_endpoint, self.evaluation_key_id, self.evaluation_key_pem)
+        ):
+            endpoint = _match(EVALUATION_ORIGIN, self.evaluation_endpoint)
+            if endpoint.removesuffix(":443").lower() in {
+                origin.rstrip("/").removesuffix(":443").lower()
+                for origin in (*origins, self.runtime_endpoint or "", self.permit_audience or "")
+            }:
+                raise StartupError("settings_invalid")
+            key_id = _match(KEY_ID, self.evaluation_key_id)
+            if not reviewable:
+                evaluation_pem = _secret(self.evaluation_key_pem)
+                if len(evaluation_pem) > 8192 or not PRIVATE_KEY.fullmatch(evaluation_pem):
+                    raise StartupError("key_invalid")
         if not reviewable:
             if not reference:
                 raise StartupError("review_missing")
@@ -204,6 +228,9 @@ class Settings(BaseSettings):
             signing_key_id=_match(KEY_ID, self.signing_key_id),
             entra_client_secret="" if reviewable else _secret(self.entra_client_secret),
             signing_key_pem=pem,
+            evaluation_endpoint=endpoint,
+            evaluation_key_id=key_id,
+            evaluation_key_pem=evaluation_pem,
         )
 
     def require_fingerprint(self, computed: str) -> None:

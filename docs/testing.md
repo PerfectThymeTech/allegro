@@ -173,6 +173,11 @@ runtime, and checks the stored history and the one correlation id in both apps' 
 environment, use the management environment: `uv run --directory code/management python -m pytest ../e2e/tests`
 borrows the runtime's source and packages from `code/backend/.venv`.
 
+The evaluation journey uses the prepared `code/evaluation` source, environment and synthetic
+stores. It exercises management's signed requests, replayed case allocation and audio upload,
+publication, tester reads and filtered counts without a browser, runtime, model or Azure access.
+Prepare the evaluation environment before running `ci.py e2e`.
+
 Where the public package index is unreachable, install the same locked environment through a mirror that
 you set in your own shell (see `code/.local`, which is not committed). The lock is never rewritten: export
 its hash-pinned requirements to a temporary file and install them with hash checking, so the mirror can

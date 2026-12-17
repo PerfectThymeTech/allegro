@@ -17,6 +17,7 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from management_app.adapters.azure_clients import AzureClients
 from management_app.adapters.entra_oidc import BoundedEntraHttp, EntraSigningKeys, MsalCodeFlow
+from management_app.adapters.evaluation import EvaluationClient
 from management_app.composition import (
     CompositionGrant,
     ManagedApplication,
@@ -39,7 +41,7 @@ from management_app.composition import (
     ManagementTestResources,
 )
 from management_app.models.capabilities import ApprovedCapabilities
-from management_app.security import EntraPolicy
+from management_app.security import EntraPolicy, IdentityService
 from management_app.settings import LiveSettings, Settings, StartupError
 
 REVIEW_EXCLUDED = frozenset(
@@ -176,8 +178,27 @@ def build_resources(
     clients: AzureClients,
     http: httpx.AsyncClient,
     test_transport: httpx.AsyncBaseTransport | None = None,
+    evaluation_transport: httpx.AsyncBaseTransport | None = None,
 ) -> ManagementResourcesFactory:
     key, verification = signing_material(live)
+    evaluation = None
+    if live.evaluation_endpoint and live.evaluation_key_id and live.evaluation_key_pem:
+        endpoint, key_id = live.evaluation_endpoint, live.evaluation_key_id
+        private, _ = signing_material(
+            replace(live, signing_key_pem=live.evaluation_key_pem, signing_key_id=key_id)
+        )
+        if private.public_key() == key.public_key():
+            raise StartupError("key_invalid")
+
+        def evaluation(identity: IdentityService) -> EvaluationClient:
+            return EvaluationClient(
+                identity=identity,
+                endpoint=endpoint,
+                key_id=key_id,
+                signing_key=private,
+                transport=evaluation_transport,
+            )
+
     policy = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
 
     async def close() -> None:
@@ -210,6 +231,7 @@ def build_resources(
             secrets=NoSecretReferences(),
             readiness=clients,
             close=close,
+            evaluation=evaluation,
             tests=ManagementTestResources(
                 key_id=live.signing_key_id,
                 signing_key=key,
@@ -229,6 +251,7 @@ async def build_live_management(
     cosmos_factory: Callable[..., Any] | None = None,
     http: httpx.AsyncClient | None = None,
     test_transport: httpx.AsyncBaseTransport | None = None,
+    evaluation_transport: httpx.AsyncBaseTransport | None = None,
 ) -> ManagedApplication:
     """Compose the live management app, or raise `StartupError` with one fixed reason code."""
     from management_app.management_app import create_managed_app
@@ -244,7 +267,7 @@ async def build_live_management(
     clients = AzureClients(live, **factories)
     client = http or httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=2)
     try:
-        resources = build_resources(live, clients, client, test_transport)
+        resources = build_resources(live, clients, client, test_transport, evaluation_transport)
         return await create_managed_app(
             settings,
             resources=resources,

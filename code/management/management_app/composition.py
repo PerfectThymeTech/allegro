@@ -30,6 +30,7 @@ from management_app.adapters.configuration_repository import (
     ContainerPort,
     CosmosConfigurationRepository,
 )
+from management_app.adapters.evaluation import EvaluationClient
 from management_app.adapters.mcp import McpTransport
 from management_app.adapters.public_tools import (
     PublicReadTransport,
@@ -182,6 +183,9 @@ class ManagementResources:
     # Reviewed tool calls go through the MCP SDK, which needs an httpx2 transport.
     network: httpx2.AsyncBaseTransport | None = None
     tests: ManagementTestResources | None = field(default=None, repr=False)
+    evaluation: Callable[[IdentityService], EvaluationClient] | None = field(
+        default=None, repr=False
+    )
     test_alert_sink: Callable[[dict[str, str]], None] | None = field(default=None, repr=False)
 
 
@@ -505,6 +509,8 @@ async def compose_management(
                     )
                 )
             api.state.management_identity = identity
+            if resolved.evaluation is not None:
+                api.state.evaluation = resolved.evaluation(identity)
             api.state.management_repository = repository
             application = create_app(settings, editor=editor)
             asgi = editor_asgi(
