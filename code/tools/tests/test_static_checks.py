@@ -1884,11 +1884,94 @@ def test_synthetic_runbook_covers_operation_and_recovery():
     assert not re.search(r"(?i)\b(?:deployment|smoke|T033) (?:has )?(?:passed|succeeded)\b", body)
 
 
-def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision():
-    path = SCRIPTS.parents[2] / "docs/testing.md"
-    section = path.read_text(encoding="utf-8").split("## Protected synthetic evaluation", 1)
-    assert len(section) == 2
-    handoff = " ".join(section[1].split("\n## ", 1)[0].split())
+@pytest.fixture(scope="module")
+def handoff_artifacts():
+    root = SCRIPTS.parents[2]
+    feature = root / "specs/192-azure-synthetic-evaluation"
+    paths = {
+        "spec": feature / "spec.md",
+        "plan": feature / "plan.md",
+        "tasks": feature / "tasks.md",
+        "contract": feature / "contracts/evaluation.md",
+        "quickstart": feature / "quickstart.md",
+        "runbook": root / "docs/runbooks/synthetic-evaluation.md",
+        "testing": root / "docs/testing.md",
+    }
+    return {name: path.read_text(encoding="utf-8") for name, path in paths.items()}
+
+
+def _assert_synthetic_handoff(bodies):
+    active = {}
+    for name, body in bodies.items():
+        # Only the marked historical answers, not the requirements following them,
+        # may retain the superseded consumer and sequencing.
+        if name == "spec":
+            body = re.sub(r"(?ms)^\*\*Historical answers\.\*\*.*?(?=^## )", "", body)
+        if name == "testing":
+            body = body.partition("## Protected synthetic evaluation")[2].split("\n## ", 1)[0]
+        text = " ".join(body.split())
+        active[name] = text
+        assert "#250" in text and "#251" in text, name
+        assert not re.search(
+            r"(?i)#183(?:'s)?(?: foundation)? (?:must |shall )?"
+            r"(?:owns|depends on|requires?|needs?|waits for|pass|consumes?) "
+            r"(?!no\b|neither\b)(?:live |the |AI |evaluation )*(?:AI|T033|grants|outputs|#192|#252)"
+            r"|before #183 merge|T033 (?:is |has )?(?:passed|complete|unblocked|waived)\b",
+            text,
+        ), name
+
+    spec = active["spec"]
+    assert "#252 owns its separate design approval" in spec
+    reuse = spec.partition("**FR-002**:")[2].partition("**FR-003**")[0]
+    assert "#252 MUST reuse their outputs" in reuse
+    handover = spec.partition("**FR-024**:")[2].partition("##")[0]
+    assert "identify #252 as the consumer of #119 and #192" in handover
+    assert "never make #183 depend on AI or live T033" in handover
+    assert (
+        "T033 MUST pass on #252's actual transformation and reviewed fixtures, bound to the "
+        "exact independently reviewed SHA and immutable digest, before model integration "
+        "and before #252 merges" in handover
+    )
+    assert "FR-033, SC-014, privacy, deletion and release gates" in handover
+    assert "**SC-007**: A mock #252 consumer" in spec
+    assert "**SC-008**: The #252 maintainer" in spec
+    assert "0 dependencies of #183 on AI services or qualification" in spec
+
+    plan = active["plan"]
+    assert "#252 depends on both #119 and #192" in plan
+    assert "#183 foundation needs no AI outputs, grants, workflow or live T033" in plan
+    assert "Live T033 on the exact reviewed SHA and digest precedes" in plan
+    assert "before model integration and before #252 merges" in plan
+    assert "Both #250 and #251 must have accepted implementation and evidence" in plan
+    assert "FR-033/SC-014, privacy and release gates" in plan
+    tasks = active["tasks"]
+    assert "#119/#183 foundation and #192 are independent. #252 consumes both" in tasks
+    task28 = tasks.partition("] T028 ")[2].partition("## Phase")[0]
+    assert (
+        "live T033 on the exact reviewed transformation, fixtures, SHA and digest "
+        "before #252 model integration and merge" in task28
+    )
+    assert "FR-033/SC-014, release and privacy gates" in task28
+    task30 = tasks.partition("] T030 ")[2].partition("(SC-001")[0]
+    assert "smoke and #252's actual suite" in task30
+    assert "Neither smoke nor offline checks qualify the model or gate the foundation" in task30
+    assert "application and [#252]" in active["contract"]
+    assert "Compose #252 in the same root" in active["contract"]
+    quick = active["quickstart"]
+    assert "#183 requires no AI grants, evaluation outputs or live T033" in quick
+    assert "fresh review of #252's actual suite SHA and digest" in quick
+    assert "Live T033 still precedes that integration and #252 merge" in quick
+    assert "FR-033, SC-014, privacy and release gates" in quick
+    runbook = active["runbook"]
+    assert "No live result" in runbook and "Keep T033 blocked" in runbook
+    assert "moves live T033 and the AI consumer portion of T046 to [#252]" in runbook
+    assert "exact suite SHA and digest" in runbook
+    assert (
+        "reviewed fixtures before integrating the model consumer and before #252 merges" in runbook
+    )
+    assert "requires separate approval, privacy and jurisdictional review" in runbook
+
+    handoff = active["testing"]
     for required in (
         "runbooks/synthetic-evaluation.md",
         "pull/193",
@@ -1896,6 +1979,7 @@ def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision():
         "issues/250",
         "issues/251",
         "issues/252",
+        "#183 foundation",
         "no evaluation outputs, AI grants or live T033",
         "T033 remains blocked",
         "Plan",
@@ -1909,6 +1993,9 @@ def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision():
         "digest",
         "actual transformation",
         "reviewed fixtures",
+        "exact unmerged head SHA",
+        "immutable image digest",
+        "Require accepted implementation and evidence for both",
         "application stores",
         "FR-033",
         "SC-014",
@@ -1924,80 +2011,57 @@ def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision():
         assert required in handoff
     assert re.search(r"only .{0,60}T044.{0,100}after T031", handoff, re.I)
     assert "#252 depends on both #119 and #192" in handoff
-    assert re.search(r"T033.{0,100}before .*T046 and before #252 merges", handoff)
-    assert "before #183 merges" not in handoff
+    assert (
+        "Live T033 must pass before the model integration formerly in T046 and before #252 merges"
+        in handoff
+    )
     assert "Smoke does not replace T033" in handoff
-    assert not re.search(r"(?i)\bT033 (?:is |has )?(?:passed|complete|unblocked)\b", handoff)
 
 
-def test_synthetic_handoff_mutations_reject_obsolete_dependencies():
-    root = SCRIPTS.parents[2]
-    paths = {
-        "spec": root / "specs/192-azure-synthetic-evaluation/spec.md",
-        "plan": root / "specs/192-azure-synthetic-evaluation/plan.md",
-        "tasks": root / "specs/192-azure-synthetic-evaluation/tasks.md",
-        "contract": root / "specs/192-azure-synthetic-evaluation/contracts/evaluation.md",
-        "quickstart": root / "specs/192-azure-synthetic-evaluation/quickstart.md",
-        "runbook": root / "docs/runbooks/synthetic-evaluation.md",
-        "testing": root / "docs/testing.md",
-    }
-    bodies = {name: path.read_text(encoding="utf-8") for name, path in paths.items()}
-
-    mutations = {
-        "spec": (
-            "#252 owns",
-            "#183 owns",
-        ),
-        "plan": (
-            "#252 depends on both #119 and #192",
-            "#183 depends on live T033",
-        ),
-        "tasks": (
-            "T028/T030",
-            "T033/T046",
-        ),
-        "contract": (
-            "#252",
-            "#183",
-        ),
-        "quickstart": (
-            "Live T033 still precedes that integration and #252 merge.",
-            "Live T033 is waived for #252 and #183.",
-        ),
-        "runbook": (
-            "No live result",
-            "Live T033 passed",
-        ),
-        "testing": (
-            "T033 remains blocked",
-            "T033 has passed",
-        ),
-    }
-
-    for name, (old, new) in mutations.items():
-        assert old in bodies[name], f"{name} missing mutation anchor"
-        mutated = bodies[name].replace(old, new, 1)
-        if name == "tasks":
-            assert "#252" in mutated
-            assert "T033/T046" in mutated
-        else:
-            assert new in mutated
-
-    for name in ("spec", "plan", "tasks", "contract", "quickstart", "runbook", "testing"):
-        if name == "tasks":
-            continue
-        assert (
-            "before #252 merges" in bodies[name] or "#252" in bodies[name] or "T033" in bodies[name]
+def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision(handoff_artifacts):
+    _assert_synthetic_handoff(handoff_artifacts)
+    history = "**Historical answers.**"
+    spec = handoff_artifacts["spec"]
+    assert history in spec
+    historical = spec.replace(history, history + " #183 depends on live T033.", 1)
+    _assert_synthetic_handoff({**handoff_artifacts, "spec": historical})
+    with pytest.raises(AssertionError):
+        _assert_synthetic_handoff(
+            {**handoff_artifacts, "spec": spec + "\n#183 depends on live T033."}
         )
 
-    handoff = " ".join(bodies["testing"].split("## Protected synthetic evaluation", 1)[1].split())
-    assert "#250" in handoff and "#251" in handoff
-    assert "#183 foundation" in handoff
-    assert "#252 depends on both #119 and #192" in handoff
-    assert re.search(r"Live T033 must pass before .*#252 merges", handoff)
-    assert "T033 remains blocked" in handoff
-    assert "Smoke does not replace T033" in handoff
-    assert "before #183 merges" not in handoff
+
+@pytest.mark.parametrize(
+    "name,old,new",
+    [
+        ("spec", "#252 MUST reuse", "#183 MUST reuse"),
+        ("spec", "identify #252 as the consumer", "identify #183 as the consumer"),
+        ("spec", "exact independently", "previously"),
+        ("spec", "A mock #252 consumer", "A mock #183 consumer"),
+        ("spec", "**SC-008**: The #252", "**SC-008**: The #183"),
+        ("spec", "#252 owns", "#183 owns"),
+        ("plan", "#252 depends on both #119 and #192", "#183 depends on live T033"),
+        ("plan", "Both #250 and #251", "Only #251"),
+        ("plan", "Both #250 and #251", "Only #250"),
+        ("tasks", "exact reviewed transformation", "unreviewed transformation"),
+        ("tasks", "smoke and #252's actual suite", "smoke and #183's actual suite"),
+        ("contract", "Compose #252", "Compose #183"),
+        ("quickstart", "Live T033 still precedes", "Live T033 is waived before"),
+        ("quickstart", "privacy and release gates unchanged", "release gates unchanged"),
+        ("runbook", "No live result", "Live T033 passed"),
+        ("runbook", "exact\nsuite SHA and digest", "latest suite"),
+        ("testing", "T033 remains blocked", "T033 has passed"),
+        ("testing", "exact unmerged head SHA", "any commit"),
+        ("testing", "and all release and privacy gates", "and all privacy gates"),
+    ],
+)
+def test_synthetic_handoff_mutations_reject_obsolete_dependencies(
+    handoff_artifacts, name, old, new
+):
+    body = handoff_artifacts[name]
+    assert old in body
+    with pytest.raises(AssertionError):
+        _assert_synthetic_handoff({**handoff_artifacts, name: body.replace(old, new, 1)})
 
 
 def test_synthetic_disabled_increment_proof_inventory():
