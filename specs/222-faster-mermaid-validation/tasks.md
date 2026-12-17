@@ -1,83 +1,67 @@
-# Tasks: Faster Mermaid validation
+# Tasks: Full Mermaid validation timing and diagnostics
 
-**Input:** [Spec](spec.md), [plan](plan.md), [research](research.md), [model](data-model.md),
-[contract](contracts/validation.md) and [quickstart](quickstart.md). Paths are repository-relative.
-Start only after approval. Tests are required by FR-018 and constitution IX.
+**Start only after renewed approval and #235 landing.** Follow the [plan](plan.md)
+against integrated `main`. The [previous task list at d4a2806c](https://github.com/PerfectThymeTech/allegro/blob/d4a2806c1c0b09b7a5bf5ed3800cabf2a26f9b95/specs/222-faster-mermaid-validation/tasks.md)
+preserves T001–T017 and the incomplete T018–T024. Those IDs are retired here, not
+reassigned or credited toward this proposal. The pilot did not complete T018. No
+dispatch, retry, qualification, switch or activation is part of these tasks.
 
-## Phase 1: Setup
+## Phase 1: Setup and removal of draft-only paths
 
-**Checkpoint:** Reproducible starting point without changing required validation.
+- [ ] T025 Restore one full validation path (FR-009, FR-013, FR-022, SC-010).
+  First test both native no-argument commands, no benchmark input/job, base trigger
+  and aggregate parity in `code/tools/tests/test_static_checks.py`, and no alternate
+  execution from old options or files in `code/tools/tests/test_verify_docs.py`.
+  Drop this draft's edits to `.github/workflows/ci.yml`, `.github/workflows/windows-validation.yml`
+  and `code/tools/scripts/audit_dependencies.py`, preserving #235 and #253. Remove the
+  draft `code/tools/mermaid/package.json` and `code/tools/mermaid/package-lock.json`.
+  In `code/tools/scripts/verify_docs.py` remove candidate, cache, comparison, reporting
+  artifacts, split handoff and selection machinery together with only their exclusive
+  tests. Keep applicable regression fixtures, base audit coverage and the ordinary
+  renderer, defaults and output. Gate retained instrumentation off by default.
+  Check: `uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_verify_docs.py code/tools/tests/test_static_checks.py`
+  ([quickstart](quickstart.md)) passes; verify zero workflow, audit and dependency diff
+  against the integrated base and no remaining live pilot entry point.
 
-- [X] T001 Record the pre-switch revision, versions, discovery counts and current focused test results for `code/tools/scripts/verify_docs.py` in `specs/222-faster-mermaid-validation/research.md`. Distinguish local evidence from hosted results.
+## Phase 2: US1 — Explain elapsed time without changing results
 
-## Phase 2: Foundational prerequisites
+- [ ] T026 [US1] Test identical inputs with duplicate fences, absent/invalid settings,
+  upgrade leftovers, exact opt-in, missing readiness, interrupted work, isolation and
+  unchanged counts, output and order in `code/tools/tests/test_verify_docs.py` first.
+  In `code/tools/scripts/verify_docs.py` implement [data-model.md](data-model.md)
+  `Run.result`, `Diagram.location` and `Observation.timing` per the [contract](contracts/validation.md).
+  Check: `uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_verify_docs.py code/tools/tests/test_static_checks.py`
+  ([quickstart](quickstart.md)) passes with four run and four per-diagram observations
+  only on request, one preparation and no additional launches (FR-001, FR-009,
+  FR-013, FR-022, SC-008).
 
-**Checkpoint:** Both paths can use the same corpus, diagram identities and safe measurements.
+## Phase 3: US2 — Diagnose failures safely
 
-- [X] T002 In `code/tools/tests/test_verify_docs.py` test discovery, single titles, local links, images and duplicate fragments, empty fences, duplicate diagrams, missing corpus and original fence lines across files. Preserve existing `code/tools/tests/test_static_checks.py` coverage (FR-011, FR-013, FR-018).
-- [X] T003 Add `Document.references` and `Diagram.location` per [data-model.md](data-model.md) in `code/tools/scripts/verify_docs.py`. Preserve sorted full discovery and source identity before filtering; verify T002.
+- [ ] T027 [US2] In `code/tools/tests/test_verify_docs.py` and `code/tools/tests/test_static_checks.py`
+  first exercise missing corpus, no diagrams, empty fences, title/link/image/fragment
+  errors, preparation failure, malformed syntax, offline isolation, renderer failure,
+  stale/missing/invalid SVG, timeout, cancellation and hostile names or child logs.
+  In `code/tools/scripts/verify_docs.py` retain applicable real fixtures' protections
+  and implement [data-model.md](data-model.md) `Failure.context` with safe locations,
+  fixed categories and bounded owned-process cleanup (FR-009, FR-010, FR-011, FR-013, SC-009).
+  Check: `uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_verify_docs.py code/tools/tests/test_static_checks.py`
+  ([quickstart](quickstart.md)) passes; all injected failures exit nonzero without
+  a pass, sensitive output, extended deadline or surviving owned processes.
 
-## Phase 3: US1 — Timed full validation (P1)
+## Phase 4: Documentation and final verification
 
-**Goal and independent test:** Run the instrumented existing path on two diagrams. Verify full
-counts, non-overlapping browser lifetimes and actual startup timings, including interrupted phases.
+- [ ] T028 Update `docs/development-setup.md` with the single flowchart, opt-in,
+  unavailable timings, safe diagnostics and recovery (FR-021, SC-008, SC-009, SC-010).
+  Follow [quickstart.md](quickstart.md): `uv run --project code/tools --locked python code/tools/scripts/ci.py check`
+  and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py`
+  must pass, including the guide SVG and full current corpus. Confirm the removal
+  boundary and normal required checks, preserving separate Windows scheduling. Record
+  actual results and limitations by revision in `specs/222-faster-mermaid-validation/research.md`
+  or ledger history; do not start extra jobs.
 
-- [X] T004 [P] [US1] Test timing events, phase ordering, missing readiness, stable summaries, split handoff and single preparation in `code/tools/tests/test_verify_docs.py` (FR-001, FR-008, FR-009).
-- [X] T005 [P] [US1] Assert named, sequential prepare and verify steps after editor tests on both OSes, unchanged deadlines and full checks on all triggers in `code/tools/tests/test_static_checks.py` (FR-002, FR-013, FR-017).
-- [X] T006 [US1] Implement `Observation.timing` and `Renderer.identity` from [data-model.md](data-model.md) in `code/tools/scripts/verify_docs.py` for no-argument and split modes. Measure the actual browser per diagram, launcher, documents, render totals and errors per [contract](contracts/validation.md); verify T004.
-- [X] T007 [US1] Split the native documentation step in `.github/workflows/ci.yml` using the job-local handoff. Keep existing full rendering as default and preserve job limits and required checks; verify T005 on the workflow and inspect both native logs.
+## Dependencies
 
-## Phase 4: US2 — Verified downloads and direct launch (P1)
-
-**Goal and independent test:** Prepare twice in clean directories. Only cold preparation may
-fetch packages. A warm install must succeed with the registry unreachable.
-
-- [X] T008 [P] [US2] Test missing and wrong hashes, origins, nested and optional packages, invalid advisory results, mirror use, complete npm coverage and unchanged Bun audit in `code/tools/tests/test_static_checks.py` (FR-003, FR-019, FR-020).
-- [X] T009 [P] [US2] Cover cold, warm, partial, corrupt, unavailable, wrong-platform, wrong-architecture, changed-Node and changed-lock downloads, no workspace reuse, CLI mismatch and Windows paths with spaces in `code/tools/tests/test_verify_docs.py` (FR-004–008, FR-018, SC-005).
-- [X] T010 [US2] Generate `code/tools/mermaid/package.json` and `code/tools/mermaid/package-lock.json` for the exact CLI using npm through the approved feed. Enforce `Package.identity` from [data-model.md](data-model.md) and extend `code/tools/scripts/audit_dependencies.py` to audit all locked coordinates. Verify T008 and dependency review.
-- [X] T011 [US2] Implement clean candidate preparation and direct Node launch in `code/tools/scripts/verify_docs.py` per [data-model.md](data-model.md) `Downloads.key` and `Renderer.identity`. Prove offline installation from verified bytes alone, bounded cold recovery and no package resolution during renders. Verify T009 without changing defaults.
-- [X] T012 [US2] In `code/tools/tests/test_static_checks.py` test the [temporary job](plan.md#temporary-hosted-benchmark) guard, batch limits, isolated exact keys, download-only restore/save and unchanged required checks. Stage the job in `.github/workflows/ci.yml` disabled until T017. Pin actions by verified full SHA with release comments, keep permissions read-only and run `tooling/ci/check_action_pins.py` (FR-004–006, FR-019).
-
-## Phase 5: US3 — Located failures and cleanup (P1)
-
-**Goal and independent test:** Each injected failure fails the run with a safe category,
-source location when applicable and no remaining owned processes.
-
-- [X] T013 [P] [US3] Exercise nonzero exits, bounded diagnostics, hostile filenames, both timeout types and cancellation before and after launch in `code/tools/tests/test_static_checks.py` (FR-010, FR-011, SC-004).
-- [X] T014 [P] [US3] Exercise malformed Mermaid, invalid references, offline resource requests, missing or stale output, invalid SVG root, nonpositive view box and too few elements in `code/tools/tests/test_verify_docs.py` (FR-007, FR-012, FR-018).
-- [X] T015 [US3] Apply sandboxed sequential rendering, outbound request blocking, deadlines, location-aware errors, fresh SVG checks and process-tree cleanup to both paths in `code/tools/scripts/verify_docs.py`. Verify T013–T014, including real valid and broken isolated fixtures on both native runners (FR-009–012, FR-017, SC-004–005).
-
-## Phase 6: US5 — Qualify each platform independently (P2)
-
-**Goal and independent test:** A cold p95 tie or warm mismatch blocks that platform only.
-Confirm all four independent comparisons are reproducible before changing either default.
-
-- [X] T016 [US5] In `code/tools/tests/test_verify_docs.py` test pairing, sample counts, percentile boundaries, incomparable versions, missing data, cross-state and cross-platform pooling, mismatches, ties, smaller gains and one-platform-only adoption against [the decision rule](contracts/validation.md#platform-decision) (SC-001–003).
-- [X] T017 [US5] Wire the default-off manual job in `.github/workflows/ci.yml` to paired reporting in `code/tools/scripts/verify_docs.py` using [data-model.md](data-model.md) `Run.identity` and `Comparison.pairs`. Test [sanitized evidence and actual restore/save timings](contracts/validation.md#hosted-benchmark-evidence), missing transfers, full scope and resource costs in `code/tools/tests/test_verify_docs.py`. Verify T012 and T016 without dispatching (FR-015, SC-007).
-- [ ] T018 [US5] Only with separate dispatch authorization, follow the [bounded batches](quickstart.md#comparison-before-switching) outside editor suites. Collect at least 20 successful pairs per [group](contracts/validation.md#platform-decision) on matching revisions. Record sanitized pairs, failures, counts, per-location parity, transfer and phase timings, total statistics, hypotheses, cost and each platform verdict in `specs/222-faster-mermaid-validation/research.md`. Leave open without authorization or evidence (FR-015–017, SC-001–003, SC-007).
-- [ ] T019 [US5] After measurement remove the temporary job, input and benchmark cache steps from `.github/workflows/ci.yml` and comparison switches from `code/tools/scripts/verify_docs.py`. Apply only evidenced platform decisions, retiring the old path only where qualified. In `code/tools/tests/test_static_checks.py` verify removal, full required checks and no automatic fallback or cached verdict. Preserve decision tests and reproducible evidence at the measured revision (FR-016).
-
-## Phase 7: US4 — Limited local feedback (P3)
-
-**Goal and independent test:** A local opt-in edit renders only affected diagrams; an unrelated
-broken link still fails. Any CI invocation remains full.
-
-- [ ] T020 [P] [US4] Test opt-in selection across tracked, untracked, renamed and removed files, reverse references, no changes, shared inputs, changed browser and unknown base in `code/tools/tests/test_verify_docs.py` (FR-014, SC-006).
-- [ ] T021 [P] [US4] Assert CI ignores narrowing requests, local defaults stay full and limited summaries cannot claim full verification in `code/tools/tests/test_static_checks.py` (FR-013).
-- [ ] T022 [US4] Add `--affected BASE` to `code/tools/scripts/verify_docs.py` per [contract](contracts/validation.md#commands). Check every document, expand dependencies conservatively, select all on uncertainty and preserve original indices. Verify T020–T021.
-
-## Phase 8: Documentation and final verification
-
-- [ ] T023 Update `docs/development-setup.md` for actual platform outcomes, timing, download integrity, network boundaries, limited selection, failure recovery and reviewed rollback. Include one top-to-bottom Mermaid flowchart and verify its rendered SVG (FR-021).
-- [ ] T024 Run [quickstart](quickstart.md), `code/tools/scripts/ci.py check` and full `code/tools/scripts/verify_docs.py` separately from owned-host suites. Confirm both native gates and audits, current corpus counts and no weakened tests. Record evidence in `specs/222-faster-mermaid-validation/research.md`.
-
-## Dependencies and implementation strategy
-
-Setup → foundation → US1 → US2 → US3 → US5 → US4 → final verification. The first
-independently useful increment is US1: expose costs without changing the renderer default.
-Use test-first increments and keep required validation full throughout. US5 needs both
-paths and failure tests; US4 uses the shared validator but not benchmark results.
-
-Parallel examples within a phase: US1 T004/T005, US2 T008/T009, US3 T013/T014 and US4
-T020/T021 touch separate test files. US5 can collect Windows and Ubuntu evidence on separate
-hosts after T017, never overlapping paired legs on one host. Serialize edits to shared files.
+T025 → T026 → T027 → T028. Serialize changes to the same validator and fixtures;
+there are no independent parallel pushes. Test first within each task and push one
+green commit per task. Timing is independently demonstrable on a valid fixture;
+diagnosis is independently demonstrable on a failing one. Both are required.
