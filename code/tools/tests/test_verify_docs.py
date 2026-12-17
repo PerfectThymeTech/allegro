@@ -130,6 +130,147 @@ def events(capsys):
 
 
 @pytest.fixture
+def benchmark_runs():
+    runs = []
+    for system in ("win32", "linux"):
+        for state in ("cold", "warm"):
+            for i in range(20):
+                for path in ("existing", "candidate"):
+                    candidate = path == "candidate"
+                    slot = i % 2 + 1
+                    runs.append(
+                        {
+                            "revision": "a" * 40,
+                            "run": str(100 + i // 2),
+                            "attempt": "1",
+                            "slot": slot,
+                            "order": slot if not candidate else 3 - slot,
+                            "system": system,
+                            "arch": "x64",
+                            "node": "24.22.3",
+                            "cli": "12.0.0",
+                            "browser": "1.2.3.4",
+                            "state": state,
+                            "path": path,
+                            "scope": "full",
+                            "result": "documentation_verified",
+                            "documents": 2,
+                            "diagrams": 1,
+                            "locations": [
+                                {"document": "b" * 64, "line": 2, "index": 0, "svg": "passed"}
+                            ],
+                            "phases_ms": {
+                                "preparation": 10,
+                                "documents": 1,
+                                "rendering": 40,
+                                "launcher": 5,
+                                "browser_startup": 10,
+                                "render": 20,
+                                "svg": 1,
+                                "total": 100 + i - (0.0001 if candidate else 0),
+                            },
+                            "peak_bytes": 4096,
+                            "sample_ms": 100,
+                            "cache_bytes": 123,
+                            "restore": (
+                                {"outcome": "miss", "ms": 1, "bytes": 0}
+                                if state == "cold"
+                                else {"outcome": "hit", "ms": 2, "bytes": 123}
+                            )
+                            if candidate
+                            else None,
+                            "save": {"outcome": "saved", "ms": 1, "bytes": 123}
+                            if candidate and state == "cold"
+                            else None,
+                        }
+                    )
+    return runs
+
+
+def test_benchmark_unrounded_independent_distributions(verify_docs, benchmark_runs):
+    # Change which pair has the slowest candidate; don't take percentiles of paired deltas.
+    candidates = benchmark_runs[1:40:2]
+    for i, run in enumerate(candidates):
+        run["phases_ms"]["total"] = 118 - i
+    candidates[0]["phases_ms"]["total"] = 500
+    report = verify_docs.benchmark_comparison(benchmark_runs[::-1])
+    assert report["win32"]["qualified"] and report["linux"]["qualified"]
+    cold = report["win32"]["cold"]
+    assert cold["pairs"] == 20 and cold["hypothesis"] == "below"
+    assert cold["existing"]["total"] == {"median": 109.5, "p95": 118}
+    assert cold["candidate"]["total"] == {"median": 108.5, "p95": 117}
+    assert cold["savings"]["total"] == {"median": 1, "p95": 1}
+    assert cold["existing"]["browser_startup"] == {"median": 10, "p95": 10}
+    assert report["linux"]["warm"]["savings"]["total"]["median"] == pytest.approx(0.0001)
+
+
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        ("browser", "2.0.0.0"),
+        ("arch", "arm64"),
+        ("node", "24.22.4"),
+        ("cli", "12.0.1"),
+        ("revision", "c" * 40),
+        ("run", "999"),
+        ("attempt", "2"),
+        ("slot", 2),
+        ("order", 1),
+        ("scope", "limited"),
+        ("documents", 3),
+        ("diagrams", 2),
+        ("result", "failed"),
+        ("locations", [{"document": "b" * 64, "line": 4, "index": 0, "svg": "passed"}]),
+        ("locations", [{"document": "b" * 64, "line": 2, "index": 0, "svg": "failed"}]),
+    ],
+)
+def test_benchmark_incomparable_warm_pair_disqualifies_only_windows(
+    verify_docs, benchmark_runs, field, bad
+):
+    benchmark_runs[41][field] = bad
+    report = verify_docs.benchmark_comparison(benchmark_runs)
+    assert not report["win32"]["qualified"]
+    assert report["linux"]["qualified"]
+
+
+@pytest.mark.parametrize("missing", ["leg", "pair", "phase", "state", "duplicate", "invalid"])
+def test_benchmark_never_pools_or_discards_missing_evidence(verify_docs, benchmark_runs, missing):
+    if missing == "leg":
+        del benchmark_runs[1]
+    elif missing == "pair":
+        del benchmark_runs[:2]
+    elif missing == "state":
+        del benchmark_runs[:40]
+    elif missing == "duplicate":
+        benchmark_runs[2:4] = benchmark_runs[:2]
+    elif missing == "phase":
+        del benchmark_runs[1]["phases_ms"]["browser_startup"]
+    else:
+        benchmark_runs[1]["phases_ms"]["total"] = float("nan")
+    report = verify_docs.benchmark_comparison(benchmark_runs)
+    assert not report["win32"]["qualified"]
+    assert report["linux"]["qualified"]
+
+
+@pytest.mark.parametrize(("index", "value"), [(18, 118), (18, 118.5), (9, 109.0001)])
+def test_benchmark_cold_tie_or_regression_blocks_only_one_platform(
+    verify_docs, benchmark_runs, index, value
+):
+    benchmark_runs[2 * index + 1]["phases_ms"]["total"] = value
+    report = verify_docs.benchmark_comparison(benchmark_runs)
+    assert not report["win32"]["qualified"]
+    assert report["linux"]["qualified"]
+
+
+def test_benchmark_rejects_different_revision_sets(verify_docs, benchmark_runs):
+    for run in benchmark_runs:
+        if run["system"] == "linux":
+            run["revision"] = "d" * 40
+    report = verify_docs.benchmark_comparison(benchmark_runs)
+    assert not any(system["qualified"] for system in report.values())
+
+
+@pytest.fixture
 def candidate(verify_docs, tmp_path, monkeypatch):
     tool = tmp_path / "mermaid"
     tool.mkdir()
