@@ -23,5 +23,5 @@ WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY src/evaluation/ ./evaluation/
 USER 10001:10001
-# Verify the application package without binding a host or connecting to storage.
-CMD ["/app/.venv/bin/python", "-EB", "-c", "from evaluation.api import create_app; from evaluation.retention import purge"]
+ENTRYPOINT ["/app/.venv/bin/python", "-EB", "-m", "evaluation.main"]
+CMD ["api"]

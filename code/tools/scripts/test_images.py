@@ -209,14 +209,8 @@ def verify_evaluation(image: str) -> None:
     config = json.loads(docker("image", "inspect", "--format", "{{json .Config}}", image))
     if (
         config["User"] != "10001:10001"
-        or config.get("Entrypoint")
-        or config["Cmd"]
-        != [
-            "/app/.venv/bin/python",
-            "-EB",
-            "-c",
-            "from evaluation.api import create_app; from evaluation.retention import purge",
-        ]
+        or config.get("Entrypoint") != ["/app/.venv/bin/python", "-EB", "-m", "evaluation.main"]
+        or config["Cmd"] != ["api"]
         or any(
             item.startswith(("AZURE_", "OPENAI_", "EVALUATION_")) for item in config.get("Env", [])
         )
@@ -225,13 +219,11 @@ def verify_evaluation(image: str) -> None:
     ):
         raise RuntimeError("unexpected_evaluation_configuration")
     run = ("run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL")
-    if docker(*run, image):
-        raise RuntimeError("unexpected_evaluation_startup_output")
     source = """
-import asyncio, importlib.util, os, shutil, sys
+import asyncio, importlib.util, json, os, shutil, sys
 from hashlib import sha256
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 attempts = []
 def offline(event, args):
@@ -242,10 +234,8 @@ def offline(event, args):
 sys.addaudithook(offline)
 from azure.core.pipeline.transport import AioHttpTransport
 from cryptography.hazmat.primitives.asymmetric import rsa
-from evaluation.api import create_app, utc_now
-from evaluation.retention import purge
-from evaluation.settings import Settings
-from evaluation.store import Store
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from evaluation import main
 
 assert os.getuid() == 10001
 assert not any(shutil.which(tool) for tool in ('uv', 'node', 'bun', 'pip'))
@@ -253,21 +243,39 @@ assert not Path('tests').exists()
 for module in ('evaluation.deidentification', 'openai', 'azure.ai'):
     assert importlib.util.find_spec(module) is None
 
-async def smoke():
-    key = rsa.generate_private_key(65537, 2048).public_key()
-    settings = Settings('smoke', 'local', 'issuer', 'api', 'tester', {'local': key})
-    control = MagicMock()
-    dependencies = (settings, control, MagicMock(), MagicMock())
-    app = create_app(*dependencies)
+async def serve(app):
     async with app.router.lifespan_context(app):
         await asyncio.sleep(0)
-        assert control.scan.called
         probes = {r.path: r.endpoint for r in app.routes if hasattr(r, 'endpoint')}
         assert (await probes['/healthz']()).status_code == 200
-        assert (await probes['/readyz']()).status_code == 503
-    control.reset_mock()
-    assert 0 < await purge(Store(*dependencies, utc_now)) <= 300
-    assert control.scan.called
+        assert (await probes['/readyz']()).status_code == 200
+
+async def smoke():
+    key = rsa.generate_private_key(65537, 2048).public_key()
+    pem = key.public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode()
+    os.environ.update(
+        AZURE_CLIENT_ID='11111111-1111-4111-8111-111111111111',
+        EVALUATION_ENVIRONMENT='smoke', EVALUATION_TENANT='local',
+        EVALUATION_COSMOS_ENDPOINT='https://test.documents.azure.com/',
+        EVALUATION_DATABASE='test', EVALUATION_BLOB_ENDPOINT='https://test.blob.core.windows.net/',
+        EVALUATION_ISSUER='https://management', EVALUATION_AUDIENCE='https://evaluation',
+        EVALUATION_TESTER_ROLE='tester', EVALUATION_VERIFICATION_KEYS=json.dumps({'local': pem}),
+        EVALUATION_CATALOGUE=json.dumps(
+            dict(version='v1', scenarios=[], agents=[], communities=[])),
+    )
+    main.serve = serve
+    main.CosmosClient = MagicMock()
+    main.ContainerClient = MagicMock()
+    cosmos = main.CosmosClient.return_value
+    container = cosmos.get_database_client.return_value.get_container_client.return_value
+    container.read = AsyncMock()
+    cosmos.close = AsyncMock()
+    main.ContainerClient.return_value.get_container_properties = AsyncMock()
+    main.ContainerClient.return_value.close = AsyncMock()
+    assert await main.run('api') == 0 and container.query_items.called
+    container.reset_mock()
+    assert await main.run('purge') == 0 and container.query_items.called
+    assert cosmos.close.await_count == 2
 
 asyncio.run(smoke())
 assert not attempts

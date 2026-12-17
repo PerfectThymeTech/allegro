@@ -31,12 +31,8 @@ CLEAN = json.dumps(
     }
 )
 APPLICATION = {
-    "Cmd": [
-        "/app/.venv/bin/python",
-        "-EB",
-        "-c",
-        "from evaluation.api import create_app; from evaluation.retention import purge",
-    ],
+    "Entrypoint": ["/app/.venv/bin/python", "-EB", "-m", "evaluation.main"],
+    "Cmd": ["api"],
     "User": "10001:10001",
 }
 FAILURES = {
@@ -165,17 +161,15 @@ def test_smoke_scans_each_actual_built_image_before_removal(smoke, monkeypatch) 
     assert builds[2][-1] == "code/evaluation"
     assert "--target" not in builds[2]
     assert [scan[-1] for scan in docker.scans()] == [runtime, management, evaluation]
-    boot, probe = [
+    (probe,) = [
         c for c in docker.calls if c[0] == "run" and evaluation in c and PINNED_SCANNER not in c
     ]
-    assert boot[-1] == evaluation and "--entrypoint" not in boot
     assert "/app/.venv/bin/python" in probe
     assert "sys.addaudithook" in probe[-1] and "socket.connect" in probe[-1]
-    assert "create_app(" in probe[-1] and "await purge(" in probe[-1]
-    for call in (boot, probe):
-        assert call[call.index("--network") + 1] == "none"
-        assert "--read-only" in call
-        assert docker.calls.index(docker.scans()[-1]) < docker.calls.index(call)
+    assert "await main.run('api')" in probe[-1] and "await main.run('purge')" in probe[-1]
+    assert probe[probe.index("--network") + 1] == "none"
+    assert "--read-only" in probe
+    assert docker.calls.index(docker.scans()[-1]) < docker.calls.index(probe)
     last_scan = max(index for index, call in enumerate(docker.calls) if PINNED_SCANNER in call)
     first_removal = min(
         index for index, call in enumerate(docker.calls) if call[:2] == ("image", "rm")

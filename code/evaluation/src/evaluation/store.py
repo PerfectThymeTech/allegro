@@ -172,7 +172,7 @@ class Store:
         key = "quota:" + scope
         current = await self._find(key) or {}
         count = current.get("count", 0) + delta
-        self.telemetry.signals[Signal.SATURATION].record(count / maximum)
+        self.telemetry.signal(Signal.SATURATION, count / maximum)
         if count > maximum:
             raise Refusal("limit_exceeded")
         if count < 0:
@@ -326,7 +326,7 @@ class Store:
         if content.get("cases") and manifest is None:
             raise Refusal("unverified_origin", "cases")
         size = len(json.dumps(content, allow_nan=False).encode())
-        self.telemetry.signals[Signal.SATURATION].record(size / 2_000_000)
+        self.telemetry.signal(Signal.SATURATION, size / 2_000_000)
         if size > 1_900_000:
             raise Refusal("limit_exceeded")
         if rating_bucket:

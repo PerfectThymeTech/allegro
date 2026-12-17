@@ -78,7 +78,7 @@ async def expire(store: Store, case: str, version: str, entry: Document) -> None
     key = sample_key(entry)
     state = await store._find(key) or {}
     if store.now() > expiry(entry):
-        store.telemetry.signals[Signal.PURGE_LATE].record(1)
+        store.telemetry.signal(Signal.PURGE_LATE)
     for field in REFS:
         if ref := entry.get(field):
             await store.media.erase(ref)
@@ -109,7 +109,7 @@ class Sweep:
 
     def failure(self) -> None:
         self.failed = True
-        self.store.telemetry.signals[Signal.PURGE_FAILURE].record(1)
+        self.store.telemetry.signal(Signal.PURGE_FAILURE)
 
     async def chunk(self, pointer: Document, version: str, real: bool, offset: int) -> None:
         store = self.store
@@ -182,7 +182,7 @@ class Sweep:
                 self.failure()
 
 
-async def purge(store: Store) -> float:
+async def purge(store: Store, *, scheduled: bool = False) -> float:
     """One independent scheduled-job pass. Return seconds to the next primary wakeup."""
     sweep = Sweep(store)
     for prefix in ("pin:datasets:", "draft:"):
@@ -195,6 +195,10 @@ async def purge(store: Store) -> float:
             await recover()
         except Exception:
             sweep.failure()
+    if sweep.failed and scheduled:
+        raise RuntimeError("purge_failed")
     if not sweep.failed:
-        store.telemetry.signals[Signal.HEARTBEAT].record(1)
+        store.telemetry.signal(Signal.HEARTBEAT)
+        if scheduled:
+            store.telemetry.event("scheduled.heartbeat", "success")
     return max(0, (sweep.wake - store.now()).total_seconds())

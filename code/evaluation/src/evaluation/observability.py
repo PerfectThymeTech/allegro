@@ -5,6 +5,7 @@ import logging
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from enum import StrEnum
 from time import monotonic
@@ -13,6 +14,7 @@ from uuid import uuid4
 from opentelemetry import metrics, trace
 
 LOGGER = logging.getLogger("evaluation")
+_correlation = ContextVar("evaluation_correlation", default="")
 
 
 def correlation_id(value: str | None) -> str:
@@ -44,37 +46,52 @@ class Telemetry:
         self.failures = meter.create_counter("evaluation.dependency.failures")
         self.signals = {signal: meter.create_histogram("evaluation." + signal) for signal in Signal}
 
+    def event(self, name: str, outcome: str, value: float = 1) -> None:
+        level = logging.ERROR if outcome == "failure" else logging.INFO
+        event = {
+            "timestamp": datetime.now(UTC).isoformat(),
+            "severity": logging.getLevelName(level),
+            "service": "evaluation",
+            "environment": self.environment,
+            "event": "evaluation." + name,
+            "outcome": outcome,
+            "correlation_id": _correlation.get() or uuid4().hex,
+            "value": value,
+        }
+        context = trace.get_current_span().get_span_context()
+        if context.is_valid:
+            event["trace_id"] = trace.format_trace_id(context.trace_id)
+        LOGGER.log(level, json.dumps(event))
+
+    def signal(self, signal: Signal, value: float = 1) -> None:
+        self.signals[signal].record(value)
+        failed = signal in {Signal.PURGE_FAILURE, Signal.PURGE_LATE}
+        self.event(signal, "failure" if failed else "success", value)
+
     def failure(self, dependency: str) -> None:
         if dependency not in {"store", "audit", "blob"}:
             dependency = "other"
         self.failures.add(1, {"dependency": dependency})
+        self.event("dependency." + dependency, "failure")
 
     @contextmanager
     def request(self, correlation: str) -> Iterator[trace.Span]:
         start = monotonic()
-        with self.tracer.start_as_current_span(
-            "evaluation.request", record_exception=False, set_status_on_exception=False
-        ) as span:
+        with (
+            _correlation.set(correlation),
+            self.tracer.start_as_current_span(
+                "evaluation.request", record_exception=False, set_status_on_exception=False
+            ) as span,
+        ):
             span.set_attribute("correlation_id", correlation)
             yield span
-            self.duration.record(monotonic() - start)
+            elapsed = monotonic() - start
+            self.duration.record(elapsed)
+            self.event("duration", "success", elapsed)
 
     def finish(self, span: trace.Span, correlation: str, status: int) -> None:
         outcome = "success" if status < 400 else "denied" if status < 500 else "failure"
         span.set_attribute("outcome", outcome)
         if status >= 500:
             span.set_status(trace.StatusCode.ERROR)
-        level = logging.ERROR if status >= 500 else logging.INFO
-        event = {
-            "timestamp": datetime.now(UTC).isoformat(),
-            "severity": logging.getLevelName(level),
-            "service": "evaluation",
-            "environment": self.environment,
-            "event": "evaluation.request",
-            "outcome": outcome,
-            "correlation_id": correlation,
-        }
-        context = span.get_span_context()
-        if context.is_valid:
-            event["trace_id"] = trace.format_trace_id(context.trace_id)
-        LOGGER.log(level, json.dumps(event))
+        self.event("request", outcome)
