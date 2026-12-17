@@ -39,41 +39,34 @@ on the human's behalf.
 
 ## Proposed review boundary
 
-**Enhanced, pending human decision.** [#119](https://github.com/PerfectThymeTech/allegro/issues/119)
-at `260bc5e7` includes approval of `4136d3a7` for the previous synthetic
-scope, not the proposed T056 boundary. The [prior review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
-remains outstanding. No review or deferral is recorded as granted. The
-current code is **ineligible**: storage and a lifecycle rule are planned
-without a digest, Cosmos containers and role definitions are unconditional,
-and purge can fail after erasing bytes. No inference about deployed state.
+**Enhanced (v5 X/XI), no deferral.** The previous approval of `4136d3a7`
+and the conditional response to local draft `6babd6cf` do **not** authorize
+the new [int provisioning boundary](plan.md#provisioning-boundary).
+Storage, private connectivity, lifecycle deletion and cost are active
+effects even without a running service. All T056–T064 remain open.
+The user confirmed no prior provisioning (including storage only), use,
+inventory or pending cleanup in any environment. This is not a live check.
 
-**Candidate only:** defer independent design reviews solely for the
-never-enabled, reversible increment in [the proposal](plan.md#inactive-delivery-boundary).
-No deployment root commissions it; only disposable fixtures exercise it.
-The [proof matrix](quickstart.md#inactive-increment-proof-matrix) is mandatory
-before merge. Prior commitments, CI, independent code/spec review, human
-gates and deletion duties are not deferrable. For **each** row below,
-@marvinbuss is accountable for arranging the independent domain review and
-tracking its disposition in [activation issue #273](https://github.com/PerfectThymeTech/allegro/issues/273).
-The domain owner, not the implementer, supplies the independent decision.
+@marvinbuss arranges independent decisions on the exact revised design
+**before implementation approval**, and owns later deployment after main.
+Record reviewer, domain, revision, environment, decision, conditions and
+non-sensitive evidence here. No implementer self-review. The
+[earlier review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
+does not establish a decision on this revision.
 
-| Proposed deferred review | Accountable owner | Decision required on exact revision |
+| Independent owner | Required review | Status |
 | --- | --- | --- |
-| Platform and reliability | Application environment platform owner | No resource/cost delta; isolated manifests, capacity, upgrade, recovery and rollback with API down |
-| Security and identity | Security/IAM domain owner | Effective operations and scope, tag isolation, no content grants, source trust, owner-only reads and append-only audit |
-| Privacy and retention | Privacy/data protection owner | No new use, original clocks, day-89 cutoff, day-90 removal, verified cleanup, alerts and no resurrection |
+| Platform | `int` resource delta, DNS, capacity, cost, scheduling, inventory, recovery and rollback | Pending |
+| Security / IAM | No storage-stage grants, segregated cleanup metadata, enforced tag scope, later minimum access and no audit mutation | Pending |
+| Privacy | Non-personal admission, lifecycle limits, original deadlines, verified deletion, failure reporting and no resurrection | Pending |
 
-Deployment and activation coordination after main: @marvinbuss, subject
-to separate human decisions. Implementation owner: evaluation service team.
-#273 is a tracking child of #119, not an approval. #252 covers model/real-data work only. No live
-checks have passed here. Each review must record owner, domain, issue,
-revision, environment, decision, conditions and evidence **before the
-first affected live operation or activation, whichever comes first**, even
-publication or live planning. No change to an operating cleanup path,
-permission, inventory or retention may use this exception. If isolation,
-reversibility or prior duties are uncertain, stop for all affected reviews
-before approval. Resolve all findings and obtain separate authorization;
-never substitute a simulation for these decisions.
+Resolve findings, repeat clarification and analysis, then obtain fresh
+explicit approval of the exact design and tasks. Require [offline proof](quickstart.md#provisioning-proof-matrix),
+convergence, CI and independent PR reviews before human merge. No new
+grants or live actions here. [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+tracks subsequent operational checks and authorization, not delayed
+design review. Its disabled-increment wording needs reconciliation by
+the maintainer. #252 alone owns real data and model qualification.
 
 **Merge hold (XIII):** #183 currently has both `Closes #119` and `Fixes #119`
 and GitHub reports #119 as closing. Before merge, the maintainer must
@@ -173,3 +166,6 @@ No remote metadata change is part of this proposal.
 - 2026-12-17 — Local proposal against 260bc5e7 (main 04be7209): reopen all dependent gates for a never-enabled foundation and proposed T056 Option A. The earlier human approval at 4136d3a7 does not cover this revision. No Q1 answer, review, deferral, access or operational authorization inferred.
 - 2026-12-17 — Clarify round 5: one combined proposal outstanding. Draft design, contract, tasks and proof matrix prepared for human consideration only. No formal analysis pass or deferral yet. 33 FRs, 18 SCs and 66 constrained fields traced; 51 checked tasks unchanged. T062/T063 precede T056-T061, T064 verifies the final candidate. Activation follow-up #273; @marvinbuss arranges all three reviews and owns later deployment. Parent association remains a merge blocker.
 - 2026-12-17 — Local evidence against 260bc5e7 only: 18 startup/retention/maintenance and 23 environment/Cosmos/setting tests passed, including expected denial, not successful T056 cleanup. Baseline configuration and structure checks passed (existing open-range warning); 241 documents validated. Pinned Terraform 1.17.2 and initialized providers missing (system 1.17.1), so no native mock plan or new proof claimed. No live operations.
+- 2026-12-17 — Direction changed before implementation. Preserve 6babd6cf as history only: conditional Option A and review deferrals superseded, never applied. Owner confirms no previous provisioning including storage-only, activation, inventory or pending cleanup in any environment including int. This is history, not consent. Reopen scope for explicit int storage provisioning on a later owner apply. Enhanced track: no review deferral, no live action.
+- 2026-12-17 — Revised round 5: int keeps the explicit storage object with no digest and bind_management=false. Proposed T062 gates shared containers on storage and definitions on workload use. Platform, security and privacy reviews of the new design and T056 Option A required before fresh analysis and approval. No independent review, approval, deferral or live verification recorded.
+- 2026-12-17 — Offline baseline 260bc5e7: repository credential-free bootstrap prepared Terraform 1.17.2; 81 native mock tests passed (3 roots, 14 modules; Windows no-scan check, CI configuration scan still required), 111 tool tests, 26 evaluation tests including expected purge denials, 2 fake CLI identity tests passed. Four disposable mock scenarios measured 5/10/37/37 current addresses (absent/int/digest/bound), see research.md. Not proof of the proposed change or T056 success.

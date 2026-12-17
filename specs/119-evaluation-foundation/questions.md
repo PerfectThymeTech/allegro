@@ -5,38 +5,33 @@ round: 5
 status: open
 ---
 
-# Local proposal: disabled foundation and purge-only access
+# Local proposal: int storage before application deployment
 
 ## Q1: Purge-only access boundary
 
-**Question:** Do you approve Option A, the revised design and tasks for disabled-only implementation, and deferral of the three independent design reviews to issue 273 before any affected live action?
+**Question:** After independent platform, security and privacy reviews, which cleanup boundary should accompany the storage-only test environment?
 
-Why it matters: the previous approval and [review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
-do not authorize this revision. V5 X/XI permits one explicit decision, not
-automatic deferral. No change to live permissions, retention or workloads.
+Why it matters: storage and lifecycle rules are active effects. `6babd6cf`
+and its conditional approval and review deferrals are superseded. No
+implementation, permission change, image publication or deployment authorized.
 
-**Recommended:** A only for the exact local proposal. Gate all effects first, isolate cleanup metadata and restricted tagging, and require proof before merge.
+**Recommended:** A — isolate mutable cleanup manifests and restricted tag authority; reject wider access and preserve verified deletion.
 
-| Option | Decision |
+| Option | Required evidence |
 | --- | --- |
-| A | Approve [FR-034/035](spec.md#functional-requirements), [Option A](plan.md#option-a-independent-cleanup-without-content-authority) and [Phase 10](tasks.md#phase-10-convergence) for offline implementation only. Explicitly defer only the independent platform, security and privacy design reviews of this inactive increment under [the ledger conditions](gates.md#proposed-review-boundary). |
-| B | Request changes or require the independent reviews before approval. No implementation. |
+| A | Link independent decisions on the exact [int design](plan.md#provisioning-boundary), [Option A](plan.md#option-a-independent-cleanup-without-content-authority) and [proof matrix](quickstart.md#provisioning-proof-matrix), including cost, tag constraints, access, rollback and erasure. |
+| B | Describe a narrower alternative and link the same independent reviews. |
 
-**Single response in this local session:** `Approve Option A and the revised
-design and tasks for disabled-only implementation; defer platform, security
-and privacy design reviews to #273 before any affected live action.`
-Identify the local proposal revision with the answer. Recheck clarification
-and analysis against that exact proposal before recording approval. Changes,
-findings or uncertainty about isolation require another decision. Never
-interpret a bare continue, approval of an old revision or this proposal
-as consent. Do not send this instruction to the older remote draft.
+Return the selection and review links locally. Reconcile findings, repeat
+clarification and analysis and obtain explicit approval for the final design
+and tasks before T062. No live authorization follows. @marvinbuss owns
+later deployment after main. Resolve the #119 auto-close conflict and
+align [#273](https://github.com/PerfectThymeTech/allegro/issues/273) before
+merge. No qualification or model resources from #192, #193 or #252.
 
-@marvinbuss coordinates deployment after main and independent reviewers;
-each must decide on the resulting revision before any affected publication,
-live plan, provisioning, deployment, qualification or activation, whichever
-is first. No self-review, live operation, access change or merge authorized.
-No real-data or model scope (#252). Keep #119 open; its current closing
-association on #183 must be reconciled before merge.
+Review the [mock comparison](research.md#mock-comparison-2026-12-17):
+the unchanged `int` block already selects storage. The shared module
+incorrectly adds resources without it. No digest is needed for this step.
 
 ## Implementation round 4 evidence (unresolved, carried into Q1)
 
@@ -60,8 +55,7 @@ different reviewed boundary. Either must preserve append-only audit, no Blob
 uploads, day-89 expiry, verified removal by day 90 and failure alerts.
 
 The [prior direction-only request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801588164)
-is not answered by this proposal. If the disabled exception is unavailable,
-retain the original stop for independent reviews before approval.
+is not answered by this proposal. Independent reviews must precede approval.
 
 ## Implementation round 3: required storage module README (answered)
 

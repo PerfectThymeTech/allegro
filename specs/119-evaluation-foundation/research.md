@@ -78,15 +78,42 @@ jurisdictional review, live privacy and fidelity criteria, recovery evidence
 and separate authorization before any real-data use. No credentials,
 provider outputs, permissions or results flow back into #119.
 
-## Inactivity and purge evidence
+## Provisioning and purge evidence
 
 Baseline `260bc5e7`, compared with main `04be7209`. These are local
 observations, not assertions about a deployed environment.
 
+### Mock comparison, 2026-12-17
+
+The repository's `verify_terraform.py prepare` installed and checksum-checked
+Terraform 1.17.2 and initialized locked providers with the backend disabled.
+In disposable `terraform test` runs, reuse the mock providers and both data
+overrides from `app_environment/tests/evaluation.tftest.hcl`. Start from
+the actual `int` inputs and vary only the evaluation block as below.
+Count evaluation-specific resource addresses in `test_plan.resource_changes`,
+not total root resources, live changes or charges. A fixture-only digest
+is not an image recommendation.
+
+| Baseline input | Addresses | Increment relative to preceding row |
+| --- | ---: | --- |
+| Evaluation object omitted | 5 | Three Cosmos containers and two SQL role **definitions**, not assignments. This is the unintended shared default. |
+| Unmodified `int` | 10 | Storage account, Blob service, container, lifecycle policy and private endpoint with DNS zone group. No workload identities or grants. |
+| Add mock digest, keep management unbound | 37 | API, purge job, two identities, two Blob roles and two assignments, six Cosmos assignments, rotation marker, signing key, vault secret, six query and four metric alerts. |
+| Same digest, bind management | 37 | No extra resource address; management gains the endpoint, key ID and vault-backed key reference. |
+
+These are **current**, not proposed, counts. After T062 expect zero when
+omitted and eight storage-related addresses for `int` before any separately
+reviewed Option A additions. Test exact types, scopes and settings, not
+counts alone. The lifecycle policy currently selects only `classification=real`
+under `evaluation/` after 89 days of creation age. It cannot enforce the
+original first-storage deadline or replace independent verified purge.
+
+### Decision and limits
+
 | Observation | Consequence for the proposed design |
 | --- | --- |
-| `int.tfvars.json` includes `evaluation` without a digest. `app_environment/evaluation.tf` creates storage when the object exists. `storage_before_image_publication` expects an endpoint. `evaluation-storage/main.tf` enables the lifecycle rule. | `bind_management=false` and a missing image do not mean off. Remove the checked-in block and gate the entire graph. |
-| `modules/data-store/main.tf` includes three evaluation containers and two role definitions even with no principals. Its tests currently expect eight containers. | Gate definitions and storage as well as assignments. Compare the five existing keys, TTLs and addresses; do not recreate the shared account. |
+| `int.tfvars.json` includes `evaluation` without a digest. `app_environment/evaluation.tf` creates storage when the object exists. `storage_before_image_publication` expects an endpoint. `evaluation-storage/main.tf` enables the lifecycle rule. | Keep this selection; no image is required for storage. Reuse the existing optional object rather than hard-coding a stage or adding another switch. |
+| `modules/data-store/main.tf` includes three evaluation containers and two role definitions even without evaluation principals. Its tests currently expect eight containers. | Gate the extra containers on storage presence and definitions on workload role use. Preserve the five shared keys, TTLs and addresses. No current isolation of mutable manifests is assumed. |
 | `retention.py` calls `protect` and commits modified chunks. `store.py` shares `records` between chunks and version bodies, and `recover()` ignores the boolean result of `_sweep`. | Denial of tagging or conditional replacement is intentional evidence of the current gap. Wider replacement, application-only filters and treating the audit event as success are rejected. Require isolated metadata, fault propagation and verification. |
 | Management reads optional settings, `Initialize-Identity.ps1` has an explicit evaluation phase and the normal image workflow targets runtime and management only. | Gate settings, secret names, fingerprint, directory operations and shipped client behavior independently of Terraform. No evaluation image publication is implied. |
 
@@ -95,6 +122,6 @@ an item name or ETag is not. The proposed storage boundary must separately
 prove tag scope, tag-value restrictions and the ability to verify removal
 without granting payload access. A mock can reject forbidden combinations
 but cannot certify Azure enforcement. Any unproven combination remains
-unavailable, not a reason to broaden access. No in-place migration,
-deployment inventory, active policy change or existing deletion duty is
-included in the proposed deferral. See [#273](https://github.com/PerfectThymeTech/allegro/issues/273).
+unavailable, not a reason to broaden access. Review platform, security
+and privacy implications before approval, not after merge. Track later
+operational evidence in [#273](https://github.com/PerfectThymeTech/allegro/issues/273).

@@ -6,7 +6,7 @@
 
 **Issue**: #119
 
-**Status**: Draft — inactive foundation revision proposed, not approved
+**Status**: Draft — test-environment storage proposed; independent reviews pending
 
 **Input**: User description: "Issue #119: [Feature]: Console v2 · Evaluation foundation: entities, storage and API contract"
 
@@ -42,12 +42,15 @@ delivery PR #193 is a prerequisite here.
 
 ### Session 2026-12-17
 
-The [T056 review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
-is not a decision. [Round 5](questions.md#q1-purge-only-access-boundary)
-proposes FR-034/035 and SC-018/019 below for a reversible, disabled
-increment. It does not change the earlier approval or authorize new access.
-The user owns deployment after incorporation into main, subject to separate
-reviews and authorization. Synthetic describes the inputs, not inactivity.
+- Q: What should be provisioned by default? → A: The user wants foundation
+  infrastructure selected in `int` only, on their later reviewed apply
+  after main. No automatic deployment, application activation or real data.
+  The owner confirmed no prior provisioning, activation, inventory or
+  pending cleanup in any environment. This supersedes the disabled-only
+  proposal `6babd6cf` and its conditional review deferrals. The
+  [T056 review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
+  is not approval. [Round 5](questions.md#q1-purge-only-access-boundary)
+  remains open for the revised boundary.
 
 ### Session 2026-12-16
 
@@ -360,10 +363,11 @@ not through an ingestion exception. Advance time with primary cleanup stalled.
    it forward. No restricted content becomes readable as a result.
 10. **Given** a restricted dataset, **When** anyone lowers its classification
     or copies a member to another dataset, **Then** refuse with a fixed code.
-11. **Given** any checked-in environment, **When** the disabled increment
-    is introduced, upgraded or reverted, **Then** there is no new resource,
-    access, cost, data activity or change to existing application behavior.
-    A missing, stale or invalid setting cannot commission it.
+11. **Given** the checked-in test environment, **When** the owner later
+    applies a separately approved plan, **Then** private storage and its
+    retention safeguards are provisioned without launching the service or
+    granting data access. Without explicit configuration, including in
+    other environments, no evaluation resources are added.
 12. **Given** an existing store or outstanding deletion, **When** settings
     disappear or rollback is requested, **Then** block any unsafe transition.
     Preserve cleanup, original deadlines, private access and evidence.
@@ -661,15 +665,15 @@ data datasets are absent, and every write except a rating is refused.
   MUST NOT depend on an AI provider, protected evaluation infrastructure,
   model grants, smoke results or live evidence. Normal application plan,
   identity, network and release reviews remain mandatory.
-- **FR-034** *(proposed)*: Keep the entire increment inactive by default and
-  in every environment, including `int`. Neither deployment of unrelated
-  changes nor supplying an image, keys or client settings may create stores,
-  endpoints, lifecycle policies, identities, role definitions or assignments,
-  secrets, workloads, schedules, alerts or new costs. No new access, data
-  exchange, writes, deletion or caller-facing behavior. Prove parity on
-  upgrade and rollback. Refuse transitions that could destroy or orphan
-  resources, interrupt prior duties, or lose pending work. Commissioning
-  requires a separate reviewed change and explicit authorization.
+- **FR-034** *(proposed)*: Select private evaluation document and object
+  storage, private connectivity and restricted lifecycle protection in
+  the checked-in `int` configuration only. Keep the shared default off.
+  Provisioning requires a separately authorized apply, never a merge.
+  Storage alone MUST NOT start workloads, add credentials, assign roles,
+  process data or bind management. Require separate review for workload
+  deployment and subsequent client activation. Refuse invalid settings
+  and unsafe transitions; preserve existing services, inventory and
+  outstanding deletion duties.
 - **FR-035** *(proposed Option A)*: Separate mutable cleanup manifests from
   immutable inputs and ratings. Restrict lifecycle tagging to restricted
   objects only. Cleanup MUST NOT upload or overwrite content, mutate audit
@@ -782,7 +786,7 @@ data datasets are absent, and every write except a rating is refused.
   in full; all roles receive zero restricted content.
 - **SC-008**: The contract checks in CI pass for both the service and the
   management client.
-- **SC-009**: The isolated commissioned-state simulation shows audio storage with no public
+- **SC-009**: The mocked storage-only plan shows audio storage with no public
   network access, no shared-key access and lifecycle rules matching the
   retention limits.
 - **SC-010**: 100 % of hostile-input test cases (oversized, malformed
@@ -808,10 +812,10 @@ data datasets are absent, and every write except a rating is refused.
 - **SC-017**: 100 % of rating attempts by non-editors/non-testers or on
   restricted targets are refused with `403` and audited.
 
-- **SC-018** *(proposed)*: For 100% of environments and all disabled,
-  missing, invalid, upgrade and rollback cases in the [proof matrix](quickstart.md#inactive-increment-proof-matrix),
-  zero new effects compared with the base; reject unsafe changes before any
-  mutation. No existing deletion obligation is dropped or delayed.
+- **SC-018** *(proposed)*: In the [proof matrix](quickstart.md#provisioning-proof-matrix),
+  the checked-in `int` inputs add only storage, retention and connectivity
+  resources; no workloads or grants. Unconfigured environments add nothing. No
+  unsafe update or rollback loses data, access controls or deletion work.
 - **SC-019** *(proposed)*: With the API unavailable, all permission-denied
   and interrupted cleanup cases alert and retry without false success.
   Authorized synthetic simulations complete with zero stale references,
@@ -822,8 +826,9 @@ data datasets are absent, and every write except a rating is refused.
 **Enhanced (X/XI)**: data access, irreversible deletion, infrastructure,
 trust and cost. The proposal changes the delivery boundary, not the
 approved privacy controls. The [ledger](gates.md#proposed-review-boundary)
-distinguishes possible deferral of independent design reviews from approval,
-proof before merge and later operational decisions. Earlier criteria remain.
+requires independent platform, security and privacy design reviews before
+approval. Provisioning has cost and retention effects: no disabled-increment
+exception. Prior controls, CI and separate operational authorizations remain.
 
 - **I, Azure-First Platform**: regional application storage and identity;
   no AI integration in this increment.

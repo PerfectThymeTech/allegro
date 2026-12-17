@@ -2,13 +2,12 @@
 
 **Branch**: `copilot/feature-console-v2-evaluation-foundation` | **Date**: 2026-12-17 | **Spec**: [#119](spec.md)
 
-**Enhanced proposal, not approved.** Increment owner: evaluation service team.
-Baseline `260bc5e7`, previously approved design `4136d3a7`; no permission,
-design change or deferral is inherited. The user (@marvinbuss) owns deployment
-after main and arranging independent reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273).
-Nothing here authorizes publication, live planning, provisioning, deployment,
-qualification or activation. The following service topology is the
-commissioned-state target for offline simulation, **not** the merge default.
+**Enhanced proposal, not approved.** Evaluation service team; baseline
+`260bc5e7`, earlier approved design `4136d3a7`. Supersedes `6babd6cf`.
+@marvinbuss arranges independent platform, security and privacy review
+**before** design approval and owns deployment after main. No v5 deferral.
+The service topology below describes the later commissioned state.
+No publication, live plan, apply, access grant or activation is authorized.
 
 ## Summary
 
@@ -76,27 +75,45 @@ flowchart LR
    absence by day 90 regardless of active runs or API health. Blob
    lifecycle is a backstop, not a timing guarantee.
 
-## Inactive delivery boundary
+## Provisioning boundary
 
-**No implicit commissioning (FR-034).** Remove `app_environment.evaluation`
-from `int` and leave it absent in every tracked environment. Keep optional
-inputs and fixture validation, but no deployable root selects an enabled
-foundation in this increment. Bind a root-local commissioning decision to
-false, not a variable, environment name, digest, key or management binding.
-Use the same effective value for every resource, derived input and output.
-Exercise the commissioned topology only through isolated mock-provider
-tests of the underlying modules with overridden dependency outputs.
-Keep the production root's negative tests separate; do not create a
-test switch exposed to a real root. A later reviewed change under #273 is
-required to connect the topology. A flag without the negative comparisons
-in the [proof matrix](quickstart.md#inactive-increment-proof-matrix) is insufficient.
+**Smallest change (FR-034).** Keep the existing `app_environment.evaluation`
+object in `code/infra/environments/int/int.tfvars.json`. It is the explicit
+opt-in, not a new default in shared Terraform or a stage-name condition.
+No second enable switch. No other environment supplies this block by
+default. No merge trigger or change to the deployment workflow.
 
-| Boundary | Never-enabled result, including upgrades from main |
+| Configuration | Proposed effect on a later, separately approved apply |
 | --- | --- |
-| `app_environment` and `evaluation-storage` | No storage account, Blob service, container, policy, private endpoint, DNS association or extra subnet use. Do not evaluate missing settings or access future-only dependencies. |
-| `data_store.tf` and `modules/data-store` | Pass a default-false module input. Preserve the five base container keys, TTLs, role maps, addresses and scopes. Add no evaluation containers (including manifests), SQL role definitions, assignments or other changes to the shared account. |
-| Identities and secrets | No API/purge identities, storage role definitions/assignments, signing key, Key Vault secret or key rotation. Existing directory phases unchanged; disabled evaluation phase must refuse before CLI access or directory mutation. Exercise reviewed role logic with fake inputs only. |
-| Compute, client and operations | No API, scheduled job, metrics or query alerts, probes, client settings, secret references, outbound requests or changes to the environment manifest, reviewed fingerprint, access or application behavior. No evaluation publication or automatic deployment on merge. |
+| Object omitted or null | No foundation resources, definitions, grants, secrets or output delta. Preserve the five base Cosmos containers, TTLs, keys, address stability and existing role maps. Invalid or incomplete input fails validation, not a fallback. |
+| `int` as checked in: object present, no digest, `bind_management=false` | Private regional storage account, Blob service, private container, restricted-only lifecycle policy, one Blob private endpoint with its DNS zone group, and evaluation Cosmos containers in the existing account. Append only the endpoint to the manifest. No API, worker, job, signing material, identities, role definitions/assignments, alerts or client binding. No data loading. |
+| Later reviewed image digest, management unbound | Internal API and five-minute purge job on the same pinned image, separate managed identities, narrowly scoped roles and assignments, signing key and vault secret, six query alerts and storage capacity alerts. No automatic human grants. Verify private routing, readiness and deletion before allowing use. |
+| Later explicit management binding | Only after separate approval, add endpoint, key ID and vault reference with a matching reviewed fingerprint. Never change the public runtime or enable real inputs. |
+
+The first row is the reusable default (XIII). The second is the only
+checked-in selection. In `data_store.tf` pass storage presence to the
+shared module, default false. Gate `evaluation-control`, `evaluation-records`
+and `evaluation-audit` on it; include the separate cleanup container only
+with approved Option A. Create evaluation SQL role definitions only for
+required workload roles, not simply because a store exists. Keep existing
+private network, backup exclusions and shared-key prohibitions. The
+restricted-only lifecycle rule is an active deletion policy, not proof
+of deletion. Under Option A scope it to the dedicated restricted container;
+never tag eligible media. Do not introduce any user data before workers,
+alerting, isolation and erasure have been proven.
+
+**Inputs.** `int` already supplies `ca-caller-int-evaluation`,
+`callerintevaluation`, key ID `int-evaluation-1` and catalogue `synthetic-v1`.
+No additional evaluation input for storage alone. See the
+[measured baseline](research.md#mock-comparison-2026-12-17).
+Verify global name availability, private endpoint subnet capacity and
+the bootstrap `blob` DNS zone before provisioning. Preserve existing
+protected root inputs, including `management_signin_secret`; no new
+storage secret, model settings or guessed image. Workloads later require
+a reviewed, published evaluation `sha256:` digest. The current image
+workflow builds runtime and management, not evaluation. A directory
+assignment is a separate reviewed step requiring the administrator's
+explicit user ID, not a storage prerequisite.
 
 The foundation owns **only** the application `evaluation` input and its
 conditional fields. Preserve unrelated variable validations, outputs,
@@ -105,25 +122,17 @@ Do not require, parse as foundation settings or grant access to its
 protected runner, `evaluation_services` or AI resources. Exercise each
 side absent and combined with representative unrelated inputs. Preserve
 existing runtime and management image workflows; they do not publish an
-evaluation image. Ensure any shipped management component remains unbound
-and cannot activate via stale settings; if an affected publication or
-other live effect would occur, **stop before it**, including at merge.
+evaluation image. The management image includes client code; review any
+affected publication before merge, even while the client stays unbound.
 
-**Transition rule.** Off means *never provisioned*, not an operation to
-remove a deployment. Compare against the exact base configuration and
-synthetic prior-state fixtures. Reject invalid/partial enablement before
-credentials or writes. A prior storage-only or commissioned installation,
-unknown inventory, or pending erasure is outside the exception. Reject
-destructive or access-changing plans and old-client rollback that would
-drop cleanup; preserve the existing deployment unchanged. Never infer an
-empty store from missing configuration. Keep original addresses and
-protect managed resources from destruction; do not rely on `count = 0`
-or `prevent_destroy` alone. Require independent review of state continuity
-before any affected transition. For an unused increment revert to the
-base with no state movement. For prior duties, roll back the client first,
-keep a compatible reviewed worker, storage, grants, monitoring and durable
-queue until verified completion. No state removal, restore of expired
-content, suspension of deletion or deadline reset.
+**Upgrade and rollback.** Prior inventory is reported empty, not inferred
+from configuration. Before any transition compare the exact plan against
+the last approved state. Block removal or replacement of stores, lifecycle
+or access needed for cleanup. Do not unset the object or remove the digest
+as a rollback. Unbind the client first, restore compatible API/worker
+digests and preserve inventory, deadlines, alerts and retries. Do not admit
+data in the storage-only state. Unknown inventory or pending erasure
+requires review and continuous cleanup, never automatic teardown.
 
 ## Option A: independent cleanup without content authority
 
@@ -178,8 +187,8 @@ not just explicit denies in test doubles.
 
 The extra container boundaries address the measured T056 failure; an
 in-place field update in a shared container cannot isolate authority.
-Cost of the inactive topology must be zero incremental live resources,
-requests and scheduled executions. For commissioning, platform must size
+Review costs before approval: private endpoint hours and traffic, storage,
+operations and Cosmos requests are not free. For workloads also size
 Blob capacity (up to 57.6 GB for one full audio version), endpoint/DNS,
 Cosmos reads, writes and retries, log ingestion, alerts and compute
 (288 scheduled opportunities/day at five-minute intervals). Review
@@ -209,10 +218,10 @@ T050–T055 addressed the earlier model path. Preserve these controls:
 
 ## Deployment and operations after separate review
 
-Only after main, [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
-tracks independent platform, security and privacy decisions on the exact
-resulting revision and separate human authorizations. Resolve findings
-before the first affected live operation, including publication or planning.
+Record independent design reviews before implementation approval.
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) tracks later
+deployment and activation checks, not a waiver. Resolve findings before
+any affected live operation, including publication or planning.
 An environment reviewer other than the author approves planning, then the
 exact plan, cost, recovery and apply separately. Verify deployed state,
 private connectivity, quotas, alert delivery, deletion and rollback with
@@ -258,9 +267,8 @@ implementation task or implied by merge.
 ## Constitution Check
 
 Enhanced (X/XI): irreversible erasure, trust, privacy, grants, cost and
-infrastructure. Only the disabled increment is proposed for review deferral.
-See [owners and stop rules](gates.md#proposed-review-boundary). Unknown
-isolation, existing duties or live effects require review before approval.
+infrastructure. Independent domain reviews are mandatory before design
+approval. No inactive exception. See [owners and stop rules](gates.md#proposed-review-boundary).
 
 | Principles | Post-design evidence and required checks |
 | --- | --- |

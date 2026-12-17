@@ -7,7 +7,7 @@ independently of asset versions. Additive run resources belong to #126; breaking
 changes need a new major path, coexistence and a client migration before removal.
 
 **Proposed delivery constraint:** these routes describe the commissioned
-service and offline contract fixtures. The disabled increment adds no live
+service and offline contract fixtures. Storage provisioning adds no live
 route, credential, key, issuer, grant, role assignment, client binding or
 background call. A digest, key or endpoint alone never activates a client.
 Keep management behavior and the reviewed fingerprint unchanged when
