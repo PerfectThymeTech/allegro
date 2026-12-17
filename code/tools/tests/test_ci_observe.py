@@ -403,3 +403,52 @@ def test_tools_phase_cleanup_preserves_original_error_and_ordinal(observe, tmp_p
         (1, "success"),
         (2, "failure"),
     ]
+
+
+def test_pester_counts_do_not_replace_process_status(observe, tmp_path, monkeypatch):
+    import run_pester
+
+    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
+    monkeypatch.setattr(run_pester.shutil, "which", lambda _: "pwsh")
+
+    def run(command, *, cwd, check, timeout, env):
+        assert not check and timeout == 900 and "$c.Run.Exit = $true" in command[-1]
+        assert command[-1].count("Invoke-Pester") == 1
+        Path(env["CI_DELIVERY_COUNTS"]).write_text('{"passed":8,"failed":1,"skipped":2}')
+        return SimpleNamespace(returncode=7)
+
+    monkeypatch.setattr(run_pester.subprocess, "run", run)
+    assert run_pester.main(tmp_path) == 7
+    (row,) = observe.read_phases(tmp_path)
+    assert (row["id"], row["passed"], row["failed"], row["skipped"], row["outcome"]) == (
+        "pester",
+        8,
+        1,
+        2,
+        "failure",
+    )
+    assert not list(tmp_path.glob("counts-*"))
+
+
+def test_terraform_keeps_validated_test_total_separate_from_scan_failure(
+    observe, tmp_path, monkeypatch
+):
+    import verify_terraform as tf
+
+    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
+    monkeypatch.setattr(tf, "require_toolchain", lambda: Path("terraform"))
+    monkeypatch.setattr(tf, "environment_findings", lambda: [])
+    summary = dict(status="pass", passed=2, failed=0, skipped=0, errored=0)
+    output = json.dumps(dict(type="test_summary", test_summary=summary))
+    monkeypatch.setattr(tf, "execute", lambda *a, **kw: SimpleNamespace(stdout=output))
+
+    def fail():
+        raise RuntimeError("scan failed")
+
+    monkeypatch.setattr(tf, "scan_configuration", fail)
+    with pytest.raises(RuntimeError, match="scan failed"):
+        tf.check()
+    tests, scan = observe.read_phases(tmp_path)
+    assert tests["passed"] == 2 * (len(tf.ROOTS) + len(tf.modules()))
+    assert tests["failed"] == tests["skipped"] == 0
+    assert scan["id"] == "scan" and scan["outcome"] == "failure" and "passed" not in scan

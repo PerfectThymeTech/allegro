@@ -283,25 +283,33 @@ def pytest_configure(config):
         config.add_cleanup(finish)
 
 
-@contextmanager
 def observe_pytest(name: str, env: dict[str, str]):
     """Collect only three integers from the existing invocation, with no pytest flags."""
+    return observe_counts(name, env, pytest=True)
+
+
+@contextmanager
+def observe_counts(name: str, env: dict[str, str], *, pytest=False):
+    """Read aggregate counts from one child; a missing result leaves counts unknown."""
     path = None
     with suppress(Exception):
         directory = os.environ.get("CI_DELIVERY_DIR")
         if directory and (root := Path(directory).resolve()).is_dir():
             path = root / f"counts-{uuid4().hex}.json"
-            env.update(
-                CI_DELIVERY_COUNTS=str(path),
-                PYTEST_PLUGINS=",".join(filter(None, [env.get("PYTEST_PLUGINS"), "ci_observe"])),
-                PYTHONPATH=os.pathsep.join(
-                    filter(None, [env.get("PYTHONPATH"), str(Path(__file__).parent)])
-                ),
-            )
+            env["CI_DELIVERY_COUNTS"] = str(path)
+            if pytest:
+                env.update(
+                    PYTEST_PLUGINS=",".join(
+                        filter(None, [env.get("PYTEST_PLUGINS"), "ci_observe"])
+                    ),
+                    PYTHONPATH=os.pathsep.join(
+                        filter(None, [env.get("PYTHONPATH"), str(Path(__file__).parent)])
+                    ),
+                )
             env.pop("CI_DELIVERY_DIR", None)
     with local_phase(name) as counts:
         try:
-            yield
+            yield path is not None
         finally:
             if path is not None:
                 with suppress(Exception):
