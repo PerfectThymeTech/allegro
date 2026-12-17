@@ -1,11 +1,32 @@
 ---
 feature: 226-ci-delivery-latency
 gate: analyze
-round: 6
-status: answered
+round: 7
+status: open
 ---
 
 # Design decisions and approval
+
+## Q4: Independent review and renewed tools-only approval
+
+**Question:** After independent domain review of 28f2ea0, do you approve the spec, plan and tasks for tools-only implementation in #236?
+
+First link the independent reviews of [28f2ea0](https://github.com/PerfectThymeTech/allegro/commit/28f2ea0eeabb5bca89733fb85302320ba1dad580)
+for CI/check policy, Actions security, runner/API cost and affected
+producers on #236. Include the reviewed revision,
+reviewer and outcome for each domain so they can be recorded in the
+[ledger](gates.md). Resolve requested changes before approval. Q3 confirmed
+roles only; it did not supply reviews or approval.
+
+| Option | Next step |
+| --- | --- |
+| A | After the reviews are recorded, comment `@copilot approve` to resume at T013. |
+| B | Comment `@copilot Q4: B` with the changes needed before approval. |
+
+Approval covers only inactive tools, offline tests and documentation.
+The [five integrations](plan.md#integration-register) require separate
+approvals. No workflow edits, permission changes, dispatches, activation
+or enforcement are included.
 
 ## Answered question: analysis pass 6
 
