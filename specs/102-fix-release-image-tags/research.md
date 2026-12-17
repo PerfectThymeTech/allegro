@@ -74,8 +74,9 @@ vulnerabilities, not the publication secret policy.
 
 ## What if the second write fails? (FR-013)
 
-**Decision.** Record both expected digests before the first write. Reconcile
-both destinations on failure. Use a separate maintainer runbook procedure
+**Decision.** Record both expected digests and reserve both destinations
+before the first write. Reconcile the failed attempt if safe, and inspect
+both destinations before recovery. Use a separate maintainer runbook procedure
 for a confirmed partial publication, not a new mode of normal release.
 
 **Rationale.** One existing version blocks all ordinary attempts, including
@@ -87,3 +88,63 @@ and complete only a confirmed gap. Unknown state is not permission to write.
 can overwrite a successful write. Rollback by deleting a tag breaks retention.
 An extra dispatch input that bypasses duplicate checks would weaken the release
 contract for every run.
+
+## Round 12: feasibility and rejected alternatives (2026-12-17)
+
+These are design proposals for the [four maintainer decisions](spec.md#session-2026-12-17),
+not evidence of live qualification.
+
+**Signal death.** `copy_process.run_copy` stops the group on timeout but
+raises a generic process error after `wait()` on a signalled launcher.
+`publish_release.reconcile` can then classify a 404 as absent. A launcher
+exit is neither proof of descendant exit nor confirmation of a remote
+write. On the Linux publisher, observe signal status without reaping the
+leader first (for example [waitid with WNOWAIT](https://docs.python.org/3/library/os.html#os.waitid)),
+retain group ownership, stop remaining members, reap and verify quiescence
+inside the existing budget. Do not reuse a bare PID after reaping. Where
+ownership cannot be established, hold rather than claim cleanup. Do not
+collapse every ordinary command error into signal death.
+
+**Content.** The [OCI configuration](https://github.com/opencontainers/image-spec/blob/v1.1.1/config.md#layer-diffid)
+defines DiffID over uncompressed tar, not stored blob bytes. The
+[layer specification](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md)
+defines raw, gzip and zstd encodings. Current fixtures contain an ID-only
+config and plain bytes declared compressed. Recompute descriptor hashes
+after each intentional corruption so the semantic checks, not a hash
+error, reject it. Use bounded streaming decoding (including Python 3.14
+[zstd](https://docs.python.org/3/library/compression.zstd.html)) and
+structural tar checks without extracting. A cached Docker pull could skip
+the very reads under test. Enforce the proposed decoded-size limits in
+the smoke experiment; incompatibility is a blocker, not a waiver.
+
+**Exporter.** The existing `ci.yml` `images` job runs `test_images.py`
+before `audit_dependencies.py --images`. The smoke script currently builds
+different tags, uses a management URL override and exercises health and
+browser behavior; its scan is vulnerability-only. Do not replace those
+checks with mocks or treat them as proof of canonical export. Reuse the
+existing lane and [actual release flow](quickstart.md#isolated-linux-round-trip).
+Docker's [single-platform push](https://docs.docker.com/reference/cli/docker/image/push/)
+omits inline attestations. Test the separate filtered metadata and actual
+config/manifest binding rather than disabling provenance. Defer any
+shared invocation or timeout change to its own reviewed work.
+
+**Durability.** The race is reproducible without a live write: time out
+A, let B see 404, then settle A. Concurrency ends at job exit. Another
+404, a lease timeout, cache or finite-retention summaries cannot rule out
+A. Propose [Azure Table insert](https://learn.microsoft.com/en-us/rest/api/storageservices/insert-entity)
+with a deterministic slot and unique attempt: a competing create receives
+[EntityAlreadyExists](https://learn.microsoft.com/en-us/rest/api/storageservices/table-service-error-codes).
+The [authorization matrix](https://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory)
+distinguishes entity `add/action` from update or write. Use read plus add
+only at [individual table scope](https://learn.microsoft.com/en-us/azure/storage/tables/assign-azure-role-data-access).
+No upsert, shared key, expiring job credential stored in the journal,
+or access to application/Terraform state. Verify forbidden operations
+using a separately approved isolated platform test before use.
+
+An 8 KiB record and a 64-character partition hash are below published
+[Table limits](https://learn.microsoft.com/en-us/azure/storage/tables/scalability-targets)
+(1 MiB per entity, 1,024-character key). This is not a quota reservation.
+The [GitHub OIDC trust boundary](https://docs.github.com/en/actions/reference/security/oidc)
+needs independent identity review. Existing exact FR-010 permissions do
+not grant token issuance. No platform, access, billing or workflow change
+has been approved. The current PR cannot assert a durable hold is active.

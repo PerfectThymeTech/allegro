@@ -4,7 +4,7 @@ issue: 102
 awaiting: agent
 clarify: passed
 clarify_rounds: 3
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 2
@@ -131,3 +131,4 @@ on the human's behalf.
 - 2026-12-17 — review round 12: 1 applied, 0 rejected, 4 escalated; enforced string-only optional MANIFEST_UNKNOWN detail for both images (4954916175). All 36 focused offline cases passed, including 10 that failed before the fix. The broader suite passed 445 cases; 23 workflow assertions read the base workflow restored by triage. No publication.
 - 2026-12-17 — Reopened design after round 12: @marvinbuss confirmed direction only in PR #196 discussions 4955821846, 4955821860, 4955821848 and 4955821865. Enhanced track (irreversible writes, durable state and access boundary; constitution 4.0.0). Earlier approval does not cover this scope. Affected retries and releases on hold. No implementation, infrastructure, shared workflow or permission changes authorized.
 - 2026-12-17 — Clarify round 3: four design-only answers by @marvinbuss (linked under Session 2026-12-17 in spec.md), zero deferrals. Fresh requirements scan: no unresolved product intent or markers; checklist remains 16/16. Owner review, storage access model, CI coordination and fresh implementation approval are outstanding design gates, not granted by these answers.
+- 2026-12-17 — Enhanced plan updated: one design for signal cleanup, bounded config/encoding/DiffID proof, existing Linux smoke integration and durable per-destination claims. Azure platform, security/identity, CI and release/registry owner reviews pending. Storage identity proposal conflicts with current FR-010 until separately decided. No live evidence, new permissions, workflow wiring or implementation approved.

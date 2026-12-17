@@ -9,6 +9,11 @@ each have exactly `contents: read` and `packages: write`. Guard both on
 repository ID, classifier success and matching mode. Permit only the two
 [organization image paths](../data-model.md). Never delete or prune.
 
+The following additions are **proposed**. The identity proposal in
+[the plan](../plan.md#storage-and-access-proposal-for-review) is blocked
+on human analysis and dedicated access review. Until then FR-010 applies
+unchanged, the new writer is disabled and affected retries stay on hold.
+
 Read `GITHUB_REF` as data. Emit `mode=release` and `version` only for the
 anchored `refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)` match with at most 128
 characters in the version (including `v`). On a longer match, fail before
@@ -23,7 +28,8 @@ either publisher. Never interpolate untrusted refs into a shell program.
   covers both images from first lookup through reporting. Neither group
   cancels running work. No registry checks in the classifier.
 - Commit mode retains both matrix contexts and `fail-fast: false`. For each
-  image: `tag-free` on `sha-<commit>`, build, verify provenance, pinned local scan, sign in,
+  image: check journal, `tag-free` on `sha-<commit>`, build, verify
+  provenance, pinned local scan, sign in, recheck and reserve the destination,
   push only that tag, then `anonymous-pull`. Write the digest returned by
   that complete pull to the summary with `verified=yes`. Do not resolve
   the tag a second time for reporting.
@@ -107,6 +113,87 @@ with `verified=no` in the job summary on either path. Never substitute the
 expected digest or infer successful verification from a manifest alone.
 On failure after a release write, report partial publication and stop.
 
+## Content proof
+
+For each single manifest, stream and hash the **stored** config first.
+Require strict JSON (including duplicate-key and nonstandard-number
+rejection), a nonempty object, matching `os`/`architecture` (`linux/amd64`
+for new images, advertised platform for historical children), `rootfs.type`
+equal to `layers` and one lowercase `sha256:` plus 64 hex characters in
+`rootfs.diff_ids` per descriptor, in order. If history is present, non-empty
+history entries must account for the same layers. Empty history-only
+entries are not descriptors. Keep each historical child with its own
+configuration, not a flattened list.
+
+For each layer hash and count compressed bytes as before, and independently
+hash the complete **uncompressed tar stream**, including padding. Match the
+DiffID at the same ordinal. Use only the declared encoding: Docker gzip;
+OCI raw tar, gzip or zstd. Reject mismatch, unsupported dictionary, failed
+checksum, truncation, trailing junk, invalid tar headers/checksums, impossible
+entry lengths or missing end markers. Never extract, follow filesystem
+links, execute or cache data. Preserve valid whiteouts and metadata entries.
+
+Keep all existing limits and the same monotonic deadline through decoding,
+EOF and final comparison. Proposed additional ceilings per image, shared
+across historical children: 4 MiB per config, 4 GiB total decoded data,
+64 KiB output chunks, 64 MiB decoder window, 1 MiB per extended tar header
+and 100,000 entries. Enforce before allocating, including advertised sizes;
+bound CPU by checking the deadline between chunks and interrupting stalled
+reads/decodes. No unbounded decompression or full-layer buffering. Reject
+over-budget results, never raise limits automatically. Measure compatibility
+with both actual images before approval to activate. Report a fixed category
+and validated digest only; no `verified=yes` or successful provenance record
+on failure. Keep prior commit failure and release partial semantics.
+
+## Destination journal
+
+**Purpose:** prevent a later writer from relying on a stale absence check.
+This is a proposed private control-plane contract, not a live endpoint.
+The two [record types](../data-model.md#persistent-evidence) are
+insert-only. The protected platform owner supplies an expected account,
+schema and epoch plus a read-only initialization marker. Never auto-create
+an empty journal, switch accounts or trust a secondary on failure.
+
+1. Under existing serialization, read the marker and destination history
+   from the authoritative primary. Validate identity, record shape and
+   continuity. Bound each query to 64 generations per destination and
+   1 MiB overall for the two histories; reject gaps, duplicates, pagination,
+   stale epochs or overflow. An empty partition is new only on a successful
+   complete query against initialized tables. Also block before inserting
+   generation 65. Missing tables, forbidden
+   responses or a failed read are not empty. Freeze writes during restores.
+2. A claim without an exact clearance blocks a successor **before** build
+   or release writes. Check both packages on release. A current tag still
+   blocks independently. Never treat a GHCR 404, runner exit, expiry, deleted
+   artifact or repeated negative observation as release of a hold.
+3. After normal checks, insert the next generation with the frozen evidence
+   and a fresh attempt ID. Only a positive create for that slot permits
+   that invocation to dispatch once. A duplicate or lost acknowledgement
+   stops it, never resume an old attempt. Two contenders select the same
+   slot; one can win. If no row was ever committed, a fresh insert for that
+   same slot still excludes a delayed insert. No write can precede the
+   acknowledgement. Reserve both release slots before either copy; a lost
+   second reservation cannot yield a first push.
+4. On a positive match, retain the claim as consumed. For releases require
+   the exact expected manifest; for commits require the single manifest,
+   scanned config, image/commit/run labels and build evidence. A match
+   settles **write** only, not content verification or deployment. A
+   conflicting digest, unsupported response, lost owner or uncertain stop
+   stays blocked. Registry success plus failure to record supporting
+   evidence stays blocked too.
+5. To clear a proven non-write, quiesce every owner first. The release
+   maintainer and independent registry owner verify the exact generation,
+   absence of live writers and authoritative final rejection/cancellation
+   evidence, or positive proof that dispatch never occurred. A stopped
+   process alone does not exclude an accepted remote request. Record
+   the reason, evidence and approvals as a new decision. No blind override.
+   If the original owner might resume, clearance is forbidden. Require
+   platform confirmation of job and group termination plus registry-side
+   finality or audited proof that no request could have been submitted.
+   Re-read it and run the normal checks for the next generation. If no
+   such proof exists, leave the tag permanently held and choose a new
+   version or commit. Never delete or reuse an old record.
+
 ## Release coordinator (FR-001–003, FR-006, FR-011–012)
 
 Run `code/tools/scripts/publish_release.py` under the locked tools project.
@@ -125,7 +212,7 @@ remaining work budget. Do not start a copy with less than one second left.
 On expiry, stop without retries and report any confirmed, uncertain and
 unattempted writes for both images. Do not use the reserve for readback.
 
-1. Check each source and destination independently within the same release
+1. Check both journal keys, then each source and destination independently within the same release
    deadline. Report an existing version even if the source is missing,
    unreadable or invalid. Without a verified public source manifest and
    digest, a destination 404 is inconclusive, never permission to write.
@@ -135,6 +222,8 @@ unattempted writes for both images. Do not use the reserve for readback.
 2. If lookups pass, apply the shared scan to both public `IMAGE@DIGEST`
    references, never a mutable tag or cached build. Collect redacted results.
 3. Only after both pass, record commit, version and both expected digests.
+   Require both fresh claims before either copy. If a reservation fails,
+   report both claim states and zero tag writes, without releasing a hold.
    For runtime then management, copy the single preflight digest to its
    version tag using [Buildx](../research.md), then call the verifier's
    anonymous pull on the version and revalidate **both** tag manifests
@@ -156,26 +245,34 @@ verification states, expected and available observed digests; read back a
 possibly committed write before drawing conclusions. Reserve time for
 reporting by limiting this readback to at most 30 seconds, including anonymous
 authorization (64 KiB) and the manifest or error response (4 MiB). Only a
-validated matching manifest confirms the write. Only explicit absence
-confirms a missing tag. On timeout, oversize, malformed or conflicting
+validated matching manifest confirms the write. A 404 describes the
+current lookup only, not the fate of a pending request. On timeout,
+signal termination, oversize, malformed or conflicting
 evidence keep the write `unknown`. Reserve part of the copy timeout to
-stop and wait for the entire Docker/Buildx process group before readback.
-Skip readback if termination cannot be confirmed. After a timeout, even
-a conclusive 404 cannot exclude a pending remote write. Only a validated
-matching manifest can settle that timeout as written. Do not retry a write.
+stop and wait for the entire owned Docker/Buildx process group before
+readback on timeout **or signal death**. Preserve the existing cleanup
+slice (lesser of five seconds and a quarter of the remaining copy budget).
+Retain an ownership handle across leader exit; never act on an unrelated
+reused PID. Skip readback on unconfirmed shutdown. Normal positive exit
+codes remain distinct from signal deaths. A definite pre-dispatch failure
+can be reported as such; no error code alone clears a claim. Never retry.
 
 The runbook must give the release maintainer these recovery steps:
 
 1. Withhold deployment. Retrieve the original SHA, version and **both**
    preflight digests from the failed run. Inspect both tags for both images;
    use `release-digest` to reconfirm single manifests for both sources.
-   Stop on unknown state, conflicting digest or a changed source. If neither
-   version exists, use an ordinary rerun after resolving the failure.
+   Stop on unknown state, conflicting digest or a changed source. Inspect
+   both claims. If neither version exists, only rerun after clearing any
+   outstanding holds under the [journal protocol](#destination-journal).
 2. If both versions match, repeat public verification only. If exactly one
    matches, verify it first. It blocks ordinary release attempts under FR-002.
    Assign one repair owner; never run competing repairs. Recheck the missing
    image by digest under the same scan policy and reconfirm manifest absence
-   immediately before the single same-repository Buildx copy. Use short-lived
+   and reserve the missing destination with a fresh journal claim
+   immediately before the single same-repository Buildx copy. A previous
+   unattempted reservation also requires proof of non-dispatch and clearance.
+   Use short-lived
    package access in an ephemeral Docker configuration, not a workflow bypass.
 3. Verify anonymous pull and both tag digests against the original evidence
    for each image. Record the results, discard the temporary sign-in and

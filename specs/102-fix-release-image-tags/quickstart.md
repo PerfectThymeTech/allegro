@@ -41,3 +41,78 @@ Require green checks and rendered diagrams. Workflow contracts test the
 configuration, not the hosted scheduler. At the next authorized publication,
 compare run timelines for shared keys and confirm both public digests from
 the summaries. Do not move a real tag to induce a collision.
+
+## Round 12 acceptance plan
+
+Future tests after renewed approval only. Until then, do not publish,
+dispatch a live run, create state or clear a destination.
+
+1. **Signals (FR-014).** Launch a disposable process that leaves a child
+   waiting to write a marker. Signal the launcher, not the test host.
+   Assert no late marker, bounded cleanup before any readback, and no
+   later copy. Simulate failure to prove group death: skip readback.
+   After confirmed shutdown check 404, matching and conflicting results,
+   redaction and both outcome lines. Repeat for each copy position.
+2. **Content (FR-015/SC-006).** Generate valid Docker gzip and OCI raw,
+   gzip and zstd tar layers with matching configs. Run each package on
+   both paths. Corrupt JSON, platform, rootfs type, layer count/order,
+   encoding, checksum, tar, DiffID, EOF and expanded-size limits one at a
+   time, recomputing stored digests and sizes. Prove exact boundary,
+   one-over and expired reads. Commit fails unverified; a written release
+   is partial, preserves observations, has no further copy and reveals
+   no body. Verify historical children independently.
+3. **Durable replay (FR-017–018/SC-005).** Use two independent coordinator
+   instances with a shared fake primary and registry. Reserve A, lose its
+   reply and terminate it. Give B the same destination on the same and
+   a moved commit. Stage a negative lookup for B, then complete A after
+   the negative observation. Even if B consults the registry before
+   admission, assert zero B writes and exactly one total write. A journal
+   rejection before lookup is also required on an already-visible hold.
+   Repeat for both packages, commit tags, version tags and missing-only
+   repair. Disjoint keys still progress. Include concurrent inserts,
+   cancellation before dispatch, lost acknowledgement, second claim
+   failure, missing tables, denied access, stale epoch, corrupted or
+   partial history, expired budget and recovery from a restored store.
+4. **Recovery proof.** A matching publication stays consumed. Conflicting
+   evidence or an unsupported decision stays held. Reject clearance by
+   the writer, for an old generation, without proof or while a process
+   can still write. With authoritative non-write evidence and a recorded
+   decision, permit only new admission and fresh registry/scan checks.
+   Never replay an acknowledged claim or the successful sibling.
+
+## Isolated Linux round trip
+
+CI owner, after approval: use the existing `images` job and `test_images.py`
+entry point. No additional lane, public registry writes, cloud credentials,
+publication journal access or new job permissions.
+
+1. Start one digest-pinned disposable registry on an ephemeral loopback
+   port with a run-specific namespace, private temporary Docker config,
+   empty auth and storage. Verify ownership and readiness before use.
+   Restrict test writes and redirects to this endpoint. Production
+   allowlists stay fixed: no dispatch input or environment switch to
+   redirect an actual publisher.
+2. Build both real contexts using the exact reviewed Buildx export
+   arguments, platform, revision/run labels and minimal metadata settings.
+   Use the checked-out SHA. Share the command construction or compare
+   it with the parsed production steps; isolate only the destination and
+   local test identity. Validate real inspect and metadata, run existing
+   vulnerability checks and the publication secret/vulnerability gate
+   before local push. Keep the separate management URL smoke variant
+   if necessary; never silently substitute it for the canonical export.
+3. Push each single manifest only to loopback, anonymously verify config,
+   layers and DiffIDs, and record the same filtered provenance fields
+   using the actual verified config/manifest. Scan the frozen digests,
+   then execute the actual same-repository single-source promotion for
+   both images. Assert equality of scanned, source, promoted and pulled
+   digests, and commit/run/config binding for **both** records. Missing,
+   mismatched or index output fails. No fabricated registry responses or
+   unchecked fallback if Buildx cannot talk to the isolated endpoint.
+4. Preserve non-root, health, readiness, browser, offline-start and
+   management start-address checks and the existing downstream image
+   audit. Clean owned images, temporary config, storage, registry and
+   network in `finally`, including on interruption. Record only revision,
+   tool versions, image identities, digests, timings and pass/fail counts.
+   A skip, timeout, cleanup failure or lost audit is a failed gate.
+   Stay within the existing 30 minutes; return measured overrun for a
+   separate CI-owner decision, never extend or weaken checks here.

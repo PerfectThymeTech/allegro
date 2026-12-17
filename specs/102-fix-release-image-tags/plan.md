@@ -1,8 +1,12 @@
 # Implementation plan: immutable release tags (#102)
 
-**Branch**: `copilot/fix-publish-images-release-tag` | **Date**: 2026-12-15 | **Spec**: [Release tags](spec.md)
+**Branch**: `copilot/fix-publish-images-release-tag` | **Revised**: 2026-12-17 | **Spec**: [Release tags](spec.md)
 
-**Input**: Issue #102, both clarification rounds and [analysis pass 1 decisions](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7742596503).
+**Input**: Issue #102, [earlier decisions](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7742596503)
+and [four round-12 decisions](spec.md#session-2026-12-17). **Enhanced, proposed only.**
+This revision supersedes the assumption that run-local evidence is enough.
+Keep the four findings open. Hold affected retries, repairs and releases.
+No code, workflow, access, registry, infrastructure or activation authorization follows from this plan.
 
 ## Summary
 
@@ -13,35 +17,46 @@ the published runtime and management manifests together, without building.
 Hold the commit group for every run and a second version group through
 preflight, writes and verification for releases. A failed preflight writes
 nothing; a failed write or verification needs evidence of the registry state,
-not a blind retry.
+not a blind retry. The four changes work together: a durable claim covers
+the interval before dispatch through settlement, group cleanup stops local
+writers, content verification distinguishes a write from a usable image,
+and a real isolated round trip tests the tools used to produce that image.
 
 ## Technical context
 
 - **Platform:** GitHub Actions on `ubuntu-24.04`, Bash ref classification,
   Python 3.14 in the locked `code/tools` environment. Existing HTTPX,
-  Docker Buildx and digest-pinned Trivy; no new dependencies.
-- **State:** two public GHCR packages and the Actions job summary. No
-  application data, Terraform, deployment, Azure resource or quota changes.
+  Docker Buildx and digest-pinned Trivy. Reuse Python's bounded streaming
+  facilities and the existing process and HTTP tooling.
+- **State:** two public GHCR packages, filtered provenance and summaries,
+  plus a proposed private Azure Table Storage write journal. No application,
+  customer or media data. Storage, identity and activation are separate
+  platform work, not part of this design-only change.
 - **Bounds:** preserve the 30-minute build jobs. Allow five minutes for
   classification and 45 for a release, including two ten-minute scans.
   Bound registry reads and subprocesses and reserve time for reporting.
   No automatic write retries. Unrelated publications do not share a group.
 - **Testing:** pytest with HTTPX mock transport, a subprocess recorder,
-  captured step summaries and PyYAML workflow contracts. No live publication.
+  captured step summaries and PyYAML workflow contracts. In addition, require
+  the existing Linux smoke job to prove both actual exports in a disposable
+  loopback registry. No real publication as a test.
 
 ## Constitution check
 
 | Principles | Before research and after design |
 | --- | --- |
-| I, IV–VIII, XVII–XVIII | Reuse the existing public GHCR exception in [Security](../../docs/security.md); no new platform, call path, service, telemetry, frontend, model or infrastructure. Repair is package publication, not Terraform administration. |
+| I, IV–VIII, XVII–XVIII | Retain the public GHCR exception in [Security](../../docs/security.md). Delivery metadata only; no call path, frontend, new application service, model or agent behavior. Azure platform owner must separately review provision, quotas, cost and recovery. |
 | II, XV | Keep repository-ID guards, action SHAs, pinned scanner, job-scoped package writes and no deletion. Validate refs, digest and registry answers; redact command output. Test invalid input, authorization, scan failures and anonymous verification. |
 | III | Record boundaries and sequence below, update the publishing runbook with operations, failure and recovery in the implementation change, validate Markdown and render Mermaid. |
 | IX, X, XII | Restore immutable tags under #102. Reproduce both defects first; run new and existing contracts in `ci.py check`. No skipped tests, release or merge on missing evidence. |
-| XI, XIII, XIV | Only this feature's artifacts now. After approval, #102 specifically targets the publication workflow, not shared harness configuration. Separate reviews, CI, convergence and maintainer merge remain required. |
-| XVI | One release coordinator, no external lock service or new registry client. Record alternatives below; commit with `Refs #102`. |
+| XI, XIII, XIV | Implementation, convergence and approval reopened. Only feature artifacts now. Infrastructure and any new shared YAML each require dedicated work. No automated merge, activation, clearance or review disposition. |
+| XVI | Use a conditional insert, not a new lock service or scheduler. Summaries and registry checks cannot fence an in-flight write after runner loss. See [research](research.md). |
 
-Post-design check: no new exception requested. The analysis and approval gates
-remain separate from this design check.
+**Pre/post design gate:** the [constitution](../../.specify/memory/constitution.md)
+requires independent release/registry, CI, security/identity and Azure platform
+owner review of this revision before renewed human approval. Privilege,
+resource and cost decisions are pending, not inherited. The original
+permissions in FR-010 remain binding. No implementation while any gate is open.
 
 ## Project structure
 
@@ -54,9 +69,84 @@ See [research](research.md), [run state](data-model.md),
 | `code/tools/scripts/verify_published_images.py` | Share one read-only absence check between `tag-free` on `main` and release preflight. Require a readable package and explicit missing manifest; never infer absence from denial or an arbitrary 404. |
 | `code/tools/scripts/scan_publication.py` | One scan policy for the local build and public release digest. Evaluate unfiltered Trivy JSON in memory; return only safe categories, never raw output. |
 | `code/tools/scripts/publish_release.py` | One testable Python entry point; use `verify_published_images.py` for reads and anonymous verification, Docker for scans and exact manifest copies. Keep the verifier read-only. |
+| `code/tools/scripts/copy_process.py`, `code/tools/tests/test_copy_process.py` | Bound cleanup for a signalled leader, retain ownership until shutdown is proven, and never infer remote absence from local exit. |
+| Proposed `code/tools/scripts/publication_state.py` and matching tools tests | One narrow journal adapter shared by commit, pair and repair writers, with a fake for offline replay. Do not let anonymous verification write state. |
+| `code/tools/scripts/test_images.py`, `commit_provenance.py`, `code/tools/tests/publication_fixtures.py` | Real Linux export and local promotion; offline valid and matching-hash invalid images. Preserve actual smoke and audit jobs. |
 | `code/tools/tests/test_verify_published_images.py` | Test commit lookup, actual ref selection, both groups, local scan policy, redaction and retained build steps. Replace only obsolete job-layout assumptions with exact per-role permissions and guards; retain path, repository ID, pin, no-delete and unrelated checks. |
 | `code/tools/tests/test_publish_release.py` | Exercise both destinations and synthetic scan results against a fake registry and Docker recorder; assert write history, ordering, redaction, summary and exit status. |
 | `docs/runbooks/image-publishing.md` | Replace automatic bootstrap of unreadable packages with separate maintainer setup. Document both gates, displacement and partial recovery; preserve int copy, rollback and retention guidance. |
+
+## Round 12 design and ownership
+
+| Decision | Owner and proposed change | Failure and proof |
+| --- | --- | --- |
+| Signal termination (FR-014) | Release tooling owner: distinguish POSIX signal death from an ordinary positive exit. Retain the owned session identity before reaping the leader; stop and wait for the remaining group within the existing cleanup slice. Never signal an unverified/reused group. | A surviving child, shutdown failure or expired budget leaves an unresolved claim. No readback before confirmed stop. After stop only a matching validated digest settles a signal or timeout. Test a real local launcher/child, late marker and 404. |
+| Content (FR-015) | Image owner: extend the shared anonymous verifier, not a second Docker pull. Validate configuration first, then stream descriptor bytes and decode each layer against its corresponding DiffID under one clock. | [Verification contract](contracts/publication.md#content-proof) defines limits and malformed inputs. Reuse in historical verification without allowing new indexes. |
+| Integration (FR-016) | CI owner: extend `test_images.py` invoked by the existing 30-minute Linux `images` job. Both contexts use the publication build flags, labels, filtered evidence and promotion operation. No additional lane. | [Smoke proof](quickstart.md#isolated-linux-round-trip) must pass before merge; synthetic outputs cannot replace it. If the time budget fails, stop and return measurements to the owner. |
+| Durable hold (FR-017–018) | Release engineering owns destinations and incident response. Azure platform owns journal availability and restore. Security owns identity separation and audit review. | [Journal contract](contracts/publication.md#destination-journal) and [state transitions](data-model.md) are mandatory for normal, manual and repair writers. Recovery never depends on an expiring run artifact. |
+
+### Storage and access proposal for review
+
+Use one dedicated Azure storage account with two small tables for create-only
+claims and separately controlled decisions. No application or Terraform-state
+account, queue, daemon, timer or distributed lease. Access the primary endpoint
+only. Use table-scoped read and add permissions, never replace, upsert, delete,
+key access or role management. A publisher can add claims and read decisions,
+not issue clearance. Only a separately authenticated release maintainer can
+append a clearance, with an independent registry owner's evidence. Platform
+operators administer the account but do not routinely hold data roles.
+
+**Identity is a design decision, not a grant.** The existing hosted jobs
+cannot obtain an Azure workload token with FR-010's exact permissions.
+The proposed least-change route is a dedicated, protected publication
+identity federated to the approved repository/workflow and trusted ref,
+with `id-token: write` only on guarded publishing jobs. This **requires**
+an explicit FR-010/SC-004 decision and separate workflow approval before
+use. Do not assume an environment name alone restricts the workflow or
+trust arbitrary manual refs. Restrict the exact workflow identity and
+approved source revisions, exclude PR/fork and unreviewed refs, and test
+denials. No identity in smoke or classification. If permission changes are
+not accepted, retain the hold and redesign; do not substitute a long-lived
+secret or silently weaken FR-010. See [open decisions](questions.md).
+
+### Failure, cost and delivery boundaries
+
+- **Fail closed:** a lost worker, state denial, malformed/partial read, uncertain
+  insert or conflicting evidence leaves the tag blocked. Never retry a registry
+  write. A confirmed first write plus any second failure stays partial.
+  Logs contain only validated image/tag, run, attempt, digest, phase,
+  decision reference and fixed outcome. Alert release engineering on any
+  unresolved claim, store outage or cleanup failure. No raw HTTP, credentials,
+  configuration, paths from archives, decompressed data or scanner findings.
+- **Budget:** retain 30-minute commit, 45-minute release (43 minutes work,
+  two reserved), five-minute verification and 30-second reconciliation
+  ceilings. Journal calls use at most five seconds apiece within the remaining
+  work deadline, without automatic retries. A failed journal call cannot
+  consume the reporting reserve. Existing limits always take precedence.
+- **Cost:** per destination, normal operation needs bounded reads and one
+  small claim insert, not polling. Budget at most 8 KiB per claim and
+  decision each, no automatic expiry; 10,000 attempts with one decision
+  each mean at most 156.25 MiB payload before replication, backups and logs.
+  Include retained storage, transactions, audit export, network and additional
+  Linux runner minutes in platform review. No region, spend or quota approved.
+- **Delivery:** separate platform issue/PR/ledger for Terraform storage,
+  protections, identity and audit; separate CI-owner issue/PR/ledger for any
+  shared `.github` wiring, including trusted writer restrictions, smoke
+  configuration if needed and disabling legacy writers. Both cite this
+  approved design revision, prove inert defaults and require their own
+  approvals. No new lane or duplicated exporter. No shared YAML in this
+  revision. Future product helper changes must not activate on merge:
+  hold publishing at the repository boundary first; unavailable or invalid
+  state configuration means no writes, never legacy fallback.
+- **Cutover and rollback:** before enabling, inventory and quiesce older
+  publishers, manual repair owners and unguarded reruns. Seed taken and
+  uncertain destinations from prior evidence; freeze coverage gaps. Test
+  restore with denied writes, ledger integrity and late settlement before
+  granting activation for this repository. On incident disable writers,
+  preserve the journal and evidence, investigate and reconcile. Never roll
+  back to an unguarded writer, delete a claim or move a tag. Re-enable only
+  with separate human approval. Terraform plan, apply, live qualification,
+  activation and production release are distinct decisions.
 
 ## Boundaries and sequence
 
@@ -65,34 +155,43 @@ sequenceDiagram
     participant A as Actions (commit group)
     participant M as Main matrix
     participant R as Release job (version group)
+    participant J as Durable destination journal
     participant G as GHCR
     participant S as Pinned Trivy
     A->>A: Classify full ref without registry access
     alt Commit publication
         A->>M: Runtime and management independently
+        M->>J: Require unheld commit destination
         M->>G: Prove package access and commit tag absence
         alt Existing tag or inconclusive lookup
             M-->>A: Stop this image before build
         else Confirmed absent
             M->>S: Scan local build under shared policy
             S-->>M: Redacted result
-            opt Scan passed
-                M->>G: Push commit tag and verify anonymously
+            opt Scan passed and budget remains
+                M->>J: Claim exact commit destination before dispatch
+                opt Claim acknowledged
+                    M->>G: Push once and verify image content
+                end
             end
         end
     else Release
         A->>R: Acquire version group
+        R->>J: Check both destinations including earlier runs
         R->>G: Read both sources and check both destinations
         R->>S: Scan both eligible digests under shared policy
         S-->>R: Redacted results
         alt Blocked or inconclusive
             R-->>A: Report blockers without writing
-        else Both ready
-            loop Runtime then management until failure
-                R->>G: Copy digest to version only
-                R->>G: Verify public pull and both digests
+        else Both eligible
+            R->>J: Reserve both exact version destinations
+            opt Both claims acknowledged
+                loop Runtime then management until failure
+                    R->>G: Copy digest to version only
+                    R->>G: Verify config, layers and both tags
+                end
             end
-            R-->>A: Report each write and verification
+            R-->>A: Report both outcomes and retain unresolved claims
         end
     end
 ```
@@ -102,7 +201,7 @@ use the existing checkout and uv pins, disable persisted checkout credentials
 and use the job token only for GHCR. Do not forward it to the scanner or
 anonymous checks. Limit the coordinator to fixed package names and pass
 validated arguments without shell interpolation. Treat even a successful
-copy as unverified until the public digest checks pass.
+copy as unverified until the public content and digest checks pass.
 
 ## Trade-offs
 
@@ -119,3 +218,11 @@ duplicate-tolerant rerun would contradict the release policy, so repair
 is a distinct, documented maintainer action. The registry cannot atomically
 commit both tags. No lock protects against unrelated external writers or
 historical workflow revisions; document the cutover to the new workflow.
+
+Do not infer settlement from a second 404 or a delay. Expiring artifacts
+and runner-local files lose the hold; an independent lock service adds
+operations without settling registry writes. A self-hosted managed-identity
+runner avoids a token-permission change but creates a privileged execution
+fleet and isolation burden. A separate CI job duplicates setup and cost.
+An unrestricted decompressor or extracting layers to disk breaks the
+existing limits. See [research](research.md) for feasibility and alternatives.
