@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 5
 plan: done
 tasks: done
-analyze: in-progress
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -145,3 +145,5 @@ on the human's behalf.
 - 2026-12-17 — tasks revalidated against final access model, hold prerequisites and recovery guard
 - 2026-12-17 — task T038 now explicitly sequences hold proof before workflow transfer per Q2
 - 2026-12-17 — tasks revalidated after explicit CI-owner transfer sequence
+- 2026-12-17 — completed T003/T012 clarified as historical; CI-owned hold and permission work remains pending
+- 2026-12-17 — tasks revalidated with historical workflow work excluded from final feature scope
