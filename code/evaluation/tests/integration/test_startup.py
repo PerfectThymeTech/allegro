@@ -2,13 +2,17 @@
 
 import asyncio
 import json
+import logging
+from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
+from azure.core.exceptions import ResourceNotFoundError
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from evaluation import main
+from evaluation.store import CosmosDocuments
 
 
 @pytest.fixture
@@ -97,3 +101,75 @@ def test_purge_reports_failure_then_restarts_without_api(clients, monkeypatch):
     main.serve.assert_not_called()
     assert cosmos.__aenter__.await_count == cosmos.__aexit__.await_count == 2
     assert blob.close.await_count == 2
+
+
+def test_scheduled_purge_denied_tag_and_replace(
+    clients, restricted, clock, cosmos, records, blob, monkeypatch, caplog
+):
+    _, client, storage, _ = clients
+    entry = asyncio.run(restricted())
+    monkeypatch.setattr(main, "serve", AsyncMock())
+    monkeypatch.setattr(main, "utc_now", clock.now)
+    caplog.set_level(logging.INFO, logger="evaluation")
+
+    # Keep control and its audit outbox durable across independent job starts.
+    manifests, audit = MagicMock(), MagicMock()
+    containers = {
+        "evaluation-control": cosmos,
+        "evaluation-records": manifests,
+        "evaluation-audit": audit,
+    }
+    database = client.get_database_client.return_value
+    database.get_container_client.side_effect = containers.__getitem__
+
+    def documents(container, field):
+        return cosmos if container is cosmos else CosmosDocuments(container, field)
+
+    monkeypatch.setattr(main, "CosmosDocuments", documents)
+
+    async def read_chunk(key, *, partition_key):
+        return await records.read(partition_key, key)
+
+    manifests.read_item = read_chunk
+    manifests.execute_item_batch = AsyncMock(side_effect=PermissionError("items/replace"))
+    audit.create_item = AsyncMock()
+    storage.delete_blob = AsyncMock(side_effect=blob.delete)
+    obj = storage.get_blob_client.return_value
+    obj.set_blob_tags = AsyncMock(side_effect=PermissionError("tags/write"))
+    missing = ResourceNotFoundError()
+    missing.error_code = "BlobNotFound"
+    obj.get_blob_properties = AsyncMock(side_effect=missing)
+
+    assert asyncio.run(main.run("purge")) == 1
+    obj.set_blob_tags.assert_awaited_once_with({"classification": "real"})
+    assert set(blob.objects) == {entry["textRef"], entry["audioRef"]}
+    audit.create_item.assert_not_called()
+    manifests.execute_item_batch.assert_not_called()
+
+    clock.advance(timedelta(days=89))
+    chunk = asyncio.run(records.read("tenant:originalv1", "cases:0"))
+    for _ in range(2):
+        assert asyncio.run(main.run("purge")) == 1
+        assert not blob.objects
+        batch = manifests.execute_item_batch.await_args
+        assert batch.kwargs["partition_key"] == "tenant:originalv1"
+        [(operation, (key, body), options)] = batch.args[0]
+        assert (operation, key) == ("replace", "cases:0")
+        assert options == {"if_match_etag": chunk["_etag"]}
+        [(case, expired)] = body["entries"]
+        assert case == "case"
+        assert expired == {
+            "scenarioTag": "hours",
+            "channel": "voice",
+            "duration": 1,
+            "expectedTarget": {"kind": "agent", "id": "shop"},
+            "expiresAt": clock.now().isoformat(),
+        }
+    assert manifests.execute_item_batch.await_count == 2
+    audit.create_item.assert_awaited_once()
+    assert audit.create_item.await_args.args[0]["action"] == "expiry"
+    assert "evaluation.purge.failure" in caplog.text
+    assert "heartbeat" not in caplog.text
+    main.serve.assert_not_called()
+    storage.upload_blob.assert_not_called()
+    storage.download_blob.assert_not_called()

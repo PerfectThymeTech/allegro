@@ -1,13 +1,43 @@
 ---
 feature: 119-evaluation-foundation
 gate: implement
-round: 3
-status: answered
+round: 4
+status: open
 ---
 
-# Implementation question: Terraform module documentation
+# Implementation question: independent scheduled purge (T056)
 
-## Q1: Required storage module README
+## Q1: Purge-only access boundary
+
+**Question:** After independent platform, security and privacy review, which boundary should the revised plan use for restricted Blob tagging and conditional manifest cleanup?
+
+**Recommended:** A — isolate mutable cleanup manifests from version bodies and ratings. Review tag-only updates separately from Blob content writes. Require fresh analysis and approval before implementation.
+
+At `64eac6f0`, the mocked Terraform plans and the offline
+[`purge` command regression](../../code/evaluation/tests/integration/test_startup.py)
+show two distinct failures with the API down (FR-017/023):
+
+| Operation | Current purge role | Effect of denial |
+| --- | --- | --- |
+| Set the restricted lifecycle tag before expiry | Blob read/delete, no `tags/write` | No lifecycle backstop for untagged objects. |
+| Replace `cases:*` with structured expiry metadata under the original ETag | Records read/query/delete, no `items/replace` | Even after verified Blob removal, the old manifest retains references. Retries fail without a healthy heartbeat; the expiry audit is not duplicated. |
+
+Adding `items/replace` on all of `evaluation-records` would also allow changes
+to immutable bodies and ratings. An ETag is not an authorization boundary.
+Tag changes can affect deletion of eligible objects too. Do not broaden access,
+skip tagging, rely on API uptime or treat an expiry audit as proof of cleanup.
+
+For A, review isolation, tag scope, migration of existing inventory, cost and
+rollback without resetting clocks or losing pending deletions. B: propose a
+different reviewed boundary. Either must preserve append-only audit, no Blob
+uploads, day-89 expiry, verified removal by day 90 and failure alerts.
+
+Reply on [#183](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801588164)
+with `@copilot Q1: A — <independent review links>` or
+`@copilot Q1: B — <alternative and review links>`. This selects a direction
+only, not a grant, implementation approval or authorization for live work.
+
+## Implementation round 3: required storage module README (answered)
 
 **Question:** May I create `code/infra/terraform/modules/evaluation-storage/README.md` for T048?
 
