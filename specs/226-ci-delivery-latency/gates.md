@@ -115,9 +115,41 @@ Success: 4818.72 ms wall, 2299.89 ms pytest, 3.08 ms for 201 callbacks,
 count serialization, local output and cleanup, not pytest's internal plugin
 dispatch. No timeout or required test changed.
 
+### Retained historical Foundation observations
+
+The supplied [Windows job 151578278048](https://github.com/PerfectThymeTech/allegro/actions/runs/49267853804/job/151578278048)
+is a **historical Foundation PR observation** (workflow `398048547`, run
+`49267853804`, attempt 1), not a separate Windows validation run. All eight
+jobs reportedly succeeded. The supplied Checks suite `133182711756` agrees
+on this job's start, end and success. The following intervals were recomputed
+offline from the supplied timestamps, not retrieved from GitHub.
+
+| Interval on 2026-12-14 (UTC) | Start | End | Duration |
+| --- | --- | --- | ---: |
+| Run creation to job creation | 10:43:00 | 10:43:12 | 12 s |
+| Windows job queue | 10:43:12 | 10:43:16 | 4 s |
+| Windows job execution | 10:43:16 | 11:19:59 | 2,203 s |
+| Application tests within execution | 10:48:22 | 11:10:50 | 1,348 s |
+| Documentation and Mermaid within execution | 11:11:01 | 11:18:14 | 433 s |
+
+The two phases account for 1,781 seconds of execution; 422 seconds remain
+outside them. Local Git confirms `ci.yml` blob
+`f6c9937a38d8c77ad1cc4eefbee666a94015c046` at reported source head
+`c34fdd2d866996288381bf097acdd8cf29721ca8`, with Windows and Ubuntu in the
+native matrix. This does **not** identify the tested PR merge commit or its
+workflow blob. Neither draft state, last required signal nor a comparable
+baseline follows from this sample.
+
+The [retained Ubuntu excerpt](research.md#measure-the-wait-separately)
+provides a separate failed-job observation. [Earlier documentation measurements](https://github.com/PerfectThymeTech/allegro/blob/2433bd2eb58a038daaa93a437ca172a8da566025/specs/222-faster-mermaid-validation/research.md)
+for runs `49609665041` and `49865797839` are phase-only comparisons, not
+independent references for this run. None of these is evidence of the
+post-#253 nightly or manual workflow or a timed maintainer diagnosis.
+
 **Still missing:** [Q11](questions.md#q11-retained-history-and-timed-diagnosis)
-requires independent same-cutoff history and a timed maintainer diagnosis.
-The clock excerpt alone is insufficient. T015 remains open and blocks T029.
+requires the same-window, same-cutoff history and independent reference,
+separate nightly/manual samples and a timed maintainer diagnosis.
+T015 remains open and blocks T029.
 
 ## Accepted risks
 
@@ -222,3 +254,4 @@ The clock excerpt alone is insufficient. T015 remains open and blocks T029.
 - 2026-12-17 — Resumed after T028: Phase 7 T030 then T015, T029 only after T015. Clean private checkout at 4df940f7; verified contributor and publication hooks and no active cloud writer. Offline evidence only.
 - 2026-12-17 — T030: documented #232 schedule, comparable cohorts and matched demand handoff before #241. Offline only: three targeted tests passed. Synthetic history split 3/2 starts with conserved total minutes; two matched synthetic drafts each covered 1/1, used 4.5 actual runner-minutes and missed two quick failures while retaining the 19 s history failure. No real batching, schedule or pilot result inferred. Documentation links passed.
 - 2026-12-17 — T015 at cf3377d: 380 offline tests passed, including parity, late/partial retry, interrupted producers, cancellation and exclusion rules. Verified historical and current workflow paths, blob IDs, events and named dependencies from Git; workflows, deployment inputs and ordinary producers match main 4ad90a1b. Retained research excerpt 49665112582/152974710742 reproduced queue 1347 s, execution 1036 s and failure. Actual isolated observer timings above, distinct from fixture replay. Q11 outstanding: retained sanitized history and independent same-cutoff comparison plus timed maintainer diagnosis. T015 not checked; T029 not started. No live collection.
+- 2026-12-17 — Q11 partial evidence: supplied job 151578278048 and suite 133182711756 retained as historical Foundation PR only. Offline replay confirmed 4 s queue, 2203 s execution, 1348 s application tests and 433 s docs. Local Git confirms source-head blob, not tested SHA. No qualifying same-cutoff comparison bundle, separate post-#253 observations or timed maintainer diagnosis found locally. No provider collection. Q11 open; T015 and T029 remain unchecked.

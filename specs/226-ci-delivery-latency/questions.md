@@ -11,12 +11,18 @@ status: open
 
 **Question:** Can a maintainer supply the two outstanding offline inputs for T015: retained history with an independent same-cutoff comparison and a timed diagnosis of one recent completed run?
 
-Reply on #236 using `@copilot Q11:` with these two items:
+The [supplied Windows job](gates.md#retained-historical-foundation-observations)
+is recorded as a pre-#253 Foundation PR observation. Its job-level
+cross-check is useful; it does not establish the tested merge revision,
+the full comparison window or a maintainer's diagnosis time.
+
+Reply on #236 using `@copilot Q11:` with the remaining inputs:
 
 1. A link to or attachment of the existing sanitized Foundation history
    and independent reference for the **same UTC window and cutoff**.
    Include run, attempt, job, step and applicable check timing/outcome,
-   tested revision and workflow blob; include run 49665112582 if retained.
+   tested merge revision and its workflow blob, not just the PR head.
+   Include run 49665112582 if retained.
    Separate post-#253 nightly and manual Windows observations from Foundation.
 2. A maintainer's timed result using the retained report:
    `run ID; elapsed seconds; queue; phases or unavailable detail; outcome`.
