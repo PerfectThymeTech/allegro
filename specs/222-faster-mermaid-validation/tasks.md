@@ -65,3 +65,17 @@ T025 → T026 → T027 → T028. Serialize changes to the same validator and fix
 there are no independent parallel pushes. Test first within each task and push one
 green commit per task. Timing is independently demonstrable on a valid fixture;
 diagnosis is independently demonstrable on a failing one. Both are required.
+
+## Phase 5: Convergence
+
+- [ ] T029 Preserve the primary timeout or cancellation and finish bounded cleanup of
+  owned renderer processes and temporary profiles per FR-010, FR-011 and SC-009 (partial).
+  First reproduce a timeout followed by cleanup failure and a locked profile in
+  `code/tools/tests/test_verify_docs.py` and `code/tools/tests/test_static_checks.py`.
+  In `code/tools/scripts/verify_docs.py`, keep the original located failure and expose
+  cleanup failure safely, without leaking paths, masking either error, changing the
+  renderer, extending the render deadline or touching unrelated processes.
+  Check: `uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_verify_docs.py code/tools/tests/test_static_checks.py`
+  ([quickstart](quickstart.md)) passes. On Windows verify a bounded hung-child fixture
+  leaves no owned processes or locked profile and emits one safe failure, never success.
+  Record the observed results in ledger history or `research.md`.

@@ -1,11 +1,28 @@
 ---
 feature: 222-faster-mermaid-validation
-gate: analyze
+gate: implement
 round: 3
-status: answered
+status: open
 ---
 
-# Renewed approval: timing and diagnostics only
+# Implementation: Windows cleanup after a failed render
+
+## Q1: Authorize the convergence fix
+
+**Question:** May the next session implement T029 only, to preserve the original timeout or cancellation and safely clean up owned Windows renderer processes and profiles?
+
+Why it matters: The [recorded approval](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7805932128)
+explicitly ends at T028. The [full Ubuntu check passed](research.md#full-validation-evidence-t028-2026-12-17),
+but the Windows failure and a controlled reproduction showed that cleanup can hide the
+primary cause. This blocks convergence. The existing criteria, renderer and deadlines
+remain unchanged. No dispatch, retry, qualification, activation or merge is requested.
+
+**Recommended:** Authorize the bounded regression fix and another convergence pass.
+
+| Option | Description |
+| --- | --- |
+| A | Comment `@copilot Q1: authorize T029 only` on [#237](https://github.com/PerfectThymeTech/allegro/pull/237). |
+| B | Keep implementation on hold and give direction. |
 
 ## Answered: narrowed design approval
 

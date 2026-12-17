@@ -1,7 +1,7 @@
 ---
 feature: 222-faster-mermaid-validation
 issue: 222
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: in-progress
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-17
 ---
@@ -106,3 +106,5 @@ on the human's behalf.
 - 2026-12-17 — Local ci.py check lacked prepared Terraform (now prepared) and reported publication_history_contains_private_origin on unrelated local history. Full ancestry of the candidate and main clean, complete independent checkout of all advertised heads and tags passed the guard; no affected refs modified or published. Prior Ubuntu job 154372931816 passed before the guide change. T028 remains open pending exact candidate verification.
 - 2026-12-17 — T028 verified on e3883893: Ubuntu Foundation CI 50082716391 attempt 1 passed all required checks, including ci.py check and verify_docs.py. All 240 documents and 105 ordered SVG passes including guide index 30; one preparation and no timing by default. See research.md for the local Windows cleanup and timeout classification gap. No benchmark, hosted retry or Windows dispatch.
 - 2026-12-17 — implementation complete for T025–T028; convergence must assess the Windows failure evidence.
+- 2026-12-17 — Convergence pass 1 at 2433bd2e: reviewed both stories, 7 FR, 3 SC, four approved tasks, five removal/retention areas and the constitution. One HIGH partial gap F1 (FR-010/011, SC-009): verify_docs.py:335,349,526 cleanup can mask the primary timeout and leave an owned profile locked. Reproduced locally, see research.md. Added T029 only; no code changes.
+- 2026-12-17 — Phase boundary after T028 and convergence pass 1. Implementation round 3 awaits explicit permission for T029 because #237 comment 7805932128 authorizes T025–T028 only. No benchmark, new renderer, deadline change or activation.
