@@ -1,13 +1,13 @@
 ---
 feature: 222-faster-mermaid-validation
 issue: 222
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -88,3 +88,5 @@ on the human's behalf.
 - 2026-12-17 — Clarify re-scan after the scope decision and two answered rounds: full checks, sequential isolation and the existing top-to-bottom visual retained; cache and shortcut branches deferred with their features. All coverage categories clear, 16/16 checklist items unchanged, no further questions. No implementation approval.
 - 2026-12-17 — Plan updated: Standard track; one existing full path, default-off diagnostics. After renewed approval and #235 integration, remove draft benchmark and candidate surfaces with zero net workflow changes. Existing pilot and decisions preserved, no new qualification.
 - 2026-12-17 — Replaced superseded work with four serial test-first tasks T025–T028. Prior task states pinned at d4a2806c; T018 remains unqualified and no former task is counted as completed in this scope.
+- 2026-12-17 — Analysis pass 3 on b2d4fdd1: clean after rescope. 10/10 FR and SC, 4/4 constrained fields, 16/16 checklist items. T025 restores base-only shared assets and retains applicable tests; T026–T028 cover both stories and maintained documentation. No unmapped tasks, unresolved findings or accepted risks. Await renewed approval; #235 must land first.
+- 2026-12-17 — Design validation only: full Markdown discovery, titles, references and fragments passed (230 documents, 102 fences); revised plan diagram passed offline render and SVG validation locally on Windows. One renewed approval question open. No new benchmark, workflow edit or implementation.

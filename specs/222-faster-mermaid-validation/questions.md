@@ -1,11 +1,33 @@
 ---
 feature: 222-faster-mermaid-validation
-gate: implement
-round: 2
-status: answered
+gate: analyze
+round: 3
+status: open
 ---
 
-# Implementation: hosted pilot evidence
+# Renewed approval: timing and diagnostics only
+
+## Q1: Approve the narrowed design
+
+**Question:** Do you approve the revised spec, plan and tasks for full-run Mermaid timing and diagnostics only, with implementation after PR #235 lands?
+
+Why it matters: Approval lets implementation start once that dependency lands. It
+includes removing the draft comparison hooks, candidate renderer and split workflows,
+not adopting them. The existing renderer and full validation remain the defaults.
+The single pilot is historical (2/20 pairs per group). No benchmarking, retries,
+qualification, activation or merge are authorized. Parent #222 stays open.
+
+Review the [spec](spec.md), [plan](plan.md) and [T025–T028](tasks.md).
+Analysis pass 3 found no outstanding issues. The earlier approval covered a different scope.
+
+| Option | Description |
+| --- | --- |
+| A | After #235 lands, comment `@copilot approve` on [#237](https://github.com/PerfectThymeTech/allegro/pull/237) to implement this scope. |
+| B | Request changes and describe them. |
+
+## Historical decisions
+
+The answers below refer to the prior design, not approval for this revision.
 
 ## Answered questions: implementation round 2
 
