@@ -31,7 +31,15 @@ version at publication. Other types omit `model`. Saving a judge never invokes
 or provisions it. Caller drafts and saves check `callers` scope on the exact
 judge version. Changing or deleting a judge never repoints an existing caller.
 
-For `trusted_source_reference`, each source type has a configured issuer and
+Migration: deploy the compatible API and purge image before enabling the management
+binding. Existing configuration and call stores are not evaluation sources; start
+with empty assets. Never migrate recordings, prompts or generated enrichment.
+Earlier draft clients must remove checked fields, use explicit publication with
+`If-Match` and handle `409` by reloading, not overwriting. Preserve exact version IDs
+and tombstones; never substitute the latest version for an unavailable pin.
+
+`trusted_source_reference` fails closed without a trusted owner (none configured
+in the foundation host). The contract requires each source type to have an issuer and
 dedicated RSA key. Its RS256 `evaluation-source+jwt` binds `iss`, `aud`, `tid`,
 `iat`, `exp`, `sourceType`, `sourceId`, `classification`, offset-aware
 `firstStoredAt` and `sha256` (lowercase SHA-256 of the case without `origin`,

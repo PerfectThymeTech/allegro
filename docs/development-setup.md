@@ -411,6 +411,19 @@ Missing or stale locks must fail. Do not replace `--locked` with an implicit dep
 The backend alone includes the OpenAI Agents SDK; configuration CRUD does not require that
 dependency in management. Neither preparation nor imports prove live SDK or Azure compatibility.
 
+### Evaluation without cloud access
+
+Use the separate `code/evaluation` lock above. Run
+`uv run --directory code/evaluation --locked python -m pytest` for synthetic fixtures,
+temporary signing keys, an in-process API and storage doubles. Run
+`uv run --directory code/management --locked python -m pytest tests/contract -k evaluation`
+for the signed client. Neither command needs model settings, cloud credentials or
+an emulator. Never use caller recordings or copied production data.
+
+The image runs `python -EB -m evaluation.main api` by default; `purge` instead performs
+one maintenance pass and exits. Both require [private application settings](environments.md#private-evaluation-settings).
+Use the offline image smoke test rather than point either command at a deployed store.
+
 ## Frontend and Browser Preparation
 
 Initialize the existing configured Reflex project, not a new template:

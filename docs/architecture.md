@@ -1,9 +1,78 @@
 # Architecture
 
-Allegro consists of two services. The runtime and management service are independently packaged Python applications with
+Allegro packages runtime, management and evaluation as independent Python applications with
 separate locks, settings and telemetry ownership. The runtime serves two conversation endpoints
 (text and voice); management owns configuration, publication, capability authorization and the
 browser console. Management data is never a shared private database.
+
+## Evaluation foundation
+
+Evaluation owns callers, datasets, judges, human ratings, private drafts and their storage.
+Management signs requests to the [private API](../code/contracts/README.md#evaluation-100)
+on behalf of a signed-in person. Neither management nor the conversation runtime reads
+evaluation storage. There is no run executor, judge execution or model client here.
+
+```mermaid
+flowchart LR
+    M[Management] -->|Signed request| E[Internal evaluation API]
+    V[Key Vault] -->|Separate signing key| M
+    I[API identity] --> E
+    E -->|Conditional commit and audit intent| C[(Cosmos control)]
+    E --> R[(Cosmos records)]
+    E --> B[(Private Blob text and audio)]
+    E -->|Create only| A[(Metadata audit)]
+    P[Purge identity] --> J[Scheduled purge]
+    J --> C
+    J --> R
+    J --> B
+    J --> A
+```
+
+An explicit save advances the head, not the prior snapshot. A caller pins judge versions;
+a rating references the criterion, exact judge and conversation. A correction appends a
+rating. Dataset publication commits an ordered manifest; unchanged cases can share objects
+across versions. Deletion checks surviving references before erasing the last copy.
+
+```mermaid
+erDiagram
+    CALLER ||--|{ CALLER_VERSION : publishes
+    CALLER_VERSION }o--o{ JUDGE_VERSION : pins
+    JUDGE ||--|{ JUDGE_VERSION : publishes
+    DATASET ||--|{ DATASET_VERSION : publishes
+    DATASET_VERSION }|--o{ CASE : contains
+    JUDGE_VERSION ||--o{ RATING : calibrates
+    CASE o|--o{ RATING : targets
+    RUN_ITEM o|--o{ RATING : alternative
+```
+
+Run items are a future reference, not a new store. Drafts survive sign-out; only the owner
+may resume them. Staging is not publication. Each write uses the returned draft ETag.
+
+```mermaid
+sequenceDiagram
+    participant M as Management
+    participant E as Evaluation
+    participant C as Cosmos
+    participant B as Private Blob
+    M->>E: Signed allocation, upload or playback
+    E->>C: Check role, owner, source, classification and expiry
+    alt Restricted or recorded
+        E->>C: Audit denial without content
+        E-->>M: Refuse without reading audio
+    else Eligible editor upload
+        E->>C: Reserve case ID in owner draft
+        M->>E: WAV with case ID and current ETag
+        E->>B: Stage validated PCM
+        M->>E: Publish with complete transcript
+        E->>B: Create immutable version objects
+        E->>C: Commit manifest, head and audit intent
+        E-->>M: Version and ETag
+    else Eligible playback
+        E->>C: Resolve exact version and record access
+        E->>B: Read private object
+        E-->>M: Stream PCM, never a storage URL
+    end
+```
 
 ## Management Console Connection
 

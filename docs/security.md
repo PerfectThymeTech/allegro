@@ -335,15 +335,37 @@ approvals behind them.
 | An application token with the tester role | The management app accepts an app-only token (`idtyp=app`, no scope, audience the management registration, tenant, issuer and `ver` checked, the tester role held) only on `GET /v2/configuration` and the console ticket and socket. It never reaches publishing, capability admission or revocation, which stay editor-only. The permit binds a digest of the bearer token, a socket needs the same token and a cookie next to a token is refused. Decision S-14 (the owner chose a narrow tester path); tests in `code/management/tests/integration/test_live_tester_access.py` |
 | Configuration drift or a manual change | `expect_no_changes` plans fail on any difference, and the environment check compares services and settings with the configuration |
 
-### The two approved secret exceptions
+### Evaluation data
 
-The project rule is no secret where a federated credential or managed identity can do the job. Two exceptions are
-approved by the owner:
+Evaluation accepts only `none` (non-personal) or `synthetic` cases. Use invented names,
+scenarios and audio. Classification is not a personal-data detector: never upload real
+material. Recorded calls imply `real`; changing a label, copying a case, combining roles
+or setting an environment flag cannot enable access. The foundation contains no enrichment
+path. Recording and disclosure review, provider qualification and any future activation
+belong to [#252](https://github.com/PerfectThymeTech/allegro/issues/252), not this rollout.
+
+The API verifies one-use, short-lived user assertions bound to method, target and body.
+Only the API and its independent maintenance identity have evaluation data grants.
+Cosmos holds control state, records and metadata-only audit; case free text and audio
+stay in a separate, locally redundant Blob account in Sweden Central. Both stores use
+private endpoints, TLS, encryption at rest and managed identities. No shared keys,
+public paths, Blob versioning, backups, snapshots or soft delete for originals.
+
+Keep eligible data until deletion. Deny restricted fixtures immediately; at day 89 from
+first storage retain only structured, non-pinnable expiry information. Verify physical
+removal by day 90, including drafts, copies and legacy results. Never log bodies, exception
+details, storage addresses or credentials. See [evaluation ownership](architecture.md#evaluation-foundation).
+
+### Management secret exceptions
+
+The project rule is no secret where a federated credential or managed identity can do the job.
+Evaluation assertions use a separate key, never the runtime permit key.
 
 | Secret | Why it is needed | Validity and renewal | Where it lives |
 |--------|------------------|----------------------|----------------|
 | Management sign-in client secret | The management app signs users in as a confidential client, which cannot use a federated credential | At most 90 days; renew as described in [Environment bring-up](runbooks/environment-bring-up.md) | The vault, read only by the management app; the protected GitHub environment secret `MANAGEMENT_SIGNIN_SECRET` and the remote state during a deployment |
 | Permit private key | The management app signs start permits that the runtime verifies | No fixed expiry; rotate with an overlap as described in the bring-up runbook | The vault, read only by the management app, and the remote state |
+| Evaluation private key | Management signs internal user assertions | Rotate the dedicated key ID with overlapping public verification keys | Key Vault reference for management only, and protected remote state |
 
 ### Remote state sensitivity
 

@@ -211,6 +211,23 @@ Sessions and editor drafts are process-local. Restart requires reauthentication;
 must not claim shared-session scale-out without separately reviewed routing/storage. A fresh
 state token is required when switching actors. Test fixture login does not qualify live Entra.
 
+### Evaluation permissions
+
+Evaluation uses signed user requests, not deployment tester credentials. The service
+filters lists and counts and rechecks each operation. This adds no console screen.
+
+| Grant | Eligible synthetic and non-personal data |
+| --- | --- |
+| `Configuration.Manager` | Read, create, publish, delete and rate. Only the owner can use a private evaluation draft, including after signing in again. |
+| Configured tester (`Configuration.Tester` in `int`) | Read shared versions including caller instructions, judge rubrics and eligible audio. Rate but never edit assets or access drafts. |
+| `Allegro.Administrator` | Read shared material. No inherent edit or rating rights. |
+| `Evaluation.PersonalData.Reader` or release approver alone | No evaluation rights. |
+
+No combination permits real material. Editors can still delete restricted assets by ID
+and discard their own restricted drafts without viewing them. The directory administrator
+uses the separate [identity procedure](runbooks/terraform-delivery.md) to assign one
+designated administrator and no default reader.
+
 ## Graph Contract
 
 The authoritative structural contract is [configuration.schema.json](../code/contracts/configuration.schema.json),
