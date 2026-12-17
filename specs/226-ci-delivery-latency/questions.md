@@ -1,11 +1,33 @@
 ---
 feature: 226-ci-delivery-latency
 gate: analyze
-round: 5
-status: answered
+round: 6
+status: open
 ---
 
 # Design decisions and approval
+
+## Q3: Dedicated workflow issues and owners
+
+**Question:** Which issue numbers and owners should we link to the five workflow integrations before approval? (U2, HIGH)
+
+Why it matters: Q2 resolved the delivery order. The [integration register](plan.md#integration-register)
+defines dependencies and acceptance criteria, but no dedicated issue links
+were found under #226 or #232. #232 tracks overall rollout; #238 T024
+covers recognition only. Neither supplies the missing workflow assignments.
+
+**Recommended:** Option A — provide the five issue links and confirm the proposed owners so each PR has an accountable reviewer and a place to record evidence.
+
+| Option | Resolution |
+| --- | --- |
+| A | Link existing or newly filed SDD issues for W1 producers, W2 scheduled reporting, W3 candidate validation, W4 cancellation and W5 shadow. Confirm the register's owners or name replacements. |
+| B | Provide a different linked issue and owner mapping that preserves separate workflow approval and all acceptance criteria. |
+
+Reply on #236 with `@copilot Q3: A` followed by the W1–W5 issue numbers
+and owner confirmation, or `@copilot Q3: B` with the alternative mapping.
+No workflow has to land first. After reconciliation and re-analysis,
+record independent CI policy, Actions security, cost and producer reviews
+against the revised design before seeking renewed implementation approval.
 
 ## Answered question: analysis pass 5
 
