@@ -1,7 +1,8 @@
-"""Validate and atomically checkpoint management profile v1 without raw pytest data."""
+"""Validate, checkpoint and compare management profile v1 without raw pytest data."""
 
 import hashlib
 import json
+import ntpath
 import re
 import sys
 import tempfile
@@ -147,14 +148,20 @@ def _unique_keys(pairs: list[tuple]) -> dict:
     return record
 
 
-def read_profile(path: Path, *, expected: tuple[str, int, str] | None = None) -> dict:
-    """Read a validated profile, optionally matching the run, attempt and platform."""
+def _read_json(path: Path) -> object:
     try:
-        run = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
     except OSError:
         raise ProfileError("profile_read_failed") from None
     except ValueError, RecursionError:
         raise ProfileError("invalid_profile") from None
+
+
+def read_profile(path: Path, *, expected: tuple[str, int, str] | None = None) -> dict:
+    """Read a validated profile, optionally matching the run, attempt and platform."""
+    run = _read_json(path)
+    if not isinstance(run, dict):
+        raise ProfileError("invalid_profile")
     validate(run)
     if expected is not None and expected != (run["run_id"], run["attempt"], run["platform"]):
         raise ProfileError("profile_mismatch")
@@ -242,3 +249,138 @@ def publish(path: Path, run: dict, summary: str | None) -> None:
                 stream.write(text)
         except OSError:
             raise ProfileError("profile_summary_failed") from None
+
+
+_OBSERVATION_FIELDS = (
+    "repository",
+    "workflow",
+    "event",
+    "job",
+    "run_id",
+    "attempt",
+    "revision",
+    "workload",
+    "tier",
+    "image",
+    "platform",
+    "variant",
+    "kind",
+    "outcome",
+    "suite_seconds",
+    "created_at",
+    "completed_at",
+    "checks_completed_at",
+    "jobs",
+    "profile",
+    "new_flake",
+)
+_SOURCES = {
+    ("windows-validation.yml", "windows", "windows"): ("schedule", "workflow_dispatch"),
+    ("ci.yml", "native", "ubuntu"): ("pull_request", "push", "merge_group", "workflow_dispatch"),
+    ("ci.yml", "native", "windows"): ("pull_request", "push", "merge_group", "workflow_dispatch"),
+}
+
+
+def _match_key(row: dict) -> tuple[str, ...]:
+    return tuple(row[key] for key in ("repository", "revision", "workload", "tier", "variant"))
+
+
+def _observations(path: Path) -> list[dict]:
+    _require(not path.as_posix().startswith("//") and not path.is_symlink() and path.is_file())
+    rows = _read_json(path)
+    if not isinstance(rows, list) or not rows:
+        raise ProfileError("missing_observations")
+    seen = set()
+    for row in rows:
+        _fields(row, *_OBSERVATION_FIELDS)
+        for key in (
+            "repository",
+            "workflow",
+            "event",
+            "job",
+            "platform",
+            "run_id",
+            "revision",
+            "workload",
+            "image",
+            "profile",
+        ):
+            _require(isinstance(row[key], str))
+        _require(re.fullmatch(r"[\w-]+/[\w-][\w.-]*", row["repository"], re.ASCII))
+        _require(re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", row["revision"]))
+        _require(row["revision"].strip("0"))
+        _require(re.fullmatch(r"[1-9][0-9]{0,19}", row["run_id"]))
+        _require(type(row["attempt"]) is int and 0 < row["attempt"] <= 2**63 - 1)
+        _require(row["tier"] == "full" and row["variant"] in ("baseline", "optimized", "pilot"))
+        _require(row["workload"].strip() and row["image"].strip())
+        _require(isinstance(row["jobs"], list))
+        _require(row["new_flake"] is None or type(row["new_flake"]) is bool)
+        source = row["workflow"], row["job"], row["platform"]
+        _require(row["event"] in _SOURCES.get(source, ()))
+        identity = (row["repository"], row["run_id"], row["attempt"], *source)
+        if identity in seen:
+            raise ProfileError("duplicate_observation")
+        seen.add(identity)
+    return rows
+
+
+def _bound_profile(directory: Path, row: dict) -> dict:
+    name = row["profile"]
+    _require(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]*\.json", name))
+    path = directory / name
+    try:
+        if ntpath.isreserved(name) or path.is_symlink() or not path.is_file():
+            raise ProfileError("profile_unavailable")
+        _require(path.resolve().parent == directory.resolve())
+    except OSError:
+        raise ProfileError("profile_unavailable") from None
+    run = read_profile(path, expected=(row["run_id"], row["attempt"], row["platform"]))
+    _seconds(row["suite_seconds"], optional=True)
+    if any(run[k] != row[k] for k in ("kind", "outcome", "suite_seconds")):
+        raise ProfileError("profile_mismatch")
+    return run
+
+
+def _manifest(run: dict) -> dict[str, tuple[str, ...]]:
+    # validate() has already rejected duplicate modules and duplicate IDs within a module.
+    return {
+        test["id"]: (test["outcome"], *(phase["outcome"] for phase in test["phases"]))
+        for module in run["modules"]
+        for test in module["tests"]
+    }
+
+
+def _compare_manifests(left: dict, right: dict) -> None:
+    differing = sorted(key for key in left.keys() | right.keys() if left.get(key) != right.get(key))
+    if differing:
+        raise ProfileError("parity_mismatch: " + ", ".join(differing))
+
+
+def compare(path: Path) -> int:
+    rows = _observations(path)
+    if len(rows) != 2 or {row["platform"] for row in rows} != {"ubuntu", "windows"}:
+        raise ProfileError("expected_one_profile_per_platform")
+    if _match_key(rows[0]) != _match_key(rows[1]):
+        raise ProfileError("unmatched_checkout_or_workload")
+    left, right = (_bound_profile(path.parent, row) for row in rows)
+    manifest = _manifest(left)
+    _compare_manifests(manifest, _manifest(right))
+    if left["outcome"] != "passed" or right["outcome"] != "passed":
+        raise ProfileError("profile_not_passed")
+    return len(manifest)
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2 or argv[0] != "compare":
+        print("usage: management_profile.py compare OBSERVATIONS_JSON", file=sys.stderr)
+        return 2
+    try:
+        print(f"parity: {compare(Path(argv[1]))} tests matched")
+    except ProfileError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
