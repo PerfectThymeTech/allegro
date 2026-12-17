@@ -136,6 +136,105 @@ def test_paired_controller_evidence_has_only_the_intended_recheck_change(control
 
 
 @pytest.fixture
+def cancel_target(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "code/tools/scripts"))
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("decision attempted external action")
+
+    monkeypatch.setattr(socket, "create_connection", forbidden)
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    monkeypatch.setattr(Path, "write_text", forbidden)
+    monkeypatch.setattr(Path, "write_bytes", forbidden)
+    from ci_cancel import cancellation_target
+
+    return cancellation_target
+
+
+def test_cancel_only_a_rechecked_older_run(cancel_target, controller_pair, capsys):
+    first, second, expected, _ = controller_pair
+    original = deepcopy(controller_pair)
+    assert cancel_target(first, second) == expected
+    assert controller_pair == original and capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "invalid"),
+    [
+        ("trigger", "id", 200),
+        ("target", "id", True),
+        ("target", "run_attempt", True),
+        ("target", "conclusion", "success"),
+        ("trigger", "run_attempt", 2),
+        ("trigger", "head_sha", "missing"),
+        ("target", "created_at", "2026-02-30T10:00:00Z"),
+        ("target", "created_at", "2026-12-17T10:06:00Z"),
+        ("target", "pull_requests", []),
+        ("pr", "draft", None),
+        ("pr", "head_repo", None),
+        ("pr", "error", "incomplete"),
+        ("comparison", "head", "c" * 40),
+        ("comparison", "status", "behind"),
+        (None, "commits", ["b" * 40]),
+        (None, "commits", ["b" * 40, "a" * 40]),
+        (None, "commits", ["a" * 40, "a" * 40, "b" * 40]),
+        (None, "commits_complete", False),
+        (None, "error", "incomplete"),
+    ],
+)
+def test_invalid_metadata_never_supplies_a_target(cancel_target, section, key, invalid):
+    snapshot = controller_snapshot()
+    (snapshot[section] if section else snapshot)[key] = invalid
+    assert cancel_target(snapshot, deepcopy(snapshot)) is None
+
+
+def test_latest_ready_boundary_is_strict_and_protects_new_work(cancel_target):
+    snapshot = controller_snapshot(same_head=True)
+    earlier, draft, ready = snapshot["timeline"]
+    for changes in (
+        {"timeline_complete": False},
+        {"timeline": []},
+        {"timeline": [earlier, draft]},
+        {"timeline": [earlier, draft, ready, ready]},
+        {"timeline": [ready, draft, earlier]},
+        {"timeline": [dict(ready, at=snapshot["target"]["created_at"])]},
+        {"timeline": [dict(ready, at=snapshot["trigger"]["created_at"])]},
+        {"pr": snapshot["pr"] | {"draft": True}},
+    ):
+        invalid = snapshot | changes
+        assert cancel_target(invalid, deepcopy(invalid)) is None
+    snapshot["target"]["status"] = "queued"
+    assert cancel_target(snapshot, deepcopy(snapshot)) == 200
+    snapshot["target"]["status"] = "completed"
+    assert cancel_target(snapshot, deepcopy(snapshot)) is None
+
+
+def test_recheck_rejects_missing_or_changed_proof_even_if_still_plausible(cancel_target):
+    first = controller_snapshot()
+    for section in first:
+        second = deepcopy(first)
+        del second[section]
+        assert cancel_target(first, second) is None
+    for invalid in (None, {}, [], {"error": "unavailable"}):
+        assert cancel_target(invalid, invalid) is None
+    second = deepcopy(first)
+    second["target"]["status"] = "queued"
+    assert cancel_target(first, second) is None
+    second = deepcopy(first)
+    second["trigger"]["run_attempt"] = True
+    assert cancel_target(first, second) is None
+
+
+@pytest.mark.parametrize("event", ["push", "merge_group", "workflow_dispatch"])
+def test_no_non_pr_overlap_is_superseded(cancel_target, event):
+    for i in range(3):
+        evidence = controller_snapshot()
+        evidence["trigger"].update(event=event, id=i + 1)
+        evidence["target"].update(event=event, id=i + 10)
+        assert cancel_target(evidence, deepcopy(evidence)) is None
+
+
+@pytest.fixture
 def delivery(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "code/tools/scripts"))
     import ci_delivery
