@@ -144,6 +144,50 @@ when any check fails. The first deployment is expected to fail once at `signin-r
 the management callback address exists only after the apps exist; the identity script's redirect phase
 registers it and a rerun passes.
 
+If an app read times out, the checker still evaluates the other app and returns a complete report.
+`images-running` identifies the unavailable app with `app_unreadable`. An unreadable app is not
+evidence that its public ingress is disabled.
+
+### Image rollout checks
+
+After the apply, `revisions-healthy` starts a single five-minute rollout window and checks the health of
+each app's latest revision. A healthy latest revision does not prove that traffic has moved to it.
+
+For both runtime and management, `images-running` compares the full image reference from `<env>.tfvars.json`
+(registry, repository and tag or digest) with the app template and every revision receiving traffic.
+Even a revision serving 1% of traffic must be active, healthy and running the expected image.
+Serving weights must total 100% across all revision pages; an inconsistent total fails verification.
+
+If the template matches but traffic still goes to a different image, `images-running` retries that app
+only for the time left in the window. If `revisions-healthy` failed or the window has expired,
+it checks each app once without waiting.
+This window limits only the rollout wait, not the duration of the Terraform apply or the CI job.
+
+`images-running` fails an app immediately if the template is wrong, it cannot read the app or revision
+data, or no revision receives traffic. If the list is unreadable, shows no traffic, or a serving
+revision's image cannot be read, the report labels the observed template reference `configured`,
+not `served`, alongside the expected reference.
+If a revision list and a follow-up read report different images for the same revision, the check
+reports both references and fails without retrying. A follow-up can omit fields the list supplied,
+but an explicitly malformed template or image (including `null`) fails with `revisions_unreadable`.
+If only one read supplies a valid image and the other is malformed, the report labels the valid
+reference `list image` or `named image` and adds `image_mismatch` if it differs from the expected
+pin. The check still fails without retrying. It also fails
+immediately if a revision serving the expected image is inactive or unhealthy.
+If a failed revision lacks a recognized reason in the list, the check looks it up by name.
+If the named read reveals a failure but supplies no recognized reason, the check keeps a known
+code such as `ImagePullBackOff` from the list. Only when neither read supplies a recognized code
+does it fall back to known states or `unknown`.
+When verification fails, the report also includes the newest unhealthy revision's reason, even
+at zero traffic. If the named read fails or supplies no recognized code, the check keeps the
+recognized code from the complete list. If neither read supplies a recognized code and the named
+read does not show a healthy revision, the check uses known list states such as `Unhealthy/Stopped`.
+A zero-weight revision is not a traffic recipient and cannot by itself make `images-running` fail or retry.
+
+If either check fails, investigate the reported app and reason or roll back. When both pass, record every
+serving revision and full reference from the `images-running` pass detail as described in
+[Verify the deployment](runbooks/image-publishing.md#verify-the-deployment).
+
 ## Conversation tuning
 
 Three runtime settings tune the shared conversation history (feature 007). Each comes from
