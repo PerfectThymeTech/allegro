@@ -1,22 +1,22 @@
 ---
 feature: 223-browser-test-profiling
 issue: 223
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Gate ledger: 223-browser-test-profiling
@@ -71,3 +71,5 @@ on the human's behalf.
 - 2026-12-16 — resumed: T011 (Phase 4: US2)
 - 2026-12-16 — implement session: T011–T015 (Phase 4: US2)
 - 2026-12-16 — paused after T012: T013 blocked on paired organic unsplit profiles with verified restore patterns; no qualifying artifacts available. Keep setup unchanged pending Q1.
+- 2026-12-17 — implementation Q1 answered by @marvinbuss (#238 comment 7789665545): not proceed. T013-T015 and measured adoption blocked. Current phase excludes T016-T020; same-run contract needs revision. Reopen design through approval; preserve T001-T012.
+- 2026-12-17 — clarification rescan after #238 comment 7789665545: full Ubuntu PR and scheduled Windows samples remain separate. No unresolved clarification; pending design reapproval.

@@ -2,16 +2,20 @@
 feature: 223-browser-test-profiling
 gate: implement
 round: 1
-status: open
+status: answered
 ---
 
-# Implementation: evidence for T013
+# Answered: evidence for T013
 
-## Q1: Comparable unsplit profiles
+### Q1: Comparable unsplit profiles
 
 **Question:** Where can we retrieve paired Windows and Ubuntu `management-profile-v1.json` artifacts from organic unsplit PR runs with verified dependency and frontend restore results?
 
-**Recommended:** Keep setup unchanged until the dedicated reporting PR coordinated with #236 supplies the artifacts and cache signals. Then reply on #238 with `@copilot proceed` and links to the qualifying runs.
+**Answer:** [Maintainer decision at 5894e5cb](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7789665545):
+no qualifying paired profiles. This is **not** permission to proceed with
+T013. Keep T013-T015 and adoption blocked. Separate comparable Ubuntu and
+nightly Windows evidence, preserve inventory and parity, and seek approval
+for the revised comparison design. No extra runs, capacity or split.
 
 No paired profiles were available after T012. A job summary lacks the full
 manifest, and local or `unknown` timings cannot support a timing decision.

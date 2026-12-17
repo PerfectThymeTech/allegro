@@ -21,7 +21,8 @@ the expensive suite, not its internal cause
 In that example the Windows job's test step (both applications) took 28:46 and
 its documentation and Mermaid render step 8:28; on Ubuntu the same steps took
 11:15 and 2:11. The render step is outside this feature's scope, but it counts
-toward the Windows job time that the 35-minute pilot trigger measures.
+toward full Windows job time. Those observations predate the scheduling
+change and are historical context, not a baseline for nightly runs.
 
 Today every management browser module starts its own owned editor host: it
 compiles a frontend for that host's origin, starts the host with its own TLS
@@ -41,6 +42,15 @@ or startup that exceeds its deadline fails the test (`docs/testing.md`).
 - Q: How should benchmark runs be obtained? → A: Organic runs only: historical baseline and at least 10 comparable PR runs per variant and platform. Report naturally cold cases and sample sizes separately and honestly; no extra dispatches.
 - Q: How should reporting workflow changes be delivered under the constitution's shared-asset rule? → A: Reuse the existing Foundation CI workflow and management test run. Keep profiling, report generation and optimization outside shared workflow files in this PR; make only necessary wiring changes, such as attaching reports, to the existing `ci.yml` in a dedicated PR coordinated with #236. No standalone browser workflow or extra benchmark runs. The conditional Windows lane remains a separate decision and PR.
 - Q: How do partial or unknown cache restores affect comparisons? → A: Count verified partial cache hits only among identical restore patterns, with at least 10 runs per variant and platform for each pattern. Unknowns are ineligible for timing decisions; preserve every run for test parity.
+
+### Session 2026-12-17
+
+- Q: How should measurement continue without qualifying paired PR profiles? → A: [Maintainer decision on #238](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7789665545): use comparable Ubuntu observations and separately matched Windows nightlies. Never pool events, platforms, workloads or verified restore patterns. Retain all parity checks, report unknowns and gaps, and keep T013-T015 and adoption blocked. No test changes, gains claimed, new dispatch, benchmark run, sharding, Windows PR requirement or added capacity.
+
+This supersedes the earlier assumption of two mandatory PR platforms.
+Windows validation moves to nightly/manual through a separate scheduling PR.
+Manual runs cannot supplement nightly samples. Earlier pilot criteria remain
+constraints on a future decision, not permission to start a pilot.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -105,8 +115,8 @@ guarantees.
 
 1. **Given** the baseline and optimized suites on comparable workloads, **When**
    suite time is compared, **Then** the optimized suite is at least 15% faster
-   (target 15–25%) on the platform that limits CI feedback (Windows), and not
-   slower on Ubuntu.
+   (target 15–25%) on comparable Windows nightlies, and not slower on
+   comparable Ubuntu runs, evaluated separately.
 2. **Given** two browser modules that need different origins, identities or
    state, **When** the suite runs, **Then** each gets its own host and its own
    per-origin frontend, and neither sees the other's sessions or state.
@@ -121,7 +131,7 @@ guarantees.
 
 ### User Story 3 - Inform a separate Windows lane pilot if still needed (Priority: P2)
 
-If, after the optimization, the Windows native job's p95 still exceeds 35
+If, after the optimization, the nightly Windows job's p95 still exceeds 35
 minutes, the decision to pilot one extra Windows lane is made separately and any
 pilot is delivered in a separate dedicated PR: the management test modules are
 split into two partitions of whole modules, balanced by their measured durations.
@@ -135,7 +145,7 @@ only worth doing when the cheaper optimization is not enough.
 **Independent Test**: In the separate pilot, confirm that both partitions
 together collect exactly the unsplit test set, that each partition is non-empty
 and duplicate-free, that a failure or unexpected skip in either partition fails
-the required `Project checks`, and that the benchmark report compares the pilot
+the Windows validation run, and that the benchmark report compares the pilot
 with the single lane.
 
 **Acceptance Scenarios**:
@@ -148,7 +158,7 @@ with the single lane.
    one lane.
 3. **Given** the pilot, **When** a test in either partition fails, errors in
    setup or teardown, times out during host startup, or is skipped, **Then**
-   `Project checks` fails.
+   Windows validation fails without making Windows a required PR job.
 4. **Given** the pilot, **When** a module is added, removed or renamed, **Then**
    the partitions still cover every collected test exactly once and no partition
    is empty; otherwise the run fails.
@@ -159,7 +169,7 @@ with the single lane.
 
 A maintainer reads a benchmark summary that reports, for each compared variant
 (baseline, optimized single lane, and the pilot if later run), median and p95
-job and end-to-end `Project checks` time, queue delay and runner-minutes for
+job and event-specific end-to-end time, queue delay and runner-minutes for
 comparable workloads, plus test parity between platforms, and decides whether
 to keep the pilot.
 
@@ -173,8 +183,9 @@ contains each metric for each variant, the sample sizes, and the parity result.
 **Acceptance Scenarios**:
 
 1. **Given** recorded runs for each variant, **When** the summary is produced,
-   **Then** it shows median and p95 job and end-to-end `Project checks` time,
+   **Then** it shows median and p95 job and end-to-end time by event,
    queue delay, runner-minutes and the number of runs behind each figure.
+   Never present nightly completion as time to PR `Project checks`.
 2. **Given** the summary, **When** the pilot misses any keep criterion,
    **Then** the unsplit path is retained.
 3. **Given** the summary, **When** it reports the 20-minute Windows and
@@ -183,6 +194,10 @@ contains each metric for each variant, the sample sizes, and the parity result.
 
 ### Edge Cases
 
+- A PR head and a nightly build have similar dates but different tested
+  revisions: do not pair them. Report missing parity evidence, not success.
+- A manual Windows validation is available but the nightly cohort has nine
+  qualifying runs: it remains at nine. Do not schedule another run.
 - A module's measured duration is missing (new module): it is still assigned to
   exactly one partition, and the run reports the missing measurement.
 - Measured durations change so much that one partition is far longer than the
@@ -240,13 +255,14 @@ contains each metric for each variant, the sample sizes, and the parity result.
 - **FR-010**: A benchmark MUST compare the management suite time of the baseline
   and the optimized suite on comparable workloads for both platforms, with a
   target reduction of 15–25% and a minimum of 15% on Windows. It MUST use
-  organic runs only: the historical baseline and at least 10 comparable PR
-  runs per variant and platform **for each identical verified restore pattern**
-  used in a timing decision, without extra workflow dispatches. Never pool
-  patterns or count unknowns toward a timing decision. Naturally
+  organic full Ubuntu PR runs and separately matched scheduled Windows
+  nightlies. Require at least 10 comparable runs per variant, platform, event,
+  workload, runner image, validation tier and exact verified restore pattern
+  used in a timing decision. Never pool cohorts, count unknowns, substitute
+  manual runs or older Windows PR runs, or dispatch extra work. Naturally
   cold cases and their actual sample sizes MUST be reported separately; missing
   or insufficient evidence MUST NOT be presented as a completed benchmark.
-- **FR-011**: If the Windows native job's p95 exceeds 35 minutes after the
+- **FR-011**: If the nightly Windows job's p95 exceeds 35 minutes after the
   optimization, a separate decision may authorize a pilot of exactly one extra
   Windows lane in a dedicated PR, splitting management modules into two
   partitions of whole modules balanced by measured duration; Ubuntu MUST stay a
@@ -255,16 +271,20 @@ contains each metric for each variant, the sample sizes, and the parity result.
   MUST equal the unpartitioned collection exactly, with no duplicates, no missing
   tests and no empty partition; any violation MUST fail the run.
 - **FR-013**: Keep every run for parity regardless of cache evidence or sample
-  size. Collected test IDs, counts and outcomes MUST match between Windows
-  (all partitions combined) and Ubuntu; any difference MUST fail the run and name
-  the differing IDs.
-- **FR-014**: Every partition MUST block `Project checks` when any of its tests
+  size. Compare IDs, counts and outcomes within each workload and across
+  variants. Match Windows (all partitions combined) with a full Ubuntu
+  manifest for the same actual checkout revision, workload and variant,
+  not by PR head, shared run number or time proximity. Differences MUST fail
+  the offline comparison and name safe differing IDs. Missing or ambiguous
+  evidence blocks a parity claim, never a PR waiting for Windows.
+- **FR-014**: Every future partition MUST fail Windows validation when any test
   fails, errors in setup or teardown, times out, or is skipped. Today the
   management suite has no expected skips, so any skip is unexpected.
 - **FR-015**: The blocking behavior MUST be demonstrated for startup failure,
   timeout, teardown failure and test failure cases in each partition.
 - **FR-016**: The benchmark summary MUST report median and p95 job and
-  end-to-end `Project checks` time including queueing, queue delay and
+  end-to-end time including queueing (`Project checks` for Foundation CI,
+  Windows validation completion for nightlies), queue delay and
   runner-minutes for each variant on comparable workloads, with the number of
   runs behind each figure. It MUST show the 20-minute Windows and 10-minute
   Ubuntu native medians as longer-term goals, not gates. Per-run reports MUST be
@@ -276,23 +296,26 @@ contains each metric for each variant, the sample sizes, and the parity result.
   checks` improves by at least three minutes, its p95 is no worse, total runner
   cost per comparable green run increases by at most 10%, and there are no new
   flaky failures. Queueing MUST be included. Otherwise the unsplit single Windows
-  lane MUST be restored.
+  lane MUST be restored. Nightly validation has no PR `Project checks`
+  endpoint. Do not substitute a nightly duration or attribute an Ubuntu PR
+  gain to Windows. Without comparable evidence for every criterion, retain
+  unsplit; a different decision rule requires separate human approval.
 - **FR-018**: The change MUST NOT add paid runner capacity.
 - **FR-019**: Developers MUST be able to produce the same timing report locally
   with one documented command.
 - **FR-020**: The testing documentation MUST describe the instrumentation, the
   report and its exclusions, the optimization's isolation rules, and (if
   piloted separately) the partitioning and parity checks. A Mermaid flowchart
-  MUST show Ubuntu native, Windows lane or lanes and other jobs feeding `Project
-  checks`, with partition modules labelled when applicable.
+  MUST show Ubuntu native and the other required jobs feeding `Project checks`
+  separately from nightly/manual Windows validation. Label future partitions
+  only if separately authorized.
 - **FR-021**: Profiling, report generation and optimization MUST be delivered
   outside shared workflow files in this feature's PR. They MUST reuse the
-  existing Foundation CI workflow and management test run, without a new
-  standalone browser workflow or extra benchmark runs. Necessary changes to
-  the existing `ci.yml`, such as attaching reports, MUST be delivered in a
-  separate dedicated PR coordinated with #236, preserving required job names
-  and coverage. The conditional Windows lane remains a separate decision and
-  dedicated PR.
+  existing full management test invocation in Foundation CI and the separately
+  scheduled Windows validation, without a standalone browser workflow or extra
+  runs. Scheduling and necessary shared workflow wiring belong in dedicated
+  PRs coordinated with #236. Preserve coverage without making Windows a PR
+  requirement. A Windows split remains a separate decision and PR.
 
 ### Key Entities
 
@@ -306,8 +329,8 @@ contains each metric for each variant, the sample sizes, and the parity result.
 - **Collection manifest**: the collected test IDs, counts and outcomes of one
   run or partition, used for coverage and platform parity checks.
 - **Benchmark summary**: per variant, the median and p95 job time, queue delay,
-  end-to-end `Project checks` time, runner-minutes and sample size, plus the
-  parity result.
+  event-specific end-to-end time, runner-minutes and sample size, plus parity,
+  exclusions and missing evidence for each cohort.
 
 ## Success Criteria *(mandatory)*
 
@@ -326,18 +349,19 @@ contains each metric for each variant, the sample sizes, and the parity result.
   including those ineligible for timing decisions.
 - **SC-005**: When partitioned, 100% of collected tests run exactly once across
   partitions, no partition is empty, and every injected failure kind (startup,
-  timeout, teardown, test failure, skip) in each partition fails `Project checks`.
+  timeout, teardown, test failure, skip) in each partition fails Windows validation.
 - **SC-006**: The benchmark summary states median and p95 job and end-to-end
-  `Project checks` time, queue delay and runner-minutes for every compared
-  variant, with sample sizes.
+  time, queue delay and runner-minutes for every compared variant and event,
+  with sample sizes and explicit missing or non-applicable measures.
 - **SC-007**: No test is retried, skipped or removed, and no assertion timeout is
   changed.
 
 ## Assumptions
 
-- Comparable workloads are runs of the same commit or of commits that do not
-  change the management suite, on the same hosted runner images. Report actual
-  sample sizes per pattern and identify incomplete comparisons.
+- Timing comparisons across versions require unchanged test inventory, workload
+  and runner conditions apart from the measured setup change. Cross-platform
+  parity within a version requires the same actual checkout revision. A matching
+  Ubuntu main run can supply parity but cannot augment an Ubuntu PR cohort.
 - A verified miss for both dependency and frontend caches is cold; two hits
   are warm. A verified hit and miss are mixed, distinguished by which cache
   was restored. If either result is unverified the pattern is unknown.
