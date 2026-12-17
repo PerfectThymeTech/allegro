@@ -57,9 +57,10 @@ class ConversationPolicy:
         ):
             raise ValueError("conversation_revision_mismatch")
         self.slot, self.snapshot, self.admission = slot, snapshot, admission
-        self.visibility = CommunityVisibility(snapshot.for_runtime())
+        graph = snapshot.for_runtime()
+        self.visibility = CommunityVisibility(graph)
         self._agents: dict[str, dict[str, Any]] = {
-            agent["agentId"]: agent for agent in snapshot.for_runtime()["agents"]
+            agent["agentId"]: agent for agent in graph["agents"]
         }
         self._lock = asyncio.Lock()
         self._pending_destination: str | None = None

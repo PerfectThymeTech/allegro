@@ -179,6 +179,44 @@ write per model per replica per minute. Recording adds no model dispatch or toke
 
 ### Caller and read latency
 
+**T065 after replay-map and lifecycle lookup reuse (Windows, 2026-12-17):
+not qualified.** The [prior Ubuntu run at `a8a816fc`](https://github.com/PerfectThymeTech/allegro/actions/runs/50045951492/job/154279912019)
+missed all five turn limits. The local run below used CPython 3.15.2 on
+the first 12 logical processors of a shared Windows host. It retained the
+same 25 pairs, 24 turns and 240 frames per side. Values are enabled minus
+disabled p95 in seed order, with spread equal to maximum minus minimum.
+Four turn medians exceeded 1 ms. All frame medians met 0.1 ms. The wide
+spreads do not establish a reliable full-queue speedup.
+
+| Mode / path | Paired differences (ms) | Median (ms) | Spread (ms) |
+|---|---|---:|---:|
+| Healthy / turn | 121.5630, -16.6253, 50.5344, 20.4049, 10.8114 | 20.4049 | 138.1883 |
+| Healthy / frame | 0.1442, -0.0901, -0.0180, -0.1249, -0.0436 | -0.0436 | 0.2691 |
+| Delayed 3 s / turn | -62.4363, 34.7291, 2.2660, 2.0305, 35.4684 | 2.2660 | 97.9047 |
+| Delayed 3 s / frame | -0.0622, 0.1281, -0.0133, -0.0091, 0.0377 | -0.0091 | 0.1903 |
+| Failed / turn | -27.3858, 8.8815, 93.3747, 27.0064, -54.9667 | 8.8815 | 148.3414 |
+| Failed / frame | -0.0547, 0.0118, 0.1187, 0.0129, -0.1236 | 0.0118 | 0.2423 |
+| Recovering / turn | -38.7091, 2.0101, 106.7935, 5.4043, 62.2939 | 5.4043 | 145.5026 |
+| Recovering / frame | -0.0557, 0.0550, 0.1118, -0.0668, 0.0726 | 0.0550 | 0.1786 |
+| Full queue / turn | 12.7797, -27.6914, 64.3769, -19.6348, -33.6276 | -19.6348 | 98.0045 |
+| Full queue / frame | 0.0530, 0.0309, 0.1116, -0.0128, -0.0286 | 0.0309 | 0.1402 |
+
+Caller behavior and independently counted losses matched in every pair
+(0, 12, 4, 1 and 169 in table order). The four-cycle workload had zero
+losses and the seven-cycle overload had 109; peaks were 16 and 20 attempts/s.
+
+The previous implementation decoded the full graph 24 extra times per
+24 recorded turns to check the goodbye role. The runtime now keeps the
+validated lifecycle IDs, validates detached authority candidates without a
+JSON round trip, and reuses unchanged nonce strings. In 60 randomized
+replays of the same recorded and disabled authority traces, each side kept
+685 reads including the initial miss and 252 conditional replacements.
+All snapshots, ETags and emitted documents matched `a8a816fc`. Median
+repository-only p95 fell from 18.45 to 15.42 ms with recording and from
+15.22 to 12.81 ms without it. The median paired reduction in the difference
+was just 0.23 ms (interquartile range -3.82 to 8.22 ms). Both paths benefited;
+this is not evidence that recording meets the turn budget.
+
 **T065 after admission snapshot reuse (Windows, 2026-12-16): not qualified.**
 The [hosted baseline at `546b2057`](https://github.com/PerfectThymeTech/allegro/actions/runs/49892271776)
 failed all five Windows turn cases and four on Ubuntu. The following

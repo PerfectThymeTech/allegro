@@ -375,7 +375,8 @@ class TestAdmissionService:
     def _business(
         self, slot: TestSlot, now: datetime, work: WorkBudget | None, *, media: bool = False
     ) -> None:
-        if slot.terminal_fence or self._terminal.get(slot.session_id, asyncio.Event()).is_set():
+        terminal = self._terminal.get(slot.session_id)
+        if slot.terminal_fence or (terminal is not None and terminal.is_set()):
             raise AdmissionError("terminal")
         checked = now + timedelta(seconds=self._skew)
         closing = slot.closing if slot.phase == "closing" else None
@@ -580,7 +581,8 @@ class TestAdmissionService:
         deadline = min(self._deadline(), asyncio.get_running_loop().time() + 2)
 
         def mutate(slot: TestSlot, now: datetime) -> TestSlot:
-            if slot.terminal_fence or self._terminal.get(session_id, asyncio.Event()).is_set():
+            terminal = self._terminal.get(session_id)
+            if slot.terminal_fence or (terminal is not None and terminal.is_set()):
                 raise AdmissionError("terminal")
             if slot.phase != "active":
                 raise AdmissionError("session_not_active")

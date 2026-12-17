@@ -87,9 +87,7 @@ def test_released_text_predecessors_are_per_conversation_bounded_and_expire():
         current = current.with_releases(prior)
         assert prepared.model == current
         assert prepared.document() == current.model_dump(mode="json", by_alias=True)
-        assert len(prepared.core) + prepared.release_bytes == len(
-            current.model_dump_json(by_alias=True).encode()
-        )
+        assert prepared.wire_size == len(current.model_dump_json(by_alias=True).encode())
         if i < 100:
             assert current.next_order("other", now).predecessors == ()
     assert len(current.released_turns) == 100
@@ -117,9 +115,32 @@ def test_release_window_tracks_the_first_expiry_even_for_unsorted_rows():
         assert len(prepared.model.released_turns) == expected
         assert (prepared.model.order_gap_until is not None) == (second < 701)
         assert prepared.document() == json.loads(prepared.model.model_dump_json(by_alias=True))
-        assert len(prepared.core) + prepared.release_bytes == len(
-            prepared.model.model_dump_json(by_alias=True).encode()
-        )
+        assert prepared.wire_size == len(prepared.model.model_dump_json(by_alias=True).encode())
+
+
+def test_prepared_authority_isolates_and_rechecks_nonce_expiries():
+    from caller_runtime.adapters.admission_repository import _AuthorityBody
+
+    nonces = {f"{n:064x}": at(701 + n / 1000) for n in range(100)}
+    original = authority(consumedNonces=nonces)
+    prepared = _AuthorityBody.prepare(original)
+    same = prepared.transition(original)
+    outgoing = same.document()
+    assert outgoing == original.model_dump(mode="json", by_alias=True)
+    assert same.wire_size == len(original.model_dump_json(by_alias=True).encode())
+    assert same.matches(outgoing)
+    outgoing["consumedNonces"].clear()
+    assert not same.matches(outgoing)
+    assert prepared.document() == same.document() == original.model_dump(mode="json", by_alias=True)
+
+    del nonces[f"{0:064x}"]
+    nonces["a" * 64] = at(730)
+    renewed = authority(utcHighWater=at(701), consumedNonces=nonces)
+    changed = same.transition(renewed)
+    assert not same.matches(changed.document())
+    assert not changed.matches(same.document())
+    assert changed.document() == renewed.model_dump(mode="json", by_alias=True)
+    assert changed.wire_size == len(renewed.model_dump_json(by_alias=True).encode())
 
 
 def closing(reason, started, close_by):

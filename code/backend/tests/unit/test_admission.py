@@ -3028,6 +3028,29 @@ def test_repeated_authority_views_isolate_mutable_slot_and_owner_state(admission
     asyncio.run(scenario())
 
 
+def test_authority_revalidates_nested_candidate_before_writing(admission_case):
+    from caller_runtime.adapters.admission_repository import AuthorityUnavailable
+
+    service, repository, container, clock, permit, _ = admission_case
+
+    async def scenario():
+        deadline = asyncio.get_running_loop().time() + 5
+        await repository.initialize(now=clock.utc_now(), deadline=deadline)
+        slot = await service.reserve(permit(1), text_id="chat")
+        current = await repository.read(deadline=deadline)
+        candidate = current.authority
+        candidate.slots[0].resources["model"] = slot.resources["model"].model_copy(
+            update={"attempted": 1}
+        )
+        before = len(container.calls)
+        with pytest.raises(AuthorityUnavailable):
+            await repository.replace(current, candidate, deadline=deadline)
+        assert len(container.calls) == before
+        assert (await repository.read(deadline=deadline)).authority.slots == [slot]
+
+    asyncio.run(scenario())
+
+
 def test_authority_write_response_is_checked_even_when_values_compare_equal(
     admission_case, monkeypatch
 ):

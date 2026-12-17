@@ -50,23 +50,40 @@ class AuthorityConflict(RuntimeError):
         super().__init__("test_authority_conflict")
 
 
+_ENCODER = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+_HISTORIES: Final = {"consumed_nonces", "released_turns"}
+
+
 def _encode(value: object) -> bytes:
-    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+    return _ENCODER.encode(value).encode()
 
 
 @dataclass(frozen=True, slots=True, repr=False)
 class _AuthorityBody:
     model: TestAuthority
     core: bytes
+    nonces: dict[str, str]
+    nonce_bytes: int
     releases: list[dict[str, str]]
     release_bytes: int
     first_expiry: datetime | None
+
+    @property
+    def wire_size(self) -> int:
+        return len(self.core) + self.nonce_bytes + self.release_bytes
 
     @classmethod
     def prepare(
         cls, model: TestAuthority, previous: _AuthorityBody | None = None
     ) -> _AuthorityBody:
-        core = model.model_dump_json(by_alias=True, exclude={"released_turns"}).encode()
+        core = model.model_dump_json(by_alias=True, exclude=_HISTORIES).encode()
+        # Only reservations normally change the replay map. Keep the validated
+        # wire values for the intervening attempt, settlement and cleanup writes.
+        if previous and previous.model.consumed_nonces == model.consumed_nonces:
+            nonces, nonce_bytes = previous.nonces, previous.nonce_bytes
+        else:
+            nonces = model.model_dump(mode="json", include={"consumed_nonces"})["consumed_nonces"]
+            nonce_bytes = len(b',"consumedNonces":') + len(_encode(nonces))
         turns = model.released_turns
         if previous and previous.model.released_turns == turns:
             rows, size, expiry = previous.releases, previous.release_bytes, previous.first_expiry
@@ -82,9 +99,10 @@ class _AuthorityBody:
             rows = [turn.model_dump(mode="json") for turn in turns]
             size = len(b',"releasedTurns":') + len(_encode(rows)) if rows else 0
             expiry = min((turn.until for turn in turns), default=None)
-        if len(core) + size > 128 * 1024:
+        prepared = cls(model, core, nonces, nonce_bytes, rows, size, expiry)
+        if prepared.wire_size > 128 * 1024:
             raise AuthorityUnavailable()
-        return cls(model, core, rows, size, expiry)
+        return prepared
 
     def transition(self, candidate: TestAuthority) -> _AuthorityBody:
         # Ordinary attempt and settlement writes do not change the release
@@ -109,20 +127,21 @@ class _AuthorityBody:
         return self.prepare(candidate, self)
 
     def document(self) -> dict[str, Any]:
-        body = self.model.model_dump(mode="json", by_alias=True, exclude={"released_turns"})
+        body = self.model.model_dump(mode="json", by_alias=True, exclude=_HISTORIES)
+        body["consumedNonces"] = self.nonces.copy()
         if self.releases:
             body["releasedTurns"] = [row.copy() for row in self.releases]
         return body
 
     def matches(self, document: dict[str, Any]) -> bool:
-        # Only releases have exclusively string leaves. Compare the rest as
+        # Both histories have exclusively string leaves. Compare the rest as
         # bytes so that e.g. JSON true can never match generation 1.
-        if self.releases:
-            if document.get("releasedTurns") != self.releases:
-                return False
-            document = document.copy()
-            del document["releasedTurns"]
-        return _encode(document) == self.core
+        core = document.copy()
+        if core.pop("consumedNonces", None) != self.nonces:
+            return False
+        if self.releases and core.pop("releasedTurns", None) != self.releases:
+            return False
+        return _encode(core) == self.core
 
 
 @dataclass(frozen=True, slots=True)
@@ -408,12 +427,12 @@ class TestAdmissionRepository:
         try:
             self._budget(deadline)
             previous = current._body.model
-            # Release history is derived exclusively from the validated prior
-            # snapshot. Don't reparse up to 100 frozen entries on every attempt.
-            changes = candidate.model_dump_json(
-                by_alias=True, exclude={"released_turns", "order_gap_until"}, warnings="error"
+            # Revalidate nested copies without formatting and reparsing every
+            # timestamp. Release history comes only from the validated prior snapshot.
+            changes = candidate.model_dump(
+                exclude={"released_turns", "order_gap_until"}, warnings="error"
             )
-            body = current._body.transition(TestAuthority.model_validate_json(changes))
+            body = current._body.transition(TestAuthority.model_validate(changes))
             verify_transition(previous, body.model, released=released, writer=writer)
             async with asyncio.timeout_at(deadline):
                 document = await self._container.replace_item(
