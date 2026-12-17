@@ -64,7 +64,9 @@ def validate_caller(body: Document, *, partial: bool = False) -> None:
 def review_state(origin: str | None) -> Literal["ready", "needs_review"]:
     if origin is None:
         return "ready"
-    if origin in ("session", "recording"):
+    if origin == "recording":
+        raise Refusal("real_data_disabled", status=403)
+    if origin == "session":
         return "needs_review"
     raise Refusal("unverified_origin")
 

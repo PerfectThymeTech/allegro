@@ -21,9 +21,7 @@ from evaluation.callers import judge_fences, review_state
 from evaluation.datasets import (
     MAX_CASES,
     Catalogue,
-    deadline,
     origin_of,
-    require_active,
     require_policy,
     validate_dataset,
 )
@@ -38,9 +36,9 @@ from evaluation.manifests import (
     references,
     validate_entry,
 )
-from evaluation.media import Blob, Media
+from evaluation.media import Blob, Media, pcm
 from evaluation.observability import Signal, Telemetry
-from evaluation.policy import Actor, Batch, Clock, Document, attest, authorize
+from evaluation.policy import Actor, Batch, Clock, Document, attest, authorize, restricted
 from evaluation.retention import projection, sample_key
 from evaluation.settings import Settings
 from evaluation.validation import Refusal
@@ -60,6 +58,16 @@ class CosmosDocuments:
             return dict(await self.container.read_item(key, partition_key=partition))
         except CosmosResourceNotFoundError:
             raise KeyError from None
+
+    async def metadata(self, partition: str, key: str) -> Document | None:
+        # Project policy only, including for legacy bodies whose locator predates it.
+        async for item in self.container.query_items(
+            query="SELECT c.id, c.content.source, c.content.classification FROM c WHERE c.id = @id",
+            parameters=[{"name": "@id", "value": key}],
+            partition_key=partition,
+        ):
+            return dict(item)
+        return None
 
     async def commit(self, partition: str, writes: Batch) -> None:
         operations: list[tuple[str, tuple[Any, ...], Document]] = []
@@ -180,6 +188,20 @@ class Store:
             real=previous["real"],
             owner=op.actor.subject,
         )
+        result = previous["result"]
+        if "id" in result:
+            kind, asset = result["kind"], result["id"]
+            head_key = f"head:{kind}:{asset}"
+            pin_key = f"pin:{kind}:{asset}:{result['version']}"
+            head, pin = await self._get(head_key), await self._get(pin_key)
+            authorize(self.settings, op.actor, "read", real=restricted(head))
+            await self._eligible_entries(pin)
+            await self._fence({head_key: head, pin_key: pin})
+        elif "draftId" in result:
+            draft = result["draftId"]
+            pointer = await self._draft_pointer(op.actor, draft)
+            base = await self._base(pointer)
+            await self._fence({"draft:" + draft: pointer, **{k: v for k, (_, v) in base.items()}})
         for key in previous["intents"]:
             intent = await self._find(key)
             if intent:
@@ -260,11 +282,32 @@ class Store:
             self.records, self.partition + ":" + pointer["publication"], pointer.get("count", 0)
         )
 
+    async def _restricted(self, pointer: Document) -> bool:
+        if restricted(pointer):
+            return True
+        if pointer.get("deletedAt") or not pointer.get("publication"):
+            return False
+        publication = pointer["publication"]
+        metadata = await self.records.metadata(self.partition + ":" + publication, publication)
+        if metadata is None:
+            raise Refusal("dependency_unavailable", status=503)
+        return restricted(metadata)
+
+    async def _eligible_entries(self, pointer: Document) -> Entries:
+        if await self._restricted(pointer):
+            raise Refusal("real_data_disabled", status=403)
+        if pointer.get("deletedAt"):
+            return {}
+        entries = await self._entries(pointer)
+        if any(restricted(entry) for entry in entries.values()):
+            raise Refusal("real_data_disabled", status=403)
+        return entries
+
     async def _stage(
         self, writes: Batch, content: Document, manifest: Manifest | None = None
     ) -> str:
-        if content.get("source") == "recorded_calls" and content.get("classification") != "real":
-            raise Refusal("recorded_calls_require_real", "classification")
+        if restricted(content) or (manifest and any(map(restricted, manifest.entries.values()))):
+            raise Refusal("real_data_disabled", status=403)
         if content.get("cases") and manifest is None:
             raise Refusal("unverified_origin", "cases")
         size = len(json.dumps(content, allow_nan=False).encode())
@@ -272,10 +315,6 @@ class Store:
         if size > 1_900_000:
             raise Refusal("limit_exceeded")
         publication = manifest.publication if manifest else uuid4().hex
-        real = content.get("classification") == "real"
-        if manifest and real:
-            for index, entry in enumerate(manifest.entries.values()):
-                require_active(entry, True, self.now(), f"cases[{index}]")
         if manifest and manifest.transfers:
             self.media.storage()
         bucket = self.partition + ":" + publication
@@ -303,11 +342,6 @@ class Store:
                 # Bound a transfer within the renewed five-minute stage lease.
                 async with asyncio.timeout(120):
                     await self.media.promote(destination, source)
-                    if real:
-                        await self.media.storage().protect(destination)
-            if real:
-                for index, entry in enumerate(manifest.entries.values()):
-                    require_active(entry, True, self.now(), f"cases[{index}]")
         writes[marker] = (staged["_etag"], {"committed": True, "ttl": 300})
         return publication
 
@@ -402,24 +436,18 @@ class Store:
 
     async def _source(self, op: Mutation, origin: Document, writes: Batch) -> Document:
         if origin["kind"] == "trusted_source_reference":
-            verified = attest(self.settings, origin, self.now())
-            require_active(verified, verified["sourcePolicy"] == "real", self.now())
-            return verified
+            return attest(self.settings, origin, self.now())
         asset, version = origin["datasetId"], origin["version"]
         key = "head:datasets:" + asset
         head = await self._get(key)
-        real = head["policy"] == "real"
-        denied = True
         try:
-            authorize(self.settings, op.actor, "read", real=real)
+            authorize(self.settings, op.actor, "read", real=restricted(head))
             pin = await self._get(f"pin:datasets:{asset}:{version}")
             if head.get("deletedAt") or pin.get("deletedAt"):
                 raise Refusal("not_found", status=404)
-            entry = member(await self._entries(pin), origin["caseId"])
-            require_active(entry, real, self.now())
-            denied = False
-        finally:
-            if real:
+            entry = member(await self._eligible_entries(pin), origin["caseId"])
+        except Refusal as error:
+            if error.status == 403:
                 await self.journal.record(
                     "audit:" + uuid4().hex,
                     self.journal.intent(
@@ -429,22 +457,25 @@ class Store:
                         "datasets",
                         asset,
                         version,
-                        denied=denied,
+                        denied=True,
                     ),
                 )
+            raise
         writes.setdefault(key, (head["_etag"], head))
         return {
             **entry,
             "sourcePolicy": head["policy"],
         }
 
-    async def _base_entries(self, asset: str, version: str | None) -> Entries:
+    async def _base_entries(
+        self, asset: str, version: str | None, kind: str = "datasets"
+    ) -> Entries:
         if not version:
             return {}
-        pin = await self._get(f"pin:datasets:{asset}:{version}")
+        pin = await self._get(f"pin:{kind}:{asset}:{version}")
         if pin.get("deletedAt"):
             raise conflict()
-        return await self._entries(pin)
+        return await self._eligible_entries(pin)
 
     async def publish(
         self,
@@ -483,13 +514,13 @@ class Store:
             head = await self._get(head_key)
             if head.get("deletedAt") or expected != head["etag"]:
                 raise conflict()
-        was_real = head.get("policy") == "real"
-        real = content.get("classification") == "real"
         reclassified = (
             not new and kind == "datasets" and head["policy"] != content["classification"]
         )
         try:
-            authorize(self.settings, op.actor, "write", real=real or was_real)
+            authorize(
+                self.settings, op.actor, "write", real=restricted(content) or restricted(head)
+            )
             if reclassified:
                 require_policy({"sourcePolicy": head["policy"]}, content["classification"])
         except Refusal:
@@ -507,6 +538,7 @@ class Store:
                     ),
                 )
             raise
+        base = await self._base_entries(asset, head.get("latest"), kind)
         if kind == "callers":
             writes.update(await judge_fences(content, self._find))
         number = head.get("counter", 0) + 1
@@ -519,7 +551,7 @@ class Store:
             await publication_manifest(
                 manifest,
                 content["cases"],
-                await self._base_entries(asset, head.get("latest")),
+                base,
                 await self._entries(pointer) if draft else {},
                 lambda origin: self._source(op, origin, writes),
                 self.media,
@@ -546,11 +578,10 @@ class Store:
         if kind == "callers":
             origin = pointer.get("callerOrigin") if draft else op.actor.caller_origin
             locator["reviewState"] = review_state(origin)
+            if origin:
+                locator["callerOrigin"] = origin
         elif kind == "judges":
             locator["scope"] = content["scope"]
-        elif real:
-            locator["real"] = True
-            locator["tagged"] = new or was_real
         writes[f"pin:{kind}:{asset}:{version}"] = (None, locator)
         result = await self._commit(
             op,
@@ -560,7 +591,7 @@ class Store:
             kind,
             asset,
             permission="draft" if draft else "write",
-            real=real,
+            real=False,
             reclassified=reclassified,
             consumed=draft["draftId"] if draft else None,
         )
@@ -573,12 +604,13 @@ class Store:
     ) -> Document:
         head_key = f"head:{kind}:{asset}"
         head = await self._get(head_key)
-        authorize(self.settings, actor, "read", real=head["policy"] == "real")
+        authorize(self.settings, actor, "read", real=restricted(head))
         version = version or head["latest"]
         if not version:
             raise Refusal("not_found", status=404)
         key = f"pin:{kind}:{asset}:{version}"
         pin = await self._get(key)
+        await self._eligible_entries(pin)
         deleted = pin.get("deletedAt") or head.get("deletedAt")
         result: Document = {"id": asset, "version": version}
         if deleted:
@@ -595,8 +627,7 @@ class Store:
                 name=content["name"],
             )
             if kind == "datasets":
-                entries = await self._entries(pin) if head["policy"] == "real" else {}
-                result.update(projection(entries, self.now()))
+                result.update(projection({}, self.now()))
             if kind == "callers":
                 result["reviewState"] = pin["reviewState"]
         await self._fence({head_key: head, key: pin})
@@ -611,33 +642,34 @@ class Store:
             actor,
             "discard" if discard else "draft",
             owner=pointer["owner"],
-            real=pointer["real"],
+            real=restricted(pointer),
         )
+        if not discard:
+            await self._eligible_entries(pointer)
         return pointer
 
     @asynccontextmanager
     async def case_read(
         self, actor: Actor, asset: str, version: str | None = None
-    ) -> AsyncIterator[tuple[str, Entries, bool]]:
+    ) -> AsyncIterator[tuple[str, Entries]]:
         if version is None:
             pointer = await self._draft_pointer(actor, asset)
             if pointer["kind"] != "datasets":
                 raise Refusal("not_found", status=404)
             base = await self._base(pointer)
-            authorize(self.settings, actor, "draft", owner=pointer["owner"], real=pointer["real"])
             guards = {"draft:" + asset: pointer, **{k: v for k, (_, v) in base.items()}}
-            real = pointer["real"]
+            entries = await self._entries(pointer)
         else:
             key = "head:datasets:" + asset
             head = await self._get(key)
-            authorize(self.settings, actor, "read", real=head["policy"] == "real")
+            authorize(self.settings, actor, "read", real=restricted(head))
             pin = f"pin:datasets:{asset}:{version}"
             pointer = await self._get(pin)
             if head.get("deletedAt") or pointer.get("deletedAt"):
                 raise Refusal("not_found", status=404)
             guards = {key: head, pin: pointer}
-            real = head["policy"] == "real"
-        yield pointer["publication"], await self._entries(pointer), real
+            entries = await self._eligible_entries(pointer)
+        yield pointer["publication"], entries
         await self._fence(guards)
 
     async def visible_counts(self, actor: Actor) -> dict[str, int]:
@@ -645,11 +677,15 @@ class Store:
         async for head in self.control.scan(self.partition, "head:"):
             if head.get("deletedAt") or not head.get("latest"):
                 continue
+            _, kind, asset = head["id"].split(":")
             try:
-                authorize(self.settings, actor, "read", real=head["policy"] == "real")
-            except Refusal:
+                authorize(self.settings, actor, "read", real=restricted(head))
+                await self._base_entries(asset, head["latest"], kind)
+            except Refusal as error:
+                if error.status != 403:
+                    raise
                 continue
-            counts[head["id"].split(":")[1]] += 1
+            counts[kind] += 1
         return counts
 
     async def _base(self, pointer: Document) -> Batch:
@@ -659,22 +695,20 @@ class Store:
         head = await self._get(key)
         if head.get("deletedAt"):
             raise Refusal("not_found", status=404)
-        pointer["real"] |= head["policy"] == "real"
+        if restricted(head):
+            raise Refusal("real_data_disabled", status=403)
+        await self._base_entries(pointer["baseId"], head.get("latest"), pointer["kind"])
+        if pointer.get("baseVersion") and pointer["baseVersion"] != head.get("latest"):
+            await self._base_entries(pointer["baseId"], pointer["baseVersion"], pointer["kind"])
         return {key: (head["_etag"], head)}
 
     async def draft(self, actor: Actor, draft: str, *, include_staging: bool = True) -> Document:
         pointer = await self._draft_pointer(actor, draft)
         base = await self._base(pointer)
-        authorize(self.settings, actor, "draft", owner=pointer["owner"], real=pointer["real"])
         changes = await self._body(pointer)
         staging = []
-        deadlines = []
         if include_staging:
             for case_id, entry in (await self._entries(pointer)).items():
-                if pointer["real"] and "firstStoredAt" in entry:
-                    if deadline(entry) <= self.now():
-                        continue
-                    deadlines.append(deadline(entry))
                 staging.append(
                     {
                         "caseId": case_id,
@@ -683,15 +717,11 @@ class Store:
                     }
                 )
         await self._fence({"draft:" + draft: pointer, **{k: v for k, (_, v) in base.items()}})
-        if deadlines and min(deadlines) <= self.now():
-            raise Refusal("case_expired", status=410)
         result: Document = {
             k: pointer[k]
             for k in ("draftId", "assetId", "kind", "etag", "baseVersion", "baseEtag")
             if k in pointer
         }
-        if deadlines:
-            result["_deadline"] = min(deadlines)
         return {**result, "changes": changes, "staging": staging}
 
     async def change_case(
@@ -704,7 +734,6 @@ class Store:
     ) -> Document:
         pointer = await self._draft_pointer(op.actor, draft)
         writes = await self._base(pointer)
-        authorize(self.settings, op.actor, "draft", owner=pointer["owner"], real=pointer["real"])
         if pointer["kind"] != "datasets":
             raise Refusal("not_found", status=404)
         if previous := await self.replay(op):
@@ -712,8 +741,6 @@ class Store:
         if pointer["etag"] != expected:
             raise conflict()
         changes = await self._body(pointer)
-        if pointer["real"] and changes.get("classification") != "real":
-            raise Refusal("classification_downgrade", "classification")
         manifest = Manifest(
             pointer["assetId"], "draft-" + draft, entries=await self._entries(pointer)
         )
@@ -739,11 +766,12 @@ class Store:
                     manifest.copy(case_id, source)
         else:
             entry = member(manifest.entries, case_id)
-            require_active(entry, pointer["real"], self.now(), "caseId")
             if "sourcePolicy" in entry and "binding" not in entry:
                 raise Refusal("unverified_origin", "origin")
-            if isinstance(data, bytes) and "turns" in await self.media.content(entry):
-                raise Refusal("invalid_text", "channel")
+            if isinstance(data, bytes):
+                data = pcm(data)
+                if "turns" in await self.media.content(entry):
+                    raise Refusal("invalid_text", "channel")
             manifest.edit(case_id, data, self.now().isoformat(), self.catalogue, partial=True)
         return await self._save_draft(op, pointer, changes, writes, manifest, case_id)
 
@@ -807,10 +835,9 @@ class Store:
         manifest: Manifest | None = None,
         case_id: str | None = None,
     ) -> Document:
-        if pointer["real"] and changes.get("classification") != "real":
-            raise Refusal("classification_downgrade", "classification")
-        pointer["real"] |= changes.get("classification") == "real"
-        authorize(self.settings, op.actor, "draft", owner=pointer["owner"], real=pointer["real"])
+        authorize(
+            self.settings, op.actor, "draft", owner=pointer["owner"], real=restricted(changes)
+        )
         if pointer["kind"] == "callers":
             writes.update(await judge_fences(changes, self._find))
         old = pointer.get("publication")
@@ -826,7 +853,6 @@ class Store:
             manifest = Manifest(pointer["assetId"], "draft-" + pointer["draftId"])
             for index, item in enumerate(ids):
                 entry = staged[item] if item in staged else member(base, item)
-                require_active(entry, pointer["real"], self.now(), f"cases[{index}]")
                 try:
                     await validate_entry(
                         entry,
@@ -845,7 +871,6 @@ class Store:
             self._queue_draft_gc(writes, pointer)
         pointer.update(
             publication=await self._stage(writes, changes, manifest),
-            tagged=(pointer["real"] and not old) or pointer.get("tagged", False),
             etag=revision(),
             count=len(manifest.entries) if manifest else 0,
         )
@@ -935,7 +960,7 @@ class Store:
                 pin = await self._get(pin_key)
                 if pin.get("deletedAt"):
                     raise Refusal("not_found", status=404)
-                publication = self._tombstone(writes, asset, pin_key, pin, deleted)
+                publication = await self._tombstone(writes, asset, pin_key, pin, deleted)
                 if head["latest"] == version:
                     head["latest"] = None
                     for n in range(int(version[1:]) - 1, 0, -1):
@@ -971,10 +996,17 @@ class Store:
             return await self._cleanup(previous["publication"])
         return await self._sweep(previous)
 
-    @staticmethod
-    def _tombstone(writes: Batch, asset: str, key: str, pin: Document, deleted: str) -> str:
+    async def _tombstone(
+        self, writes: Batch, asset: str, key: str, pin: Document, deleted: str
+    ) -> str:
         publication = str(pin["publication"])
-        writes[key] = (pin["_etag"], {"deletedAt": deleted, "count": pin["count"]})
+        protected = await self._restricted(pin) or any(
+            map(restricted, (await self._entries(pin)).values())
+        )
+        writes[key] = (
+            pin["_etag"],
+            {"deletedAt": deleted, "count": pin["count"], "real": protected},
+        )
         writes["gc:" + publication] = (
             None,
             {"publication": publication, "asset": asset, "count": pin["count"]},
@@ -989,7 +1021,7 @@ class Store:
                 pin = await self._get(key)
                 if not pin.get("deletedAt"):
                     writes: Batch = {}
-                    self._tombstone(writes, asset, key, pin, marker["deletedAt"])
+                    await self._tombstone(writes, asset, key, pin, marker["deletedAt"])
                     await self.control.commit(self.partition, writes)
             async for item in self.control.scan(self.partition, "draft:"):
                 if item.get("baseId") == asset and item["kind"] == kind:

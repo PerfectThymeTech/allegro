@@ -40,7 +40,7 @@ def test_protected_access_disabled_delete_and_audit(dataset_api, records, audit,
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("marker", ["head", "pin", "member"])
+@pytest.mark.parametrize("marker", ["head", "pin", "member", "recorded"])
 def test_history_copy_and_replay_recheck_policy(marker, dataset_api, cosmos, records, audit, blob):
     async def run():
         body = {**DATA, "cases": [{**TEXT, **FRESH}]}
@@ -52,10 +52,14 @@ def test_history_copy_and_replay_recheck_policy(marker, dataset_api, cosmos, rec
             cosmos.records["tenant", "head:datasets:" + asset]["policy"] = "real"
         elif marker == "pin":
             cosmos.records["tenant", f"pin:datasets:{asset}:v1"]["real"] = True
+        elif marker == "recorded":
+            record = next(item for item in records.records.values() if "content" in item)
+            record["content"]["source"] = "recorded_calls"
         else:
             chunk = next(item for item in records.records.values() if "entries" in item)
             chunk["entries"][0][1]["sourcePolicy"] = "real"
         blob.fail_next("read", AssertionError("restricted payload"))
+        records.reads.clear()
         for path in (
             pin,
             pin + "/cases",
@@ -89,8 +93,11 @@ def test_history_copy_and_replay_recheck_policy(marker, dataset_api, cosmos, rec
         )
         await dataset_api("DELETE", pin, 403, roles=[ADMIN, READER])
         assert "read" in blob.failures
+        publication = cosmos.records["tenant", f"pin:datasets:{asset}:v1"]["publication"]
+        assert publication not in records.reads
         await dataset_api("DELETE", pin, 204)
         assert not blob.objects and TEXT["name"] not in str(audit.events)
+        await dataset_api("GET", pin, 403)
 
     asyncio.run(run())
 
@@ -108,6 +115,7 @@ def test_restricted_draft_only_allows_owner_discard(dataset_api, cosmos, blob):
             ("POST", path + "/save", None),
             ("POST", path + "/cases", FRESH),
             ("PUT", audio, wav()),
+            ("PUT", audio, b"invalid"),
         ]:
             await dataset_api(
                 method,
@@ -122,6 +130,30 @@ def test_restricted_draft_only_allows_owner_discard(dataset_api, cosmos, blob):
         assert "read" in blob.failures
         await dataset_api("DELETE", path, 204, etag=etag)
         assert not blob.objects
+
+    asyncio.run(run())
+
+
+def test_replay_cannot_ignore_restricted_draft_base(dataset_api, cosmos, records, audit):
+    async def run():
+        saved = await dataset_api("POST", "/v1/datasets", 201, DATA)
+        asset = saved.json()["id"]
+        draft = {
+            "kind": "datasets",
+            "assetId": asset,
+            "baseEtag": saved.headers["etag"],
+            "changes": DATA,
+        }
+        initial = await dataset_api("POST", "/v1/drafts", 201, draft, key="replay")
+        cosmos.records["tenant", "head:datasets:" + asset]["policy"] = "real"
+        records.reads.clear()
+        await dataset_api("POST", "/v1/drafts", 403, draft, key="replay")
+        path = initial.headers["location"]
+        await dataset_api("GET", path, 403)
+        await dataset_api("POST", path + "/save", 403, etag=initial.headers["etag"])
+        assert not records.reads
+        await dataset_api("DELETE", path, 204, etag=initial.headers["etag"])
+        assert [e["outcome"] for e in audit.events.values()][-4:] == ["denied"] * 3 + ["success"]
 
     asyncio.run(run())
 

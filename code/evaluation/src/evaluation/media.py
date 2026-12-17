@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 
 from evaluation.datasets import CONTENT_FIELDS
 from evaluation.observability import Telemetry
-from evaluation.policy import Document
+from evaluation.policy import Document, restricted
 from evaluation.validation import Refusal, decode
 
 HEADER = struct.Struct("<4sI8sIHHIIHH4sI")
@@ -49,6 +49,7 @@ def pcm(raw: bytes) -> bytes:
 
 
 class Blob(Protocol):
+    async def exists(self, key: str) -> bool: ...
     async def create(self, key: str, data: bytes) -> None: ...
     async def protect(self, key: str) -> None: ...
     async def read(self, key: str) -> bytes: ...
@@ -67,6 +68,15 @@ class AzureBlob:
 
     async def protect(self, key: str) -> None:
         await self.container.get_blob_client(key).set_blob_tags({"classification": "real"})
+
+    async def exists(self, key: str) -> bool:
+        try:
+            await self.container.get_blob_client(key).get_blob_properties()
+        except ResourceNotFoundError as error:
+            if getattr(error, "error_code", None) == "BlobNotFound":
+                return False
+            raise
+        return True
 
     async def chunks(self, key: str) -> AsyncIterator[bytes]:
         try:
@@ -125,6 +135,8 @@ class Media:
             raise Refusal("dependency_unavailable", status=503) from None
 
     async def content(self, entry: Document) -> Document:
+        if restricted(entry):
+            raise Refusal("real_data_disabled", status=403)
         if ref := entry.get("textRef"):
             return decode(await self.read(ref))
         return {}
@@ -144,16 +156,15 @@ class Media:
         try:
             storage = self.storage()
             await storage.delete(key)
-            try:
-                await storage.read(key)
-            except KeyError:
-                return
-            raise ValueError
+            if await storage.exists(key):
+                raise ValueError
         except Exception:
             self.telemetry.failure("blob")
             raise TimeoutError("deletion_unverified") from None
 
-    async def playback(self, entry: Document, expired: Callable[[], bool]) -> StreamingResponse:
+    async def playback(self, entry: Document) -> StreamingResponse:
+        if restricted(entry):
+            raise Refusal("real_data_disabled", status=403)
         if "audioRef" not in entry:
             raise Refusal("not_found", status=404)
         expected = round(entry["duration"] * BYTES_PER_SECOND)
@@ -167,12 +178,8 @@ class Media:
             raise Refusal("dependency_unavailable", status=503) from None
 
         async def body() -> AsyncIterator[bytes]:
-            if expired():
-                raise RuntimeError("case_expired")
             yield first
             async for chunk in chunks:
-                if expired():
-                    raise RuntimeError("case_expired")
                 yield chunk
 
         return StreamingResponse(

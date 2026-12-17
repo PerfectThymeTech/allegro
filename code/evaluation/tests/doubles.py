@@ -49,6 +49,13 @@ class Cosmos(Faults):
         self.check("exists")
         return (partition, key) in self.records
 
+    async def metadata(self, partition: str, key: str) -> dict | None:
+        item = self.records.get((partition, key))
+        if item is None:
+            return None
+        body = item.get("content", {})
+        return {field: body[field] for field in ("classification", "source") if field in body}
+
     async def delete(self, partition: str, key: str) -> None:
         self.check("delete")
         self.records.pop((partition, key), None)

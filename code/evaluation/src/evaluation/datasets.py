@@ -8,7 +8,7 @@ from typing import Literal, NotRequired, TypedDict
 
 from pydantic import TypeAdapter
 
-from evaluation.policy import Document
+from evaluation.policy import Document, restricted
 from evaluation.validation import Id, Refusal, Version, identifier, text, validate
 
 MAX_CASES = 2000
@@ -82,18 +82,15 @@ def origin_of(value: object) -> Document:
 
 
 def require_policy(entry: Document, policy: str) -> None:
-    levels = ("none", "synthetic", "real")
+    if restricted(entry) or policy == "real":
+        raise Refusal("real_data_disabled", status=403)
+    levels = ("none", "synthetic")
     if levels.index(entry.get("sourcePolicy", "none")) > levels.index(policy):
         raise Refusal("classification_downgrade", "classification")
 
 
 def deadline(entry: Document) -> datetime:
     return datetime.fromisoformat(entry["firstStoredAt"]) + timedelta(days=89)
-
-
-def require_active(entry: Document, real: bool, now: datetime, path: str = "") -> None:
-    if real and "firstStoredAt" in entry and now >= deadline(entry):
-        raise Refusal("dataset_case_expired", path)
 
 
 def verify_content(binding: Document, changes: Document | bytes, now: str) -> None:

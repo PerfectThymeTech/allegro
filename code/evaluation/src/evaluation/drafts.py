@@ -65,7 +65,6 @@ def routes(store: Store) -> APIRouter:
     async def read(request: Request, draftId: str) -> JSONResponse:
         identify(request, draftId)
         draft = await store.draft(request.state.actor, draftId)
-        request.state.deadline = draft.pop("_deadline", None)
         request.state.version = draft.get("baseVersion", "")
         return JSONResponse(draft, headers={"ETag": draft["etag"]})
 

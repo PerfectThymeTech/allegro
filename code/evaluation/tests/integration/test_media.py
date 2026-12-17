@@ -25,11 +25,14 @@ def test_azure_objects_create_only_and_verify_absence():
         container.upload_blob.assert_awaited_once_with("destination", PCM, overwrite=False)
         absent = ResourceNotFoundError()
         absent.error_code = "ContainerNotFound"
-        container.download_blob.side_effect = absent
+        client = AsyncMock()
+        container.get_blob_client = Mock(return_value=client)
+        client.get_blob_properties.side_effect = absent
         with pytest.raises(TimeoutError):
             await storage.erase("destination")
         absent.error_code = "BlobNotFound"
         await storage.erase("destination")
+        assert container.download_blob.await_count == 1
 
     async def aiter_of(value):
         yield value

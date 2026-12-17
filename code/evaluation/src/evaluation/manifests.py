@@ -3,7 +3,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime
 from uuid import uuid4
 
 from evaluation.audit import Documents
@@ -11,7 +10,6 @@ from evaluation.datasets import (
     STRUCTURED_FIELDS,
     Catalogue,
     origin_of,
-    require_active,
     require_policy,
     validate_case,
     verify_content,
@@ -150,7 +148,6 @@ async def publication_manifest(
             if isinstance(item, str) or "id" in item:
                 case_id = item if isinstance(item, str) else item["id"]
                 entry = staged[case_id] if case_id in staged else member(base, case_id)
-                require_active(entry, policy == "real", datetime.fromisoformat(now))
                 await validate_entry(entry, media, catalogue, policy)
                 if case_id in staged:
                     manifest.copy(case_id, entry)

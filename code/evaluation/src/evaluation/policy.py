@@ -9,7 +9,7 @@ from typing import Any, Protocol
 
 import jwt
 
-from evaluation.settings import ADMIN, EDITOR, READER, Settings
+from evaluation.settings import ADMIN, EDITOR, Settings
 from evaluation.validation import Refusal
 
 type Document = dict[str, Any]
@@ -56,11 +56,14 @@ def attest(settings: Settings, origin: Document, now: datetime) -> Document:
             or claims["tid"] != settings.tenant
             or any(claims[k] != origin[k] for k in ("sourceType", "sourceId"))
             or claims["classification"] not in ("real", "synthetic", "none")
-            or (origin["sourceType"] == "recorded_calls" and claims["classification"] != "real")
             or not re.fullmatch("[0-9a-f]{64}", claims["sha256"])
             or ("audioSha256" in claims and not re.fullmatch("[0-9a-f]{64}", claims["audioSha256"]))
         ):
             raise denied
+        if origin["sourceType"] == "recorded_calls" and claims["classification"] != "real":
+            raise Refusal("recorded_calls_require_real", "classification")
+        if claims["classification"] == "real":
+            raise Refusal("real_data_disabled", status=403)
         return {
             "sourcePolicy": claims["classification"],
             "firstStoredAt": first.astimezone(UTC).isoformat(),
@@ -144,16 +147,27 @@ def authorize(
 ) -> None:
     editor = EDITOR in actor.roles
     tester = settings.tester_role in actor.roles
-    protected = bool(actor.roles & {ADMIN, READER})
     permitted = {
-        "read": protected if real else editor or tester or ADMIN in actor.roles,
+        "read": editor or tester or ADMIN in actor.roles,
         "write": editor,
         "delete": editor,
-        "draft": editor and owner == actor.subject and (not real or protected),
+        "draft": editor and owner == actor.subject,
         "discard": editor and owner == actor.subject,
-        "rate": (editor or tester) and (not real or protected),
+        "rate": editor or tester,
     }
     if not permitted.get(action, False):
         raise Refusal("permission_denied", status=403)
-    if real and action not in {"delete", "discard"} and not settings.allow_real_personal_data:
+    if action not in {"delete", "discard"} and (real or actor.caller_origin == "recording"):
         raise Refusal("real_data_disabled", status=403)
+
+
+def restricted(item: Document) -> bool:
+    """A single restrictive marker overrides ordinary ancestor or destination metadata."""
+    return (
+        bool(item.get("real") or item.get("expired") or item.get("expiresAt"))
+        or any(item.get(k) == "real" for k in ("policy", "sourcePolicy", "classification"))
+        or item.get("source") == "recorded_calls"
+        or item.get("sourceType") == "recorded_calls"
+        or item.get("callerOrigin") == "recording"
+        or (item.get("reviewState") == "needs_review" and item.get("callerOrigin") != "session")
+    )

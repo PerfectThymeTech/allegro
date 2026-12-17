@@ -20,7 +20,6 @@ class Settings:
     audience: str
     tester_role: str
     keys: Mapping[str, RSAPublicKey] = field(repr=False)
-    allow_real_personal_data: bool = False
     source_owners: Mapping[str, tuple[str, RSAPublicKey]] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
@@ -31,7 +30,6 @@ class Settings:
             or not self.audience.strip()
             or not self.tester_role.strip()
             or self.tester_role in {EDITOR, ADMIN, READER}
-            or not isinstance(self.allow_real_personal_data, bool)
             or not self.keys
             or any(not kid or key.key_size < 2048 for kid, key in self.keys.items())
         ):
