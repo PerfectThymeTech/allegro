@@ -1986,7 +1986,9 @@ def test_synthetic_handoff_mutations_reject_obsolete_dependencies():
     for name in ("spec", "plan", "tasks", "contract", "quickstart", "runbook", "testing"):
         if name == "tasks":
             continue
-        assert "before #252 merges" in bodies[name] or "#252" in bodies[name] or "T033" in bodies[name]
+        assert (
+            "before #252 merges" in bodies[name] or "#252" in bodies[name] or "T033" in bodies[name]
+        )
 
     handoff = " ".join(bodies["testing"].split("## Protected synthetic evaluation", 1)[1].split())
     assert "#250" in handoff and "#251" in handoff
@@ -2003,9 +2005,7 @@ def test_synthetic_disabled_increment_proof_inventory():
     quickstart = (root / "specs/192-azure-synthetic-evaluation/quickstart.md").read_text(
         encoding="utf-8"
     )
-    gates = (root / "specs/192-azure-synthetic-evaluation/gates.md").read_text(
-        encoding="utf-8"
-    )
+    gates = (root / "specs/192-azure-synthetic-evaluation/gates.md").read_text(encoding="utf-8")
 
     for required in (
         "Missing, explicit off and invalid input",
