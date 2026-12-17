@@ -1040,7 +1040,6 @@ def create_router(
                     return
 
             playing_generation: int | None = None
-            interrupted_generation: int | None = None
 
             def output_pending(generation: int) -> bool:
                 return (
@@ -1052,7 +1051,8 @@ def create_router(
                 )
 
             async def voice() -> None:
-                nonlocal interrupted_generation
+                interrupted_generation: int | None = None
+                awaiting_reply_audio: int | None = None
                 segments = session.speech_segments
                 if segments is None:
                     raise PermissionError("speech_transition_unavailable")
@@ -1063,10 +1063,13 @@ def create_router(
                     kind = event["type"]
                     if kind == "session.output_audio.delta":
                         if audible(event["pcm"]):
-                            if interrupted_generation == generation and not output_pending(
-                                generation
+                            # Replies can overlap in the playback buffer. A new delegation
+                            # starts a fresh interruption window only once audio is audible.
+                            if interrupted_generation == generation and (
+                                awaiting_reply_audio == generation or not output_pending(generation)
                             ):
                                 interrupted_generation = None
+                            awaiting_reply_audio = None
                             greeting_output()
                             listening.output()
                             delivery.output()
@@ -1151,7 +1154,7 @@ def create_router(
                         session.interrupt_speech()
                         # The caller's words usually arrive after this; the work item takes them.
                         try:
-                            await session.submit_delegation(
+                            accepted = await session.submit_delegation(
                                 segments.current,
                                 event,
                                 task_text=None,
@@ -1162,6 +1165,8 @@ def create_router(
                             if error.args[:1] == ("session_closing",):
                                 continue
                             raise
+                        if not accepted.duplicate:
+                            awaiting_reply_audio = generation
                         work_ready.set()
 
             if session.speech_segments is None:

@@ -1,6 +1,7 @@
 """Voice records exist only after ready, and cleanup never produces a second end."""
 
 import asyncio
+import base64
 import struct
 from unittest.mock import AsyncMock
 
@@ -46,6 +47,7 @@ from tests.integration.test_voice_session_end import (
     speak,
     start,
 )
+from tests.integration.test_voice_wait_feedback import commentary, delegate
 from tests.record_doubles import RecordStore
 from tests.unit.test_record_model import START
 
@@ -173,6 +175,85 @@ def test_verified_speech_interrupts_unplayed_audio(endpoint, source):
         assert browser.until_ended()[-1]["code"] == "stopped"
     endpoint.client.portal.call(endpoint.runtime.records.flush)
     assert endpoint.records._container.records[browser.ready["sessionId"]]["interruptCount"] == 1
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+@pytest.mark.parametrize("ack_first", ["before_reply", "after_reply"])
+def test_interrupt_each_delegated_reply_despite_pending_playback(
+    endpoint, admission_case, ack_first
+):
+    clock = admission_case[3]
+    endpoint.controls["clarity"] = True
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        key = browser.ready["sessionId"]
+        generation = browser.ready["generation"]
+        endpoint.controls["prepare"] = False
+        started = clock.monotonic()
+
+        def speech(end_ms):
+            browser.capture()
+            wait_for(lambda: forwarded(provider) == browser.audio)
+            caller_says(endpoint, "Synthetic caller", end_ms=end_ms)
+            while next_event_of(socket, "transcript.delta")["speaker"] != "user":
+                pass
+
+        def answer(name):
+            endpoint.controls["reply"] = name
+            delegate(endpoint, name)
+            wait_for(lambda: name in commentary(provider, name))
+            wait_for(lambda: not endpoint.runtime._sessions[key].working)
+
+        def audio(sample):
+            pcm = struct.pack("<h", sample) * 480
+            provider_event(
+                endpoint,
+                {"type": "session.output_audio.delta", "delta": base64.b64encode(pcm).decode()},
+            )
+            while (frame := socket.receive().get("bytes")) is None:
+                pass
+            _, actual, sequence = struct.unpack(">BII", frame[:9])
+            assert actual == generation and frame[9:] == pcm
+            return sequence
+
+        def played(sequence):
+            browser.command(
+                {"type": "audio.played", "generation": generation, "audioSequence": sequence}
+            )
+            # A pong proves the reader processed the ACK before the next provider event.
+            browser.command({"type": "ping", "nonce": f"sync{sequence}"})
+            assert next_event_of(socket, "pong")["nonce"] == f"sync{sequence}"
+
+        speech(40)
+        answer("first")
+        audio(1000)
+        first = round((clock.monotonic() - started) * 1000)
+        speech(60)
+        delegate(endpoint, "first")  # Replay, followed by the tail of the interrupted answer.
+        tail = audio(1100)
+        speech(80)
+        if ack_first == "before_reply":
+            played(tail)
+
+        answer("second")
+        speech(100)  # A delegation alone isn't audible, even with the first reply outstanding.
+        audio(0)
+        speech(120)
+        second_audio = audio(1200)
+        if ack_first == "after_reply":
+            played(tail)
+        endpoint.client.portal.call(clock.advance, 1)
+        second = round((clock.monotonic() - started) * 1000)
+        speech(140)
+        speech(160)
+        played(second_audio)
+        speech(180)
+        browser.command({"type": "stop"})
+        assert browser.until_ended()[-1]["code"] == "stopped"
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    final = endpoint.records._container.records[key]
+    assert final["interruptCount"] == 2
+    assert final["interruptOffsetsMs"] == [first, second]
 
 
 async def advance_live_voice(endpoint, clock, seconds):

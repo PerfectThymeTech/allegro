@@ -648,7 +648,9 @@ evaluation. Only the latter two may include opaque `runId` and `itemId`. There i
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start
 offset, duration in milliseconds and outcome (`ok`, `error`, `timeout`, `denied`), not payloads.
 `interruptOffsetsMs` marks verified caller speech while audible assistant output is queued or
-awaiting playback acknowledgement, including greetings. Text adds `lastReplyAt`, `failedTurns`
+awaiting playback acknowledgement, including greetings. The first audible output after a new
+delegation can be interrupted separately even if playback of the prior reply is still unconfirmed.
+Duplicate delegations and silent frames do not start another reply. Text adds `lastReplyAt`, `failedTurns`
 and `reopenOffsetsMs`. The opening greeting and turn replies use the `text.completed` timestamp,
 not the time the later handover or history save finishes. Offsets are milliseconds from the
 original start, including closed gaps.

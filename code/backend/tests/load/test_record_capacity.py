@@ -367,6 +367,8 @@ class VoiceSession:
         )
         self.speech_segments = SyntheticLive()
         self.calls, self.observations = [], []
+        self.request = None
+        self.delegations = set()
 
     async def verify(self, raw):
         return SimpleNamespace(
@@ -411,11 +413,19 @@ class VoiceSession:
         pass
 
     async def submit_delegation(self, segment, event, **kwargs):
-        self.request = event["delegation"]["id"]
+        request = event["delegation"]["id"]
+        duplicate = request in self.delegations
+        if not duplicate:
+            self.delegations.add(request)
+            self.request = request
+        return SimpleNamespace(duplicate=duplicate)
 
     async def process_next(self, *, emit):
-        self.calls.append(self.request)
-        await self.speech_segments.append_context(self.request, f"Answer {self.request}.")
+        if self.request is None:
+            return False
+        request, self.request = self.request, None
+        self.calls.append(request)
+        await self.speech_segments.append_context(request, f"Answer {request}.")
         return False
 
     def fence(self):
