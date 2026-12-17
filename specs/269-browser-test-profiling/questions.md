@@ -5,11 +5,27 @@ round: 1
 status: open
 ---
 
-# Convergence pass 1: scope after T025
+# Convergence pass 1: verification hold
 
-## Q1: Windows verification
+## Q1: Separate Windows cleanup failure
+
+**Question:** Should the Windows process-cleanup race be tracked separately while this draft stays paused?
+
+**Recommended:** Track a separate supervisor fix. The images case passed in both selections. The original workspace
+failure was not reproduced, and a different cleanup failure prevented
+the combined selection from passing. No implementation change is authorized.
+
+See the [T026 evidence](research.md#t026-windows-verification-of-f1-2026-12-17).
+
+## Answered: scope after T025
+
+### Q1: Windows verification
 
 **Question:** Authorize T026 for offline diagnosis and verification only, or leave the draft paused?
+
+**Answer:** [@marvinbuss selected A](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7808783615)
+at `487e1e6a` for offline diagnosis and verification only. This does not
+authorize fixes, retries, weakened checks, profiling or parent work.
 
 **Recommended:** Authorize diagnosis only. Determine why the Windows
 unrelated-job case failed during workspace preparation before treating

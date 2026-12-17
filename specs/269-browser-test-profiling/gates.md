@@ -14,7 +14,7 @@ approved_by: marvinbuss
 implement: in-progress
 converge: in-progress
 converge_passes: 1
-converge_gap_passes: 1
+converge_gap_passes: 0
 review_rounds: 0
 updated: 2026-12-17
 ---
@@ -104,3 +104,5 @@ on the human's behalf.
 - 2026-12-17 — implement session: T025 only (Phase 8). Standard track as planned. #223 work, activation and qualification remain unauthorized.
 - 2026-12-17 — T025 implementation complete under #238 comment 7805909026. Offline checks: 269 tools profile/smoke cases passed, isolated recorder contract and supervised synthetic child passed with cleanup, original inventory and locks preserved. ci.py check passed all static checks, 1148 tools tests passed, 8 skipped, 3 environment failures; installed missing editable projects and all 3 passed on targeted rerun. No real profiling, integration, qualification, activation or parent tasks.
 - 2026-12-17 — Resumed convergence at d3475566: no pending T025 decision, prior questions answered, no competing writer. Pass 1 covered 17 FR, six SC, four stories, 19 tasks and three T025 design decisions. F1 HIGH (partial SC-007): 271/272 Windows cases passed; images case test_unrelated_validation_never_touches_evidence[changes6] failed at ci.py:398 with frontend_workspace_invalid. Isolated diagnostic passed; cause not established. Recorder contract, lint, format, module and link checks passed. Existing Ubuntu run 50067150688 passed tooling and application test steps. No profiling or implementation. T026 appended for verification only; awaiting explicit scope beyond T025. Keep #223 open.
+- 2026-12-17 — Q1 A: @marvinbuss authorized T026 offline diagnosis and verification only at 487e1e6a (#238 comment 7808783615). Compare the images case alone and in the original selection; retain all outcomes. No code, test, timeout, retries, live profiling, parent work or activation authorized.
+- 2026-12-17 — T026 diagnosis at 487e1e6a: images passed alone and at position 98/272. Both preserved all eight commands, lock and sentinel; no summary. Original ci.py:398 cause narrowed to copy/verification, underlying exception unavailable. Combined 271 passed, 1 failed: inherited #235 nested timeout teardown raised NoSuchProcess at ci.py:538 after poll, masking TimeoutExpired. Separate supervisor fix recommended. See research.md. T026 remains unchecked; no code, tests or parent work changed. Awaiting human decision.

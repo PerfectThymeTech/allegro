@@ -109,3 +109,62 @@ comparing different validation tiers, or dropping failed attempts from the
 flake review biases the decision. Dispatching extra runs, adding paid runners
 or changing shared YAML here contradicts the maintainer answers. A historical
 aggregate is useful context, not proof of exact collection parity.
+
+## T026: Windows verification of F1 (2026-12-17)
+
+**Scope.** [Diagnosis only](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7808783615)
+at `487e1e6a`. The implementation and tests are unchanged from `d3475566`.
+No workflow, real profile, browser suite or benchmark was started. The
+original result remains a failure, not a retryable qualification sample.
+
+**What failed originally.** `changes6` sets `GITHUB_JOB=images`. The test
+checks that `_profile_key("frontend")` is `None` before invoking the ordinary
+commands (`code/tools/tests/test_management_profile.py:511-521`).
+The exception at `code/tools/scripts/ci.py:398` occurs only after the
+ignore check and initial lock snapshot, during input copy or comparison of
+the disposable lock with that snapshot, before yielding that workspace.
+It is not a profile-key or evidence-write error. The handler replaces
+`OSError`, `ValueError` and `SubprocessError` with the same fixed category
+and suppresses the chain in terminal output. The original log retained
+only that category and the temporary fixture was no longer present.
+The evidence cannot distinguish a Git listing failure or timeout, a file
+operation failure or a lock mismatch. No specific cause among those is proven.
+
+**Controlled comparison.** Windows, CPython 3.14.10, pytest 9.2.0, Git
+2.56.1.windows.1. Used the same pinned tools and ordinary pytest fixtures
+with a temporary read-only observer for stage times and exception classes.
+One invocation selected the failing node alone. One selected the complete
+profile and smoke modules followed by the existing unprivileged-native,
+Windows-validation and full-native-command tests. No retries, timeout
+changes, fixture substitutions or changed assertions.
+
+| Observation for the images case | Isolated | Combined |
+| --- | --- | --- |
+| Position and result | 1 of 1, passed | 98 of 272, passed |
+| Frontend / test copy time, seconds | 0.750 / 0.431 | 0.384 / 0.333 |
+| Commands, including lock checks | 8 | 8 |
+| Input listing in both copies | Reviewed lock only | Reviewed lock only |
+| Lock and sentinel profile unchanged, no summary, copies disposed | Yes | Yes |
+
+All 32 input listings across the combined unrelated-job cases contained
+only the synthetic reviewed lock. The longest observed Git listing there
+was 1.30 seconds against the unchanged 30-second limit. There is no
+reproduced ordering defect and no evidence supporting a profiling change.
+These observations do not establish why the earlier transient failure occurred.
+
+**Separate failure.** The combined selection finished **271 passed, 1 failed**.
+`test_outer_timeout_reaps_nested_editor_group_before_disposal`
+(`code/tools/tests/test_smoke.py:197-234`) intentionally times out. The
+observed chain was `TimeoutExpired` followed by `ProcessLookupError` and
+`psutil.NoSuchProcess` at `ci.py:538`. During cleanup `job.terminate()` is
+followed by a poll and fallback kill. The process was already gone when
+the kill ran, masking the expected timeout. This test, `WindowsJob`,
+`owned_process`, `copy_inputs` and `management_workspace` have the same
+definitions as in `255fbb9c` (#235). The later cleanup failure is not an
+explanation for the earlier copy failure.
+
+**Disposition.** T026 remains open; the full Windows selection did not pass.
+No T025 fix is justified by F1 alone. Track the confirmed Windows cleanup
+race as a separate supervisor fix with a deterministic regression, preserving
+the original exception, process ownership, bounded cleanup and privacy checks.
+Do not infer a pass from the isolated result or from Ubuntu CI.
