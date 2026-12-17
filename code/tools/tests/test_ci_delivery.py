@@ -205,9 +205,17 @@ class History:
     def __call__(self, path, params):
         self.calls.append(path)
         self.remaining -= 1
-        if path == "actions/workflows/ci.yml/runs":
+        if path in (
+            "actions/workflows/ci.yml/runs",
+            "actions/workflows/windows-validation.yml/runs",
+        ):
             start, end = params["created"].split("..")
-            rows = [r for r in self.runs if start <= r["created_at"] <= end]
+            rows = [
+                r
+                for r in self.runs
+                if start <= r["created_at"] <= end
+                and r["path"] == f".github/workflows/{path.split('/')[2]}"
+            ]
             page = params["page"]
             assert params["per_page"] == 100
             if self.saturated and start == START and end.startswith("2026-12-20"):
@@ -227,7 +235,10 @@ class History:
             return self.checks.get(
                 path.split("/")[1], {"total_count": 0, "check_runs": []}
             ), self.remaining
-        assert path == "contents/.github/workflows/ci.yml"
+        assert path in (
+            "contents/.github/workflows/ci.yml",
+            "contents/.github/workflows/windows-validation.yml",
+        )
         return self.workflows[params["ref"]], self.remaining
 
 
@@ -431,20 +442,46 @@ def test_demand_denominators_thresholds_cancellation_and_before_after(delivery):
     assert periods[0]["starts_per_day"] == pytest.approx(5 / 3)
 
 
-def test_diagnostic_windows_runs_are_never_routine_evidence(delivery):
+def test_diagnostic_windows_runs_are_never_routine_evidence(delivery, capsys):
     history = History()
     for i, event in enumerate(("schedule", "workflow_dispatch"), 106):
-        history.runs.append(dict(history.runs[3], id=i, event=event))
-        windows = dict(history.jobs["102/1"]["jobs"][1], id=i * 10, run_id=i)
+        history.runs.append(
+            dict(
+                history.runs[3],
+                id=i,
+                event=event,
+                workflow_id=35,
+                path=".github/workflows/windows-validation.yml",
+            )
+        )
+        windows = dict(
+            history.jobs["102/1"]["jobs"][1],
+            id=i * 10,
+            run_id=i,
+            name="Windows validation (windows-2022)",
+        )
         history.jobs[f"{i}/1"] = {"jobs": [windows], "total_count": 1}
     data = collect(delivery, history)
     report = delivery.report(data)
     assert report["demand"]["main"]["starts"] == 1
     assert report["demand"]["pr"]["starts"] == 3
+    assert not {106, 107}.intersection(data.runs)
+    reader = delivery.Reader(REPO, history, workflow="windows-validation.yml")
+    assert (
+        delivery.main(
+            ["--from", START, "--until", END, "--windows", "--format", "json"],
+            reader=reader,
+            cutoff=END,
+        )
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert set(report["demand"]) == {"scheduled", "manual"}
+    assert "contents/.github/workflows/windows-validation.yml" in history.calls
     for event in ("scheduled", "manual"):
         (row,) = [j for j in report["jobs"] if j["event"] == event]
         assert row["os"] == "windows-2022" and row["execution_s"]["provisional"]
-    assert all(data.runs[i].exclusion == "diagnostic" for i in (106, 107))
+    assert all(r["exclusion"] == "diagnostic" and r["required"] is None for r in report["runs"])
 
 
 def test_cli_window_json_markdown_and_failure_codes(delivery, capsys):

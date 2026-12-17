@@ -16,6 +16,7 @@ MAX_PHASES = 32
 JOBS = {
     "Native checks (ubuntu-24.04)": ("native", "ubuntu-24.04"),
     "Native checks (windows-2022)": ("native", "windows-2022"),
+    "Windows validation (windows-2022)": ("native", "windows-2022"),
     "Linux image health and browser smoke": ("images", "ubuntu-24.04"),
     "Terraform tests, structure and security scan": ("terraform", "ubuntu-24.04"),
     "In-process end-to-end journey": ("e2e", "ubuntu-24.04"),
@@ -29,6 +30,7 @@ ACTIONS = {
     "merge_group": ("checks_requested",),
     "push": ("push",),
     "workflow_dispatch": ("workflow_dispatch",),
+    "schedule": ("schedule",),
 }
 FIELDS = {"run", "attempt", "job", "os", "event", "action", "head", "tested", "cache", "phases"}
 PHASE_FIELDS = {"id", "ordinal", "elapsed_ms", "outcome"}
@@ -87,7 +89,7 @@ def _valid(payload: dict) -> bool:
             return False
     elif payload.keys() != FIELDS:
         return False
-    if event in ("push", "merge_group") and payload["head"] != payload["tested"]:
+    if event in ("push", "merge_group", "schedule") and payload["head"] != payload["tested"]:
         return False
     for k in {"head", "base", "tested"} & payload.keys():
         if not isinstance(payload[k], str) or not re.fullmatch("[0-9a-f]{40}", payload[k]):

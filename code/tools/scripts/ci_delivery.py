@@ -444,12 +444,19 @@ class Incomplete(Exception):
 
 
 MAX_RESPONSE = 8 * 1024 * 1024
+FOUNDATION = "ci.yml"
+WINDOWS = "windows-validation.yml"
 
 
 class Reader:
     """One shared request/time budget for discovery, detail, retries and slice reads."""
 
-    def __init__(self, repository, fetch=None, *, limit=850, seconds=300, reserve=50):
+    def __init__(
+        self, repository, fetch=None, *, workflow=FOUNDATION, limit=850, seconds=300, reserve=50
+    ):
+        if workflow not in (FOUNDATION, WINDOWS):
+            raise ValueError("Unknown reporting source")
+        self.workflow = workflow
         if not re.fullmatch(r"[\w-]+/[\w.-]+", repository, re.ASCII) or repository.split("/")[
             1
         ] in (".", ".."):
@@ -521,7 +528,7 @@ class Reader:
     def discover(self, start, end):
         """Split at the Actions search cap. REST date ranges include both endpoints."""
         a, b = map(datetime.fromisoformat, (start, end))
-        path = "actions/workflows/ci.yml/runs"
+        path = f"actions/workflows/{self.workflow}/runs"
         created = f"{start}..{_stamp(b - timedelta(seconds=1))}"
         first = self.get(path, created=created, page=1, per_page=100)
         total = first["total_count"]
@@ -647,6 +654,9 @@ def _signals(run):
 
 def _read_run(reader, raw, result, inventories):
     options = {"repository": reader.repository, "inventories": inventories}
+    if reader.workflow == WINDOWS:
+        # The separate native workflow checks out its event SHA, never a PR test merge.
+        options["tested"] = raw["head_sha"]
     run = normalize_run(raw, {}, **options)
     pages, earlier, annotations = {}, [], {}
     for n in run.attempts:
@@ -669,7 +679,7 @@ def _read_run(reader, raw, result, inventories):
     run = normalize_run(raw, pages, earlier=earlier, annotations=annotations, **options)
     result.runs[run.id] = run
     if run.tested:
-        blob = reader.once("contents/.github/workflows/ci.yml", ref=run.tested)
+        blob = reader.once(f"contents/.github/workflows/{reader.workflow}", ref=run.tested)
         _inventory(run, blob["sha"], inventories)
     return run
 
@@ -680,6 +690,7 @@ class Slice:
     start: str
     end: str
     cutoff: str
+    workflow: str = FOUNDATION
     runs: dict[int, Run] = field(default_factory=dict)
     gaps: list[str] = field(default_factory=list)
     unfinished: list[int] = field(default_factory=list)
@@ -694,11 +705,14 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
         and start < end <= cutoff
         and _seconds(start, end) <= 7 * 86400
     )
-    result = Slice(reader.repository, start, end, cutoff)
+    result = Slice(reader.repository, start, end, cutoff, reader.workflow)
+    if reader.workflow == WINDOWS:
+        inventories = {}
     cache = {}
     for old in sorted(previous, key=lambda s: s.cutoff):
         if (
             old.repository == reader.repository
+            and old.workflow == reader.workflow
             and old.cutoff <= cutoff
             and _seconds(old.cutoff, cutoff) < 14 * 86400
         ):
@@ -726,7 +740,14 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
     for raw in sorted(records, key=lambda r: r["id"] in cache):
         i = raw["id"]
         try:
-            if not start <= raw["created_at"] < end or raw["path"] != ".github/workflows/ci.yml":
+            if (
+                not start <= raw["created_at"] < end
+                or raw["path"] != f".github/workflows/{reader.workflow}"
+                or (
+                    reader.workflow == WINDOWS
+                    and raw["event"] not in ("schedule", "workflow_dispatch")
+                )
+            ):
                 raise Incomplete
             old = cache.get(i)
             if (
@@ -902,6 +923,7 @@ def load_slice(content: bytes, *, repository: str, cutoff: str) -> Slice:
     _require(len(content) <= MAX_SLICE)
     try:
         data = _record(Slice, json.loads(content, object_pairs_hook=_unique))
+        _require(data.workflow in (FOUNDATION, WINDOWS))
         _require(data.repository == repository and type(data.schema) is int and data.schema == 1)
         _require(all(_clock(t) for t in (data.start, data.end, data.cutoff, cutoff)))
         _require(data.start < data.end <= data.cutoff <= cutoff)
@@ -922,6 +944,8 @@ def load_slice(content: bytes, *, repository: str, cutoff: str) -> Slice:
         runs = {}
         for key, row in data.runs.items():
             run = _restore_run(row, repository)
+            if data.workflow == WINDOWS:
+                _require(run.event in ("schedule", "workflow_dispatch") and run.required is None)
             _require(str(run.id) == key and data.start <= run.created_at < data.end)
             runs[run.id] = run
         data.runs = runs
@@ -1099,6 +1123,7 @@ def report(data: Slice, *, boundary=None, run_id=None):
     )
     result = dict(
         schema=data.schema,
+        workflow=data.workflow,
         repository=data.repository,
         start=data.start,
         end=data.end,
@@ -1148,7 +1173,8 @@ def _display(metric):
 
 def markdown(data):
     lines = [
-        f"## Foundation delivery: {data['start']} to {data['end']} · cutoff {data['cutoff']}",
+        f"## {data['workflow']} delivery: {data['start']} to {data['end']} "
+        f"· cutoff {data['cutoff']}",
         "Times: median/p95 seconds. — = unavailable. Provisional figures are not baselines.",
     ]
     if data["incomplete"]:
@@ -1252,6 +1278,9 @@ def main(argv=None, *, reader=None, cutoff=None):
     parser.add_argument("--from", dest="start", required=True)
     parser.add_argument("--until", required=True)
     parser.add_argument("--run", type=int)
+    parser.add_argument(
+        "--windows", action="store_true", help="Read only separate Windows validation history"
+    )
     parser.add_argument("--boundary", help="UTC checkpoint adoption timestamp inside the window")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     args = parser.parse_args(argv)
@@ -1268,7 +1297,10 @@ def main(argv=None, *, reader=None, cutoff=None):
         )
     ):
         parser.error("Use a completed UTC interval of at most seven days and a positive run ID")
-    reader = reader or Reader("PerfectThymeTech/allegro")
+    workflow = WINDOWS if args.windows else FOUNDATION
+    reader = reader or Reader("PerfectThymeTech/allegro", workflow=workflow)
+    if reader.workflow != workflow:
+        parser.error("Reader does not match requested workflow")
     data = collect(reader, args.start, args.until, cutoff=cutoff)
     output = report(data, boundary=args.boundary, run_id=args.run)
     print(json.dumps(output, allow_nan=False) if args.format == "json" else markdown(output))

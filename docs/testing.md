@@ -48,8 +48,10 @@ before/after demand. Exit 1 means missing history (including a quota stop); 2 me
 invalid arguments. The reader never starts tests. Scheduled collection is not wired.
 
 Compare like workflow versions, suites, platforms, event classes and cache states.
-Historical Windows results stay with their original suite. Scheduled and manual
-observations are diagnostic, never evidence for routine validation. Unknown inventories
+Historical Windows results stay with their original suite. Once the independent
+Windows workflow from [#253](https://github.com/PerfectThymeTech/allegro/pull/253)
+exists, `--windows` reads only its history, separating nightly and manual runs.
+These observations are diagnostic, never evidence for routine validation. Unknown inventories
 and samples below 30 comparable completed runs remain provisional. Parallel jobs add
 runner-minutes, not elapsed latency. Cancelled minutes are observed cost, not necessarily
 recoverable waste. A missing independent result is not replaced by Project latency.
