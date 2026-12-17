@@ -1,11 +1,32 @@
 ---
 feature: 269-browser-test-profiling
-gate: analyze
-round: 5
-status: answered
+gate: converge
+round: 1
+status: open
 ---
 
-# Answered: approval after analysis pass 5
+# Convergence pass 1: scope after T025
+
+## Q1: Windows verification
+
+**Question:** Authorize T026 for offline diagnosis and verification only, or leave the draft paused?
+
+**Recommended:** Authorize diagnosis only. Determine why the Windows
+unrelated-job case failed during workspace preparation before treating
+SC-007 as verified. Do not change implementation, add retries or lower checks.
+
+The original T025 approval is answered below. At `d3475566`, the combined
+selection had 271 passes and one `frontend_workspace_invalid` failure in
+`test_unrelated_validation_never_touches_evidence[changes6]`. The isolated
+case passed, but the original cause remains unknown. This is not a request
+to approve T025 again, run profiling, activate anything or start parent work.
+
+| Option | Decision |
+| --- | --- |
+| A | Authorize offline diagnosis and verification of F1 only. |
+| B | Keep the draft paused. |
+
+## Answered: approval after analysis pass 5
 
 ### Q1: Offline tools only
 
