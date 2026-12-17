@@ -155,6 +155,7 @@ def test_partial_invocations_do_not_activate_recorder(session, extra, monkeypatc
         ("ignore", ["tests/browser"]),
         ("ignore_glob", ["tests/browser"]),
         ("override_ini", ["python_files=test_health.py"]),
+        ("inifilename", "subset.ini"),
     ],
 )
 def test_environment_supplied_collection_options_do_not_activate_recorder(

@@ -39,6 +39,7 @@ def activate(config):
         "ignore",
         "ignore_glob",
         "override_ini",
+        "inifilename",
     )
     if config.args != ["tests"] or any(config.getoption(name) for name in excluded):
         return None
