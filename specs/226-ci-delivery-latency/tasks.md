@@ -73,7 +73,7 @@ Reject invalid or missing evidence offline, without changing the live gate.
 and fixed reasons without network, checkout or workflow changes.
 
 - [X] T021 [P] [US3] In `code/tools/tests/test_ci_impact.py` build cases for every mapped root and full fallback, including mixed changes, configuration inside mapped roots, deletes, renames, hostile paths and incomplete input. Check fixture coverage against the [impact table](contracts/delivery.md#draft-prediction), including both rename paths and deliberately missing sides, without importing the future classifier (FR-014, FR-015).
-- [ ] T022 [P] [US3] Document the bucket-to-command and fixture mapping, conservative exclusions and #230 catalog alignment in `docs/testing.md` using [the impact table](contracts/delivery.md#draft-prediction) (FR-014, FR-015).
+- [X] T022 [P] [US3] Document the bucket-to-command and fixture mapping, conservative exclusions and #230 catalog alignment in `docs/testing.md` using [the impact table](contracts/delivery.md#draft-prediction) (FR-014, FR-015).
 - [ ] T023 [US3] First assert expected buckets and fixed reasons for every T021 case in `code/tools/tests/test_ci_impact.py`, including full fallback taking precedence over positive matches. Then implement the versioned pure classifier in `code/tools/scripts/ci_impact.py` in the same push per [data-model.md](data-model.md#identity-and-lifecycle) `Shadow.selection`; return only bounded identifiers (FR-014, FR-015).
 
 ## Phase 6: US4 — Compare shadow predictions (P3)

@@ -174,6 +174,48 @@ Use the [offline pytest commands](../specs/226-ci-delivery-latency/quickstart.md
 for delivery/observation and policy/static checks. The [integration register](../specs/226-ci-delivery-latency/plan.md#integration-register)
 assigns live evidence to separate changes; passing replay does not activate them.
 
+### Offline draft impact map
+
+`impact-v1` describes proposed coverage, **not** a test runner or a gate.
+The [change-set fixtures](../code/tools/tests/test_ci_impact.py) exercise
+the [impact contract](../specs/226-ci-delivery-latency/contracts/delivery.md#draft-prediction)
+without a checkout or network request. Replay them from the repository root:
+
+```sh
+uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_ci_impact.py
+```
+
+| Single area after exclusions | Predicted buckets | Existing command and fixture coverage |
+| --- | --- | --- |
+| Backend Python source or tests | `quick`, `journey`, `images` | `ci.py quick` includes unit and application contract cases; `ci.py e2e` exercises the cross-app journey; `test_images.py` builds, scans and smoke-tests the images. |
+| Management Python source, tests or recognized assets | `quick`, `browser`, `journey`, `images` | As above, plus the complete [owned-host browser fixtures](#management-browser-suites) in `ci.py test`, including the controls and display galleries. |
+| `code/e2e/tests/` Python only | `journey` | `ci.py e2e` uses [controlled ports and doubles](#in-process-end-to-end-journey). |
+| Terraform source and mock tests, environment `.tfvars.json` data or identity tests | `terraform` | `validate_environment.py`, `check_terraform_structure.py`, `verify_terraform.py check` and `run_pester.py` cover environment files, mock providers, scans and identity fixtures. |
+| Backend or management Dockerfiles alone | `images` | `test_images.py` and `audit_dependencies.py --images` cover [actual-image smoke and scans](#actual-image-smoke-scans). |
+| Markdown under `docs/` alone | `docs` | `verify_docs.py` checks links and renders Mermaid. |
+
+These names refer to the locked scripts under `code/tools/scripts/` in
+[Foundation CI](../.github/workflows/ci.yml). Count contracts inside `quick`
+once, not as a second invocation. Keep preparation, source checks, harness,
+dependency checks, mandatory scans and gates fixed in every comparison.
+Applicable candidate history stays mandatory even for docs-only changes.
+
+Use `full` for an incomplete or empty set, unsafe path, dependency or lock,
+configuration or control file, shared input, unknown file type or mixed
+areas. Exclusions apply **inside** mapped roots too: for example,
+`conftest.py`, provider settings and Terraform backend configuration are not ordinary
+test or Terraform source. Consider deletions and both sides of renames.
+Any fallback wins over a narrower match. Keep only the version, buckets
+and a fixed reason code, never input paths.
+
+For [the #230 validation catalog](https://github.com/PerfectThymeTech/allegro/issues/230),
+these buckets identify fixture families, not reusable proof. Bind actual
+results to source, tested revision, platform, environment and selection.
+Keep regressions, publication simulations and required manual checks;
+denied, skipped or stale evidence cannot become a pass. Confirm catalog
+alignment with its owner before W5. No live producer, skip or enforcement
+switch is part of this map.
+
 ## Package history in CI
 
 **Candidate package history** must succeed for `Project checks` on drafts and ready PRs.
