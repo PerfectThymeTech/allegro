@@ -1,11 +1,34 @@
 ---
 feature: 226-ci-delivery-latency
-gate: implement
-round: 2
-status: answered
+gate: analyze
+round: 10
+status: open
 ---
 
 # Design decisions and approval
+
+## Q10: Renewed approval for the offline task order
+
+**Question:** Do you approve the offline-only spec, plan and reordered tasks at a651d87b (T016–T028 by phase, then T030, T015 and T029), retaining all mandatory pre-merge evidence and the four Q8 review deferrals?
+
+Why it matters: approval resumes at T016, not at the pending evidence check.
+Pass 10 found no unresolved issues. The [revised sequence](https://github.com/PerfectThymeTech/allegro/blob/a651d87b669478d388577fa98ecf4b917a88dcae/specs/226-ci-delivery-latency/tasks.md#dependencies-and-execution-order)
+changes no task wording, checkbox, acceptance criterion or evidence deadline.
+
+**Recommended:** A. Allow independent offline work first. Keep T015 and T029 mandatory before convergence and merge. No live reads, permission or workflow changes, dispatch, activation, enforcement or merge.
+
+T015 stays open until retained Foundation and separate nightly/manual Windows
+history, independent same-cutoff comparison, a maintainer diagnosis within
+120 seconds and real isolated overhead below 10 seconds per job on success
+and failure are verified. T029 still requires full candidate proof. The
+[four independent design reviews](gates.md#proposed-review-deferrals)
+remain due before first activation or any affected live operation, whichever
+comes first. Independent code and spec reviews still precede merge.
+
+| Option | Reply on #236 |
+| --- | --- |
+| A | `@copilot Q10: A. I approve the offline-only spec, plan and reordered tasks at a651d87b (T016–T028 by phase, then T030, T015, T029). Keep all pre-merge evidence mandatory and retain the four Q8 review deferrals and operational restrictions.` |
+| B | `@copilot Q10: B` with requested changes. |
 
 ## Answered question: implementation round 2
 
