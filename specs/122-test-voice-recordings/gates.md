@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 8
+review_rounds: 9
 updated: 2026-12-17
 ---
 
@@ -121,3 +121,4 @@ on the human's behalf.
 - 2026-12-17 — Review 4956161358 (FR-016/018/019): require BlobNotFound on an individual 404, including a disappearance between properties and the conditional index read. Audio, peaks and individual delete now audit a missing response with no erase. Container/ambiguous failures and unconfirmed audit remain 503; post-header failures interrupt. Offline: 191 management tests, 3 synthetic two-app voice journeys, Ruff and mypy passed. The T046 hold remains.
 - 2026-12-17 — Reviews 4956034816 and 4956161361 (T037): a single read-only, two-second existence query per minute observes pending owner audits even without requests. A confirmed checkpoint/count change advances lastProgressMs without extending retention. Verified first 503, 299/300 seconds, two hours of silence, restart, no-op retries, failed writes, multiple runs, completion, query outage and sweep isolation. Offline: 253 management and 4 synthetic two-app tests, Ruff, mypy, docs, Terraform format/structure and SQL-equivalent checks passed. Pinned native Terraform and live query/alert execution not run here. T046 remains blocked pending green checks, independent review, separate publication authorization and verified immutable pins.
 - 2026-12-17 — review round 8: 0 applied, 0 rejected, 5 escalated (round limit; 3 maintainer apply decisions await passing head checks, 2 new findings await decisions)
+- 2026-12-17 — review round 9: 1 applied, 0 rejected, 0 escalated (lastProgressMs data-model fix verified at 70f27c4)
