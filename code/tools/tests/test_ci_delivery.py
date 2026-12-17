@@ -1,6 +1,7 @@
 """Offline replay of Foundation run and per-attempt job responses."""
 
 import json
+import re
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -303,6 +304,169 @@ def test_receipt_fixture_membership_and_single_faults(blob, occurrence):
                 assert results.keys() - set(legs) == {leg}
             if field in ("workflow", "leg", "scope"):
                 assert changed[i]["checkout"] == row["checkout"]
+
+
+def valid_candidate(candidate):
+    if not isinstance(candidate, dict) or candidate.keys() != {
+        "workflow",
+        "blob",
+        "event",
+        "action",
+        "draft",
+        "run",
+        "attempt",
+        "head",
+        "tested",
+    }:
+        return False
+    if not (
+        type(candidate["workflow"]) is int
+        and candidate["workflow"] == 398048547
+        and all(type(candidate[k]) is int and candidate[k] > 0 for k in ("run", "attempt"))
+        and all(
+            isinstance(candidate[k], str) and re.fullmatch("[a-f0-9]{40}", candidate[k])
+            for k in ("head", "tested", "blob")
+        )
+        and candidate["blob"] in RECEIPT_SLOTS
+    ):
+        return False
+    event, action, draft = candidate["event"], candidate["action"], candidate["draft"]
+    same_sha = candidate["head"] == candidate["tested"]
+    if event == "pull_request":
+        return (
+            not same_sha
+            and type(draft) is bool
+            and (
+                action in ("opened", "synchronize", "reopened")
+                or (action == "ready_for_review" and not draft)
+            )
+        )
+    return (
+        draft is None
+        and (event, action)
+        in (
+            ("merge_group", "checks_requested"),
+            ("push", "push"),
+            ("workflow_dispatch", "workflow_dispatch"),
+        )
+        and same_sha == (event != "workflow_dispatch")
+    )
+
+
+def receipt_failure(candidate, results, receipts):
+    """Check synthetic receipts. Return only a known slot and reason, never raw input."""
+    if not valid_candidate(candidate):
+        return "candidate", "identity"
+    required = RECEIPT_SLOTS[candidate["blob"]]
+    if (
+        not isinstance(results, dict)
+        or not isinstance(receipts, list)
+        or any(not isinstance(row, dict) or not isinstance(row.get("leg"), str) for row in receipts)
+    ):
+        return "candidate", "malformed"
+    for leg in required:
+        if results.get(leg) != "success":
+            return leg, "result"
+        if not any(row["leg"] == leg for row in receipts):
+            return leg, "missing"
+    if len(results) != len(required) or any(row["leg"] not in required for row in receipts):
+        return "candidate", "membership"
+    for leg in required:
+        matches = [row for row in receipts if row["leg"] == leg]
+        if len(matches) != 1:
+            return leg, "duplicate"
+        row = matches[0]
+        if row.keys() != candidate.keys() | {"leg", "checkout", "scope", "terminal"}:
+            return leg, "malformed"
+        for key, value in candidate.items():
+            if type(row[key]) is not type(value) or row[key] != value:
+                return leg, key
+        dispatch_head = candidate["event"] == "workflow_dispatch" and leg != HISTORY
+        if row["checkout"] != candidate["head" if dispatch_head else "tested"]:
+            return leg, "checkout"
+        if row["scope"] != "full":
+            return leg, "scope"
+        if row["terminal"] != "success":
+            return leg, "terminal"
+    return None
+
+
+@pytest.mark.parametrize("blob", RECEIPT_SLOTS)
+@pytest.mark.parametrize("occurrence", OCCURRENCES)
+def test_only_complete_current_named_receipts_pass(blob, occurrence):
+    candidate, results, receipts = receipt_fixture(blob, occurrence)
+    assert receipt_failure(candidate, results, receipts) is None
+    for i, receipt in enumerate(receipts):
+        leg = receipt["leg"]
+        for field, changed in receipt_faults(receipts, i):
+            reason = "missing" if field in ("empty", "leg") else field
+            assert receipt_failure(candidate, results, changed) == (leg, reason)
+        without = results.copy()
+        del without[leg]
+        assert receipt_failure(candidate, without, receipts) == (leg, "result")
+        for status in (None, "failure", "skipped", "timed_out", "cancelled"):
+            assert receipt_failure(candidate, results | {leg: status}, receipts) == (leg, "result")
+        for malformed in ({"attempt": 2.0}, {"terminal": True}, {"checkout": None}):
+            altered = receipts.copy()
+            altered[i] = receipt | malformed
+            assert receipt_failure(candidate, results, altered) == (leg, next(iter(malformed)))
+        partial = receipts.copy()
+        partial[i] = {k: v for k, v in receipt.items() if k != "terminal"}
+        assert receipt_failure(candidate, results, partial) == (leg, "malformed")
+
+
+def test_same_head_ready_occurrences_require_fresh_full_receipts():
+    draft = ("pull_request", "opened", True)
+    ready = ("pull_request", "ready_for_review", False)
+    cases = [
+        receipt_fixture(COMBINED, event, run)
+        for run, event in enumerate((draft, ready, draft, ready), start=101)
+    ]
+    candidate, results, receipts = cases[-1]
+    assert all(receipt_failure(*case) is None for case in cases)
+    assert len({case[0]["run"] for case in cases}) == 4
+    for previous, _, old in cases[:-1]:
+        assert previous["tested"] == candidate["tested"]
+        assert receipt_failure(candidate, results, old) is not None
+    assert receipt_failure(candidate, results, receipts[:-1]) == (HISTORY, "missing")
+    assert receipt_failure(candidate, results | {HISTORY: "failure"}, receipts) == (
+        HISTORY,
+        "result",
+    )
+
+
+def test_dispatch_validates_history_at_merge_and_other_jobs_at_head():
+    candidate, results, receipts = receipt_fixture(COMBINED, OCCURRENCES[-1])
+    assert receipts[-1]["checkout"] == candidate["tested"] != candidate["head"]
+    assert receipts[0]["checkout"] == candidate["head"]
+    for i in (0, -1):
+        wrong = receipts.copy()
+        wrong[i] = receipts[i] | {"checkout": receipts[-1 if i == 0 else 0]["checkout"]}
+        assert receipt_failure(candidate, results, wrong) == (receipts[i]["leg"], "checkout")
+
+
+def test_receipt_evaluation_rejects_malformed_or_unrelated_proof():
+    candidate, results, receipts = receipt_fixture(COMBINED, OCCURRENCES[0])
+    for change in (
+        {"blob": "9" * 40},
+        {"workflow": 457635107},
+        {"event": "schedule"},
+        {"attempt": True},
+        {"run": 0},
+        {"draft": 1},
+        {"tested": candidate["head"]},
+    ):
+        assert receipt_failure(candidate | change, results, receipts) == ("candidate", "identity")
+    for invalid in (None, [None], [{"leg": []}]):
+        assert receipt_failure(candidate, results, invalid) == ("candidate", "malformed")
+    assert receipt_failure(candidate, results, [*receipts, {"leg": "private"}]) == (
+        "candidate",
+        "membership",
+    )
+    assert receipt_failure(candidate, results | {"private": "success"}, receipts) == (
+        "candidate",
+        "membership",
+    )
 
 
 class History:
