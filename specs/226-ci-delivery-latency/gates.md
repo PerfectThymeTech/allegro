@@ -11,7 +11,7 @@ analyze_passes: 10
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -154,3 +154,5 @@ operational authorization is claimed.
 - 2026-12-17 — Revised order for Q9 only: after renewed approval T016–T028 by phase, then T030 → T015 → T029. All 31 task lines identical to c81fd9bd including checkboxes. T015 remains open for retained history, independent same-cutoff comparison, timed maintainer diagnosis and per-job overhead proof before T029, convergence and merge. No new evidence claimed.
 - 2026-12-17 — Analyze pass 10 at a651d87b669478d388577fa98ecf4b917a88dcae passed: 20/20 FRs, 5/5 buildable SCs, 6/6 field groups, 31 tasks mapped; SC-004/005 remain rollout targets. No unresolved findings, accepted risks or parallel file conflicts. Checklist 16/16. Simulated file-order progression: T016–020, T021–023, T024–028, then T030 → T015 → T029. No acceptance change. Q10 requests renewed approval of this order under unchanged offline restrictions and four Q8 review deadlines. T015 evidence is still outstanding. No implementation started under this proposal.
 - 2026-12-17 — Approved for implementation by @marvinbuss (Q10:A, PR #236 comment 7812113888) at a651d87b669478d388577fa98ecf4b917a88dcae. Resume offline-only T016–T028 by phase, then T030, T015 and T029. Keep all evidence mandatory before convergence and merge, the four Q8 design-review deferrals and all operational restrictions. No live reads, workflow or permission changes, dispatch, activation, enforcement or merge.
+- 2026-12-17 — Implement session: Phase 4 US2, T016–T020 only. Q10 verified, no competing continuation; 16/16 checklist items checked. Offline fixtures and pure decision only.
+- 2026-12-17 — T016: 41 paired offline fixture checks, no decision import. Complete quickstart policy/static rerun after cold backend startup timeout: 251 passed, 2 existing symlink cases unavailable on this Windows host. No thresholds or checks changed; hosted proof remains required.

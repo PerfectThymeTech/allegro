@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 from contextlib import contextmanager, nullcontext
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,6 +17,122 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github/workflows"
+
+
+def controller_snapshot(*, same_head=False):
+    """Synthetic, normalized provider evidence. IDs intentionally run against time order."""
+    previous, current = "a" * 40, "b" * 40
+    common = dict(
+        repository="PerfectThymeTech/allegro",
+        workflow_id=398048547,
+        path=".github/workflows/ci.yml",
+        event="pull_request",
+        run_attempt=1,
+        head_repo="example/fork",
+        pull_requests=[7],
+    )
+    return {
+        "trigger": dict(
+            common, id=100, head_sha=current, created_at="2026-12-17T10:05:00Z", status="queued"
+        ),
+        "target": dict(
+            common,
+            id=200,
+            head_sha=current if same_head else previous,
+            created_at="2026-12-17T10:02:00Z",
+            status="in_progress",
+        ),
+        "pr": dict(number=7, state="open", draft=False, head_sha=current, head_repo="example/fork"),
+        "commits_complete": True,
+        "commits": [previous, current],
+        "comparison": dict(base=previous, head=current, status="ahead"),
+        "timeline_complete": True,
+        "timeline": [
+            {"event": "ready_for_review", "at": "2026-12-17T10:01:00Z"},
+            {"event": "convert_to_draft", "at": "2026-12-17T10:03:00Z"},
+            {"event": "ready_for_review", "at": "2026-12-17T10:04:00Z"},
+        ],
+    }
+
+
+def controller_cases():
+    for same_head in (False, True):
+        first = controller_snapshot(same_head=same_head)
+        label = "ready" if same_head else "revision"
+        yield pytest.param((first, deepcopy(first), 200, None), id=label)
+        for section, field, value in (
+            ("pr", "head_sha", "c" * 40),
+            ("trigger", "run_attempt", 2),
+            ("trigger", "id", 101),
+            ("target", "id", 201),
+            ("target", "run_attempt", 2),
+            ("target", "status", "completed"),
+            ("target", "head_repo", "another/fork"),
+            ("timeline", -1, {"event": "ready_for_review", "at": "2026-12-17T10:04:30Z"}),
+        ):
+            second = deepcopy(first)
+            second[section][field] = value
+            yield pytest.param(
+                (first, second, None, (section, field, value)),
+                id=f"{label}-recheck-{section}-{field}",
+            )
+        yield pytest.param((first, None, None, "unavailable"), id=f"{label}-recheck-error")
+
+    cases = [
+        ("duplicate-after-completion", "target", "status", "completed"),
+        ("stale", "trigger", "head_sha", "c" * 40),
+        ("cross-pr", "target", "pull_requests", [8]),
+        ("ambiguous", "trigger", "pull_requests", [7, 8]),
+        ("other-source", "target", "head_repo", "other/fork"),
+        ("other-repository", "trigger", "repository", "other/project"),
+        ("other-workflow", "target", "workflow_id", 457635107),
+        ("other-path", "trigger", "path", ".github/workflows/windows-validation.yml"),
+        ("rerun", "target", "run_attempt", 2),
+        ("closed", "pr", "state", "closed"),
+        ("tie", "target", "created_at", "2026-12-17T10:05:00Z"),
+        ("not-ancestor", "comparison", "status", "diverged"),
+        ("wrong-base", "comparison", "base", "c" * 40),
+    ]
+    for event in ("merge_group", "push", "workflow_dispatch"):
+        for section in ("trigger", "target"):
+            cases.append((f"{section}-{event}", section, "event", event))
+    for label, section, field, value in cases:
+        first = controller_snapshot()
+        first[section][field] = value
+        yield pytest.param((first, deepcopy(first), None, None), id=label)
+    for status in ("queued", "in_progress"):
+        first = controller_snapshot(same_head=True)
+        first["target"].update(status=status, created_at="2026-12-17T10:04:01Z")
+        yield pytest.param((first, deepcopy(first), None, None), id=f"protected-ready-{status}")
+
+
+@pytest.fixture(params=list(controller_cases()))
+def controller_pair(request):
+    return deepcopy(request.param)
+
+
+def test_paired_controller_evidence_has_only_the_intended_recheck_change(controller_pair):
+    first, second, expected, change = controller_pair
+    trigger, target = first["trigger"], first["target"]
+    assert trigger["id"] != target["id"]
+    if expected is not None:
+        assert target["created_at"] < trigger["created_at"]
+        assert expected == target["id"] > trigger["id"]
+        if target["head_sha"] == trigger["head_sha"]:
+            earlier, draft, ready = first["timeline"]
+            assert earlier["at"] < target["created_at"] < draft["at"]
+            assert draft["at"] < ready["at"] < trigger["created_at"]
+        else:
+            assert first["commits"] == [target["head_sha"], trigger["head_sha"]]
+    if change == "unavailable":
+        assert second is None
+        return
+    assert first is not second and first["target"] is not second["target"]
+    if change:
+        section, field, value = change
+        assert second[section][field] == value != first[section][field]
+        second[section][field] = first[section][field]
+    assert first == second
 
 
 @pytest.fixture
