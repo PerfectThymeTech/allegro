@@ -1,5 +1,7 @@
 """Full-corpus Markdown checks and stable Mermaid source locations."""
 
+import base64
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -106,6 +108,130 @@ def test_missing_corpus_fails_before_renderer_preparation(verify_docs, tmp_path,
 
 def events(capsys):
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+
+@pytest.fixture
+def candidate(verify_docs, tmp_path, monkeypatch):
+    tool = tmp_path / "mermaid"
+    tool.mkdir()
+    cli = "@mermaid-js/mermaid-cli"
+    manifest = {"name": "allegro-mermaid", "version": "1.0.0", "dependencies": {cli: "12.0.0"}}
+    (tool / "package.json").write_text(json.dumps({**manifest, "private": True}))
+    payload = b"test package"
+    digest = hashlib.sha512(payload).digest()
+    package = {
+        "version": "12.0.0",
+        "resolved": f"https://registry.npmjs.org/{cli}/-/mermaid-cli-12.0.0.tgz",
+        "integrity": "sha512-" + base64.b64encode(digest).decode(),
+    }
+    lock = tool / "package-lock.json"
+    lock.write_text(
+        json.dumps(
+            {"lockfileVersion": 3, "packages": {"": manifest, f"node_modules/{cli}": package}}
+        )
+    )
+    state = SimpleNamespace(
+        downloads=tmp_path / "downloads",
+        lock=lock,
+        runtime=("win32", "x64", "24.22.3"),
+        node=r"C:\Program Files\nodejs\node.exe",
+        version="12.0.0",
+        installs=[],
+        payload=payload,
+        registry="https://mirror.example.invalid/npm/",
+    )
+    monkeypatch.setattr(verify_docs, "MERMAID", tool)
+    monkeypatch.setattr(verify_docs, "node_runtime", lambda values: (state.node, *state.runtime))
+    monkeypatch.setattr(verify_docs, "npm_launcher", lambda: ["node", "npm-cli.js"])
+    monkeypatch.setattr(verify_docs, "environment", lambda: {"NPM_CONFIG_REGISTRY": state.registry})
+
+    def execute(arguments, values, log, *, cwd, timeout):
+        assert 0 < timeout <= 300
+        entry = cwd / "node_modules" / cli / "src/cli.js"
+        if "ci" in arguments:
+            assert not entry.exists() and cwd != tool
+            assert {"--ignore-scripts", "--no-audit", "--no-fund"} <= set(arguments)
+            assert values["PUPPETEER_SKIP_DOWNLOAD"] == "true"
+            assert state.registry + cli in (cwd / "package-lock.json").read_text()
+            cache = Path(values["NPM_CONFIG_CACHE"]) / "_cacache/content-v2/sha512"
+            name = digest.hex()
+            blob = cache / name[:2] / name[2:4] / name[4:]
+            offline = "--offline" in arguments
+            state.installs.append(offline)
+            if offline:
+                assert blob.read_bytes() == payload
+            else:
+                assert not blob.exists()
+                blob.parent.mkdir(parents=True)
+                blob.write_bytes(state.payload)
+                (cache.parent / "metadata").write_text("must not be saved")
+            entry.parent.mkdir(parents=True)
+            entry.write_text("fixture")
+        else:
+            assert arguments == [state.node, str(entry), "--version"]
+            log.write_text(state.version + "\n")
+
+    monkeypatch.setattr(verify_docs, "run_renderer", execute)
+    return state
+
+
+def test_candidate_cold_then_verified_offline_in_a_fresh_workspace(verify_docs, candidate):
+    with verify_docs.candidate_renderer(candidate.downloads) as cold:
+        assert not cold.hit
+        assert cold.command[0] == candidate.node
+        entry = Path(cold.command[1])
+        assert entry.is_file() and not entry.is_relative_to(candidate.downloads)
+        assert hashlib.sha256(candidate.lock.read_bytes()).hexdigest() in cold.key
+    assert not entry.exists()
+    files = [p for p in candidate.downloads.rglob("*") if p.is_file()]
+    assert [p.read_bytes() for p in files] == [candidate.payload]
+    candidate.registry = "https://unreachable.example.invalid/"
+    with verify_docs.candidate_renderer(candidate.downloads, cold.key) as warm:
+        assert warm.hit and warm.command != cold.command and warm.key == cold.key
+    assert candidate.installs == [False, True]
+    assert "example.invalid" not in candidate.lock.read_text()
+
+
+@pytest.mark.parametrize(
+    "reason", ["unavailable", "partial", "corrupt", "extra", "platform", "arch", "node", "lock"]
+)
+def test_candidate_cache_miss_is_one_clean_cold_install(verify_docs, candidate, reason):
+    with verify_docs.candidate_renderer(candidate.downloads) as cold:
+        key = cold.key
+    blob = next(p for p in candidate.downloads.rglob("*") if p.is_file())
+    if reason == "unavailable":
+        key = None
+    elif reason == "partial":
+        blob.unlink()
+    elif reason == "corrupt":
+        blob.write_bytes(b"corrupt")
+    elif reason == "extra":
+        (candidate.downloads / "metadata").write_text("unexpected")
+    elif reason == "lock":
+        candidate.lock.write_text(candidate.lock.read_text() + "\n")
+    else:
+        runtime = list(candidate.runtime)
+        runtime[["platform", "arch", "node"].index(reason)] = "different"
+        candidate.runtime = tuple(runtime)
+    with verify_docs.candidate_renderer(candidate.downloads, key) as other:
+        assert not other.hit
+        if reason in {"platform", "arch", "node", "lock"}:
+            assert cold.key != other.key
+    assert candidate.installs == [False, False]
+    assert not (candidate.downloads / "metadata").exists()
+
+
+@pytest.mark.parametrize("change", ["payload", "version"])
+def test_candidate_bad_fresh_bytes_or_cli_are_fatal(verify_docs, candidate, change):
+    if change == "payload":
+        candidate.payload = b"wrong bytes"
+    else:
+        candidate.version = "12.0.1"
+    with pytest.raises(RuntimeError, match="mermaid_(integrity|cli_version)_invalid"):
+        with verify_docs.candidate_renderer(candidate.downloads):
+            pytest.fail("unverified renderer returned")
+    assert candidate.installs == [False]
+    assert not candidate.downloads.exists()
 
 
 @pytest.fixture
