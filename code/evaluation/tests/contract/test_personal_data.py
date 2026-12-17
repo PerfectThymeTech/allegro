@@ -13,114 +13,127 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from evaluation.api import create_app
 from evaluation.settings import ADMIN, EDITOR, READER
 from tests.http import sender
-from tests.samples import DATA, FRESH, PCM, REAL, TEXT, VOICE, copy_of, publish_text, wav
+from tests.samples import DATA, FRESH, PCM, REAL, TEXT, VOICE, copy_of, stage_voice, wav
 
 pytestmark = pytest.mark.quick
 
 
-def test_protected_access_disabled_delete_and_audit(protected, dataset_api, audit, blob):
+def test_protected_access_disabled_delete_and_audit(dataset_api, records, audit, blob):
     async def run():
-        await dataset_api("POST", "/v1/datasets", 403, REAL, roles=[EDITOR, ADMIN])
-        wrong = {**DATA, "source": "recorded_calls"}
-        for path, body in [
-            ("/v1/datasets", wrong),
-            ("/v1/drafts", {"kind": "datasets", "changes": wrong}),
+        for body, status, code in [
+            (REAL, 403, "real_data_disabled"),
+            ({**DATA, "classification": "real"}, 403, "real_data_disabled"),
+            ({**DATA, "source": "recorded_calls"}, 422, "recorded_calls_require_real"),
         ]:
-            result = await protected("POST", path, 422, body)
-            assert result.json()["code"] == "recorded_calls_require_real"
-        saved, case = await publish_text(protected)
-        pin = saved.headers["location"]
-        for path in (pin, pin + "/cases", pin + "/cases/" + case):
-            for roles, status in [
-                ([EDITOR], 403),
-                (["Test.User"], 403),
-                ([ADMIN], 200),
-                ([READER], 200),
+            for path, data in [
+                ("/v1/datasets", body),
+                ("/v1/drafts", {"kind": "datasets", "changes": body}),
             ]:
-                before = len(audit.events)
-                response = await protected("GET", path, status, roles=roles)
-                assert len(audit.events) == before + 1
-                event = list(audit.events.values())[-1]
-                assert event["correlationId"] == response.headers["x-correlation-id"]
-                assert event["outcome"] == ("denied" if status == 403 else "success")
-            await dataset_api("GET", path, 403, roles=[ADMIN])
+                result = await dataset_api(
+                    "POST", path, status, data, roles=[EDITOR, ADMIN, READER]
+                )
+                assert result.json()["code"] == code
+        assert not records.records and not blob.objects
+        assert [e["outcome"] for e in audit.events.values()] == ["denied"] * 6
+        assert DATA["name"] not in str(audit.events)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("marker", ["head", "pin", "member"])
+def test_history_copy_and_replay_recheck_policy(marker, dataset_api, cosmos, records, audit, blob):
+    async def run():
+        body = {**DATA, "cases": [{**TEXT, **FRESH}]}
+        saved = await dataset_api("POST", "/v1/datasets", 201, body, key="original")
+        pin = saved.headers["location"]
+        asset = saved.json()["id"]
+        case = (await dataset_api("GET", pin, 200)).json()["content"]["cases"][0]
+        if marker == "head":
+            cosmos.records["tenant", "head:datasets:" + asset]["policy"] = "real"
+        elif marker == "pin":
+            cosmos.records["tenant", f"pin:datasets:{asset}:v1"]["real"] = True
+        else:
+            chunk = next(item for item in records.records.values() if "entries" in item)
+            chunk["entries"][0][1]["sourcePolicy"] = "real"
+        blob.fail_next("read", AssertionError("restricted payload"))
+        for path in (
+            pin,
+            pin + "/cases",
+            pin + "/cases/" + case,
+            pin + "/cases/" + case + "/audio",
+        ):
+            for roles in ([EDITOR], ["Test.User"], [ADMIN], [READER], [EDITOR, ADMIN, READER]):
+                response = await dataset_api("GET", path, 403, roles=roles)
+                events = [
+                    e
+                    for e in audit.events.values()
+                    if e["correlationId"] == response.headers["x-correlation-id"]
+                ]
+                assert len(events) == 1 and events[0]["outcome"] == "denied"
+                assert "expiresAt" not in response.text
+        copy = copy_of(saved, case)
+        await dataset_api("POST", "/v1/datasets", 403, body, key="original")
+        denied = await dataset_api("POST", "/v1/datasets", 403, {**DATA, "cases": [copy]})
+        reads = [
+            e
+            for e in audit.events.values()
+            if e["action"] == "read" and e["correlationId"] == denied.headers["x-correlation-id"]
+        ]
+        assert len(reads) == 1 and reads[0]["entityId"] == asset and reads[0]["outcome"] == "denied"
+        await dataset_api("POST", pin[:-3], 403, DATA, etag=saved.headers["etag"])
+        private = await dataset_api(
+            "POST", "/v1/drafts", 201, {"kind": "datasets", "changes": DATA}
+        )
+        await dataset_api(
+            "POST", private.headers["location"] + "/cases", 403, copy, etag=private.headers["etag"]
+        )
+        await dataset_api("DELETE", pin, 403, roles=[ADMIN, READER])
+        assert "read" in blob.failures
         await dataset_api("DELETE", pin, 204)
         assert not blob.objects and TEXT["name"] not in str(audit.events)
 
     asyncio.run(run())
 
 
-def test_raise_protects_history_staging_and_all_copy_paths(protected, dataset_api, audit):
+def test_restricted_draft_only_allows_owner_discard(dataset_api, cosmos, blob):
     async def run():
-        saved, case = await publish_text(protected, DATA)
-        pin = saved.headers["location"]
-        draft = await protected(
-            "POST",
-            "/v1/drafts",
-            201,
-            {
-                "kind": "datasets",
-                "assetId": saved.json()["id"],
-                "baseEtag": saved.headers["etag"],
-                "changes": DATA,
-            },
-        )
-        path = draft.headers["location"]
-        reserved = await protected("POST", path + "/cases", 201, FRESH, etag=draft.headers["etag"])
-        audio = reserved.headers["location"] + "/audio"
-        staged = await protected(
-            "PUT", audio, 204, wav(), media="audio/wav", etag=reserved.headers["etag"]
-        )
-        raised = await protected("POST", pin[:-3], 201, REAL, etag=saved.headers["etag"])
-        await protected("GET", pin, 403, roles=[EDITOR])
-        assert (await protected("GET", pin, 200)).json()["content"]["classification"] == "synthetic"
-        await protected("GET", path, 403, roles=[EDITOR])
-        await protected("GET", audio, 403, sub="other")
-        await dataset_api(
-            "PUT",
-            audio,
-            403,
-            wav(),
-            media="audio/wav",
-            etag=staged.headers["etag"],
-            roles=[EDITOR, ADMIN],
-        )
-        denied = await protected("POST", pin[:-3], 422, DATA, etag=raised.headers["etag"])
-        assert denied.json()["code"] == "classification_downgrade"
-        attempts = [e["outcome"] for e in audit.events.values() if e["action"] == "classification"]
-        assert attempts == ["success", "denied"]
-        copy = copy_of(saved, case)
-        for target, status in [(DATA, 422), (REAL, 201)]:
-            body = {**target, "cases": [copy]}
-            await protected("POST", "/v1/datasets", 403, body, roles=[EDITOR])
-            response = await protected("POST", "/v1/datasets", status, body)
-            if status == 422:
-                assert response.json()["code"] == "classification_downgrade"
-            reads = [
-                e
-                for e in audit.events.values()
-                if e["action"] == "read"
-                and e["correlationId"] == response.headers["x-correlation-id"]
-            ]
-            assert len(reads) == 1 and reads[0]["entityId"] == saved.json()["id"]
-        private = await protected("POST", "/v1/drafts", 201, {"kind": "datasets", "changes": DATA})
-        await protected(
-            "POST", private.headers["location"] + "/cases", 422, copy, etag=private.headers["etag"]
-        )
+        path, case, etag = await stage_voice(dataset_api)
+        cosmos.records["tenant", "draft:" + path.split("/")[-1]]["real"] = True
+        audio = f"{path}/cases/{case}/audio"
+        blob.fail_next("read", AssertionError("restricted draft"))
+        for method, target, body in [
+            ("GET", path, None),
+            ("GET", audio, None),
+            ("PUT", path, DATA),
+            ("POST", path + "/save", None),
+            ("POST", path + "/cases", FRESH),
+            ("PUT", audio, wav()),
+        ]:
+            await dataset_api(
+                method,
+                target,
+                403,
+                body,
+                roles=[EDITOR, ADMIN, READER],
+                etag=etag,
+                media="audio/wav" if isinstance(body, bytes) else "application/json",
+            )
+        await dataset_api("DELETE", path, 403, sub="other", etag=etag)
+        assert "read" in blob.failures
+        await dataset_api("DELETE", path, 204, etag=etag)
+        assert not blob.objects
 
     asyncio.run(run())
 
 
 def test_source_owner_binds_reference_time_digest_and_classification(
-    real_settings, cosmos, records, audit, clock, assertion, blob, catalogue, signing_key
+    settings, cosmos, records, audit, clock, assertion, blob, catalogue, signing_key
 ):
     async def run():
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        settings = replace(
-            real_settings, source_owners={"chat": ("conversations", key.public_key())}
-        )
+        trust = replace(settings, source_owners={"chat": ("conversations", key.public_key())})
         send = sender(
-            create_app(settings, cosmos, records, audit, clock.now, blob=blob, catalogue=catalogue),
+            create_app(trust, cosmos, records, audit, clock.now, blob=blob, catalogue=catalogue),
             assertion,
         )
         now = int(clock.now().timestamp())
@@ -133,7 +146,7 @@ def test_source_owner_binds_reference_time_digest_and_classification(
             "tid": "tenant",
             "sourceType": "chat",
             "sourceId": "sample",
-            "classification": "real",
+            "classification": "synthetic",
             "firstStoredAt": first,
             "sha256": sha256(
                 json.dumps(TEXT, sort_keys=True, separators=(",", ":")).encode()
@@ -157,22 +170,26 @@ def test_source_owner_binds_reference_time_digest_and_classification(
                 {**claims, field: "wrong"},
             ]:
                 case = {**TEXT, "origin": signed(invalid)}
-                failed = await send("POST", "/v1/datasets", 422, {**REAL, "cases": [case]})
+                failed = await send("POST", "/v1/datasets", 422, {**DATA, "cases": [case]})
                 assert failed.json()["code"] == "unverified_origin"
         for bad in [
             signed(claims, signing_key),
             signed({**claims, "exp": now}),
             signed({**claims, "firstStoredAt": (clock.now() + timedelta(seconds=1)).isoformat()}),
         ]:
-            await send("POST", "/v1/datasets", 422, {**REAL, "cases": [{**TEXT, "origin": bad}]})
+            await send("POST", "/v1/datasets", 422, {**DATA, "cases": [{**TEXT, "origin": bad}]})
         case = {**TEXT, "origin": origin}
-        await send("POST", "/v1/datasets", 422, {**DATA, "cases": [case]})
-        await send("POST", "/v1/datasets", 422, {**REAL, "cases": [{**case, "name": "changed"}]})
+        restricted = signed({**claims, "classification": "real"})
+        refused = await send(
+            "POST", "/v1/datasets", 403, {**DATA, "cases": [{**TEXT, "origin": restricted}]}
+        )
+        assert refused.json()["code"] == "real_data_disabled"
+        await send("POST", "/v1/datasets", 422, {**DATA, "cases": [{**case, "name": "changed"}]})
         assert not blob.objects
-        saved = await send("POST", "/v1/datasets", 201, {**REAL, "cases": [case]})
+        saved = await send("POST", "/v1/datasets", 201, {**DATA, "cases": [case]})
         path = saved.headers["location"]
-        case_id = (await send("GET", path, 200, roles=[READER])).json()["content"]["cases"][0]
-        detail = await send("GET", path + "/cases/" + case_id, 200, roles=[READER])
+        case_id = (await send("GET", path, 200, roles=[ADMIN])).json()["content"]["cases"][0]
+        detail = await send("GET", path + "/cases/" + case_id, 200, roles=["Test.User"])
         assert detail.json()["firstStoredAt"] == first
         assert origin["attestation"] not in str((records.records, cosmos.records, audit.events))
         voice = signed(
@@ -186,7 +203,7 @@ def test_source_owner_binds_reference_time_digest_and_classification(
         )
         owner = [EDITOR, READER]
         draft = await send(
-            "POST", "/v1/drafts", 201, {"kind": "datasets", "changes": REAL}, roles=owner
+            "POST", "/v1/drafts", 201, {"kind": "datasets", "changes": DATA}, roles=owner
         )
         path = draft.headers["location"]
         reserved = await send(

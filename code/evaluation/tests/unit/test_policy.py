@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import replace
+from itertools import combinations
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -25,8 +26,9 @@ def test_trust_and_nonce_store_must_be_available(settings, assertion, clock, cos
     cosmos.fail_next("commit", TimeoutError())
     with pytest.raises(TimeoutError):
         asyncio.run(Verifier(settings, cosmos, clock.now).verify(*args))
-    with pytest.raises(ValueError, match="invalid_evaluation_settings"):
-        replace(settings, allow_real_personal_data="false")
+    for stale in (True, False, "false"):
+        with pytest.raises(TypeError):
+            replace(settings, allow_real_personal_data=stale)
 
 
 def test_two_replicas_cannot_reuse_a_nonce(settings, assertion, clock, cosmos):
@@ -61,31 +63,31 @@ def test_reject_invalid_assertions(settings, assertion, clock, cosmos, claims):
         asyncio.run(verifier.verify(assertion(**claims), "GET", "/v1/counts", b""))
 
 
-def test_access_is_additive_but_scoped(settings):
-    assert not settings.allow_real_personal_data
-    enabled = replace(settings, allow_real_personal_data=True)
-    manager = Actor("editor", frozenset({MANAGER}))
-    admin = Actor("admin", frozenset({ADMIN}))
-    tester = Actor("tester", frozenset({"Test.User", READER}))
-    authorize(settings, manager, "delete", real=True)
-    authorize(enabled, tester, "rate", real=True)
-    authorize(enabled, admin, "read", real=True)
-    authorize(settings, manager, "draft", owner="editor")
-    for actor, action in [
-        (admin, "write"),
-        (admin, "rate"),
-        (tester, "draft"),
-        (tester, "write"),
-        (Actor("x", frozenset()), "read"),
-    ]:
-        with pytest.raises(Refusal, match="permission_denied"):
-            authorize(enabled, actor, action)
-    with pytest.raises(Refusal, match="permission_denied"):
-        authorize(enabled, manager, "read", real=True)
-    with pytest.raises(Refusal, match="permission_denied"):
-        authorize(enabled, manager, "draft", owner="other")
-    with pytest.raises(Refusal, match="real_data_disabled"):
-        authorize(settings, admin, "read", real=True)
+def test_access_is_additive_but_scoped(settings, monkeypatch):
+    monkeypatch.setattr(type(settings), "allow_real_personal_data", True, raising=False)
+    grants = (MANAGER, ADMIN, READER, settings.tester_role)
+    for n in range(len(grants) + 1):
+        for roles in combinations(grants, n):
+            actor = Actor("editor", frozenset(roles))
+            editor, tester = MANAGER in roles, settings.tester_role in roles
+            for action, allowed in {
+                "read": editor or tester or ADMIN in roles,
+                "write": editor,
+                "draft": editor,
+                "rate": editor or tester,
+                "delete": editor,
+                "discard": editor,
+            }.items():
+                for real in (False, True):
+                    if allowed and (not real or action in {"delete", "discard"}):
+                        authorize(settings, actor, action, real=real, owner="editor")
+                    else:
+                        code = "real_data_disabled" if allowed else "permission_denied"
+                        with pytest.raises(Refusal, match=code):
+                            authorize(settings, actor, action, real=real, owner="editor")
+            for action in ("draft", "discard"):
+                with pytest.raises(Refusal, match="permission_denied"):
+                    authorize(settings, actor, action, owner="other")
 
 
 @pytest.mark.parametrize(

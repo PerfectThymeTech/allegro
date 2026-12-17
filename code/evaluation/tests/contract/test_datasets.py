@@ -200,7 +200,7 @@ def test_revalidate_draft_after_catalogue_change(
         for field, code in (("targets", "unknown_target"), ("scenarios", "unknown_scenario_code")):
             revised = replace(catalogue, version="v2", **{field: frozenset()})
             app = create_app(
-                replace(settings, allow_real_personal_data=True),
+                settings,
                 cosmos,
                 records,
                 audit,
@@ -215,12 +215,12 @@ def test_revalidate_draft_after_catalogue_change(
             promotion = await sender(app, assertion)(
                 "PUT",
                 path,
-                422,
+                403,
                 {**DATA, "classification": "real", "cases": [case.json()["caseId"]]},
                 roles=["Configuration.Manager", "Evaluation.PersonalData.Reader"],
                 etag=edit.headers["etag"],
             )
-            assert promotion.json()["code"] == code
+            assert promotion.json()["code"] == "real_data_disabled"
             assert (await dataset_api("GET", path, 200)).headers["etag"] == edit.headers["etag"]
         await dataset_api(
             "PUT",

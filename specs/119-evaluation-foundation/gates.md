@@ -11,7 +11,7 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -100,3 +100,4 @@ on the human's behalf.
 - 2026-12-16 — Revised tasks: 30 retained, 21 open. T028/T031/T049 historical only, T032 retention slice kept; T033 transferred unpassed to #252. T050-T055 correct prior code after approval. T043-T048 cover application delivery only. All 66 canonical fields cited.
 - 2026-12-16 — Analysis pass 6 clean at 4136d3a7: 31 active requirements and 16 success criteria mapped, 66/66 fields cited, 16/16 checklist. No unresolved findings or accepted risks. Both earlier approvals superseded. Awaiting explicit human approval to start T050 only as the next task, not T033 or any live action.
 - 2026-12-17 — Approved for implementation by @marvinbuss in #183 comment 7789665563: 4136d3a73eb0466dbcb58045f40ae71eec5e0003, pass 6 at efa33845. T050 first, non-personal foundation only. No live actions; T033 unpassed under #252.
+- 2026-12-17 — implement session: T050–T055 (Phase 6, US5; test-first foundation isolation)

@@ -115,13 +115,30 @@ def test_stale_draft_survives_sign_out_and_conflict(send, clock):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("origin", ["session", "recording"])
-def test_signed_origin_survives_private_draft_until_first_publication(send, origin):
+def test_recording_cannot_enter_caller_or_draft(send, records, audit):
+    async def run():
+        for target, data in (
+            (CALLERS, CALLER),
+            ("/v1/drafts", {"kind": "callers", "changes": CALLER}),
+        ):
+            denied = await send("POST", target, 403, data, caller_origin="recording")
+            assert denied.json()["code"] == "real_data_disabled"
+        assert not records.records
+        assert [event["outcome"] for event in audit.events.values()] == ["denied", "denied"]
+
+    asyncio.run(run())
+
+
+def test_signed_origin_survives_private_draft_until_first_publication(send):
     async def run():
         for field in ("reviewState", "origin", "caller_origin"):
             await send("POST", CALLERS, 422, {**CALLER, field: "ready"})
         draft = await send(
-            "POST", "/v1/drafts", 201, {"kind": "callers", "changes": CALLER}, caller_origin=origin
+            "POST",
+            "/v1/drafts",
+            201,
+            {"kind": "callers", "changes": CALLER},
+            caller_origin="session",
         )
         path = draft.headers["location"]
         updated = await send("PUT", path, 204, CALLER, etag=draft.headers["etag"])
@@ -150,7 +167,7 @@ def test_direct_signed_origin_and_validation_cannot_be_bypassed(send):
             "/v1/drafts",
             422,
             {"kind": "judges", "changes": JUDGE},
-            caller_origin="recording",
+            caller_origin="session",
         )
         await send("POST", CALLERS, 422, {**CALLER, "tools": [{"name": "run_conversation"}]})
         oversized = {**CALLER, "instructions": "é" * 2048 + "private"}
@@ -158,7 +175,7 @@ def test_direct_signed_origin_and_validation_cannot_be_bypassed(send):
             (CALLERS, oversized),
             ("/v1/drafts", {"kind": "callers", "changes": oversized}),
         ]:
-            error = await send("POST", path, 422, data, caller_origin="recording")
+            error = await send("POST", path, 422, data, caller_origin="session")
             assert error.json()["path"] == "instructions"
             assert error.json()["code"] == "limit_exceeded"
             assert "private" not in error.text

@@ -101,7 +101,8 @@ def test_origin_is_server_controlled_and_unknown_sources_fail_closed():
     from evaluation.callers import review_state
 
     assert review_state(None) == "ready"
-    for origin in ("session", "recording"):
-        assert review_state(origin) == "needs_review"
+    assert review_state("session") == "needs_review"
+    with pytest.raises(Refusal, match="real_data_disabled"):
+        review_state("recording")
     with pytest.raises(Refusal, match="unverified_origin"):
         review_state("unrecognized")
