@@ -1,6 +1,8 @@
 """Offline replay of Foundation run and per-attempt job responses."""
 
 import json
+from copy import deepcopy
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -180,3 +182,232 @@ def test_wrong_attempt_and_run_identities_are_rejected(delivery):
     with pytest.raises(ValueError, match="identity"):
         raw = dict(response("runs")["workflow_runs"][3], run_attempt=False)
         delivery.normalize_run(raw, {}, repository="example/fixture")
+
+
+START = "2026-12-14T00:00:00Z"
+END = "2026-12-21T00:00:00Z"
+REPO = "example/fixture"
+
+
+class History:
+    """Paginated REST responses; every read consumes one unit of shared quota."""
+
+    def __init__(self):
+        self.runs = response("runs")["workflow_runs"]
+        self.jobs = response("jobs_by_attempt")
+        self.details = response("run_details")
+        self.checks = response("checks_by_head")
+        self.calls = []
+        self.remaining = 1000
+        self.saturated = False
+
+    def __call__(self, path, params):
+        self.calls.append(path)
+        self.remaining -= 1
+        if path == "actions/workflows/ci.yml/runs":
+            start, end = params["created"].split("..")
+            rows = [r for r in self.runs if start <= r["created_at"] <= end]
+            page = params["page"]
+            assert params["per_page"] == 100
+            if self.saturated and start == START and end.startswith("2026-12-20"):
+                return {"total_count": 1000, "workflow_runs": rows[:100]}, self.remaining
+            return {
+                "total_count": len(rows),
+                "workflow_runs": rows[(page - 1) * 100 : page * 100],
+            }, self.remaining
+        if path.endswith("/jobs"):
+            _, _, run, _, attempt, _ = path.split("/")
+            return self.jobs[f"{run}/{attempt}"], self.remaining
+        if path.startswith("actions/runs/"):
+            return self.details[path.removeprefix("actions/runs/")], self.remaining
+        if path.endswith("/annotations"):
+            return response("annotations_by_check").get(path.split("/")[1], []), self.remaining
+        if path.endswith("/check-runs"):
+            return self.checks.get(
+                path.split("/")[1], {"total_count": 0, "check_runs": []}
+            ), self.remaining
+        assert path == "contents/.github/workflows/ci.yml"
+        return response("workflow_by_commit")[params["ref"]], self.remaining
+
+
+def collect(delivery, history, **kwargs):
+    return delivery.collect(
+        delivery.Reader(REPO, history, **kwargs.pop("limits", {})), START, END, cutoff=END, **kwargs
+    )
+
+
+def test_independent_results_and_first_failure(delivery):
+    data = collect(delivery, History())
+    assert not data.gaps
+    runs = data.runs
+    assert set(runs) == set(range(101, 106))
+    assert runs[103].draft and not runs[104].draft
+    assert runs[103].required_s == runs[103].project_s == 120
+    assert runs[104].project_s == 120 and runs[104].required_s == 180
+    assert runs[102].required_s == 120  # main has no SDD check
+    assert runs[101].first_failure_s == 2390 and runs[101].failure_source == "step"
+    assert runs[105].required_s is None and runs[105].exclusion == "cancelled"
+
+
+@pytest.mark.parametrize(
+    "defect", ["old", "other-pr", "workflow", "app", "duplicate", "skipped", "pending"]
+)
+def test_stale_or_ambiguous_sdd_never_falls_back_to_project(delivery, defect):
+    history = History()
+    checks = history.checks["3" * 40]["check_runs"]
+    if defect == "old":
+        history.details["503"]["created_at"] = "2026-12-16T11:59:00Z"
+    if defect == "other-pr":
+        history.details["503"]["pull_requests"] = [{"number": 9}]
+    if defect == "workflow":
+        history.details["503"]["path"] = "untrusted"
+    if defect == "app":
+        checks[0]["app"]["slug"] = "other"
+    if defect == "duplicate":
+        checks.append(
+            dict(checks[0], id=5041, details_url=checks[0]["details_url"].replace("5031", "5041"))
+        )
+        history.checks["3" * 40]["total_count"] += 1
+    if defect in ("skipped", "pending"):
+        checks[0]["conclusion"] = None if defect == "pending" else defect
+    run = collect(delivery, history).runs[104]
+    assert run.required_s is None and run.project_s == 120 and run.exclusion
+
+
+def burst(count):
+    history = History()
+    main = history.runs[3]
+    history.runs = []
+    for n in range(1000, 1000 + count):
+        history.runs.append(dict(main, id=n))
+        page = deepcopy(history.jobs["102/1"])
+        for i, job in enumerate(page["jobs"]):
+            job.update(run_id=n, id=n * 10 + i)
+            if i < 2:
+                job["check_run_url"] = f"https://api.github.com/repos/{REPO}/check-runs/{job['id']}"
+        history.jobs[f"{n}/1"] = page
+    return history
+
+
+def test_split_quota_week_overlap_recovery_and_late_retry(delivery):
+    history = burst(416)
+    history.saturated = True
+    history.remaining -= 250
+    partial = collect(delivery, history)
+    assert 0 < len(partial.runs) < 416 and partial.gaps and history.remaining >= 50
+    assert partial.cursor and partial.unfinished
+    original = history.runs[0].copy()
+    history.details["1000/attempts/1"] = original
+    history.runs[0].update(run_attempt=2, updated_at="2026-12-17T12:00:00Z")
+    history.jobs["1000/2"] = {
+        "total_count": 1,
+        "jobs": [
+            dict(
+                history.jobs["1000/1"]["jobs"][-1],
+                run_attempt=2,
+                id=90000,
+                started_at="2026-12-17T11:59:00Z",
+                completed_at="2026-12-17T12:00:00Z",
+            )
+        ],
+    }
+    history.remaining = 1000
+    saved = delivery.dump_slice(partial)
+    restored = delivery.load_slice(saved, repository=REPO, cutoff=END)
+    recovered = collect(delivery, history, previous=[restored, restored])
+    assert not recovered.gaps and len(recovered.runs) == 416
+    assert recovered.runs[1000].retries == 1 and history.remaining >= 50
+    history.remaining = 5000
+    reference = collect(delivery, history, limits={"limit": 3000})
+    assert 5000 - history.remaining > 1000
+    assert delivery.report(recovered) == delivery.report(reference)
+
+
+def test_partial_read_is_explicit_and_resumable(delivery):
+    history = History()
+    partial = collect(delivery, history, limits={"limit": 2})
+    assert len(history.calls) == 2 and partial.gaps
+    assert "incomplete" in delivery.markdown(delivery.report(partial)).lower()
+    assert not collect(delivery, history, previous=[partial]).gaps
+
+
+def test_slice_rejects_untrusted_expired_or_malformed_records(delivery):
+    data = collect(delivery, History())
+    saved = delivery.dump_slice(data)
+    assert b"check_run_url" not in saved and b"https:" not in saved
+    assert delivery.load_slice(saved, repository=REPO, cutoff=END) == data
+    for bad in (
+        b"{}",
+        saved + b"x",
+        b"[" * 10000,
+        saved.replace(b'"success"', b'"private"'),
+        saved.replace(b'"native"', b'"private"'),
+    ):
+        with pytest.raises(ValueError):
+            delivery.load_slice(bad, repository=REPO, cutoff=END)
+    for repo, cutoff in [("other/repo", END), (REPO, START), (REPO, "2027-01-05T00:00:00Z")]:
+        with pytest.raises(ValueError):
+            delivery.load_slice(saved, repository=repo, cutoff=cutoff)
+
+
+def test_inventory_and_cohorts_are_revision_event_and_platform_specific(delivery):
+    history = History()
+    historical = collect(delivery, history, inventories={("a" * 40, "push"): delivery.BASELINE})
+    assert "native:windows-2022" in historical.runs[102].required
+    history.jobs["102/1"]["jobs"].pop(1)
+    history.jobs["102/1"]["total_count"] -= 1
+    ubuntu = tuple(leg for leg in delivery.BASELINE if "windows" not in leg)
+    current = collect(delivery, history, inventories={("a" * 40, "push"): ubuntu})
+    assert current.runs[102].required == ubuntu and not current.runs[102].attempts[1].missing
+    assert current.runs[101].required is None
+    report = delivery.report(historical)
+    assert {row["event"] for row in report["cohorts"]} >= {"pr-draft", "pr-ready", "main", "queue"}
+    native = [row for row in report["jobs"] if row["job"] == "native" and row["event"] == "main"]
+    assert {row["os"] for row in native} == {"windows-2022", "ubuntu-24.04"}
+    assert all(row["execution_s"]["median"] == 60 for row in native)
+    assert any(
+        row["id"] == "audit" and row["duration_s"]["median"] == 20 for row in report["phases"]
+    )
+
+
+def test_demand_denominators_thresholds_cancellation_and_before_after(delivery):
+    assert delivery.distribution(range(1, 31), 30)["median"] == 15.5
+    assert delivery.distribution(range(1, 31), 30)["p95"] == 29
+    assert delivery.distribution([1] * 50, 29)["provisional"]
+    history = burst(30)
+    inventory = {("a" * 40, "push"): delivery.BASELINE}
+    data = collect(delivery, history, inventories=inventory)
+    (cohort,) = delivery.report(data)["cohorts"]
+    assert cohort["required_s"]["runs"] == 30 and not cohort["required_s"]["provisional"]
+    history.runs[-1]["conclusion"] = "cancelled"
+    data = collect(delivery, history, inventories=inventory)
+    (cohort,) = delivery.report(data)["cohorts"]
+    assert cohort["required_s"]["runs"] == 29 and cohort["required_s"]["provisional"]
+    assert cohort["cancelled_share"] == pytest.approx(1 / 30)
+    assert cohort["minutes"]["cancelled"] == pytest.approx(305 / 60)
+    adoption = (datetime.fromisoformat(START) + timedelta(days=3)).astimezone(UTC).isoformat()
+    periods = delivery.report(
+        collect(delivery, History()), boundary=adoption.replace("+00:00", "Z")
+    )["periods"]
+    assert [p["starts"] for p in periods] == [5, 0]
+    assert periods[0]["starts_per_day"] == pytest.approx(5 / 3)
+
+
+def test_cli_window_json_markdown_and_failure_codes(delivery, capsys):
+    args = ["--from", START, "--until", END, "--run", "104"]
+    assert (
+        delivery.main(
+            args + ["--format", "json"], reader=delivery.Reader(REPO, History()), cutoff=END
+        )
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert [r["id"] for r in report["runs"]] == [104]
+    assert report["cutoff"] == END and report["schema"] == 1
+    assert delivery.main(args, reader=delivery.Reader(REPO, History()), cutoff=END) == 0
+    text = capsys.readouterr().out
+    assert text.index("Queue") < text.index("Phases") and "104" in text and "provisional" in text
+    assert delivery.main(args, reader=delivery.Reader(REPO, History(), limit=1), cutoff=END) == 1
+    with pytest.raises(SystemExit) as error:
+        delivery.main(["--from", START, "--until", "2026-12-23T00:00:00Z"])
+    assert error.value.code == 2

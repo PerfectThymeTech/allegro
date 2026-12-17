@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Gate ledger: 226-ci-delivery-latency
@@ -74,3 +74,5 @@ on the human's behalf.
 - 2026-12-16 — resumed: T002 (Phase 2: Foundation)
 - 2026-12-16 — implement session: T002–T005 (Phase 2: Foundation)
 - 2026-12-16 — paused after T005: Phase 2: Foundation done
+- 2026-12-17 — resumed: T006 at b990561, PR #236 comment 7789946201. Standard for approved offline reporting and opt-in numeric instrumentation: no changed validation, authority, dispatch, new access or scheduled cost. Enhanced review and renewed approval needed before affected workflow or trust-boundary changes.
+- 2026-12-17 — implement session: T006–T012 (Phase 3 independent reporting only; pause before shared workflows)
