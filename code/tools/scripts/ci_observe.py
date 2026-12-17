@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
+from unittest import TestResult
 from uuid import uuid4
 
 TITLE = "delivery-v1"
@@ -124,6 +125,49 @@ def encode(payload: dict) -> str:
     return text
 
 
+def summary(payload: dict) -> str:
+    """Render only values accepted by the bounded notice contract, without publishing."""
+    encode(payload)
+    rows = [
+        f"### {payload['job']} ({payload['os']}) · cache: {payload['cache']}",
+        "| Phase | Outcome | ms | Passed/failed/skipped |",
+        "| --- | --- | ---: | --- |",
+    ]
+    for phase in payload["phases"]:
+        totals = "unavailable"
+        if "passed" in phase:
+            totals = f"{phase['passed']}/{phase['failed']}/{phase['skipped']}"
+            if phase["id"] == "probe" and phase["outcome"] == "success":
+                totals += " (includes expected failure)"
+        rows.append(
+            f"| {phase['id']} #{phase['ordinal']} | {phase['outcome']} "
+            f"| {phase['elapsed_ms']} | {totals} |"
+        )
+    return "\n".join(rows)
+
+
+def harness_counts(result: TestResult) -> dict[str, int]:
+    """Count each completed unittest once, even on multiple failing subtests."""
+    if result.shouldStop or result.expectedFailures or result.unexpectedSuccesses:
+        return {}
+    failed = {id(getattr(t, "test_case", t)) for t, _ in result.failures + result.errors}
+    skipped = {id(getattr(t, "test_case", t)) for t, _ in result.skipped} - failed
+    passed = result.testsRun - len(failed) - len(skipped)
+    if passed < 0:
+        return {}
+    return {"passed": passed, "failed": len(failed), "skipped": len(skipped)}
+
+
+def probe_counts(proof: dict) -> dict[str, int]:
+    """Recognize only the completed pass/fail/restore sequence from verify_failure_gate."""
+    expected = {"baseline_exit": 0, "broken_exit": 1, "restored_exit": 0}
+    if proof.get("fixture_cleaned") is not True or any(
+        type(proof.get(key)) is not int or proof[key] != value for key, value in expected.items()
+    ):
+        return {}
+    return {"passed": 2, "failed": 1, "skipped": 0}
+
+
 def _unique(pairs: list[tuple]) -> dict:
     result = dict(pairs)
     if len(result) != len(pairs):
@@ -204,6 +248,8 @@ class Recorder:
 def cache_state(evidence: str | None, *, enabled=True) -> str:
     if not enabled:
         return "not-applicable"
+    if not isinstance(evidence, str):
+        return "unknown"
     return {"true": "hit", "false": "miss", "partial": "partial"}.get(evidence, "unknown")
 
 

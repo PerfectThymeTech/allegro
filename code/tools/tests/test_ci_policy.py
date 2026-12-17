@@ -1,7 +1,15 @@
 """Read-only reporting must not become a validation dependency."""
 
+import importlib
+import os
 import re
+import shutil
+import socket
+import subprocess
+import sys
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -55,6 +63,112 @@ def test_normal_producers_have_no_delivery_wiring():
     ):
         source = path.read_text(encoding="utf-8")
         assert not re.search(r"CI_DELIVERY_|ci_observe|ci_delivery|delivery-v1", source), path
+
+
+def test_offline_install_upgrade_and_rollback_preserve_commands(tmp_path, monkeypatch, capsys):
+    source = ROOT / "code/tools/scripts"
+    scripts = tmp_path / "code/tools/scripts"
+    scripts.mkdir(parents=True)
+    producers = ("ci", "run_pester", "verify_terraform", "smoke", "test_images")
+    tools = ("ci_observe", "ci_delivery")
+    for name in producers:
+        shutil.copyfile(source / f"{name}.py", scripts / f"{name}.py")
+    contract = Path("code/contracts/foundation.openapi.json")
+    (tmp_path / contract).parent.mkdir()
+    shutil.copyfile(ROOT / contract, tmp_path / contract)
+    monkeypatch.syspath_prepend(str(scripts))
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **kw: pytest.fail("network"))
+    monkeypatch.setattr(shutil, "which", lambda _: "pwsh")
+    monkeypatch.setattr(
+        os, "environ", {"PYTEST_PLUGINS": "existing", "GH_TOKEN": "dummy", "GITHUB_TOKEN": "dummy"}
+    )
+    for name in producers + tools:
+        # Restore even modules that were not loaded before this test.
+        monkeypatch.setitem(sys.modules, name, None)
+    calls = []
+
+    def run(command, **options):
+        calls.append((command, options))
+        return SimpleNamespace(returncode=7 if command[0] == "pwsh" else 0)
+
+    @contextmanager
+    def spawn(command, *, cwd, env):
+        calls.append((command, cwd, env))
+        yield SimpleNamespace(wait=lambda timeout: 0), ci.ChildOutput()
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    def docker(*args):
+        calls.append(args)
+        if args[0] == "build":
+            raise subprocess.TimeoutExpired("docker", 1)
+        return "linux"
+
+    def trace():
+        calls.clear()
+        for command in ("quick", "test", "e2e"):
+            monkeypatch.setattr(sys, "argv", ["ci.py", command])
+            ci.main()
+        ci.run("uv", "run", "--project", "code/tools", "pytest", "code/tools/tests")
+        assert pester.main(tmp_path) == 7
+        calls.append(terraform.verification_environment(tmp_path))
+        with pytest.raises(subprocess.TimeoutExpired):
+            images.main()
+        assert calls[-1][:2] == ("volume", "rm")
+        return calls.copy()
+
+    output = tmp_path / "output"
+    output.mkdir()
+    stale = output / "delivery-0.json"
+    stale.write_bytes(b"old")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    settings = [None, "", "bad\0path", str(stale), str(output), str(empty)]
+    if os.name != "nt":
+        link = tmp_path / "alias"
+        link.symlink_to(empty, target_is_directory=True)
+        settings.append(str(link))
+    baseline = {}
+    for stage in ("base", "upgrade", "rollback", "clean-install"):
+        for name in producers + tools:
+            sys.modules.pop(name, None)
+        for name in tools:
+            path = scripts / f"{name}.py"
+            if stage == "rollback":
+                path.unlink()
+            elif stage != "base":
+                shutil.copyfile(source / path.name, path)
+        ci = importlib.import_module("ci")
+        pester = importlib.import_module("run_pester")
+        terraform = importlib.import_module("verify_terraform")
+        images = importlib.import_module("test_images")
+        assert not any(name in sys.modules for name in tools)
+        monkeypatch.setattr(ci, "management_workspace", lambda: nullcontext(tmp_path))
+        monkeypatch.setattr(ci, "owned_process", spawn)
+        monkeypatch.setattr(images, "free_ports", lambda n: (8001, 8002))
+        monkeypatch.setattr(images, "uuid4", lambda: SimpleNamespace(hex="fixture"))
+        monkeypatch.setattr(images, "docker", docker)
+        for setting in settings:
+            for key in ("CI_DELIVERY_DIR", "CI_DELIVERY_COUNTS"):
+                if setting is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = setting if key.endswith("DIR") else str(empty / "counts")
+            before = os.environ.copy()
+            if stage in ("upgrade", "clean-install"):
+                module = importlib.import_module("ci_delivery")
+                assert Path(module.__file__).parent == scripts
+                assert not hasattr(sys.modules["ci_observe"], "pytest_configure")
+            result = trace()
+            if stage == "base":
+                baseline[setting] = result
+            else:
+                assert result == baseline[setting]
+            assert os.environ == before
+            assert list(output.iterdir()) == [stale] and stale.read_bytes() == b"old"
+            assert not list(empty.iterdir())
+    assert capsys.readouterr() == ("", "")
 
 
 def test_completed_utc_week_and_collection_limits(delivery):

@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import unittest
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -39,6 +40,65 @@ def test_round_trip_uses_only_single_line_allowlisted_fields(observe, notice):
     assert observe.decode([notice, notice]) is None
     assert observe.decode([dict(notice, title="delivery-v2")]) is None
     assert observe.decode([dict(notice, annotation_level="warning")]) is None
+
+
+def test_summary_and_notice_keep_probe_separate_and_cache_unknown(observe, notice):
+    payload = json.loads(notice["message"])
+    proof = dict(baseline_exit=0, broken_exit=1, restored_exit=0, fixture_cleaned=True)
+    recorder = observe.Recorder()
+    with recorder.phase("probe") as counts:
+        counts.update(observe.probe_counts(proof))
+    payload["phases"].extend(recorder.phases)
+    payload["cache"] = observe.cache_state(None)
+    summary = observe.summary(payload)
+    assert "cache: unknown" in summary
+    assert "test #1 | success | 30000 | 12/0/1" in summary
+    assert "probe #1 | success" in summary and "2/1/0" in summary
+    assert "expected failure" in summary
+    assert observe.decode([dict(notice, message=observe.encode(payload))]) == payload
+    for invalid in (dict(broken_exit=0), dict(restored_exit=False), dict(fixture_cleaned=False)):
+        assert observe.probe_counts(proof | invalid) == {}
+    for change in ({"cache": "secret"}, {"profile": "private"}, {"phases": [{"id": "raw"}]}):
+        with pytest.raises(ValueError, match="^Invalid delivery notice$"):
+            observe.summary(payload | change)
+
+
+def test_unittest_harness_counts_do_not_disclose_tests_or_double_count(observe, notice):
+    class Harness(unittest.TestCase):
+        def test_ok(self):
+            pass
+
+        def test_skipped(self):
+            self.skipTest("private reason")
+
+        def test_failed(self):
+            for i in range(2):
+                with self.subTest(i=i):
+                    self.fail("private assertion")
+
+        def test_error(self):
+            raise ValueError("private error")
+
+    result = unittest.TestResult()
+    unittest.defaultTestLoader.loadTestsFromTestCase(Harness).run(result)
+    assert not result.wasSuccessful()
+    counts = observe.harness_counts(result)
+    assert counts == {"passed": 1, "failed": 2, "skipped": 1}
+    payload = json.loads(notice["message"])
+    phase = dict(id="harness", ordinal=1, elapsed_ms=130, outcome="failure", **counts)
+    payload.update(job="harness", os="ubuntu-latest", phases=[phase])
+    summary = observe.summary(payload)
+    assert "harness #1 | failure | 130 | 1/2/1" in summary
+    assert "private" not in summary + observe.encode(payload)
+    result.stop()
+    assert observe.harness_counts(result) == {}
+
+
+def test_incomplete_phase_never_implies_zero_tests(observe, notice):
+    payload = json.loads(notice["message"])
+    payload["phases"] = [dict(id="tools", ordinal=1, elapsed_ms=14, outcome="cancelled")]
+    assert "tools #1 | cancelled | 14 | unavailable" in observe.summary(payload)
+    assert observe.cache_state([]) == "unknown"
 
 
 @pytest.mark.parametrize(
@@ -418,6 +478,25 @@ def test_disabled_or_broken_recording_preserves_pytest_exit(observe, tmp_path):
         assert sink is None
         raise subprocess.CalledProcessError(5, ["pytest"])
     assert exc.value.returncode == 5 and path.read_bytes() == b""
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'{"passed":1,"failed":0}',
+        b'{"passed":1,"failed":0,"skipped":false}',
+        b'{"passed":1,"failed":0,"skipped":0,"passed":2}',
+        b'{"passed":1,"failed":0,"skipped":0,"profile":"private"}',
+        b" " * 257,
+    ],
+)
+def test_invalid_child_totals_are_removed_without_hiding_interruption(observe, tmp_path, content):
+    with pytest.raises(KeyboardInterrupt), observe.observe_counts("tools", tmp_path) as sink:
+        sink.write_bytes(content)
+        raise KeyboardInterrupt
+    assert not sink.exists()
+    (row,) = observe.read_phases(tmp_path)
+    assert row["outcome"] == "failure" and not observe.COUNTERS.intersection(row)
 
 
 @pytest.mark.parametrize("os_name", ["ubuntu-24.04", "windows-2022"])
