@@ -2,12 +2,17 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 8
-status: open
+status: superseded
 ---
 
 # Protected evaluation design decisions
 
-## Q1: Revised default-off implementation
+## Superseded pass 8 request
+
+This request was not approved. Constitution v5 requires a new explicit
+decision on the proposed review timing, revised design and tasks.
+
+### Prior Q1: Revised default-off implementation
 
 **Question:** After independent domain-owner review, do you approve [design `5e8829ac`](https://github.com/PerfectThymeTech/allegro/tree/5e8829ac8922b3b631e42fe52f8f3aafefbd4999/specs/192-azure-synthetic-evaluation) and T060–T071 for default-off implementation and offline tests only?
 

@@ -1,12 +1,12 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 4
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 5
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 8
 accepted_risks: 0
 approval: pending
@@ -36,6 +36,41 @@ on the human's behalf.
 | `converge` | `/speckit-converge` reported `Converged` |
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
 | `review_rounds` | Rounds of automated review triage on the pull request (decisions are in the PR's triage summary comments) |
+
+## Proposed review deferral
+
+**Pending human decision, not granted.** Enhanced track, Constitution 5.0.0
+X/XI. Only the pending disabled pre-production design and T060–T071 are in
+scope. The [earlier approval](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7752009201)
+does not transfer. Existing deployment review and all earlier obligations stand.
+
+Rationale: at `cb6f69e0` against `04be7209`, the sole tracked environment
+(`int`) omits both settings. No workflow, effective permission, deployed app
+source or image target changes. Synthetic resources and grants are conditional;
+the omitted mock plan contained none. The increment can be reverted without
+live state changes. This preliminary assessment is **not** final merge proof.
+
+| Proposed deferred independent design review | Accountable owner | Activation issue and evidence required |
+| --- | --- | --- |
+| Azure platform/identity | Azure platform owner for `int` | [#250](https://github.com/PerfectThymeTech/allegro/issues/250): authenticate the one operation, verify identity scope, cleanup, recovery and cost controls |
+| Terraform delivery/networking | Protected `app_environment` delivery owner | [#251](https://github.com/PerfectThymeTech/allegro/issues/251): verify frozen proof, state and access continuity, network isolation, DNS and rollback |
+| Evaluation/privacy | Evaluation privacy owner for the model increment | [#252](https://github.com/PerfectThymeTech/allegro/issues/252): verify synthetic-only inputs, regional handling, content-free reporting and independent live qualification gates |
+
+Before merge, the #192 maintainer must link the tested head, base, all
+environment comparisons and passing T069 evidence for defaults, absent and
+invalid settings, upgrade, rollback and zero new live effects, including
+publication, grants, writes, privacy and costs. Keep independent code/spec
+reviews, CI, scans, convergence and human merge. Any effect or uncertainty
+invalidates the proposal: stop, reopen affected gates and obtain owner
+reviews and fresh approval first.
+
+If explicitly approved, **all three** owners must independently record
+reviewer identity, scope, resulting revision, decision, evidence and resolved
+findings here and on the linked issues before the earlier of first activation
+or **any** affected live operation, including publication, planning,
+provisioning, deployment or qualification. No waiting until #252 runs.
+Retain #250 and #251 as separate activation holds. No owner disposition,
+implementation approval, live authorization or waiver is recorded here.
 
 ## Accepted risks
 
@@ -149,3 +184,5 @@ on the human's behalf.
 - 2026-12-17 — Analysis pass 8: review target fa0b2d59458590a4be264239ea75124eaaf82f4c supersedes pass 7. All 24 FR, 8 SC, 25 scenarios, 70 constrained fields and 16/16 checklist items covered; no unresolved artifact findings or accepted risks. Awaiting independent Azure platform/identity, Terraform delivery/networking, and evaluation/privacy owner reviews of this Enhanced design, then explicit approval for T060-T071 offline only. #250/#251 remain activation holds.
 - 2026-12-17 — Final Enhanced review target: https://github.com/PerfectThymeTech/allegro/tree/5e8829ac8922b3b631e42fe52f8f3aafefbd4999/specs/192-azure-synthetic-evaluation supersedes fa0b2d59 for review. Quickstart Mermaid punctuation repaired; pass 8 spec, plan and tasks unchanged. Offline Markdown validation passed (221 documents); all 107 diagrams rendered in batches with the pinned CLI after local Chromium process failures. All three owner reviews and approval remain pending.
 - 2026-12-17 — Open review map after integrating main 97e30144 (planned, not resolved): [#251 protected application-only plans](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4950851290) → T060–T063; [#250 asynchronous Start and named cleanup](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4951132513) → T064–T067; [#252 handoff regression and verification](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4954904345) → T068–T069; [model and Language 63/64 boundary](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4955301816) → T070–T071. Design 5e8829ac8922b3b631e42fe52f8f3aafefbd4999 unchanged. All three independent owner reviews, approval and both activation holds remain outstanding.
+- 2026-12-17 — Reopened clarify through converge at cb6f69e0 under constitution 5.0.0 (04be7209), X/XI and Governance. The maintainer requested consideration of the disabled increment exception for pending T060–T071, not approval. Pass 8 request superseded; no retroactive change to earlier commitments or authorization.
+- 2026-12-17 — Clarification round 5: maintainer direction to apply v5 where eligible incorporated as a proposal only. Rechecked isolation, rollback and first-operation deadline; no unresolved scope questions, 16/16 checklist. Human deferral decision still pending.

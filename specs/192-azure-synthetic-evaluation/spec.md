@@ -44,6 +44,15 @@ The revised design requires fresh implementation approval for disabled code
 and offline tests only. No publication, deployment, permission expansion,
 activation or live result is authorized.
 
+This is a reversible pre-production increment, not a rollout. Under
+[Constitution X and XI](../../.specify/memory/constitution.md#x-specification-before-code)
+only a human may approve moving the three Enhanced domain design reviews
+past implementation and merge. See the [proposed record](gates.md#proposed-review-deferral).
+Every deferred owner must review the resulting revision and resolve findings
+before first activation **or any affected live operation, whichever is earlier**.
+That includes publication, live planning, provisioning, deployment and
+qualification. Each action still needs separate authorization.
+
 ## Clarifications
 
 ### Session 2026-12-17
@@ -64,6 +73,10 @@ after [independent review](https://github.com/PerfectThymeTech/allegro/pull/193#
   [private-client limit](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4955301816)
   to both model and Language account labels. Include the 63/64 boundary
   regression in the design for independent review, not implementation approval.
+- Q: Does applying constitution v5 approve deferral? → A: No. The maintainer
+  requested an eligibility assessment and a single proposal for human decision
+  on the revised design, tasks and three specific deferrals. Preserve all
+  previously approved controls, both activation holds and #252 qualification.
 
 ### Session 2026-12-15
 
@@ -207,6 +220,12 @@ evidence, the plan or apply is refused before any resource is created.
     model or Language account label is 63 characters long, **Then** it passes
     the name check. At 64 characters, reject that field before provisioning,
     without truncating it, echoing its value or relaxing the private client.
+11. **Given** the reviewed baseline and every environment, **When** this
+    increment is installed, upgraded or rolled back with absent, off or
+    invalid settings, **Then** existing service behavior and access remain
+    intact. Invalid input fails before effects. No new live processing,
+    disclosure, permissions, infrastructure, publication, writes or charges
+    result. Uncertainty about isolation or reversibility blocks deferral.
 
 ---
 
@@ -343,6 +362,10 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   Model and Language account names MUST each fit one DNS label of at most
   63 ASCII characters. Reject longer names during configuration validation
   before plan or apply, preserving the existing syntax and uniqueness rules.
+  The disabled increment MUST stay inactive in every environment, including
+  upgrades and rollback. Before merge, tests and configuration comparisons
+  MUST prove unchanged ordinary behavior and no new live effects. A flag,
+  missing workflow or reviewer assertion alone is insufficient.
 - **FR-002**: The environment MUST reuse the existing network, private DNS,
   managed identity, model deployment and monitoring patterns, and MUST be
   deployable independently of both foundation and model consumer. #192 is the sole
@@ -554,6 +577,11 @@ and operation. Never report them from offline tests or require them to build.
   cost controls prevent activation. For each account type, offline checks
   accept a valid 63-character label and reject a 64-character label in
   both configuration validation and private hostname validation.
+  For every environment and the absent/off, invalid, upgrade and rollback
+  cases, compare with the reviewed baseline: zero new effective privileges,
+  synthetic publications, provider calls, resources, live writes, privacy
+  changes or cost. Missing evidence blocks merge; any new effect or uncertain
+  isolation requires independent domain reviews before renewed approval.
 - **SC-002**: With any FR-004 item missing, stale or insufficient, 100 % of
   plans and applies fail before any evaluation resource changes. Otherwise
   valid evidence passes the age check at 30 days but fails at 31 days.
