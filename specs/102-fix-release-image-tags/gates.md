@@ -1,13 +1,13 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 6
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 4
+analyze: in-progress
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -153,3 +153,4 @@ on the human's behalf.
 - 2026-12-17 — Clarify round 6: applied the explicit request to separate inactive work where feasible and the existing maintainer Q1:A/Q2:A decisions (PR comment 7799683748). No new intent questions or deferrals; 16/16 requirements checklist items remain checked. An offline-only child is a proposal for human decision, not authority to start T038. Prior approval question superseded, not answered.
 - 2026-12-17 — Plan updated: on main 04be7209 the publisher has no path exclusion, and the integration preview retains images.yml plus reachable scripts and manual repair. No X deferral requested or approved. Proposed Standard child: release tooling owns O1–O3, test-only comparison and rollback proof; separate child approval before code. CI and release own proof before any main push; release engineering owns future activation under #102. Four parent reviews still pending.
 - 2026-12-17 — Tasks updated: O1–O3 are a two-step handoff to a separate child, not selectable on #196. Keep 37 historical tasks, 11 gated parent tasks; bind tests to behavior changes, serialize shared release tests, require transfer proof with workflow assertions and read-only recovery. Approval stays pending.
+- 2026-12-17 — Analyze pass 5 on design 78262508bbd077fccac39e0f4c23193c4d8f2f15: 1 critical finding posted as a question (X1). Active callers and shared workflow exclude #196 from disabled treatment. Request only a child boundary decision. All 26 parent FR/SC and 26 constrained fields mapped; O1–O3 separate. Seven unresolved reviews; no risk acceptance, review deferral, hold evidence or implementation approval.
