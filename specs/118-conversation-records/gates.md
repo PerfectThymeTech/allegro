@@ -15,7 +15,7 @@ implement: in-progress
 converge: in-progress
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 23
+review_rounds: 24
 updated: 2026-12-17
 ---
 
@@ -159,3 +159,4 @@ on the human's behalf.
 - 2026-12-17 — Review r4954753005, applied per r4955100629 (FR-024/025, T042/T045): only remote_hangup reproduced a false success. Count only close_requested and expired as success. All 83 focused cases passed, including all five closure reasons, immediate and committed status, one observation, authenticated receipt settlement and repeated close. T065 and existing limits unchanged.
 - 2026-12-17 — review round 23: 1 applied, 0 rejected, 0 escalated (r4954753005: maintainer-approved provider hangup fix already at head in 8bea105f)
 - 2026-12-17 — Review 6384126250 (FR-007, T015/T021): reproduced one instead of two interruptions when ACK A arrived after audible reply B. Re-arm on the first audible output after a nonduplicate accepted delegation, not on silence, duplicate input or the prior tail. Both ACK orders now retain both offsets. 281 focused tests and 13 pressure/boundary cases passed. All 25 caller pairs matched parity, exact loss and frame limits. The existing T065 turn limits still failed in all five Windows modes; no threshold, format or storage change.
+- 2026-12-17 — review round 24: 0 applied, 0 rejected, 1 escalated (r4960710422: triage round limit reached; gateway HTTP 504 tool timeout classification awaits a maintainer decision)
