@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 3
 accepted_risks: 0
@@ -172,3 +172,4 @@ and human merge are not deferred. Live SC-003/004 remain pending on #267.
 - 2026-12-17 — Reopened clarification and dependent gates for the unapproved disabled revision after Constitution 5.0.0 (#270, main 04be720). Reassess A1 under X and XI without changing the Enhanced track or waiving any review. No earlier approval, test or nomination establishes approval of deferral, implementation, merge or any live operation.
 - 2026-12-17 — Clarification rescan under v5: retained the maintainer decisions 7804567314 and 7805045740 on disabled-only delivery and consent. US2, FR-002 and SC-001 now expressly cover invalid inputs, reversible upgrades and zero new live effects. All 16 checklist items remain satisfied; no new product questions or visual changes. Prior A1 timing question superseded, not answered or waived. A combined deferral/design/task decision is still required.
 - 2026-12-17 — Proposed X/XI deferral recorded above with the rationale, T046–T047 proof, three accountable reviews, #267 and reversal path. The active main-push publisher is a separate pre-merge blocker until publication prevention is verified or the first-operation gates are met. No exceptions to CI, independent code/spec review or human authority.
+- 2026-12-17 — T046 and T047 revised under X: test-first unbound defaults, invalid settings, legacy status, no extra probes, rollback, all-environment and cost comparison, and release-trigger review. No implementation or completion claims.
