@@ -1,12 +1,12 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 3
-plan: done
-tasks: done
-analyze: in-progress
+clarify_rounds: 4
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -135,3 +135,5 @@ on the human's behalf.
 - 2026-12-17 — Tasks updated: preserve T001–T037 and add T038–T048 unchecked for the four decisions, external prerequisites and proof. No new implementation is authorized. Shared workflow and platform wiring are dedicated dependencies.
 - 2026-12-17 — Review round 13 reconciled from PR #196 comment 7792927333 (run 49958847337 could not commit the ledger): 0 applied, 0 rejected, 8 escalated. The four design-only directions stand. Additional feedback concerns a protected hold, shared workflow ownership, unguarded rerun/repair guidance and reservation order. No thread disposition or implementation approval inferred.
 - 2026-12-17 — Analyze pass 3 on dbb4161e plus the FR-017/T045 ordering clarification: 24/24 requirements and success criteria mapped, 26/26 model fields covered, 17 scenarios and 48 tasks (11 pending). Two decisions posted: I4 HIGH journal ownership and FR-010 access, C1 CRITICAL protected hold, legacy/rerun and manual recovery exclusion, dedicated CI ownership of existing workflow diff. No accepted risks. Four design directions remain settled; all eight review threads remain open. Awaiting human decisions, independent domain reviews and renewed approval; no implementation or activation.
+- 2026-12-17 — analysis pass 3 answers integrated; spec revision reopened clarify and all downstream gates
+- 2026-12-17 — clarify round 4: 0 questions; revised requirements have no remaining ambiguities
