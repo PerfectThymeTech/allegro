@@ -46,6 +46,8 @@ permissions:
   # Read Copilot's runs for the branch, so the status block shows whether
   # automatic continuation stopped (tooling/ci/auto_continue.py).
   actions: read
+  # The advisory status block links check runs for the exact PR head.
+  checks: read
   contents: read
   pull-requests: write
   issues: write
@@ -268,6 +270,8 @@ jobs:
           PR: ${{ steps.pr.outputs.number }}
           LEDGER_DIR: ${{ steps.eval.outputs.ledger_dir }}
           HARNESS: ${{ steps.harness.outputs.dir }}
+          UNRESOLVED_THREADS: ${{ steps.threads.outputs.unresolved }}
+          ESCALATED_THREADS: ${{ steps.threads.outputs.escalated }}
           # With automatic continuation on, the block says whether the next session
           # starts by itself, using the triage sweep's decision and trust rule.
           SDD_AUTO_CONTINUE: ${{ vars.SDD_AUTO_CONTINUE }}

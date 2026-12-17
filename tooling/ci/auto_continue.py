@@ -27,11 +27,13 @@ When the sweep stops while the block still shows CONTINUES_MARK, it reruns SDD g
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
@@ -54,6 +56,8 @@ LINE_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$")
 TASK_RE = re.compile(r"^\s*- \[([ xX])\] T\d+\b", re.M)
 HISTORY_ENTRY_RE = re.compile(r"^- \d{4}-\d{2}-\d{2} — (.+)$", re.M)
 RELAY_RE = re.compile(r"<!-- sdd-auto-continue:relay((?: [a-z]+=\S*)*) -->")
+MANUAL_RE = re.compile(r"^ {0,3}@copilot\s+continue\b", re.I)
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 LEDGER_PATH_RE = re.compile(r"^specs/[^/]+/gates\.md$")
 # gates.py's pause hint, which the status block replaces while continuation is on.
 MANUAL_HINT = ("To continue, comment `@copilot continue` on the pull request "
@@ -116,7 +120,8 @@ def _stamp(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
-def write_checker(repo: str, blocked_users: str = "") -> Callable[[str], bool]:
+def write_checker(repo: str, blocked_users: str = "", *, strict: bool = False,
+                  deadline: float | None = None) -> Callable[[str], bool]:
     """Whether a login has write access and isn't blocked (gh-aw's GH_AW_GITHUB_BLOCKED_USERS). The
     triage sweep's own check, for the status block."""
     blocked = {u.lower().removesuffix("[bot]") for u in re.split(r"[\s,]+", blocked_users or "") if u}
@@ -127,9 +132,19 @@ def write_checker(repo: str, blocked_users: str = "") -> Callable[[str], bool]:
             return False
         if login not in cache:
             try:
-                data = json.loads(gh_text(["api", f"repos/{repo}/collaborators/{quote(login)}/permission"]))
+                args = ["api", f"repos/{repo}/collaborators/{quote(login)}/permission"]
+                data = json.loads(gh_text(args, deadline=deadline))
+                if strict and not (data.get("role_name") or data.get("permission")):
+                    raise ValueError("couldn't verify comment author permissions")
                 cache[login] = data.get("role_name") in WRITE_ROLES or data.get("permission") in WRITE_ROLES
-            except (subprocess.CalledProcessError, json.JSONDecodeError):
+            except subprocess.CalledProcessError as err:
+                # A 404 is GitHub's definitive answer for someone who isn't a collaborator.
+                if strict and "HTTP 404" not in (err.stderr or ""):
+                    raise
+                cache[login] = False
+            except json.JSONDecodeError:
+                if strict:
+                    raise
                 cache[login] = False
         return cache[login]
 
@@ -148,7 +163,7 @@ def relays(comments: list[dict], trusted: Callable[[dict], bool]) -> list[dict]:
     """Earlier relays, oldest first: their marker attributes and when they were posted."""
     found = []
     for comment in comments:
-        if not trusted(comment):
+        if not RELAY_RE.search(comment.get("body") or "") or not trusted(comment):
             continue
         for match in RELAY_RE.finditer(comment.get("body") or ""):
             attrs = dict(pair.split("=", 1) for pair in match.group(1).split())
@@ -165,19 +180,56 @@ def this_approval(ledger: dict, earlier: list[dict]) -> list[dict]:
     return [r for r in earlier if _int(r.get("approval")) == ledger["approval_round"]]
 
 
+def agent_sessions(runs: list[dict]) -> list[dict]:
+    return sorted((r for r in runs if r.get("path") == AGENT_PATH), key=lambda r: (r["created_at"], r["id"]))
+
+
+def handoff_key(pr: dict, session: dict) -> str:
+    head = pr["head"]
+    if not re.fullmatch(r"[0-9a-f]{40}", head["sha"]) or not isinstance(session["id"], int) or session["id"] <= 0:
+        raise ValueError("invalid paused revision or session ID")
+    identity = [head["repo"]["full_name"], pr["number"], head["ref"], head["sha"], session["id"]]
+    return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+
+
+def manual_command(body: str) -> bool:
+    """Whether any unquoted line outside a code block starts with `@copilot continue`."""
+    fence = ""
+    for line in body.splitlines():
+        if match := FENCE_RE.match(line):
+            marker = match.group(1)
+            if not fence:
+                fence = marker
+            elif marker[0] == fence[0] and len(marker) >= len(fence):
+                fence = ""
+            continue
+        if not fence and MANUAL_RE.match(line):
+            return True
+    return False
+
+
+def manual_resume(comments: list[dict], trusted: Callable[[dict], bool], session: dict) -> bool:
+    return any(manual_command(c.get("body") or "") and not RELAY_RE.search(c["body"])
+               and c["created_at"] > session["created_at"] and trusted(c) for c in comments)
+
+
 def decide(ledger: dict, runs: list[dict], earlier: list[dict], now: datetime, cap: int = CAP) -> dict:
     """What the sweep does for one pull request: `skip`, `relay` (with `session`), or `stop` (with a `key`
     that the 🔔 is posted once for). `runs` are the branch's Actions runs; only Copilot's own count."""
     reason = waiting_reason(ledger)
     if reason:
         return {"action": "skip", "reason": reason}
-    agent = sorted((r for r in runs if r.get("path") == AGENT_PATH), key=lambda r: r.get("created_at") or "")
+    agent = agent_sessions(runs)
     if not agent:
         return {"action": "skip", "reason": "no Copilot session has run on this branch"}
     # Any unfinished session, not only the newest: an older one can still be working on the branch.
     if any(r.get("status") != "completed" for r in agent):
-        return {"action": "skip", "reason": "a Copilot session is running", "expected": True}
-    latest = agent[-1]
+        return {"action": "skip", "reason": "a Copilot session is running", "expected": True, "running": True}
+    return after_session(ledger, agent[-1], earlier, now, cap)
+
+
+def after_session(ledger: dict, latest: dict, earlier: list[dict], now: datetime, cap: int = CAP) -> dict:
+    """Apply the same progress and stop rules before scheduling a wait and after completion."""
     after = str(latest.get("id"))
     followed = [r for r in earlier if r.get("after") == after]
     if followed:
@@ -248,14 +300,21 @@ def apply_note(status_md: str, note: str) -> str:
 
 # --- GitHub I/O -------------------------------------------------------------------
 
-def gh_text(args: list[str], token: str | None = None) -> str:
+def gh_text(args: list[str], token: str | None = None, *, deadline: float | None = None) -> str:
     env = dict(os.environ, GH_TOKEN=token) if token else None
+    timeout = None if deadline is None else deadline - time.monotonic()
+    if timeout is not None and timeout <= 0:
+        raise subprocess.TimeoutExpired("gh", 0)
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, encoding="utf-8",
-                          env=env).stdout
+                          env=env, timeout=timeout).stdout
 
 
-def gh_pages(path: str) -> list:
-    return json.loads(gh_text(["api", "--paginate", "--slurp", path]) or "[]")
+def gh_pages(path: str, *, deadline: float | None = None) -> list:
+    args = ["api", "--paginate", "--slurp", path]
+    pages = json.loads(gh_text(args, deadline=deadline))
+    if not isinstance(pages, list) or not pages:
+        raise ValueError("missing GitHub response pages")
+    return pages
 
 
 def ledger_dir(repo: str, number: int) -> str:
@@ -282,9 +341,12 @@ def read_ledger(repo: str, directory: str, ref: str) -> dict:
                         read_file(repo, f"{directory}/questions.md", ref))
 
 
-def branch_runs(repo: str, branch: str) -> list[dict]:
-    pages = gh_pages(f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}&event=dynamic&per_page=100")
-    return [run for page in pages for run in page.get("workflow_runs", [])]
+def branch_runs(repo: str, branch: str, *, deadline: float | None = None) -> list[dict]:
+    path = f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}&event=dynamic&per_page=100"
+    runs = [run for page in gh_pages(path, deadline=deadline) for run in page["workflow_runs"]]
+    if any(run.get("path") == AGENT_PATH and run.get("head_branch", branch) != branch for run in runs):
+        raise ValueError("Copilot session branch mismatch")
+    return runs
 
 
 def triage_busy_reason(pr: dict) -> str:
@@ -304,8 +366,14 @@ def pr_skip_reason(repo: str, pr: dict) -> str:
     return triage_busy_reason(pr)
 
 
+def paused_work(ledger: dict) -> bool:
+    return bool(ledger["history"] and ledger["history"][-1].lower().startswith("paused")
+                and (ledger["tasks_done"] < ledger["tasks_total"] or ledger["data"].get("converge") == "in-progress"))
+
+
 def check_pr(repo: str, pr: dict, has_write: Callable[[str], bool], relay_token: str, dry_run: bool,
-             now: datetime | None = None) -> tuple[str, str]:
+             now: datetime | None = None, *, handoff: str = "",
+             start_wait: Callable[[dict, dict], tuple[str, str]] | None = None) -> tuple[str, str]:
     """Decide one pull request and carry it out. Returns (action, reason) for the sweep's summary."""
     if reason := pr_skip_reason(repo, pr):
         return "skip", reason
@@ -315,12 +383,27 @@ def check_pr(repo: str, pr: dict, has_write: Callable[[str], bool], relay_token:
     if not directory:
         return "skip", "no single feature ledger in the pull request"
     ledger = read_ledger(repo, directory, head["sha"])
-    if waiting_reason(ledger):
-        return "skip", waiting_reason(ledger)
-    comments = [c for page in gh_pages(f"repos/{repo}/issues/{number}/comments?per_page=100") for c in page]
+    if reason := waiting_reason(ledger):
+        return "skip", reason
+
+    def comments_for_pr() -> list[dict]:
+        return [c for page in gh_pages(f"repos/{repo}/issues/{number}/comments?per_page=100") for c in page]
+
     trusted = comment_trust(has_write)
-    decision = decide(ledger, branch_runs(repo, head["ref"]), relays(comments, trusted),
-                      now or datetime.now(timezone.utc))
+    sessions = agent_sessions(branch_runs(repo, head["ref"]))
+    if handoff and (not sessions or handoff_key(pr, sessions[-1]) != handoff or not paused_work(ledger)):
+        return "skip", "the paused handoff changed or could not be verified"
+    comments = comments_for_pr()
+    earlier = relays(comments, trusted)
+    now = now or datetime.now(timezone.utc)
+    decision = decide(ledger, sessions, earlier, now)
+    if sessions and manual_resume(comments, trusted, sessions[-1]):
+        return "skip", "a maintainer already requested continuation"
+    if (decision.get("running") and start_wait and not handoff and relay_token and paused_work(ledger)
+            and sessions[-1]["status"] in ("in_progress", "completed")
+            and any(s.get("status") == "in_progress" for s in sessions)
+            and after_session(ledger, sessions[-1], earlier, now)["action"] == "relay"):
+        return start_wait(pr, sessions[-1])
     if decision["action"] == "relay":
         if not relay_token:
             return "skip", "GH_AW_AGENT_TOKEN isn't available, so the sweep can't post `@copilot continue`"
@@ -340,10 +423,17 @@ def check_pr(repo: str, pr: dict, has_write: Callable[[str], bool], relay_token:
                       "access and must not be in GH_AW_GITHUB_BLOCKED_USERS for automatic continuation.")
                 return "skip", "the relay token's owner isn't trusted or couldn't be verified; continue manually"
             live = json.loads(gh_text(["api", f"repos/{repo}/pulls/{number}"]))
-            if live.get("state") != "open" or (live.get("head") or {}).get("sha") != head["sha"]:
+            if (live.get("state") != "open" or (live.get("head") or {}).get("sha") != head["sha"]
+                    or live["head"].get("ref") != head["ref"]):
                 return "skip", "the pull request closed or its head changed while checking continuation"
             if reason := pr_skip_reason(repo, live):
                 return "skip", reason
+            # A manual request can be visible before GitHub lists the replacement session.
+            current = branch_runs(repo, head["ref"])
+            comments = comments_for_pr()
+            if (manual_resume(comments, trusted, sessions[-1])
+                    or decide(ledger, current, relays(comments, trusted), now) != decision):
+                return "skip", "sessions or continuation requests changed before posting"
             gh_text(args, token=relay_token)
     elif decision["action"] == "stop":
         args = [sys.executable, str(Path(__file__).with_name("notify.py")), "continue-stopped", "--number", str(number),

@@ -57,8 +57,8 @@ once (see [Security](../security.md)).
 int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) published before the move. Both images
 have already been copied to the new path with their original digests. For verification, preview only:
 expect `skip` for both images. Investigate any other result; **do not rerun `--apply`** for this check.
-Do not deploy int until both digests are verified. Because the tag stays the same, `images-running` can
-pass even if the new image fails to pull and the previous revision is still serving.
+The tag stays the same, but the repository changes. Do not deploy int until both images can be
+pulled from the new path and both digests are verified.
 
 - **Owner and rights**: a maintainer needs read access to the old `ghcr.io/marvinbuss/caller-ai` images and
   both new packages for preview. Only an actual copy requires write access to both new packages.
@@ -390,7 +390,7 @@ PY
    and confirm they match the preview destinations. Follow [Anonymous pulls](#anonymous-pulls) and
    compare the reported digests with the corresponding source digests. Stop on any mismatch.
    Read-only verification ends here; it does not authorize deployment. Only deploy int after both match.
-   After deploying, [verify and record both serving references](#verify-the-deployment).
+   After deploying, [verify and record every served reference](#verify-the-deployment).
 
 ### Anonymous pulls
 
@@ -439,13 +439,36 @@ tag. [Verify the deployment](#verify-the-deployment) after the apply.
 
 ## Verify the deployment
 
-Require both `revisions-healthy` and `images-running` to pass. `revisions-healthy` checks the health of each app's
-latest revision; `images-running` checks only the tag or digest suffix in the app template, not the repository or
-which revision is serving. For both runtime and management, open the Container App's revisions in Azure and
-confirm that the latest revision is active and healthy and that its container uses the full image reference
-(repository plus tag or digest) from the reviewed environment file. Record the full reference of each serving
-revision. If any check fails, do not declare the
-deployment complete; investigate the revision failure or [roll back](#roll-back) if needed.
+After the apply, find **Environment check** in the deployment job summary. Require both checks to pass:
+
+- `revisions-healthy` checks the health of each app's latest revision.
+- `images-running` compares the full image reference (registry, repository and tag or digest) in the reviewed
+  `<env>.tfvars.json` with the app template and every revision receiving traffic. Each app must have at least
+  one serving revision, and every serving revision must be active and healthy.
+
+For runtime and management, copy each serving revision's name and full image reference from the passing
+`images-running` result's `detail` field into the deployment record. If traffic is split, record each
+revision even when the references are identical.
+
+If any check fails, do not declare the deployment complete. Investigate the reported app and reason or
+[roll back](#roll-back) if needed.
+
+## One-time follow-up: historical traffic weights
+
+**Pending — owner: deployment maintainer.** Both stable `Single` apps reported integer `100` for the
+serving revision. Neither returned historical revisions, so their weights are unverified, not zero.
+This is separate from routine image verification. Do not deploy, create a revision or change traffic
+for this check.
+
+1. After the next regular authorized deployment stabilizes, identify serving and historical revisions
+   from the app's traffic routing and deployment record, independently of revision age and weight.
+2. Read every page of the unfiltered `2024-03-01` revision list. Check `properties.trafficWeight`
+   for a positive integer on the serving revision and explicit integer `0` on **each** historical
+   revision. Record only field presence and values by role, without identifiers, raw responses,
+   settings or credentials.
+3. If no history is available, leave this pending until a regular deployment provides it. If roles
+   or pages are inconclusive, keep it open. For missing or contradictory weights, investigate,
+   revise and retest. Never interpret a missing field as zero.
 
 ## Roll back
 
