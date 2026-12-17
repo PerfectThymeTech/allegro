@@ -67,3 +67,5 @@ on the human's behalf.
 - 2026-12-17 — T004–T007: local full and split modes matched at all 100 locations (210 documents). After syncing main e0cac8a3, tools: 700 passed, 4 skipped; split validation: 220 documents, 101 diagrams in order, all 408 timings observed. No benchmark dispatch or platform qualification.
 - 2026-12-17 — Hosted evidence pending: run 49937557892 showed both named Ubuntu steps after application tests; Windows queued. Inspect both native logs on the next completed revision before relying on readiness timings.
 - 2026-12-17 — paused after T007: Phase 3: US1 — Timed full validation (P1) done
+- 2026-12-17 — resumed: T008 after phase 3 (PR #237 comment 7790726375). No benchmark dispatch authorized.
+- 2026-12-17 — implement session: T008–T012 (Phase 4: US2 — Verified downloads and direct launch)

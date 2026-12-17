@@ -1454,6 +1454,80 @@ def audits(monkeypatch: pytest.MonkeyPatch):
     return module
 
 
+def test_mermaid_audit_covers_every_locked_coordinate(audits, monkeypatch):
+    directory = SCRIPTS.parent / "mermaid"
+    packages = json.loads((directory / "package-lock.json").read_text())["packages"]
+    expected = {
+        (path.split("node_modules/")[-1], package["version"])
+        for path, package in packages.items()
+        if path
+    }
+    assert ("@mermaid-js/mermaid-cli", "12.0.0") in expected
+    assert any(path.count("node_modules/") > 1 for path in packages)
+    assert any(package.get("optional") for package in packages.values())
+    seen = []
+
+    def response(request):
+        queries = json.loads(request.content)["queries"]
+        assert 0 < len(queries) <= 100
+        for query in queries:
+            assert query["package"]["ecosystem"] == "npm"
+            seen.append((query["package"]["name"], query["version"]))
+        return httpx.Response(200, json={"results": [{}] * len(queries)})
+
+    monkeypatch.setenv("NPM_CONFIG_REGISTRY", "https://mirror.example.invalid/npm/")
+    with httpx.Client(transport=httpx.MockTransport(response)) as client:
+        assert audits.audit_mermaid(directory, client)["packages"] == len(expected)
+    assert sorted(seen) == sorted(expected)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"integrity": None},
+        {"integrity": "sha512-YWJj"},
+        {"integrity": "sha1-invalid"},
+        {"link": True},
+        {"version": "^1.0.0"},
+        {"resolved": "https://registry.npmjs.org.example.invalid/a.tgz"},
+        {"resolved": "https://registry.npmjs.org/other/-/other-1.0.0.tgz"},
+    ],
+)
+def test_mermaid_lock_rejects_untrusted_optional_dependency(audits, tmp_path, change):
+    source = SCRIPTS.parent / "mermaid"
+    shutil.copy(source / "package.json", tmp_path)
+    data = json.loads((source / "package-lock.json").read_text())
+    optional = next(package for package in data["packages"].values() if package.get("optional"))
+    optional.update(change)
+    (tmp_path / "package-lock.json").write_text(json.dumps(data))
+    with pytest.raises(RuntimeError, match="mermaid_lock_invalid"):
+        audits.mermaid_packages(tmp_path)
+
+
+def test_mermaid_lock_rejects_manifest_drift(audits, tmp_path):
+    source = SCRIPTS.parent / "mermaid"
+    shutil.copy(source / "package-lock.json", tmp_path)
+    manifest = json.loads((source / "package.json").read_text())
+    manifest["dependencies"]["@mermaid-js/mermaid-cli"] = "latest"
+    (tmp_path / "package.json").write_text(json.dumps(manifest))
+    with pytest.raises(RuntimeError, match="mermaid_lock_invalid"):
+        audits.mermaid_packages(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "result",
+    [None, {"vulns": {}}, {"vulns": [None]}, {"vulns": [{"id": "GHSA-test-fixture"}]}],
+)
+def test_mermaid_advisories_fail_closed(audits, result):
+    def response(request):
+        count = len(json.loads(request.content)["queries"])
+        return httpx.Response(200, json={"results": [{}] * (count - 1) + [result]})
+
+    with httpx.Client(transport=httpx.MockTransport(response)) as client:
+        with pytest.raises(RuntimeError, match="advisory_|mermaid_vulnerabilities_detected"):
+            audits.audit_mermaid(SCRIPTS.parent / "mermaid", client)
+
+
 def test_frontend_audit_uses_resolved_override(audits, tmp_path: Path) -> None:
     import json
 

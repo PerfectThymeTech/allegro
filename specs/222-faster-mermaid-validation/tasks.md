@@ -32,7 +32,7 @@ counts, non-overlapping browser lifetimes and actual startup timings, including 
 **Goal and independent test:** Prepare twice in clean directories. Only cold preparation may
 fetch packages. A warm install must succeed with the registry unreachable.
 
-- [ ] T008 [P] [US2] Test missing and wrong hashes, origins, nested and optional packages, invalid advisory results, mirror use, complete npm coverage and unchanged Bun audit in `code/tools/tests/test_static_checks.py` (FR-003, FR-019, FR-020).
+- [X] T008 [P] [US2] Test missing and wrong hashes, origins, nested and optional packages, invalid advisory results, mirror use, complete npm coverage and unchanged Bun audit in `code/tools/tests/test_static_checks.py` (FR-003, FR-019, FR-020).
 - [ ] T009 [P] [US2] Cover cold, warm, partial, corrupt, unavailable, wrong-platform, wrong-architecture, changed-Node and changed-lock downloads, no workspace reuse, CLI mismatch and Windows paths with spaces in `code/tools/tests/test_verify_docs.py` (FR-004–008, FR-018, SC-005).
 - [ ] T010 [US2] Generate `code/tools/mermaid/package.json` and `code/tools/mermaid/package-lock.json` for the exact CLI using npm through the approved feed. Enforce `Package.identity` from [data-model.md](data-model.md) and extend `code/tools/scripts/audit_dependencies.py` to audit all locked coordinates. Verify T008 and dependency review.
 - [ ] T011 [US2] Implement clean candidate preparation and direct Node launch in `code/tools/scripts/verify_docs.py` per [data-model.md](data-model.md) `Downloads.key` and `Renderer.identity`. Prove offline installation from verified bytes alone, bounded cold recovery and no package resolution during renders. Verify T009 without changing defaults.
