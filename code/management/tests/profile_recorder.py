@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import sys
 from functools import partial
 from pathlib import Path
@@ -20,8 +21,14 @@ SPEC.loader.exec_module(profile)
 
 
 def activate(config):
-    key = os.environ.get("ALLEGRO_MANAGEMENT_PROFILE")
-    if not key or tuple(config.invocation_params.args) != ("-q", "--tb=short"):
+    key = os.environ.pop("ALLEGRO_MANAGEMENT_PROFILE", "")
+    if not re.fullmatch(r"local-[0-9a-f]{32}:1:local", key):
+        return None
+    if tuple(config.invocation_params.args) != (
+        "-q",
+        "--tb=short",
+        "--output=test-results/playwright",
+    ):
         return None
     if config.args != ["tests"] or any(
         config.getoption(name) for name in ("collectonly", "keyword", "markexpr", "deselect")

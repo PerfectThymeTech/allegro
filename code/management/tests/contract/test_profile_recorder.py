@@ -1,6 +1,7 @@
 """Exercise the full-run recorder against isolated pytest sessions without real hosts."""
 
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,10 @@ def test_playwright_cleanup_does_not_own_profile_directory(pytestconfig):
     from tests.profile_recorder import CHECKPOINT
 
     output = Path(pytestconfig.getoption("--output")).resolve()
-    assert not CHECKPOINT.is_relative_to(output)
+    if pytestconfig.pluginmanager.get_plugin("management-profile"):
+        assert not CHECKPOINT.is_relative_to(output)
+    else:
+        assert "--output=" not in pytestconfig.inicfg["addopts"]
 
 
 @pytest.fixture
@@ -136,31 +140,58 @@ def test_checkpoint_failure_cannot_replace_primary_error(session, monkeypatch, c
 
 @pytest.mark.parametrize("extra", [["-m", "quick"], ["--collect-only"], ["tests/contract"]])
 def test_partial_invocations_do_not_activate_recorder(session, extra, monkeypatch):
-    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", "42:1:ubuntu")
-    config = SimpleNamespace(invocation_params=SimpleNamespace(args=("-q", "--tb=short", *extra)))
+    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", f"local-{'a' * 32}:1:local")
+    config = SimpleNamespace(
+        invocation_params=SimpleNamespace(
+            args=("-q", "--tb=short", "--output=test-results/playwright", *extra)
+        )
+    )
     assert session.api.activate(config) is None
 
 
 def test_full_run_requires_a_fresh_matching_export(session, monkeypatch):
-    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", "42:1:ubuntu")
+    run_id = "local-" + "a" * 32
+    session.recorder.run.update(run_id=run_id, platform="local")
+    session.recorder.checkpoint()
     monkeypatch.setattr(session.api, "CHECKPOINT", session.path)
+    before = session.path.read_bytes()
+    config = SimpleNamespace(
+        invocation_params=SimpleNamespace(args=("-q", "--tb=short")),
+        args=["tests"],
+        getoption=lambda name: None,
+        pluginmanager=SimpleNamespace(register=lambda *_: pytest.fail("stale profile activated")),
+    )
+    for key in (None, "invalid", "42:1:ubuntu", f"{run_id}:1:local"):
+        if key is None:
+            monkeypatch.delenv("ALLEGRO_MANAGEMENT_PROFILE", raising=False)
+        else:
+            monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", key)
+        assert session.api.activate(config) is None
+        assert session.path.read_bytes() == before
+    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", f"{run_id}:1:local")
     (session.path.parent / "pytest.ini").write_text("[pytest]\ntestpaths = tests\n")
     (session.path.parent / "tests/test_full.py").write_text("def test_full(): pass\n")
 
     class Activate:
+        def pytest_addoption(self, parser):
+            parser.addoption("--output")
+
         def pytest_configure(self, config):
             assert session.api.activate(config) is not None
+            assert "ALLEGRO_MANAGEMENT_PROFILE" not in os.environ
 
+    args = ["-q", "--tb=short", "--output=test-results/playwright"]
     monkeypatch.delitem(sys.modules, "test_full", raising=False)
     monkeypatch.syspath_prepend(str(session.path.parent / "tests"))
     try:
-        assert pytest.main(["-q", "--tb=short"], plugins=[Activate()]) == 0
+        assert pytest.main(args, plugins=[Activate()]) == 0
     finally:
         sys.modules.pop("test_full", None)
     run = session.api.profile.read_profile(session.path)
     assert run["outcome"] == "passed"
+    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", f"{run_id}:1:local")
     config = SimpleNamespace(
-        invocation_params=SimpleNamespace(args=("-q", "--tb=short")),
+        invocation_params=SimpleNamespace(args=tuple(args)),
         args=["tests"],
         getoption=lambda name: None,
     )

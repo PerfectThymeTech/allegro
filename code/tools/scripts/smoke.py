@@ -11,15 +11,13 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import shutil
 import socket
 import ssl
 import subprocess
 import sys
-import tempfile
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from threading import Event
 from types import ModuleType
@@ -33,7 +31,7 @@ Phase = Callable[[str, float | None, str], None]
 
 
 class _HostTiming:
-    """One serial host; finish cleanup only after its log and temporary directory close."""
+    """Measure owned work through process teardown and workspace disposal."""
 
     def __init__(self, phase: Phase | None):
         self.phase = phase
@@ -63,13 +61,17 @@ class _HostTiming:
         self.phase(self.name, time.monotonic() - self.started, outcome)
         self.name = None
 
-    def cleanup(self):
-        self.primary = sys.exception()
-        self.finish(self.primary)
-        self.start("cleanup")
+    @contextmanager
+    def lifetime(self):
+        try:
+            yield
+        finally:
+            self.primary = sys.exception()
+            self.finish(self.primary)
+            self.start("cleanup")
 
     def __exit__(self, exc_type, error, traceback):
-        # A failing test or startup propagating through a successful cleanup isn't a cleanup error.
+        # A failure propagating through successful cleanup is not a cleanup failure.
         self.finish(None if error is self.primary else error)
 
 
@@ -89,8 +91,12 @@ def build_environment() -> dict[str, str]:
     return build_tools().environment()
 
 
-def restore_frontend_lock() -> None:
-    build_tools().restore_frontend_lock()
+def host_environment(tools: ModuleType, work: Path, project: str) -> dict[str, str]:
+    return {
+        key: value
+        for key, value in tools.project_environment(work, project).items()
+        if not key.startswith(("CALLER_", "AZURE_", "OPENAI_"))
+    }
 
 
 def free_ports(count: int) -> list[int]:
@@ -182,125 +188,93 @@ def running_apps(*, phase: Phase | None = None) -> Iterator[dict[str, str]]:
         "management": f"http://127.0.0.1:{management}",
         "ui": f"http://127.0.0.1:{ui}",
     }
-    environment = {
-        key: value
-        for key, value in build_environment().items()
-        if not key.startswith(("CALLER_", "AZURE_", "OPENAI_"))
-    }
-    environment.pop("VIRTUAL_ENV", None)
-    environment.pop("UV_PROJECT_ENVIRONMENT", None)
-    environment.update(
-        {
-            "CALLER_MODE": "local",
-            "CALLER_INSTANCE_ID": uuid4().hex,
-            "UV_DEFAULT_INDEX": environment.get("UV_DEFAULT_INDEX", "https://pypi.org/simple"),
-            "NPM_CONFIG_REGISTRY": environment.get(
-                "NPM_CONFIG_REGISTRY", "https://registry.npmjs.org/"
-            ),
-        }
-    )
+    tools = build_tools()
+    instance = uuid4().hex
     processes: list[psutil.Popen] = []
     with (
         _HostTiming(phase) as timing,
-        tempfile.TemporaryDirectory(prefix="caller-smoke-") as temporary,
+        tools.management_workspace() as work,
+        ExitStack() as stack,
+        timing.lifetime(),
     ):
-        with (Path(temporary) / "process.log").open("w+", encoding="utf-8") as output:
-            try:
-                commands = [
-                    [
-                        "uv",
-                        "run",
-                        "--directory",
-                        "code/backend",
-                        "--locked",
-                        "uvicorn",
-                        "caller_runtime.main:app",
-                        "--host",
-                        "127.0.0.1",
-                        "--port",
-                        str(runtime),
-                        "--loop",
-                        "asyncio",
-                        "--ws-max-size",
-                        "65536",
-                    ],
-                    [
-                        "uv",
-                        "run",
-                        "--directory",
-                        "code/management",
-                        "--locked",
-                        "reflex",
-                        "run",
-                        "--env",
-                        "dev",
-                        "--frontend-port",
-                        str(ui),
-                        "--backend-port",
-                        str(management),
-                        "--backend-host",
-                        "127.0.0.1",
-                    ],
-                ]
-                timing.start("readiness")
-                for command in commands:
-                    processes.append(
-                        psutil.Popen(
-                            command,
-                            cwd=ROOT,
-                            env=environment,
-                            stdout=output,
-                            stderr=subprocess.STDOUT,
-                        )
-                    )
-                wait_ready(urls, environment["CALLER_INSTANCE_ID"], processes)
-                timing.finish()
-                yield urls
-            finally:
-                timing.cleanup()
-                stop(processes)
-                restore_frontend_lock()
+        commands = {
+            "backend": [
+                "uvicorn",
+                "caller_runtime.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(runtime),
+                "--loop",
+                "asyncio",
+                "--ws-max-size",
+                "65536",
+            ],
+            "management": [
+                "reflex",
+                "run",
+                "--env",
+                "dev",
+                "--frontend-port",
+                str(ui),
+                "--backend-port",
+                str(management),
+                "--backend-host",
+                "127.0.0.1",
+            ],
+        }
+        timing.start("readiness")
+        for project, command in commands.items():
+            environment = host_environment(tools, work, project)
+            environment.update(CALLER_MODE="local", CALLER_INSTANCE_ID=instance)
+            process, _ = stack.enter_context(
+                tools.owned_process(
+                    [str(tools.project_python(project)), "-m", *command],
+                    cwd=work / "code" / project,
+                    env=environment,
+                )
+            )
+            processes.append(process)
+        wait_ready(urls, instance, processes)
+        timing.finish()
+        yield urls
 
 
 @contextmanager
 def running_configuration_editor(
-    *, graph: dict, identities: tuple[str, ...], mode: str, phase: Phase | None = None
+    *,
+    graph: dict,
+    identities: tuple[str, ...],
+    mode: str,
+    privacy_marker: str = "",
+    phase: Phase | None = None,
 ) -> Iterator[dict]:
     if mode != "local":
         raise ValueError("test_identity_live_mode_prohibited")
     port, runtime_port = free_ports(2)
     origin = f"https://127.0.0.1:{port}"
-    environment = {
-        key: value
-        for key, value in build_environment().items()
-        if not key.startswith(("CALLER_", "AZURE_", "OPENAI_"))
-    }
-    environment.pop("VIRTUAL_ENV", None)
-    environment.pop("UV_PROJECT_ENVIRONMENT", None)
-    environment.update(
-        {
-            "CALLER_MODE": "local",
-            "CALLER_INSTANCE_ID": uuid4().hex,
-            "APP_MODULE_IMPORT": "tests.editor_app",
-            "PYTHONUTF8": "1",
-            "PYTHONIOENCODING": "utf-8",
-            "API_URL": origin,
-            "REFLEX_SSR": "true",
-            "UV_DEFAULT_INDEX": environment.get("UV_DEFAULT_INDEX", "https://pypi.org/simple"),
-            "NPM_CONFIG_REGISTRY": environment.get(
-                "NPM_CONFIG_REGISTRY", "https://registry.npmjs.org/"
-            ),
-            "BUN_CONFIG_DEFAULT_REGISTRY": environment.get(
-                "BUN_CONFIG_DEFAULT_REGISTRY", environment["NPM_CONFIG_REGISTRY"]
-            ),
-        }
-    )
-    processes: list[psutil.Popen] = []
+    tools = build_tools()
+    if tools.checkout_root() == tools.ROOT:
+        tools.clear_editor_diagnostic()
     with (
         _HostTiming(phase) as timing,
-        tempfile.TemporaryDirectory(prefix="caller-editor-") as temporary,
+        tools.management_workspace() as directory,
+        ExitStack() as stack,
+        timing.lifetime(),
     ):
-        directory = Path(temporary).resolve()
+        project = directory / "code/management"
+        python = str(tools.project_python("management"))
+        environment = host_environment(tools, directory, "management")
+        environment.update(
+            CALLER_MODE="local",
+            CALLER_INSTANCE_ID=uuid4().hex,
+            CALLER_EDITOR_BACKEND_PYTHON=str(tools.project_python("backend")),
+            APP_MODULE_IMPORT="tests.editor_app",
+            PYTHONUTF8="1",
+            PYTHONIOENCODING="utf-8",
+            API_URL=origin,
+            REFLEX_SSR="true",
+        )
         fixture = directory / "fixture.json"
         fixture.write_text(
             json.dumps(
@@ -316,130 +290,74 @@ def running_configuration_editor(
         )
         environment["CALLER_EDITOR_TEST_FIXTURE"] = str(fixture)
         environment["REFLEX_WEB_WORKDIR"] = str(directory / "web")
-        with (directory / "process.log").open("w+", encoding="utf-8") as output:
-            try:
-                timing.start("compile")
-                build = psutil.Popen(
-                    [
-                        "uv",
-                        "run",
-                        "--directory",
-                        "code/management",
-                        "--locked",
-                        "python",
-                        "-c",
-                        "from tests.editor_app import compile_frontend; compile_frontend()",
-                    ],
-                    cwd=ROOT,
-                    env=environment,
-                    stdin=subprocess.DEVNULL,
-                    stdout=output,
-                    stderr=output,
-                )
-                processes.append(build)
-                if build.wait(timeout=300) != 0:
-                    output.flush()
-                    category = build_tools().build_failure_category(directory / "process.log")
-                    metadata = build_tools().build_failure_metadata(directory / "process.log")
-                    raise RuntimeError(
-                        "editor_frontend_build_failed:"
-                        + category
-                        + ":"
-                        + json.dumps(metadata, separators=(",", ":"))
-                    )
-                timing.finish()
-                environment.update(
-                    {
-                        "__REFLEX_SKIP_COMPILE": "true",
-                        "__REFLEX_MOUNT_FRONTEND_COMPILED_APP": "true",
-                        "REFLEX_ENV_MODE": "prod",
-                        "UV_OFFLINE": "1",
-                    }
-                )
-                timing.start("readiness")
-                deadline = time.monotonic() + 120
-                fixture_document = json.loads(fixture.read_text())
-                fixture_document["readiness_deadline"] = deadline
-                fixture.write_text(json.dumps(fixture_document))
-                server = psutil.Popen(
-                    [
-                        "uv",
-                        "run",
-                        "--directory",
-                        "code/management",
-                        "--locked",
-                        "python",
-                        "-c",
-                        "from tests.editor_app import run_server; run_server()",
-                    ],
-                    cwd=ROOT,
-                    env=environment,
-                    stdout=output,
-                    stderr=output,
-                )
-                processes.append(server)
-                context = ssl.create_default_context(cafile=str(directory / "certificate.pem"))
-                with httpx.Client(verify=context, timeout=1, trust_env=False) as client:
-                    while time.monotonic() < deadline:
-                        if server.poll() is not None:
-                            output.flush()
-                            category = build_tools().build_failure_category(
-                                directory / "process.log"
-                            )
-                            metadata = build_tools().build_failure_metadata(
-                                directory / "process.log"
-                            )
-                            raise RuntimeError(
-                                "editor_process_exited_before_ready:"
-                                + category
-                                + ":"
-                                + json.dumps(metadata, separators=(",", ":"))
-                            )
-                        try:
-                            response = client.get(origin + "/readyz")
-                            response.raise_for_status()
-                            if (
-                                response.headers.get("X-Caller-Instance")
-                                != environment["CALLER_INSTANCE_ID"]
-                            ):
-                                raise RuntimeError("editor_response_from_unowned_process")
-                            if owns_port(processes, port):
-                                break
-                        except httpx.HTTPError:
-                            Event().wait(0.1)
-                    else:
-                        raise RuntimeError("editor_readiness_deadline_exceeded")
-                timing.finish()
-                yield {
-                    "ui": origin,
-                    "management": origin,
-                    "runtime": f"https://127.0.0.1:{runtime_port}",
-                    "certificate": str(directory / "certificate.pem"),
-                    "log": str(directory / "process.log"),
-                    "processes": processes,
-                    "sessions": json.loads((directory / "sessions.json").read_text()),
-                }
-            except BaseException as error:
-                timing.finish(error)
-                output.flush()
-                log = ROOT / "code/management/test-results/editor-host.log"
-                log.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(directory / "process.log", log)
-                renderer = directory / "web/build/server/index.js"
-                if renderer.is_file():
-                    shutil.copyfile(renderer, log.parent / "editor-renderer.js")
-                    retained = ROOT / "code/management/.web/editor-renderer"
-                    shutil.copytree(renderer.parent, retained, dirs_exist_ok=True)
-                raise
-            finally:
-                timing.cleanup()
-                stop(processes)
-                restore_frontend_lock()
+        timing.start("compile")
+        with tools.owned_process(
+            [python, "-c", "from tests.editor_app import compile_frontend; compile_frontend()"],
+            cwd=project,
+            env=environment,
+            marker=privacy_marker.encode(),
+        ) as (build, output):
+            result = build.wait(timeout=300)
+        if result:
+            tools.save_editor_diagnostic(output)
+            raise editor_failure(tools, "editor_frontend_build_failed", output)
+        timing.finish()
+        environment.update(
+            __REFLEX_SKIP_COMPILE="true",
+            __REFLEX_MOUNT_FRONTEND_COMPILED_APP="true",
+            REFLEX_ENV_MODE="prod",
+            UV_OFFLINE="1",
+        )
+        deadline = time.monotonic() + 120
+        fixture_document = json.loads(fixture.read_text())
+        fixture_document["readiness_deadline"] = deadline
+        fixture.write_text(json.dumps(fixture_document))
+        timing.start("readiness")
+        server, output = stack.enter_context(
+            tools.owned_process(
+                [python, "-c", "from tests.editor_app import run_server; run_server()"],
+                cwd=project,
+                env=environment,
+                marker=privacy_marker.encode(),
+            )
+        )
+        context = ssl.create_default_context(cafile=str(directory / "certificate.pem"))
+        with httpx.Client(verify=context, timeout=1, trust_env=False) as client:
+            while time.monotonic() < deadline:
+                if server.poll() is not None:
+                    stack.close()
+                    raise editor_failure(tools, "editor_process_exited_before_ready", output)
+                try:
+                    response = client.get(origin + "/readyz")
+                    response.raise_for_status()
+                    if (
+                        response.headers.get("X-Caller-Instance")
+                        != environment["CALLER_INSTANCE_ID"]
+                    ):
+                        raise RuntimeError("editor_response_from_unowned_process")
+                    if owns_port([server], port):
+                        break
+                except httpx.HTTPError:
+                    Event().wait(0.1)
+            else:
+                raise RuntimeError("editor_readiness_deadline_exceeded")
+        timing.finish()
+        yield {
+            "ui": origin,
+            "management": origin,
+            "runtime": f"https://127.0.0.1:{runtime_port}",
+            "certificate": str(directory / "certificate.pem"),
+            "events": output.events,
+            "check_privacy": output.check_privacy,
+            "processes": [server],
+            "sessions": json.loads((directory / "sessions.json").read_text()),
+        }
 
-                output.flush()
-                log = ROOT / "code/management/test-results/editor-host.log"
-                log.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(directory / "process.log", log)
+
+def editor_failure(tools: ModuleType, name: str, output) -> RuntimeError:
+    category = tools.build_failure_category(output)
+    metadata = json.dumps(tools.build_failure_metadata(output), separators=(",", ":"))
+    return RuntimeError(f"{name}:{category}:{metadata}")
 
 
 def main() -> None:
@@ -448,30 +366,29 @@ def main() -> None:
     parser.add_argument("--editor", action="store_true")
     arguments = parser.parse_args()
     if arguments.editor:
-        values = build_environment()
-        values.pop("VIRTUAL_ENV", None)
-        prepared = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--directory",
-                "code/management",
-                "--locked",
-                "--no-sync",
-                "python",
-                "-c",
-                "import json; from tests.conftest import configuration_graph_document; "
-                "print(json.dumps(configuration_graph_document()))",
-            ],
-            cwd=ROOT,
-            env=values,
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=30,
-        )
+        tools = build_tools()
+        with tools.management_workspace() as work:
+            with tools.owned_process(
+                [
+                    str(tools.project_python("management")),
+                    "-c",
+                    "import json; from tests.conftest import configuration_graph_document; "
+                    "print(json.dumps(configuration_graph_document()))",
+                ],
+                cwd=work / "code/management",
+                env=host_environment(tools, work, "management"),
+            ) as (process, output):
+                result = process.wait(timeout=30)
+            if result or output.size > len(output.tail):
+                raise RuntimeError("editor_fixture_preparation_failed")
+            try:
+                graph = json.loads(output.tail.splitlines()[-1])
+            except ValueError, IndexError, RecursionError:
+                raise RuntimeError("editor_fixture_preparation_failed") from None
+            if not isinstance(graph, dict):
+                raise RuntimeError("editor_fixture_preparation_failed")
         with running_configuration_editor(
-            graph=json.loads(prepared.stdout),
+            graph=graph,
             identities=("manager-one", "manager-two"),
             mode="local",
         ) as host:
@@ -496,23 +413,10 @@ def main() -> None:
                     if time.monotonic() - started >= 1:
                         raise RuntimeError("smoke_health_latency_exceeded")
         if arguments.browser:
-            environment = dict(build_environment(), CALLER_UI_URL=urls["ui"])
-            subprocess.run(
-                [
-                    "uv",
-                    "run",
-                    "--directory",
-                    "code/management",
-                    "--locked",
-                    "pytest",
-                    "tests/browser",
-                    "-q",
-                    "--screenshot=on",
-                    "--tb=short",
-                ],
-                cwd=ROOT,
-                env=environment,
-                check=True,
+            build_tools().management(
+                ("-m", "reflex", "init", "--no-agents"),
+                ("-m", "pytest", "tests/browser", "-q", "--screenshot=on", "--tb=short"),
+                ui_url=urls["ui"],
                 timeout=180,
             )
         print(json.dumps({"result": "local_smoke_passed", "browser": arguments.browser}))

@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -100,3 +100,6 @@ on the human's behalf.
 - 2026-12-17 — Plan refreshed for child #269. Retained #223 parent register and original revision links, #235 ordering, T024 identity checks and T025 inactive defaults. Development closing links are a separate pre-merge check.
 - 2026-12-17 — Child task inventory confirmed: T025 only pending; unchanged 18 prior ticks and six outstanding parent IDs. No new implementation.
 - 2026-12-17 — Analysis passed after 5 passes: A2 resolved by child #269 on the same draft. All prior decisions, 18 checked tasks and deferred #223 register preserved. T025 awaits renewed approval and #235 landing. Check manual parent closing link before merge; no implementation or activation.
+- 2026-12-17 — approved for implementation by @marvinbuss (#238 comment 7805909026 at 8d9bc8f1f847c24355ca8c12811a73331644d36b): T025 only. #235 merged as 255fbb9c. Compatibility checked: use its separate frontend and pytest workspaces, owned process cleanup and sanitized diagnostics. Only validated opt-in v1 data leaves the workspace; no controls or coverage changed.
+- 2026-12-17 — implement session: T025 only (Phase 8). Standard track as planned. #223 work, activation and qualification remain unauthorized.
+- 2026-12-17 — T025 implementation complete under #238 comment 7805909026. Offline checks: 269 tools profile/smoke cases passed, isolated recorder contract and supervised synthetic child passed with cleanup, original inventory and locks preserved. ci.py check passed all static checks, 1148 tools tests passed, 8 skipped, 3 environment failures; installed missing editable projects and all 3 passed on targeted rerun. No real profiling, integration, qualification, activation or parent tasks.

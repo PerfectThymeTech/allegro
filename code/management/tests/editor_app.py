@@ -459,16 +459,21 @@ async def seed_editor():
             (fixture_path.parent / "runtime-initial.json").write_text(
                 json.dumps(runtime_projection(verified_revision(current[0])))
             )
+            python = Path(os.environ["CALLER_EDITOR_BACKEND_PYTHON"])
             runtime_process = await asyncio.create_subprocess_exec(
-                str(backend_path / ".venv/Scripts/python.exe")
-                if os.name == "nt"
-                else str(backend_path / ".venv/bin/python"),
+                str(python),
                 "-B",
                 "-c",
                 "import sys; from tests.integration.test_conversation "
                 "import run_owned_browser_runtime; run_owned_browser_runtime(sys.argv[1])",
                 str(fixture_path),
                 cwd=backend_path,
+                env=dict(
+                    os.environ,
+                    PYTHONPATH=str(backend_path / "src"),
+                    UV_PROJECT_ENVIRONMENT=str(python.parent.parent),
+                    PATH=str(python.parent) + os.pathsep + os.environ.get("PATH", ""),
+                ),
             )
             trust = ssl.create_default_context(cafile=str(fixture_path.parent / "certificate.pem"))
             async with (

@@ -15,7 +15,10 @@ EXPECT_TIMEOUT_MS = 15000 if os.environ.get("CI") else 5000
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    if os.environ.get("ALLEGRO_MANAGEMENT_PROFILE"):
+    if (
+        os.environ.get("ALLEGRO_MANAGEMENT_PROFILE")
+        and Path(__file__).resolve().parents[4].name == ".local"
+    ):
         from tests.profile_recorder import activate
 
         activate(config)

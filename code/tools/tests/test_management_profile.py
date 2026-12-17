@@ -1,13 +1,16 @@
 """Synthetic management profiles for contract tests, never benchmark evidence."""
 
 import json
+import os
 import re
 import runpy
 import subprocess
 import sys
+from contextlib import contextmanager
 from copy import deepcopy
 from itertools import product
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -357,6 +360,16 @@ def native_cli(profile, tmp_path, monkeypatch):
     import ci
 
     monkeypatch.setattr(ci, "ROOT", tmp_path)
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    subprocess.run(["git", "init", "-q", "--template="], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text(".local/\ntest-results/\n")
+    lock = tmp_path / "code/management/reflex.lock/bun.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_bytes(b"reviewed")
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
     monkeypatch.setenv(
@@ -383,11 +396,25 @@ def native(native_cli, profile, monkeypatch):
     ci, invoke, path = native_cli
     commands = []
 
-    def execute(*args, profile_key=None):
+    def execute(*args):
         commands.append(args)
-        if "pytest" in args and "code/management" in args and "quick" not in args:
-            current = profile.read_profile(path)
-            assert profile_key == (current["run_id"], current["attempt"], current["platform"])
+
+    @contextmanager
+    def owned(command, *, cwd, env):
+        commands.append(tuple(command[1:]))
+        assert cwd.is_relative_to(ci.ROOT / "code/.local")
+        assert Path(command[0]) == ci.project_python("management")
+        assert Path(env["REFLEX_WEB_WORKDIR"]) == cwd / ".web"
+        assert "CALLER_EDITOR_TEST_FIXTURE" not in env
+        assert (cwd / "reflex.lock/bun.lock").read_bytes() == b"reviewed"
+        child = cwd / "test-results" / path.name
+        if "pytest" in command:
+            assert "-p no:cacheprovider -p pytest_summary" in env["PYTEST_ADDOPTS"]
+        if "--output=test-results/playwright" in command:
+            assert "pytest" in command
+            current = profile.read_profile(child)
+            assert env["ALLEGRO_MANAGEMENT_PROFILE"] == current["run_id"] + ":1:local"
+            assert current["run_id"].startswith("local-") and current["platform"] == "local"
             assert current["phases"][0]["outcome"] == "passed"
             assert current["modules"] == [] and current["outcome"] == "incomplete"
             current.update(
@@ -395,11 +422,14 @@ def native(native_cli, profile, monkeypatch):
                 suite_seconds=9,
                 outcome="passed",
             )
-            profile.write_checkpoint(path, current)
+            profile.write_checkpoint(child, current)
         else:
-            assert profile_key is None
+            assert "ALLEGRO_MANAGEMENT_PROFILE" not in env
+            assert not child.exists()
+        yield SimpleNamespace(wait=lambda **kwargs: 0), ci.ChildOutput()
 
     monkeypatch.setattr(ci, "run", execute)
+    monkeypatch.setattr(ci, "owned_process", owned)
     return ci, invoke, path, commands
 
 
@@ -417,7 +447,7 @@ def native(native_cli, profile, monkeypatch):
 def test_validation_profile_preserves_v1_and_unsplit_commands(
     native, profile, monkeypatch, platform, event
 ):
-    _, invoke, path, commands = native
+    ci, invoke, path, commands = native
     monkeypatch.setenv("GITHUB_EVENT_NAME", event)
     if platform == "ubuntu":
         monkeypatch.setenv("GITHUB_WORKFLOW", "Foundation CI")
@@ -433,11 +463,17 @@ def test_validation_profile_preserves_v1_and_unsplit_commands(
         )
     monkeypatch.delenv("ALLEGRO_DEPENDENCY_CACHE_HIT", raising=False)
     monkeypatch.delenv("ALLEGRO_FRONTEND_CACHE_HIT", raising=False)
+    assert ci._profile_key("test") == ("42", 2, platform)
+    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", "42:2:" + platform)
+    stale = _profile(FakeClock(), platform, "unknown")
+    stale.update(run_id="42", attempt=2)
+    profile.write_checkpoint(path, stale)
+    before = path.read_bytes()
     invoke("frontend")
     invoke("test")
-    run = profile.read_profile(path, expected=("42", 2, platform))
-    assert run["kind"] == "unknown" and run["outcome"] == "passed"
-    assert path.with_suffix(".md").read_text(encoding="utf-8") == profile.render(run)
+    assert path.read_bytes() == before
+    assert profile.read_profile(path, expected=("42", 2, platform)) == stale
+    assert not path.with_suffix(".md").exists() and not (ci.ROOT / "summary").exists()
     _assert_unsplit_commands(commands)
 
 
@@ -472,19 +508,13 @@ def test_validation_profile_preserves_v1_and_unsplit_commands(
         },
     ],
 )
-def test_unrelated_validation_never_touches_evidence(native_cli, monkeypatch, changes):
-    ci, invoke, path = native_cli
+def test_unrelated_validation_never_touches_evidence(native, monkeypatch, changes):
+    ci, invoke, path, commands = native
     for key, value in changes.items():
         monkeypatch.setenv(key, value)
     path.parent.mkdir(parents=True)
     path.write_bytes(b"untouched")
-    commands = []
-
-    def execute(*args, profile_key=None):
-        assert profile_key is None
-        commands.append(args)
-
-    monkeypatch.setattr(ci, "run", execute)
+    assert ci._profile_key("frontend") is None
     invoke("frontend")
     invoke("test")
     _assert_unsplit_commands(commands)
@@ -492,7 +522,7 @@ def test_unrelated_validation_never_touches_evidence(native_cli, monkeypatch, ch
 
 
 @pytest.mark.parametrize("dependency,frontend", list(product(("true", "false", None), repeat=2)))
-def test_native_profile_matches_summary(
+def test_local_profile_matches_markdown(
     profile, native, monkeypatch, tmp_path, dependency, frontend
 ):
     _, invoke, path, commands = native
@@ -502,95 +532,142 @@ def test_native_profile_matches_summary(
             monkeypatch.delenv(key, raising=False)
         else:
             monkeypatch.setenv(key, signal)
-    invoke("frontend")
-    invoke("test")
-    run = profile.read_profile(path, expected=("42", 2, "windows"))
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    monkeypatch.delenv("CI", raising=False)
+    invoke("profile")
+    run = profile.read_profile(path)
     signals = {"true": True, "false": False, None: None}
     assert run["kind"] == profile.run_kind(signals[dependency], signals[frontend])
     assert run["outcome"] == "passed" and run["suite_seconds"] != 9
     assert len(run["phases"]) == 1
     markdown = path.with_suffix(".md").read_text(encoding="utf-8")
-    assert markdown == (tmp_path / "summary").read_text(encoding="utf-8") == profile.render(run)
-    assert run["kind"] in markdown.splitlines()[0] and "windows" in markdown.splitlines()[0]
-    _assert_unsplit_commands(commands)
+    assert markdown == profile.render(run) and not (tmp_path / "summary").exists()
+    assert run["kind"] in markdown.splitlines()[0] and "local" in markdown.splitlines()[0]
+    _assert_unsplit_commands(commands, recorded=True)
+    assert not list((tmp_path / "code/.local").iterdir())
+    assert (tmp_path / "code/management/reflex.lock/bun.lock").read_bytes() == b"reviewed"
 
 
-def _assert_unsplit_commands(commands):
-    management = ("uv", "run", "--directory", "code/management", "--locked")
+def _assert_unsplit_commands(commands, *, recorded=False):
+    lock = ("uv", "lock", "--check", "--offline", "--project", "code/management")
+    init = ("-m", "reflex", "init", "--no-agents")
     pytest_args = ("python", "-m", "pytest", "-q", "--tb=short")
     assert commands == [
-        (*management, "reflex", "init", "--no-agents"),
-        (*management, "reflex", "export", "--frontend-only", "--no-zip"),
-        (*management, "playwright", "install", "chromium"),
+        lock,
+        init,
+        ("-m", "reflex", "export", "--frontend-only", "--no-zip"),
+        ("-m", "playwright", "install", "chromium"),
         ("uv", "run", "--directory", "code/backend", "--locked", *pytest_args),
-        (*management, *pytest_args),
+        lock,
+        init,
+        pytest_args[1:] + (("--output=test-results/playwright",) if recorded else ()),
     ]
 
 
-def test_product_build_never_selects_editor_fixture(native_cli, monkeypatch):
-    _, invoke, _ = native_cli
-    editor_options = {"APP_MODULE_IMPORT", "CALLER_EDITOR_TEST_FIXTURE", "REFLEX_WEB_WORKDIR"}
-    for name in editor_options:
-        monkeypatch.delenv(name, raising=False)
+def test_product_build_never_selects_editor_fixture(native, monkeypatch):
+    ci, invoke, _, _ = native
+    original = ci.owned_process
     builds = []
 
-    def execute(args, *, env, **kwargs):
-        if "reflex" in args:
-            assert editor_options.isdisjoint(env)
+    def execute(command, *, env, cwd):
+        if "reflex" in command:
+            assert "APP_MODULE_IMPORT" not in env and "CALLER_EDITOR_TEST_FIXTURE" not in env
             assert "ALLEGRO_MANAGEMENT_PROFILE" not in env
-            builds.append(args[args.index("reflex") + 1])
+            assert Path(env["REFLEX_WEB_WORKDIR"]) == cwd / ".web"
+            builds.append(command[command.index("reflex") + 1])
+        return original(command, env=env, cwd=cwd)
 
-    monkeypatch.setattr(subprocess, "run", execute)
+    monkeypatch.setattr(ci, "owned_process", execute)
     invoke("frontend")
     assert builds == ["init", "export"]
 
 
-def test_local_command_replaces_stale_run_and_quick_leaves_it_alone(native, profile, run):
-    _, invoke, path, commands = native
+@pytest.fixture
+def local(native, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    return native
+
+
+def test_local_command_replaces_stale_run_and_quick_leaves_it_alone(local, profile, run):
+    _, invoke, path, commands = local
     profile.write_checkpoint(path, run)
     invoke("profile")
-    local = profile.read_profile(path)
-    assert local["run_id"].startswith("local-")
-    _assert_unsplit_commands(commands)
+    recorded = profile.read_profile(path)
+    assert recorded["run_id"].startswith("local-")
+    _assert_unsplit_commands(commands, recorded=True)
     invoke("quick")
-    assert profile.read_profile(path) == local
+    assert profile.read_profile(path) == recorded
+    assert commands[-1] == ("-m", "pytest", "-q", "-m", "quick")
 
 
-def test_native_rejects_another_attempt_before_use(native, monkeypatch, profile):
-    _, invoke, _, _ = native
-    invoke("frontend")
-    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "3")
+def test_local_rejects_another_attempt_before_use(local, monkeypatch, profile):
+    ci, invoke, path, _ = local
+    original = ci.owned_process
+
+    @contextmanager
+    def wrong_attempt(command, **options):
+        with original(command, **options) as result:
+            yield result
+        if "pytest" in command:
+            child = options["cwd"] / "test-results" / path.name
+            run = profile.read_profile(child)
+            run["attempt"] += 1
+            profile.write_checkpoint(child, run)
+
+    monkeypatch.setattr(ci, "owned_process", wrong_attempt)
     with pytest.raises(profile.ProfileError, match="profile_mismatch"):
-        invoke("test")
+        invoke("profile")
+    assert profile.read_profile(path)["outcome"] != "passed"
 
 
 def test_other_frontend_jobs_leave_management_evidence_alone(native, monkeypatch):
     _, invoke, path, commands = native
     monkeypatch.setenv("GITHUB_JOB", "images")
     invoke("frontend")
-    assert len(commands) == 3 and not path.exists()
+    assert len(commands) == 4 and not path.exists()
 
 
-def test_no_reuse_of_completed_invocation(native, profile):
-    _, invoke, _, _ = native
+def test_no_reuse_of_completed_invocation(local, profile):
+    _, invoke, path, _ = local
+    invoke("profile")
+    first = profile.read_profile(path)
+    invoke("profile")
+    assert profile.read_profile(path)["run_id"] != first["run_id"]
+
+
+@pytest.mark.parametrize("flag", ["CI", "GITHUB_ACTIONS"])
+def test_profile_is_not_a_ci_command(local, profile, monkeypatch, flag):
+    _, invoke, path, commands = local
+    monkeypatch.setenv(flag, "true")
+    with pytest.raises(profile.ProfileError, match="profile_local_only"):
+        invoke("profile")
+    assert not path.exists() and not commands
+
+
+@pytest.mark.parametrize("value", ["", "invalid", "local-" + "a" * 32 + ":1:local"])
+def test_default_commands_ignore_inherited_profile_key(local, monkeypatch, value):
+    _, invoke, path, commands = local
+    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", value)
     invoke("frontend")
     invoke("test")
-    with pytest.raises(profile.ProfileError, match="profile_mismatch"):
-        invoke("test")
+    _assert_unsplit_commands(commands)
+    assert not path.exists()
 
 
 @pytest.mark.parametrize("timeout", [False, True])
-def test_missing_recorder_or_timeout_keeps_partial_run(native, profile, monkeypatch, timeout):
-    ci, invoke, path, _ = native
-    invoke("frontend")
+def test_missing_recorder_or_timeout_keeps_partial_run(local, profile, monkeypatch, timeout):
+    ci, invoke, path, _ = local
 
-    def execute(*args, **kwargs):
-        if timeout and "code/management" in args:
-            raise subprocess.TimeoutExpired(args, 1800)
+    @contextmanager
+    def execute(command, **kwargs):
+        if timeout and "pytest" in command:
+            raise subprocess.TimeoutExpired(command, 1800)
+        yield SimpleNamespace(wait=lambda **kwargs: 0), ci.ChildOutput()
 
-    monkeypatch.setattr(ci, "run", execute)
+    monkeypatch.setattr(ci, "owned_process", execute)
     with pytest.raises(subprocess.TimeoutExpired if timeout else profile.ProfileError):
-        invoke("test")
+        invoke("profile")
     partial = profile.read_profile(path)
     assert partial["outcome"] == "incomplete" and partial["suite_seconds"] is not None
     assert path.with_suffix(".md").read_text(encoding="utf-8") == profile.render(partial)
@@ -608,10 +685,10 @@ def test_profile_key_is_child_scoped(profile, monkeypatch, tmp_path):
         keys.append(env.get("ALLEGRO_MANAGEMENT_PROFILE"))
 
     monkeypatch.setattr(subprocess, "run", execute)
-    ci.run("code/management", "pytest", profile_key=("42", 2, "ubuntu"))
+    ci.run("code/management", "pytest")
     ci.run("code/backend", "pytest")
     ci.run("code/management", "pytest", "-m", "quick")
-    assert keys == ["42:2:ubuntu", None, None]
+    assert keys == [None, None, None]
 
 
 def test_native_cli_propagates_child_exit_status(profile, monkeypatch):
@@ -629,35 +706,39 @@ def test_native_cli_propagates_child_exit_status(profile, monkeypatch):
 
 
 @pytest.mark.parametrize("failed", ["export", "pytest"])
-def test_child_failure_survives_reporting(native, profile, failed, monkeypatch, tmp_path):
-    ci, invoke, path, _ = native
-    error = subprocess.CalledProcessError(7, ["private child"])
+def test_child_failure_survives_reporting(local, profile, failed, monkeypatch, tmp_path):
+    ci, invoke, path, _ = local
 
-    def execute(*args, **kwargs):
-        if failed in args and "code/management" in args:
-            raise error
+    @contextmanager
+    def execute(command, **kwargs):
+        output = ci.ChildOutput()
+        output.feed(b"private child")
+        yield SimpleNamespace(wait=lambda **kwargs: 7 if failed in command else 0), output
 
-    monkeypatch.setattr(ci, "run", execute)
-    with pytest.raises(subprocess.CalledProcessError) as caught:
+    monkeypatch.setattr(ci, "owned_process", execute)
+    with pytest.raises(SystemExit if failed == "pytest" else RuntimeError) as caught:
         invoke("profile")
-    assert caught.value is error
+    assert "private child" not in str(caught.value)
+    assert "unclassified" in str(caught.value)
     run = profile.read_profile(path)
     assert run["outcome"] != "passed"
     assert run["phases"][0]["outcome"] == ("failed" if failed == "export" else "passed")
-    summary = (tmp_path / "summary").read_text(encoding="utf-8")
+    assert not (tmp_path / "summary").exists()
+    summary = path.with_suffix(".md").read_text(encoding="utf-8")
     assert summary == profile.render(run) and "private child" not in summary
 
 
 @pytest.mark.parametrize("primary", [False, True])
-def test_checkpoint_failure_never_hides_child_error(native, profile, monkeypatch, primary):
-    ci, invoke, _, _ = native
-    invoke("frontend")
+def test_checkpoint_failure_never_hides_child_error(local, profile, monkeypatch, primary):
+    ci, invoke, _, _ = local
     writes = []
-    execute_child = ci.run
+    execute_child = ci.owned_process
 
-    def execute(*args, **kwargs):
-        execute_child(*args, **kwargs)
-        if "code/management" in args:
+    @contextmanager
+    def execute(command, **kwargs):
+        with execute_child(command, **kwargs) as result:
+            yield result
+        if "pytest" in command:
 
             def fail(*args):
                 writes.append(True)
@@ -665,12 +746,52 @@ def test_checkpoint_failure_never_hides_child_error(native, profile, monkeypatch
 
             monkeypatch.setattr(profile, "write_checkpoint", fail)
             if primary:
-                raise subprocess.CalledProcessError(4, args)
+                raise subprocess.CalledProcessError(4, command)
 
-    monkeypatch.setattr(ci, "run", execute)
+    monkeypatch.setattr(ci, "owned_process", execute)
     with pytest.raises(subprocess.CalledProcessError if primary else profile.ProfileError):
-        invoke("test")
+        invoke("profile")
     assert writes
+
+
+@pytest.mark.parametrize("suffix", [".json", ".md"])
+def test_profile_preserves_concurrent_output_edits(local, profile, monkeypatch, suffix):
+    ci, invoke, path, _ = local
+    original = ci.owned_process
+    edited = path.with_suffix(suffix)
+
+    @contextmanager
+    def edit(command, **options):
+        with original(command, **options) as result:
+            if "pytest" in command:
+                edited.write_bytes(b"contributor edit")
+            yield result
+
+    monkeypatch.setattr(ci, "owned_process", edit)
+    with pytest.raises(profile.ProfileError, match="profile_output_conflict"):
+        invoke("profile")
+    assert edited.read_bytes() == b"contributor edit"
+
+
+def test_profile_rejects_unvalidated_workspace_output(local, profile, monkeypatch, capsys):
+    ci, invoke, path, _ = local
+    original = ci.owned_process
+
+    @contextmanager
+    def contaminate(command, **options):
+        with original(command, **options) as result:
+            yield result
+        if "pytest" in command:
+            child = options["cwd"] / "test-results" / path.name
+            child.write_text('{"private-field":"private-value"}', encoding="utf-8")
+
+    monkeypatch.setattr(ci, "owned_process", contaminate)
+    with pytest.raises(profile.ProfileError, match="invalid_profile"):
+        invoke("profile")
+    assert profile.read_profile(path)["outcome"] == "incomplete"
+    for output in (path, path.with_suffix(".md")):
+        assert "private-value" not in output.read_text(encoding="utf-8")
+    assert "private-value" not in capsys.readouterr().err
 
 
 def test_render_orders_ties_limits_tests_and_keeps_export_separate(profile, run):

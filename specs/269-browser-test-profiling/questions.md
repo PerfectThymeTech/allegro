@@ -2,14 +2,21 @@
 feature: 269-browser-test-profiling
 gate: analyze
 round: 5
-status: open
+status: answered
 ---
 
-# Approval: analysis pass 5
+# Answered: approval after analysis pass 5
 
-## Q1: Offline tools only
+### Q1: Offline tools only
 
 **Question:** Do you approve the child spec, plan and T025 only, with implementation held until #235 has landed and its workspace behavior has been checked?
+
+**Answer:** [@marvinbuss approved T025 only](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7805909026)
+at `8d9bc8f1f847c24355ca8c12811a73331644d36b`, conditional on the landed
+workspace review. [#235](https://github.com/PerfectThymeTech/allegro/pull/235)
+landed as `255fbb9c`. The disposable workspace can contain the recorder
+and return only validated local v1 data. No parent work, qualification,
+activation or merge is authorized.
 
 | Option | Decision |
 | --- | --- |

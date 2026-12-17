@@ -70,7 +70,7 @@ controlled inputs, independent of live reporting.
 behavior reconciled. Stop for reanalysis if the landed design changes the
 contract. No waiting for #236, no parallel implementation and no live run.
 
-- [ ] T025 [US2] Make recording explicit-local-only and document that boundary in one push (FR-001 to FR-009, FR-019 to FR-021; SC-001, SC-002, SC-007).
+- [X] T025 [US2] Make recording explicit-local-only and document that boundary in one push (FR-001 to FR-009, FR-019 to FR-021; SC-001, SC-002, SC-007).
   Write regressions first in `code/tools/tests/test_management_profile.py` and
   `code/management/tests/contract/test_profile_recorder.py`. Cover both T024
   identities, unrelated jobs, stale keys/checkpoints, invalid or absent input,
