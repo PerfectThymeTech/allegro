@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -51,3 +51,5 @@ on the human's behalf.
 - 2026-12-17 — Approved for implementation by @marvinbuss [Q1: A](https://github.com/PerfectThymeTech/allegro/pull/272#issuecomment-7810734911) at 423b7c60ff17b9306113c886a69f0f59226dbaf0: spec, plan and T001-T002, regression first, then fallback-only fix and Windows verification; preserve ownership, cleanup, privacy and genuine failures. No merge or operational action.
 - 2026-12-17 — Implement session: T001-T002 (phase 1, US1), approved for implementation by @marvinbuss at 423b7c60. Requirements checklist 8/8, none unchecked.
 - 2026-12-17 — T001 red on Windows, CPython 3.14.10, pytest 9.2.0, psutil 7.2.2, unmodified supervisor at 0a8af4fd: test_smoke.py -k fallback_kill, 4 failed as expected at ci.py:536, 1 passed. NoSuchProcess and ProcessLookupError masked TimeoutExpired; missing process prevented incomplete-output and privacy checks. AccessDenied propagated. Ruff lint and format passed.
+- 2026-12-17 — T002 green on Windows, CPython 3.14.10: the full test_smoke.py module passed once (35 passed, no skips, 84.89 s), including all five T001 cases from cac8b9e2, real nested worker disposal and unrelated listener isolation. Ruff check and format passed for both Python files. No retry, limit or workflow change. Linux verification remains with native CI.
+- 2026-12-17 — Implementation complete: only the fallback kill handles disappearance; existing bounded wait, reader checks and job cleanup retained.
