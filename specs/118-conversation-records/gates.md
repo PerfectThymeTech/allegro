@@ -15,7 +15,7 @@ implement: in-progress
 converge: in-progress
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 22
+review_rounds: 23
 updated: 2026-12-17
 ---
 
@@ -157,3 +157,4 @@ on the human's behalf.
 - 2026-12-16 — T065 same-format optimization: avoid re-encoding unchanged release rows on append, reuse slot views and handover updates, and sample queue saturation at collection. 630 related tests passed. The unchanged 25-pair Windows matrix passed parity, exact loss and frame limits but missed every turn limit (17.8487/10.2284/7.4654/16.6496/13.0239 ms); see docs/capacity.md. Await fresh hosted evidence. Conditional GET and compact persistence were diagnostics only; current readers rejected compact samples. T065 remains open.
 - 2026-12-16 — review round 22: 1 applied, 0 rejected, 0 escalated (r4951898428: verified the maintainer-approved rollback fix already at head in 6ce07495; no runbook changes needed)
 - 2026-12-17 — Review r4954753005, applied per r4955100629 (FR-024/025, T042/T045): only remote_hangup reproduced a false success. Count only close_requested and expired as success. All 83 focused cases passed, including all five closure reasons, immediate and committed status, one observation, authenticated receipt settlement and repeated close. T065 and existing limits unchanged.
+- 2026-12-17 — review round 23: 1 applied, 0 rejected, 0 escalated (r4954753005: maintainer-approved provider hangup fix already at head in 8bea105f)
