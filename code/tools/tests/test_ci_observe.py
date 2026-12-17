@@ -1,7 +1,11 @@
 """Untrusted delivery notices and best-effort local timing."""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -258,3 +262,98 @@ def test_check_id_is_not_the_job_id_and_foreign_urls_are_ignored(observe, notice
     assert joined(103, {600: [notice]}, jobs=jobs).draft is True
     jobs[0]["check_run_url"] = "https://api.github.com/repos/other/fixture/check-runs/600"
     assert joined(103, {600: [notice]}, jobs=jobs).draft is None
+
+
+def test_pytest_outcomes_count_each_item_once_including_setup_and_teardown(observe):
+    counts = observe.TestCounts()
+    for item, stage, result in [
+        ("one", "setup", "passed"),
+        ("one", "call", "passed"),
+        ("one", "teardown", "failed"),
+        ("two", "setup", "skipped"),
+        ("two", "teardown", "passed"),
+        ("three", "call", "passed"),
+        ("four", "setup", "failed"),
+    ]:
+        counts.pytest_runtest_logreport(SimpleNamespace(nodeid=item, when=stage, outcome=result))
+    assert counts.totals() == {"passed": 1, "failed": 2, "skipped": 1}
+
+
+def test_existing_pytest_invocation_records_only_counts(observe, tmp_path, monkeypatch):
+    phase = "tools"
+    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
+    env = {}
+    with observe.pytest_phase(phase, env):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                str(Path(__file__).with_name("test_run_pester.py")),
+            ],
+            env=os.environ | env,
+            capture_output=True,
+            timeout=30,
+        )
+    assert result.returncode == 0, result.stderr
+    (row,) = observe.read_phases(tmp_path)
+    assert row["id"] == phase and row["outcome"] == "success"
+    assert row["passed"] == 3 and row["skipped"] == row["failed"] == 0
+    assert "test_run_pester" not in json.dumps(row)
+
+
+def test_disabled_or_broken_recording_preserves_pytest_exit(observe, tmp_path, monkeypatch):
+    monkeypatch.delenv("CI_DELIVERY_DIR", raising=False)
+    env = {}
+    with observe.pytest_phase("management", env):
+        assert env == {}
+    path = tmp_path / "file"
+    path.touch()
+    monkeypatch.setenv("CI_DELIVERY_DIR", str(path))
+    with (
+        pytest.raises(subprocess.CalledProcessError) as exc,
+        observe.pytest_phase("management", env),
+    ):
+        raise subprocess.CalledProcessError(5, ["pytest"])
+    assert exc.value.returncode == 5 and env == {}
+
+
+@pytest.mark.parametrize("os_name", ["ubuntu-24.04", "windows-2022"])
+def test_producer_missing_vs_interrupted_and_cache_evidence(observe, os_name):
+    assert observe.cache_state("true") == "hit"
+    assert observe.cache_state("false") == "miss"
+    assert observe.cache_state("") == "unknown"
+    assert observe.cache_state(None) == "unknown"
+    assert observe.cache_state(None, enabled=False) == "not-applicable"
+    jobs = response("jobs_by_attempt")["103/1"]["jobs"]
+    job = next(j for j in jobs if os_name in j["name"])
+    job["steps"] = [{"name": "Summarize delivery", "conclusion": "success"}]
+    completed = joined(103, {}, jobs=jobs).attempts[1].jobs[job["id"]]
+    assert completed.observation_reason == "missing"
+    job.update(completed_at=None, conclusion="cancelled")
+    job["steps"] = []
+    interrupted = joined(103, {}, jobs=jobs).attempts[1].jobs[job["id"]]
+    assert interrupted.observation_reason == "interrupted"
+
+
+def test_optional_profile_does_not_duplicate_counts_or_elapsed_time(observe, tmp_path, monkeypatch):
+    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
+    with observe.local_phase("management") as counts:
+        counts.update(passed=5, failed=0, skipped=0)
+    original = observe.read_phases(tmp_path)
+    assert len(original) == 1 and original[0]["passed"] == 5
+    (tmp_path / "management-profile-v1.json").write_text(json.dumps(original))
+    assert observe.read_phases(tmp_path) == original
+
+
+def test_tools_phase_cleanup_preserves_original_error_and_ordinal(observe, tmp_path, monkeypatch):
+    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
+    with observe.local_phase("build"):
+        pass
+    with pytest.raises(RuntimeError, match="original"), observe.local_phase("build"):
+        raise RuntimeError("original")
+    assert [(p["ordinal"], p["outcome"]) for p in observe.read_phases(tmp_path)] == [
+        (1, "success"),
+        (2, "failure"),
+    ]
