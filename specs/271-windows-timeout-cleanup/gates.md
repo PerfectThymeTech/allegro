@@ -1,7 +1,7 @@
 ---
 feature: 271-windows-timeout-cleanup
 issue: 271
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -48,3 +48,4 @@ on the human's behalf.
 - 2026-12-17 — Plan created: limit disappearance handling to the fallback kill. No changes to ownership, cleanup sequence or privacy policy.
 - 2026-12-17 — Tasks created: T001 deterministic red regression before T002 narrow fix and Windows validation; unchanged Linux coverage.
 - 2026-12-17 — Analyze passed after 1 pass at 4a66b4db: FR-001, FR-002, SC-001 and SC-002 covered by T001 and T002. No unresolved findings, accepted risks or unchecked checklist items. Waiting for explicit approval of the spec, plan and tasks.
+- 2026-12-17 — Approved for implementation by @marvinbuss [Q1: A](https://github.com/PerfectThymeTech/allegro/pull/272#issuecomment-7810734911) at 423b7c60ff17b9306113c886a69f0f59226dbaf0: spec, plan and T001-T002, regression first, then fallback-only fix and Windows verification; preserve ownership, cleanup, privacy and genuine failures. No merge or operational action.
