@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 8
 converge_gap_passes: 0
-review_rounds: 8
+review_rounds: 9
 updated: 2026-12-17
 ---
 
@@ -208,3 +208,4 @@ live authorization or waiver is recorded here.
 - 2026-12-17 — review round 6: 0 applied, 0 rejected, 3 escalated (round limit; landed T060–T063 and T064–T067 statically reviewed only, local uv tests denied and head CI pending; T068 mutation test confirmed not to reject altered artifacts)
 - 2026-12-17 — review round 7: 0 applied, 0 rejected, 3 escalated (round limit reached; T068 mutation checker and T069 fixtures)
 - 2026-12-17 — review round 8: 0 applied, 0 rejected, 1 escalated (round limit reached; direct-start process ownership after controller restart, admission.py:229)
+- 2026-12-17 — review round 9: 2 applied, 0 rejected, 5 escalated (round limit; maintainer-requested rechecks of landed T060–T063 and T064–T067 verified against Project checks on merge 434f673a, whose tree equals head 279bcf73; T068 checker, T069 fixtures and direct-start ownership await the PR owner's fix)
