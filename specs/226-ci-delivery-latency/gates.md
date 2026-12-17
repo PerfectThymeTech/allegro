@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 3
 plan: pending
@@ -130,3 +130,5 @@ claimed by this proposal.
 - 2026-12-17 — Analyze passed after 7 passes at 28f2ea0. Q3:A resolves U2: five linked SDD issues match roles, dependencies and evidence. 20/20 FRs, 5/5 buildable SCs and 6/6 constrained field groups covered; SC-004/005 are rollout targets. 30 tasks, 0 unmapped, 0 unresolved findings or accepted risks. Checklist 16/16. Awaiting independent CI/check policy, Actions security, runner/API cost and affected producer reviews before explicit tools-only approval. T013 not started.
 - 2026-12-17 — Reopened clarification through convergence for an unapproved v5 X/XI proposal after merging main 04be7209 in 31070456. Retain earlier decisions, evidence deadlines and T001–T012 history. Prior Q4 has no answer; no implementation, activation or deferral authorized.
 - 2026-12-17 — Clarify round 4 scan: one scope decision (Q5), no answer or deferral assumed. FR-020, US1 and SC-002 now propose isolated verification only, without moving evidence deadlines. Earlier report layout stands. Checklist 16/16 unchanged, no new ambiguity markers. Reconciled #235 at 255fbb9c. Review only the proposal until human confirmation.
+- 2026-12-17 — Proposal 66a9afdf: Q5 combines the open clarification and explicit XI approval request for T031 then T013–T030 and all four review deferrals. Cross-check: 20 FRs, 7 SCs (2 rollout targets), six field groups referenced; 31 distinct tasks. Formal analyze pass 8 blocked by clarify, plan and tasks prerequisites. After the answer repeat /speckit-clarify, /speckit-plan, /speckit-tasks and /speckit-analyze before recording approval; reopen for any changes. No new implementation.
+- 2026-12-17 — Merge 31070456: preserved #235 package history and isolated management supervision with opt-in counts, sanitized failure and cleanup. Local Windows checks: 153 producer/policy tests and 42 selected static checks passed including scanner retry; Docker scan and two symlink cases unavailable. No workflow diff or live qualification. Not full-suite, inactivity or overhead proof.

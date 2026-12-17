@@ -1,13 +1,40 @@
 ---
 feature: 226-ci-delivery-latency
-gate: analyze
-round: 7
+gate: clarify
+round: 4
 status: open
 ---
 
 # Design decisions and approval
 
-## Q4: Independent review and renewed tools-only approval
+## Q5: Disabled scope and four review deferrals
+
+**Question:** Do you approve the offline-only scope, design and tasks at 66a9afdf (T031 first, then T013–T030) and explicitly defer all four Enhanced design reviews until before the first activation or affected live operation, whichever comes first?
+
+Why it matters: the draft can still call GitHub and write observer files.
+The [revised proposal](https://github.com/PerfectThymeTech/allegro/tree/66a9afdf6d0c5107ef83c101d983d3bd92ac67f7/specs/226-ci-delivery-latency)
+removes these paths first, before inventory, replay and shadow work. It
+keeps all pre-merge proof, including retained organic history, real isolated
+overhead, full checks, upgrade and rollback. It supersedes unanswered Q4.
+
+**Recommended:** A. Approve only the disabled increment and defer the CI/check policy, Actions security, runner/API cost and affected producer design reviews. No live operation is authorized.
+
+The [owners and activation issues](gates.md#proposed-review-deferrals)
+remain accountable. No workflow change, permission, live read, dispatch,
+activation, enforcement or merge is authorized.
+
+| Option | Reply on #236 |
+| --- | --- |
+| A | `@copilot Q5: A. I approve the offline-only spec, design and tasks at 66a9afdf (T031 first, then T013–T030) and explicitly defer CI/check policy, Actions security, runner/API cost and affected producer design reviews until before first activation or affected live operation, whichever comes first.` |
+| B | `@copilot Q5: B` with changes or require the four independent reviews before approval. |
+
+Under XI, record the human decision and repeat clarification and analysis.
+Apply approval only if those checks close against the same proposal without
+new findings or material changes. A bare approval does not defer reviews.
+
+## Superseded question: analysis pass 7 (unanswered)
+
+### Q4: Independent review and renewed tools-only approval
 
 **Question:** After independent domain review of 28f2ea0, do you approve the spec, plan and tasks for tools-only implementation in #236?
 
