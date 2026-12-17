@@ -1523,15 +1523,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         "pull_request": {"types": ["opened", "synchronize", "reopened", "ready_for_review"]},
         "merge_group": {"types": ["checks_requested"]},
         "push": {"branches": ["main"]},
-        "workflow_dispatch": {
-            "inputs": {
-                "benchmark_mermaid": {
-                    "description": "Run the separately authorized Mermaid comparison",
-                    "type": "boolean",
-                    "default": "false",
-                }
-            }
-        },
+        "workflow_dispatch": "",
     }
     application = ("native", "images", "terraform", "e2e")
     jobs = workflow["jobs"]
@@ -1539,9 +1531,9 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     assert jobs["dependency-review"]["name"] == "Dependency review"
     for name in ("harness", "dependency-review", *application):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
-    for name, job in jobs.items():
-        if name != "benchmark-mermaid":
-            assert job["runs-on"].startswith("ubuntu-")
+    assert "benchmark-mermaid" not in jobs
+    for job in jobs.values():
+        assert job["runs-on"].startswith("ubuntu-")
         assert "continue-on-error" not in job
     # The harness requires `Project checks`; it passes only when every application job passed.
     project = workflow["jobs"]["project"]
@@ -1608,95 +1600,10 @@ def test_native_documentation_steps_are_full_and_sequential() -> None:
     commands = [step.get("run", "") for step in steps]
     prefix = "uv run --project code/tools --locked python code/tools/scripts/"
     docs = [i for i, command in enumerate(commands) if "verify_docs.py" in command]
-    assert [commands[i] for i in docs] == [
-        prefix + "verify_docs.py --prepare",
-        prefix + "verify_docs.py --verify-prepared",
-    ]
-    prepare, verify = docs
-    assert commands.index(prefix + "ci.py test") < prepare
-    assert verify == prepare + 1
-    assert steps[prepare]["name"] != steps[verify]["name"]
-    for i in docs:
-        assert steps[i]["name"].strip()
-        assert "if" not in steps[i] and "continue-on-error" not in steps[i]
-
-
-def test_mermaid_benchmark_is_opt_in_bounded_and_not_required() -> None:
-    source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    workflow = yaml.load(source, Loader=yaml.BaseLoader)
-    opt_in = workflow["on"]["workflow_dispatch"]["inputs"]["benchmark_mermaid"]
-    assert opt_in["type"] == "boolean" and opt_in["default"] == "false"
-    jobs = workflow["jobs"]
-    native = jobs["native"]
-    job = jobs["benchmark-mermaid"]
-    assert job["if"] == "github.event_name == 'workflow_dispatch' && inputs.benchmark_mermaid"
-    assert set(job["needs"]) == {"dependency-review", "native"}
-    assert job["permissions"] == {"contents": "read"}
-    assert job["runs-on"] == "${{ matrix.os }}"
-    assert job["timeout-minutes"] == "${{ matrix.os == 'windows-2022' && 55 || 45 }}"
-    assert job["strategy"] == {
-        "fail-fast": "false",
-        "max-parallel": "2",
-        "matrix": {"os": ["windows-2022", native["runs-on"]], "slot": ["1", "2"]},
-    }
-    for name, other in jobs.items():
-        if name != "benchmark-mermaid":
-            assert "benchmark-mermaid" not in other.get("needs", [])
-            assert "benchmark_mermaid" not in str(other)
-    checkout, uv, node = job["steps"][:3]
-    assert checkout["with"] == {"ref": "${{ github.sha }}", "persist-credentials": "false"}
-    assert uv["with"] == {"version": native["steps"][1]["with"]["version"], "enable-cache": "false"}
-    assert node["with"] == native["steps"][2]["with"]
-    assert node["with"]["package-manager-cache"] == "false"
-
-
-def test_mermaid_benchmark_transfers_only_exact_isolated_downloads() -> None:
-    source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    steps = yaml.load(source, Loader=yaml.BaseLoader)["jobs"]["benchmark-mermaid"]["steps"]
-    identity = next(step for step in steps if step.get("id") == "identity")
-    assert identity["env"]["PREFIX"] == (
-        "benchmark-mermaid-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.slot }}-"
-    )
-    assert "node_runtime(" in identity["run"] and "download_key(" in identity["run"]
-    assert "package-lock.json" in identity["run"]
-    transfers = [s for s in steps if s.get("uses", "").startswith("actions/cache")]
-    assert [s["uses"].split("@")[0] for s in transfers] == [
-        "actions/cache/restore",
-        "actions/cache/save",
-        "actions/cache/restore",
-    ]
-    for step in transfers:
-        assert step["with"] == {
-            "path": "${{ runner.temp }}/mermaid-downloads",
-            "key": "${{ steps.identity.outputs.key }}",
-        }
-    cold, save, warm = transfers
-    assert "steps.cold.outputs.cache-matched-key == ''" in save["if"]
-    assert steps.index(cold) < steps.index(save) < steps.index(warm)
-    assert any(
-        "mermaid-downloads" in s.get("run", "")
-        for s in steps[steps.index(save) + 1 : steps.index(warm)]
-    )
-    assert "steps.warm.outputs.cache-matched-key == steps.identity.outputs.key" in str(steps)
-    for slot in (1, 2):
-        sequence = []
-        for step in steps:
-            if f"matrix.slot == {3 - slot}" in step.get("if", ""):
-                continue
-            if step in transfers:
-                sequence.append(step["id"])
-            if "--benchmark " in step.get("run", ""):
-                sequence.append(step["run"].split("--benchmark ")[1].strip())
-        cold_leg = ["start-cold", "cold", "candidate-cold", "save", "finish-save"]
-        warm_leg = ["start-warm", "warm", "candidate-warm"]
-        assert sequence == (
-            ["existing-cold", *cold_leg, "existing-warm", *warm_leg, "report"]
-            if slot == 1
-            else [*cold_leg, "existing-cold", *warm_leg, "existing-warm", "report"]
-        )
-    assert steps[-1]["uses"].startswith("actions/upload-artifact@")
-    assert steps[-1]["with"]["path"] == "${{ runner.temp }}/mermaid-evidence.json"
-    assert all("!cancelled()" in step["if"] for step in steps[-2:])
+    assert [commands[i] for i in docs] == [prefix + "verify_docs.py"]
+    (verify,) = docs
+    assert commands.index(prefix + "ci.py test") < verify
+    assert "if" not in steps[verify] and "continue-on-error" not in steps[verify]
 
 
 def test_candidate_history_is_required_even_for_drafts_and_dispatch():
@@ -1814,8 +1721,7 @@ def test_windows_validation_is_independent_and_runs_the_full_native_suite() -> N
         "ci.py frontend",
         "ci.py test",
         "verify_failure_gate.py",
-        "verify_docs.py --prepare",
-        "verify_docs.py --verify-prepared",
+        "verify_docs.py",
         "audit_dependencies.py",
     ]
 
@@ -1986,101 +1892,6 @@ def audits(monkeypatch: pytest.MonkeyPatch):
     return module
 
 
-def test_mermaid_audit_covers_every_locked_coordinate(audits, monkeypatch):
-    directory = SCRIPTS.parent / "mermaid"
-    packages = json.loads((directory / "package-lock.json").read_text())["packages"]
-    expected = {
-        (path.split("node_modules/")[-1], package["version"])
-        for path, package in packages.items()
-        if path
-    }
-    assert ("@mermaid-js/mermaid-cli", "12.0.0") in expected
-    # GHSA-238p-pmpm-9mq7 affects the CLI's default KaTeX range.
-    katex = [Version(version) for name, version in expected if name == "katex"]
-    assert katex and min(katex) >= Version("0.18.2")
-    assert any(path.count("node_modules/") > 1 for path in packages)
-    assert any(package.get("optional") for package in packages.values())
-    seen = []
-
-    def response(request):
-        queries = json.loads(request.content)["queries"]
-        assert 0 < len(queries) <= 100
-        for query in queries:
-            assert query["package"]["ecosystem"] == "npm"
-            seen.append((query["package"]["name"], query["version"]))
-        return httpx.Response(200, json={"results": [{}] * len(queries)})
-
-    monkeypatch.setenv("NPM_CONFIG_REGISTRY", "https://mirror.example.invalid/npm/")
-    with httpx.Client(transport=httpx.MockTransport(response)) as client:
-        assert audits.audit_mermaid(directory, client)["packages"] == len(expected)
-    assert sorted(seen) == sorted(expected)
-
-
-def test_dependency_command_keeps_bun_and_includes_mermaid(audits, monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["audit_dependencies.py"])
-    monkeypatch.setattr(audits, "check", lambda: None)
-    monkeypatch.setattr(audits, "load_mirror_gaps", lambda *args, **kwargs: ())
-    monkeypatch.setattr(audits, "audit_python", lambda *args, **kwargs: {"approved_mirror_gaps": 0})
-
-    def response(request):
-        count = len(json.loads(request.content)["queries"])
-        return httpx.Response(200, json={"results": [{}] * count})
-
-    client = httpx.Client(transport=httpx.MockTransport(response))
-    monkeypatch.setattr(audits.httpx, "Client", lambda **kwargs: client)
-    audits.main()
-    result = json.loads(capsys.readouterr().out)
-    assert result["frontend"]["packages"] > 0
-    assert result["mermaid"]["packages"] > 0
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"integrity": None},
-        {"integrity": "sha512-YWJj"},
-        {"integrity": "sha1-invalid"},
-        {"link": True},
-        {"version": "^1.0.0"},
-        {"resolved": "https://registry.npmjs.org.example.invalid/a.tgz"},
-        {"resolved": "https://registry.npmjs.org/other/-/other-1.0.0.tgz"},
-    ],
-)
-def test_mermaid_lock_rejects_untrusted_optional_dependency(audits, tmp_path, change):
-    source = SCRIPTS.parent / "mermaid"
-    shutil.copy(source / "package.json", tmp_path)
-    data = json.loads((source / "package-lock.json").read_text())
-    optional = next(package for package in data["packages"].values() if package.get("optional"))
-    optional.update(change)
-    (tmp_path / "package-lock.json").write_text(json.dumps(data))
-    with pytest.raises(RuntimeError, match="mermaid_lock_invalid"):
-        audits.mermaid_packages(tmp_path)
-
-
-def test_mermaid_lock_rejects_manifest_drift(audits, tmp_path):
-    source = SCRIPTS.parent / "mermaid"
-    shutil.copy(source / "package-lock.json", tmp_path)
-    manifest = json.loads((source / "package.json").read_text())
-    manifest["dependencies"]["@mermaid-js/mermaid-cli"] = "latest"
-    (tmp_path / "package.json").write_text(json.dumps(manifest))
-    with pytest.raises(RuntimeError, match="mermaid_lock_invalid"):
-        audits.mermaid_packages(tmp_path)
-
-
-@pytest.mark.parametrize(
-    "result",
-    [None, {"vulns": {}}, {"vulns": [None]}, {"vulns": [{"id": "GHSA-test-fixture"}]}],
-)
-def test_mermaid_advisories_fail_closed(audits, result):
-    def response(request):
-        count = len(json.loads(request.content)["queries"])
-        return httpx.Response(200, json={"results": [{}] * (count - 1) + [result]})
-
-    with httpx.Client(transport=httpx.MockTransport(response)) as client:
-        with pytest.raises(RuntimeError, match="advisory_|mermaid_vulnerabilities_detected"):
-            audits.audit_mermaid(SCRIPTS.parent / "mermaid", client)
-
-
 def test_frontend_audit_uses_resolved_override(audits, tmp_path: Path) -> None:
     import json
 
@@ -2204,7 +2015,7 @@ def test_documentation_structure_and_links(tmp_path: Path, monkeypatch, text, va
     document.write_text(text)
     (tmp_path / "target.md").write_text("# Target\n")
     if valid:
-        diagrams = module.validate_documents([document], tmp_path).diagrams
+        diagrams = module.validate_documents([document], tmp_path)
         assert len(diagrams) == 1 and "A --> B" in diagrams[0].source
     else:
         with pytest.raises(ValueError):
@@ -2241,7 +2052,7 @@ def test_root_document_links_assets_and_fragments_are_verified(tmp_path, monkeyp
         + "\nHistorical literal code/docs/acceptance/result.md is not a navigable link.\n"
     )
     if broken is None:
-        assert verify_docs.validate_documents([document], tmp_path).diagrams == []
+        assert verify_docs.validate_documents([document], tmp_path) == []
         assert "Historical literal code/docs" in document.read_text()
     else:
         with pytest.raises(ValueError):
@@ -2604,7 +2415,7 @@ def test_diagram_failure_is_located_and_stops_only_owned_processes(
 
     name = 'docs/-%! & $(echo) "\n::error::name.md' if failure == "exit" else "docs/a.md"
     location = docs.DiagramLocation(Path(name), 47, 6)
-    corpus = docs.Corpus({}, [docs.Diagram(location, "private-source")])
+    diagrams = [docs.Diagram(location, "private-source")]
     stopped = []
     now = 1_000_000_000
     browser = SimpleNamespace(pid=123)
@@ -2653,10 +2464,12 @@ def test_diagram_failure_is_located_and_stops_only_owned_processes(
     monkeypatch.setattr(docs.time, "monotonic_ns", lambda: now)
     monkeypatch.setattr(docs.psutil, "Popen", spawn)
     monkeypatch.setattr(docs, "stop", lambda processes: stopped.extend(processes))
-    candidate = docs.Candidate(["node", "cli.js"], "key", True)
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+    monkeypatch.setattr(docs, "renderer_launcher", lambda: ["npx"])
+    values = {"NPM_CONFIG_REGISTRY": "https://registry.example.invalid/"}
     error = KeyboardInterrupt if failure.startswith("cancel") else docs.RendererError
     with pytest.raises(error) as caught:
-        docs.render(corpus, {}, tmp_path, docs.Timings(now), "browser", candidate)
+        docs.render(diagrams, values, tmp_path, docs.Timings(now), "browser")
     output = capsys.readouterr()
     assert "private-source" not in output.out + output.err + str(caught.value)
     records = [json.loads(line) for line in output.out.splitlines()]
@@ -2700,7 +2513,6 @@ def test_real_renderer_deadline_reaps_hanging_launcher_and_child(tmp_path, monke
     assert not any(child.is_running() for child in observation.owned)
 
 
-@pytest.mark.parametrize("tool", ["npm", "npx"])
 @pytest.mark.parametrize(
     "platform,node_available,script_available,error",
     [
@@ -2711,7 +2523,7 @@ def test_real_renderer_deadline_reaps_hanging_launcher_and_child(tmp_path, monke
     ],
 )
 def test_renderer_launcher_bypasses_windows_batch_wrapper(
-    tmp_path: Path, monkeypatch, tool, platform, node_available, script_available, error
+    tmp_path: Path, monkeypatch, platform, node_available, script_available, error
 ) -> None:
     import importlib.util
 
@@ -2724,25 +2536,25 @@ def test_renderer_launcher_bypasses_windows_batch_wrapper(
     specification.loader.exec_module(module)
     installation = tmp_path / "Node installation with spaces"
     installation.mkdir()
-    wrapper = installation / f"{tool}.cmd"
+    wrapper = installation / "npx.cmd"
     node = installation / "node.exe"
-    script = installation / f"node_modules/npm/bin/{tool}-cli.js"
+    script = installation / "node_modules/npm/bin/npx-cli.js"
     if script_available:
         script.parent.mkdir(parents=True)
         script.touch()
     monkeypatch.setattr(module.sys, "platform", platform)
     commands = {
-        f"{tool}.cmd": str(wrapper),
+        "npx.cmd": str(wrapper),
         "node.exe": str(node) if node_available else None,
-        tool: f"/usr/bin/{tool}",
+        "npx": "/usr/bin/npx",
     }
     monkeypatch.setattr(module.shutil, "which", commands.get)
     if error:
-        with pytest.raises(RuntimeError, match=error.replace("npx", tool)):
-            module.renderer_launcher(tool)
+        with pytest.raises(RuntimeError, match=error):
+            module.renderer_launcher()
     else:
-        selected = module.renderer_launcher(tool)
-        assert selected == ([str(node), str(script)] if platform == "win32" else [commands[tool]])
+        selected = module.renderer_launcher()
+        assert selected == ([str(node), str(script)] if platform == "win32" else ["/usr/bin/npx"])
         assert not any(argument.endswith(".cmd") for argument in selected)
 
 

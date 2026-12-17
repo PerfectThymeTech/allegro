@@ -8,7 +8,7 @@ dispatch, retry, qualification, switch or activation is part of these tasks.
 
 ## Phase 1: Setup and removal of draft-only paths
 
-- [ ] T025 Restore one full validation path (FR-009, FR-013, FR-022, SC-010).
+- [X] T025 Restore one full validation path (FR-009, FR-013, FR-022, SC-010).
   First test both native no-argument commands, no benchmark input/job, base trigger
   and aggregate parity in `code/tools/tests/test_static_checks.py`, and no alternate
   execution from old options or files in `code/tools/tests/test_verify_docs.py`.

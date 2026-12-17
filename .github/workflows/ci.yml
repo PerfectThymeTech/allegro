@@ -17,11 +17,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      benchmark_mermaid:
-        description: Run the separately authorized Mermaid comparison
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -269,128 +264,10 @@ jobs:
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py test
       - name: Prove starter assertion failure and restoration
         run: uv run --project code/tools --locked python code/tools/scripts/verify_failure_gate.py
-      - name: Prepare Mermaid renderer
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --prepare
       - name: Validate documentation and render Mermaid
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --verify-prepared
+        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
       - name: Audit hashed Python and resolved frontend dependencies
         run: uv run --project code/tools --locked python code/tools/scripts/audit_dependencies.py
-
-  benchmark-mermaid:
-    name: Mermaid comparison (${{ matrix.os }}, slot ${{ matrix.slot }})
-    if: github.event_name == 'workflow_dispatch' && inputs.benchmark_mermaid
-    needs: [dependency-review, native]
-    env:
-      MERMAID_SLOT: ${{ matrix.slot }}
-    permissions:
-      contents: read
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'windows-2022' && 55 || 45 }}
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        os: [windows-2022, ubuntu-24.04]
-        slot: [1, 2]
-    steps:
-      - name: Check out validated dispatch revision
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.10"
-          enable-cache: false
-      - name: Set up pinned documentation runtime
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24.22.3"
-          package-manager-cache: false
-      - name: Prepare the locked Playwright environment for the Windows Chrome probe
-        if: runner.os == 'Windows'
-        run: uv sync --locked --project code/management
-      - name: Scope downloads to this comparison and the actual renderer runtime
-        id: identity
-        working-directory: code/tools/scripts
-        shell: bash
-        env:
-          PREFIX: benchmark-mermaid-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.slot }}-
-        run: |
-          uv run --project .. --locked python - <<'PY' >> "$GITHUB_OUTPUT"
-          import os
-          from verify_docs import MERMAID, download_key, environment, node_runtime
-          _, system, arch, version = node_runtime(environment())
-          lock = (MERMAID / "package-lock.json").read_bytes()
-          print("key=" + os.environ["PREFIX"] + download_key(system, arch, version, lock))
-          PY
-      - name: Existing path first (cold)
-        if: matrix.slot == 1
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark existing-cold
-      - name: Start cold lookup clock
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark start-cold
-      - name: Check for a cold miss
-        id: cold
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/mermaid-downloads
-          key: ${{ steps.identity.outputs.key }}
-      - name: Measure cold lookup, validate candidate and start save clock
-        if: ${{ !cancelled() && (steps.cold.outcome == 'success' || steps.cold.outcome == 'failure') }}
-        env:
-          MERMAID_KEY: ${{ steps.identity.outputs.key }}
-          MERMAID_RESTORE: ${{ steps.cold.outcome == 'success' && steps.cold.outputs.cache-hit == '' && steps.cold.outputs.cache-matched-key == '' && 'miss' || 'invalid' }}
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark candidate-cold
-      - name: Save verified cold downloads
-        id: save
-        if: steps.cold.outputs.cache-matched-key == ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/mermaid-downloads
-          key: ${{ steps.identity.outputs.key }}
-      - name: Measure explicit save
-        if: ${{ !cancelled() && (steps.save.outcome == 'success' || steps.save.outcome == 'failure') }}
-        env:
-          MERMAID_SAVE: ${{ steps.save.outcome }}
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark finish-save
-      - name: Discard local downloads before the warm restore
-        shell: pwsh
-        run: Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'mermaid-downloads') -Recurse -Force
-      - name: Existing path second (cold)
-        if: matrix.slot == 2
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark existing-cold
-      - name: Existing path first (warm)
-        if: matrix.slot == 1
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark existing-warm
-      - name: Start warm restore clock
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark start-warm
-      - name: Restore only this slot's downloads
-        id: warm
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/mermaid-downloads
-          key: ${{ steps.identity.outputs.key }}
-      - name: Measure warm restore and validate candidate offline
-        if: ${{ !cancelled() && (steps.warm.outcome == 'success' || steps.warm.outcome == 'failure') }}
-        env:
-          MERMAID_KEY: ${{ steps.warm.outputs.cache-matched-key }}
-          MERMAID_RESTORE: ${{ steps.warm.outcome == 'success' && steps.warm.outputs.cache-hit == 'true' && steps.warm.outputs.cache-matched-key == steps.identity.outputs.key && 'hit' || 'invalid' }}
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark candidate-warm
-      - name: Existing path second (warm)
-        if: matrix.slot == 2
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark existing-warm
-      - name: Report paired results including incomplete legs
-        if: ${{ !cancelled() && steps.identity.outcome == 'success' }}
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --benchmark report
-      - name: Retain only sanitized paired evidence
-        if: ${{ !cancelled() && steps.identity.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mermaid-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}-${{ matrix.slot }}
-          path: ${{ runner.temp }}/mermaid-evidence.json
-          if-no-files-found: error
-          retention-days: 7
 
   images:
     name: Linux image health and browser smoke

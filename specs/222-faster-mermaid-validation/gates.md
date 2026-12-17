@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -91,3 +91,5 @@ on the human's behalf.
 - 2026-12-17 — Analysis pass 3 on b2d4fdd1: clean after rescope. 10/10 FR and SC, 4/4 constrained fields, 16/16 checklist items. T025 restores base-only shared assets and retains applicable tests; T026–T028 cover both stories and maintained documentation. No unmapped tasks, unresolved findings or accepted risks. Await renewed approval; #235 must land first.
 - 2026-12-17 — Design validation only: full Markdown discovery, titles, references and fragments passed (230 documents, 102 fences); revised plan diagram passed offline render and SVG validation locally on Windows. One renewed approval question open. No new benchmark, workflow edit or implementation.
 - 2026-12-17 — Approved by @marvinbuss on #237 comment 7805932128 for T025–T028 only at 7aacb47304b82f37ff35e65fce49ecdd01596eb1. #235 merged at 255fbb9ca2e00b1084ec8dda851a1bf254fd0fd2. Retain #253, full existing renderer and open #222. No benchmark, retry, qualification, adoption, activation or PR merge; material changes reopen approval.
+- 2026-12-17 — Implement session: T025 (Phase 1: Setup and removal of draft-only paths). Integrated #235 at 255fbb9c; both sets of tests retained in merge 5b2f7e4. No scope change. Publication uses an isolated checkout with the verified guard because linked worktrees share hooks.
+- 2026-12-17 — T025 on integrated #235: reproduced four default/workflow failures and four obsolete CLI paths before removal. Validator/static suites: 240 passed, 3 skipped locally; the opt-in real Mermaid syntax and offline image fixture passed separately. E2E live journey passed locally on the updated tree (previous disconnect: 50050467764/job/154295285965). Ruff and module checks passed; 240 documents checked, 104 fences discovered. Zero net workflow, renderer package or dependency audit change. No hosted benchmark or retry.
