@@ -1140,7 +1140,218 @@ def _summarize(runs, incomplete):
     return {"demand": demand, "cohorts": cohorts, "jobs": jobs, "phases": phases}
 
 
-def report(data: Slice, *, boundary=None, run_id=None):
+_VARIABLE = {
+    "native": {"quick", "browser", "docs"},
+    "images": {"images"},
+    "terraform": {"terraform"},
+    "e2e": {"journey"},
+}
+
+
+def _span_problem(job, spans):
+    """Only disjoint, job-relative leaves are subtractable. All other time stays fixed."""
+    if (
+        job.execution_s is None
+        or job.reason
+        or job.conclusion not in ("success", "failure", "timed_out")
+    ):
+        return "unknown-outcome"
+    if not isinstance(spans, list) or (not spans and job.name in _VARIABLE):
+        return "missing-span"
+    last = 0
+    failed = False
+    for span in spans:
+        if not isinstance(span, dict) or span.keys() != {
+            "bucket",
+            "start_ms",
+            "end_ms",
+            "failures",
+        }:
+            return "invalid-span"
+        bucket, start, end = span["bucket"], span["start_ms"], span["end_ms"]
+        if not isinstance(bucket, str) or (
+            bucket != "fixed" and bucket not in _VARIABLE.get(job.name, ())
+        ):
+            return "invalid-span"
+        if (
+            type(start) is not int
+            or type(end) is not int
+            or not 0 <= start < end <= job.execution_s * 1000
+        ):
+            return "invalid-span"
+        if start < last:
+            return "overlap"
+        if type(span["failures"]) is not int or not 0 <= span["failures"] < 2**31:
+            return "unknown-outcome"
+        failed |= span["failures"] > 0
+        last = end
+    if spans and failed != (job.conclusion != "success"):
+        return "unknown-outcome"
+    return None
+
+
+def _shadow_run(run, observations):
+    from ci_impact import BUCKETS, FALLBACKS, VERSION, Selection
+
+    cost = _cost([run])
+    row = dict(
+        run=run.id,
+        workflow=run.workflow_sha,
+        inventory=run.required,
+        version=None,
+        selected=None,
+        reason=None,
+        failures=Counter(),
+        misses=Counter(),
+        actual_minutes=None if cost["missing_intervals"] else cost["total_minutes"],
+        actual_first_failure_s=run.first_failure_s,
+        projected_minutes=None,
+        projected_first_failure_s=None,
+        would_miss=None,
+        exclusion=None,
+    )
+    if not run.required or not run.tested or not run.workflow_sha:
+        return row | {"exclusion": "unknown-inventory"}
+    if run.conclusion not in ("success", "failure", "timed_out"):
+        row["exclusion"] = "cancelled" if run.conclusion == "cancelled" else "unknown-outcome"
+    actual, projected = [], []
+    removed_ms = 0
+    seen = set()
+    for number, attempt in run.attempts.items():
+        evidence = observations.get((run.id, number))
+        if evidence is None or (
+            isinstance(evidence, dict) and evidence.get("producer_started") is False
+        ):
+            return row | {"exclusion": "absent-producer"}
+        if not isinstance(evidence, dict) or evidence.get("producer_started") is not True:
+            return row | {"exclusion": "unknown-producer"}
+        if any(
+            not getattr(run, field) or evidence.get(field) != getattr(run, field)
+            for field in ("head", "base", "tested", "workflow_sha")
+        ):
+            return row | {"exclusion": "identity"}
+        selection = evidence.get("selection")
+        if selection is None:
+            return row | {"exclusion": "missing-selection"}
+        if (
+            not isinstance(selection, Selection)
+            or selection.version != VERSION
+            or not isinstance(selection.reason, str)
+            or selection.reason not in (*BUCKETS, *FALLBACKS, "mixed", "incomplete")
+            or selection.buckets != BUCKETS.get(selection.reason, ("full",))
+            or (row["reason"] is not None and selection.reason != row["reason"])
+        ):
+            return row | {"exclusion": "invalid-selection"}
+        row.update(version=selection.version, selected=selection.buckets, reason=selection.reason)
+        spans = evidence.get("spans")
+        if (
+            not isinstance(spans, dict)
+            or not all(_positive(key) for key in spans)
+            or not spans.keys() <= attempt.jobs.keys()
+        ):
+            return row | {"exclusion": "invalid-span"}
+        legs = {j.leg for j in attempt.jobs.values()}
+        missing = set(run.required) - legs
+        if missing:
+            row["exclusion"] = "missing-history" if "history" in missing else "missing-job"
+        if attempt.reason or attempt.conclusion not in ("success", "failure", "timed_out"):
+            row["exclusion"] = row["exclusion"] or "unknown-outcome"
+        for job in attempt.jobs.values():
+            if job.id in seen or (
+                job.name in (*_VARIABLE, "history") and job.leg not in run.required
+            ):
+                return row | {"exclusion": "identity"}
+            seen.add(job.id)
+            parts = spans.get(job.id, [] if job.name not in _VARIABLE else None)
+            problem = _span_problem(job, parts)
+            offset = _seconds(run.created_at, job.started_at)
+            if problem or offset is None:
+                row["exclusion"] = row["exclusion"] or problem or "unknown-outcome"
+                continue
+            if not parts and job.conclusion != "success" and job.name != "project":
+                # A fixed failure with no phase detail is timed at job completion.
+                row["failures"]["fixed"] += 1
+                actual.append(offset + job.execution_s)
+                projected.append(offset + job.execution_s)
+            prior_ms = 0
+            for part in parts:
+                bucket = part["bucket"]
+                omitted = (
+                    bucket != "fixed"
+                    and "full" not in selection.buckets
+                    and bucket not in selection.buckets
+                )
+                if count := part["failures"]:
+                    row["failures"][bucket] += count
+                    actual.append(offset + part["end_ms"] / 1000)
+                    if omitted:
+                        row["misses"][bucket] += count
+                    else:
+                        projected.append(offset + (part["end_ms"] - prior_ms) / 1000)
+                if omitted:
+                    prior_ms += part["end_ms"] - part["start_ms"]
+            removed_ms += prior_ms
+    if run.sdd_conclusion in ("failure", "timed_out"):
+        failure = _seconds(run.created_at, run.sdd_completed_at)
+        if failure is None:
+            return row | {"exclusion": "unknown-outcome"}
+        actual.append(failure)
+        projected.append(failure)
+        row["failures"]["fixed"] += 1
+    if row["exclusion"]:
+        return row
+    if run.conclusion != "success" and not actual:
+        return row | {"exclusion": "unknown-outcome"}
+    row.update(
+        actual_first_failure_s=min(actual, default=None),
+        projected_minutes=row["actual_minutes"] - removed_ms / 60000,
+        projected_first_failure_s=min(projected, default=None),
+        would_miss=run.conclusion != "success" and not projected,
+    )
+    return row
+
+
+def _shadow_report(runs, observations, gaps):
+    drafts = {r.id: r for r in runs if r.event == "pull_request" and r.draft is True}
+    rows = [_shadow_run(run, observations) for run in drafts.values()]
+    groups = defaultdict(list)
+    for row in rows:
+        run = drafts[row["run"]]
+        if f"run:{run.id}" in gaps:
+            row.update(
+                exclusion="incomplete",
+                projected_minutes=None,
+                projected_first_failure_s=None,
+                would_miss=None,
+            )
+        cache = tuple(sorted({(job.leg, job.cache) for _, job in _executed(run)}))
+        groups[row["workflow"], row["inventory"], cache].append(row)
+    cohorts = []
+    for (blob, inventory, cache), group in groups.items():
+        known = [row for row in group if not row["exclusion"]]
+        summary = dict(
+            workflow=blob,
+            inventory=inventory,
+            cache_states=cache,
+            starts=len(group),
+            compared=len(known),
+            matches=sum(not row["misses"] for row in known),
+            excluded=dict(Counter(row["exclusion"] for row in group if row["exclusion"])),
+            misses=Counter(),
+        )
+        for row in group:
+            summary["misses"].update(row["misses"])
+        for key in ("actual_minutes", "projected_minutes"):
+            summary[key] = sum(row[key] for row in known) if known else None
+        for key in ("actual_first_failure_s", "projected_first_failure_s"):
+            summary[key] = _metric(
+                ((drafts[row["run"]], row[key]) for row in known), comparable=not gaps
+            )
+        cohorts.append(summary)
+    return {"runs": rows, "cohorts": cohorts}
+
+
+def report(data: Slice, *, boundary=None, run_id=None, shadow=None):
     """One reduction for the on-demand reader and the previous complete UTC week."""
     runs = [r for r in data.runs.values() if run_id is None or r.id == run_id]
     gaps = list(data.gaps)
@@ -1167,6 +1378,8 @@ def report(data: Slice, *, boundary=None, run_id=None):
         **_summarize(runs, incomplete),
         runs=[asdict(r) for r in runs],
     )
+    if shadow is not None:
+        result["shadow"] = _shadow_report(runs if data.workflow == FOUNDATION else [], shadow, gaps)
     if boundary:
         _require(_clock(boundary) and data.start < boundary < data.end)
         result["periods"] = []
@@ -1286,6 +1499,43 @@ def markdown(data):
         )
 
     section(data["phases"], phase_line)
+    if "shadow" in data:
+
+        def counts(values):
+            return ", ".join(f"{k}: {n}" for k, n in sorted(values.items())) or "—"
+
+        lines.extend(["", "### Shadow comparison (offline only)"])
+        for group in data["shadow"]["cohorts"]:
+            lines.append(
+                f"- {group['workflow'] or 'unknown'}: "
+                f"{group['compared']}/{group['starts']} compared"
+                f" · {group['matches']} without misses · known misses {counts(group['misses'])}"
+                f" · actual/projected minutes {_number(group['actual_minutes'])}/"
+                f"{_number(group['projected_minutes'])}"
+                f" · first failure (s) {_display(group['actual_first_failure_s'])} / "
+                f"{_display(group['projected_first_failure_s'])}"
+                f" · excluded {counts(group['excluded'])}"
+            )
+        lines.extend(
+            [
+                "",
+                "| Run | Selected (reason) | Actual/projected min | First failure (s) | "
+                "Failures | Misses | Status |",
+                "|---|---|---|---|---|---|---|",
+            ]
+        )
+        section(
+            data["shadow"]["runs"],
+            lambda r: (
+                f"| {r['run']} | {', '.join(r['selected'] or ('unavailable',))} "
+                f"({r['reason'] or '—'}) | "
+                f"{_number(r['actual_minutes'])}/{_number(r['projected_minutes'])} | "
+                f"{_number(r['actual_first_failure_s'])}/"
+                f"{_number(r['projected_first_failure_s'])} | "
+                f"{counts(r['failures'])} | {counts(r['misses'])} | "
+                f"{r['exclusion'] or ('would miss' if r['would_miss'] else 'compared')} |"
+            ),
+        )
     for period in data.get("periods", []):
         lines.append(
             f"\n{period['start']} to {period['end']}: {period['starts']} starts, "
@@ -1306,7 +1556,7 @@ def markdown(data):
     return "\n".join(lines)
 
 
-def main(argv=None, *, reader=None, cutoff=None):
+def main(argv=None, *, reader=None, cutoff=None, shadow=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--from", dest="start", required=True)
     parser.add_argument("--until", required=True)
@@ -1336,7 +1586,7 @@ def main(argv=None, *, reader=None, cutoff=None):
     if reader.workflow != workflow:
         parser.error("Reader does not match requested workflow")
     data = collect(reader, args.start, args.until, cutoff=cutoff)
-    output = report(data, boundary=args.boundary, run_id=args.run)
+    output = report(data, boundary=args.boundary, run_id=args.run, shadow=shadow)
     print(json.dumps(output, allow_nan=False) if args.format == "json" else markdown(output))
     return int(bool(output["gaps"]))
 

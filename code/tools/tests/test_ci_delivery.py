@@ -627,6 +627,175 @@ def test_shadow_gap_inputs_distinguish_absence_from_incomplete_observations(deli
     assert diagnostic.workflow == delivery.WINDOWS and diagnostic.runs[103].required is None
 
 
+@pytest.mark.parametrize("blob", RECEIPT_SLOTS)
+def test_shadow_cost_and_first_failure_use_only_disjoint_serial_work(delivery, blob):
+    data, inputs = shadow_fixture(delivery, blob)
+    before = delivery.dump_slice(data)
+    report = delivery.report(data, shadow=inputs)
+    assert delivery.dump_slice(data) == before
+    assert report["runs"][0]["conclusion"] == "failure"
+    (row,) = report["shadow"]["runs"]
+    (group,) = report["shadow"]["cohorts"]
+    windows = NATIVE_WINDOWS in RECEIPT_SLOTS[blob]
+    history = HISTORY in RECEIPT_SLOTS[blob]
+    seconds = 252 + 60 * windows + 18 * history
+    assert row["selected"] == ("docs",) and row["exclusion"] is None
+    assert row["actual_minutes"] == pytest.approx(seconds / 60)
+    assert row["projected_minutes"] == pytest.approx((seconds - 85 - 10 * windows) / 60)
+    assert row["actual_first_failure_s"] == (15 if windows else 19 if history else 20)
+    # The docs failure moves from 50 to 25 s; parallel jobs cannot shorten that interval.
+    assert row["projected_first_failure_s"] == (19 if history else 25)
+    assert row["misses"] == {"quick": 2 + windows}
+    assert row["failures"]["docs"] == 1 and row["failures"].get("fixed", 0) == history
+    assert group["misses"] == row["misses"] and group["matches"] == 0
+    assert group["compared"] == 1 and group["starts"] == 1
+    assert group["projected_first_failure_s"]["median"] == row["projected_first_failure_s"]
+    text = delivery.markdown(report)
+    assert text.index("### Phases") < text.index("### Shadow") < text.index("### Runs")
+    assert "quick" in text and "docs" in text and "103" in text
+
+
+def test_shadow_would_miss_and_full_fallback_are_distinct(delivery):
+    from ci_impact import classify
+
+    data, inputs = shadow_fixture(delivery, UBUNTU)
+    evidence = inputs[103, 1]
+    evidence["spans"][10300][-1]["failures"] = 0
+    report = delivery.report(data, shadow=inputs)
+    (row,) = report["shadow"]["runs"]
+    assert row["would_miss"] and row["projected_first_failure_s"] is None
+    assert row["misses"] == {"quick": 2}
+    assert "would miss" in delivery.markdown(report)
+    evidence["selection"] = classify([], complete=False)
+    full = delivery.report(data, shadow=inputs)["shadow"]
+    (row,) = full["runs"]
+    assert row["actual_minutes"] == row["projected_minutes"]
+    assert row["projected_first_failure_s"] == row["actual_first_failure_s"] == 20
+    assert not row["misses"] and not row["would_miss"]
+    assert full["cohorts"][0]["matches"] == 1
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "absent-producer",
+        "missing-selection",
+        "missing-span",
+        "overlap",
+        "unknown-outcome",
+        "cancelled",
+        "missing-history",
+    ],
+)
+def test_shadow_unknowns_retain_history_but_do_not_count_as_matches(delivery, reason):
+    data, inputs = shadow_gap(delivery, reason)
+    report = delivery.report(data, shadow=inputs)
+    (row,) = report["shadow"]["runs"]
+    (group,) = report["shadow"]["cohorts"]
+    assert report["runs"][0]["id"] == row["run"] == 103
+    assert row["exclusion"] == reason and row["projected_minutes"] is None
+    assert row["projected_first_failure_s"] is None and row["would_miss"] is None
+    assert group["starts"] == 1 and group["matches"] == group["compared"] == 0
+    assert group["actual_minutes"] is group["projected_minutes"] is None
+    assert group["excluded"] == {reason: 1}
+    if reason in ("absent-producer", "missing-selection"):
+        assert row["selected"] is None
+    if reason == "missing-span":
+        assert row["misses"] == {"quick": 2}  # Known failure survives an unrelated gap.
+    assert reason in delivery.markdown(report)
+
+
+def test_shadow_excludes_separate_windows_and_non_drafts(delivery):
+    data, inputs = shadow_gap(delivery, "diagnostic")
+    assert delivery.report(data, shadow=inputs)["shadow"] == {"runs": [], "cohorts": []}
+    data, inputs = shadow_fixture(delivery)
+    data.runs[103].draft = False
+    assert not delivery.report(data, shadow=inputs)["shadow"]["runs"]
+
+
+def test_shadow_aggregates_only_eligible_runs_in_matching_inventories(delivery):
+    data, inputs = shadow_fixture(delivery)
+    for run_id, blob in [(104, COMBINED), (105, ORIGINAL), (106, COMBINED)]:
+        other, supplied = shadow_fixture(delivery, blob, run_id=run_id)
+        data.runs.update(other.runs)
+        if run_id == 106:
+            supplied[run_id, 1]["tested"] = "9" * 40
+        inputs.update(supplied)
+    comparison = delivery.report(data, shadow=inputs)["shadow"]
+    assert len(comparison["cohorts"]) == 2
+    group = next(c for c in comparison["cohorts"] if c["workflow"] == COMBINED)
+    assert (group["starts"], group["compared"], group["matches"]) == (3, 2, 0)
+    assert group["misses"] == {"quick": 4}
+    assert group["actual_minutes"] == pytest.approx(540 / 60)
+    assert group["projected_minutes"] == pytest.approx(370 / 60)
+    assert group["excluded"] == {"identity": 1}
+    assert len(delivery.report(data, run_id=104, shadow=inputs)["shadow"]["runs"]) == 1
+
+
+def test_shadow_success_is_not_a_zero_second_failure_and_gaps_are_not_parity(delivery):
+    data, inputs = shadow_fixture(delivery)
+    run = data.runs[103]
+    attempt = run.attempts[1]
+    run.conclusion = attempt.conclusion = "success"
+    for job in attempt.jobs.values():
+        job.conclusion = "success"
+        for step in job.steps:
+            step.outcome = "success"
+        for span in inputs[103, 1]["spans"][job.id]:
+            span["failures"] = 0
+    shadow = delivery.report(data, shadow=inputs)["shadow"]
+    assert shadow["cohorts"][0]["matches"] == 1
+    assert shadow["runs"][0]["actual_first_failure_s"] is None
+    assert shadow["runs"][0]["projected_first_failure_s"] is None
+    data.gaps.append("run:103")
+    shadow = delivery.report(data, shadow=inputs)["shadow"]
+    assert shadow["runs"][0]["exclusion"] == "incomplete"
+    assert shadow["cohorts"][0]["compared"] == 0
+    assert shadow["cohorts"][0]["projected_minutes"] is None
+
+
+def test_shadow_retry_needs_separate_evidence_and_unique_executions(delivery):
+    data, inputs = shadow_fixture(delivery)
+    run = data.runs[103]
+    retry = deepcopy(run.attempts[1])
+    retry.number = 2
+    run.attempts[2] = retry
+    assert delivery.report(data, shadow=inputs)["shadow"]["runs"][0]["exclusion"]
+    inputs[103, 2] = deepcopy(inputs[103, 1])
+    assert delivery.report(data, shadow=inputs)["shadow"]["runs"][0]["exclusion"] == "identity"
+    for job in retry.jobs.values():
+        job.id += 10
+    retry.jobs = {job.id: job for job in retry.jobs.values()}
+    inputs[103, 2]["spans"] = {key + 10: spans for key, spans in inputs[103, 2]["spans"].items()}
+    shadow = delivery.report(data, shadow=inputs)["shadow"]
+    assert shadow["cohorts"][0]["compared"] == 1
+    assert shadow["runs"][0]["actual_minutes"] == pytest.approx(540 / 60)
+    assert shadow["runs"][0]["projected_minutes"] == pytest.approx(370 / 60)
+    assert shadow["runs"][0]["misses"] == {"quick": 4}
+
+
+def test_shadow_rejects_untrusted_or_inconsistent_observations(delivery):
+    from ci_impact import Selection
+
+    data, inputs = shadow_fixture(delivery)
+    for field, value in (
+        ("selection", Selection("impact-v1", ("docs",), "private")),
+        ("selection", Selection("impact-v1", ("quick",), "docs")),
+        ("selection", None),
+        ("spans", {}),
+    ):
+        invalid = deepcopy(inputs)
+        invalid[103, 1][field] = value
+        result = delivery.report(data, shadow=invalid)
+        assert result["shadow"]["runs"][0]["exclusion"]
+        assert "private" not in json.dumps(result)
+    for field, value in (("bucket", "docs"), ("failures", True), ("end_ms", 19000)):
+        invalid = deepcopy(inputs)
+        invalid[103, 1]["spans"][10305][0][field] = value
+        row = delivery.report(data, shadow=invalid)["shadow"]["runs"][0]
+        assert row["exclusion"] and row["projected_minutes"] is None
+
+
 class History:
     """Paginated REST responses; every read consumes one unit of shared quota."""
 
