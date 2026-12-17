@@ -189,6 +189,46 @@ def test_stream_filters_split_and_oversized_records_without_losing_privacy_signa
         output.check_privacy()
 
 
+def test_outer_timeout_reaps_nested_editor_group_before_disposal(checkout):
+    tools = SMOKE.build_tools()
+    marker = SMOKE.ROOT / "editor-worker"
+    scripts = Path("code/tools/scripts")
+    (SMOKE.ROOT / scripts).mkdir(parents=True)
+    shutil.copyfile(tools.__file__, SMOKE.ROOT / scripts / "ci.py")
+    worker = (
+        "import os,pathlib,sys,time; "
+        "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+    )
+    editor = (
+        "import subprocess,sys,time; "
+        f"subprocess.Popen([sys.executable,'-c',{worker!r},sys.argv[1]]); time.sleep(30)"
+    )
+    parent = (
+        "import os,sys,pathlib,time; sys.path.insert(0,sys.argv[1]); import ci\n"
+        "with ci.management_workspace() as nested, "
+        f"ci.owned_process([sys.executable,'-c',{editor!r},sys.argv[2]],"
+        "cwd=nested,env=dict(os.environ)):\n"
+        "    time.sleep(30)"
+    )
+    with tools.management_workspace() as work:
+        with pytest.raises((subprocess.TimeoutExpired, psutil.TimeoutExpired)):
+            with tools.owned_process(
+                [sys.executable, "-c", parent, str(work / scripts), str(marker)],
+                cwd=work,
+                env=dict(os.environ),
+            ) as (process, _):
+                deadline = monotonic() + 10
+                while not marker.exists() or not marker.stat().st_size:
+                    assert process.poll() is None and monotonic() < deadline
+                    Event().wait(0.02)
+                child = psutil.Process(int(marker.read_text()))
+                process.wait(timeout=0.1)
+        assert work.exists()
+        with suppress(psutil.NoSuchProcess):
+            assert child.status() == psutil.STATUS_ZOMBIE
+    assert not work.exists() and not list((SMOKE.ROOT / "code/.local").iterdir())
+
+
 @pytest.mark.parametrize("host", ["management", "smoke"])
 def test_real_child_settings_never_reach_workspace_or_terminal(checkout, monkeypatch, capsys, host):
     tools = SMOKE.build_tools()

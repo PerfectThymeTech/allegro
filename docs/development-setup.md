@@ -548,7 +548,9 @@ Browser mode exercises the actual Reflex shell at 360/768/1440 widths. Screensho
 in the disposable project. Management, smoke and editor commands start in dedicated
 POSIX process groups or suspended in Windows until assigned to a Job Object. Cleanup
 terminates the group or job and waits for exit before disposal, even when the parent
-exits first, fails, times out or is interrupted.
+exits first, fails, times out or is interrupted. Nested POSIX hosts have separate
+groups in the outer command's session, so a pytest timeout also stops its editors
+and runtime workers before their disposable directories are removed.
 
 Combined child output is drained in memory, never spooled to a raw log. Classification
 uses a 64 KiB tail. Browser diagnostics keep at most 64 events with fixed event, outcome

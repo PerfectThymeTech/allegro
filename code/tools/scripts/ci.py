@@ -266,7 +266,7 @@ def run(*arguments: str) -> None:
 
 
 def checkout_root() -> Path:
-    # Management tests load the copy of smoke.py in a sibling disposable project.
+    # Management tests load smoke.py from the outer disposable project.
     if ROOT.parent.name == ".local" and ROOT.parent.parent.name == "code":
         return ROOT.parents[2]
     return ROOT
@@ -369,7 +369,9 @@ def management_workspace() -> Iterator[Path]:
             timeout=30,
         )
         before = lock_snapshot(ROOT)
-        temporary = tempfile.TemporaryDirectory(dir=local, prefix="g")
+        # A killed outer pytest cannot run the inner workspace's finalizer.
+        parent = local if ROOT == checkout_root() else ROOT
+        temporary = tempfile.TemporaryDirectory(dir=parent, prefix="g")
     except OSError, ValueError, subprocess.SubprocessError:
         raise RuntimeError("frontend_workspace_invalid") from None
     try:
@@ -453,32 +455,33 @@ class WindowsJob:
         raise RuntimeError("process_cleanup_failed")
 
 
-def terminate_group(process: psutil.Popen) -> None:
+def terminate_group(process: psutil.Popen, *, session: bool) -> None:
     import psutil
 
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
-        return
+        pass  # The leader's group may be gone while nested groups are still running.
     process.wait(timeout=5)
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
-        try:
-            os.killpg(process.pid, 0)
-        except ProcessLookupError:
-            return
+        groups = set()
         # Orphan zombies can remain until init reaps them; they own no resources.
         for member in psutil.process_iter():
             try:
-                if (
-                    os.getpgid(member.pid) == process.pid
-                    and member.status() != psutil.STATUS_ZOMBIE
-                ):
-                    break
+                group = os.getpgid(member.pid)
+                owner = os.getsid(member.pid) if session else group
+                if owner == process.pid and member.status() != psutil.STATUS_ZOMBIE:
+                    groups.add(group)
             except ProcessLookupError, psutil.NoSuchProcess:
                 continue
-        else:
+        if not groups:
             return
+        for group in groups:
+            try:
+                os.killpg(group, signal.SIGKILL)
+            except ProcessLookupError:
+                continue
         time.sleep(0.02)
     raise RuntimeError("process_cleanup_failed")
 
@@ -491,6 +494,8 @@ def owned_process(
 
     output = ChildOutput(marker)
     job = WindowsJob() if os.name == "nt" else None
+    # Each inner host can stop its own group without escaping the outer command's session.
+    session = job is None and ROOT == checkout_root()
     try:
         process = psutil.Popen(
             command,
@@ -499,7 +504,8 @@ def owned_process(
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            start_new_session=job is None,
+            start_new_session=session,
+            process_group=0 if job is None and not session else None,
             creationflags=0x00000004 if job else 0,  # CREATE_SUSPENDED
         )
         reader = Thread(target=output.drain, args=(process.stdout,), daemon=True)
@@ -513,7 +519,7 @@ def owned_process(
                 if job:
                     job.terminate()
                 else:
-                    terminate_group(process)
+                    terminate_group(process, session=session)
             finally:
                 if process.poll() is None:
                     process.kill()
