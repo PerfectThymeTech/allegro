@@ -1,11 +1,39 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: analyze
-round: 7
-status: superseded
+round: 8
+status: open
 ---
 
 # Protected evaluation design decisions
+
+## Q1: Revised default-off implementation
+
+**Question:** After independent domain-owner review, do you approve [design `fa0b2d59`](https://github.com/PerfectThymeTech/allegro/tree/fa0b2d59458590a4be264239ea75124eaaf82f4c/specs/192-azure-synthetic-evaluation) and T060–T071 for default-off implementation and offline tests only?
+
+**Recommended:** Obtain all three independent owner reviews on this exact revision before approving. Record each reviewer's scope, decision and evidence link in the ledger.
+
+The [Enhanced track](plan.md#constitution-check) applies to the complete
+revision. No previous approval or review transfers automatically.
+
+| Pending independent owner | Review scope |
+| --- | --- |
+| Azure platform/identity | Original operation binding, least privilege, cost, quarantine and named cleanup |
+| Terraform delivery/networking | Frozen application-only plans, state and access continuity, account labels and DNS |
+| Evaluation/privacy | Independent foundation, #252 qualification, synthetic-only inputs and reporting |
+
+Analysis pass 8 found no unresolved artifact issues or accepted risks. The
+[spec](spec.md), [plan](plan.md), [contract](contracts/evaluation.md) and
+[tasks](tasks.md) cover 24 requirements, eight criteria, 25 scenarios and
+70 constrained fields. All 16 checklist items pass. Of 71 tasks, 59 record
+prior work and 12 remain open. T070–T071 add the [63/64 regression](quickstart.md#offline-after-implementation)
+and proposed validator correction for **both** model and Language accounts.
+The validator has not yet changed.
+
+After reviews, comment `@copilot approve` on #193 with evidence for this
+revision, or `@copilot Q1: B` with requested changes. Approval would start
+offline implementation only. #250 and #251 remain activation holds.
+No new grants, provisioning, publication, live operation or merge.
 
 ## Historical answers (prior scope and approvals superseded where revised)
 

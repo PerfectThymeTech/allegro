@@ -1,13 +1,13 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 4
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 7
+analyze: passed
+analyze_passes: 8
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -146,3 +146,4 @@ on the human's behalf.
 - 2026-12-17 — Clarification round 4: maintainer directed design-only correction for both 63/64 label boundaries in review 4955301816. Fresh scan clear, 16/16 checklist items. One document title restored after job 153937328884; prior answers retained. No approval inferred.
 - 2026-12-17 — Plan updated for FR-001/010, US1/AC10 and SC-001: both account labels, both boundaries, existing private-host checks unchanged. Enhanced track and all independent reviews remain required.
 - 2026-12-17 — Tasks updated: Phase 13 T070 covers both account types at lengths 63 and 64 before T071 corrects ACCOUNT; final T069 depends on T071. Existing tasks remain stable. Design only, not implemented.
+- 2026-12-17 — Analysis pass 8: review target fa0b2d59458590a4be264239ea75124eaaf82f4c supersedes pass 7. All 24 FR, 8 SC, 25 scenarios, 70 constrained fields and 16/16 checklist items covered; no unresolved artifact findings or accepted risks. Awaiting independent Azure platform/identity, Terraform delivery/networking, and evaluation/privacy owner reviews of this Enhanced design, then explicit approval for T060-T071 offline only. #250/#251 remain activation holds.
