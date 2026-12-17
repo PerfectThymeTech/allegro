@@ -1,8 +1,13 @@
 # Implementation Plan: Protected synthetic evaluations on Azure
 
-**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Date**: 2026-12-15 | **Spec**: [#192](spec.md)
+**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Revised**: 2026-12-17 | **Spec**: [#192](spec.md)
 
 ## Implementation and deployment boundaries
+
+The [post-review decision](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7789665595)
+supersedes the old consumer sequence. This is a design for fresh approval,
+not permission to implement, deploy or run. The two offline corrections below
+are required before merge; the platform and delivery holds are additional.
 
 [Pass 5 decisions](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124)
 select the protected hosted workflow → authenticated HTTPS controller → ARM
@@ -14,15 +19,16 @@ process, not the [ordinary deployment checks](quickstart.md#protected-deployment
 | Build and test | #193 is the implementation PR for #192, not a prerequisite PR that must merge first. After explicit implementation approval, build helpers, controller, worker, smoke fixture and disabled Terraform configuration. Test with fixtures, simulated APIs, clocks and mocked providers. No real digest, tenant, platform sign-off, live calls, workflow merge, T033 or T046 needed. |
 | Deliver | Shared workflow wiring needs its own reviewed PR under XIII. Test the caller contract here; do not depend on that PR to finish default-off code. Before use require the merged trusted caller and merged helpers. Before deployment a second authorized user reviews actual controller code, separate pinned promotion, external exposure and effective scoped rights. This review is outstanding. |
 | Deploy and enable | Only separately authorized delivery may publish or provision. Validate FR-004/005 and [#119 FR-023](https://github.com/PerfectThymeTech/allegro/blob/74133b480aa82ab245478714c606bba11c2b0965/specs/119-evaluation-foundation/spec.md#L735-L755) on the normal protected plan/apply. Deploy frozen. Before opening admission require owner-reviewed limits, priced exposure, alerts and escalation. Use normal private connectivity and synthetic smoke checks; record actual outcomes only. |
-| Consume | #183 records merged references and deployment results through its own review. Its live T033 uses its reviewed code, not #192 smoke. It still precedes T046 and #183 merge. |
+| Activate | Both #250 and #251 must have accepted implementation and evidence. Retain the release holds in delivery, unfreeze and new admission. No mock, approval of this plan or closure of an issue removes them. |
+| Consume | #252 depends on both #119 and #192. It records actual references and qualifies the exact reviewed suite before model integration and before #252 merges. The synthetic/non-personal #183 foundation needs no AI outputs, grants, workflow or live T033. |
 
 ## Summary
 
 Build a reviewed image on hosted runners, promote its verified digest
 through existing Terraform delivery, then run only the promoted template in
 Azure. No private runner, public inference, application data or automatic
-model switch. #192 owns the evaluation allocation; #119 T046 consumes its
-outputs. Smoke never clears T033.
+model switch. #192 alone owns the allocation; #252 consumes its outputs
+through a separately reviewed change. Smoke never clears live T033.
 
 ## Technical Context
 
@@ -31,7 +37,7 @@ outputs. Smoke never clears T033.
   preserve providers, lock, remote AzureRM state and reviewed `tfplans` blobs.
 - **Tools:** Python 3.14 in `code/tools`, pytest, mocked Terraform tests and
   existing CI scans. #192 packages independent smoke on a pinned non-root
-  base. #183 would package its own locked Python 3.15 transformation and
+  base. #252 packages its own locked transformation and
   reviewed fixtures behind the same synthetic entry contract, not the API.
 - **Bounds:** one authorized execution across revisions, one attempt,
   1,800 seconds to stop work and decide, zero automatic retries and at most
@@ -49,8 +55,11 @@ outputs. Smoke never clears T033.
 | X, XI, XIII, XIV, XVI | One feature directory. Dedicated workflow delivery required; no changes to shared assets here or to #119 artifacts. Independent reviews, fresh post-analysis approval and human merge. |
 | XVIII | Smoke validates plumbing only. Preserve #119 FR-033/SC-014, privacy and release gates. |
 
-No exception requested. Missing provider evidence blocks provisioning even
-after implementation approval.
+Before and after this revision: no exception requested. Reuse the existing
+root, protected review, controller and private record, with no new permissions,
+shared workflow edits or changes to other features. Missing provider evidence
+blocks provisioning even after implementation approval. Separate approvers
+must review any eventual live adapter, access or grant change.
 
 Rejected alternatives: a private runner conflicts with FR-001, a second
 runtime module adds unrelated deployments and grants, direct Jobs Start permits
@@ -120,12 +129,12 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    known synthetic case exercises one inference, detection and PII call each.
    Require a nonempty constrained model response, English detection and the
    expected planted synthetic PII finding; malformed or unexpected results fail.
-   No echo, generated actions or payload logging. For T033 use #183's
+   No echo, generated actions or payload logging. For T033 use #252's
    `Deidentifier`, `AzureProviders` and `tests/evaluation/v1.json` through
    its reviewed synthetic target, not a copied prompt or smoke scorer.
-   [Propose to #183](research.md#smallest-proposed-ordering-change) only
-   T044's synthetic packaging/checks after T031. No application stores or
-   maintenance. Keep live T033 before T046 and before #183 merge.
+   Package and scan before qualification. No application stores or maintenance.
+   Live T033 on the exact reviewed SHA and digest precedes the AI portion
+   formerly in T046 and #252 merge. Changed heads require requalification.
 7. **Operations.** Correlate fixed structured events by execution in the
    regional workspace (UTC, severity, service, environment, event, outcome,
    correlation/trace when available). Use the existing action group for
@@ -136,3 +145,49 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    `docs/runbooks/synthetic-evaluation.md`. Check schema, retention, redaction
    and alert delivery on synthetic data. Tests live in `code/tools/tests/`
    and the root's `tests/`; update `docs/testing.md` with required checks.
+
+## Mandatory offline corrections
+
+### Original Start operation (FR-011/016/019, SC-003/004)
+
+In `code/tools/synthetic_control/azure.py`, separate authentication and
+bounded transport from a narrow operation decoder. Inject a deterministic
+test adapter for [the logical contract](contracts/evaluation.md#original-operation-resolution),
+not an Azure response schema. The live adapter cannot translate an unverified
+202 or make a new operation request; #250 needs the supported mapping and
+effective job-scoped permission first. Direct named replies retain their checks.
+
+In `admission.py` conditionally record the original operation before returning
+pending. In `execution.py` let the existing monitor perform at most one due
+observation per tick, outside the submission request. Keep `observe` pending
+without a named GET while unresolved; a supervisor gets no claim. Persist the
+bounded poll reservation before I/O and re-read the fence after it. A valid
+late ID is useful for cleanup, never a reason to reauthorize. Exercise the
+real state machine, conditional writes and HTTP boundaries with doubles,
+including the same and unrelated cancellation races, restart and deadline.
+
+### Protected application-only plan (FR-001/002/004/005, SC-001/002/007)
+
+Add a positive classifier to `code/tools/scripts/synthetic_plan.py` and
+invoke it from `terraform_delivery.py` on creation and again on the exact
+downloaded plan. A pure no-op and a pinned image-only update of the existing
+runtime or management app are the narrow offline examples. Use the
+[closed comparison rules](contracts/evaluation.md#preservation-only-saved-plans);
+never infer safety from absence of an evaluation address in the diff.
+Keep the full input fingerprint and independent controller review even if
+only an app digest changes. Require the same protected boundary against
+fresh evidence at apply. No proof source in live delivery means denial,
+not a new identity, a plan-only assertion or a bypass of #251.
+
+Use a read-only synthetic consumer of `local.evaluation_services` to demonstrate
+same-root reuse without resources or grants. Real #252 identities, scopes,
+effective rights and grant changes need a separate plan and review. No
+changes to the ordinary disabled path, shared workflow or provider locks.
+
+### Cross-artifact regression (FR-023/024, SC-008)
+
+Extend `code/tools/tests/test_static_checks.py` to check active requirements,
+criteria, plan, task descriptions, contract, quickstart, runbook and handoff
+together. Protect the direction of both dependencies, not just issue mentions.
+Retain explicitly superseded history and distinguish consumer task numbers
+from this feature's own task IDs. See [offline cases](quickstart.md#offline-after-implementation).

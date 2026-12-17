@@ -107,6 +107,29 @@ The release record is reviewed on main *after* publication; its commit, the
 evidence fingerprint, Terraform plan hash, environment reviews and execution
 reference form the audit chain. A changed binding requires new review.
 
+## Preservation proof
+
+`Plan.class` (derived `preserve` for application-only or no-op),
+`Plan.boundary_sha256` (canonical sorted, duplicate-free, type-preserving
+protected snapshot), and the existing manifest fields bind the reviewed
+saved bytes. Use a distinct manifest version for preservation only; an
+old or missing class cannot authorize this path. Keep other classes separate.
+Bind source, whole configuration, environment, state key, run and attempt,
+creation time and plan digest. Do not persist credentials or raw state in
+the manifest. Keep review materials in protected plan storage.
+
+The trusted baseline includes state lineage/version and exact IDs and
+configuration of every owned evaluation resource, the six `evaluation_services`
+fields, release, images and sizing. Include shared environment, subnet, VNet,
+routes, network rules, private endpoints, DNS records and links, ingress,
+state protection, monitoring, alert routes, principals, federation, role
+definitions and assignments, scopes, inherited and effective access. Require
+complete dependency and consumer inventories including external dependencies.
+Compare the same canonical snapshot against authenticated fresh observations
+at both checks. Observation freshness and provenance are verified separately
+from the stable digest. Missing, extra, stale, ambiguous or unreadable evidence
+denies preservation. A plan alone cannot establish external state.
+
 ## Execution and result
 
 `Execution.app`, `Execution.name`, `Execution.dispatch`, `Execution.release`,
@@ -138,6 +161,18 @@ markers through expiry plus clock uncertainty. The monotonically increasing
 fence identifies one reservation. The ARM host ID is initially absent, then
 write-once from that start. The claim is initially absent, then write-once
 for the dedicated principal, challenge-bound process key, host ID and fence.
+For asynchronous Start, `Execution.operation` holds only a validated opaque
+non-secret reference in private state, its job/binding/fence association,
+first acceptance time, immutable observation cutoff, next permitted read,
+attempt count and in-flight marker. Never persist credentials or a raw URL.
+`unbound → observing → bound` uses the original Start only. Until bound no
+claim exists. Reserve each read with the record version and increment the
+count before issuing it; only its matching completion may clear the marker.
+An ambiguous attempt or lost continuity makes the operation unresolved,
+not a fresh reservation. Persist revocation independently of identification.
+Recovered or revoked bindings can transition only to named cleanup, never
+to running. See [bounds](contracts/evaluation.md#original-operation-resolution).
+
 Pending calls start empty. Add each unique provider reservation before send;
 remove only on verified non-send, completion or confirmed remote cancellation.
 An atomic model counter starts at zero, reserves before transmission and

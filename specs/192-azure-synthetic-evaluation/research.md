@@ -15,6 +15,28 @@ depends on both #119 and #192 and owns live T033 and only the model portion
 of T046. See the [current handoff](quickstart.md#handoff-to-252). This does
 not transfer approvals or relax any qualification or activation condition.
 
+## Review corrections, 2026-12-17
+
+[Review 6382370138](https://github.com/PerfectThymeTech/allegro/pull/193#pullrequestreview-6382370138)
+and [maintainer direction](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7789665595)
+make both offline fixes mandatory. The earlier #183 sequencing and ordering
+proposals below are **superseded history**, not current instructions.
+
+- **Start:** `synthetic_control/azure.py` currently reduces 202 to status.
+  Test the protocol with an injected observer and private operation record,
+  not a speculative live URL parser. A blind rejection lacks the positive
+  path; listing, replay and wider authority violate the binding. The
+  [missing evidence](#open-platform-evidence-asynchronous-jobs-start) remains
+  a live blocker under [#250](https://github.com/PerfectThymeTech/allegro/issues/250).
+- **Delivery:** `synthetic_plan.check_changes` currently rejects non-owned
+  writes while enabled. The existing `container-app` module and
+  `app_environment/outputs.tf` give a bounded example: change only an existing
+  container's digest and its matching manifest image. A blanket app-module
+  exemption could change ingress, identity or secrets. Require positive
+  whole-boundary proof, including access outside the plan, with doubles only
+  until [#251](https://github.com/PerfectThymeTech/allegro/issues/251) is verified.
+  Real consumer grants cannot satisfy this no-access-change class.
+
 ## Pass 4 alternative: observable controls
 
 **Current design.** [Pass 5 answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124)

@@ -56,7 +56,11 @@ sequenceDiagram
     Owner->>GH: Approve unique run, SHA and digest
     GH->>Guard: Submit verified grant once if budget remains
     Guard->>Guard: Reserve global slot with durable expiry
-    Guard->>ARM: Start fixed job once, bind exact execution
+    Guard->>ARM: Start fixed job once
+    opt Accepted asynchronously
+        Guard->>ARM: Observe only the original authenticated operation within bounds
+    end
+    Guard->>Guard: Bind one verified name or quarantine; late name is cleanup only
     App->>Guard: Authenticate and claim once before work
     Guard->>ARM: Check named execution and template
     Guard-->>App: Permit only current claim within budget
@@ -84,6 +88,7 @@ and the locked Terraform providers cached, no Azure login:
 
 ```sh
 uv run --project code/tools --no-sync python -m pytest code/tools/tests -k 'synthetic or terraform_delivery or validate_environment'
+uv run --project code/backend --no-sync python -m pytest code/backend/tests/contract/test_synthetic_azure.py
 terraform -chdir=code/infra/terraform/app_environment init -backend=false -lockfile=readonly
 terraform -chdir=code/infra/terraform/app_environment validate
 terraform -chdir=code/infra/terraform/app_environment test -filter=tests/synthetic_evaluation.tftest.hcl
@@ -110,8 +115,27 @@ local cancellation, durable revocation and irreversible failure even
 without GitHub. Reject a late claim, mismatched cancel, duplicate receipt,
 lost confirmation or late pass. Simulate timely success and timeout with
 delayed exit: require stop on first identification after timeout. Block another
-revision, promotion and retirement on a 202, inconsistent exits or pending
+revision, promotion and retirement on an unresolved 202, inconsistent exits or pending
 calls. Late cleanup changes neither verdict. Tests do not establish live results.
+
+For the proposed post-review tasks, verify these scenarios with release holds
+intact in production and only explicitly injected offline proof sources:
+
+- Drive one Start through pending to a verified name. Require one binding,
+  one claim and no listing. Cancel or expire before and during the last read;
+  expect only named cleanup. Restart mid-resolution with intact, missing or
+  uncertain state. Check the 12-read and 60-second caps, earlier work cutoff,
+  wrong job, swapped handle, redirects, conflicting names and no admission
+  on ambiguity. Exercise both smoke and reviewed suite control paths.
+- Plan a no-op and a reviewed pinned app image update over a frozen idle
+  allocation. Read all six outputs from a mock consumer without grants.
+  Recheck the exact saved plan at apply. Independently mutate inventory,
+  outputs, DNS, network, alerts, access, proof, app fields, run, plan or
+  deadline at either stage. Expect refusal and zero apply on every mismatch.
+  Omission stays off on fresh state; teardown is never preservation.
+- Check active spec, plan, tasks and guidance agree on #252. Inject an old
+  foundation dependency into each in memory and expect rejection, while
+  the explicitly historical decision remains readable.
 
 ## Protected deployment and operation
 

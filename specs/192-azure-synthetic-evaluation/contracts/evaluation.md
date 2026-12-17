@@ -83,15 +83,63 @@ For a deployment:
   No replan at apply, direct apply, separate state or `-target`.
 - Return a non-secret `evaluation_services` output (absent/null when off):
   model account ID, endpoint, deployment name and version, Language account ID
-  and endpoint. Compose T046 in the same root via the same local value, not a
-  read of its own remote state. Only T046 grants its distinct application
-  principal access. No runtime quota, application credentials or CI store roles.
+  and endpoint. Compose #252 in the same root via the same local value, not a
+  read of its own remote state. Any grant to its distinct principal requires
+  separate review. No runtime quota, application credentials or CI store roles.
 - `retire` needs a reviewed input tied to the old tuple, no active starts,
-  stopped executions and no dependent T046 consumer. Compare both plan and
+  stopped executions and no dependent model consumer. Compare both plan and
   apply change lists to explicit owned addresses and resource IDs. Permit
   deletes only for these resources plus removal of their outputs, no
   replacement or creation. Never relax general delete protection, run a root
   destroy for this purpose, or use retirement to evade evidence checks on writes.
+
+### Preservation-only saved plans
+
+**Proposed offline contract, not a new deployment input.** Trusted delivery
+derives the class, never the caller. If off with no prior allocation, retain
+ordinary delivery. Off with prior evaluation resources (including moved or
+removed addresses) is not retirement. Only an enabled, complete, frozen and
+positively idle existing allocation can qualify for preservation. Creation,
+rotation and reviewed delete-only retirement keep their own gates. A failed
+preservation proof cannot fall back to a permissive class.
+
+1. Compare the complete prior state, refreshed plan baseline, planned values,
+   resource and output changes, and current independently authenticated
+   [boundary evidence](../data-model.md#preservation-proof). Require a complete,
+   non-errored, drift-free plan. Reject missing or duplicate entries, unknown
+   values or actions, deferred work, imports, moves, deposed objects,
+   replacements, deletes, creates, changed data dependencies and mixed changes.
+   Unknown effective access is a refusal even if every resource says `no-op`.
+2. Allow a proven no-op, or only in-place `update` at
+   `module.runtime_app.azurerm_container_app.this` and/or
+   `module.management_app.azurerm_container_app.this`. For each, require the
+   same exact resource ID, one existing container and an unchanged repository;
+   only `template[0].container[0].image` may move from one immutable digest
+   to another independently reviewed digest matching that app's input. No
+   tags, commands, settings, secret references, identity or ingress changes.
+   Only the corresponding `environment_manifest.container_apps.<app>.image`
+   leaf may change, to that digest. No other resource or output difference.
+   A mock #252 consumer may read the six service fields but cannot add
+   resources, grants, outputs or new effective access.
+3. In particular, require the exact evaluation address-to-ID set, release,
+   images, limits, service output and every protective dependency before and
+   after. Compare against the reviewed baseline, not two copies supplied by
+   the proposed plan. Keep the existing whole-configuration fingerprint,
+   independent approval of that configuration, owner checks, evidence,
+   sizing, promotion, freeze, positive idle and ordinary application checks.
+4. Bind the derived class and boundary digest into the private saved-plan
+   manifest and review alongside the exact plan checksum. At apply verify
+   the same source, run, attempt, inputs, backend, manifest, checksum and
+   one-day expiry. Reacquire current proof and repeat classification on the
+   downloaded bytes immediately before locked apply. Require identical class,
+   baseline and allowed diff, unchanged state and continued exclusive freeze.
+   Refuse stale or uncertain evidence, lost serialization or state change;
+   never replan, unfreeze, apply a subset or grant access. No-op means no
+   writes. A failed or uncertain apply stays frozen for reconciliation.
+5. The positive proof source and apply are doubles in #193. Real boundary
+   coverage and continuity through apply require separate #251 verification.
+   Missing live proof blocks this class. Neither a new flag nor any mock
+   may select a permissive production path.
 
 ## Run control
 
@@ -151,7 +199,9 @@ only after verification, never after an uncertain apply or during retirement.
    with no body on that fixed job. Bind the returned execution ID once,
    resolving async responses only through that operation. No retry, restart,
    guessing “latest” or passing request data to the container. An unresolved
-   202, lost reply or ambiguous write means failure and quarantine. Check
+   202 after the observation budget, lost reply or ambiguous write means
+   failure and quarantine. Follow [original operation resolution](#original-operation-resolution).
+   Check
    the [named execution](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/job-execution/job-execution?view=rest-resource-manager-containerapps-2026-07-01)
    and configured template against the reservation before authorizing any work.
 4. **Claim.** An idle supervisor uses outbound HTTPS `POST /v1/claim` with
@@ -179,6 +229,49 @@ only after verification, never after an uncertain apply or during retirement.
    authenticated final summary before expiry too. Unknown, duplicate or
    inconsistent proof, observation loss or cancellation never yields a
    passing workflow. A lost final response cannot be recovered as a CI pass.
+
+### Original operation resolution
+
+This is a **controller interface**, not a claim about an ARM terminal
+payload. A transport bound to the one authenticated, bodyless Start returns
+either direct named evidence, a validated single-operation handle, or
+uncertainty. Only an explicitly injected offline adapter can exercise the
+new positive handle path until #250 establishes a reviewed Azure mapping.
+No parsing of a guessed execution field, additional route or permission.
+
+1. Accept a handle only from that Start response for the configured job,
+   never from the caller or supervisor. Bind to the immutable job, dispatch,
+   release and fence in one conditional write. Require an authenticated
+   approved HTTPS origin and operation scope; deny redirects, cross-origin
+   or substituted handles, credential-bearing or malformed references,
+   duplicate metadata and ambiguous results before sending credentials.
+   Do not log or export the handle. No list, new Start, operation hopping or
+   retry of a failed request.
+2. For the offline protocol, accept only `pending`, `bound` with one
+   corroborated job/execution pair, or `uncertain`. Observe only that same
+   operation with authenticated bounded reads (64 KiB, at most five seconds
+   each, further clipped to remaining time). At most 12 reads, at least one
+   second apart; respect a valid longer wait instruction or stop if it
+   exceeds the remaining window. No polling after the earlier of 60 seconds
+   from first acceptance and D + 60 seconds. Persist limits across restart.
+   These conservative testable bounds do not extend startup or D and are
+   not Azure guarantees. Invalid waits, failed reads, ambiguous responses
+   and exhausted bounds fail closed. Only a verified `pending` advances polling.
+3. Persist each attempt before I/O. On return, re-read the record and
+   conditionally bind the exact named child of the configured job once for
+   the same operation, fence and binding. Stale workers cannot overwrite a
+   newer state. A repeated identical result is inert; conflicts quarantine.
+   A live result still needs named GET, matching template, single challenge
+   and authenticated claim. No work or success from operation status alone.
+4. Cancellation, startup failure or D makes unfinished work irrevocably
+   failed even during observation. A previously accepted operation may
+   finish within the same bounds for cleanup only. Persist named stop intent
+   immediately on identification; use the existing fenced Stop and exit checks.
+   On recovery, pending resolution becomes failed/quarantined; only a verified
+   intact handle with remaining budget and no uncertain in-flight read may
+   continue cleanup. Never resume work. Missing state, lost replies, ambiguous
+   writes or permanent uncertainty keep the slot across restart, maintenance,
+   rotation and retirement. No automatic unlock when the budget expires.
 
 ### Work cutoff and cleanup
 
