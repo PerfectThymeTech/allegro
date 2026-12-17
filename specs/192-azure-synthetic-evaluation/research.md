@@ -4,6 +4,26 @@ Design research, 2026-12-15. No tenant, registry, deployment or live service was
 tested. This is **not** platform-owner evidence. See [the contract](contracts/evaluation.md)
 for the checks that precede any resource creation.
 
+## Disabled increment assessment
+
+Preliminary comparison on 2026-12-17: `cb6f69e0` against `04be7209`.
+This supports **proposing** Constitution X deferral for the pending work,
+not granting it or certifying the final candidate.
+
+| Surface | Observed or inspected | Consequence |
+| --- | --- | --- |
+| Configuration | `code/infra/environments` is unchanged. The only tracked stage, `int`, omits both `synthetic_evaluation` and `synthetic_controller`. | No checked-in opt-in. Inventory every stage again at the final head, including any added since this comparison. |
+| Infrastructure and access | `synthetic_evaluation.tf` defaults omission to off. The job, control app, storage, endpoints, identities, federation, role definitions, assignments and alerts use empty counts/maps when off. The omitted mocked plan had zero synthetic addresses; the service output is null. The module DNS output reads existing records only. | No new effective allocation or grant in that case. A populated configuration could provision resources even while admission is frozen, so it is outside this exception. |
+| Dispatch and delivery | No `.github/workflows` or `.github/actions` delta. No synthetic caller; the existing app workflow is manually dispatched. The off path skips synthetic reviews, publication lookup and maintenance. `require_activation_ready` still rejects unfreeze and new slots. | No new workflow permissions, OIDC route, automatic plan, apply or provider invocation. The existing delivery fingerprint includes Terraform sources; old plans must fail closed. |
+| Publication and data | `images.yml` still publishes runtime and management on `main` and version tags or manual dispatch. Neither context includes `code/tools`; the sole backend difference is a test excluded by `.dockerignore` and not copied by its Dockerfile. Management and runtime sources are unchanged. | The normal publisher is not disabled. Its unchanged jobs are not publication of this increment. No additional artifact, synthetic package, model call, live data, telemetry or charge is authorized. |
+
+Six credential-free synthetic Terraform runs and 19 focused off/invalid,
+promotion and hold tests passed on the integrated tree. These are not proof
+of the full upgrade/rollback matrix or live state. Require [final evidence](quickstart.md#disabled-increment-proof)
+before merge. Reject a blanket waiver, flag-only evidence or relying on
+absence of the synthetic workflow alone: delivery, reads, grants, automatic
+build contexts and rollback can change independently.
+
 ## Consumer update, 2026-12-16
 
 The [maintainer decision](https://github.com/PerfectThymeTech/allegro/issues/192#issuecomment-7788079552)

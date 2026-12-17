@@ -168,10 +168,33 @@ intact in production and only explicitly injected offline proof sources:
   foundation dependency into each in memory and expect rejection, while
   the explicitly historical decision remains readable.
 
+## Disabled increment proof
+
+Required **before merge**, using only offline fixtures, mocked providers and
+configuration comparisons. Pin the exact base and candidate. The #192
+maintainer records commands, outcomes, evidence links, revision and complete
+environment inventory in the ledger. Repeat for any changed head or base.
+
+| Compare on both revisions | Passing evidence |
+| --- | --- |
+| Every tracked stage and default, including newly added stages | Enumerate all environment inputs and overrides. No controller or evaluation opt-in. Compare effective variables, application resources, identities, permissions, routes, endpoints, alerts and non-secret outputs. No synthetic resources or grants; null/absent service output. |
+| Missing, explicit off and invalid input | Omission and off preserve ordinary behavior. Invalid, partial, inconsistent or unexpected settings refuse before external effects; no fallback to activation. Both single holds and the combined holds block new slots and unfreeze. |
+| Upgrade and rollback | Use representative existing off-state fixtures, upgrade to the candidate, then restore the baseline source and unchanged configuration. No replacement, migration, deletion, live write or change of effective access. Refuse stale plans, mixed state and uncertain recovery without attempting teardown or weakening locks. |
+| Effective workflows and publication | Compare triggers, permissions, principals, environments, deployment commands, image matrix, build contexts, ignore files and copied paths. Ordinary images and delivery are unchanged; no evaluation publication, new permission, provider call or new live path. |
+| Privacy and cost | Capture attempts with test doubles. No synthetic traffic, content, additional telemetry, persistence, privileged writes, billable infrastructure or usage. Check status and errors remain content-free. |
+
+Absence of a real caller is not sufficient. Missing comparisons, uncertain
+isolation or reversibility, or any new live effect blocks merge under this
+proposal. Stop and seek owner review rather than retrying with live inputs.
+
 ## Protected deployment and operation
 
-These are normal delivery steps, not prerequisites for implementing #193.
-Publication, provisioning and live use each require separate authorization.
+This is future operational guidance, not permission to proceed. Complete and
+record every [deferred domain review](gates.md#proposed-review-deferral) on
+the resulting revision and resolve findings **before the first affected
+operation or activation**, including publication and live planning. Obtain
+separate human authorization for each action. Retain the independent
+controller review before deployment and both activation holds.
 
 1. Use merged helpers and trusted caller, an independently reviewed synthetic PR
    head and permission to distribute its image. Follow [prepare](contracts/evaluation.md#dispatch-and-publication).

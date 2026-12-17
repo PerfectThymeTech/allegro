@@ -16,7 +16,9 @@ process, not the [ordinary deployment checks](quickstart.md#protected-deployment
 
 | Stage | Dependency and outcome |
 | --- | --- |
-| Build and test | #193 is the implementation PR for #192, not a prerequisite PR that must merge first. After explicit implementation approval, build helpers, controller, worker, smoke fixture and disabled Terraform configuration. Test with fixtures, simulated APIs, clocks and mocked providers. No real digest, tenant, platform sign-off, live calls, workflow merge, T033 or T046 needed. |
+| Build and test | #193 is the implementation PR for #192. Only after explicit approval of the design, T060–T071 and the proposed review deferrals (or completed reviews under the normal path), build disabled helpers and test with fixtures, simulated APIs, clocks and mocked providers. No live tenant, published digest, workflow merge, T033 or T046 needed. |
+| Merge disabled | Prove the [inactivity and rollback matrix](quickstart.md#disabled-increment-proof) against the final candidate and current base. Require convergence, passing checks, independent code and spec reviews, resolution of findings and human merge. No approval here authorizes merge. |
+| First affected operation | Before any evaluation publication, affected live planning, provisioning, deployment, qualification or activation, whichever comes first, complete all deferred reviews on the resulting revision and resolve findings. Obtain separate human authorization for each action. |
 | Deliver | Shared workflow wiring needs its own reviewed PR under XIII. Test the caller contract here; do not depend on that PR to finish default-off code. Before use require the merged trusted caller and merged helpers. Before deployment a second authorized user reviews actual controller code, separate pinned promotion, external exposure and effective scoped rights. This review is outstanding. |
 | Deploy and enable | Only separately authorized delivery may publish or provision. Validate FR-004/005 and [#119 FR-023](https://github.com/PerfectThymeTech/allegro/blob/74133b480aa82ab245478714c606bba11c2b0965/specs/119-evaluation-foundation/spec.md#L735-L755) on the normal protected plan/apply. Deploy frozen. Before opening admission require owner-reviewed limits, priced exposure, alerts and escalation. Use normal private connectivity and synthetic smoke checks; record actual outcomes only. |
 | Activate | Both #250 and #251 must have accepted implementation and evidence. Retain the release holds in delivery, unfreeze and new admission. No mock, approval of this plan or closure of an issue removes them. |
@@ -47,16 +49,19 @@ through a separately reviewed change. Smoke never clears live T033.
 
 ## Constitution Check
 
-**Enhanced track (constitution 4.0.0, I/X/XIII).** This revision changes
+**Enhanced track (constitution 5.0.0, I/X/XI/XIII).** This revision changes
 infrastructure delivery and a trust boundary with material cost. The
 [previous design](https://github.com/PerfectThymeTech/allegro/tree/447c02c/specs/192-azure-synthetic-evaluation)
 and [its approval](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7752009201)
 are historical evidence, not approval of this revision. Keep the full gates.
-Before implementation approval, record independent domain-owner review of
-this revision: Azure platform/identity (operation trust, scope, cost and
-recovery), Terraform delivery/networking (state continuity and access proof)
-and evaluation/privacy (handoff and content limits). Record reviewer, scope,
-decision and revision in the ledger. All remain pending. See
+Only for the revised, unapproved offline scope, propose deferring the three
+[domain design reviews](gates.md#proposed-review-deferral) past implementation
+and merge. The Azure platform owner is accountable for identity, scope, cost
+and recovery (#250); the protected delivery owner for Terraform, networking
+and effective access (#251); the evaluation privacy owner for synthetic data,
+reporting and the model handoff (#252). All reviews and the deferral decision
+are pending. Without explicit human approval of all three deferrals alongside
+this design and tasks, obtain the required reviews before approval. See
 [documented feasibility](research.md#design-feasibility-and-risk).
 
 The platform owner owns this disabled increment (FR-001–024, SC-001–008)
@@ -76,11 +81,41 @@ is part of this design approval.
 | X, XI, XIII, XIV, XVI | One feature directory. Dedicated workflow delivery required; no changes to shared assets here or to #119 artifacts. Independent reviews, fresh post-analysis approval and human merge. |
 | XVIII | Smoke validates plumbing only. Preserve #119 FR-033/SC-014, privacy and release gates. |
 
-Before and after this revision: no exception requested. Reuse the existing
+Only the timing of those reviews is proposed to change. Reuse the existing
 root, protected review, controller and private record, with no new permissions,
 shared workflow edits or changes to other features. Missing provider evidence
 blocks provisioning even after implementation approval. Separate approvers
 must review any eventual live adapter, access or grant change.
+
+### Why this increment can remain inactive
+
+The [base comparison](research.md#disabled-increment-assessment) covers the
+whole PR, not just the new tasks. Keep **all** environments at their existing
+settings. No opted-in input, trusted synthetic workflow, release binding,
+new job, grant, workflow permission or deployment accompanies merge. The
+existing `main` publisher still runs for runtime and management only; neither
+image includes the feature. No synthetic content, registry writes or new
+publication target are permitted. Keep normal application delivery and
+validation working without any synthetic service. A changed Terraform source
+fingerprint still requires a fresh reviewed plan, never replay of stale bytes.
+
+Use test-only injected observers, proof sources and publishers. Retain
+default-off allocation, frozen admission, both code holds and rejection of
+unverified inputs. An opt-in would need a separately reviewed configuration,
+trusted caller and live authorization. The admission holds alone do **not**
+prevent provisioning. No live plan or publication may be used to prove
+eligibility. A new environment or change to any effective path invalidates
+the comparison until repeated.
+
+Rollback while inactive is a reviewed source revert of the increment,
+retaining unrelated main changes and the original environment files.
+Discard stale plan approvals, repeat offline comparison against the prior
+version and verify unchanged application behavior. No data migration, remote
+write, resource deletion or permission change is required. If any prior
+allocation, outstanding operation, new live effect or uncertainty is found,
+stop: no deferral, downgrade or `off` workaround. Reopen affected gates,
+require independent owner reviews and fresh approval, and reconcile any
+live state under the existing separately authorized recovery procedures.
 
 Rejected alternatives: a private runner conflicts with FR-001, a second
 runtime module adds unrelated deployments and grants, direct Jobs Start permits

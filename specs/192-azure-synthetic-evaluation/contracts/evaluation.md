@@ -8,6 +8,14 @@ paths fail closed. No real caller data, provider payloads, service secrets,
 Azure access for PR checks or new runner labels. Field constraints and state
 transitions are in the [record definitions](../data-model.md).
 
+**Inactive increment boundary.** No live effects are part of this revision.
+The following live interfaces are conditional on all independent domain
+reviews being complete on the resulting revision, findings resolved and
+the specific action separately authorized. This applies before the first
+affected publication or live plan, not just before unfreeze. A human-approved
+[review deferral](../gates.md#proposed-review-deferral) covers only disabled
+implementation and merge timing; it never grants access or permits an action.
+
 ## Dispatch and publication
 
 **Workflow gap for separate Principle XIII review only.** Add only the

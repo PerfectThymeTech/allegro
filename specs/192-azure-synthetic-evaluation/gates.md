@@ -4,7 +4,7 @@ issue: 192
 awaiting: agent
 clarify: passed
 clarify_rounds: 5
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 8
@@ -186,3 +186,4 @@ implementation approval, live authorization or waiver is recorded here.
 - 2026-12-17 — Open review map after integrating main 97e30144 (planned, not resolved): [#251 protected application-only plans](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4950851290) → T060–T063; [#250 asynchronous Start and named cleanup](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4951132513) → T064–T067; [#252 handoff regression and verification](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4954904345) → T068–T069; [model and Language 63/64 boundary](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4955301816) → T070–T071. Design 5e8829ac8922b3b631e42fe52f8f3aafefbd4999 unchanged. All three independent owner reviews, approval and both activation holds remain outstanding.
 - 2026-12-17 — Reopened clarify through converge at cb6f69e0 under constitution 5.0.0 (04be7209), X/XI and Governance. The maintainer requested consideration of the disabled increment exception for pending T060–T071, not approval. Pass 8 request superseded; no retroactive change to earlier commitments or authorization.
 - 2026-12-17 — Clarification round 5: maintainer direction to apply v5 where eligible incorporated as a proposal only. Rechecked isolation, rollback and first-operation deadline; no unresolved scope questions, 16/16 checklist. Human deferral decision still pending.
+- 2026-12-17 — V5 plan: preliminary configuration and publication comparison at cb6f69e0 vs 04be7209, inactive rollback and mandatory final proof. Independent reviews proposed for deferral only; no approval or live effects.
