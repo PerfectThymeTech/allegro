@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 1
+converge: converged
+converge_passes: 2
 converge_gap_passes: 0
 review_rounds: 9
 updated: 2026-12-17
@@ -184,3 +184,4 @@ and human merge are not deferred. Live SC-003/004 remain pending on #267.
 - 2026-12-17 — T047: [Project checks](https://github.com/PerfectThymeTech/allegro/actions/runs/50070637247/job/154378671173) passed at e95b07004b0de13c74f5a7f751462b60ccec333e vs 04be7209139035cbe09bc5db921cf7137f403905: source and tooling, both applications and browser, documentation and Mermaid, dependency and image audits, candidate package history, image smoke, mocked Terraform and security scan, two-app journey. Local full-history guard, frontend, six journeys and 190 targeted management tests passed; unbound composition creates no expiry task or durable query, bound tests retain the five-minute check through silence and retries. Windows broad run had startup and speech pacing failures and local diagram renderer cleanup failed; the corresponding full Linux jobs passed without changing tests.
 - 2026-12-17 — Merge still blocked: require fresh final-head CI, independent code/spec reviews, and maintainer triage of #194 discussions 4945938193, 4956161349 and 4960769606 (disabled evidence posted). Remove the separate Development closing link to #122. The active images.yml publisher matches this repository on main pushes; require verified prevention or prior domain reviews, #196 clearance and separate publication authority. No such authority here. @marvinbuss owns #267: resolve all three independent reviews on the resulting revision before first affected live operation or activation; verified replacement pair, binding, protected plan/apply, qualification including SC-003/004 and explicit activation remain pending.
 - 2026-12-17 — implementation complete
+- 2026-12-17 — Converged after 2 passes: no buildable gaps across 26 FRs, 37 scenarios, seven SCs (SC-003/004 live qualification stays on #267), five operational decisions, delivery/rollback boundaries, 17 active principles and 47 tasks. Linux Project checks green on the unchanged application and infrastructure tree at e95b070; changed Python lint, formatting, runtime contracts, documentation links and history guard rechecked. Final-head CI, independent reviews, triage, parent unlink and the main-push publication hold are separate pre-merge gates.
