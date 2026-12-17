@@ -1,13 +1,13 @@
 ---
 feature: 271-windows-timeout-cleanup
 issue: 271
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -47,3 +47,4 @@ on the human's behalf.
 - 2026-12-17 — Clarify passed after 0 question rounds: #271 explicitly requires original timeout, bounded reaping, output/privacy checks, handle closure, genuine errors and descendant isolation. Fresh scan: no ambiguities or new visuals, 8/8 checklist items clear.
 - 2026-12-17 — Plan created: limit disappearance handling to the fallback kill. No changes to ownership, cleanup sequence or privacy policy.
 - 2026-12-17 — Tasks created: T001 deterministic red regression before T002 narrow fix and Windows validation; unchanged Linux coverage.
+- 2026-12-17 — Analyze passed after 1 pass at 4a66b4db: FR-001, FR-002, SC-001 and SC-002 covered by T001 and T002. No unresolved findings, accepted risks or unchecked checklist items. Waiting for explicit approval of the spec, plan and tasks.
