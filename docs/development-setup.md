@@ -363,18 +363,10 @@ and installs the two editable local applications without changing dependency ver
 three-environment preparation and Terraform preparation passed with all public Python locks
 byte-identical afterward. Prepared verification uses no-sync internally, while `ci.py check`
 still explicitly validates all three public locks offline. No frozen/stale-lock bypass is used.
-Frontend helpers and direct smoke/editor shutdown also restore registry-relative saved Bun
-lock entries automatically, including after failed builds. Versions and integrity values are
-preserved. The actual cleanup helper passed against the current lock without metadata changes;
-no manual post-build lock repair is required. The publication guard remains a final independent
-check and still rejects private values if someone stages a local settings file forcibly.
-
-The publication guard scans tracked and untracked nonignored files and reports filenames,
-not matching endpoint values:
-
-```text
-uv run --project code/tools --no-sync python code/tools/scripts/check_publication.py check
-```
+Frontend, management test and smoke/editor commands use the same process-local mirror
+settings, but generate files only in [disposable projects](#frontend-and-browser-preparation).
+The publication guard remains independent and rejects private origins even if someone
+force-stages ignored local settings.
 
 For the initial relocation, each Python artifact's filename, SHA-256 and size matched public
 PyPI metadata before its URL changed. All three relocated locks pass uv's offline check;
@@ -384,6 +376,48 @@ Python metadata; local uv/OpenSSL and npm public metadata TLS attempts failed, w
 bypass. Private originals and generated metadata remain ignored. Subsequent relocation uses
 `check_publication.py relocate --metadata <local-metadata.json>` and rejects missing/mismatched
 artifacts before writing. Do not guess URLs or remove lock/integrity checks to make CI pass.
+
+## Package origin checks
+
+[Install the hooks](#install-publication-hooks) before committing. Each diamond blocks
+on a match or an incomplete check. Frontend downloads stay outside the publication
+path: `ci.py frontend`, management tests (`quick` and `test`) and smoke/editor hosts
+discard generated locks rather than writing them back to the checkout.
+
+```mermaid
+flowchart LR
+    S[Staged content] --> C{Commit hook}
+    C -->|Clean| O[Outgoing commits]
+    O --> P{Push hook}
+    P -->|Clean| H{PR history}
+    H -->|Clean| M{Full merge candidate}
+    M -->|Clean| R[Review]
+    L[Tracked lock] -->|Read only copy| W[Ignored disposable workspace]
+    D[Private downloads] --> W
+    W --> G[Generation and tests]
+    G --> X[Discard generated lock]
+```
+
+Run the local check from the repository root with the prepared tools:
+
+```text
+uv run --project code/tools --no-sync python code/tools/scripts/check_publication.py check
+```
+
+| Entry point | What `check_publication.py` checks | What a pass does not prove |
+|---|---|---|
+| Local command above or `publication-origins` in pre-commit | `check`: tracked and nonignored untracked files, the exact index (including binary blobs), and history reachable from local refs | No coverage of unfetched refs or changes staged later |
+| Same command in a shallow checkout | `check` sees only available history | A clean tip says nothing about missing ancestors |
+| Contributor or agent commit hook | `index`: the active staged snapshot after earlier listeners, including binary blobs and files absent on disk | Not unstaged changes or prior commits |
+| Contributor or agent push hook | `outbound`: each proposed tip minus its advertised destination history. A new ref needs every reachable commit; deletions send none | Stale tracking refs and other remotes cannot establish a baseline. Running without Git's update stream tests no updates |
+| CI **Candidate package history** | `candidate`: PR commits outside the base first, then `check` on the exact test merge and a blob scan of its full ancestry, including the base | Not unrelated branches or tags |
+| CI **Repository package history** (manual dispatch) | `check --require-complete` in a separate full checkout of all branches and tags | The flag proves completeness of fetched history, not that an arbitrary local checkout fetched every ref |
+
+For `publication_history_incomplete`, run `git fetch --unshallow origin` for a shallow
+checkout or `git fetch --refetch --no-filter origin` for missing objects. Confirm the
+required refs are present and retry. Restore unavailable Git before retrying a failed
+or timed-out check. Diagnostics omit unsafe filenames, matching values and Git errors.
+For a committed match, stop and follow [package origin recovery](security.md#package-origin-recovery).
 
 ## Locked Python Preparation
 
@@ -413,25 +447,35 @@ dependency in management. Neither preparation nor imports prove live SDK or Azur
 
 ## Frontend and Browser Preparation
 
-Initialize the existing configured Reflex project, not a new template:
+After preparing the locked environments, run from the repository root on Windows or Linux:
 
 ```text
-uv run --directory code/management --locked reflex init --no-agents
-uv run --directory code/management --locked reflex export --frontend-only --no-zip
-uv run --directory code/management --locked playwright install chromium
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py frontend
 ```
 
-Do not supply `--template`, replace the app, or create another agent-instructions file.
-Reflex initialization can reformat its saved JSON manifest; compare dependency content, not
-only file bytes. The existing Python source, configuration, Python lock and Bun resolution
-must remain intact. Export compiles the real Reflex app and prepares generated assets under
-`.web/`; retain the saved `reflex.lock/` files and exclude `.web/` and `node_modules/` from Git.
+The helper initializes and exports the existing app in one fresh project and installs
+Chromium. Do not run Reflex directly in the checkout: even a separate web directory
+does not isolate its saved `reflex.lock/`. Waiting for a restore at shutdown would
+still let a concurrent commit capture an intermediate lock.
+
+Each invocation copies current tracked and nonignored untracked inputs under ignored
+`code/.local/`, without copying virtual environments, build caches or local settings.
+It uses the prepared project interpreters. Generated locks and web assets are
+discarded, never copied back. A subsequent [test run](testing.md) prepares its own
+project; it does not rely on a `.web/` left by an earlier command.
+
+`frontend_lock_conflict` means the original lock directory changed during the run.
+Keep the contributor's edits, review additions, deletions and changed bytes, then rerun.
+For `frontend_workspace_invalid`, check that the reviewed lock files are present,
+`code/.local/` is ignored and writable, and inputs are not links or junctions.
+After a forced shutdown, remove only the abandoned directory you own, once its
+children have stopped. Never clear other runs or restore the tracked lock wholesale.
 
 Reflex 0.11.0, Bun 1.4.4 and Node 24.22.3 completed export on native Windows through the
 approved feeds. Reflex 0.11.0 downloads Bun 1.4.4 itself; it falls back to npm when that download
 is blocked, so prepare Bun 1.4.4 first on a restricted network. npm loosens the saved pins and
-replaces the Bun lock with its own, so `ci.py` puts the saved `reflex.lock/` files back after every
-Reflex command and after the management tests. A subsequent frozen Bun install passed. Chromium installation and Linux
+replaces the Bun lock with its own **only in the disposable project**. The reviewed versions
+and integrity hashes in the checkout must remain byte-identical. Chromium installation and Linux
 system-library preparation are separate requirements, not implied by that successful export.
 Provision Playwright's Linux browser libraries using the official platform prerequisites;
 any administrator-only installation must be performed by the operator, not hidden behind an
@@ -439,9 +483,40 @@ interactive elevation prompt. Browser tests may not silently skip missing prereq
 
 ## Static Checks and Tooling Tests
 
+### Install publication hooks
+
+After preparing the environments, run these commands from the repository root on Windows
+or Linux, **before the first commit**. Install the full contributor checks first, then wrap
+them with the publication guard. On repeat installs run only the last two commands.
+
+```text
+uv run --project code/tools --no-sync pre-commit install --config code/.pre-commit-config.yaml
+uv run --project code/tools --no-sync python code/tools/scripts/publication_hooks.py install
+uv run --project code/tools --no-sync python code/tools/scripts/publication_hooks.py verify
+```
+
+The installer uses the prepared tools interpreter without downloading packages. It preserves
+existing listeners beside the hooks as `*.before-publication`. The commit guard reads the
+final Git index after earlier checks, not the working files. If blocked, correct the file and
+re-stage it. The push guard checks every outgoing update, including reverted changes, before
+passing the original arguments and input to an existing push listener. It scans the full
+history on first push. For missing history, run the indicated fetch command and retry.
+Listener output is suppressed to protect settings; run the relevant checks separately to
+diagnose a listener failure.
+
+Cloud setup installs only the guard pair. Session start repeats installation and verification
+in Git's active hook directory after any agent redirection. It leaves the commit-message
+trailer and Spec Kit hooks alone. On `publication_hooks_unavailable`, **stop checkpointing**.
+Check `git rev-parse --git-path hooks`: use a writable, private hooks directory directly
+under this checkout's `.git`, not a shared directory or linked worktree. Restore missing
+listeners and the prepared environment, then repeat `install` and `verify`. Do not discard
+backups, bypass hooks or change global Git settings. Verify again after any hook-path change.
+If a hosted checkpoint skips the hooks, report the integration gap rather than publishing.
+
+### Run checks
+
 ```text
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
-uv run --project code/tools --locked pre-commit install --config code/.pre-commit-config.yaml
 uv run --project code/tools --locked pre-commit run --config code/.pre-commit-config.yaml --all-files
 uv run --project code/tools --locked pytest code/tools/tests -q
 ```
@@ -461,7 +536,7 @@ authored files and other locks retain the normal whitespace gate.
 ## Owned Local Smoke
 
 ```text
-uv run --project code/tools --locked python code/tools/scripts/smoke.py --browser
+uv run --project code/tools --no-sync python code/tools/scripts/smoke.py --browser
 ```
 
 The harness allocates three free loopback ports, removes inherited live-service settings,
@@ -469,9 +544,18 @@ starts both real applications, and allows at most 120 seconds for readiness afte
 preparation. A generated `CALLER_INSTANCE_ID` is returned as `X-Caller-Instance` so an unrelated
 existing server cannot satisfy its probes. Post-ready health requests have a one-second budget.
 The UI's listening port must also belong to an owned child process, not merely return HTML.
-Browser mode exercises the actual Reflex shell at 360/768/1440 widths and saves screenshots
-under management's ignored `test-results/`. Child process trees are terminated in a `finally`
-block on success or failure. Process logs are temporary and are never committed.
+Browser mode exercises the actual Reflex shell at 360/768/1440 widths. Screenshots stay
+in the disposable project. Management, smoke and editor commands start in dedicated
+POSIX process groups or suspended in Windows until assigned to a Job Object. Cleanup
+terminates the group or job and waits for exit before disposal, even when the parent
+exits first, fails, times out or is interrupted. Nested POSIX hosts have separate
+groups in the outer command's session, so a pytest timeout also stops its editors
+and runtime workers before their disposable directories are removed.
+
+Combined child output is drained in memory, never spooled to a raw log. Classification
+uses a 64 KiB tail. Browser diagnostics keep at most 64 events with fixed event, outcome
+and reason values; the field privacy test checks the unfiltered stream across read
+boundaries and again at shutdown, not just these summaries.
 
 Management's compiled frontend requires an absolute API URL: an empty value failed Node
 prerendering when checked with Reflex 0.10.0. Image builds accept `PUBLIC_API_URL`, defaulting to
@@ -486,25 +570,14 @@ verify an external connection is rejected before any network operation.
 
 ## Start and Recover
 
-Native PowerShell, in separate terminals after preparation:
+For a local health and readiness check on either platform, run the owned harness:
 
-```powershell
-$env:CALLER_MODE = "local"
-uv run --directory code/backend --locked uvicorn caller_runtime.main:app --host 127.0.0.1 --port 8000 --loop asyncio --ws-max-size 65536
-uv run --directory code/management --locked reflex run --env dev --frontend-port 3000 --backend-port 8001 --backend-host 127.0.0.1
+```text
+uv run --project code/tools --no-sync python code/tools/scripts/smoke.py
 ```
 
-Linux equivalents use the same locked commands with `export CALLER_MODE=local`; for example:
-
-```bash
-export CALLER_MODE=local
-uv run --directory code/backend --locked uvicorn caller_runtime.main:app --host 127.0.0.1 --port 8000 --loop asyncio --ws-max-size 65536
-uv run --directory code/management --locked reflex run --env dev --frontend-port 3000 --backend-port 8001 --backend-host 127.0.0.1
-```
-
-Use separate terminals, or the owned smoke harness for automated startup/cleanup. Linux
-commands are exercised by the configured native CI path; no remote/native Linux host result
-has been observed locally. Images were actually exercised on Docker Desktop's Linux engine.
+The harness exits after the checks. For an interactive session, use the
+[isolated editor fixture](#published-browser-test-setup) and stop it with Ctrl+C.
 Images publish runtime port 8000 and unified management port 3000, not development API port
 8001; see [container verification](containers.md). Management images require an absolute
 build-time `PUBLIC_API_URL` matching the browser-visible origin.

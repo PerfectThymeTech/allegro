@@ -5,10 +5,24 @@ environment. No test is skipped or weakened for speed.
 
 | Tier | Command | Content |
 |------|---------|---------|
-| Quick | `uv run --project code/tools python code/tools/scripts/ci.py quick` (or `pytest -m quick` in `code/backend` or `code/management`) | Unit and contract tests that build no frontend and start no host |
+| Quick | `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick` | Unit and contract tests that build no frontend and start no host |
 | Full | `ci.py test` and `pytest code/tools/tests` | Every test, including integration, owned-host and browser cases (the required gate) |
 | Checks | `ci.py check` | Lock, pre-commit (including `check_modules.py --strict`), Terraform verification and tooling tests |
 | Opt-in | not run by CI | Live provider, real-environment and device acceptance; they need separately approved access |
+
+Use the [prepared environments](development-setup.md#frontend-and-browser-preparation) and
+run from the repository root. Do not start management pytest or Reflex in the tracked
+project. Quick tests initialize only the web skeleton; the full suite initializes a fresh
+project before pytest. Each invocation uses current working inputs and its own ignored
+directory. A `frontend_lock_conflict` preserves the original edits: inspect them and retry.
+
+On failure, `management_pytest_failed` reports at most eight JSON records. Each
+identifies a repository-relative management test path and function verified against
+the Git index, the failed outcome and, when recognized, a fixed exception class.
+Parameter IDs and values, assertion and exception text, captured output, local
+settings and tracebacks are never forwarded. The disposable pytest invocation
+disables the node-ID cache. An unverifiable location is omitted; if none can be
+verified the command still fails with `unclassified`.
 
 The full management suite takes several minutes because it builds a frontend and starts an owned
 runtime process for each editor host (the compiled frontend bakes in the host's origin port, so it
@@ -23,12 +37,35 @@ not fail the cases after it. The speech cases use "Mute input" and "Mute output"
 
 Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-markers` is on.
 
+## Package history in CI
+
+**Candidate package history** must succeed for `Project checks` on drafts and ready PRs.
+Both history jobs use pinned Python 3.14.10 with `-I -S` and only the standard
+library. Neither installs project packages or resolves the locks it inspects.
+A prior test pass, reused build or clean final lock cannot replace the
+[commit, push and candidate checks](development-setup.md#package-origin-checks).
+An introduction followed by a revert still fails. The guard links to
+[package origin recovery](security.md#package-origin-recovery) for any history match.
+Range checks also report the introducing commit SHA; full-history scans omit the SHA.
+Missing ancestry or a test merge with the wrong parents also blocks the candidate.
+After the range check, the guard scans reachable blobs in the isolated candidate's full
+ancestry, including binary or merge-only content in the base history.
+
+The same job checks the merge group's changes from its base, or the full tested history
+on a push to `main`. Manual dispatch must resolve the selected head to one open PR and
+its current test merge. It also runs **Repository package history** separately across
+all branches and tags. In addition to the local guard, `check --require-complete`
+inspects reachable blobs, including binary files and merge resolutions that a text
+diff can miss. An unrelated contaminated branch fails that report even when the
+candidate passes. The report is not a `Project checks` dependency; `Harness checks`,
+`SDD gates` and `Dependency review` remain independent required checks.
+
 ## Windows validation
 
 Mandatory Windows execution is suspended indefinitely, with no automatic expiry.
 [Foundation CI](../.github/workflows/ci.yml) keeps all Ubuntu checks on draft and ready PRs,
 merge groups, `main` pushes and its normal dispatch (target exactly one open PR head).
-`Project checks` still requires success from native Ubuntu, images, Terraform and E2E;
+`Project checks` requires success from native Ubuntu, images, Terraform, E2E and candidate history;
 skips, cancellations and failures do not pass. `Harness checks`, `Dependency review` and
 `SDD gates` remain independently required. No tests, platform-specific feature acceptance
 or release evidence requirements change. Ubuntu success is not Windows evidence.
@@ -81,6 +118,15 @@ before relying on the restored gate. No ruleset change is needed.
 
 ## Management browser suites
 
+Only a failed synthetic local editor compile with the production-build failure marker
+on a Windows Actions runner produces a handoff. In that same run and attempt, the
+prepared tools command `uv run --project code/tools --no-sync python code/tools/scripts/ci.py diagnostics`
+can consume it once. It rejects missing, stale, oversized (over 256 KiB), linked or
+unexpected records and runs both origin and secret checks. It retains only the run and
+attempt, fixed marker, phase, bounded byte count, encoding and traceback flags and
+allowlisted Node error in `code/tools/test-results/diagnostics/editor-build.log`.
+There is no upload step. Never substitute an old host log or upload raw output.
+
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.
 The host signs in fixture users with any role mix (`/_test/login/<name>?roles=editor+tester`, with
 optional short session and token lifetimes), answers the sign-in redirect itself, serves a runtime
@@ -120,14 +166,14 @@ or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in
 With the locked environments and Chromium prepared, run from the repository root:
 
 ```bash
-uv run --directory code/management --locked python -m pytest tests/unit/test_controls.py tests/unit/test_theme.py tests/unit/test_theme_css.py
-uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_controls.py
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
 ```
 
 The browser fixture signs in as `controls-editor` on the management origin and opens `/gallery`
-on the fixture UI origin. Never target a deployed console. To inspect the examples, set
-`PWDEBUG=1` in a graphical session, append `--headed --tracing=off -k gallery_switches_theme`
-to the browser command and step past gallery navigation. Pause before teardown. Use the theme
+on the fixture UI origin. Never target a deployed console. To inspect the examples, start
+the [interactive editor](development-setup.md#published-browser-test-setup), sign in with
+the emitted fixture URL and open `/gallery` on that same origin. Use the theme
 button to check all six groups and **Run setup**, **Conversation timing** and **Agent editor**
 in light and dark without losing edits.
 
@@ -169,8 +215,8 @@ After [development setup](development-setup.md), prepare the frontend and Chromi
 Run these suites serially from the repository root; each builds its own frontend.
 
 ```bash
-uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
-uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_display.py tests/browser/test_status_page.py
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py frontend
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
 ```
 
 `gallery_host` uses `editor_host_factory` with a local fixture identity and synthetic data.
@@ -192,8 +238,8 @@ refreshing the sample must not fetch data. Compare all 52 symbols at four sizes 
   keyboard focus and 24 CSS px targets or equivalent spacing. Repeat with reduced motion
   and forced colours. Exercise the [grid keys](management-frontend.md#tables-and-selection)
   and verify focus, selection and removal independently in two grids.
-- For a manual pass, add `--headed -k gallery_switches` to the pytest command and pause
-  in the debugger after navigation, while the fixture host is still running. With a screen
+- For a manual pass, use the [interactive editor](development-setup.md#published-browser-test-setup)
+  and open `/gallery` on the fixture origin after sign-in. With a screen
   reader, verify heading levels, KPI judgement, column names and selection, individual
   pressed buttons, facts, check states, meter values, timeline order and the Audit log name.
   Record the browser, screen reader and results; accessibility snapshots alone are not speech.
