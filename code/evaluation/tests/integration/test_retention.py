@@ -1,195 +1,141 @@
-"""Synthetic retention drills with no dependency on the API process or model."""
+"""Restricted fixtures must expire even when the primary application is stopped."""
 
 import asyncio
-from dataclasses import replace
 from datetime import timedelta
 from unittest.mock import Mock
 
 import pytest
 
 from evaluation.observability import Signal
-from evaluation.store import Store
+from evaluation.retention import detail, projection, purge, sample_key
 from tests.contract.test_schema import schema
 from tests.http import API
-from tests.samples import DATA, REAL, TEXT, VOICE, copy_of, publish_text, reserve, wav
+from tests.samples import DATA, copy_of, publish_text
 
 
-@pytest.fixture
-def restart(settings, cosmos, records, audit, clock, blob):
-    def create():
-        # The scheduled job has no real-data read permission or inference client.
-        return Store(settings, cosmos, records, audit, clock.now, blob=blob)
-
-    return create
-
-
-def test_late_model_reply_cannot_resurrect_expired_input(protected, restart, clock, blob):
+def test_original_deadline_and_structured_only_history(
+    restricted, restart, dataset_api, clock, records, blob, audit
+):
     async def run():
-        from evaluation.maintenance import enrich
-        from evaluation.retention import purge
-
-        saved, case = await publish_text(protected)
-        worker = restart()
-        worker.settings = replace(worker.settings, allow_real_personal_data=True)
-        started = asyncio.Event()
-
-        async def late(content, expires):
-            started.set()
-            clock.advance(timedelta(days=89))
-            await purge(restart())
-            assert not blob.objects
-            return {
-                key: {"status": "passed", "value": "late reply"}
-                for key in ("name", "summary", "expectedResult")
-            }
-
-        await enrich(worker, late)
-        assert started.is_set() and not blob.objects
-        detail = await protected("GET", saved.headers["location"] + "/cases/" + case, 200)
-        assert "late reply" not in detail.text
+        entry = await restricted(shared=True, legacy=True)
+        due = clock.now() + timedelta(days=89)
+        path = "/v1/datasets/original/versions/v1"
+        clock.advance(timedelta(days=89, microseconds=-1))
+        before = projection({"case": entry}, clock.now(), restricted=True)
+        assert before["nextExpiryAt"] == due.isoformat() and not before["pinnable"]
+        await dataset_api("GET", path, 403)
+        clock.advance(timedelta(microseconds=1))
+        assert projection({"case": entry}, clock.now(), restricted=True) == {
+            "nextExpiryAt": None,
+            "expiredCases": [{"id": "case", "expiresAt": due.isoformat()}],
+            "pinnable": False,
+            "reasonCode": "dataset_case_expired",
+        }
+        expected = {
+            "id": "case",
+            "status": "expired",
+            "scenarioTag": "hours",
+            "channel": "voice",
+            "duration": 1,
+            "expectedTarget": {"kind": "agent", "id": "shop"},
+            "expiresAt": due.isoformat(),
+        }
+        schema(API, "ExpiredCase").validate(expected)
+        assert await detail(restart(), "case", entry, True) == expected
+        for pin in (path, path[:-1] + "2"):
+            await dataset_api("GET", pin + "/cases/case", 403)
+            await dataset_api("GET", pin + "/cases/case/audio", 403)
+        await dataset_api("POST", path[:-3], 403, {**DATA, "cases": ["case"]}, etag='"1"')
+        await purge(restart())
+        await purge(restart())
+        assert not blob.objects and not blob.reads
+        assert "legacy" not in records.reads and "invented derived" not in str(records.records)
+        assert not any(k in str(records.records) for k in ("textRef", "audioRef", "firstStoredAt"))
+        assert [e["action"] for e in audit.events.values()].count("expiry") == 1
+        assert "invented" not in str(audit.events)
 
     asyncio.run(run())
 
 
-def test_source_clock_versions_and_independent_purge(protected, restart, clock, blob, audit):
+def test_independent_recovery_retries_copies_drafts_and_legacy_results(
+    restricted, restart, clock, records, blob, audit, cosmos
+):
     async def run():
-        from evaluation.retention import purge
-
-        deadline = (clock.now() + timedelta(days=89)).isoformat()
-        saved, case = await publish_text(protected)
-        clock.advance(timedelta(days=60))
-        copied = await protected(
-            "POST", "/v1/datasets", 201, {**REAL, "cases": [copy_of(saved, case)]}
-        )
-        path = copied.headers["location"]
-        copied_id = (await protected("GET", path, 200)).json()["content"]["cases"][0]
-        await protected("DELETE", saved.headers["location"], 204)
-        keep = {**REAL, "cases": [{"id": copied_id}]}
-        newer = await protected("POST", path[:-3], 201, keep, etag=copied.headers["etag"])
-        clock.advance(timedelta(days=29, microseconds=-1))
-        detail = path + "/cases/" + copied_id
-        assert (await protected("GET", detail, 200)).json()["expiresAt"] == deadline
-        assert (await protected("GET", path, 200)).json()["nextExpiryAt"] == deadline
-        clock.advance(timedelta(microseconds=1))
-        for pin in [path, newer.headers["location"]]:
-            projection = (await protected("GET", pin, 200)).json()
-            assert projection["expiredCases"] == [{"id": copied_id, "expiresAt": deadline}]
-            assert projection["nextExpiryAt"] is None and not projection["pinnable"]
-            assert projection["reasonCode"] == "dataset_case_expired"
-            page = (await protected("GET", pin + "/cases", 200)).json()
-            assert page["items"][0]["status"] == "expired"
-        expired = (await protected("GET", detail, 200)).json()
-        schema(API, "ExpiredCase").validate(expired)
-        assert TEXT["name"] not in str(expired)
-        refused = await protected("POST", path[:-3], 422, keep, etag=newer.headers["etag"])
-        assert refused.json()["code"] == "dataset_case_expired"
-        assert refused.json()["path"] == "cases[0]"
-        await protected(
-            "POST", "/v1/datasets", 422, {**REAL, "cases": [copy_of(copied, copied_id)]}
-        )
-        assert blob.objects
-        failed = restart()
-        failure = Mock()
-        failed.telemetry.signals[Signal.PURGE_FAILURE] = failure
-        blob.fail_next("delete", TimeoutError())
-        await purge(failed)
-        failure.record.assert_called_once()
-        clock.advance(timedelta(minutes=5))
+        entry = await restricted(legacy=True)
+        await restricted("copy", member=True)
+        await restricted("pending", draft=True)
         await purge(restart())
-        assert not blob.objects
+        assert set(blob.objects) == blob.tagged and len(blob.tagged) == 6
+        assert not blob.reads
+        clock.advance(timedelta(days=89))
+        failed = restart()
+        failures = failed.telemetry.signals[Signal.PURGE_FAILURE] = Mock()
+        heartbeat = failed.telemetry.signals[Signal.HEARTBEAT] = Mock()
+        blob.fail_next("delete", TimeoutError())
+        audit.fail_next("append", TimeoutError())
+        await purge(failed)
+        assert failures.record.called and not heartbeat.record.called
+        clock.advance(timedelta(minutes=5))
+        retry = restart()
+        late = retry.telemetry.signals[Signal.PURGE_LATE] = Mock()
+        await purge(retry)
+        assert late.record.called
+        assert not blob.objects and not blob.reads
+        assert "legacy" not in records.reads and ("tenant:legacy", "legacy") not in records.records
+        assert "publication" not in cosmos.records.get(("tenant", sample_key(entry)), {})
         clock.advance(timedelta(hours=24))
         await purge(restart())
-        assert (await protected("GET", detail, 200)).json() == expired
-        assert len([e for e in audit.events.values() if e["action"] == "expiry"]) == 1
-        await protected("POST", path[:-3], 201, REAL, etag=newer.headers["etag"])
-
-    asyncio.run(run())
-
-
-def test_audio_draft_cutoff_and_no_wait_for_audit(protected, restart, clock, blob, audit):
-    async def run():
-        from evaluation.retention import purge
-
-        paths = []
-        for publish in (True, False):
-            draft = await protected(
-                "POST", "/v1/drafts", 201, {"kind": "datasets", "changes": REAL}
-            )
-            case = await reserve(protected, draft)
-            path = case.headers["location"]
-            upload = await protected(
-                "PUT", path + "/audio", 204, wav(), media="audio/wav", etag=case.headers["etag"]
-            )
-            edit = await protected("PUT", path, 204, VOICE, etag=upload.headers["etag"])
-            if publish:
-                saved = await protected(
-                    "POST", draft.headers["location"] + "/save", 201, etag=edit.headers["etag"]
-                )
-                path = saved.headers["location"] + "/cases/" + case.json()["caseId"]
-            paths.append(path)
-            await protected("GET", path + "/audio", 200)
-            await protected("GET", path + "/audio", 403, roles=["Test.User"])
-        assert len(blob.objects) == 4 and set(blob.objects) == blob.tagged
-        clock.advance(timedelta(days=89))
-        for path in paths:
-            result = await protected("GET", path + "/audio", 410)
-            assert result.json()["code"] == "case_expired"
-        base = draft.headers["location"]
-        assert (await protected("GET", base, 200)).json()["staging"] == []
-        await protected("POST", base + "/save", 422, etag=edit.headers["etag"])
-        audit.fail_next("append", TimeoutError())
-        await purge(restart())
-        assert not blob.objects
-        await purge(restart())
         await restart().recover()
-        assert len([e for e in audit.events.values() if e["action"] == "expiry"]) == 2
-        assert (await protected("GET", paths[0], 200)).json()["duration"] == 1
+        assert not blob.objects
+        assert [e["action"] for e in audit.events.values()] == ["expiry"] * 3
+        assert "invented" not in str(audit.events)
 
     asyncio.run(run())
 
 
-def test_raise_overdue_history_without_extending_lifetime(protected, restart, clock, blob):
+@pytest.mark.parametrize("target", ["blob", "legacy"])
+def test_silent_delete_failure_is_not_success(
+    target, restricted, restart, clock, blob, records, audit, monkeypatch
+):
     async def run():
-        from evaluation.retention import purge
-
-        kept, _ = await publish_text(protected, DATA)
-        raised, case = await publish_text(protected, DATA)
-        assert not blob.tagged
-        clock.advance(timedelta(days=100))
-        path = raised.headers["location"]
-        await protected("POST", path[:-3], 201, REAL, etag=raised.headers["etag"])
-        await purge(restart())
-        assert (await protected("GET", path, 200)).json()["expiredCases"][0]["id"] == case
-        assert len(blob.objects) == 1 and next(iter(blob.objects)).startswith(kept.json()["id"])
-
-    asyncio.run(run())
-
-
-def test_raise_tags_existing_objects_and_retries_unverified_delete(protected, restart, clock, blob):
-    async def run():
-        from evaluation.retention import purge
-
-        saved, _ = await publish_text(protected, DATA)
-        await protected(
-            "POST", saved.headers["location"][:-3], 201, REAL, etag=saved.headers["etag"]
-        )
-        await purge(restart())
-        assert blob.tagged and blob.tagged == set(blob.objects)
+        await restricted(legacy=True)
         clock.advance(timedelta(days=89))
-        delete = blob.delete
+        worker = restart()
+        failure = worker.telemetry.signals[Signal.PURGE_FAILURE] = Mock()
 
-        async def lost(key):
+        async def lost(*args):
             pass
 
-        blob.delete = lost
-        worker = restart()
-        failure = Mock()
-        worker.telemetry.signals[Signal.PURGE_FAILURE] = failure
-        await purge(worker)
-        failure.record.assert_called_once()
-        assert blob.objects
-        blob.delete = delete
+        with monkeypatch.context() as patch:
+            patch.setattr(blob if target == "blob" else records, "delete", lost)
+            await purge(worker)
+        assert failure.record.called and not audit.events
         await purge(restart())
-        assert not blob.objects
+        assert not blob.objects and not blob.reads
+        assert "legacy" not in records.reads and ("tenant:legacy", "legacy") not in records.records
+        assert len(audit.events) == 1
+
+    asyncio.run(run())
+
+
+def test_non_personal_copy_keeps_its_clock_and_survives_source_deletion(
+    dataset_api, restart, clock, blob
+):
+    async def run():
+        first = clock.now().isoformat()
+        saved, case = await publish_text(dataset_api, DATA)
+        clock.advance(timedelta(days=60))
+        copied = await dataset_api(
+            "POST", "/v1/datasets", 201, {**DATA, "cases": [copy_of(saved, case)]}
+        )
+        await dataset_api("DELETE", saved.headers["location"], 204)
+        clock.advance(timedelta(days=100))
+        await purge(restart())
+        path = copied.headers["location"]
+        snapshot = (await dataset_api("GET", path, 200)).json()
+        assert snapshot["pinnable"] and not snapshot["nextExpiryAt"]
+        uri = path + "/cases/" + snapshot["content"]["cases"][0]
+        assert (await dataset_api("GET", uri, 200)).json()["firstStoredAt"] == first
+        assert len(blob.objects) == 1 and not blob.tagged
 
     asyncio.run(run())

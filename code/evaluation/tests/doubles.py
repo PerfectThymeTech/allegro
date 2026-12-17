@@ -38,10 +38,16 @@ class Faults:
 class Cosmos(Faults):
     records: dict[tuple[str, str], dict] = field(default_factory=dict)
     revision: int = 0
+    reads: list[str] = field(default_factory=list)
 
     async def read(self, partition: str, key: str) -> dict:
+        self.reads.append(key)
         self.check("read")
         return deepcopy(self.records[partition, key])
+
+    async def exists(self, partition: str, key: str) -> bool:
+        self.check("exists")
+        return (partition, key) in self.records
 
     async def delete(self, partition: str, key: str) -> None:
         self.check("delete")
@@ -71,6 +77,11 @@ class Cosmos(Faults):
 class Blob(Faults):
     objects: dict[str, bytes] = field(default_factory=dict)
     tagged: set[str] = field(default_factory=set)
+    reads: list[str] = field(default_factory=list)
+
+    async def exists(self, key: str) -> bool:
+        self.check("exists")
+        return key in self.objects
 
     async def protect(self, key: str) -> None:
         self.check("protect")
@@ -85,6 +96,7 @@ class Blob(Faults):
         self.objects[key] = data
 
     async def read(self, key: str) -> bytes:
+        self.reads.append(key)
         self.check("read")
         return self.objects[key]
 

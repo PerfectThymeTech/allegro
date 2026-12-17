@@ -112,7 +112,6 @@ def test_alert_signals_have_fixed_dimensions():
     output = reader.get_metrics_data().to_json()
     for dimension in (
         "saturation",
-        "backlog.seconds",
         "purge.late",
         "purge.failure",
         "purge.heartbeat",
@@ -120,6 +119,8 @@ def test_alert_signals_have_fixed_dimensions():
     ):
         assert "evaluation." + dimension in output
     assert SENTINEL not in output
+    assert "backlog.seconds" not in output
+    assert "model" not in output and "privacy" not in output
 
 
 def test_readiness_fails_closed_without_disclosing_details(settings, cosmos, audit, clock):
