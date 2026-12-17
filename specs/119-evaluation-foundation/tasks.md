@@ -109,7 +109,7 @@ content, deny draft and asset mutations and exclude protected records (SC-007–
 
 - [X] T038 [P] [US6] Test role-filtered pages, counts, cursor boundaries, protected references and full caller/judge reads in `code/evaluation/tests/contract/test_lists.py` (FR-013–014, FR-020).
 - [X] T039 [P] [US6] Test every client operation including idempotent case allocation and returned ID/ETag use before upload, signed human context, errors, no-content handling and contract drift in `code/management/tests/contract/test_evaluation.py` against `code/contracts/evaluation.openapi.json` (FR-021–022, FR-024).
-- [ ] T040 [US6] Implement all list filters, counts and bounded cursors in `code/evaluation/src/evaluation/lists.py` and `code/evaluation/src/evaluation/api.py`; compare provider routes and schemas to the contract in `code/evaluation/tests/contract/test_provider.py` (FR-009, FR-020–021).
+- [X] T040 [US6] Implement all list filters, counts and bounded cursors in `code/evaluation/src/evaluation/lists.py` and `code/evaluation/src/evaluation/api.py`; compare provider routes and schemas to the contract in `code/evaluation/tests/contract/test_provider.py` (FR-009, FR-020–021).
 - [ ] T041 [US6] Implement the server-only adapter in `code/management/management_app/adapters/evaluation.py`, configure signing and endpoint in `code/management/management_app/settings.py` and `code/management/management_app/composition.py`; exercise both services in `code/e2e/tests/test_evaluation.py` without UI, runtime or model access. Reject real sources, expose no enablement option and enforce filtered counts and availability (FR-014, FR-016, FR-021–022).
 
 ## Phase 9: Infrastructure, delivery and documentation

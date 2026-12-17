@@ -831,8 +831,8 @@ class Store:
             "nextCursor": token(end) if end < total else None,
         }
 
-    async def visible_counts(self, actor: Actor) -> dict[str, int]:
-        counts = dict.fromkeys(LIMITS, 0)
+    async def visible_heads(self, actor: Actor) -> AsyncIterator[tuple[str, str, str]]:
+        authorize(self.settings, actor, "read")
         async for head in self.control.scan(self.partition, "head:"):
             if head.get("deletedAt") or not head.get("latest"):
                 continue
@@ -844,6 +844,11 @@ class Store:
                 if error.status != 403:
                     raise
                 continue
+            yield kind, asset, head["latest"]
+
+    async def visible_counts(self, actor: Actor) -> dict[str, int]:
+        counts = dict.fromkeys(LIMITS, 0)
+        async for kind, _, _ in self.visible_heads(actor):
             counts[kind] += 1
         return counts
 

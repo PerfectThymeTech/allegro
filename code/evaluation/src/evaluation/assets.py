@@ -158,7 +158,8 @@ def routes(store: Store) -> APIRouter:
         etag = result.pop("etag", None)
         return JSONResponse(result, headers={"ETag": etag} if etag and not v else {})
 
-    @router.api_route("/{kind}/{id}/versions/{v}", methods=["PUT", "PATCH"])
+    @router.put("/{kind}/{id}/versions/{v}", operation_id="refuseVersionReplacement")
+    @router.patch("/{kind}/{id}/versions/{v}", operation_id="refuseVersionEdit")
     async def immutable(request: Request, kind: str, id: str, v: str) -> Response:
         identify(request, kind, id, v)
         request.state.action = Action.VERSION

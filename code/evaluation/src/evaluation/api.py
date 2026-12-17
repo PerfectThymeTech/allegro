@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.middleware.base import RequestResponseEndpoint
 
-from evaluation import assets, cases, drafts
+from evaluation import assets, cases, drafts, lists
 from evaluation.audit import Action, Documents, Sink
 from evaluation.datasets import Catalogue
 from evaluation.maintenance import Maintenance
@@ -213,5 +213,6 @@ def create_app(
 
     app.include_router(cases.routes(store))
     app.include_router(drafts.routes(store))
+    app.include_router(lists.routes(store))
     app.include_router(assets.routes(store))
     return app
