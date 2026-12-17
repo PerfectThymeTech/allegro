@@ -2,10 +2,10 @@
 feature: 119-evaluation-foundation
 issue: 119
 awaiting: human
-clarify: passed
+clarify: in-progress
 clarify_rounds: 4
-plan: done
-tasks: done
+plan: pending
+tasks: pending
 analyze: pending
 analyze_passes: 6
 accepted_risks: 0
@@ -36,6 +36,55 @@ on the human's behalf.
 | `converge` | `/speckit-converge` reported `Converged` |
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
 | `review_rounds` | Rounds of automated review triage on the pull request (decisions are in the PR's triage summary comments) |
+
+## Proposed review boundary
+
+**Enhanced, pending human decision.** [#119](https://github.com/PerfectThymeTech/allegro/issues/119)
+at `260bc5e7` includes approval of `4136d3a7` for the previous synthetic
+scope, not the proposed T056 boundary. The [prior review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
+remains outstanding. No review or deferral is recorded as granted. The
+current code is **ineligible**: storage and a lifecycle rule are planned
+without a digest, Cosmos containers and role definitions are unconditional,
+and purge can fail after erasing bytes. No inference about deployed state.
+
+**Candidate only:** defer independent design reviews solely for the
+never-enabled, reversible increment in [the proposal](plan.md#inactive-delivery-boundary).
+No deployment root commissions it; only disposable fixtures exercise it.
+The [proof matrix](quickstart.md#inactive-increment-proof-matrix) is mandatory
+before merge. Prior commitments, CI, independent code/spec review, human
+gates and deletion duties are not deferrable. For **each** row below,
+@marvinbuss is accountable for arranging the independent domain review and
+tracking its disposition in [activation issue #273](https://github.com/PerfectThymeTech/allegro/issues/273).
+The domain owner, not the implementer, supplies the independent decision.
+
+| Proposed deferred review | Accountable owner | Decision required on exact revision |
+| --- | --- | --- |
+| Platform and reliability | Application environment platform owner | No resource/cost delta; isolated manifests, capacity, upgrade, recovery and rollback with API down |
+| Security and identity | Security/IAM domain owner | Effective operations and scope, tag isolation, no content grants, source trust, owner-only reads and append-only audit |
+| Privacy and retention | Privacy/data protection owner | No new use, original clocks, day-89 cutoff, day-90 removal, verified cleanup, alerts and no resurrection |
+
+Deployment and activation coordination after main: @marvinbuss, subject
+to separate human decisions. Implementation owner: evaluation service team.
+#273 is a tracking child of #119, not an approval. #252 covers model/real-data work only. No live
+checks have passed here. Each review must record owner, domain, issue,
+revision, environment, decision, conditions and evidence **before the
+first affected live operation or activation, whichever comes first**, even
+publication or live planning. No change to an operating cleanup path,
+permission, inventory or retention may use this exception. If isolation,
+reversibility or prior duties are uncertain, stop for all affected reviews
+before approval. Resolve all findings and obtain separate authorization;
+never substitute a simulation for these decisions.
+
+**Merge hold (XIII):** #183 currently has both `Closes #119` and `Fixes #119`
+and GitHub reports #119 as closing. Before merge, the maintainer must
+reconcile the PR association with the requirement to keep the parent open
+while #273 is outstanding. Verify the non-closing reference, GitHub closing
+links, squash message and SDD checks together. A local `Refs #119` draft
+simulation passes `sdd_gates.py` for a new ledger, but
+`tooling/ci/status_block.py::matches_issue` requires a closing reference
+to refresh feature status. Resolve that process conflict with maintainers
+before merge; do not bypass automation, close the parent or retarget #273.
+No remote metadata change is part of this proposal.
 
 ## Accepted risks
 
@@ -121,3 +170,6 @@ on the human's behalf.
 - 2026-12-17 — implement session: T056–T061 (Phase 10: Convergence)
 - 2026-12-17 — T056 evidence only: 2 application and 7 data-store mocked Terraform tests passed; plans omit purge tags/write and records items/replace. Scheduled command with synthetic inventory and these denials failed before expiry and at day 89, retried the ETag replacement after verified Blob deletion, emitted no healthy heartbeat and appended one expiry event across retries. No proof of successful cleanup. 244 evaluation tests, Ruff and mypy passed.
 - 2026-12-17 — Blocked at T056 (implementation Q1, round 4): Enhanced track, Constitution II/VIII/X/XI. Tag authority affects retention; records-wide replacement extends beyond manifests. Reopened analysis and approval pending independent domain review, design reconciliation and renewed approval. T056–T061 remain open. No grants, runtime or Terraform changes, live actions or T033 qualification.
+- 2026-12-17 — Local proposal against 260bc5e7 (main 04be7209): reopen all dependent gates for a never-enabled foundation and proposed T056 Option A. The earlier human approval at 4136d3a7 does not cover this revision. No Q1 answer, review, deferral, access or operational authorization inferred.
+- 2026-12-17 — Clarify round 5: one combined proposal outstanding. Draft design, contract, tasks and proof matrix prepared for human consideration only. No formal analysis pass or deferral yet. 33 FRs, 18 SCs and 66 constrained fields traced; 51 checked tasks unchanged. T062/T063 precede T056-T061, T064 verifies the final candidate. Activation follow-up #273; @marvinbuss arranges all three reviews and owns later deployment. Parent association remains a merge blocker.
+- 2026-12-17 — Local evidence against 260bc5e7 only: 18 startup/retention/maintenance and 23 environment/Cosmos/setting tests passed, including expected denial, not successful T056 cleanup. Baseline configuration and structure checks passed (existing open-range warning); 241 documents validated. Pinned Terraform 1.17.2 and initialized providers missing (system 1.17.1), so no native mock plan or new proof claimed. No live operations.

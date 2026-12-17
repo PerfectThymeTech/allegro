@@ -1,11 +1,14 @@
 # Implementation plan: Evaluation foundation
 
-**Branch**: `copilot/feature-console-v2-evaluation-foundation` | **Date**: 2026-12-16 | **Spec**: [#119](spec.md)
+**Branch**: `copilot/feature-console-v2-evaluation-foundation` | **Date**: 2026-12-17 | **Spec**: [#119](spec.md)
 
-**Reapproval required.** This is the target design, not a description of
-the partially implemented [previous revision](https://github.com/PerfectThymeTech/allegro/tree/c9164011956250c31f67825916481eeb94354298).
-No implementation until approval. No publication, provisioning, deployment,
-live execution or activation is authorized by this design.
+**Enhanced proposal, not approved.** Increment owner: evaluation service team.
+Baseline `260bc5e7`, previously approved design `4136d3a7`; no permission,
+design change or deferral is inherited. The user (@marvinbuss) owns deployment
+after main and arranging independent reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273).
+Nothing here authorizes publication, live planning, provisioning, deployment,
+qualification or activation. The following service topology is the
+commissioned-state target for offline simulation, **not** the merge default.
 
 ## Summary
 
@@ -73,10 +76,119 @@ flowchart LR
    absence by day 90 regardless of active runs or API health. Blob
    lifecycle is a backstop, not a timing guarantee.
 
-## Removing the prior implementation after approval
+## Inactive delivery boundary
 
-Write the denial, no-provider and purge regression tests first. Retain the
-synthetic/non-personal functionality; do not deploy the old code as-is.
+**No implicit commissioning (FR-034).** Remove `app_environment.evaluation`
+from `int` and leave it absent in every tracked environment. Keep optional
+inputs and fixture validation, but no deployable root selects an enabled
+foundation in this increment. Bind a root-local commissioning decision to
+false, not a variable, environment name, digest, key or management binding.
+Use the same effective value for every resource, derived input and output.
+Exercise the commissioned topology only through isolated mock-provider
+tests of the underlying modules with overridden dependency outputs.
+Keep the production root's negative tests separate; do not create a
+test switch exposed to a real root. A later reviewed change under #273 is
+required to connect the topology. A flag without the negative comparisons
+in the [proof matrix](quickstart.md#inactive-increment-proof-matrix) is insufficient.
+
+| Boundary | Never-enabled result, including upgrades from main |
+| --- | --- |
+| `app_environment` and `evaluation-storage` | No storage account, Blob service, container, policy, private endpoint, DNS association or extra subnet use. Do not evaluate missing settings or access future-only dependencies. |
+| `data_store.tf` and `modules/data-store` | Pass a default-false module input. Preserve the five base container keys, TTLs, role maps, addresses and scopes. Add no evaluation containers (including manifests), SQL role definitions, assignments or other changes to the shared account. |
+| Identities and secrets | No API/purge identities, storage role definitions/assignments, signing key, Key Vault secret or key rotation. Existing directory phases unchanged; disabled evaluation phase must refuse before CLI access or directory mutation. Exercise reviewed role logic with fake inputs only. |
+| Compute, client and operations | No API, scheduled job, metrics or query alerts, probes, client settings, secret references, outbound requests or changes to the environment manifest, reviewed fingerprint, access or application behavior. No evaluation publication or automatic deployment on merge. |
+
+The foundation owns **only** the application `evaluation` input and its
+conditional fields. Preserve unrelated variable validations, outputs,
+identities and DNS, including when a separate #193 change coexists.
+Do not require, parse as foundation settings or grant access to its
+protected runner, `evaluation_services` or AI resources. Exercise each
+side absent and combined with representative unrelated inputs. Preserve
+existing runtime and management image workflows; they do not publish an
+evaluation image. Ensure any shipped management component remains unbound
+and cannot activate via stale settings; if an affected publication or
+other live effect would occur, **stop before it**, including at merge.
+
+**Transition rule.** Off means *never provisioned*, not an operation to
+remove a deployment. Compare against the exact base configuration and
+synthetic prior-state fixtures. Reject invalid/partial enablement before
+credentials or writes. A prior storage-only or commissioned installation,
+unknown inventory, or pending erasure is outside the exception. Reject
+destructive or access-changing plans and old-client rollback that would
+drop cleanup; preserve the existing deployment unchanged. Never infer an
+empty store from missing configuration. Keep original addresses and
+protect managed resources from destruction; do not rely on `count = 0`
+or `prevent_destroy` alone. Require independent review of state continuity
+before any affected transition. For an unused increment revert to the
+base with no state movement. For prior duties, roll back the client first,
+keep a compatible reviewed worker, storage, grants, monitoring and durable
+queue until verified completion. No state removal, restore of expired
+content, suspension of deletion or deadline reset.
+
+## Option A: independent cleanup without content authority
+
+**Proposed, not a grant.** The current failure is reproduced by
+`test_scheduled_purge_denied_tag_and_replace`. Do not fix it by granting
+replacement on `evaluation-records`, adding tag writes to mixed media or
+running cleanup under the API identity. Check effective inherited access,
+not just explicit denies in test doubles.
+
+1. Keep version bodies, ratings and original ordered membership immutable.
+   Put only erasable locator chunks and safe expiry projections in a
+   separate `evaluation-cleanup` Cosmos container (`/bucket`), never body
+   text, ratings or audit. Bind each chunk to a committed publication and
+   member IDs. Use create-only staging then the existing control-partition
+   commit; no cross-container transaction assumption. The proposed worker
+   can read and conditionally replace cleanup chunks only, not create
+   versions or replace/delete bodies or ratings. Revalidate ownership and
+   original ETag, reload on conflict. ETags are not access control.
+2. Keep durable deletion intents, leases, retries and expiry receipts in
+   cleanup-owned state. Do not grant general contributor access to shared
+   control records. Preserve atomic publication/outbox and append-only
+   audit. Separate API tombstoning and reclamation of eligible bodies from
+   the independent restricted purge; identify outstanding work by durable
+   reference, not body reads. Retain recovery for whole-asset deletion and
+   abandoned staging. Do not run the API's general `Store.recover()` with
+   the purge identity. Dispatch only cleanup-owned work there, surface
+   outstanding API-only failures and retain their markers until the API
+   recovers. All deadline-bound work must finish even with the API down.
+   No success while required work is incomplete.
+3. Use a separately scoped restricted-object container for the simulated
+   restricted inventory, with its own lifecycle filter. No real ingestion.
+   No purge tag rights on eligible media. Limit the proposed tag operation
+   to setting the restricted marker on verified restricted objects, never
+   clearing it. Require independently demonstrated enforcement of target
+   and tag constraints, not merely a client check. No content upload,
+   overwrite, general read or broader account grant. Verify deletion with
+   absence evidence; if an Azure action couples this to wider access,
+   preserve denial and return for design review. No implied feasibility.
+4. Sweep every five minutes without the API. At day 89 block use and
+   verify deletion of all copies, staged and legacy objects by day 90.
+   Persist progress, remove stale references conditionally, check inventory
+   again, project the same audit event once. On any failed tag, replacement,
+   verification or sweep: report failure immediately, no healthy heartbeat,
+   retry from durable state. Audit alone cannot establish erasure.
+5. No migration runs here. Simulate mixed old/new inventory by publication
+   ID, compare counts, references and earliest deadlines under a write
+   fence, preserve in-flight intents and replay idempotently. Never copy
+   restricted payloads to migrate metadata. If old objects share a scope
+   with eligible media or an old worker cannot read both layouts, retain
+   the old responsible path and escalate; never expand the new role or
+   cut over. Demonstrate compatible rollback before any switch.
+
+The extra container boundaries address the measured T056 failure; an
+in-place field update in a shared container cannot isolate authority.
+Cost of the inactive topology must be zero incremental live resources,
+requests and scheduled executions. For commissioning, platform must size
+Blob capacity (up to 57.6 GB for one full audio version), endpoint/DNS,
+Cosmos reads, writes and retries, log ingestion, alerts and compute
+(288 scheduled opportunities/day at five-minute intervals). Review
+throughput and outage recovery against the original deadline, not a new
+24-hour allowance on retry. Unknown capability or cost blocks commissioning.
+
+## Retained non-personal boundary
+
+T050–T055 addressed the earlier model path. Preserve these controls:
 
 - Remove `allow_real_personal_data`, conditional read/write grants and
   processor injection. Ignore stale enablement for authorization; it must
@@ -95,7 +207,19 @@ synthetic/non-personal functionality; do not deploy the old code as-is.
   the actual service and purge image, not an inert substitute. Verify the
   complete application works with all AI services absent.
 
-## Deployment and operations
+## Deployment and operations after separate review
+
+Only after main, [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+tracks independent platform, security and privacy decisions on the exact
+resulting revision and separate human authorizations. Resolve findings
+before the first affected live operation, including publication or planning.
+An environment reviewer other than the author approves planning, then the
+exact plan, cost, recovery and apply separately. Verify deployed state,
+private connectivity, quotas, alert delivery, deletion and rollback with
+approved synthetic fixtures before explicit activation for an environment
+and audience. The owner must arrange a reviewed evaluation image supply
+path; no existing publication is presumed. None of these actions is an
+implementation task or implied by merge.
 
 - Build, verification, merge, application deployment, rollback and operation
   have no dependency on #192, #193, `evaluation_services`, a protected runner,
@@ -133,8 +257,10 @@ synthetic/non-personal functionality; do not deploy the old code as-is.
 
 ## Constitution Check
 
-Before research: no exception requested. Check processing geography, immutable
-publication, retention, authorization and delivery before approving this design.
+Enhanced (X/XI): irreversible erasure, trust, privacy, grants, cost and
+infrastructure. Only the disabled increment is proposed for review deferral.
+See [owners and stop rules](gates.md#proposed-review-boundary). Unknown
+isolation, existing duties or live effects require review before approval.
 
 | Principles | Post-design evidence and required checks |
 | --- | --- |

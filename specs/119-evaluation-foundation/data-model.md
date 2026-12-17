@@ -85,13 +85,15 @@ Canonical field names for the constraints above (in descriptive order):
 
 - `evaluation-control` (`/organizationId`): small heads, counters, draft
   pointers, version locators, short-lived operation state and audit intents.
-  `evaluation-records` (`/bucket`): immutable version bodies and manifest
-  chunks by publication, sample metadata by content ID, rating chains by
-  target. `evaluation-audit` (`/dayBucket`): metadata only. Monitor partition
+  `evaluation-records` (`/bucket`): immutable version bodies, ordered
+  membership and rating chains. Under [proposed Option A](plan.md#option-a-independent-cleanup-without-content-authority),
+  `evaluation-cleanup` (`/bucket`) isolates mutable locator chunks, deletion
+  work and expiry receipts by publication. `evaluation-audit` (`/dayBucket`):
+  append-only metadata. All evaluation containers are absent by default. Monitor partition
   headroom; fail new writes before saturation, reserve space for cleanup and
   audit. Keep bulk content out of the control partition.
 - Allocate a unique publication ID. Validate owner, base, references, limits,
-  classification and expiry. Stage immutable records in bounded chunks and
+  classification and expiry. Stage immutable records and cleanup chunks separately and
   promote new audio once to `datasetId/version/caseId/publicationId` using
   create-only writes. Verify destinations before committing. Unchanged cases
   share references to the original version's objects. A copied case in
@@ -127,6 +129,27 @@ Canonical field names for the constraints above (in descriptive order):
   value, names, paths, prompt or provider diagnostics.
 
 ## Retention
+
+The following rules apply to synthetic test inventory and remain mandatory
+for any prior duties. Disabled means no new store or job, never cancellation
+of existing cleanup. The reviewed commissioning path is separate.
+
+- Join cleanup chunks by organization, publication and original case ID;
+  never allow a replacement to add or reorder members. Verify the committed
+  locator, policy, original deadline and ETag before replacing references
+  with the FR-017 projection. A stale, missing or mismatched chunk is a
+  failed sweep, not an empty version. Preserve non-pinnability before retry.
+- Keep the authoritative publication intent in the same transaction as
+  the control pointer. Reconcile cleanup work from committed intents under
+  a stable operation ID. Commit the expiry receipt and its audit intent
+  together within the cleanup partition; project to audit by create-only
+  insert using the same ID. A crash between erasure and projection is
+  recoverable. No replacement of prior audit entries or control heads by purge.
+- Inventory all layouts, copies, abandoned staging and orphaned results.
+  Verify physical absence and no stale locator before acknowledging work.
+  A failed whole-asset sweep remains pending, signals failure and suppresses
+  the healthy heartbeat. Retain the old responsible worker for any existing
+  inventory until an independently reviewed transition proves continuity.
 
 1. Stamp fresh content at upload or first draft write, not ID reservation.
    For internal sources verify the pinned sample or source-owner attestation

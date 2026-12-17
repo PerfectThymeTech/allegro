@@ -9,7 +9,7 @@ real-data activation, provider dependency or protected runner.
 
 **Scope revision, 2026-12-16.** Checked items record retained work at
 [c9164011](https://github.com/PerfectThymeTech/allegro/blob/c9164011956250c31f67825916481eeb94354298/specs/119-evaluation-foundation/tasks.md),
-not verification of this revision. T050 starts the corrective work.
+not verification of the inactive revision. T050 started the prior corrective work.
 The [handoff](research.md#scope-and-downstream-handoff) retires T028,
 T031, T049 and the enrichment part of T032 from this checklist. Their
 offline history is not acceptance under #252. T033 is **not passed**;
@@ -132,8 +132,9 @@ then T054 and T055. These corrections supersede prior conditional grants
 and model test assumptions, including T002–005, T008, T021 and T026–032.
 Complete US5 before T034/T035; implement T036 then T037. T038/T039
 precede T040 then T041. T042–T044 may run together after US6; T045
-requires T043. T046 requires T042–T045; T047 and then T048 close delivery.
-No dependency on #192, #193, #252 or live evidence at any stage.
+requires T043. T046 requires T042–T045; T047 and T048 closed the original
+delivery phase, not Phase 10. No dependency on #192, #193, #252 or model
+evidence. All applicable operational evidence is still required under #273.
 AI-specific parts of T043–T048 are mapped in the handoff, not waived.
 
 ## Parallel examples and implementation strategy
@@ -147,9 +148,29 @@ slice is permission to process real recordings or release without all gates.
 
 ## Phase 10: Convergence
 
-- [ ] T056 CRITICAL Test the scheduled identity against the operations in `code/evaluation/src/evaluation/retention.py` with the API down. Align the purge-only grants in `code/infra/terraform/app_environment/evaluation.tf` and `code/infra/terraform/modules/data-store/main.tf` with restricted Blob tagging and conditional manifest replacement. Prove with mocked plans and permission-aware doubles that cleanup completes, audit remains append-only and purge cannot upload content (Constitution II/VIII, FR-017/023, T046; contradicts).
+**Proposed, blocked on the [combined decision](questions.md#q1-purge-only-access-boundary).**
+T056–T061 remain open. No permission to exercise a live path. Checked
+T042–T048 describe the prior scope, not evidence of inactivity. Preserve
+their safety checks; T062 replaces the former default storage expectation.
+Stable IDs, execution in file order. Write tests first and ship each change
+with its passing companion checks, validation rules and affected docs.
+
+- [ ] T062 [US5] Gate the entire foundation before changing cleanup. In `code/infra/environments/int/int.tfvars.json` remove the default block; in `code/infra/terraform/app_environment/` reconcile `variables.tf`, `evaluation.tf`, `data_store.tf`, `container_apps.tf`, `monitoring.tf`, `outputs.tf` and `tests/evaluation.tftest.hcl` with the [inactive boundary](plan.md#inactive-delivery-boundary). In `code/infra/terraform/modules/data-store/` gate evaluation containers, role definitions and assignments in `main.tf` and `variables.tf` with matching `tests/data_store.tftest.hcl`. Keep all deployed roots disconnected, no hidden test override. Verify baseline and unsafe prior-state refusal, independent #193 settings and no new effects per SC-018. Update `code/tools/scripts/validate_environment.py`, `code/tools/tests/test_validate_environment.py`, `test_cosmos_contract.py` and `test_application_settings_contract.py` in that test directory together, using explicit fixtures instead of assuming `int` has evaluation settings. Gate `code/infra/scripts/identity/Initialize-Identity.ps1` with fake CLI tests in `tests/Evaluation.Tests.ps1` there. Keep `code/management/management_app/settings.py`, `live.py`, `composition.py` and `fingerprint.py` inert under old, absent or invalid inputs; check `code/management/tests/contract/test_evaluation.py`. Update `docs/environments.md`, `docs/configuration-guide.md` and module READMEs with these defaults. No shared workflow or synthetic-runner changes (FR-023/030/034).
+- [ ] T063 [US5] After T062, test the isolated future topology and old/new inventory fixtures in `code/infra/terraform/app_environment/tests/evaluation.tftest.hcl`, `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl`, `code/infra/terraform/modules/evaluation-storage/tests/storage.tftest.hcl` and `code/evaluation/tests/doubles.py`. Model only the proposed access matrix, with negative permissions and migration/rollback fixtures. Preserve the current denial reproducer and never connect new grants to deployed roots. Test that the base remains unchanged and an unsafe transition blocks, not destroys. Keep application-only contracts and module READMEs aligned in the same change (FR-034/035, SC-018/019).
+- [ ] T056 [US5] CRITICAL After T063, implement [Option A](plan.md#option-a-independent-cleanup-without-content-authority) only in the inactive increment. First extend `code/evaluation/tests/integration/test_startup.py` with permission-aware success and forbidden operations alongside existing denials. Split cleanup chunks and receipts in `code/evaluation/src/evaluation/` (`main.py`, `store.py`, `manifests.py`, `retention.py`, `media.py`, `audit.py`), preserving control commits, immutable bodies, original membership, ratings and append-only audit. Align dormant `code/infra/terraform/app_environment/evaluation.tf`, `code/infra/terraform/modules/data-store/main.tf`, `code/infra/terraform/modules/evaluation-storage/main.tf` and their native tests, `code/tools/tests/test_cosmos_contract.py` and `docs/runbooks/evaluation.md`. Use dedicated restricted tag scope and conditional cleanup replacement, no general records mutation, content grants or bypass. Prove independent physical and reference cleanup, failure alerts, durable retries and no false heartbeat with API down. Stop on any wider access requirement or uncertain isolation (FR-017–019, FR-023, FR-035; SC-012/019).
 - [ ] T057 Inject a failed whole-asset deletion sweep in `code/evaluation/tests/integration/test_maintenance.py`. Propagate unsuccessful `_sweep` results from `Store.recover` to `purge` so failed cleanup raises the purge alert, suppresses the healthy heartbeat and retries durably without duplicate audit (FR-017/018/024, SC-012; partial).
 - [ ] T058 Exercise internal version resolution through `code/evaluation/src/evaluation/store.py` with mixed deadlines and stalled maintenance. Connect `retention.projection` to the actual manifest and effective policy; verify next expiry, all expired IDs and times, fixed reason and non-pinnability before and after cleanup. Keep restricted public reads and carry-forward denied (FR-014/017/027, US5 scenario 9, SC-015; partial).
-- [ ] T059 Test sign-out and owner resume with staged text exceeding the management client's 4 MB response ceiling. Bound draft retrieval in `code/evaluation/src/evaluation/store.py` and `code/management/management_app/adapters/evaluation.py` with corresponding contract coverage. Verify all 2,000 cases can be recovered without truncation, cross-owner disclosure or unbounded buffering (FR-006/009/021, SC-016; partial).
-- [ ] T060 Test trusted non-personal source attestations through host startup, not just injected settings. Connect optional reviewed source-owner issuers and verification keys to `trust()` in `code/evaluation/src/evaluation/main.py` and the application configuration. Document and test independent trust, refusal of unknown or restricted sources and unchanged operation with no owners configured (FR-016/017, T029; partial).
+- [ ] T059 Test sign-out and owner resume with staged text exceeding the management client's 4 MB response ceiling. Bound draft retrieval in `code/evaluation/src/evaluation/store.py` and `code/management/management_app/adapters/evaluation.py` per `contracts/evaluation.md`. Ship `code/contracts/evaluation.openapi.json`, provider and management contract tests, route changes and interface documentation together. Verify all 2,000 cases can be recovered without truncation, stale/cross-owner disclosure or unbounded buffering (FR-006/009/021, SC-016; partial).
+- [ ] T060 Test trusted non-personal source attestations through isolated host startup, not just injected settings. Connect optional reviewed source-owner issuers and verification keys to `trust()` in `code/evaluation/src/evaluation/main.py` and dormant application configuration only. Include `code/evaluation/tests/integration/test_startup.py`, corresponding `code/tools/scripts/validate_environment.py` checks, their tests and `docs/environments.md` together. Prove no live trust or fallback, refusal of shared keys, unknown or restricted sources and unchanged operation with no owners configured (FR-016/017/034, T029; partial).
 - [ ] T061 Test eligible pinned copies from 99 distinct source datasets in one publication using a Cosmos double enforcing the 100-operation batch ceiling. Bound source fencing and the final control transaction in `code/evaluation/src/evaluation/store.py` while preserving policy checks, conflict handling, one visible version and exactly-once audit (FR-006/008/009/017, SC-001; partial).
+- [ ] T064 After T056–T063, verify every row of the [proof matrix](quickstart.md#inactive-increment-proof-matrix) against the current base, configuration, upgrade, rollback and combined application fixtures. Recheck `docs/architecture.md`, `docs/security.md`, `docs/environments.md` and `docs/runbooks/evaluation.md` against the final graph. Keep release checks pending under #273. Require independent reviews and all original CI gates; block merge on missing proof, unresolved findings, unintended effects or a closing association that would close #119 (FR-025/034/035, SC-018/019).
+
+**Per-change checks:** T062 covers FR-034 and SC-018. T063/T056 cover
+FR-035 and SC-019. T062/T063/T056 run the applicable mock Terraform,
+fake identity and configuration tests; T056–T061 run the affected unit,
+contract and integration suites, including client and end-to-end checks
+where applicable. Use [the validation commands and observable outcomes](quickstart.md)
+for every affected surface, including documentation and image isolation.
+Before each push ensure required companion changes are present, no widened
+authority and no enabled root. Record results only in ledger history or PR
+evidence. No parallel work on the same files or cross-PR changes.

@@ -6,7 +6,7 @@
 
 **Issue**: #119
 
-**Status**: Draft
+**Status**: Draft — inactive foundation revision proposed, not approved
 
 **Input**: User description: "Issue #119: [Feature]: Console v2 · Evaluation foundation: entities, storage and API contract"
 
@@ -39,6 +39,15 @@ executable models. #252 depends on #119 and #192; neither #192 nor its
 delivery PR #193 is a prerequisite here.
 
 ## Clarifications
+
+### Session 2026-12-17
+
+The [T056 review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
+is not a decision. [Round 5](questions.md#q1-purge-only-access-boundary)
+proposes FR-034/035 and SC-018/019 below for a reversible, disabled
+increment. It does not change the earlier approval or authorize new access.
+The user owns deployment after incorporation into main, subject to separate
+reviews and authorization. Synthetic describes the inputs, not inactivity.
 
 ### Session 2026-12-16
 
@@ -351,6 +360,17 @@ not through an ingestion exception. Advance time with primary cleanup stalled.
    it forward. No restricted content becomes readable as a result.
 10. **Given** a restricted dataset, **When** anyone lowers its classification
     or copies a member to another dataset, **Then** refuse with a fixed code.
+11. **Given** any checked-in environment, **When** the disabled increment
+    is introduced, upgraded or reverted, **Then** there is no new resource,
+    access, cost, data activity or change to existing application behavior.
+    A missing, stale or invalid setting cannot commission it.
+12. **Given** an existing store or outstanding deletion, **When** settings
+    disappear or rollback is requested, **Then** block any unsafe transition.
+    Preserve cleanup, original deadlines, private access and evidence.
+13. **Given** synthetic restricted fixtures with the API down, **When** the
+    scheduled worker updates expiry metadata, **Then** it cannot modify
+    ratings, version bodies, ordinary lifecycle tags or prior audit entries.
+    Failed or incomplete cleanup alerts immediately and cannot report health.
 
 ---
 
@@ -557,7 +577,8 @@ data datasets are absent, and every write except a rating is refused.
 - **FR-015**: Audio playback MUST go through the service or through
   short-lived delegated access reviewed in the plan; no long-lived storage
   keys or shared tokens are handed out.
-- **FR-030**: The reviewed identity setup (`Initialize-Identity.ps1`) MUST
+- **FR-030**: Only at separately authorized commissioning, the reviewed
+  identity setup (`Initialize-Identity.ps1`) MUST
   create the Allegro administrator and personal-data reader app roles and
   MUST assign the administrator role to a designated administrator user
   given as a parameter, with no default account. It MUST NOT assign the
@@ -640,6 +661,23 @@ data datasets are absent, and every write except a rating is refused.
   MUST NOT depend on an AI provider, protected evaluation infrastructure,
   model grants, smoke results or live evidence. Normal application plan,
   identity, network and release reviews remain mandatory.
+- **FR-034** *(proposed)*: Keep the entire increment inactive by default and
+  in every environment, including `int`. Neither deployment of unrelated
+  changes nor supplying an image, keys or client settings may create stores,
+  endpoints, lifecycle policies, identities, role definitions or assignments,
+  secrets, workloads, schedules, alerts or new costs. No new access, data
+  exchange, writes, deletion or caller-facing behavior. Prove parity on
+  upgrade and rollback. Refuse transitions that could destroy or orphan
+  resources, interrupt prior duties, or lose pending work. Commissioning
+  requires a separate reviewed change and explicit authorization.
+- **FR-035** *(proposed Option A)*: Separate mutable cleanup manifests from
+  immutable inputs and ratings. Restrict lifecycle tagging to restricted
+  objects only. Cleanup MUST NOT upload or overwrite content, mutate audit
+  history, broaden access or reset deadlines. Verify physical removal and
+  removal of stale references independently of audit, including after
+  partial failure, restart or rollback. Missing authority or incomplete
+  work MUST cause failure, immediate alert, durable retry and no healthy
+  heartbeat. Preserve FR-014 and FR-016–019 throughout.
 - **FR-024**: Every log event MUST follow the shared structured schema (UTC
   timestamp, severity, service, environment, event name, outcome,
   correlation id, and trace id where available), use fixed event names and
@@ -744,7 +782,7 @@ data datasets are absent, and every write except a rating is refused.
   in full; all roles receive zero restricted content.
 - **SC-008**: The contract checks in CI pass for both the service and the
   management client.
-- **SC-009**: The infrastructure plan shows audio storage with no public
+- **SC-009**: The isolated commissioned-state simulation shows audio storage with no public
   network access, no shared-key access and lifecycle rules matching the
   retention limits.
 - **SC-010**: 100 % of hostile-input test cases (oversized, malformed
@@ -770,10 +808,22 @@ data datasets are absent, and every write except a rating is refused.
 - **SC-017**: 100 % of rating attempts by non-editors/non-testers or on
   restricted targets are refused with `403` and audited.
 
-## Constitution check *(constitution 3.0.0)*
+- **SC-018** *(proposed)*: For 100% of environments and all disabled,
+  missing, invalid, upgrade and rollback cases in the [proof matrix](quickstart.md#inactive-increment-proof-matrix),
+  zero new effects compared with the base; reject unsafe changes before any
+  mutation. No existing deletion obligation is dropped or delayed.
+- **SC-019** *(proposed)*: With the API unavailable, all permission-denied
+  and interrupted cleanup cases alert and retry without false success.
+  Authorized synthetic simulations complete with zero stale references,
+  unauthorized changes or duplicate events and meet SC-012 and SC-015.
 
-How the principles changed or emphasized by constitution 3.0.0 apply to
-this feature. The plan repeats this check with design evidence.
+## Constitution check *(constitution 5.0.0)*
+
+**Enhanced (X/XI)**: data access, irreversible deletion, infrastructure,
+trust and cost. The proposal changes the delivery boundary, not the
+approved privacy controls. The [ledger](gates.md#proposed-review-boundary)
+distinguishes possible deferral of independent design reviews from approval,
+proof before merge and later operational decisions. Earlier criteria remain.
 
 - **I, Azure-First Platform**: regional application storage and identity;
   no AI integration in this increment.

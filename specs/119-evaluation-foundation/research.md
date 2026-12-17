@@ -77,3 +77,24 @@ remain historical inputs, not validated capacity or delivery evidence.
 jurisdictional review, live privacy and fidelity criteria, recovery evidence
 and separate authorization before any real-data use. No credentials,
 provider outputs, permissions or results flow back into #119.
+
+## Inactivity and purge evidence
+
+Baseline `260bc5e7`, compared with main `04be7209`. These are local
+observations, not assertions about a deployed environment.
+
+| Observation | Consequence for the proposed design |
+| --- | --- |
+| `int.tfvars.json` includes `evaluation` without a digest. `app_environment/evaluation.tf` creates storage when the object exists. `storage_before_image_publication` expects an endpoint. `evaluation-storage/main.tf` enables the lifecycle rule. | `bind_management=false` and a missing image do not mean off. Remove the checked-in block and gate the entire graph. |
+| `modules/data-store/main.tf` includes three evaluation containers and two role definitions even with no principals. Its tests currently expect eight containers. | Gate definitions and storage as well as assignments. Compare the five existing keys, TTLs and addresses; do not recreate the shared account. |
+| `retention.py` calls `protect` and commits modified chunks. `store.py` shares `records` between chunks and version bodies, and `recover()` ignores the boolean result of `_sweep`. | Denial of tagging or conditional replacement is intentional evidence of the current gap. Wider replacement, application-only filters and treating the audit event as success are rejected. Require isolated metadata, fault propagation and verification. |
+| Management reads optional settings, `Initialize-Identity.ps1` has an explicit evaluation phase and the normal image workflow targets runtime and management only. | Gate settings, secret names, fingerprint, directory operations and shipped client behavior independently of Terraform. No evaluation image publication is implied. |
+
+**Feasibility limits.** A Cosmos container is an authorization boundary;
+an item name or ETag is not. The proposed storage boundary must separately
+prove tag scope, tag-value restrictions and the ability to verify removal
+without granting payload access. A mock can reject forbidden combinations
+but cannot certify Azure enforcement. Any unproven combination remains
+unavailable, not a reason to broaden access. No in-place migration,
+deployment inventory, active policy change or existing deletion duty is
+included in the proposed deferral. See [#273](https://github.com/PerfectThymeTech/allegro/issues/273).

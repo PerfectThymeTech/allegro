@@ -1,17 +1,44 @@
 ---
 feature: 119-evaluation-foundation
-gate: implement
-round: 4
+gate: clarify
+round: 5
 status: open
 ---
 
-# Implementation question: independent scheduled purge (T056)
+# Local proposal: disabled foundation and purge-only access
 
 ## Q1: Purge-only access boundary
 
-**Question:** After independent platform, security and privacy review, which boundary should the revised plan use for restricted Blob tagging and conditional manifest cleanup?
+**Question:** Do you approve Option A, the revised design and tasks for disabled-only implementation, and deferral of the three independent design reviews to issue 273 before any affected live action?
 
-**Recommended:** A — isolate mutable cleanup manifests from version bodies and ratings. Review tag-only updates separately from Blob content writes. Require fresh analysis and approval before implementation.
+Why it matters: the previous approval and [review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
+do not authorize this revision. V5 X/XI permits one explicit decision, not
+automatic deferral. No change to live permissions, retention or workloads.
+
+**Recommended:** A only for the exact local proposal. Gate all effects first, isolate cleanup metadata and restricted tagging, and require proof before merge.
+
+| Option | Decision |
+| --- | --- |
+| A | Approve [FR-034/035](spec.md#functional-requirements), [Option A](plan.md#option-a-independent-cleanup-without-content-authority) and [Phase 10](tasks.md#phase-10-convergence) for offline implementation only. Explicitly defer only the independent platform, security and privacy design reviews of this inactive increment under [the ledger conditions](gates.md#proposed-review-boundary). |
+| B | Request changes or require the independent reviews before approval. No implementation. |
+
+**Single response in this local session:** `Approve Option A and the revised
+design and tasks for disabled-only implementation; defer platform, security
+and privacy design reviews to #273 before any affected live action.`
+Identify the local proposal revision with the answer. Recheck clarification
+and analysis against that exact proposal before recording approval. Changes,
+findings or uncertainty about isolation require another decision. Never
+interpret a bare continue, approval of an old revision or this proposal
+as consent. Do not send this instruction to the older remote draft.
+
+@marvinbuss coordinates deployment after main and independent reviewers;
+each must decide on the resulting revision before any affected publication,
+live plan, provisioning, deployment, qualification or activation, whichever
+is first. No self-review, live operation, access change or merge authorized.
+No real-data or model scope (#252). Keep #119 open; its current closing
+association on #183 must be reconciled before merge.
+
+## Implementation round 4 evidence (unresolved, carried into Q1)
 
 At `64eac6f0`, the mocked Terraform plans and the offline
 [`purge` command regression](../../code/evaluation/tests/integration/test_startup.py)
@@ -32,10 +59,9 @@ rollback without resetting clocks or losing pending deletions. B: propose a
 different reviewed boundary. Either must preserve append-only audit, no Blob
 uploads, day-89 expiry, verified removal by day 90 and failure alerts.
 
-Reply on [#183](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801588164)
-with `@copilot Q1: A — <independent review links>` or
-`@copilot Q1: B — <alternative and review links>`. This selects a direction
-only, not a grant, implementation approval or authorization for live work.
+The [prior direction-only request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801588164)
+is not answered by this proposal. If the disabled exception is unavailable,
+retain the original stop for independent reviews before approval.
 
 ## Implementation round 3: required storage module README (answered)
 
@@ -60,20 +86,8 @@ the revised design at `4136d3a7` after pass 6 (`efa33845`). Begin with
 T050 refusal and purge regressions. T033 remains unpassed under #252.
 This authorizes implementation only, not live actions or real-data use.
 
-**Question:** Do you approve the revised #119 spec, plan and tasks at `4136d3a7` for implementation, starting with T050?
-
-Why it matters: approval resumes implementation automatically. The branch
-still contains earlier model code. T050–T055 add refusal and purge tests
-first, remove the switch, enrichment and qualification package, and retain
-the private application and cleanup controls. No real data, T033, external
-publication, deployment, provisioning or live operations are authorized.
-
-**Recommended:** A to implement the synthetic/non-personal foundation only.
-
-| Option | Description |
-| --- | --- |
-| A | Approve the [revised design and tasks](https://github.com/PerfectThymeTech/allegro/tree/4136d3a73eb0466dbcb58045f40ae71eec5e0003/specs/119-evaluation-foundation). |
-| B | Request changes and describe them. Implementation stays blocked. |
+The [previous scope](https://github.com/PerfectThymeTech/allegro/tree/4136d3a73eb0466dbcb58045f40ae71eec5e0003/specs/119-evaluation-foundation)
+does not authorize the proposed design or any deferral.
 
 ## Analysis pass 6
 

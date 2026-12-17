@@ -6,6 +6,15 @@ same schemas, headers, error examples and status codes. Version the document
 independently of asset versions. Additive run resources belong to #126; breaking
 changes need a new major path, coexistence and a client migration before removal.
 
+**Proposed delivery constraint:** these routes describe the commissioned
+service and offline contract fixtures. The disabled increment adds no live
+route, credential, key, issuer, grant, role assignment, client binding or
+background call. A digest, key or endpoint alone never activates a client.
+Keep management behavior and the reviewed fingerprint unchanged when
+unbound. Fail closed on invalid bindings without falling back to another
+identity. [Option A](../plan.md#option-a-independent-cleanup-without-content-authority)
+adds no public tag, purge, manifest or restricted-data operation.
+
 ## Authority
 
 Private HTTPS, `/v1`, JSON except binary audio. Management builds a short-lived
@@ -73,6 +82,13 @@ from the unreleased schema, including active cases. No enrichment endpoint.
 No draft is addressable as a version. A trusted run-item resolver belongs to
 #126: support the target shape and contract doubles now, fail closed on unresolved
 references rather than trusting a client classification.
+
+For the proposed T059 correction, retrieve staged changes in ordered,
+byte-bounded pages under the existing draft route. Bind continuation to
+owner, draft and revision; reauthorize each page. Honor the management
+client's 4,000,000-byte response ceiling including the envelope. Reject a
+stale cursor on change; never silently truncate, mix revisions or expose
+someone else's changes. Update both ends and the unreleased schema together.
 
 For mutations bind `Idempotency-Key` to actor, operation and request digest.
 Recheck authorization on retries. Reuse the original committed result for a

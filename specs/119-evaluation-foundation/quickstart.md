@@ -9,7 +9,7 @@ repository root use locked environments and the synthetic test configuration
 ```bash
 uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
 uv run --directory code/evaluation --locked python -m pytest tests/unit tests/contract tests/integration
-uv run --directory code/management --locked python -m pytest tests/contract -k evaluation
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
 uv run --project code/tools --locked python code/tools/scripts/ci.py test
 uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
@@ -63,6 +63,39 @@ principals. Assert persisted state and audit outcomes, not just response codes.
    one correlated audit event per action, including refusals, and scan all
    output sinks for sentinel content.
 
+## Inactive increment proof matrix
+
+**Required before merge, not results.** Exercise every tracked environment
+(currently `int`), each root and the standalone data-store module. Use
+credential-free mock providers, overridden remote state, synthetic prior
+state and fake directory clients only. No real backend, provider calls,
+cloud credentials, live plan, publication or deployment. Compare the
+candidate with the exact main baseline under identical inputs, record
+both revisions and redacted differences in ledger history. Refresh the
+comparison on base changes. A missing comparison fails; no ignored changes.
+
+| Case | Offline check and expected result | Tasks |
+| --- | --- | --- |
+| Absent, null, explicit off; current files | Compare resource addresses, settings, outputs and effective actions. Exactly the base five Cosmos containers and original TTLs/grants; no added or changed resource, endpoint/DNS, lifecycle, identity, definition, assignment, key, secret, workload, job, alert, cost driver or network traffic. | T062, T064 |
+| Invalid, partial, stale, digest alone, binding alone, attempted enablement | Reject malformed or incompatible inputs before mutation. No environment can select commissioning; no directory CLI, provider or management request. Verify both Terraform and Python validation, including missing fields and old keys. | T062 |
+| Upgrade and rollback on unused base | Compare base → candidate → base with the same synthetic state. No create, update, delete, replacement, address drift, new access, credential lookup, settings/fingerprint change or scheduled work. Check management startup and independent #193 inputs, including absence. | T062, T064 |
+| Existing storage-only, installed version, invalid state or pending erasure | Block a destructive/unknown transition before action. Preserve stores, grants, lifecycle, schedules, clocks, alerts, inventory and pending receipts. Simulate conflicting old/new workers, interruption and recovery; no lost work or renewed lifetime. Affected live deployments require prior review. | T062, T063, T056, T057 |
+| Isolated future topology, never selected by deployment roots | In mocks only verify private regional endpoint and storage, identity-only access, separate worker, five-minute schedule, alerts, no AI dependencies, no CI data grants and unchanged unrelated resources. Compare mock authority with actual SDK operations, not just role names. | T063, T056 |
+| Purge-only denials, API down | Deny broad replace, body/ratings mutation, stale ETags, mixed-container tags, arbitrary tags, uploads, earlier audit mutation and payload disclosure. Forced tag/replace failures and a failed whole-asset sweep leave durable work, emit failure, no healthy heartbeat. | T056, T057 |
+| Recovery and expiry | Simulate authorized restricted-only work with mixed deadlines, shared references, drafts, copies and legacy entries. At day 89 no use or pin. By day 90 verify absence and no stale references, one audit outcome, correct projection after restart. Fail if the only evidence is an audit event. | T056–T058 |
+| Data-path isolation | Resume all 2,000 cases in bounded pages; refuse stale/cross-owner access. Test absent, invalid, shared and restricted source trust. Exercise 99-source publication under the 100-operation limit with competing changes and exactly one visible version and audit. | T059–T061 |
+| Integration and packaging | Prove no new registration, management binding, publication or deployment trigger, runtime/AI grant, provider access, telemetry disclosure or response to untrusted enablement. Preserve offline synthetic journeys and all required CI checks. | T064 |
+
+Run the applicable commands above with prepared dependencies. For native
+checks require the pinned Terraform toolchain, mock providers and local
+configuration scanner inputs. Never initialize against a live backend to
+fill a gap. Use `run_pester.py` with the fake CLI; no real identity preview.
+`ci.py quick` runs management contracts in a disposable project. Run
+`uv run --project code/tools --no-sync python code/tools/scripts/ci.py e2e`
+for the in-process journey. Verify actual resources, costs and authorization
+only under [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+after independent reviews and separate human permission.
+
 ## Application verification
 
 After reapproval and implementation, build and scan the service/purge
@@ -73,7 +106,7 @@ Verify dependencies, startup, readiness, purge and checks with no provider
 binding, protected workflow, identity grant for inference or live evidence.
 Run with outbound AI traffic forbidden; fail on any attempted call.
 
-Check Terraform and identity previews without changing resources. Verify
+In an isolated commissioning fixture only, check Terraform and fake identity previews. Verify
 private DNS and endpoints, regional Cosmos/Blob configuration, no keys,
 scoped app/purge identities, no CI data roles, lifecycle tags, monitored
 alerts and repeatable directory setup. Validate application plans with
