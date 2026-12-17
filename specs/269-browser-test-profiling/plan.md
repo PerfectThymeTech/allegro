@@ -1,5 +1,6 @@
 # Implementation plan: Standalone offline management profiling tools
 
+**Increment:** [#269](https://github.com/PerfectThymeTech/allegro/issues/269) |
 **Parent:** [#223](https://github.com/PerfectThymeTech/allegro/issues/223), open |
 **Draft:** [#238](https://github.com/PerfectThymeTech/allegro/pull/238) |
 **Branch:** `copilot/ci-profile-management-browser-tests` |
@@ -127,8 +128,9 @@ agent behavior and end-user journeys are untouched; existing platform and
 accessibility checks stay required (I, IV-VI, VIII, XVII-XVIII).
 
 Documentation, test-first verification, approvals and independent reviews
-apply to this increment (III, IX-XI, XIV, XVI). Under XIII this draft must
-not close #223. Preserve the existing feature directory while preparing the
-design. Confirm independent issue ownership before landing; no shared-asset
-change or automatic activation is justified by this plan. The parent register
-is a handoff, not evidence of qualification or activation.
+apply to this increment (III, IX-XI, XIV, XVI). Under XIII, #269 owns
+the existing #238 branch, PR and ledger. The [pre-transfer draft](https://github.com/PerfectThymeTech/allegro/tree/4418cf8561d25fb9413cc27134a607e7cd7cb39c/specs/223-browser-test-profiling)
+preserves the original location and decisions. Reference #223 without closing
+it. Before landing, verify GitHub's Development links as well as the PR body:
+only the child may close. The parent register is a handoff, not evidence of
+qualification or activation.

@@ -1,6 +1,7 @@
 # Research: measuring the existing management run
 
-Decisions for [#223](https://github.com/PerfectThymeTech/allegro/issues/223),
+Decisions inherited by [#269](https://github.com/PerfectThymeTech/allegro/issues/269)
+from [#223](https://github.com/PerfectThymeTech/allegro/issues/223),
 2026-12-16. The [first answer](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7778368235)
 sets the benchmark and keep criteria. The [second answer](https://github.com/PerfectThymeTech/allegro/pull/242#issuecomment-7778750375)
 refines delivery of shared wiring, not the thresholds.

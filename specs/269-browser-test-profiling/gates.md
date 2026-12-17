@@ -4,7 +4,7 @@ issue: 269
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 4
@@ -97,3 +97,4 @@ on the human's behalf.
 - 2026-12-17 — Analyze pass 4: one finding posted (A2 HIGH, independent child issue ownership with parent #223 open). Single T025 proposal, all 23 active requirements/criteria mapped. No implementation or live qualification authorized.
 - 2026-12-17 — A2, pass 4: maintainer selected A via project. Transfer the existing #238 branch and ledger from draft-only #223 to its single tools child #269. Parent remains open; preserve original history at 4418cf8561d25fb9413cc27134a607e7cd7cb39c. Ownership only; prior approvals exhausted. Reopen dependent gates.
 - 2026-12-17 — Child re-scan: A2 ownership only. No altered functional scope or outstanding clarification. Original decisions and 16/16 checklist items preserved.
+- 2026-12-17 — Plan refreshed for child #269. Retained #223 parent register and original revision links, #235 ordering, T024 identity checks and T025 inactive defaults. Development closing links are a separate pre-merge check.
