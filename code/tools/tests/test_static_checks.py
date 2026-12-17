@@ -2263,6 +2263,7 @@ def test_diagram_renderer_reports_only_safe_failure_category(
         return child
 
     monkeypatch.setattr(module.psutil, "Popen", spawn)
+    monkeypatch.setattr(module, "WindowsJob", lambda: None)
     monkeypatch.setattr(module, "stop", lambda processes: stopped.extend(processes))
     with pytest.raises(RuntimeError, match="diagram_renderer_failed:" + category) as rejected:
         module.run_renderer(["renderer"], {}, tmp_path / "renderer.log")
@@ -2387,6 +2388,7 @@ def test_diagram_renderer_timeout_cleans_owned_process(
         return process
 
     monkeypatch.setattr(module.psutil, "Popen", spawn)
+    monkeypatch.setattr(module, "WindowsJob", lambda: None)
     monkeypatch.setattr(module, "stop", lambda processes: stopped.extend(processes))
     with pytest.raises(RuntimeError, match="diagram_renderer_timeout:" + phase) as rejected:
         module.run_renderer(["renderer"], {}, tmp_path / "renderer.log")
@@ -2395,18 +2397,20 @@ def test_diagram_renderer_timeout_cleans_owned_process(
 
 
 @pytest.mark.parametrize(
-    "failure,category",
+    "failure,category,cleanup_fails",
     [
-        ("exit", "diagram_renderer_failed:unclassified"),
-        ("spawn", "diagram_renderer_unavailable"),
-        ("launcher_timeout", "diagram_renderer_timeout:launcher_or_package"),
-        ("browser_timeout", "diagram_renderer_timeout:mermaid_started"),
-        ("cancel_before", "diagram_renderer_cancelled"),
-        ("cancel_after", "diagram_renderer_cancelled"),
+        ("exit", "diagram_renderer_failed:unclassified", False),
+        ("spawn", "diagram_renderer_unavailable", False),
+        ("launcher_timeout", "diagram_renderer_timeout:launcher_or_package", False),
+        ("browser_timeout", "diagram_renderer_timeout:mermaid_started", False),
+        ("browser_timeout", "diagram_renderer_timeout:mermaid_started", True),
+        ("cancel_before", "diagram_renderer_cancelled", False),
+        ("cancel_after", "diagram_renderer_cancelled", False),
+        ("cancel_after", "diagram_renderer_cancelled", True),
     ],
 )
 def test_diagram_failure_is_located_and_stops_only_owned_processes(
-    tmp_path, monkeypatch, capsys, failure, category
+    tmp_path, monkeypatch, capsys, failure, category, cleanup_fails
 ):
     from types import SimpleNamespace
 
@@ -2461,9 +2465,15 @@ def test_diagram_failure_is_located_and_stops_only_owned_processes(
             options["stdout"].write("Generating single mermaid chart")
         return process
 
+    def stop_owned(processes):
+        stopped.extend(processes)
+        if cleanup_fails:
+            raise RuntimeError(f"private-source: {tmp_path}")
+
     monkeypatch.setattr(docs.time, "monotonic_ns", lambda: now)
     monkeypatch.setattr(docs.psutil, "Popen", spawn)
-    monkeypatch.setattr(docs, "stop", lambda processes: stopped.extend(processes))
+    monkeypatch.setattr(docs, "WindowsJob", lambda: None)
+    monkeypatch.setattr(docs, "stop", stop_owned)
     monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
     monkeypatch.setattr(docs, "renderer_launcher", lambda: ["npx"])
     values = {"NPM_CONFIG_REGISTRY": "https://registry.example.invalid/"}
@@ -2480,13 +2490,17 @@ def test_diagram_failure_is_located_and_stops_only_owned_processes(
     assert "private-source" not in output.out + output.err + str(caught.value)
     assert "##[error]" not in output.out
     records = [json.loads(line) for line in output.out.splitlines()]
-    assert records[-1] == {
+    expected = {
         "event": "documentation_failed",
         "diagram_index": 6,
         "document": location.path.as_posix(),
         "line": 47,
         "category": category,
     }
+    if cleanup_fails:
+        expected["cleanup_failures"] = ["renderer_process_cleanup_failed"]
+        assert caught.value.__notes__ == ["renderer_process_cleanup_failed"]
+    assert records[-1] == expected
     assert sum(r.get("event") == "documentation_failed" for r in records) == 1
     assert not any("result" in r for r in records)
     assert not any(r["event"] == "diagram_render_passed" for r in records)
@@ -2520,6 +2534,53 @@ def test_real_renderer_deadline_reaps_hanging_launcher_and_child(tmp_path, monke
     assert observation.launched is not None and observation.ready is None
     assert int(log.read_text().strip()) in {child.pid for child in observation.owned}
     assert not any(child.is_running() for child in observation.owned)
+
+
+def test_hung_renderer_releases_its_profile_before_reporting(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import verify_docs as docs
+
+    marker = tmp_path / "child.json"
+    worker = (
+        "import json,os,pathlib,sys,time; "
+        "profile=pathlib.Path(sys.argv[1]); lock=(profile/'lockfile').open('w'); "
+        "pathlib.Path(sys.argv[2]).write_text(json.dumps([os.getpid(),str(profile)])); "
+        "time.sleep(30)"
+    )
+    launcher = (
+        "import json,pathlib,subprocess,sys,time; "
+        "config=json.loads(pathlib.Path(sys.argv[sys.argv.index('-p')+1]).read_text()); "
+        f"subprocess.Popen([sys.executable,'-c',{worker!r},config['userDataDir'],sys.argv[1]]); "
+        "print('Generating single mermaid chart',flush=True); time.sleep(30)"
+    )
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/hang.md").write_text("# Title\n\n```mermaid\nflowchart LR\n```\n")
+    monkeypatch.setattr(docs, "ROOT", tmp_path)
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+    monkeypatch.setattr(docs, "prepared_browser", lambda values: ("browser", "prepared"))
+    monkeypatch.setattr(docs, "prepare", lambda values, output: None)
+    monkeypatch.setattr(
+        docs, "renderer_command", lambda *a, **kw: [sys.executable, "-c", launcher, str(marker)]
+    )
+    run = docs.run_renderer
+    monkeypatch.setattr(docs, "run_renderer", lambda *args: run(*args, timeout=5))
+    assert docs.cli([]) == 1
+    pid, profile = json.loads(marker.read_text())
+    assert not docs.psutil.pid_exists(pid)
+    assert not Path(profile).parent.exists()
+    output = capsys.readouterr()
+    assert not output.err and str(tmp_path) not in output.out
+    records = [json.loads(line) for line in output.out.splitlines()]
+    assert not any("result" in r for r in records)
+    assert [r for r in records if r["event"] == "documentation_failed"] == [
+        {
+            "event": "documentation_failed",
+            "category": "diagram_renderer_timeout:mermaid_started",
+            "document": "docs/hang.md",
+            "line": 3,
+            "diagram_index": 0,
+        }
+    ]
 
 
 @pytest.mark.parametrize(

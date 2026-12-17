@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -109,3 +109,6 @@ on the human's behalf.
 - 2026-12-17 — Convergence pass 1 at 2433bd2e: reviewed both stories, 7 FR, 3 SC, four approved tasks, five removal/retention areas and the constitution. One HIGH partial gap F1 (FR-010/011, SC-009): verify_docs.py:335,349,526 cleanup can mask the primary timeout and leave an owned profile locked. Reproduced locally, see research.md. Added T029 only; no code changes.
 - 2026-12-17 — Phase boundary after T028 and convergence pass 1. Implementation round 3 awaits explicit permission for T029 because #237 comment 7805932128 authorizes T025–T028 only. No benchmark, new renderer, deadline change or activation.
 - 2026-12-17 — Implementation round 3 answered: @marvinbuss chose A in #237 comment 7811248760 at c307a491e21d3bcbaf5e0d69291392d76535db54. Authorizes T029 only and a convergence recheck. Keep renderer, deadlines, validation and ownership boundaries. No benchmark, dispatch, retry, qualification, activation or merge.
+- 2026-12-17 — Implement session: T029 (Phase 5: Convergence). No competing continuation.
+- 2026-12-17 — T029 from e3f61c1f: 5 red cases reproduced lost timeout and cancellation, missing process/profile cleanup signals and a transient profile lock. Windows now contains only the suspended owned launcher and its descendants in the existing job helper. The five-second hung-child fixture exited 1 with one located timeout, no remaining child PID or profile. Persistent cleanup failures preserved cancellation exit 130 or timeout exit 1 and both fixed cleanup codes; cleanup alone failed closed. Transient lock release did not rerender. Windows validation: 261 passed including real offline Mermaid, 2 unrelated symlink skips. Ruff, strict modules and all 240 documents / 105 fence locations passed.
+- 2026-12-17 — implementation complete for T029 only; recheck convergence.

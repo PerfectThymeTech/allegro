@@ -208,6 +208,7 @@ def renderer(verify_docs, tmp_path, monkeypatch):
             return 0
 
     monkeypatch.setattr(verify_docs.psutil, "Popen", Process)
+    monkeypatch.setattr(verify_docs, "WindowsJob", lambda: None)
     monkeypatch.setattr(verify_docs, "stop", lambda processes: setattr(state, "running", False))
     return state
 
@@ -447,6 +448,103 @@ def test_cancelled_preparation_returns_nonzero_without_a_diagram(
         "category": "validation_cancelled",
     }
     assert not renderer.calls
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_locked_profile_does_not_replace_the_primary_failure(
+    verify_docs, renderer, monkeypatch, capsys, cancel
+):
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+    cleanup = verify_docs.tempfile.TemporaryDirectory.cleanup
+    attempted = []
+
+    def locked(directory):
+        attempted.append(directory)
+        raise PermissionError("private-profile-path")
+
+    def stop(processes):
+        renderer.running = False
+        if renderer.profiles:
+            raise RuntimeError("private-process-detail")
+
+    def interrupted(self, process, timeout):
+        if cancel:
+            raise KeyboardInterrupt
+        raise verify_docs.subprocess.TimeoutExpired("private-command", timeout)
+
+    monkeypatch.setattr(verify_docs.tempfile.TemporaryDirectory, "cleanup", locked)
+    monkeypatch.setattr(verify_docs, "stop", stop)
+    monkeypatch.setattr(verify_docs.BrowserObservation, "wait", interrupted)
+    try:
+        code = verify_docs.cli([])
+    finally:
+        if attempted:
+            cleanup(attempted[0])
+    assert code == (130 if cancel else 1)
+    assert renderer.calls == ["prepare", "render"]
+    assert len({entry.name for entry in attempted}) == 1
+    output = capsys.readouterr()
+    assert not output.err and "private-" not in output.out
+    records = [json.loads(line) for line in output.out.splitlines()]
+    assert not any("result" in r for r in records)
+    (failure,) = [r for r in records if r["event"] == "documentation_failed"]
+    assert failure == {
+        "event": "documentation_failed",
+        "category": "diagram_renderer_cancelled"
+        if cancel
+        else "diagram_renderer_timeout:launcher_or_package",
+        "cleanup_failures": ["renderer_process_cleanup_failed", "renderer_profile_cleanup_failed"],
+        "document": "docs/one.md",
+        "line": 3,
+        "diagram_index": 0,
+    }
+
+
+def test_transient_profile_lock_is_released_without_another_render(
+    verify_docs, renderer, monkeypatch, capsys
+):
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+    cleanup = verify_docs.tempfile.TemporaryDirectory.cleanup
+    locked_once = []
+
+    def release_late(directory):
+        if not locked_once:
+            locked_once.append(directory)
+            raise PermissionError("private-profile-path")
+        cleanup(directory)
+
+    monkeypatch.setattr(verify_docs.tempfile.TemporaryDirectory, "cleanup", release_late)
+    try:
+        code = verify_docs.cli([])
+        assert code == 0 and events(capsys)[-1]["result"] == "documentation_verified"
+        assert renderer.calls == ["prepare", "render", "render"]
+        assert all(not profile.parent.exists() for profile in renderer.profiles)
+    finally:
+        if locked_once:
+            cleanup(locked_once[0])
+
+
+def test_cleanup_failure_alone_fails_without_publishing_private_details(
+    verify_docs, renderer, monkeypatch, capsys
+):
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+
+    def stop(processes):
+        renderer.running = False
+        if renderer.profiles:
+            raise PermissionError("private-process-path")
+
+    monkeypatch.setattr(verify_docs, "stop", stop)
+    assert verify_docs.cli([]) == 1
+    assert renderer.calls == ["prepare", "render"]
+    assert not renderer.profiles[0].parent.exists()
+    assert only_failure(capsys) == {
+        "event": "documentation_failed",
+        "category": "renderer_process_cleanup_failed",
+        "document": "docs/one.md",
+        "line": 3,
+        "diagram_index": 0,
+    }
 
 
 @pytest.mark.parametrize(

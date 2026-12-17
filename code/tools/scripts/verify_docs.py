@@ -18,18 +18,22 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
-from contextlib import contextmanager, nullcontext
+from collections.abc import Callable
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import psutil
-from ci import ROOT, build_failure_category, environment, log_tail
+from ci import ROOT, WindowsJob, build_failure_category, environment, log_tail
 from markdown_it import MarkdownIt
 from smoke import stop
 
 CLI_VERSION = "12.0.0"
 POLL_MS = 10
+PROCESS_CLEANUP = "renderer_process_cleanup_failed"
+PROFILE_CLEANUP = "renderer_profile_cleanup_failed"
 
 
 def diagnostics_enabled() -> bool:
@@ -152,7 +156,11 @@ class Timings:
             event.update(outcome="failed", category=self.failure_context["category"])
         print(diagnostic_json(event), flush=True)
         if name == "total" and self.failure_context is not None:
-            terminal = {"event": "documentation_failed", **self.failure_context}
+            terminal: dict[str, object] = {"event": "documentation_failed", **self.failure_context}
+            notes = getattr(failure, "__notes__", ())
+            cleanup = [code for code in (PROCESS_CLEANUP, PROFILE_CLEANUP) if code in notes]
+            if cleanup:
+                terminal["cleanup_failures"] = cleanup
             print(diagnostic_json(terminal), flush=True)
 
 
@@ -294,6 +302,37 @@ def renderer_browser(prepared: str, values: dict[str, str]) -> tuple[str, str]:
     return browser, match[1]
 
 
+@contextmanager
+def cleanup_on_exit(category: str, cleanup: Callable[[], None]):
+    """Keep a primary exception (including cancellation) and only attach fixed codes."""
+    primary = None
+    try:
+        yield
+    except BaseException as error:
+        primary = error
+        raise
+    finally:
+        try:
+            cleanup()
+        except OSError, RuntimeError, psutil.Error, subprocess.TimeoutExpired:
+            if primary is None:
+                raise RendererError(category) from None
+            primary.add_note(category)
+
+
+def release_profile(directory: tempfile.TemporaryDirectory) -> None:
+    # Windows may briefly retain file handles after the owned browser tree exits.
+    deadline = time.monotonic() + 1
+    while True:
+        try:
+            directory.cleanup()
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
 def run_renderer(
     arguments: list[str],
     values: dict[str, str],
@@ -305,7 +344,11 @@ def run_renderer(
     with (
         log.open("w", encoding="utf-8") as output,
         observation.measure() if observation else nullcontext(),
+        ExitStack() as handles,
     ):
+        job = WindowsJob() if os.name == "nt" else None
+        if job:
+            handles.callback(job.kernel.CloseHandle, job.handle)
         try:
             process = psutil.Popen(
                 arguments,
@@ -314,10 +357,26 @@ def run_renderer(
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=output,
+                creationflags=0x00000004 if job else 0,  # CREATE_SUSPENDED until job attachment.
             )
         except OSError, psutil.Error:
             raise RendererError("diagram_renderer_unavailable") from None
-        try:
+
+        def stop_renderer() -> None:
+            if not job:
+                stop([process, *observation.owned] if observation else [process])
+                return
+            try:
+                job.terminate()
+            finally:
+                # The suspended launcher may not have joined the job if attach failed.
+                if process.poll() is None:
+                    process.kill()
+                process.wait(timeout=5)
+
+        with cleanup_on_exit(PROCESS_CLEANUP, stop_renderer):
+            if job:
+                job.attach(process)
             try:
                 result = (
                     observation.wait(process, timeout)
@@ -345,8 +404,6 @@ def run_renderer(
                 if b"lexical error on line" in tail or b"no diagram type detected" in tail:
                     category = "diagram_syntax_invalid"
                 raise RendererError("diagram_renderer_failed:" + category)
-        finally:
-            stop([process, *observation.owned] if observation else [process])
 
 
 def discover_documents(root: Path) -> list[Path]:
@@ -523,8 +580,9 @@ def render(
         index = item.location.index
         timings.current_diagram = item.location
         print(json.dumps({"event": "diagram_render_started", "diagram_index": index}), flush=True)
-        with tempfile.TemporaryDirectory(prefix="caller-diagrams-") as temporary:
-            directory = Path(temporary)
+        temporary = tempfile.TemporaryDirectory(prefix="caller-diagrams-")
+        with cleanup_on_exit(PROFILE_CLEANUP, partial(release_profile, temporary)):
+            directory = Path(temporary.name)
             configuration = directory / "browser.json"
             profile = directory / f"profile-{index}"
             profile.mkdir()

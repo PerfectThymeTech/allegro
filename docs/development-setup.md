@@ -714,6 +714,11 @@ competing editor suite before running the full check again. Don't raise the dead
 enable network access during rendering or reuse an old SVG. Share the category and
 location, not raw child logs, commands or diagram source.
 
+If cleanup also fails, `category` keeps the original cause and `cleanup_failures`
+lists the affected process or profile cleanup steps. A cleanup failure alone also
+fails the run. Check that the validator's own processes have exited and released
+their temporary files before continuing. Do not stop unrelated browser sessions.
+
 ## Mode and Tracing
 
 Runtime settings use the `CALLER_` prefix and are immutable after startup. Local is the

@@ -68,7 +68,7 @@ diagnosis is independently demonstrable on a failing one. Both are required.
 
 ## Phase 5: Convergence
 
-- [ ] T029 Preserve the primary timeout or cancellation and finish bounded cleanup of
+- [X] T029 Preserve the primary timeout or cancellation and finish bounded cleanup of
   owned renderer processes and temporary profiles per FR-010, FR-011 and SC-009 (partial).
   First reproduce a timeout followed by cleanup failure and a locked profile in
   `code/tools/tests/test_verify_docs.py` and `code/tools/tests/test_static_checks.py`.
