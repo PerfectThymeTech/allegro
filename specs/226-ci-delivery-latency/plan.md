@@ -78,23 +78,21 @@ rather than lose a result. No Azure, Terraform or call-path changes.
 
 ## Integration register
 
-These are proposed dedicated increments, **not issued ticket numbers**.
-Before #236 approval, link each SDD issue here and in [tasks](tasks.md),
-confirm its owner, dependencies and acceptance, and record independent
-reviews against the revised design in [the ledger](gates.md). Issue links
-and owner confirmation are pending. Do not wait for the workflows to land
-to verify the tools.
+[Q3](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7801354524)
+confirms accountable roles, not individual assignments or independent reviews.
+Record those reviews in [the ledger](gates.md) before renewed approval.
+The [tools handoffs](tasks.md) do not require these workflows to land first.
 
-| Increment / proposed owner | Depends on | Required evidence in that integration PR before merge |
+| Integration issue / accountable role | Depends on | Required evidence in that integration PR before merge |
 | --- | --- | --- |
-| W1 · Foundation producers — CI integration maintainer | Landed #236; coordinate [#238](https://github.com/PerfectThymeTech/allegro/pull/238) recognition only | `ci.yml`: real summary and sanitized notice round-trip including a failing producer, job/attempt/checkout binding, counts and cache states, unchanged exits, <10 s total overhead per job. No profile upload. |
-| W2 · Scheduled reports — CI reporting maintainer | Landed reader and W1 observations | `ci-delivery.yml`: bounded read-only hourly slices, trusted provenance, expiry and gap recovery, weekly/CLI parity at one cutoff under quota, pinned schedule and no validation dispatch. Live schedule verification stays with #232. |
-| W3 · Candidate validation — CI check-policy maintainer | Landed tools, [#253](https://github.com/PerfectThymeTech/allegro/pull/253) and applicable [#235](https://github.com/PerfectThymeTech/allegro/pull/235) inventory | `ci.yml`: distinct full ready runs even on unchanged heads, preserve group/main, verify actual named receipts and negative reducer cases including drafts. No separate Windows substitution, duplicate history or change to independent checks. |
-| W4 · PR cancellation — Actions security owner | W3 isolation and landed offline decision logic | `ci-cancel.yml`: trusted default-branch identity, least privilege, no PR code/artifacts, repeat metadata checks, older-ID-only requests against a fake writer, no action on ambiguity. Disabling it preserves validation. |
-| W5 · Draft shadow — CI integration maintainer with [#230](https://github.com/PerfectThymeTech/allegro/issues/230) catalog owner | W1, W3, landed classifier and usable timing baseline | `ci.yml`: observed draft selection alongside unchanged full execution, conservative fallbacks, actual vs projected costs, first failures, misses and exclusions. No enforcement path. |
+| W1 [#263](https://github.com/PerfectThymeTech/allegro/issues/263) · Foundation producers — CI integration maintainer | Landed #236; coordinate [#238](https://github.com/PerfectThymeTech/allegro/pull/238) T024 recognition only | `ci.yml`: real summary and sanitized notice round-trip including a failing producer, job/attempt/checkout binding, counts and cache states, unchanged exits, <10 s total overhead per job. No profile upload. |
+| W2 [#266](https://github.com/PerfectThymeTech/allegro/issues/266) · Scheduled reports — CI reporting maintainer | Landed reader and W1 observations | `ci-delivery.yml`: bounded read-only hourly slices, trusted provenance, expiry and gap recovery, weekly/CLI parity at one cutoff under quota, pinned schedule and no validation dispatch. Live schedule verification stays with #232. |
+| W3 [#262](https://github.com/PerfectThymeTech/allegro/issues/262) · Candidate validation — CI check-policy maintainer | Landed tools, [#253](https://github.com/PerfectThymeTech/allegro/pull/253) and applicable [#235](https://github.com/PerfectThymeTech/allegro/pull/235) inventory | `ci.yml`: distinct full ready runs even on unchanged heads, preserve group/main, verify actual named receipts and negative reducer cases including drafts. No separate Windows substitution, duplicate history or change to independent checks. |
+| W4 [#264](https://github.com/PerfectThymeTech/allegro/issues/264) · PR cancellation — Actions security owner | W3 isolation and landed offline decision logic | `ci-cancel.yml`: trusted default-branch identity, least privilege, no PR code/artifacts, repeat metadata checks, older-ID-only requests against a fake writer, no action on ambiguity. Disabling it preserves validation. |
+| W5 [#265](https://github.com/PerfectThymeTech/allegro/issues/265) · Draft shadow — CI integration maintainer with [#230](https://github.com/PerfectThymeTech/allegro/issues/230) catalog owner | W1, W3, landed classifier and usable timing baseline | `ci.yml`: observed draft selection alongside unchanged full execution, conservative fallbacks, actual vs projected costs, first failures, misses and exclusions. No enforcement path. |
 
 Each needs its own branch, PR, ledger and approval citing the approved
-parent revision. Serialize `ci.yml` changes through one CI integration
+parent revision. Serialize W1, W3 and W5 `ci.yml` changes through one CI integration
 maintainer. Require safe defaults, regression and full-suite evidence per
 increment. CI maintainers own separate human activation decisions; new
 capabilities stay off absent authorization. Record pending work, revisions,

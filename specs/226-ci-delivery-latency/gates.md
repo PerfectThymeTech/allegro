@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 3
 plan: done
@@ -91,3 +91,5 @@ on the human's behalf.
 - 2026-12-17 — Plan updated for Q2:A. Landed #253 commit 4d5b5a9 and workflow IDs 398048547 / 457635107 with both blobs verified. #238 comment 7799807769 covers its T024 recognition only. W1–W5 proposed in plan; integration issue links, owner confirmation and independent reviews pending. #232 tracks overall delivery.
 - 2026-12-17 — Tasks updated for Q2:A. T001–T012 unchanged. T013–T030 require only tools, offline checks, documentation and current-suite evidence. Live acceptance follows W1–W5 in their own PRs, not a condition for tools convergence.
 - 2026-12-17 — Analyze pass 6 at e4f9fd7: Q2:A resolves I3 (tools first). 1 HIGH finding U2 posted as Q3: W1–W5 issue links and owner confirmation missing; no linked sub-issues found under #226 or #232. 20/20 FRs and 5/5 buildable SCs mapped to tools tasks and integration handoffs; 6/6 constrained field groups covered, 0 unmapped tasks, 0 accepted risks. SC-004/005 remain rollout targets. Independent domain reviews and renewed approval pending. Design only; T013 not started.
+- 2026-12-17 — Reopened tasks and analysis for pass 6 Q3:A (PR #236 comment 7801354524): replace proposed handoffs with dedicated issues and confirmed roles. No change to requirements or implementation authority.
+- 2026-12-17 — Pass 6 Q3:A — linked and verified W1 #263, W2 #266, W3 #262, W4 #264 and W5 #265 in plan and task handoffs. Accountable roles only, not assignments or independent reviews. Serialize W1/W3/W5. #236 remains tools-only; renewed approval pending.

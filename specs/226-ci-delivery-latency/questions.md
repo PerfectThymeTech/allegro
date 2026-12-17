@@ -2,12 +2,14 @@
 feature: 226-ci-delivery-latency
 gate: analyze
 round: 6
-status: open
+status: answered
 ---
 
 # Design decisions and approval
 
-## Q3: Dedicated workflow issues and owners
+## Answered question: analysis pass 6
+
+### Q3: Dedicated workflow issues and owners
 
 **Question:** Which issue numbers and owners should we link to the five workflow integrations before approval? (U2, HIGH)
 
@@ -23,11 +25,12 @@ covers recognition only. Neither supplies the missing workflow assignments.
 | A | Link existing or newly filed SDD issues for W1 producers, W2 scheduled reporting, W3 candidate validation, W4 cancellation and W5 shadow. Confirm the register's owners or name replacements. |
 | B | Provide a different linked issue and owner mapping that preserves separate workflow approval and all acceptance criteria. |
 
-Reply on #236 with `@copilot Q3: A` followed by the W1–W5 issue numbers
-and owner confirmation, or `@copilot Q3: B` with the alternative mapping.
-No workflow has to land first. After reconciliation and re-analysis,
-record independent CI policy, Actions security, cost and producer reviews
-against the revised design before seeking renewed implementation approval.
+**Answer:** [@marvinbuss, 2026-12-17](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7801354524)
+chose A at `ff5d0cb8`: W1 #263, W2 #266, W3 #262, W4 #264 and W5 #265.
+The roles are confirmed, not individual assignments or independent reviews.
+Serialize shared CI edits. Keep #236 tools-only and repeat analysis before
+independent review and renewed approval. No implementation, workflow edits,
+permission changes, dispatches or activation authorized.
 
 ## Answered question: analysis pass 5
 

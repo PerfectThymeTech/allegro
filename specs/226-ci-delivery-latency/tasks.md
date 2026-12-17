@@ -8,18 +8,19 @@ Paths are repository-relative. Write failing tests before changing behavior;
 keep existing commands and exit semantics.
 
 **Tools first.** All tasks below belong to #236. No task edits workflows,
-requires a downstream PR to land or authorizes activation. Before approval,
-link the dedicated SDD issues and confirm the proposed owners and acceptance
-criteria in the [integration register](plan.md#integration-register).
-Record issue references and independent domain reviews in `gates.md`.
+requires a downstream PR to land or authorizes activation. The
+[integration register](plan.md#integration-register) defines dependencies,
+accountable roles and acceptance criteria. Serialize shared CI edits across
+W1, W3 and W5. Role confirmation does not assign individuals or replace
+independent domain reviews in `gates.md`.
 
-| Tools handoff | Separate owner and required integration evidence |
+| Tools handoff | Accountable role and required integration evidence |
 | --- | --- |
-| T013–T015 → W1 | CI integration: real producer summaries, notice round-trip and wired overhead |
-| T009–T010, T014 → W2 | CI reporting: bounded scheduled collection, provenance and weekly parity |
-| T017, T019–T020 → W3 | CI check policy: live ready events, named receipts, failure propagation and independent checks |
-| T016, T018 → W4 | Actions security: trusted controller isolation and safe rechecks |
-| T021–T028 → W5 | CI integration and [#230](https://github.com/PerfectThymeTech/allegro/issues/230): observed shadow selections alongside full results, no enforcement |
+| T013–T015 → W1 [#263](https://github.com/PerfectThymeTech/allegro/issues/263) | CI integration maintainer: real producer summaries, notice round-trip and wired overhead. Coordinate #238 T024 recognition only; no profile upload. |
+| T009–T010, T014 → W2 [#266](https://github.com/PerfectThymeTech/allegro/issues/266) | CI reporting maintainer: bounded scheduled collection, provenance and weekly parity using the reader and W1 observations. |
+| T017, T019–T020 → W3 [#262](https://github.com/PerfectThymeTech/allegro/issues/262) | CI check-policy maintainer: live ready events, named receipts for the #253 inventory plus #235 when applicable, failure propagation and independent checks. |
+| T016, T018 → W4 [#264](https://github.com/PerfectThymeTech/allegro/issues/264) | Actions security owner: trusted controller and safe rechecks after W3 isolation and the offline decision logic land. |
+| T021–T028 → W5 [#265](https://github.com/PerfectThymeTech/allegro/issues/265) | CI integration maintainer with the [#230](https://github.com/PerfectThymeTech/allegro/issues/230) catalog owner: after W1, W3, the classifier and a timing baseline, compare shadow selections with full results. Enforcement stays in #241. |
 
 These are handoffs, not completed integrations. Each owning PR must prove
 the register's criteria in its own ledger. [#232](https://github.com/PerfectThymeTech/allegro/issues/232)
