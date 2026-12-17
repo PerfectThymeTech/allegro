@@ -72,9 +72,10 @@ permissions:
   issues: read
 engine:
   id: copilot
-  # A cheap, fast model: intake only checks the issue and assigns Copilot.
+  # The strongest Claude model at high effort (maintainer's choice, #143), though intake only checks the
+  # issue and assigns Copilot; threat detection uses the same model.
   # Exact catalog ID plus reasoning effort; see docs/setup.md#models-per-agent.
-  model: claude-haiku-5.5?effort=low
+  model: claude-opus-5.5?effort=high
 # Keep an explicit model (gh-aw 1.3+ would otherwise route by cost).
 model-routing: false
 timeout-minutes: 10
@@ -155,8 +156,9 @@ safe-outputs:
     # Same model as the custom agent's profile, at high reasoning effort
     # (docs/setup.md#cloud-agent-model-and-effort). gh-aw passes the effort as
     # agent_assignment.reasoning_effort, which GitHub ignores for now (the
-    # session runs at medium); kept so it applies once GitHub honors it.
-    model: claude-opus-5.5
+    # session runs at the model's default effort); kept so it applies once
+    # GitHub honors it.
+    model: gpt-6.3-astra
     reasoning-effort: high
     custom-instructions: "Run /speckit-agentic-assess #${{ github.event.issue.number }}. Follow docs/assessment.md: write only .specify/assessments/<NNN>-<slug>/, post blocking questions and the verdict question on the pull request, and stop whenever a human must answer."
     required-labels: [assess:ready]

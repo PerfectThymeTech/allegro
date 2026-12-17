@@ -178,7 +178,7 @@ class TrustTest(unittest.TestCase):
     def test_only_unblocked_people_with_write_access_count(self):
         permissions = {"owner": "admin", "writer": "write", "reader": "read"}
 
-        def gh_text(args, token=None):
+        def gh_text(args, token=None, *, deadline=None):
             login = args[1].split("/collaborators/")[1].split("/")[0]
             if login not in permissions:
                 raise subprocess.CalledProcessError(1, args, stderr="gh: Not Found (HTTP 404)")
@@ -204,7 +204,7 @@ class CheckPrTest(unittest.TestCase):
         posted, notified = [], []
         pr = self.PR if pr is None else pr
 
-        def gh_text(args, token=None):
+        def gh_text(args, token=None, *, deadline=None):
             if args[:3] == ["api", "--method", "POST"]:
                 posted.append((args, token))
                 return "{}"
@@ -225,7 +225,7 @@ class CheckPrTest(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, args, stderr="gh: Not Found (HTTP 404)")
             raise AssertionError(f"unexpected gh call: {args}")
 
-        def gh_pages(path):
+        def gh_pages(path, *, deadline=None):
             if path.startswith("repos/o/r/pulls/14/files"):
                 return [[{"filename": f} for f in files]]
             if path.startswith("repos/o/r/issues/14/comments"):
@@ -249,12 +249,30 @@ class CheckPrTest(unittest.TestCase):
         self.assertIn("@copilot continue", args[-1])
 
     def test_does_not_post_when_the_live_pr_closed_or_advanced(self):
-        for live_pr in (dict(self.PR, state="closed"), dict(self.PR, head=dict(self.PR["head"], sha="new"))):
+        for live_pr in (dict(self.PR, state="closed"), dict(self.PR, head=dict(self.PR["head"], sha="new")),
+                        dict(self.PR, head=dict(self.PR["head"], ref="copilot/other"))):
             with self.subTest(live_pr=live_pr):
                 (action, reason), posted, _ = self.check(live_pr=live_pr)
                 self.assertEqual(action, "skip")
                 self.assertIn("closed or its head changed", reason)
                 self.assertEqual(posted, [])
+
+    def test_manual_continue_wins_even_before_a_new_run_is_listed(self):
+        manual = {"user": {"type": "User", "login": "owner"}, "body": "@copilot continue",
+                  "created_at": "2026-12-10T11:55:00Z"}
+        self.assertEqual(self.check(comments=[manual])[1], [])
+        for ignored in (dict(manual, user={"type": "User", "login": "stranger"}),
+                        dict(manual, created_at="2026-12-10T10:00:00Z"), dict(manual, body="> @copilot continue")):
+            with self.subTest(comment=ignored):
+                self.assertEqual(self.check(comments=[ignored])[0][0], "relay")
+
+    def test_manual_continue_counts_on_any_unquoted_line_outside_code(self):
+        manual = {"user": {"type": "User", "login": "owner"}, "created_at": "2026-12-10T11:55:00Z"}
+        self.assertEqual(self.check(comments=[dict(manual, body="Thanks, looks good.\n\n@copilot continue")])[1], [])
+        for body in ("Example:\n> @copilot continue", "Example:\n```\n@copilot continue\n```",
+                     "Example:\n    @copilot continue", "Please don't @copilot continue yet"):
+            with self.subTest(body=body):
+                self.assertEqual(self.check(comments=[dict(manual, body=body)])[0][0], "relay")
 
     def test_does_not_post_while_a_review_escalation_waits_for_input(self):
         waiting = dict(self.PR, labels=[{"name": "sdd:needs-input"}])

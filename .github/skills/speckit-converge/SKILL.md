@@ -7,7 +7,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: github-spec-kit
   source: preset:agentic-sdd
-  version: 1.3.1
+  version: 1.4.1
 ---
 
 # Speckit Converge Skill
@@ -23,6 +23,13 @@ In this section, `gates.py <subcommand>` means
 (use `python` if `python3` is unavailable). Resolve `FEATURE_DIR` with
 `.specify/extensions/agentic/scripts/bash/resolve-feature.sh --json`
 (PowerShell: `.specify/extensions/agentic/scripts/powershell/resolve-feature.ps1 -Json`).
+
+**For every task you append**, including failed checks and in-scope human
+guidance, keep the check and expected outcome in the task. If it requires
+recording observed results, allocations or other evidence, name a destination:
+ledger history (`gates.py log`), the feature's `research.md` or the pull request.
+Never direct evidence anywhere in `tasks.md`, including beside or under a task.
+Adding a note to an approved task reopens approval.
 
 0. **Ingest pending answers.** If `<FEATURE_DIR>/questions.md` has
    `gate: converge` and `status: open`, read the human's direction from the
