@@ -105,3 +105,5 @@ on the human's behalf.
 - 2026-12-17 — resumed: T034 human ratings
 - 2026-12-17 — implement session: T034–T037 (Phase 7, US4 human ratings)
 - 2026-12-17 — paused after T037: Phase 7 done (40/51; next T038). T034–T037 through de4d27b: immutable ratings, eligible case and trusted run-item checks, correction races, audit and recovery. Synced with main at e0cac8a. Offline: 230 evaluation tests, 3,101 quick tests and locked checks (700 tooling passed, 4 skipped). No live actions or real data. T033 not passed; qualification remains with #252.
+- 2026-12-17 — resumed: T038 tester visibility
+- 2026-12-17 — implement session: T038–T041 (Phase 8, US6 tester visibility and management consumption)
