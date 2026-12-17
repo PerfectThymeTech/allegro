@@ -497,3 +497,112 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         assert version == before + 1
         with pytest.raises(ValueError, match="lease mismatch"):
             azure.configure().read()
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize(
+    "case",
+    [
+        "direct",
+        "bound",
+        "redirect",
+        "scope",
+        "origin",
+        "credentials",
+        "query",
+        "duplicate",
+        "substitution",
+        "wrong_job",
+        "ambiguous",
+        "wait",
+        "long_wait",
+        "large",
+        "denied",
+        "lost",
+        "uncertain",
+    ],
+)
+def test_offline_original_start(monkeypatch, case, capsys):
+    tools = Path(__file__).resolve().parents[3] / "tools"
+    monkeypatch.syspath_prepend(str(tools))
+    monkeypatch.syspath_prepend(str(tools / "tests"))
+    from synthetic_control import azure
+    from synthetic_fixtures import OversizedResponse, arm_responses
+
+    child = arm_responses()["start"]
+    job = child["id"].split("/executions/")[0]
+    handle = "d" * 32
+    origin = "https://controller.invalid"
+    url = origin + job + "/operations/" + handle
+    pending = {"status": "pending", "operation": url, "wait": 2}
+    bound = {"status": "bound", **child}
+    oversized = OversizedResponse(65536)
+    calls, fences = [], []
+
+    def reply(request):
+        calls.append((request.method, str(request.url)))
+        assert fences == [True] and not request.content
+        assert request.headers["Authorization"] == "Bearer offline"
+        if request.method == "POST":
+            if case == "direct":
+                return httpx.Response(200, json=bound)
+            if case == "redirect":
+                return httpx.Response(307, headers={"Location": url})
+            if case == "duplicate":
+                return httpx.Response(202, content=b'{"wait":1,' + json.dumps(pending)[1:].encode())
+            invalid = {
+                "scope": url.replace(job, job + "-other"),
+                "origin": url.replace(origin, "https://other.invalid"),
+                "credentials": url.replace("://", "://user@"),
+                "query": url + "?key=sentinel",
+            }
+            return httpx.Response(202, json={**pending, "operation": invalid.get(case, url)})
+        assert request.extensions["timeout"]["read"] == 3
+        if case == "lost":
+            raise httpx.ReadTimeout("sentinel " + url)
+        if case == "large":
+            return httpx.Response(200, stream=oversized)
+        if case == "denied":
+            return httpx.Response(403, json={"error": "sentinel"})
+        result = {
+            "substitution": {**pending, "operation": url[:-1] + "e"},
+            "wrong_job": {**bound, "id": child["id"].replace(job, job + "-other")},
+            "ambiguous": {**bound, "wait": 1},
+            "wait": {**pending, "wait": True},
+            "long_wait": {**pending, "wait": 61},
+            "uncertain": {"status": "uncertain"},
+        }.get(case, pending if len(calls) == 2 else bound)
+        return httpx.Response(200, json={"operation": url, **result})
+
+    adapter = azure.OfflineStart(reply)
+
+    def resolve():
+        first = adapter.start(job, lambda: fences.append(True))
+        if case == "direct":
+            return first
+        assert first.handle == handle and first.wait == 2 and handle not in repr(first)
+        result = adapter.read(job, first.handle, 3)
+        if case == "bound":
+            assert result == first
+            return adapter.read(job, first.handle, 3)
+        return result
+
+    if case in ("direct", "bound"):
+        assert resolve() == child
+    else:
+        with pytest.raises(ValueError, match="^synthetic_operation_uncertain$"):
+            resolve()
+    reads = (
+        0
+        if case in ("direct", "redirect", "scope", "origin", "credentials", "query", "duplicate")
+        else 2
+        if case == "bound"
+        else 1
+    )
+    with pytest.raises(ValueError):
+        adapter.read(job, "../" + handle, 3)
+    assert calls == [("POST", origin + job + "/start")] + [("GET", url)] * reads
+    if case == "large":
+        assert oversized.events == ["limit", "overflow", "closed"]
+    captured = capsys.readouterr()
+    assert not any(s in captured.out + captured.err for s in (handle, "Bearer offline", "sentinel"))
