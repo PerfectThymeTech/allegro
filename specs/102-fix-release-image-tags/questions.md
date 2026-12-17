@@ -2,13 +2,16 @@
 feature: 102-fix-release-image-tags
 gate: analyze
 round: 5
-status: open
+status: answered
 ---
 
-# Analysis pass 5: one scope decision
+# Analysis pass 5: standalone replay parked
 
-Review the [parent boundary and design at 78262508](https://github.com/PerfectThymeTech/allegro/blob/78262508bbd077fccac39e0f4c23193c4d8f2f15/specs/102-fix-release-image-tags/plan.md#proposed-independent-increment)
-and [child handoff](tasks.md#separate-child-proposal--not-executable-on-196).
+**Answer: B — park.** On 2026-12-17 [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7810330740)
+answered pass 5 Q1 at [f3a58fcb](https://github.com/PerfectThymeTech/allegro/commit/f3a58fcb0b8d5bba04de82c2a8a3671ae6d6e6f0).
+The [proposal at 78262508](https://github.com/PerfectThymeTech/allegro/blob/78262508bbd077fccac39e0f4c23193c4d8f2f15/specs/102-fix-release-image-tags/plan.md#proposed-independent-increment)
+and [child handoff](tasks.md#separate-child-proposal--not-executable-on-196)
+are historical only. Do not create a child issue or start implementation.
 The [earlier Q1/Q2 answers](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7799683748)
 stand. This is **not** a request to approve implementation on #196.
 
@@ -21,18 +24,17 @@ out the disabled-increment exception on #196 (Constitution X and XIII).
 The existing workflow and direct repair can write. Even merging or
 reverting tests on `main` can trigger publication. No hold is proved.
 
-**Recommended:** Option A: isolate the two-attempt replay in a new test module with its own issue, PR, ledger and human approval. Keep the protected hold as a prerequisite to merge, not to modeling.
-
 | Option | Description |
 | --- | --- |
 | A | Accept the split at `78262508` and have release tooling prepare only the child design and tasks. Require fresh child approval before code. |
 | B | Park the child. Keep all work on hold pending the parent reviews and protected-hold evidence. |
 
-Reply on [#196](https://github.com/PerfectThymeTech/allegro/pull/196)
-with `@copilot Q1: A — pass 5, 78262508, split only` or `@copilot Q1: B — pass 5, park`.
-Neither answer approves implementation, defers reviews, transfers wiring,
-grants access, authorizes publication or permits a merge. Recovery stays
-read-only. Do not start T038.
+**Pending:** Q1 is answered, but X1 remains blocking, not an accepted
+risk. Analysis stays in progress awaiting the required independent reviews
+and protected-hold evidence. Keep #102 and T038–T048 on hold. All seven
+findings remain open. Interim recovery is read-only. No review deferral,
+workflow transfer, access change, publication, retry, repair, live operation
+or merge is authorized.
 
 ## Disposition and coverage
 
@@ -58,8 +60,7 @@ of implementation. The 19 original fields in [the model](data-model.md)
 map to T006–008, T012 and T015; the seven persistent fields map to T044,
 with T041/T045 covering revised outcomes and readiness. 17 scenarios,
 48 tasks (37 prior, 11 pending), no unmapped tasks or accepted risks.
-O1/O2 map to the first child push and O3 to the second. No parent task
-is fulfilled by the example. Pass 5 found one critical boundary decision,
+O1–O3 are parked and fulfill no parent task. Pass 5 found one critical boundary decision,
 no duplicate or ambiguous requirements and no additional field or task
 gaps. Protected-hold evidence, independent release/registry, CI,
 security/identity and Azure platform reviews and renewed parent approval
