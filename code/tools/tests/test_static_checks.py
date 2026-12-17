@@ -2104,6 +2104,99 @@ def test_diagram_renderer_timeout_cleans_owned_process(
     assert stopped == [process]
 
 
+@pytest.mark.parametrize(
+    "failure,category",
+    [
+        ("exit", "diagram_renderer_failed:unclassified"),
+        ("spawn", "diagram_renderer_unavailable"),
+        ("launcher_timeout", "diagram_renderer_timeout:launcher_or_package"),
+        ("browser_timeout", "diagram_renderer_timeout:mermaid_started"),
+        ("cancel_before", "diagram_renderer_cancelled"),
+        ("cancel_after", "diagram_renderer_cancelled"),
+    ],
+)
+def test_diagram_failure_is_located_and_stops_only_owned_processes(
+    tmp_path, monkeypatch, capsys, failure, category
+):
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import verify_docs as docs
+
+    name = 'docs/-%! & $(echo) "\n::error::name.md' if failure == "exit" else "docs/a.md"
+    location = docs.DiagramLocation(Path(name), 47, 6)
+    corpus = docs.Corpus({}, [docs.Diagram(location, "private-source")])
+    stopped = []
+    now = 1_000_000_000
+    browser = SimpleNamespace(pid=123)
+
+    class Process:
+        pid = 122
+
+        def poll(self):
+            if failure == "launcher_timeout":
+                return None
+            return None if not hasattr(self, "observed") else 1
+
+        def children(self, recursive):
+            assert recursive
+            self.observed = True
+            return [browser]
+
+        def wait(self, timeout):
+            assert 0 < timeout < 300
+            if failure == "cancel_after":
+                raise KeyboardInterrupt
+            if failure == "browser_timeout":
+                raise docs.psutil.TimeoutExpired(seconds=timeout, pid=self.pid)
+            return 1
+
+    process = Process()
+
+    def spawn(arguments, **options):
+        nonlocal now
+        assert not options.get("shell")
+        assert all("$(echo)" not in arg and "private-source" not in arg for arg in arguments)
+        if failure == "cancel_before":
+            raise KeyboardInterrupt
+        if failure == "spawn":
+            raise OSError("private-source")
+        now += (300 if failure == "launcher_timeout" else 2) * 1_000_000_000
+        config = json.loads(Path(arguments[arguments.index("-p") + 1]).read_text())
+        profile = Path(config["userDataDir"])
+        (profile / "DevToolsActivePort").touch()
+        browser.cmdline = lambda: ["browser", f"--user-data-dir={profile}"]
+        options["stdout"].write("Parse error on line 2\n" + "x" * 70000 + "private-source")
+        if failure == "browser_timeout":
+            options["stdout"].write("Generating single mermaid chart")
+        return process
+
+    monkeypatch.setattr(docs.time, "monotonic_ns", lambda: now)
+    monkeypatch.setattr(docs.psutil, "Popen", spawn)
+    monkeypatch.setattr(docs, "stop", lambda processes: stopped.extend(processes))
+    candidate = docs.Candidate(["node", "cli.js"], "key", True)
+    error = KeyboardInterrupt if failure.startswith("cancel") else docs.RendererError
+    with pytest.raises(error) as caught:
+        docs.render(corpus, {}, tmp_path, docs.Timings(now), "browser", candidate)
+    output = capsys.readouterr()
+    assert "private-source" not in output.out + output.err + str(caught.value)
+    records = [json.loads(line) for line in output.out.splitlines()]
+    assert records[-1] == {
+        "event": "diagram_render_failed",
+        "diagram_index": 6,
+        "document": location.path.as_posix(),
+        "line": 47,
+        "category": category,
+    }
+    assert not any(r["event"] == "diagram_render_passed" for r in records)
+    if failure in {"spawn", "cancel_before"}:
+        assert not stopped
+    else:
+        assert process in stopped
+        if failure != "launcher_timeout":
+            assert browser in stopped
+
+
 @pytest.mark.parametrize("tool", ["npm", "npx"])
 @pytest.mark.parametrize(
     "platform,node_available,script_available,error",

@@ -71,3 +71,5 @@ on the human's behalf.
 - 2026-12-17 — implement session: T008–T012 (Phase 4: US2 — Verified downloads and direct launch)
 - 2026-12-17 — T008–T012: 201 distinct npm coordinates audited with no findings. Cold preparation retained 191 verified blobs; a fresh offline install with an unreachable registry rendered all 101 diagrams across 220 checked documents. Existing split and direct paths matched all 404 location/phase outcomes locally. Tools: 734 passed, 4 skipped; supply-chain tests: 8 passed; action pins and actionlint passed. Required jobs unchanged; benchmark disabled, no dispatch or platform qualification.
 - 2026-12-17 — paused after T012: Phase 4: US2 — Verified downloads and direct launch (P1) done
+- 2026-12-17 — resumed: T013 after phase 4 (PR #237 comment 7791277200). No benchmark dispatch.
+- 2026-12-17 — implement session: T013–T015 (Phase 5: US3 — Located failures and cleanup)
