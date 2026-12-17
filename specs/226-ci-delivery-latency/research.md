@@ -34,10 +34,13 @@ At [main e0cac8a](https://github.com/PerfectThymeTech/allegro/blob/e0cac8a/.gith
 the Foundation blob `423992ae6682b2de818150d275a6af6ccdc5c008` requires both
 native platforms. Preserve that history, including [run 49941565635](https://github.com/PerfectThymeTech/allegro/actions/runs/49941565635):
 the Windows timeout remains a candidate failure.
-[#253](https://github.com/PerfectThymeTech/allegro/pull/253) proposes moving Windows
-to a separate schedule and manual workflow. [#235](https://github.com/PerfectThymeTech/allegro/pull/235)
-independently adds `candidate-history`. Neither proposal supplies a landed
-digest. The original and combined inventories each have five legs but differ
+[#253](https://github.com/PerfectThymeTech/allegro/pull/253) landed at
+[`4d5b5a9`](https://github.com/PerfectThymeTech/allegro/commit/4d5b5a92cf85edfdf6e4145d512d213da5376c64).
+The two [workflow identities](contracts/delivery.md#candidate-inventory)
+come from the Git tree at that commit and the repository's Actions workflow
+registry, not the PR head. [#235](https://github.com/PerfectThymeTech/allegro/pull/235)
+still needs its own landed digest for `candidate-history`.
+The original and combined inventories each have five legs but differ
 in membership. Counts, cutover dates and draft branch hashes cannot establish
 coverage; another origin scan would duplicate work.
 Keep the separate manual all-ref report outside the candidate verdict. Require a new
@@ -68,6 +71,14 @@ show different event sets: SDD runs for PRs and groups, not main pushes.
 Its completion can change after Foundation CI finishes.
 
 ## Keep reporting independent of validation
+
+**Delivery decision.** [Pass 5 Q2](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7799807813)
+puts inactive tooling first. A workflow on `main` cannot rely on scripts
+only present in this PR. Conversely, conditioning this PR on those workflows'
+live receipts would recreate the cycle. Keep live obligations with the
+[consuming PRs](plan.md#integration-register), not as waived checks or
+simulated passes. [#232](https://github.com/PerfectThymeTech/allegro/issues/232)
+coordinates rollout; it is not itself authorization for any integration.
 
 **Decision.** Use local numeric counters, a short job summary and a
 bounded, versioned job notice for details not in Actions steps. Test
@@ -106,6 +117,12 @@ invocation in its own workflow. Agree the
 isolation, optimization, ranked details and its benchmark; its necessary
 attachment wiring belongs in a coordinated dedicated change to existing
 CI, not a second workflow or a second producer in #226.
+
+[#238's new approval](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7799807769)
+at `00dd42c9` covers only its T024: recognize the landed Windows producer,
+test event/job/OS combinations offline, retain v1 compatibility and leave
+unknown restore signals unknown. It does not approve attachment wiring,
+new invocations, optimization or a benchmark. #236 consumes no profile files.
 
 **Rationale.** The [testing guide](../../docs/testing.md) requires isolated
 origins and forbids overlapping heavy host work. Compare organic runs;

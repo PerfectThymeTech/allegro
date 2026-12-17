@@ -4,10 +4,11 @@
 
 ## Summary
 
-First reconstruct delivery from Actions history. Then add missing timings
-and counts, verify the exact candidate independently of reporting, and
-compare draft predictions with actual full runs. Nothing routes or skips
-tests. See [research and rejected alternatives](research.md).
+Land the inactive tools in #236 first. They reconstruct delivery on request,
+observe existing commands only on explicit local opt-in and replay policy
+and shadow cases offline. Nothing routes or skips tests. The diagram shows
+the **eventual** integrations, not the effect of merging #236. See
+[research and rejected alternatives](research.md).
 
 ```mermaid
 flowchart LR
@@ -24,7 +25,7 @@ flowchart LR
     F -->|Once integrated| G[Candidate history from PR 235]
     G --> P
     F --> H[Harness checks and Dependency review]
-    X[After 253: nightly or manual Windows] -. separate diagnostics .-> R
+    X[Nightly or manual Windows] -. separate diagnostics .-> R
     X -. nightly only for profiling decisions .-> B[Optional profile from PR 238]
     N -. existing PR management run .-> B
     F -. clocks and observations .-> R[Read-only delivery report]
@@ -61,14 +62,12 @@ Pre-design and post-design checks against [the constitution](../../.specify/memo
 | III, IX | Test each interface before wiring it; maintain `docs/testing.md` with interval diagram, commands, limitations and rollback. No reduction in required coverage. |
 | X–XI, XIII–XIV, XVI | Enhanced track: candidate trust, cancellation authority and recurring runner/API costs. Require independent domain review and renewed approval. No shared defaults, generated assets or rule changes. |
 
-**Ownership and approval.** #236 owns the tools, offline contracts, tests
-and documentation. Workflow paths below describe integration targets, not
-edits in this PR. CI maintainers coordinate dedicated changes through #232,
-with their own issues, ledgers, review and approval against this design.
-Keep optional capabilities off until separately authorized. Do not count a
-handoff as delivered: link the reviewed revisions and acceptance evidence
-in the ledger before closing the corresponding tasks. #253 owns Windows
-scheduling, #235 owns history and #238 owns profile wiring.
+**Ownership and approval.** CI maintainers own the inactive tools, offline
+tests and documentation in #236. No workflow edits, new permissions,
+dispatch, live cancellation or selection. Importing or upgrading the tools
+must do nothing on its own. Absent or invalid opt-in must preserve the
+original commands, results and files. A bad observation must not alter
+test behavior. The reader uses existing read access only when invoked.
 
 Before renewed approval record independent CI/check policy, Actions
 security, runner cost and affected producer owners' reviews against the
@@ -76,6 +75,32 @@ revised design. Check stale proof, untrusted inputs and cancellation races
 against the controls below. Budget collection and overlapping runs explicitly:
 on quota pressure defer reporting; on uncertain cancellation pay for overlap
 rather than lose a result. No Azure, Terraform or call-path changes.
+
+## Integration register
+
+These are proposed dedicated increments, **not issued ticket numbers**.
+Before #236 approval, link each SDD issue here and in [tasks](tasks.md),
+confirm its owner, dependencies and acceptance, and record independent
+reviews against the revised design in [the ledger](gates.md). Issue links
+and owner confirmation are pending. Do not wait for the workflows to land
+to verify the tools.
+
+| Increment / proposed owner | Depends on | Required evidence in that integration PR before merge |
+| --- | --- | --- |
+| W1 · Foundation producers — CI integration maintainer | Landed #236; coordinate [#238](https://github.com/PerfectThymeTech/allegro/pull/238) recognition only | `ci.yml`: real summary and sanitized notice round-trip including a failing producer, job/attempt/checkout binding, counts and cache states, unchanged exits, <10 s total overhead per job. No profile upload. |
+| W2 · Scheduled reports — CI reporting maintainer | Landed reader and W1 observations | `ci-delivery.yml`: bounded read-only hourly slices, trusted provenance, expiry and gap recovery, weekly/CLI parity at one cutoff under quota, pinned schedule and no validation dispatch. Live schedule verification stays with #232. |
+| W3 · Candidate validation — CI check-policy maintainer | Landed tools, [#253](https://github.com/PerfectThymeTech/allegro/pull/253) and applicable [#235](https://github.com/PerfectThymeTech/allegro/pull/235) inventory | `ci.yml`: distinct full ready runs even on unchanged heads, preserve group/main, verify actual named receipts and negative reducer cases including drafts. No separate Windows substitution, duplicate history or change to independent checks. |
+| W4 · PR cancellation — Actions security owner | W3 isolation and landed offline decision logic | `ci-cancel.yml`: trusted default-branch identity, least privilege, no PR code/artifacts, repeat metadata checks, older-ID-only requests against a fake writer, no action on ambiguity. Disabling it preserves validation. |
+| W5 · Draft shadow — CI integration maintainer with [#230](https://github.com/PerfectThymeTech/allegro/issues/230) catalog owner | W1, W3, landed classifier and usable timing baseline | `ci.yml`: observed draft selection alongside unchanged full execution, conservative fallbacks, actual vs projected costs, first failures, misses and exclusions. No enforcement path. |
+
+Each needs its own branch, PR, ledger and approval citing the approved
+parent revision. Serialize `ci.yml` changes through one CI integration
+maintainer. Require safe defaults, regression and full-suite evidence per
+increment. CI maintainers own separate human activation decisions; new
+capabilities stay off absent authorization. Record pending work, revisions,
+evidence and activation state under [#232](https://github.com/PerfectThymeTech/allegro/issues/232)
+even if merging #236 closes #226. Neither #232 nor [#241](https://github.com/PerfectThymeTech/allegro/issues/241)
+is a substitute for the integration issues. #241 is enforcement only.
 
 ## Project Structure
 
@@ -94,7 +119,7 @@ rather than lose a result. No Azure, Terraform or call-path changes.
 | `.github/workflows/ci.yml` | Existing producers, summaries, triggers, concurrency and candidate gate. |
 | `.github/workflows/ci-delivery.yml` | Bounded read-only collection and weekly reporting. No browser or validation workload. |
 | `.github/workflows/ci-cancel.yml` | Trusted default-branch controller, separate from validation and reporting. |
-| `code/tools/scripts/ci_cancel.py` | Standard-library GitHub metadata checks and targeted cancellation for the controller only. |
+| `code/tools/scripts/ci_cancel.py` | Pure decision over supplied metadata snapshots. Only W4 may add a live adapter or request cancellation. |
 | `code/tools/tests/` | Fixture-based contracts, workflow structure and negative gate tests alongside `test_static_checks.py`. |
 
 ## Delivery sequence
@@ -114,7 +139,7 @@ changing discovery, flags, fail-fast behavior or exit codes. Count the
 deliberate failure probe separately from real failures. Instrumentation
 errors must never turn a failed check green or a successful check red.
 
-Each producer that executes must append a sanitized summary and a
+In W1 each producer that executes must append a sanitized summary and a
 fixed-schema notice. Use `always()` for cleanup when the runner survives.
 Do not install tools in cleanup. Start from the run list, not notices:
 retain even a cancelled run with zero jobs. Mark missing producer data
@@ -122,7 +147,7 @@ unavailable and distinguish not-started from interrupted work. Failed
 emission is a telemetry gap, not a change in test status. Measure all
 overhead including finalization. Do not count reporting as application work.
 
-On the default branch schedule bounded [collection slices](contracts/delivery.md#incremental-collection)
+In W2 schedule bounded default-branch [collection slices](contracts/delivery.md#incremental-collection)
 and a weekly reduction using the same normalization and metrics as the CLI.
 Check gaps and newer attempts before closing each window. Only this
 reporting workflow stores sanitized slices; never change Foundation CI
@@ -132,6 +157,9 @@ and only `contents: read`, `actions: read`, `checks: read`. Never check
 out a PR, restore its cache or execute artifact content in the reader.
 
 ### 2. Candidate validation (US2)
+
+In #236 replay synthetic events, receipts and cancellation decisions only.
+The following runtime obligations belong to W3 and W4.
 
 Preserve `opened`, `reopened`, `synchronize`; explicitly add
 `ready_for_review`. Keep group `checks_requested`, push to `main` and
@@ -180,6 +208,9 @@ applicable platforms, permissions and required test commands.
 
 ### 3. Shadow evidence (US3–US4)
 
+In #236 use supplied snapshots and observations only. W5 owns the live
+diff, producer and pilot evidence.
+
 After testing the timing path and coordinating bucket IDs with #230,
 classify drafts using a complete snapshot of the event's base and head.
 Each draft producer must record a selection. If it never executes,
@@ -192,13 +223,14 @@ keep #238 detail nested and optional. Coordinate changes serially with
 
 ### 4. Acceptance and rollout
 
-Before merge, require simulated-quota weekly parity with fixtures, a
-separate check against available organic history, measured overhead under
-10 seconds per job and full-suite evidence on the candidate. No synthetic
-result counts as live evidence. Do not wait for a new `main` cohort to
-implement or test shadow reporting.
+Before #236 merges, require the [tools checks](quickstart.md#pre-merge-evidence-after-approval):
+safe defaults including upgrades, regressions, simulated-quota fixture
+parity, separate reconciliation against available organic history, real
+observer overhead under 10 seconds per job and full existing candidate
+suite evidence. No workflow evidence is claimed from synthetic results.
+Missing integration evidence blocks its owning PR, not the tools.
 
-After merge, CI maintainers under #232 verify actual weekly execution,
+After integration and authorization, CI maintainers under #232 verify actual weekly execution,
 at least 30 comparable organic runs per event class and matched periods
 around confirmed upstream checkpoint batching before considering #241.
 Missing samples stay provisional. On lost signal or missed failure, retain full execution,

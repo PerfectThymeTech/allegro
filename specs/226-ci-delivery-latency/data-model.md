@@ -28,9 +28,15 @@ including on replay and slice recovery. A missing required leg is not a
 smaller inventory. Keep applicable history fixed in `Shadow.selection`;
 unknown membership or missing outcomes make comparison incomplete.
 
-`Receipt` is gate evidence, not a timing record. Its identity is the
+Use the [landed identity table](contracts/delivery.md#candidate-inventory)
+on both fresh reads and replay. When #232 totals runner demand across
+workflows, include separate Windows costs once, never in the Foundation denominator.
+
+`Receipt` is future gate evidence, not a timing record. Its identity is the
 Foundation event occurrence and candidate, attempt and required job/OS
-as defined in the contract. No signal, profile, slice or notice can mint it.
+as defined in the contract. #236 tests synthetic cases only; no signal,
+profile, slice or notice can mint it. Offline `Shadow.selection` fixtures
+do not count toward pilot coverage.
 
 Queued → running → terminal (success, failure, cancellation, skipped,
 timeout or other provider outcome). Cancellation can bypass either earlier

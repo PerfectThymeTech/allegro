@@ -1,6 +1,10 @@
 # Foundation delivery contract v1
 
-Reader and proposed integration contracts. See the [metric definitions](../data-model.md).
+Reader and proposed integration contracts. See the [metric definitions](../data-model.md)
+and [integration register](../plan.md#integration-register). #236 supports
+explicit reads, opt-in local observation and offline replay only. Workflow
+triggers, summaries, writes, gate enforcement and live selection below are
+obligations of later integrations, not capabilities activated by this PR.
 
 ## Maintainer reader
 
@@ -42,8 +46,19 @@ history, truncation or rate exhaustion. No validation job depends on it.
 
 For `ci.yml` drafts, ready heads, merge groups, main and validated Foundation
 dispatches, the core is `native` (Ubuntu), `images`, `terraform` and `e2e`
-(journey). The two changes are independent. These are expected memberships,
-not evidence that either proposal has landed.
+(journey). The two changes are independent.
+
+At [#253's landed revision](https://github.com/PerfectThymeTech/allegro/commit/4d5b5a92cf85edfdf6e4145d512d213da5376c64):
+
+| Workflow (Actions ID) | File blob | Event and job identity |
+| --- | --- | --- |
+| [Foundation CI](https://github.com/PerfectThymeTech/allegro/blob/4d5b5a92cf85edfdf6e4145d512d213da5376c64/.github/workflows/ci.yml) (`398048547`) | `4b9283f992c5c9a22341caa178baa29e2d121999` | `pull_request`, `merge_group`, `push` to main: core only, `native` on `ubuntu-24.04`. `workflow_dispatch` stays diagnostic. |
+| [Windows validation](https://github.com/PerfectThymeTech/allegro/blob/4d5b5a92cf85edfdf6e4145d512d213da5376c64/.github/workflows/windows-validation.yml) (`457635107`) | `ef7c7901767b19fbc8a00a702b245f3cffd2d2b7` | `windows` on `windows-2022`, `schedule` and `workflow_dispatch` separately. No candidate slots. |
+
+Verify repository, path, workflow ID and event before mapping a blob.
+The first Foundation row below is historical; the third is #253. The
+#235 rows are fixture cases until their exact revisions are verified.
+This models membership, not proof that live receipt checks already exist.
 
 | #253 in revision | #235 in revision | Mandatory results and distinct receipts |
 | --- | --- | --- |
@@ -167,7 +182,9 @@ starts or cleanup is interrupted, reconstruct available history and flag
 the absent summary and fields. Preserve even runs with zero jobs. Missing
 emission after a producer ran is a reporting defect, not a validation failure.
 
-**#238/#242 handoff.** #238 owns #223 profile production, parity, retention
+**#238/#242 handoff.** [#238 T024](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7799807769)
+recognizes the Windows identity above, not artifact wiring. Keep unknown
+restore signals unknown. #238 owns #223 profile production, parity, retention
 and benchmark decisions. Confirm artifact name, schema, cache signals and
 scope with that owner before separate wiring. Join optional validated totals
 only by repository, workflow, event, job, run, attempt, platform and actual

@@ -1,7 +1,7 @@
 # Validate CI delivery measurement
 
-For the **future implementation**, from the repository root. The current
-PR phase adds design documents only. Use the [prepared locked environments](../../docs/development-setup.md)
+For #236 after renewed approval, from the repository root. Use the
+[prepared locked environments](../../docs/development-setup.md)
 and the existing [test prerequisites](../../docs/testing.md). No benchmark
 dispatch, deployment, live service or write credential is needed.
 
@@ -16,6 +16,12 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
 ```
 
+- Compare a clean environment and an upgrade with observation unset,
+  invalid and explicitly enabled in a fresh temporary directory. Compare
+  command arguments, discovery, counts and status on success, failure,
+  interruption and write error. Absent/invalid settings cause no new files,
+  network requests, notices or actions. Imports are inert; only explicit
+  local observation may write sanitized records.
 - Replay the [Ubuntu example](research.md#measure-the-wait-separately)
   offline. Expect queue 1,347 s and execution 1,036 s. Two concurrent
   60 s jobs use two runner-minutes, not two minutes of elapsed latency.
@@ -34,7 +40,7 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
   a change keeps its original mapping. An unknown or unverified blob must
   retain clocks but cannot establish coverage, parity or a 30-run baseline.
   Never promote a fixture or branch digest. Compare CLI and weekly replay.
-- Exercise the reducer for each revision against its expected jobs
+- Exercise the offline receipt contract for each revision against its expected jobs
   on drafts, ready PRs, groups, main and validated dispatch. Remove each
   mandatory result or receipt in turn, change the SHA, replay
   a draft or prior attempt, skip an audit or cancel a job: each must block
@@ -56,16 +62,17 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
   results must not change. Never infer profile cache kind from a uv hit.
 - Replay draft → ready → draft → ready on one head, then a new revision.
   Each ready event starts distinct full validation even with the controller
-  disabled. With a fake GitHub client, assert the [controller](contracts/delivery.md#pr-cancellation)
-  reads both IDs and order twice and requests only the proven older ID.
+  disabled in the model. Supply two metadata snapshots to the offline
+  [controller decision](contracts/delivery.md#pr-cancellation); expect
+  only the proven older ID, never a network request.
 - Expect no writes for stale or duplicate notifications after completion,
   tied timestamps, incomplete timelines, mismatched workflow IDs, other
   PRs, reruns, three overlapping main pushes, rebuilt groups or dispatch.
   Change the head, latest transition, attempt or target completion on the
   final read; simulate API errors. Protect queued and running ready work
   even when older events arrive last. Never cancel live runs in tests.
-- Verify only the default-branch controller has cancellation authority
-  among the three workflows. Reject PR checkout, caches or artifact use.
+- Assert #236 introduces no workflow changes, write permissions or live
+  controller. Test the proposed trust constraints on fixtures only.
   Delay each independent required result: `Project checks`
   evaluates only its candidate jobs and the report waits for the last applicable signal
   (including SDD for PR/group, not main).
@@ -86,23 +93,34 @@ python3 code/tools/scripts/ci_delivery.py --from 2026-12-15T00:00:00Z --until 20
 python3 code/tools/scripts/ci_delivery.py --from "$FROM" --until "$UNTIL" --windows
 ```
 
-For the last command choose `FROM` and `UNTIL` after #253 lands. Check
+For the last command choose `FROM` and `UNTIL` after `4d5b5a9`. Check
 separate nightly/manual reports without triggering a run. Reconcile available
 organic history against provider records and record landed commit, workflow
 path, blob and events for each mapping. Verify the named dependencies and
 required commands against the landed workflow, not the proposed diff.
 Check section order, denominators and exclusions against [the model](data-model.md).
 For one recent completed run, time a maintainer locating the queue,
-phases and outcome (≤2 minutes). Compare each applicable platform's summary to actual
-step clocks and counts, including a failing run. Measure cumulative
-observer wall time including output and cleanup on success and failure;
-reject any job at or above 10 s. Verify that independent statuses remain
-visible and the browser profile is never added twice. Require real full
-candidate validation, unchanged tests and scans, summary and notice
-round-trip and a selection when the draft producer ran. Record available
-samples and gaps. Fixtures cannot substitute for live evidence.
+phases and outcome (≤2 minutes). Record unavailable detail honestly.
+Measure real local observer work on existing invocations, including setup,
+collection, serialization, output and cleanup on success and failure.
+Record elapsed overhead by job and sample, not an average or a guessed
+CI delta; reject any job at or above 10 s. Require regression results and
+the existing full hosted suite on the exact tools candidate, unchanged
+Ubuntu checks, scans and all applicable independent results. Record run IDs,
+revision, exclusions and gaps in [the ledger](gates.md). Do not substitute
+fixture counts or separate Windows runs for hosted candidate evidence.
 
-## Post-merge verification under #232
+## Dedicated integration evidence
+
+After #236 lands, repeat the relevant cases against the actual integrations
+in the [register](plan.md#integration-register). W1 verifies live notice
+round-trip and the complete wired overhead; W2 verifies bounded reporting;
+W3 verifies real ready transitions and receipts; W4 tests the isolated
+controller without cancelling live runs; W5 compares emitted selections
+to full draft results. Each PR records its own evidence before merge.
+Absent wiring is expected in #236, not a pass for any of these checks.
+
+## Post-integration verification under #232
 
 CI maintainers verify actual weekly execution against on-demand output
 for the same history and cutoff before considering #241. Use only
