@@ -75,3 +75,5 @@ on the human's behalf.
 - 2026-12-17 — implement session: T013–T015 (Phase 5: US3 — Located failures and cleanup)
 - 2026-12-17 — T013–T015: tools 757 passed, 4 opt-in image tests skipped. Real Linux Chrome rendered the valid fixture, classified malformed syntax, and blocked a loopback image with no request received. A real hung launcher and child stopped at the test deadline. Full split and verified offline direct paths matched 220 documents, 101 diagrams and all 404 ordered location/phase outcomes. CodeQL: 0 alerts. Native fixtures run in both CI jobs; hosted results not yet confirmed. No benchmark dispatch or qualification.
 - 2026-12-17 — paused after T015: Phase 5: US3 — Located failures and cleanup (P1) done
+- 2026-12-17 — resumed: T016 after phase 5 (PR #237 comment 7792596548). Windows job 153963370638 failed T013: launcher delegate matched the child profile argument. Restrict marker to the child; preserve deadline and cleanup assertions (SC-004).
+- 2026-12-17 — implement session: T016–T019 (Phase 6: US5 — Qualify each platform independently); no T018 dispatch authorization.

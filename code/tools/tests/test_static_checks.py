@@ -2203,13 +2203,15 @@ def test_real_renderer_deadline_reaps_hanging_launcher_and_child(tmp_path, monke
 
     location = docs.DiagramLocation(Path("docs/hang.md"), 3, 0)
     observation = docs.BrowserObservation(docs.Timings(1), location, tmp_path)
+    # Only the child should match, not the Windows venv launcher's Python delegate.
     command = [
         sys.executable,
         "-c",
         "import subprocess, sys, time; "
-        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)', sys.argv[1]]); "
+        "profile = '--user-data-dir=' + sys.argv[1]; "
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)', profile]); "
         "print(p.pid, flush=True); time.sleep(30)",
-        f"--user-data-dir={tmp_path}",
+        str(tmp_path),
     ]
     log = tmp_path / "hang.log"
     with pytest.raises(docs.RendererError, match="diagram_renderer_timeout"):
