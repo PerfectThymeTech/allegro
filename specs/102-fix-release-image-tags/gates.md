@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 5
 plan: done
 tasks: done
-analyze: in-progress
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -143,3 +143,5 @@ on the human's behalf.
 - 2026-12-17 — clarify round 5: 0 questions; role and hold acceptance criteria are clear
 - 2026-12-17 — plan revalidated against final FR-010 and SC-004 permission criteria
 - 2026-12-17 — tasks revalidated against final access model, hold prerequisites and recovery guard
+- 2026-12-17 — task T038 now explicitly sequences hold proof before workflow transfer per Q2
+- 2026-12-17 — tasks revalidated after explicit CI-owner transfer sequence

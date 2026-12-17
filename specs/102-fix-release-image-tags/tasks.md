@@ -101,7 +101,7 @@ recorded in [gates.md](gates.md). Hold affected retries, repairs and
 releases. No task here authorizes shared YAML, live infrastructure or
 permission changes.
 
-- [ ] T038 Record the approved trust model, independent review evidence and linked, separately owned platform and CI work in `specs/102-fix-release-image-tags/gates.md`. Before transferring the existing workflow diff or enabling integration, CI and release owners must prove a protected hold for both writers and direct manual copies, including old refs, historical reruns and absent/invalid activation settings. The dedicated CI-owner PR must test this hold and exact permissions for trusted publishers, PRs, classifier and smoke. Do not edit shared workflow wiring or work on a live target in this feature PR (FR-010, FR-019, FR-017–018, SC-007).
+- [ ] T038 Record the trust model, independent review evidence and linked, separately owned platform and CI work in `specs/102-fix-release-image-tags/gates.md`. CI and release owners must first prove a protected hold for both writers and direct manual copies, including old refs, historical reruns and absent/invalid activation settings. Only after that proof, transfer the existing workflow diff to a dedicated CI-owner PR with tests for the hold and exact permissions for trusted publishers, PRs, classifier and smoke. Do not edit shared workflow wiring or work on a live target in this feature PR (FR-010, FR-019, FR-017–018, SC-007).
 
 ## Phase 8: US1 — interrupted copies and content proof (P1)
 
