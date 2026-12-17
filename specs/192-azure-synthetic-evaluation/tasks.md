@@ -161,15 +161,19 @@ to #119 or #252, or completion of consumer T033 are authorized by this task list
 - [X] T058 CRITICAL: Reproduce a valid planted email followed by a null or malformed PII entity scoring all three checks true. In `synthetic_evaluation/worker.py` validate the entire entity list before accepting the match. Test malformed entries before and after the match, no passing receipt or payload logging, and the valid fixture per FR-020, SC-004, US2/AC4, plan §6 and T019/T021 (contradicts).
 - [X] T059 Test delayed admission with the existing 420-second queue fixture. In `synthetic_control/admission.py` and `synthetic_app.tf` anchor the execution-scoped missing-completion alert to original dispatch + 1,800 seconds, not admission + 1,800. Verify the threshold before and at expiry, controller-only completion correlation and content-free telemetry; update the runbook per FR-019, plan §7 and T015/T033 (partial).
 
-## Phase 13: US1 – Prove application-only preservation (P1)
+## Phase 13: US1 – Validate account labels and prove application-only preservation (P1)
 
 Independent test: a reviewed no-op and image-only application update succeed
 against a frozen mock allocation. Invalid proof never reaches apply.
+For both account types, preflight and the private client must agree at
+63 and 64 characters. T070–T071 extend T005/T021; IDs preserve prior history.
 
 - [ ] T060 [P] [US1] Add failing plan and apply cases in `code/tools/tests/test_terraform_delivery.py` for both eligible apps, no-op, incomplete inventory, changed service output, protected network/DNS/monitoring drift, inherited access changes, grants, unknowns, moves, imports, mixed lifecycle, stale proof, swapped bytes, lost freeze and missing fresh whole-configuration approval (FR-001/002/004/005, SC-001/002/007).
 - [ ] T061 [P] [US1] Exercise a read-only same-root #252 consumer in `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl`: all six fields match the sole allocation, no added grants or resources, absent when off. Preserve existing disabled and retirement tests (FR-002, SC-007).
 - [ ] T062 [US1] After T060, derive the closed preservation class in `code/tools/scripts/synthetic_plan.py` using [data-model.md: Plan.class, Plan.boundary_sha256](data-model.md#preservation-proof) and the [saved-plan rules](contracts/evaluation.md#preservation-only-saved-plans); compare complete authenticated observations and exact app image/manifest changes. Reject uncertain proof without fallback; preserve isolated lifecycle classes (FR-001/002/005, SC-007).
 - [ ] T063 [US1] After T062, bind that proof and class into the protected manifest in `code/tools/scripts/terraform_delivery.py`; revalidate identical saved bytes, fresh evidence, state, expiry, lock, idle, freeze and all approvals at apply. Use doubles for the positive proof source only; no live fallback. Update `docs/runbooks/terraform-delivery.md` with denial and recovery, retaining #251 (FR-001–FR-005, SC-001/002/007).
+- [ ] T070 [P] [US1] Add a failing parameterized regression in `code/tools/tests/test_validate_environment.py` and `code/tools/tests/test_synthetic_worker.py` for `names.model` and `names.language` independently. For each, a valid 63-character label must pass both configuration and private-host checks; 64 must fail both. Use matching private DNS doubles, check the exact field and `invalid_format` without echoing the label, and require rejection before provisioning (FR-001/010, US1/AC10, SC-001, T005/T021).
+- [ ] T071 [US1] After T070, cap the shared `ACCOUNT` full match in `code/tools/scripts/synthetic_evidence.py` at 63 total characters for model and Language per [data-model.md: Environment.names](data-model.md#evaluation-environment-and-evidence). Preserve existing syntax, uniqueness, other names and `code/tools/synthetic_protocol.py` hostname and address checks. Rerun both boundary pairs and the disabled-configuration cases (FR-001/010, US1/AC10, SC-001).
 
 ## Phase 14: US2 – Resolve one original Start offline (P1)
 
@@ -184,8 +188,8 @@ results permit only named cleanup, and unknown starts cannot release the slot.
 ## Phase 15: US3 – Guard the revised handoff (P2)
 
 - [ ] T068 [US3] Extend `code/tools/tests/test_static_checks.py` with in-memory mutations of the active spec (including FR-002/024 and SC-007/008), plan, tasks (T028/T030), contract, quickstart, runbook and `docs/testing.md`. Reject obsolete foundation coupling, inverted dependencies or missing exact-revision T033 before #252 integration and merge. Permit only explicitly historical statements; verify both activation holds and privacy/release gates (FR-023/024, SC-008).
-- [ ] T069 [US3] After T061, T063, T067 and T068, run `specs/192-azure-synthetic-evaluation/quickstart.md` offline and the repository checks. Add regressions in `code/tools/tests/test_synthetic_control.py` for either hold independently blocking admission, absent/invalid configuration and upgrades with old manifests or uncertain records producing no new side effects. Exercise smoke and suite separately. Record only observed evidence in `specs/192-azure-synthetic-evaluation/research.md`, then reconverge and request independent review (SC-001–SC-008).
+- [ ] T069 [US3] After T061, T063, T067, T068 and T071, run `specs/192-azure-synthetic-evaluation/quickstart.md` offline and the repository checks. Add regressions in `code/tools/tests/test_synthetic_control.py` for either hold independently blocking admission, absent/invalid configuration and upgrades with old manifests or uncertain records producing no new side effects. Exercise smoke and suite separately. Record only observed evidence in `specs/192-azure-synthetic-evaluation/research.md`, then reconverge and request independent review (SC-001–SC-008).
 
-T060/T061 and T064/T065 are parallel test pairs within their phases. T068
+T060/T061/T070 and T064/T065 are parallel test groups within their phases. T068
 can be verified with document fixtures alone. Complete one phase per session.
-Do not implement any of T060–T069 before the revised design is approved.
+Do not implement any of T060–T071 before the revised design is approved.
