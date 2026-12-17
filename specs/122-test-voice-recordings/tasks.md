@@ -7,8 +7,9 @@
 
 Paths are repository-relative. Within each phase write tests first, confirm
 they fail for the intended reason, then implement and rerun. `[P]` denotes
-independent files after prerequisites. Keep work behind the disabled default
-until the final configuration task. No task authorizes deployment.
+independent files after prerequisites. Keep recording unavailable in every
+environment throughout #194. [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+owns activation. No task authorizes publication, deployment or live calls.
 
 ## Phase 1: Setup
 
@@ -107,8 +108,8 @@ access and audit without requesting a playback stream.
 - [X] T043 [P] Update `docs/conversation-endpoints.md` and `docs/configuration-guide.md` for versioned contracts, disclosure, opt-in, scope, flag and future run and #158 copy obligations including destination permission, disclosure and unchanged expiry (FR-024–026).
 - [X] T044 [P] Document alerts, audit reconciliation, deletion requests, recovery, controlled rollout and rollback in `docs/runbooks/monitoring.md`, `docs/runbooks/recordings.md` and `docs/environments.md`. Include cost/quota checks and drift response (FR-026).
 - [X] T045 Record deterministic results, live protocol, owners and pending post-deployment `int` SC-003/004 measurements in `docs/capacity.md` per `specs/122-test-voice-recordings/quickstart.md`. For SC-003 report first rendered sample within 2 s at silent and audible offsets and audible output within the same 2 s at audible starts; verify gaps preserve session time. Neither first byte nor local results qualify.
-- [X] T046 After controls and docs, set explicit `int` availability and storage binding only in `code/infra/environments/int/int.tfvars.json`; obtain reviewed fingerprint via `code/management/management_app/fingerprint.py`. Verify image compatibility and mocked plan. No apply or live calls.
-- [X] T047 Run the full local gates in `specs/122-test-voice-recordings/quickstart.md`, including `code/tools/scripts/ci.py` checks, browser, e2e, Terraform, documentation and existing supply-chain checks. Record safe evidence and outstanding live obligations in `specs/122-test-voice-recordings/gates.md` via the ledger tool.
+- [ ] T046 Preserve the unbound upgrade from `main` (FR-002, FR-010, FR-026, SC-001). First demonstrate the current `int` drift with the quiet comparison in [quickstart](quickstart.md). Extend `code/infra/terraform/app_environment/tests/composition.tftest.hcl` for no recording settings, storage, endpoint, grants, diagnostics or alerts when unbound. Extend `code/e2e/tests/test_live_journey.py` for an unbound voice call with and without a recording request: admission succeeds with no recording, clients, workers, routes, polling or storage effects. Retain bound-disabled cleanup, invalid configuration, opt-in and non-test rejection coverage. Restore `code/infra/environments/int/int.tfvars.json` exactly from the reviewed `main` base (omit the binding; preserve both image pins and the unbound fingerprint). Update `docs/configuration-guide.md`, `docs/environments.md` and `docs/runbooks/recordings.md` in the same change to distinguish unbound delivery from future #267 activation and bound rollback. Verify zero environment diff and all disabled-increment checks in [quickstart](quickstart.md).
+- [ ] T047 After T046, rerun the checks in `specs/122-test-voice-recordings/quickstart.md`, including `code/tools/scripts/ci.py` checks, browser, e2e, mocked Terraform, documentation and existing supply-chain checks. Verify no unbound monitoring of [data-model.md](data-model.md) `Audit.lastProgressMs` and retain the bound five-minute stall regression. Record safe results and #267's outstanding live obligations in `specs/122-test-voice-recordings/gates.md` via the ledger tool. Require fresh convergence, Project checks and independent reviews of the revised increment.
 
 ## Dependencies and implementation strategy
 
@@ -116,8 +117,8 @@ Setup → foundation → US2 → US1 → US7 is the **local capture MVP** with
 injected storage. It is not releasable alone. US4 can use vectors after
 foundation. US4 → US3, US6 and US5; US6 also needs US2 settings. Finish all
 stories before Phase 10 and run convergence. Serialize edits to shared
-routes, composition and fixtures. No activation until the complete boundary
-is verified.
+routes, composition and fixtures. T046 and T047 are sequential and require
+renewed approval. Activation is outside this task list.
 
 Parallel test pairs after predecessors: US2 T007/T008, US1 T013/T014,
 US7 T020/T021, US4 T023/T024, US3 T028/T029, US6 T032/T033 and US5
