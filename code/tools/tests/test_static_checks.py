@@ -2197,6 +2197,28 @@ def test_diagram_failure_is_located_and_stops_only_owned_processes(
             assert browser in stopped
 
 
+def test_real_renderer_deadline_reaps_hanging_launcher_and_child(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import verify_docs as docs
+
+    location = docs.DiagramLocation(Path("docs/hang.md"), 3, 0)
+    observation = docs.BrowserObservation(docs.Timings(1), location, tmp_path)
+    command = [
+        sys.executable,
+        "-c",
+        "import subprocess, sys, time; "
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)', sys.argv[1]]); "
+        "print(p.pid, flush=True); time.sleep(30)",
+        f"--user-data-dir={tmp_path}",
+    ]
+    log = tmp_path / "hang.log"
+    with pytest.raises(docs.RendererError, match="diagram_renderer_timeout"):
+        docs.run_renderer(command, docs.environment(), log, observation, timeout=2)
+    assert observation.launched is not None and observation.ready is None
+    assert int(log.read_text().strip()) in {child.pid for child in observation.owned}
+    assert not any(child.is_running() for child in observation.owned)
+
+
 @pytest.mark.parametrize("tool", ["npm", "npx"])
 @pytest.mark.parametrize(
     "platform,node_available,script_available,error",

@@ -10,16 +10,18 @@ import argparse
 import base64
 import hashlib
 import json
+import math
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -45,6 +47,16 @@ class DiagramLocation:
     path: Path
     line: int
     index: int
+
+    def report_failure(self, category: str) -> None:
+        event = {
+            "event": "diagram_render_failed",
+            "document": self.path.as_posix(),
+            "line": self.line,
+            "diagram_index": self.index,
+            "category": category,
+        }
+        print(json.dumps(event), flush=True)
 
 
 @dataclass(frozen=True)
@@ -117,6 +129,7 @@ class BrowserObservation:
     launched: int | None = None
     ready: int | None = None
     finished: int | None = None
+    owned: list[psutil.Process] = field(default_factory=list)
 
     @contextmanager
     def measure(self):
@@ -153,6 +166,11 @@ class BrowserObservation:
             children = process.children(recursive=True)
         except psutil.Error:
             return False
+        # The launcher can exit before Chromium. Keep the observed process identities,
+        # not just PIDs, so cleanup still works after a child has been reparented.
+        for child in children:
+            if child not in self.owned:
+                self.owned.append(child)
         for child in children:
             try:
                 args = child.cmdline()
@@ -162,19 +180,23 @@ class BrowserObservation:
                 return True
         return False
 
-    def wait(self, process: psutil.Popen) -> int:
-        deadline = self.started + 300_000_000_000
+    def wait(self, process: psutil.Popen, timeout: float) -> int:
+        timeout = min(timeout, 300)
+        deadline = self.started + int(timeout * 1_000_000_000)
         marker = self.profile / "DevToolsActivePort"
         try:
             while (result := process.poll()) is None:
                 if time.monotonic_ns() >= deadline:
-                    raise subprocess.TimeoutExpired("renderer", 300)
+                    raise subprocess.TimeoutExpired("renderer", timeout)
                 if self.launched is None and self.browser_started(process):
                     self.launched = time.monotonic_ns()
                 if self.launched is not None and marker.is_file():
                     self.ready = time.monotonic_ns()
-                    return process.wait(timeout=max(0, (deadline - self.ready) / 1_000_000_000))
+                    result = process.wait(timeout=max(0, (deadline - self.ready) / 1_000_000_000))
+                    break
                 time.sleep(POLL_MS / 1000)
+            if time.monotonic_ns() >= deadline:
+                raise subprocess.TimeoutExpired("renderer", timeout)
             return result
         finally:
             self.finished = time.monotonic_ns()
@@ -243,6 +265,12 @@ def renderer_browser(prepared: str, values: dict[str, str]) -> tuple[str, str]:
     return browser, match[1]
 
 
+def diagnostic_tail(log: Path, size: int) -> bytes:
+    with log.open("rb") as diagnostic:
+        diagnostic.seek(max(0, log.stat().st_size - size))
+        return diagnostic.read(size)
+
+
 def run_renderer(
     arguments: list[str],
     values: dict[str, str],
@@ -256,33 +284,47 @@ def run_renderer(
         log.open("w", encoding="utf-8") as output,
         observation.measure() if observation else nullcontext(),
     ):
-        process = psutil.Popen(
-            arguments,
-            cwd=cwd or ROOT,
-            env=values,
-            stdin=subprocess.DEVNULL,
-            stdout=output,
-            stderr=output,
-        )
+        try:
+            process = psutil.Popen(
+                arguments,
+                cwd=cwd or ROOT,
+                env=values,
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=output,
+            )
+        except OSError, psutil.Error:
+            raise RendererError("diagram_renderer_unavailable") from None
         try:
             try:
-                result = observation.wait(process) if observation else process.wait(timeout=timeout)
+                result = (
+                    observation.wait(process, timeout)
+                    if observation
+                    else process.wait(timeout=timeout)
+                )
             except subprocess.TimeoutExpired, psutil.TimeoutExpired:
                 output.flush()
-                with log.open("rb") as diagnostic:
-                    diagnostic.seek(max(0, log.stat().st_size - 16384))
-                    tail = diagnostic.read(16384)
+                tail = diagnostic_tail(log, 16384)
                 phase = (
                     "mermaid_started"
                     if b"Generating single mermaid chart" in tail
                     else "launcher_or_package"
                 )
                 raise RendererError("diagram_renderer_timeout:" + phase) from None
+            output.flush()
+            tail = diagnostic_tail(log, 65536).lower() if observation else b""
+            if (
+                b"net::err_proxy_connection_failed" in tail
+                or b"net::err_tunnel_connection_failed" in tail
+            ):
+                raise RendererError("diagram_network_blocked")
             if result != 0:
-                output.flush()
-                raise RendererError("diagram_renderer_failed:" + build_failure_category(log))
+                category = build_failure_category(log)
+                if b"lexical error on line" in tail or b"no diagram type detected" in tail:
+                    category = "diagram_syntax_invalid"
+                raise RendererError("diagram_renderer_failed:" + category)
         finally:
-            stop([process])
+            stop([process, *observation.owned] if observation else [process])
 
 
 def discover_documents(root: Path) -> list[Path]:
@@ -327,6 +369,7 @@ def validate_documents(paths: list[Path], root: Path) -> Corpus:
     resolved_root = root.resolve()
     for path in paths:
         relative = path.relative_to(root)
+        display = json.dumps(relative.as_posix())[1:-1]
         tokens = parser.parse(path.read_text(encoding="utf-8"))
         titles = [
             tokens[i + 1].content
@@ -334,22 +377,23 @@ def validate_documents(paths: list[Path], root: Path) -> Corpus:
             if token.type == "heading_open" and token.tag == "h1"
         ]
         if len(titles) != 1:
-            raise ValueError(f"document_requires_one_title: {path}")
+            raise ValueError(f"document_requires_one_title: {display}")
         references: dict[Path, set[str]] = {}
         for token in tokens:
             if token.type == "fence" and token.info.strip() == "mermaid":
                 if token.map is None:
-                    raise ValueError(f"missing_diagram_location: {path}")
+                    raise ValueError(f"missing_diagram_location: {display}")
                 location = DiagramLocation(relative, token.map[0] + 1, len(diagrams))
                 if not token.content.strip():
-                    raise ValueError(f"empty_mermaid_diagram: {path}:{location.line}")
+                    location.report_failure("empty_mermaid_diagram")
+                    raise ValueError(f"empty_mermaid_diagram: {display}:{location.line}")
                 diagrams.append(Diagram(location, token.content))
             for child in token.children or []:
                 if child.type not in {"link_open", "image"}:
                     continue
                 reference = child.attrGet("src" if child.type == "image" else "href") or ""
                 if not isinstance(reference, str):
-                    raise ValueError(f"invalid_local_document_link: {path}")
+                    raise ValueError(f"invalid_local_document_link: {display}")
                 target = urlsplit(reference)
                 if not target.scheme and not target.netloc and (target.path or target.fragment):
                     resolved = (
@@ -358,7 +402,7 @@ def validate_documents(paths: list[Path], root: Path) -> Corpus:
                         else path.resolve()
                     )
                     if not resolved.is_relative_to(resolved_root) or not resolved.is_file():
-                        raise ValueError(f"invalid_local_document_link: {path}")
+                        raise ValueError(f"invalid_local_document_link: {display}")
                     anchors = references.setdefault(resolved.relative_to(resolved_root), set())
                     if target.fragment:
                         anchors.add(unquote(target.fragment))
@@ -374,7 +418,8 @@ def validate_documents(paths: list[Path], root: Path) -> Corpus:
                 text = (root / target_path).read_text(encoding="utf-8")
                 fragments[target_path] = heading_fragments(parser.parse(text))
             if not anchors.issubset(fragments[target_path]):
-                raise ValueError(f"invalid_local_document_fragment: {root / source}")
+                display = json.dumps(source.as_posix())[1:-1]
+                raise ValueError(f"invalid_local_document_fragment: {display}")
     return Corpus(documents, diagrams)
 
 
@@ -646,6 +691,43 @@ def candidate_renderer(downloads: Path, matched_key: str | None = None, *, prefi
         yield Candidate(command, key, hit)
 
 
+@contextmanager
+def diagram_events(location: DiagramLocation):
+    index = location.index
+    print(json.dumps({"event": "diagram_render_started", "diagram_index": index}), flush=True)
+    try:
+        yield
+    except RendererError as error:
+        location.report_failure(str(error))
+        raise
+    except KeyboardInterrupt, SystemExit:
+        location.report_failure("diagram_renderer_cancelled")
+        raise
+    except Exception:
+        category = "diagram_renderer_failed:unclassified"
+        location.report_failure(category)
+        raise RendererError(category) from None
+    print(json.dumps({"event": "diagram_render_passed", "diagram_index": index}), flush=True)
+
+
+def validate_svg(path: Path) -> None:
+    try:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError
+        svg = ET.parse(path).getroot()
+        view_box = [float(value) for value in svg.get("viewBox", "").split()]
+        if (
+            svg.tag not in {"svg", "{http://www.w3.org/2000/svg}svg"}
+            or len(view_box) != 4
+            or not all(map(math.isfinite, view_box))
+            or min(view_box[2:]) <= 0
+            or len(list(svg.iter())) < 5
+        ):
+            raise ValueError
+    except ET.ParseError, OSError, ValueError, LookupError:
+        raise RendererError("rendered_diagram_empty_or_invalid") from None
+
+
 def render(
     corpus: Corpus,
     values: dict[str, str],
@@ -654,25 +736,39 @@ def render(
     browser: str,
     candidate: Candidate | None = None,
 ):
-    renderer = candidate.command if candidate else renderer_command(values, offline=True)
+    values = {**values, "NPM_CONFIG_OFFLINE": "true", "UV_OFFLINE": "1", "UV_NO_SYNC": "1"}
+    renderer = candidate.command if candidate else None
     for item in corpus.diagrams:
-        with tempfile.TemporaryDirectory(prefix="caller-diagrams-") as temporary:
+        with (
+            diagram_events(item.location),
+            tempfile.TemporaryDirectory(prefix="caller-diagrams-") as temporary,
+        ):
+            if renderer is None:
+                renderer = renderer_command(values, offline=True)
             directory = Path(temporary)
             configuration = directory / "browser.json"
             index = item.location.index
             profile = directory / f"profile-{index}"
             profile.mkdir()
-            configuration.write_text(
-                json.dumps({"executablePath": browser, "userDataDir": str(profile)}),
-                encoding="utf-8",
-            )
+            # The CLI serves its bundled modules via Puppeteer interception. Force all
+            # other requests, including IP literals and loopback, through an unresolvable proxy.
+            config = {
+                "executablePath": browser,
+                "userDataDir": str(profile),
+                "args": [
+                    "--disable-background-networking",
+                    "--disable-quic",
+                    "--proxy-server=http://offline.invalid",
+                    "--proxy-bypass-list=<-loopback>",
+                    "--host-resolver-rules=MAP * ~NOTFOUND",
+                ],
+            }
+            configuration.write_text(json.dumps(config), encoding="utf-8")
             diagram = directory / f"diagram-{index}.mmd"
-            rendered = output / f"{item.location.path.stem}-{index}.svg"
-            rendered.unlink(missing_ok=True)
+            rendered = diagram.with_suffix(".svg")
+            artifact = output / rendered.name
+            artifact.unlink(missing_ok=True)
             diagram.write_text(item.source, encoding="utf-8")
-            print(
-                json.dumps({"event": "diagram_render_started", "diagram_index": index}), flush=True
-            )
             run_renderer(
                 [
                     *renderer,
@@ -684,23 +780,12 @@ def render(
                     str(configuration),
                 ],
                 values,
-                output / f"renderer-{index}.log",
+                directory / "renderer.log",
                 BrowserObservation(timings, item.location, profile),
             )
             with timings.phase("svg", item.location):
-                svg = ET.parse(rendered).getroot()
-                view_box = svg.attrib.get("viewBox", "").split()
-                if (
-                    not svg.tag.endswith("svg")
-                    or len(view_box) != 4
-                    or float(view_box[2]) <= 0
-                    or float(view_box[3]) <= 0
-                    or len(list(svg.iter())) < 5
-                ):
-                    raise RendererError("rendered_diagram_empty_or_invalid")
-            print(
-                json.dumps({"event": "diagram_render_passed", "diagram_index": index}), flush=True
-            )
+                validate_svg(rendered)
+                shutil.copyfile(rendered, artifact)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -750,4 +835,5 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     main(sys.argv[1:])

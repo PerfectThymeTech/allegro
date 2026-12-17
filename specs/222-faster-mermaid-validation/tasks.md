@@ -45,7 +45,7 @@ source location when applicable and no remaining owned processes.
 
 - [X] T013 [P] [US3] Exercise nonzero exits, bounded diagnostics, hostile filenames, both timeout types and cancellation before and after launch in `code/tools/tests/test_static_checks.py` (FR-010, FR-011, SC-004).
 - [X] T014 [P] [US3] Exercise malformed Mermaid, invalid references, offline resource requests, missing or stale output, invalid SVG root, nonpositive view box and too few elements in `code/tools/tests/test_verify_docs.py` (FR-007, FR-012, FR-018).
-- [ ] T015 [US3] Apply sandboxed sequential rendering, outbound request blocking, deadlines, location-aware errors, fresh SVG checks and process-tree cleanup to both paths in `code/tools/scripts/verify_docs.py`. Verify T013–T014, including real valid and broken isolated fixtures on both native runners (FR-009–012, FR-017, SC-004–005).
+- [X] T015 [US3] Apply sandboxed sequential rendering, outbound request blocking, deadlines, location-aware errors, fresh SVG checks and process-tree cleanup to both paths in `code/tools/scripts/verify_docs.py`. Verify T013–T014, including real valid and broken isolated fixtures on both native runners (FR-009–012, FR-017, SC-004–005).
 
 ## Phase 6: US5 — Qualify each platform independently (P2)
 

@@ -99,6 +99,22 @@ def test_invalid_document_fails_even_after_a_valid_diagram(verify_docs, tmp_path
         assert str(error.value).endswith("broken.md:3")
 
 
+def test_empty_diagram_reports_safe_relative_location(verify_docs, tmp_path, capsys):
+    path = tmp_path / "empty.md"
+    path.write_text("# Title\n\n```mermaid\nflowchart LR\n```\n\n```mermaid\n\n```\n")
+    with pytest.raises(ValueError, match="empty_mermaid_diagram: empty.md:7"):
+        verify_docs.validate_documents([path], tmp_path)
+    assert events(capsys) == [
+        {
+            "event": "diagram_render_failed",
+            "document": "empty.md",
+            "line": 7,
+            "diagram_index": 1,
+            "category": "empty_mermaid_diagram",
+        }
+    ]
+
+
 def test_missing_corpus_fails_before_renderer_preparation(verify_docs, tmp_path, monkeypatch):
     monkeypatch.setattr(verify_docs, "ROOT", tmp_path)
     monkeypatch.setattr(verify_docs, "renderer_launcher", lambda: pytest.fail("unexpected launch"))
