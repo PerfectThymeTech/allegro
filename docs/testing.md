@@ -257,6 +257,33 @@ results. CI maintainers must reconcile the discrepancy and review the
 and #232 baseline before reconsidering enforcement. This report never
 authorizes selection, cancellation or activation.
 
+### Checkpoint batching handoff to #232
+
+After the separate integrations and operational approvals, CI maintainers
+must record all three checks in [#232](https://github.com/PerfectThymeTech/allegro/issues/232)
+before considering [#241](https://github.com/PerfectThymeTech/allegro/issues/241):
+
+1. Verify that the weekly schedule actually ran. Compare its results with
+   the on-demand report for the same retained history, UTC window and
+   cutoff, including retries, late arrivals, exclusions and gaps.
+2. Require at least **30 comparable completed organic runs per event class**
+   (PR, merge group and `main`). Separate draft and ready events, workflow
+   revisions, platforms, suite variants and cache states. A retry is not
+   a new sample. Do not fill gaps with manual dispatches, Windows diagnostics
+   or fixtures. Report sample sizes and keep smaller cohorts provisional.
+3. Pin the confirmed upstream batching adoption time. Match workloads on
+   either side and record dates, starts per day and per PR, runner-minutes
+   per day, cancelled share, coverage, missed failures and exclusions.
+   Compare median and p95 queue, execution, first failure and last required
+   result times, keeping Project latency separate. The initial targets
+   (cancelled share below 15% and median last signal below 30 minutes)
+   are not pass conditions or proof of recoverable savings.
+
+For this offline increment, run the delivery replay tests with
+`-k "demand_denominators or shadow_aggregates or quota_recovery"`.
+These check the calculations only. Do not dispatch benchmarks. Any
+discrepancy, lost signal or missed failure keeps full validation in place.
+
 ## Package history in CI
 
 **Candidate package history** must succeed for `Project checks` on drafts and ready PRs.
