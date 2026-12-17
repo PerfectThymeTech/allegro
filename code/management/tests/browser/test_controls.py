@@ -1,7 +1,6 @@
 """Shared controls in both themes on the owned browser-test host."""
 
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
@@ -12,6 +11,7 @@ from tests.browser.test_theme import MOTION, expect_ring, tab_to, token
 pytestmark = pytest.mark.browser
 
 USER = "controls-editor"
+FIELD_MARKER = "synthetic-field-marker-123"
 
 
 @pytest.fixture(scope="module")
@@ -19,7 +19,10 @@ def controls_host(editor_host_factory):
     from tests.conftest import configuration_graph_document
 
     with editor_host_factory(
-        graph=configuration_graph_document(), identities=(USER,), mode="local"
+        graph=configuration_graph_document(),
+        identities=(USER,),
+        mode="local",
+        privacy_marker=FIELD_MARKER,
     ) as host:
         yield host
 
@@ -562,7 +565,7 @@ def test_field_owner_error_survives_length_recovery(gallery: Page, fields: Locat
 
 def test_field_text_stays_local_and_inert(controls_page: Page, controls_host):
     page = controls_page
-    marker = "synthetic-field-marker-123"
+    marker = FIELD_MARKER
     sample = f'<strong id="{marker}">plain text</strong> & é中😀\n'
     observed = []
     page.on("console", lambda msg: observed.append(msg.text))
@@ -578,7 +581,7 @@ def test_field_text_stays_local_and_inert(controls_page: Page, controls_host):
     page.get_by_test_id("theme-toggle").click()
     expect(area).to_have_value(sample)
     observed.append(page.evaluate("JSON.stringify([localStorage, sessionStorage])"))
-    observed.append(Path(controls_host["log"]).read_text(encoding="utf-8", errors="replace"))
+    controls_host["check_privacy"]()
     assert not any(marker in entry for entry in observed)
 
 
