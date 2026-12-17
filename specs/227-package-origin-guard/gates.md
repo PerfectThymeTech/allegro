@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 1
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-17
 ---
 
@@ -105,3 +105,5 @@ on the human's behalf.
 - 2026-12-17 — Convergence pass 3 at 167fddc6: 15 FR, 5 SC, 15 scenarios, 9 edge cases, 4 plan decisions, 17 active principles and 23 tasks checked; no new implementation tasks. Focused pytest: Windows 144 passed, 3 platform skips (symlinks and chmod); Linux 147 passed. Ruff, pins, module checks, edited-file secrets and whitespace, 230 document link/structure checks and isolated complete history passed. No uploads, live tests or hosted dispatch. Full application CI and independent reviews remain required.
 - 2026-12-17 — Publication evidence: isolated GitHub merge c06e48b7 for e7517685 passed candidate; separate fresh all-ref checkout passed check --require-complete (17/17 advertised heads and tags, no drift). The shared developer checkout correctly rejected unrelated local-only histories. The documented Git Bash probe located 75b15452 on four unadvertised tips and passed for 167fddc6. No existing refs were removed or rewritten.
 - 2026-12-17 — converged after 3 pass(es); focused tests green
+- 2026-12-17 — review round 3: 0 applied, 0 rejected, 6 escalated
+- 2026-12-17 — Review round 3: the four decided threads cite landed fixes 2c14166, c023295 and e751768, but stay open as handoffs: local uv sync and pytest were denied and Project checks was pending at 503f4fd. Two new findings were escalated: pytest failure diagnostics (ci.py:548) and nested POSIX process-group ownership (ci.py:502).
