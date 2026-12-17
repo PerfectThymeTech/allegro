@@ -30,12 +30,97 @@ is not shared between hosts). The editor-host cases are timing-sensitive: do not
 commands (the documentation render, another suite) at the same time, because a build or startup
 that exceeds its deadline fails the test.
 
+To opt in **locally**, run `uv run --project code/tools --no-sync python code/tools/scripts/ci.py profile`
+from the repository root on a quiet, prepared machine. It runs the same `frontend` and
+`test` sequence once, in separate disposable projects, without splitting either suite.
+Only the full management pytest child receives a fresh recording key and isolated
+Playwright output. Only validated profile data returns from its workspace.
+Open `code/management/test-results/management-profile-v1.md` for
+ranked modules and the ten slowest tests; the adjacent `.json` includes all collected tests.
+Export is separate from management elapsed time. Host timings overlap pytest phases.
+Missing cache signals mean `unknown`, not cold. Interrupted runs can leave partial results.
+The command does not append a CI summary or upload files. On `profile_output_conflict`,
+preserve the concurrent edit and inspect it before retrying; use ordinary validation
+without `profile` to disable recording. Share only validated reports, not diagnostics.
+
 Browser assertions wait 5 s on a workstation and 15 s when `CI` is set, because CI runners are
 slower; the assertions themselves are the same. Each console case (text and speech) runs as its own
 manager identity, so a test session left in `cleanup pending` holds only that case's slot and does
 not fail the cases after it. The speech cases use "Mute input" and "Mute output", which act only in the browser; there is no Interrupt button. They press "Mute input" only when no audio is queued on the console socket, because the console ends a session that is muted with audio still queued.
 
 Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-markers` is on.
+
+## Offline management comparison
+
+Use already collected evidence only. Put two validated v1 profile files and a
+`pair.json` array of two [observations](../specs/269-browser-test-profiling/contracts/profile.md#offline-tools)
+in an ignored `test-results/` directory. Use plain JSON filenames there, not links,
+URLs or paths. From the repository root:
+
+```text
+uv run --project code/tools --locked python code/tools/scripts/management_profile.py compare test-results/pair.json
+```
+
+Provide trusted run metadata: the tool checks consistency locally, not GitHub provenance.
+Bind each profile to its own run, attempt, OS, cache kind, outcome and suite time.
+Match one full Ubuntu and one full Windows observation by repository, actual checkout
+SHA, workload and variant. A PR head alone is not the tested merge commit. Different
+run numbers are normal. A full Ubuntu main run at the tested SHA can witness parity.
+Success prints the matched count. A nonzero exit indicates invalid or missing evidence,
+failed work or parity drift. Inspect the category and safe IDs, correct the input or
+report the gap. Never dispatch a replacement, drop a failing case or share raw logs.
+
+The tooling recognizes Foundation CI (`ci.yml`, `native`, Linux) and Windows
+validation (`windows-validation.yml`, `windows`, Windows, scheduled or manual).
+Recognition does not enable recording. Ordinary `frontend`, `test`, `quick`
+and direct pytest runs never opt in, even with an old key or prior report.
+Legacy native Windows profiles remain readable but do not count as nightlies.
+
+Time Ubuntu PRs from workflow creation to
+`Project checks`, and Windows nightlies from workflow creation to Windows validation
+completion. Include queueing once. Compare only like workloads, events, runner images,
+tiers and verified restore patterns, with at least ten distinct green first attempts
+per variant in each group. Manual runs cannot fill a nightly gap; unknowns still count
+for parity, never for timing. Missing artifacts or an unmatched checkout cannot prove a gain.
+
+Only an optimized **nightly Windows job p95 above 35 minutes** warrants a separate
+pilot decision. Keep Ubuntu whole. If separately authorized, balance whole modules by
+measured duration, flag unknown durations and skew, and verify two nonempty Windows
+partitions cover the unsplit inventory exactly once. Any failure or unexpected skip
+must fail Windows validation, not create a Windows PR requirement. The
+[rollback criteria](../specs/269-browser-test-profiling/contracts/profile.md#separate-pilot-acceptance-contract-not-authorized-here)
+require a three-minute median PR improvement, no worse p95, at most 10% extra total
+cost and no new flakes. Nightly completion cannot prove PR latency; retain the unsplit
+path without qualifying evidence and a separate decision.
+
+### Compare benchmark observations offline
+
+The `benchmark` command reads an observation array and its adjacent profiles.
+It does not start tests, retrieve artifacts, or write results to the repository.
+
+```text
+uv run --project code/tools --locked python code/tools/scripts/management_profile.py benchmark test-results/observations.json
+```
+
+Use the [observation contract](../specs/269-browser-test-profiling/contracts/profile.md#offline-tools).
+Supply `revision` as the full lowercase tested SHA and `run_id` as a decimal string.
+Use `tier: full`, the workflow filename and the job identifier. In `jobs`, provide
+each billed job once with unique `job_id` (the measured one matches `job`), `runner`
+(`windows` or `ubuntu`), UTC `created_at`, `started_at`, `completed_at`,
+`billed_minutes` and a consistent `unit_rate` per runner class. Use `new_flake`
+true, false or null for unassessed. Do not include raw logs or historical aggregates;
+keep those aggregates separate as context. An interrupted profile is `incomplete`;
+its observation can record `cancelled`.
+
+Read JSON from stdout. `counts` reports overlapping categories, including missing
+profiles, unmatched or ambiguous nightlies, unknown cache evidence and reruns.
+`cohorts` uses an opaque group ID shared across variants. It reports sample counts,
+median and nearest-rank p95 in seconds, total billed minutes per runner class and
+average normalized cost per run. `sufficient` applies to one group, not both
+platforms. Check `complete` before interpreting target indicators. An incomplete
+comparison exits nonzero; invalid inputs can instead return a diagnostic on stderr.
+Check the source metadata or report the missing evidence. A complete comparison is
+not authorization to change setup or adopt a pilot.
 
 ## Package history in CI
 

@@ -13,8 +13,10 @@ import importlib.util
 import json
 import socket
 import ssl
+import subprocess
+import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from threading import Event
@@ -25,6 +27,52 @@ import httpx
 import psutil
 
 ROOT = Path(__file__).resolve().parents[3]
+Phase = Callable[[str, float | None, str], None]
+
+
+class _HostTiming:
+    """Measure owned work through process teardown and workspace disposal."""
+
+    def __init__(self, phase: Phase | None):
+        self.phase = phase
+        self.name = None
+        self.primary = None
+
+    def __enter__(self):
+        return self
+
+    def start(self, name):
+        if self.phase:
+            self.name = name
+            self.phase(name, None, "incomplete")
+            self.started = time.monotonic()
+
+    def finish(self, error=None):
+        if not self.name:
+            return
+        outcome = "passed"
+        if isinstance(error, (TimeoutError, subprocess.TimeoutExpired, psutil.TimeoutExpired)) or (
+            isinstance(error, RuntimeError)
+            and error.args == ("editor_readiness_deadline_exceeded",)
+        ):
+            outcome = "timeout"
+        elif error is not None:
+            outcome = "failed" if self.name == "compile" else "error"
+        self.phase(self.name, time.monotonic() - self.started, outcome)
+        self.name = None
+
+    @contextmanager
+    def lifetime(self):
+        try:
+            yield
+        finally:
+            self.primary = sys.exception()
+            self.finish(self.primary)
+            self.start("cleanup")
+
+    def __exit__(self, exc_type, error, traceback):
+        # A failure propagating through successful cleanup is not a cleanup failure.
+        self.finish(None if error is self.primary else error)
 
 
 def build_tools() -> ModuleType:
@@ -133,7 +181,7 @@ def wait_ready(urls: dict[str, str], instance: str, processes: list[psutil.Popen
 
 
 @contextmanager
-def running_apps() -> Iterator[dict[str, str]]:
+def running_apps(*, phase: Phase | None = None) -> Iterator[dict[str, str]]:
     runtime, management, ui = free_ports(3)
     urls = {
         "runtime": f"http://127.0.0.1:{runtime}",
@@ -143,7 +191,12 @@ def running_apps() -> Iterator[dict[str, str]]:
     tools = build_tools()
     instance = uuid4().hex
     processes: list[psutil.Popen] = []
-    with tools.management_workspace() as work, ExitStack() as stack:
+    with (
+        _HostTiming(phase) as timing,
+        tools.management_workspace() as work,
+        ExitStack() as stack,
+        timing.lifetime(),
+    ):
         commands = {
             "backend": [
                 "uvicorn",
@@ -170,6 +223,7 @@ def running_apps() -> Iterator[dict[str, str]]:
                 "127.0.0.1",
             ],
         }
+        timing.start("readiness")
         for project, command in commands.items():
             environment = host_environment(tools, work, project)
             environment.update(CALLER_MODE="local", CALLER_INSTANCE_ID=instance)
@@ -182,12 +236,37 @@ def running_apps() -> Iterator[dict[str, str]]:
             )
             processes.append(process)
         wait_ready(urls, instance, processes)
+        timing.finish()
         yield urls
 
 
+class _EditorExitedEarly(RuntimeError):
+    def __init__(self, tools: ModuleType, output) -> None:
+        super().__init__("editor_process_exited_before_ready")
+        self.tools = tools
+        self.output = output
+
+
 @contextmanager
-def running_configuration_editor(
-    *, graph: dict, identities: tuple[str, ...], mode: str, privacy_marker: str = ""
+def running_configuration_editor(**options) -> Iterator[dict]:
+    try:
+        with _running_configuration_editor(**options) as host:
+            yield host
+    except _EditorExitedEarly as exited:
+        # Built after teardown so the diagnostics include the final process output.
+        raise editor_failure(
+            exited.tools, "editor_process_exited_before_ready", exited.output
+        ) from None
+
+
+@contextmanager
+def _running_configuration_editor(
+    *,
+    graph: dict,
+    identities: tuple[str, ...],
+    mode: str,
+    privacy_marker: str = "",
+    phase: Phase | None = None,
 ) -> Iterator[dict]:
     if mode != "local":
         raise ValueError("test_identity_live_mode_prohibited")
@@ -196,7 +275,12 @@ def running_configuration_editor(
     tools = build_tools()
     if tools.checkout_root() == tools.ROOT:
         tools.clear_editor_diagnostic()
-    with tools.management_workspace() as directory:
+    with (
+        _HostTiming(phase) as timing,
+        tools.management_workspace() as directory,
+        ExitStack() as stack,
+        timing.lifetime(),
+    ):
         project = directory / "code/management"
         python = str(tools.project_python("management"))
         environment = host_environment(tools, directory, "management")
@@ -225,6 +309,7 @@ def running_configuration_editor(
         )
         environment["CALLER_EDITOR_TEST_FIXTURE"] = str(fixture)
         environment["REFLEX_WEB_WORKDIR"] = str(directory / "web")
+        timing.start("compile")
         with tools.owned_process(
             [python, "-c", "from tests.editor_app import compile_frontend; compile_frontend()"],
             cwd=project,
@@ -235,6 +320,7 @@ def running_configuration_editor(
         if result:
             tools.save_editor_diagnostic(output)
             raise editor_failure(tools, "editor_frontend_build_failed", output)
+        timing.finish()
         environment.update(
             __REFLEX_SKIP_COMPILE="true",
             __REFLEX_MOUNT_FRONTEND_COMPILED_APP="true",
@@ -245,46 +331,45 @@ def running_configuration_editor(
         fixture_document = json.loads(fixture.read_text())
         fixture_document["readiness_deadline"] = deadline
         fixture.write_text(json.dumps(fixture_document))
-        with tools.owned_process(
-            [python, "-c", "from tests.editor_app import run_server; run_server()"],
-            cwd=project,
-            env=environment,
-            marker=privacy_marker.encode(),
-        ) as (server, output):
-            context = ssl.create_default_context(cafile=str(directory / "certificate.pem"))
-            ready = False
-            with httpx.Client(verify=context, timeout=1, trust_env=False) as client:
-                while time.monotonic() < deadline:
-                    if server.poll() is not None:
+        timing.start("readiness")
+        server, output = stack.enter_context(
+            tools.owned_process(
+                [python, "-c", "from tests.editor_app import run_server; run_server()"],
+                cwd=project,
+                env=environment,
+                marker=privacy_marker.encode(),
+            )
+        )
+        context = ssl.create_default_context(cafile=str(directory / "certificate.pem"))
+        with httpx.Client(verify=context, timeout=1, trust_env=False) as client:
+            while time.monotonic() < deadline:
+                if server.poll() is not None:
+                    raise _EditorExitedEarly(tools, output)
+                try:
+                    response = client.get(origin + "/readyz")
+                    response.raise_for_status()
+                    if (
+                        response.headers.get("X-Caller-Instance")
+                        != environment["CALLER_INSTANCE_ID"]
+                    ):
+                        raise RuntimeError("editor_response_from_unowned_process")
+                    if owns_port([server], port):
                         break
-                    try:
-                        response = client.get(origin + "/readyz")
-                        response.raise_for_status()
-                        if (
-                            response.headers.get("X-Caller-Instance")
-                            != environment["CALLER_INSTANCE_ID"]
-                        ):
-                            raise RuntimeError("editor_response_from_unowned_process")
-                        if owns_port([server], port):
-                            ready = True
-                            break
-                    except httpx.HTTPError:
-                        Event().wait(0.1)
-                else:
-                    raise RuntimeError("editor_readiness_deadline_exceeded")
-            if ready:
-                yield {
-                    "ui": origin,
-                    "management": origin,
-                    "runtime": f"https://127.0.0.1:{runtime_port}",
-                    "certificate": str(directory / "certificate.pem"),
-                    "events": output.events,
-                    "check_privacy": output.check_privacy,
-                    "processes": [server],
-                    "sessions": json.loads((directory / "sessions.json").read_text()),
-                }
-                return
-        raise editor_failure(tools, "editor_process_exited_before_ready", output)
+                except httpx.HTTPError:
+                    Event().wait(0.1)
+            else:
+                raise RuntimeError("editor_readiness_deadline_exceeded")
+        timing.finish()
+        yield {
+            "ui": origin,
+            "management": origin,
+            "runtime": f"https://127.0.0.1:{runtime_port}",
+            "certificate": str(directory / "certificate.pem"),
+            "events": output.events,
+            "check_privacy": output.check_privacy,
+            "processes": [server],
+            "sessions": json.loads((directory / "sessions.json").read_text()),
+        }
 
 
 def editor_failure(tools: ModuleType, name: str, output) -> RuntimeError:
