@@ -1408,8 +1408,6 @@ REJECT_MEDIA = """() => {
 }"""
 LOCAL = {"localhost", "127.0.0.1", "::1"}
 FONT_FILE = re.compile(r"\.(woff2?|ttf|otf|eot)$", re.IGNORECASE)
-# The Status page shows the live time of the runtime check, which can move between two loads.
-CLOCK = re.compile(r"\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC\b")
 
 
 def heading(name: str):
@@ -1481,7 +1479,7 @@ def test_each_view_keeps_its_content_in_both_themes_with_the_v2_look(
             seen[theme] = {
                 "test ids": page.evaluate(TEST_IDS),
                 "landmarks": page.evaluate(LANDMARKS),
-                "text": CLOCK.sub("<time>", page.evaluate("document.body.innerText")),
+                "text": page.evaluate("document.body.innerText"),
             }
         finally:
             if view in ("loading", "error"):

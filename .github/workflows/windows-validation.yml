@@ -1,0 +1,51 @@
+# Separate from Foundation CI so a Windows result never reports a required check.
+name: Windows validation
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # 02:17 UTC on the default branch (main)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-validation-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows validation (windows-2022)
+    runs-on: windows-2022
+    timeout-minutes: 55
+    # test_static_checks.py checks parity with the native steps in ci.yml.
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          enable-cache: true
+          cache-dependency-glob: "code/*/uv.lock"
+      - name: Set up pinned frontend and documentation runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.3"
+          package-manager-cache: false
+      - name: Prepare independent locked environments
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
+      - name: Check source and tooling regressions
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py check
+      - name: Prepare real frontend and Chromium
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
+      - name: Test both applications and responsive shell
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py test
+      - name: Prove starter assertion failure and restoration
+        run: uv run --project code/tools --locked python code/tools/scripts/verify_failure_gate.py
+      - name: Validate documentation and render Mermaid
+        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
+      - name: Audit hashed Python and resolved frontend dependencies
+        run: uv run --project code/tools --locked python code/tools/scripts/audit_dependencies.py

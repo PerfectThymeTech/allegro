@@ -2,8 +2,8 @@
 
 Reads the `environment_manifest` output (a JSON file) and the reviewed environment files, asks
 Azure Resource Manager and Microsoft Graph for read-only state through the Azure CLI sign-in of the
-caller, and reports one result per check. Output holds names, identifiers and fixed reason codes;
-never a secret, a secret reference value or an input value. Exit code 0 only when nothing failed.
+caller, and reports one result per check. Output holds names, identifiers, public image references
+and fixed reason codes; never secrets or setting values. Exit code 0 only when nothing failed.
 """
 
 import argparse
@@ -18,16 +18,25 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
+from urllib.parse import unquote_plus, urlsplit
 
 import httpx
 from ci import ROOT
+from validate_environment import APP_NAME, DIGEST, TAG
 from websockets.sync.client import connect as websocket_connect
 
 ENVIRONMENTS = ROOT / "code/infra/environments"
 ALLOWED_SKIP = "public_access_disabled"
 GRAPH = "https://graph.microsoft.com/v1.0"
 ARM = "https://management.azure.com"
+REVISION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+READY_REVISION_STATES = ("Running", "RunningAtMaxScale", "Processing")
+MAX_REVISION_PAGES = 100
+IMAGE_REPOSITORY = r"[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+"
+IMAGE_REFERENCE = re.compile(
+    rf"{IMAGE_REPOSITORY}(?::[A-Za-z0-9_][A-Za-z0-9_.-]{{0,127}})?(?:@{DIGEST.pattern})?"
+)
 # On Windows the Azure CLI is `az.cmd`, which a bare `az` does not start.
 AZ = shutil.which("az") or "az"
 API_VERSIONS = {
@@ -160,6 +169,7 @@ class Context:
     tester_token: str | None = field(default=None, repr=False)
     connect: Callable[..., Any] = websocket_connect
     results: list[Check] = field(default_factory=list)
+    rollout_deadline: float | None = field(default=None, init=False)
 
 
 def api_version(resource_id: str) -> str:
@@ -172,7 +182,7 @@ def api_version(resource_id: str) -> str:
 def fetch(context: Context, resource_id: str) -> dict[str, Any] | None:
     try:
         return context.access.arm(resource_id, api_version(resource_id))
-    except LookupError:
+    except LookupError, OSError, ValueError, subprocess.TimeoutExpired:
         return None
 
 
@@ -260,25 +270,71 @@ def settings_complete(context: Context) -> Check:
     )
 
 
-def revision_state(context: Context, app: dict[str, Any]) -> tuple[bool, str]:
-    resource = fetch(context, app["id"]) or {}
-    properties = resource.get("properties", {})
+def object_at(data: object, *path: str) -> dict[str, Any]:
+    for key in path:
+        if not isinstance(data, dict):
+            return {}
+        data = data.get(key)
+    return data if isinstance(data, dict) else {}
+
+
+def app_properties(context: Context, app_id: str) -> dict[str, Any]:
+    return object_at(fetch(context, app_id), "properties")
+
+
+def revision_reason(state: dict[str, Any]) -> str | None:
+    detail = state.get("runningStateDetails")
+    if isinstance(detail, str) and detail in (
+        "ImagePullBackOff",
+        "ErrImagePull",
+        "CrashLoopBackOff",
+        "start_reason_settings_missing",
+    ):
+        return detail
+    return None
+
+
+def revision_health(state: dict[str, Any]) -> tuple[bool, str]:
+    health, running = state.get("healthState"), state.get("runningState")
+    healthy = health == "Healthy" and running in (None, *READY_REVISION_STATES)
+    if detail := revision_reason(state):
+        return healthy, detail
+    reasons = []
+    if health in ("Healthy", "Unhealthy", "None", "Unknown"):
+        reasons.append(health)
+    if running in (
+        *READY_REVISION_STATES,
+        "Stopped",
+        "Failed",
+        "Degraded",
+        "Activating",
+        "ActivationFailed",
+    ):
+        reasons.append(running)
+    return healthy, "/".join(reasons) or "unknown"
+
+
+def revision_state(
+    context: Context,
+    app: dict[str, Any],
+    properties: dict[str, Any] | None = None,
+    *,
+    listed_failure: str | None = None,
+    listed_state_fallback: str | None = None,
+) -> tuple[bool, str]:
+    if properties is None:
+        properties = app_properties(context, app["id"])
     latest = properties.get("latestRevisionName")
-    if not latest:
+    if not isinstance(latest, str) or not REVISION_NAME.fullmatch(latest):
         return False, "no revision"
     revision = fetch_revision(context, app["id"], latest)
-    state = (revision or {}).get("properties", {})
-    healthy = state.get("healthState") == "Healthy" and state.get("runningState") in {
-        "Running",
-        "RunningAtMaxScale",
-        "Processing",
-        None,
-    }
-    return healthy, str(
-        state.get("runningStateDetails")
-        or "/".join(str(state[key]) for key in ("healthState", "runningState") if key in state)
-        or "unknown"
-    )
+    state = object_at(revision, "properties")
+    if listed_failure is not None:
+        return False, f"{latest}: {revision_reason(state) or listed_failure}"
+    healthy, reason = revision_health(state)
+    if not healthy and listed_state_fallback is not None:
+        reason = revision_reason(state) or listed_state_fallback
+    return healthy, f"{latest}: {reason}"
 
 
 def fetch_revision(context: Context, app_id: str, revision: str) -> dict[str, Any] | None:
@@ -286,11 +342,22 @@ def fetch_revision(context: Context, app_id: str, revision: str) -> dict[str, An
         return context.access.arm(
             f"{app_id}/revisions/{revision}", API_VERSIONS["microsoft.app/containerapps"]
         )
-    except LookupError:
+    except LookupError, OSError, ValueError, subprocess.TimeoutExpired:
         return None
 
 
+def wait_for_rollout(context: Context, deadline: float | None) -> bool:
+    if deadline is None:
+        return False
+    remaining = deadline - context.clock()
+    if remaining <= 0:
+        return False
+    context.sleep(min(10, remaining))
+    return True
+
+
 def revisions_healthy(context: Context) -> Check:
+    context.rollout_deadline = None
     deadline = context.clock() + context.wait_seconds
     pending = dict(apps(context))
     detail = {}
@@ -300,29 +367,298 @@ def revisions_healthy(context: Context) -> Check:
             detail[name] = reason
             if healthy:
                 del pending[name]
-        if not pending or context.clock() >= deadline:
+        if not pending or not wait_for_rollout(context, deadline):
             break
-        context.sleep(10)
     if pending:
         reasons = "; ".join(f"{name}: {detail[name]}" for name in pending)
         return failed("revisions-healthy", "container-apps", reasons)
+    context.rollout_deadline = deadline
     return passed("revisions-healthy", "container-apps", "latest revisions healthy")
 
 
-def images_running(context: Context) -> Check:
+def expected_image(context: Context, key: str) -> str | None:
+    pin = object_at(context.files, "app_environment", "container_apps", key, "image")
+    repository = pin.get("repository")
+    if not isinstance(repository, str) or not re.fullmatch(IMAGE_REPOSITORY, repository):
+        return None
+    tag, digest = pin.get("tag"), pin.get("digest")
+    if digest is None and isinstance(tag, str) and TAG.fullmatch(tag):
+        return f"{repository}:{tag}"
+    if tag is None and isinstance(digest, str) and DIGEST.fullmatch(digest):
+        return f"{repository}@{digest}"
+    return None
+
+
+def template_image(properties: dict[str, Any]) -> str | None:
+    containers = object_at(properties, "template").get("containers")
+    if not isinstance(containers, list) or len(containers) != 1:
+        return None
+    image = object_at(containers[0]).get("image")
+    return image if isinstance(image, str) and IMAGE_REFERENCE.fullmatch(image) else None
+
+
+def image_matches(expected: str, actual: str) -> bool:
+    registry, _, image = expected.partition("/")
+    actual_registry, _, actual_image = actual.partition("/")
+    return registry.lower() == actual_registry.lower() and image == actual_image
+
+
+def revision_continuation(link: str, collection: str, version: str) -> str | None:
+    if not isinstance(link, str) or re.search(r"[\x00-\x20#]|%(?![0-9A-Fa-f]{2})", link):
+        return None
+    url = urlsplit(link)
+    if f"{url.scheme}://{url.netloc.lower()}" != ARM or url.path.lower() != collection.lower():
+        return None
+    # Keep opaque continuation tokens intact. CliAccess supplies the API version itself.
+    query = []
+    has_version = False
+    for part in url.query.split("&"):
+        key, _, value = part.partition("=")
+        if not key or not value:
+            return None
+        if unquote_plus(key).lower() == "api-version":
+            if has_version or unquote_plus(value) != version:
+                return None
+            has_version = True
+        else:
+            query.append(part)
+    return f"{collection}?{'&'.join(query)}" if query else None
+
+
+def image_omitted(state: dict[str, Any]) -> bool:
+    template = state.get("template", {})
+    if not isinstance(template, dict):
+        return False
+    if "containers" not in template:
+        return True
+    containers = template["containers"]
+    return (
+        isinstance(containers, list)
+        and len(containers) == 1
+        and isinstance(containers[0], dict)
+        and "image" not in containers[0]
+    )
+
+
+def serving_detail(
+    context: Context, app_id: str, name: str, state: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    missing_image = image_omitted(state)
+    has_failure = state.get("active") is False or not revision_health(state)[0]
+    listed_reason = revision_reason(state)
+    missing_diagnostics = has_failure and ("runningState" not in state or listed_reason is None)
+    if not (missing_image or missing_diagnostics) and "active" in state and "healthState" in state:
+        return state, {}
+    detail = object_at(fetch_revision(context, app_id, name))
+    if detail.get("name", name) != name:
+        return state, {}
+    fields = object_at(detail, "properties")
+    merged = {**fields, **state}
+    if missing_image and "template" in fields:
+        merged["template"] = fields["template"]
+    # Fill gaps without letting a passing state from either read mask a failure.
+    if state.get("active") is True and "active" in fields:
+        merged["active"] = fields["active"]
+    if state.get("healthState") == "Healthy" and "healthState" in fields:
+        merged["healthState"] = fields["healthState"]
+    if state.get("runningState") in (None, *READY_REVISION_STATES) and "runningState" in fields:
+        merged["runningState"] = fields["runningState"]
+    if not has_failure or listed_reason is None:
+        merged["runningStateDetails"] = revision_reason(fields) or listed_reason
+    return merged, fields
+
+
+@dataclass
+class RevisionSnapshot:
+    serving: dict[str, dict[str, Any]]
+    latest_failure: str | None
+    latest_state_fallback: str | None
+
+
+def serving_revisions(context: Context, app_id: str, latest: object) -> RevisionSnapshot | None:
+    collection = f"{app_id}/revisions"
+    version = API_VERSIONS["microsoft.app/containerapps"]
+    path: str | None = collection
+    pages: set[str] = set()
+    names = set()
+    serving = {}
+    latest_failure = None
+    latest_state_fallback = None
+    total_weight = 0
+    while path:
+        if path in pages or len(pages) >= MAX_REVISION_PAGES:
+            return None
+        pages.add(path)
+        try:
+            page = object_at(context.access.arm(path, version))
+            rows = page.get("value")
+            if not isinstance(rows, list):
+                return None
+            link = page.get("nextLink")
+            if link is not None:
+                path = revision_continuation(link, collection, version)
+                if not path:
+                    return None
+            else:
+                path = None
+        except LookupError, OSError, ValueError, subprocess.TimeoutExpired:
+            return None
+        for row in rows:
+            name = object_at(row).get("name")
+            state = object_at(row, "properties")
+            weight = state.get("trafficWeight")
+            if not isinstance(name, str) or not REVISION_NAME.fullmatch(name) or name in names:
+                return None
+            names.add(name)
+            if type(weight) is not int or not 0 <= weight <= 100:
+                return None
+            total_weight += weight
+            if weight:
+                serving[name] = state
+            elif name == latest:
+                healthy, reason = revision_health(state)
+                if not healthy:
+                    latest_failure = revision_reason(state)
+                    if latest_failure is None and reason != "unknown":
+                        latest_state_fallback = reason
+
+    if total_weight not in (0, 100):
+        return None
+    return RevisionSnapshot(dict(sorted(serving.items())), latest_failure, latest_state_fallback)
+
+
+@dataclass
+class ImageObservation:
+    status: Literal["pass", "fail", "stale"]
+    detail: str
+
+
+def observe_recipient(
+    revision: str, state: dict[str, Any], expected: str, named: dict[str, Any], configured: str
+) -> ImageObservation:
+    actual = template_image(state)
+    named_image = template_image(named)
+    malformed = named_image is None and not image_omitted(named)
+    conflict = (
+        actual is not None and named_image is not None and not image_matches(actual, named_image)
+    )
+    active = state.get("active")
+    healthy, reason = revision_health(state)
+    unreadable = (
+        not actual
+        or malformed
+        or conflict
+        or not isinstance(active, bool)
+        or not isinstance(state.get("healthState"), str)
+        or not isinstance(state.get("runningState"), str | None)
+    )
+    causes = []
+    if unreadable:
+        causes.append("revisions_unreadable")
+    if active is False:
+        causes.append("inactive")
+    if not healthy:
+        causes.append("unhealthy")
+    if active is False or not healthy:
+        causes.append(reason)
+    observed = actual or named_image
+    mismatch = conflict or (observed is not None and not image_matches(expected, observed))
+    if mismatch:
+        causes.append("image_mismatch")
+    if not causes:
+        return ImageObservation("pass", f"{revision} {actual}")
+    if conflict:
+        reference = f"list image {actual}, named image {named_image}"
+    elif malformed and actual:
+        reference = f"list image {actual}"
+    elif actual is None and named_image is not None:
+        reference = f"named image {named_image}"
+    else:
+        reference = f"served {actual}" if actual else f"configured {configured}"
+    return ImageObservation(
+        "stale" if mismatch and not unreadable else "fail",
+        f"{revision} {reference}, {', '.join(causes)}",
+    )
+
+
+def observe_image(context: Context, key: str) -> ImageObservation:
+    app = object_at(context.manifest, "container_apps", key)
+    name, app_id = app.get("name"), app.get("id")
+    expected = expected_image(context, key)
+    if not isinstance(name, str) or not APP_NAME.fullmatch(name):
+        return ImageObservation(
+            "fail", f"{key}: expected {expected or 'unknown'}, invalid_app_name"
+        )
+    if expected is None:
+        return ImageObservation("fail", f"{name}: invalid_image_pin")
+    prefix = f"{name}: expected {expected}, "
+    if not isinstance(app_id, str) or not re.fullmatch(
+        rf"/subscriptions/[^/?#]+/resourceGroups/[^/?#]+/providers/Microsoft\.App/containerApps/{name}",
+        app_id,
+        re.IGNORECASE,
+    ):
+        return ImageObservation("fail", prefix + "invalid_app_id")
+    properties = app_properties(context, app_id)
+    if not properties:
+        return ImageObservation("fail", prefix + "app_unreadable")
+
+    image = template_image(properties)
+    latest = properties.get("latestRevisionName")
     problems = []
-    for app in apps(context).values():
-        resource = fetch(context, app["id"]) or {}
-        containers = resource.get("properties", {}).get("template", {}).get("containers", [])
-        image = containers[0].get("image", "") if containers else ""
-        expected = app["image"]
-        if not (image.endswith(":" + expected) or image.endswith("@" + expected)):
-            healthy, reason = revision_state(context, app)
-            suffix = "" if healthy else f" ({reason})"
-            problems.append(f"{app['name']}: not running {expected}{suffix}")
+    references = []
+    snapshot = None
+    serving = {}
+    terminal = True
+    if image is None or not image_matches(expected, image):
+        problems.append(
+            f"configured {image}, template_mismatch" if image else "template_unreadable"
+        )
+    else:
+        snapshot = serving_revisions(context, app_id, latest)
+        if snapshot is not None:
+            serving = snapshot.serving
+        if not serving:
+            reason = "revisions_unreadable" if snapshot is None else "no_serving_revision"
+            problems.append(f"configured {image}, {reason}")
+
+        terminal = not serving
+        for revision, state in serving.items():
+            completed, named = serving_detail(context, app_id, revision, state)
+            recipient = observe_recipient(revision, completed, expected, named, image)
+            if recipient.status == "pass":
+                references.append(f"{name} {recipient.detail}")
+            else:
+                problems.append(recipient.detail)
+                terminal |= recipient.status == "fail"
+
+    if not problems:
+        return ImageObservation("pass", "; ".join(references))
+    if not isinstance(latest, str) or latest not in serving:
+        healthy, reason = revision_state(
+            context,
+            app,
+            properties,
+            listed_failure=snapshot.latest_failure if snapshot else None,
+            listed_state_fallback=snapshot.latest_state_fallback if snapshot else None,
+        )
+        if not healthy:
+            problems.append(reason)
+    return ImageObservation("fail" if terminal else "stale", prefix + "; ".join(problems))
+
+
+def images_running(context: Context) -> Check:
+    observations = {key: observe_image(context, key) for key in ("runtime", "management")}
+    pending = [key for key, item in observations.items() if item.status == "stale"]
+    while pending and wait_for_rollout(context, context.rollout_deadline):
+        for key in pending:
+            observations[key] = observe_image(context, key)
+        pending = [key for key in pending if observations[key].status == "stale"]
+    problems = [item.detail for item in observations.values() if item.status != "pass"]
     if problems:
         return failed("images-running", "container-apps", "; ".join(problems))
-    return passed("images-running", "container-apps", "configured images are running")
+    return passed(
+        "images-running", "container-apps", "; ".join(item.detail for item in observations.values())
+    )
 
 
 def public_access_matches(context: Context) -> Check:
@@ -334,7 +670,10 @@ def public_access_matches(context: Context) -> Check:
     if state != ("Enabled" if enabled else "Disabled"):
         problems.append("environment public network access does not match")
     for name, app in apps(context).items():
-        resource = fetch(context, app["id"]) or {}
+        resource = fetch(context, app["id"])
+        if resource is None:
+            problems.append(f"{name}: app_unreadable")
+            continue
         ingress = resource.get("properties", {}).get("configuration", {}).get("ingress") or {}
         if bool(ingress.get("external")) != enabled:
             problems.append(f"{name}: external ingress does not match")

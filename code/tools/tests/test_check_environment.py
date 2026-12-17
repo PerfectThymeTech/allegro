@@ -3,6 +3,7 @@
 import copy
 import json
 import struct
+import subprocess
 from pathlib import Path
 
 import httpx
@@ -12,6 +13,9 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 SUB = "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-app"
 RUNTIME_ID = f"{SUB}/providers/Microsoft.App/containerApps/ca-runtime"
 MANAGEMENT_ID = f"{SUB}/providers/Microsoft.App/containerApps/ca-management"
+RUNTIME_REVISIONS = f"{RUNTIME_ID}/revisions"
+MANAGEMENT_REVISIONS = f"{MANAGEMENT_ID}/revisions"
+APP_API = "2024-03-01"
 ENV_ID = f"{SUB}/providers/Microsoft.App/managedEnvironments/cae"
 COSMOS_ID = f"{SUB}/providers/Microsoft.DocumentDB/databaseAccounts/cosmos"
 VAULT_ID = f"{SUB}/providers/Microsoft.KeyVault/vaults/kv"
@@ -102,6 +106,17 @@ class Fake:
     def __init__(self, world, graph):
         self.world, self.graph_world, self.posts = world, graph, []
         self.tokens, self.token_failure = [], False
+        self.requests = []
+        self.traffic = {}
+        self.now = 0
+        self.sleeps = []
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
 
     def token(self, resource):
         if self.token_failure:
@@ -110,8 +125,12 @@ class Fake:
         return "synthetic-tester-token"
 
     def arm(self, path, api_version):
+        self.requests.append((path, api_version))
         if path not in self.world:
             raise LookupError("missing")
+        if path in self.traffic:
+            for name, weight in next(self.traffic[path], {}).items():
+                self.world[f"{path}/{name}"]["properties"]["trafficWeight"] = weight
         return copy.deepcopy(self.world[path])
 
     def arm_post(self, path, api_version, body):
@@ -150,12 +169,6 @@ def good_world(module):
         MODEL_ID: {"properties": {"provisioningState": "Succeeded"}},
         RUNTIME_ID: app("runtime", image, module.RUNTIME_SETTINGS),
         MANAGEMENT_ID: app("management", image, module.MANAGEMENT_SETTINGS),
-        f"{RUNTIME_ID}/revisions/runtime--1": {
-            "properties": {"healthState": "Healthy", "runningState": "Running"}
-        },
-        f"{MANAGEMENT_ID}/revisions/management--1": {
-            "properties": {"healthState": "Healthy", "runningState": "Running"}
-        },
         NSG_ID: {"properties": {"securityRules": []}},
         ROUTE_ID: {"properties": {"routes": []}},
         SUB: {},
@@ -170,6 +183,25 @@ def good_world(module):
         f"{VAULT_ID}/secrets/permit-private-key": {"properties": {"attributes": {"enabled": True}}},
         STATE_ACCOUNT_ID: {"properties": {"allowSharedKeyAccess": False}},
     }
+    # Synthetic Single-mode weights, not observations from a deployed app.
+    for key, app_id in (("runtime", RUNTIME_ID), ("management", MANAGEMENT_ID)):
+        path = f"{app_id}/revisions"
+        revisions = []
+        for number, weight in ((1, 100), (0, 0)):
+            name = f"{key}--{number}"
+            revision = {
+                "name": name,
+                "properties": {
+                    "active": True,
+                    "healthState": "Healthy",
+                    "runningState": "Running",
+                    "trafficWeight": weight,
+                    "template": copy.deepcopy(world[app_id]["properties"]["template"]),
+                },
+            }
+            world[f"{path}/{name}"] = revision
+            revisions.append(revision)
+        world[path] = {"value": revisions, "nextLink": None}
     for endpoint in ENDPOINT_IDS:
         world[endpoint] = {
             "properties": {
@@ -213,15 +245,23 @@ def case(module):
     files = {
         "environment": {"subscription_id": "00000000-0000-4000-8000-000000000001"},
         "state": {"resource_group_name": "rg-state", "storage_account_name": "statestore"},
+        "app_environment": {
+            "container_apps": {
+                key: {"image": {"repository": f"ghcr.io/x/{key}", "tag": app["image"]}}
+                for key, app in manifest()["container_apps"].items()
+            }
+        },
     }
 
     def build(**keywords):
+        access = Fake(world, graph)
         keywords.setdefault("manifest", manifest())
+        keywords.setdefault("clock", access.clock)
+        keywords.setdefault("sleep", access.sleep)
         return module.Context(
             environment="int",
             files=files,
-            access=Fake(world, graph),
-            sleep=lambda seconds: None,
+            access=access,
             **keywords,
         )
 
@@ -258,7 +298,7 @@ def test_recording_bindings_are_checked_even_while_capture_is_off(case):
     endpoint = f"{SUB}/providers/Microsoft.Network/privateEndpoints/pe-{name}"
     blobs = account + "/blobServices/default"
     context.files["environment"]["location"] = "swedencentral"
-    context.files["app_environment"] = {
+    context.files["app_environment"] |= {
         "resource_group_name": "rg-app",
         "recordings": {"account_name": name},
     }
@@ -348,6 +388,46 @@ def test_recording_bindings_are_checked_even_while_capture_is_off(case):
         item[key] = before
 
 
+@pytest.mark.parametrize(
+    "failure",
+    [
+        subprocess.TimeoutExpired(["az", SENTINEL], 120, stderr=SENTINEL),
+        OSError(SENTINEL),
+        json.JSONDecodeError(SENTINEL, "", 0),
+    ],
+)
+def test_run_checks_reports_persistent_app_read_failure_and_checks_other_app(
+    case, monkeypatch, failure
+):
+    module, _world, _graph, build = case
+    context = build(wait_seconds=3)
+    arm = context.access.arm
+
+    def read(path, version):
+        if path == RUNTIME_ID:
+            raise failure
+        return arm(path, version)
+
+    monkeypatch.setattr(context.access, "arm", read)
+
+    report = module.run_checks(context)
+
+    assert report["result"] == "fail" and SENTINEL not in json.dumps(report)
+    checks = {item["id"]: item for item in report["checks"]}
+    assert len(checks) == len(module.CHECKS)
+    for check in ("services-provisioned", "settings-complete", "public-access-matches"):
+        assert checks[check]["status"] == "fail" and "runtime" in checks[check]["detail"]
+    assert checks["revisions-healthy"]["status"] == "fail"
+    images = checks["images-running"]
+    assert images["status"] == "fail" and images["service"] == "container-apps"
+    expected = f"ghcr.io/x/runtime:sha-{'a' * 40}"
+    assert images["detail"] == f"ca-runtime: expected {expected}, app_unreadable"
+    assert context.access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 1
+    assert (RUNTIME_REVISIONS, APP_API) not in context.access.requests
+    assert context.access.sleeps == [3]
+    assert checks["signin-redirect-matches"]["status"] == "pass"
+
+
 def test_a_skipped_check_fails_the_run_unless_it_is_the_allowed_skip(case):
     module, _world, _graph, build = case
 
@@ -409,10 +489,10 @@ def test_revisions_must_be_healthy_within_five_minutes(case):
         "healthState": "Unhealthy",
         "runningStateDetails": "start_reason_settings_missing",
     }
-    clock = iter(range(0, 10000, 100))
-    context = build(clock=lambda: next(clock))
+    context = build()
     result = module.revisions_healthy(context)
     assert result.status == "fail" and "start_reason_settings_missing" in result.detail
+    assert context.clock() == 300
     world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"] = {
         "healthState": "Healthy",
         "runningState": "Running",
@@ -438,16 +518,1075 @@ def test_a_stopped_revision_names_its_running_state(case):
     assert result.status == "fail" and "Stopped" in result.detail
 
 
+@pytest.fixture
+def image_case(case):
+    module, world, _graph, build = case
+    return module, world, build(wait_seconds=0)
+
+
+def test_simulated_traffic_moves_without_changing_revision_images(image_case):
+    module, world, context = image_case
+    access = context.access
+    path = f"{RUNTIME_ID}/revisions"
+    version = "2024-03-01"
+    access.traffic[path] = iter(
+        [{"runtime--0": 100, "runtime--1": 0}, {"runtime--0": 0, "runtime--1": 100}]
+    )
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    original = container["image"]
+    container["image"] = "ghcr.io/x/runtime:new"
+    before = access.arm(path, version)["value"]
+    assert before[1] == module.fetch_revision(context, RUNTIME_ID, "runtime--0")
+    context.sleep(10)
+    after = access.arm(path, version)["value"]
+    assert after[0] == module.fetch_revision(context, RUNTIME_ID, "runtime--1")
+    assert [item["properties"]["trafficWeight"] for item in before] == [0, 100]
+    assert [item["properties"]["trafficWeight"] for item in after] == [100, 0]
+    assert after[0]["properties"]["template"]["containers"][0]["image"] == original
+    assert access.requests.count((path, version)) == 2
+    assert context.clock() == 10 and access.sleeps == [10]
+
+
+@pytest.mark.parametrize("by_digest", [False, True], ids=["tag", "digest"])
+@pytest.mark.parametrize("host", ["registry.example.test", "REGISTRY.example.test"])
+def test_images_running_uses_reviewed_pin_not_stale_manifest_version(image_case, by_digest, host):
+    module, world, context = image_case
+    pin = context.files["app_environment"]["container_apps"]["runtime"]["image"]
+    pin.update(repository="registry.example.test:5000/team/runtime", tag="v1.2.3", digest=None)
+    if by_digest:
+        pin.update(tag=None, digest="sha256:" + "b" * 64)
+    version = "@" + pin["digest"] if by_digest else ":" + pin["tag"]
+    for path in (RUNTIME_ID, f"{RUNTIME_ID}/revisions/runtime--1"):
+        container = world[path]["properties"]["template"]["containers"][0]
+        container["image"] = f"{host}:5000/team/runtime{version}"
+
+    assert module.images_running(context).status == "pass"
+    assert not context.access.sleeps
+
+
+def test_images_running_rejects_template_matching_only_the_manifest(image_case):
+    module, world, context = image_case
+    context.files["app_environment"]["container_apps"]["runtime"]["image"]["tag"] = "v1.2.3"
+    actual = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and "ghcr.io/x/runtime:v1.2.3" in result.detail
+    assert actual in result.detail
+
+
+@pytest.mark.parametrize(
+    "repository",
+    [
+        "ghcr.io/other/runtime",
+        "registry.example.test/x/runtime",
+        "ghcr.io/x/Runtime",
+        "ghcr.io/x/runtime-old",
+        "ghcr.io:5000/x/runtime",
+    ],
+    ids=["wrong-repository", "wrong-host", "path-case", "prefix", "port"],
+)
+def test_images_running_rejects_the_right_tag_under_a_wrong_repository(image_case, repository):
+    module, world, context = image_case
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = container["image"]
+    actual = f"{repository}:{context.manifest['container_apps']['runtime']['image']}"
+    container["image"] = actual
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and expected in result.detail and actual in result.detail
+
+
+@pytest.mark.parametrize("extra_digest", [False, True], ids=["wrong-tag", "extra-digest"])
+def test_images_running_fails_immediately_on_wrong_template_version(case, extra_digest):
+    module, world, _graph, build = case
+    context = build()
+    assert module.revisions_healthy(context).status == "pass"
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = container["image"]
+    actual = expected + "@sha256:" + "a" * 64 if extra_digest else "ghcr.io/x/runtime:v2.0.0"
+    container["image"] = actual
+    context.access.requests.clear()
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and expected in result.detail and actual in result.detail
+    assert not context.access.sleeps
+    assert context.access.requests.count((RUNTIME_ID, "2024-03-01")) == 1
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        None,
+        {"tag": "v1.2.3"},
+        {"repository": "ghcr.io/x/runtime"},
+        {"repository": "ghcr.io/x/runtime", "tag": "v1.2.3", "digest": "sha256:" + "a" * 64},
+    ],
+    ids=["missing", "no-repository", "no-version", "ambiguous"],
+)
+def test_images_running_requires_a_complete_pin(image_case, pin):
+    module, _world, context = image_case
+    context.files["app_environment"]["container_apps"]["runtime"]["image"] = pin
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert not context.access.sleeps
+
+
+@pytest.mark.parametrize(
+    "missing", ["file-app", "manifest-app", "id", "name", "wrong-id", "resource", "containers"]
+)
+def test_images_running_fails_closed_on_incomplete_app_data(image_case, missing):
+    module, world, context = image_case
+    apps = context.manifest["container_apps"]
+    if missing == "file-app":
+        del context.files["app_environment"]["container_apps"]["management"]
+    elif missing == "manifest-app":
+        del apps["management"]
+    elif missing in ("id", "name"):
+        del apps["management"][missing]
+    elif missing == "wrong-id":
+        apps["management"]["id"] = RUNTIME_ID
+    elif missing == "resource":
+        del world[MANAGEMENT_ID]
+    else:
+        world[MANAGEMENT_ID]["properties"]["template"]["containers"] = []
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "management" in result.detail
+    assert not context.access.sleeps
+    if missing in ("resource", "containers"):
+        assert "ghcr.io/x/management:sha-" + "a" * 40 in result.detail
+
+
+def test_images_running_rejects_ambiguous_template_containers(image_case):
+    module, world, context = image_case
+    containers = world[RUNTIME_ID]["properties"]["template"]["containers"]
+    containers.append({"image": "ghcr.io/x/other:v1.0.0"})
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert "template_unreadable" in result.detail
+
+
+def test_images_running_does_not_echo_malformed_template_images(image_case):
+    module, world, context = image_case
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    container["image"] = f"https://example.test/runtime?value={SENTINEL}"
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert SENTINEL not in result.detail
+
+
+@pytest.mark.parametrize(
+    "wrong_image,actual",
+    [
+        ("template", "ghcr.io/other/management@sha256:" + "a" * 64),
+        ("serving", "ghcr.io/other/management@sha256:" + "a" * 64),
+        ("template", "ghcr.io/x/management@sha256:" + "b" * 64),
+    ],
+    ids=["template", "serving", "wrong-digest"],
+)
+def test_images_running_rejects_a_mismatched_digest_pin(image_case, wrong_image, actual):
+    module, world, context = image_case
+    digest = "sha256:" + "a" * 64
+    pin = {"repository": "ghcr.io/x/management", "digest": digest}
+    context.files["app_environment"]["container_apps"]["management"]["image"] = pin
+    context.manifest["container_apps"]["management"]["image"] = digest
+    expected = f"ghcr.io/x/management@{digest}"
+    serving = world[f"{MANAGEMENT_ID}/revisions/management--1"]
+    for source, resource in (("template", world[MANAGEMENT_ID]), ("serving", serving)):
+        container = resource["properties"]["template"]["containers"][0]
+        container["image"] = actual if source == wrong_image else expected
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-management" in result.detail
+    assert expected in result.detail and actual in result.detail
+    if wrong_image == "serving":
+        assert "management--1" in result.detail
+
+
+@pytest.mark.parametrize("weight", [100, 1], ids=["all-traffic", "minority-split"])
+def test_images_running_rejects_an_older_serving_image_despite_the_correct_template(
+    image_case, weight
+):
+    module, world, context = image_case
+    older = world[f"{RUNTIME_ID}/revisions/runtime--0"]
+    older["properties"]["trafficWeight"] = weight
+    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"]["trafficWeight"] = 100 - weight
+    actual = "ghcr.io/x/runtime:sha-" + "b" * 40
+    older["properties"]["template"]["containers"][0]["image"] = actual
+    expected = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and expected in result.detail and actual in result.detail
+    assert "runtime--0" in result.detail
+
+
+@pytest.mark.parametrize(
+    "state,reason",
+    [({"active": False}, "inactive"), ({"healthState": "Unhealthy"}, "unhealthy")],
+    ids=["inactive", "unhealthy"],
+)
+def test_images_running_rejects_a_bad_recipient_on_the_expected_image(image_case, state, reason):
+    module, world, context = image_case
+    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"]["trafficWeight"] = 90
+    older = world[f"{RUNTIME_ID}/revisions/runtime--0"]["properties"]
+    older.update(state, trafficWeight=10)
+    expected = older["template"]["containers"][0]["image"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and expected in result.detail
+    assert "runtime--0" in result.detail and reason in result.detail.lower()
+
+
+@pytest.mark.parametrize("reason", ["revisions_unreadable", "no_serving_revision"])
+def test_images_running_reports_configured_image_without_serving_evidence(image_case, reason):
+    module, world, context = image_case
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = container["image"]
+    configured = expected.replace("ghcr.io", "GHCR.IO")
+    container["image"] = configured
+    if reason == "revisions_unreadable":
+        del world[RUNTIME_REVISIONS]
+    else:
+        world[RUNTIME_REVISIONS]["value"][0]["properties"]["trafficWeight"] = 0
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert f"ca-runtime: expected {expected}, configured {configured}, {reason}" in result.detail
+    assert context.access.requests == [
+        (RUNTIME_ID, APP_API),
+        (RUNTIME_REVISIONS, APP_API),
+        (f"{RUNTIME_REVISIONS}/runtime--1", APP_API),
+        (MANAGEMENT_ID, APP_API),
+        (MANAGEMENT_REVISIONS, APP_API),
+    ]
+    assert context.access.sleeps == []
+
+
 def test_images_running_names_the_application_and_version_on_a_failed_pull(case):
     module, world, _graph, build = case
     world[MANAGEMENT_ID]["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/m:sha-old"
-    world[f"{MANAGEMENT_ID}/revisions/management--1"]["properties"] = {
-        "healthState": "Unhealthy",
-        "runningStateDetails": "ImagePullBackOff",
-    }
-    result = module.images_running(build())
+    world[f"{MANAGEMENT_ID}/revisions/management--1"]["properties"].update(
+        healthState="Unhealthy", runningStateDetails="ImagePullBackOff"
+    )
+    context = build()
+    result = module.images_running(context)
     assert result.status == "fail" and "ca-management" in result.detail
-    assert "sha-" + "a" * 40 in result.detail and "ImagePullBackOff" in result.detail
+    assert "ghcr.io/x/management:sha-" + "a" * 40 in result.detail
+    assert "ghcr.io/x/m:sha-old" in result.detail and "ImagePullBackOff" in result.detail
+    assert "management--1" in result.detail and not context.access.sleeps
+
+
+def test_images_running_omits_untrusted_pull_details_on_template_mismatch(image_case):
+    module, world, context = image_case
+    world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/r:v1.0.0"
+    world[f"{RUNTIME_ID}/revisions/runtime--1"]["properties"].update(
+        healthState="Unhealthy", runningStateDetails=f"pull failed: {SENTINEL}"
+    )
+    result = module.images_running(context)
+    assert result.status == "fail" and "Unhealthy" in result.detail
+    assert SENTINEL not in result.detail
+
+
+def test_images_running_keeps_template_mismatch_when_diagnostics_time_out(image_case, monkeypatch):
+    module, world, context = image_case
+    arm = context.access.arm
+
+    def timeout_on_revision(path, api_version):
+        if path == f"{RUNTIME_ID}/revisions/runtime--1":
+            raise TimeoutError(SENTINEL)
+        return arm(path, api_version)
+
+    monkeypatch.setattr(context.access, "arm", timeout_on_revision)
+    container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = container["image"]
+    container["image"] = "ghcr.io/x/other:v1.0.0"
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert expected in result.detail and container["image"] in result.detail
+    assert SENTINEL not in result.detail
+
+
+def test_images_running_checks_recipients_across_pages(image_case):
+    module, world, context = image_case
+    first = world[RUNTIME_REVISIONS]
+    older = first["value"].pop()
+    older["properties"]["trafficWeight"] = 1
+    older["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/runtime:v1.0.0"
+    first["value"][0]["properties"]["trafficWeight"] = 99
+    page = f"{RUNTIME_REVISIONS}?$skipToken=a%2Bb"
+    first["nextLink"] = f"{module.ARM}{page}&api-version={APP_API}"
+    world[page] = {"value": [older]}
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "runtime--0" in result.detail
+    assert (page, APP_API) in context.access.requests
+
+
+def test_images_running_follows_case_variant_of_same_collection(image_case):
+    module, world, context = image_case
+    first = world[RUNTIME_REVISIONS]
+    older = first["value"].pop()
+    older["properties"]["trafficWeight"] = 1
+    first["value"][0]["properties"]["trafficWeight"] = 99
+    page = f"{RUNTIME_REVISIONS}?$skipToken=next"
+    first["nextLink"] = module.ARM + page.replace("rg-app", "RG-App")
+    world[page] = {"value": [older]}
+
+    result = module.images_running(context)
+
+    assert result.status == "pass"
+    assert "ca-runtime runtime--0" in result.detail and "ca-runtime runtime--1" in result.detail
+    assert (page, APP_API) in context.access.requests
+
+
+@pytest.mark.parametrize(("first_weight", "second_weight"), [(100, 100), (50, 40)])
+def test_images_running_rejects_an_inconsistent_traffic_total_across_pages(
+    image_case, first_weight, second_weight
+):
+    module, world, context = image_case
+    first = world[RUNTIME_REVISIONS]
+    older = first["value"].pop()
+    first["value"][0]["properties"]["trafficWeight"] = first_weight
+    older["properties"]["trafficWeight"] = second_weight
+    page = f"{RUNTIME_REVISIONS}?$skipToken=next"
+    first["nextLink"] = f"{module.ARM}{page}&api-version={APP_API}"
+    world[page] = {"value": [older]}
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert "revisions_unreadable" in result.detail
+    assert (page, APP_API) in context.access.requests
+
+
+@pytest.mark.parametrize("weight", [None, True, "0", -1, 101, 0.5])
+def test_images_running_rejects_invalid_traffic_evidence(image_case, weight):
+    module, world, context = image_case
+    historical = world[RUNTIME_REVISIONS]["value"][1]["properties"]
+    if weight is None:
+        del historical["trafficWeight"]
+    else:
+        historical["trafficWeight"] = weight
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert "revisions_unreadable" in result.detail
+
+
+@pytest.mark.parametrize("missing", ["all", "image", "unavailable", "malformed"])
+def test_images_running_completes_only_serving_rows_by_name(image_case, missing):
+    module, world, context = image_case
+    world[RUNTIME_REVISIONS]["value"] = [
+        {"name": "runtime--0", "properties": {"trafficWeight": 0}},
+        {"name": "runtime--1", "properties": {"trafficWeight": 100}},
+    ]
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    if missing == "unavailable":
+        del world[path]
+    elif missing in ("image", "malformed"):
+        state = world[RUNTIME_REVISIONS]["value"][1]["properties"]
+        state["template"] = {"containers": [{} if missing == "image" else {"image": []}]}
+
+    result = module.images_running(context)
+
+    assert (f"{RUNTIME_REVISIONS}/runtime--0", APP_API) not in context.access.requests
+    if missing in ("all", "image"):
+        assert (path, APP_API) in context.access.requests
+        assert result.status == "pass"
+    else:
+        assert result.status == "fail" and "revisions_unreadable" in result.detail
+
+
+@pytest.mark.parametrize("named_image", [None, f"invalid {SENTINEL}"])
+def test_images_running_reports_configured_not_served_for_unreadable_recipient(
+    image_case, named_image
+):
+    module, world, context = image_case
+    template = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+    expected = template["image"]
+    configured = expected.replace("ghcr.io", "GHCR.IO")
+    template["image"] = configured
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    del world[RUNTIME_REVISIONS]["value"][0]["properties"]["template"]
+    world[path] = {"properties": {}}
+    if named_image is not None:
+        world[path]["properties"]["template"] = {"containers": [{"image": named_image}]}
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert f"ca-runtime: expected {expected}" in result.detail
+    assert f"configured {configured}" in result.detail and "served" not in result.detail
+    assert "runtime--1" in result.detail and "revisions_unreadable" in result.detail
+    assert SENTINEL not in result.detail
+    for request in (RUNTIME_ID, RUNTIME_REVISIONS, path):
+        assert context.access.requests.count((request, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        None,
+        {},
+        {"value": "bad"},
+        {"value": [{"properties": {"trafficWeight": 100}}]},
+        {"value": [{"name": "../other", "properties": {"trafficWeight": 100}}]},
+    ],
+)
+def test_images_running_rejects_unreadable_revision_pages(image_case, page):
+    module, world, context = image_case
+    if page is None:
+        del world[RUNTIME_REVISIONS]
+    else:
+        world[RUNTIME_REVISIONS] = page
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ca-runtime" in result.detail
+    assert "revisions_unreadable" in result.detail
+    assert all(".." not in path for path, _ in context.access.requests)
+    assert (MANAGEMENT_REVISIONS, APP_API) in context.access.requests
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        f"http://management.azure.com{RUNTIME_REVISIONS}?page=2",
+        f"https://other.example.test{RUNTIME_REVISIONS}?page=2",
+        f"https://management.azure.com{MANAGEMENT_REVISIONS}?page=2",
+        f"https://management.azure.com{RUNTIME_REVISIONS}?page=2&api-version=other",
+        f"https://management.azure.com{RUNTIME_REVISIONS}?page=2#fragment",
+        "not a link",
+    ],
+)
+def test_images_running_does_not_follow_invalid_continuations(image_case, link):
+    module, world, context = image_case
+    world[RUNTIME_REVISIONS]["nextLink"] = link
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "revisions_unreadable" in result.detail
+    assert all(path in world and "?" not in path for path, _ in context.access.requests)
+    assert context.access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 1
+
+
+@pytest.mark.parametrize("cycle", [True, False], ids=["cycle", "missing-page"])
+def test_images_running_never_accepts_a_partial_list(image_case, cycle):
+    module, world, context = image_case
+    page = f"{RUNTIME_REVISIONS}?page=2"
+    link = module.ARM + page
+    world[RUNTIME_REVISIONS]["nextLink"] = link
+    if cycle:
+        world[page] = {"value": [], "nextLink": link}
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "revisions_unreadable" in result.detail
+    assert context.access.requests.count((page, APP_API)) == 1
+
+
+def test_images_running_bounds_distinct_pages(image_case, monkeypatch):
+    module, world, context = image_case
+    monkeypatch.setattr(module, "MAX_REVISION_PAGES", 2)
+    page = f"{RUNTIME_REVISIONS}?page=2"
+    world[RUNTIME_REVISIONS]["nextLink"] = module.ARM + page
+    world[page] = {"value": []}
+    assert module.images_running(context).status == "pass"
+    assert (page, APP_API) in context.access.requests
+
+    extra = f"{RUNTIME_REVISIONS}?page=3"
+    world[page]["nextLink"] = module.ARM + extra
+    assert module.images_running(context).status == "fail"
+    assert (extra, APP_API) not in context.access.requests
+
+
+@pytest.mark.parametrize("running", ["Running", "RunningAtMaxScale", "Processing", None])
+def test_images_running_records_all_served_references(image_case, running):
+    module, world, context = image_case
+    digest = "sha256:" + "a" * 64
+    pin = {"repository": "ghcr.io/x/management", "digest": digest}
+    context.files["app_environment"]["container_apps"]["management"]["image"] = pin
+    reference = f"ghcr.io/x/management@{digest}"
+    for path in (MANAGEMENT_ID, f"{MANAGEMENT_REVISIONS}/management--1"):
+        world[path]["properties"]["template"]["containers"][0]["image"] = reference
+    for row in world[RUNTIME_REVISIONS]["value"]:
+        row["properties"].update(trafficWeight=50, runningState=running)
+
+    result = module.images_running(context)
+
+    assert result.status == "pass"
+    assert "ca-management" in result.detail and "management--1" in result.detail
+    assert reference in result.detail and "management--0" not in result.detail
+    assert "ca-runtime" in result.detail and result.detail.count("ghcr.io/x/runtime:sha-") == 2
+    assert "runtime--0" in result.detail and "runtime--1" in result.detail
+    world[RUNTIME_REVISIONS]["value"].reverse()
+    assert module.images_running(context).detail == result.detail
+
+
+def test_images_running_ignores_unhealthy_newest_without_traffic(image_case):
+    module, world, context = image_case
+    latest, older = world[RUNTIME_REVISIONS]["value"]
+    latest["properties"].update(
+        trafficWeight=0,
+        active=False,
+        healthState="Unhealthy",
+        runningStateDetails="ImagePullBackOff",
+    )
+    older["properties"]["trafficWeight"] = 100
+
+    result = module.images_running(context)
+
+    assert result.status == "pass"
+    assert "runtime--0" in result.detail and "runtime--1" not in result.detail
+    assert "ImagePullBackOff" not in result.detail
+    assert (f"{RUNTIME_REVISIONS}/runtime--1", APP_API) not in context.access.requests
+
+
+def test_images_running_keeps_failures_when_completing_a_split(image_case):
+    module, world, context = image_case
+    latest, older = copy.deepcopy(world[RUNTIME_REVISIONS]["value"])
+    world[RUNTIME_REVISIONS]["value"] = [latest, older]
+    latest["properties"].update(trafficWeight=90, active=False)
+    del latest["properties"]["template"]
+    older["properties"].update(trafficWeight=10, healthState="Unhealthy")
+    del older["properties"]["active"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "runtime--1" in result.detail and "inactive" in result.detail
+    assert "runtime--0" in result.detail and "Unhealthy" in result.detail
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "detail", "cause", "reason"),
+    [
+        ("active", False, "ImagePullBackOff", "inactive", "ImagePullBackOff"),
+        ("healthState", "Unhealthy", SENTINEL, "unhealthy", "Unhealthy/Running"),
+        ("runningState", "Stopped", None, "unhealthy", "Healthy/Stopped"),
+    ],
+)
+def test_images_running_keeps_named_failures_when_completing_a_row(
+    image_case, field, value, detail, cause, reason
+):
+    module, world, context = image_case
+    latest = copy.deepcopy(world[RUNTIME_REVISIONS]["value"][0])
+    world[RUNTIME_REVISIONS]["value"][0] = latest
+    del latest["properties"]["template"]
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    state = world[path]["properties"]
+    state[field] = value
+    state["runningStateDetails"] = detail
+    image = state["template"]["containers"][0]["image"]
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert f"runtime--1 served {image}, {cause}, {reason}" in result.detail
+    assert SENTINEL not in result.detail
+    assert (path, APP_API) in context.access.requests
+
+
+@pytest.mark.parametrize(
+    ("named_detail", "reason"),
+    [
+        (None, "ImagePullBackOff"),
+        (SENTINEL, "ImagePullBackOff"),
+        ("ErrImagePull", "ErrImagePull"),
+    ],
+)
+def test_images_running_keeps_safe_reason_when_named_read_finds_inactive(
+    image_case, named_detail, reason
+):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    del listed["active"]
+    listed["runningStateDetails"] = "ImagePullBackOff"
+    world[path] = {"properties": {"active": False}}
+    if named_detail is not None:
+        world[path]["properties"]["runningStateDetails"] = named_detail
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    image = listed["template"]["containers"][0]["image"]
+    assert f"runtime--1 served {image}, inactive, {reason}" in result.detail
+    assert SENTINEL not in result.detail
+    assert context.access.requests.count((path, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        {"template": None},
+        {"template": {"containers": None}},
+        {"template": {"containers": []}},
+        {"template": {"containers": [{}, {}]}},
+        {"template": {"containers": [None]}},
+        {"template": {"containers": [{"image": None}]}},
+        {"template": {"containers": [{"image": f"invalid {SENTINEL}"}]}},
+    ],
+)
+def test_images_running_rejects_malformed_named_images(image_case, named):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    del listed["active"]
+    container = listed["template"]["containers"][0]
+    container["image"] = container["image"].replace("ghcr.io", "GHCR.IO")
+    world[path] = {"properties": {"active": True, **named}}
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert f"runtime--1 list image {container['image']}" in result.detail
+    assert "revisions_unreadable" in result.detail and "image_mismatch" not in result.detail
+    assert SENTINEL not in result.detail
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 1
+    assert context.access.requests.count((path, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
+@pytest.mark.parametrize("named", ["stale", "matching", "malformed"])
+def test_images_running_keeps_named_evidence_for_malformed_list_template(image_case, named):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    del listed["active"]
+    listed["template"] = None
+    configured = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["image"]
+    image = {
+        "stale": "ghcr.io/x/runtime:old",
+        "matching": configured.replace("ghcr.io", "GHCR.IO"),
+        "malformed": f"invalid {SENTINEL}",
+    }[named]
+    world[path] = {"properties": {"active": True, "template": {"containers": [{"image": image}]}}}
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert f"ca-runtime: expected {configured}" in result.detail
+    assert "revisions_unreadable" in result.detail and "served" not in result.detail
+    assert ("image_mismatch" in result.detail) == (named == "stale")
+    if named == "malformed":
+        assert f"runtime--1 configured {configured}" in result.detail
+        assert "named image" not in result.detail
+    else:
+        assert f"runtime--1 named image {image}" in result.detail
+        assert "configured" not in result.detail
+    assert SENTINEL not in result.detail
+    for request in (RUNTIME_ID, RUNTIME_REVISIONS, path):
+        assert context.access.requests.count((request, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
+@pytest.mark.parametrize("named", [{}, {"template": {}}, {"template": {"containers": [{}]}}])
+def test_images_running_accepts_omitted_named_image_fields(image_case, named):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    del listed["active"]
+    world[path] = {"properties": {"active": True, **named}}
+
+    result = module.images_running(context)
+
+    assert result.status == "pass"
+    assert f"runtime--1 {listed['template']['containers'][0]['image']}" in result.detail
+    assert context.access.requests.count((path, APP_API)) == 1
+
+
+@pytest.mark.parametrize("different_repository", ["list", "named", None])
+def test_images_running_reconciles_images_when_completing_a_row(image_case, different_repository):
+    module, world, context = image_case
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    listed = copy.deepcopy(world[RUNTIME_REVISIONS]["value"][0])
+    world[RUNTIME_REVISIONS]["value"][0] = listed
+    del listed["properties"]["active"]
+    list_container = listed["properties"]["template"]["containers"][0]
+    named_container = world[path]["properties"]["template"]["containers"][0]
+    expected = list_container["image"]
+    wrong = expected.replace("/x/", "/other/")
+    if different_repository == "list":
+        list_container["image"] = wrong
+    elif different_repository == "named":
+        named_container["image"] = wrong
+    else:
+        named_container["image"] = expected.replace("ghcr.io", "GHCR.IO")
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    if different_repository:
+        assert result.status == "fail"
+        assert f"ca-runtime: expected {expected}" in result.detail
+        assert f"runtime--1 list image {list_container['image']}" in result.detail
+        assert f"named image {named_container['image']}" in result.detail
+        assert "revisions_unreadable" in result.detail and "image_mismatch" in result.detail
+    else:
+        assert result.status == "pass"
+    assert context.access.requests.count((path, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
+@pytest.mark.parametrize(
+    ("listed_detail", "named_detail", "reason", "reads"),
+    [
+        (None, "ImagePullBackOff", "ImagePullBackOff", 1),
+        ("", "ImagePullBackOff", "ImagePullBackOff", 1),
+        (SENTINEL, "ImagePullBackOff", "ImagePullBackOff", 1),
+        (SENTINEL, SENTINEL, "Unhealthy/Running", 1),
+        ("ErrImagePull", "ImagePullBackOff", "ErrImagePull", 0),
+    ],
+)
+def test_images_running_completes_unhealthy_serving_latest_reason(
+    image_case, listed_detail, named_detail, reason, reads
+):
+    module, world, context = image_case
+    latest, older = copy.deepcopy(world[RUNTIME_REVISIONS]["value"])
+    world[RUNTIME_REVISIONS]["value"] = [latest, older]
+    latest["properties"]["healthState"] = "Unhealthy"
+    if listed_detail is not None:
+        latest["properties"]["runningStateDetails"] = listed_detail
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    world[path]["properties"]["runningStateDetails"] = named_detail
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "runtime--1" in result.detail and "unhealthy" in result.detail
+    assert reason in result.detail and SENTINEL not in result.detail
+    assert context.access.requests.count((path, APP_API)) == reads
+    assert context.access.sleeps == []
+
+
+def test_images_running_reports_all_failures_and_newest_reason(image_case):
+    module, world, context = image_case
+    latest, older = world[RUNTIME_REVISIONS]["value"]
+    latest["properties"].update(
+        trafficWeight=0, healthState="Unhealthy", runningStateDetails="ImagePullBackOff"
+    )
+    older["properties"].update(trafficWeight=100, active=False, runningState="Stopped")
+    older["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/runtime:v1.0.0"
+    world[MANAGEMENT_REVISIONS]["value"][0]["properties"]["trafficWeight"] = 0
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "ca-runtime" in result.detail and "runtime--1" in result.detail
+    assert "ImagePullBackOff" in result.detail and "runtime--0" in result.detail
+    assert "inactive" in result.detail and "Stopped" in result.detail
+    assert "ghcr.io/x/runtime:v1.0.0" in result.detail and "ghcr.io/x/runtime:sha-" in result.detail
+    assert "ca-management" in result.detail and "no_serving_revision" in result.detail
+
+
+@pytest.mark.parametrize("field", ["settings", "image", "name", "detail", "exception"])
+def test_images_running_report_excludes_untrusted_values(image_case, monkeypatch, field):
+    module, world, context = image_case
+    row = world[RUNTIME_REVISIONS]["value"][0]
+    container = row["properties"]["template"]["containers"][0]
+    container["env"].append({"name": "OTHER", "value": SENTINEL})
+    if field == "image":
+        container["image"] = {"bad": SENTINEL}
+    elif field == "name":
+        row["name"] = f"invalid/{SENTINEL}"
+    elif field == "detail":
+        row["properties"].update(healthState="Unhealthy", runningStateDetails=f"error: {SENTINEL}")
+    elif field == "exception":
+        arm = context.access.arm
+
+        def read(path, version):
+            if path == RUNTIME_REVISIONS:
+                raise TimeoutError(SENTINEL)
+            return arm(path, version)
+
+        monkeypatch.setattr(context.access, "arm", read)
+
+    report = module.run_checks(context)
+
+    assert SENTINEL not in json.dumps(report)
+    check = next(item for item in report["checks"] if item["id"] == "images-running")
+    assert check["service"] == "container-apps" and "ca-runtime" in check["detail"]
+    assert check["status"] == report["result"] == ("pass" if field == "settings" else "fail")
+    if field == "detail":
+        assert "Unhealthy" in check["detail"]
+
+
+def serve_old_image(world, path=RUNTIME_REVISIONS):
+    latest, older = world[path]["value"]
+    latest["properties"]["trafficWeight"] = 0
+    older["properties"]["trafficWeight"] = 100
+    container = older["properties"]["template"]["containers"][0]
+    container["image"] = container["image"].split(":")[0] + ":v1.0.0"
+
+
+@pytest.mark.parametrize(
+    ("listed_detail", "named", "reason"),
+    [
+        ("ImagePullBackOff", "timeout", "ImagePullBackOff"),
+        ("ImagePullBackOff", "missing", "ImagePullBackOff"),
+        ("ImagePullBackOff", {}, "ImagePullBackOff"),
+        (
+            "ImagePullBackOff",
+            {"healthState": "Unhealthy", "runningStateDetails": SENTINEL},
+            "ImagePullBackOff",
+        ),
+        (
+            "ImagePullBackOff",
+            {"healthState": "Unhealthy", "runningStateDetails": "ErrImagePull"},
+            "ErrImagePull",
+        ),
+        (SENTINEL, "timeout", "Unhealthy/Stopped"),
+        (
+            SENTINEL,
+            {"healthState": "Unhealthy", "runningStateDetails": SENTINEL},
+            "Unhealthy/Stopped",
+        ),
+        (
+            SENTINEL,
+            {"healthState": "Unhealthy", "runningStateDetails": "ErrImagePull"},
+            "ErrImagePull",
+        ),
+    ],
+)
+def test_images_running_preserves_zero_weight_newest_reason(
+    image_case, monkeypatch, listed_detail, named, reason
+):
+    module, world, context = image_case
+    serve_old_image(world)
+    latest = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    latest.update(
+        healthState="Unhealthy", runningState="Stopped", runningStateDetails=listed_detail
+    )
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    world[path] = {"properties": {}}
+    if named == "missing":
+        del world[path]
+    elif named == "timeout":
+        arm = context.access.arm
+
+        def read(resource, version):
+            response = arm(resource, version)
+            if resource == path:
+                raise TimeoutError(SENTINEL)
+            return response
+
+        monkeypatch.setattr(context.access, "arm", read)
+    else:
+        world[path] = {"properties": named}
+    context.rollout_deadline = context.clock() + 3
+
+    result = module.images_running(context)
+
+    assert result.status == "fail"
+    assert "runtime--0 served ghcr.io/x/runtime:v1.0.0, image_mismatch" in result.detail
+    assert f"runtime--1: {reason}" in result.detail and result.detail.count("runtime--1") == 1
+    assert SENTINEL not in result.detail
+    assert context.access.sleeps == [3]
+    for request in (RUNTIME_ID, RUNTIME_REVISIONS, path):
+        assert context.access.requests.count((request, APP_API)) == 2
+    assert context.access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 1
+
+
+@pytest.mark.parametrize("detail", ["ImagePullBackOff", SENTINEL])
+def test_images_running_zero_traffic_diagnostics_never_create_a_recipient(image_case, detail):
+    module, world, context = image_case
+    latest = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    latest.update(trafficWeight=0, healthState="Unhealthy", runningStateDetails=detail)
+    path = f"{RUNTIME_REVISIONS}/runtime--1"
+    world[path] = {"properties": {"healthState": "Healthy"}}
+    context.rollout_deadline = context.clock() + 30
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "no_serving_revision" in result.detail
+    assert ("runtime--1: ImagePullBackOff" in result.detail) == (detail == "ImagePullBackOff")
+    assert "served" not in result.detail and SENTINEL not in result.detail
+    assert context.access.requests.count((path, APP_API)) == 1
+    assert context.access.sleeps == []
+
+
+@pytest.mark.parametrize("move", [True, False])
+def test_images_running_spends_only_remaining_time(case, monkeypatch, move):
+    module, world, _graph, build = case
+    context = build(wait_seconds=13)
+    access = context.access
+    serve_old_image(world)
+    latest = world[RUNTIME_REVISIONS]["value"][0]["properties"]
+    latest["healthState"] = "Unhealthy"
+    sleep = context.sleep
+
+    def advance(seconds):
+        sleep(seconds)
+        latest["healthState"] = "Healthy"
+        if move and access.now == 13:
+            latest["trafficWeight"] = 100
+            world[RUNTIME_REVISIONS]["value"][1]["properties"]["trafficWeight"] = 0
+
+    monkeypatch.setattr(context, "sleep", advance)
+    assert module.revisions_healthy(context).status == "pass"
+    assert access.now == 10
+    access.requests.clear()
+    result = module.images_running(context)
+
+    assert access.sleeps == [10, 3] and access.now == 13
+    assert access.requests.count((RUNTIME_REVISIONS, APP_API)) == 2
+    assert access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 1
+    assert result.status == ("pass" if move else "fail")
+    assert ("runtime--0" in result.detail) == (not move)
+
+
+@pytest.mark.parametrize("health", ["failed", "expired", "not-run"])
+def test_images_running_never_starts_a_new_timer(case, health):
+    module, world, _graph, build = case
+    context = build(wait_seconds=7)
+    access = context.access
+    serve_old_image(world)
+    if health == "failed":
+        world[RUNTIME_REVISIONS]["value"][0]["properties"]["healthState"] = "Unhealthy"
+        assert module.revisions_healthy(context).status == "fail"
+        assert access.sleeps == [7]
+    elif health == "expired":
+        assert module.revisions_healthy(context).status == "pass"
+        access.now = 8
+    access.requests.clear()
+    access.sleeps.clear()
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "runtime--0" in result.detail
+    assert not access.sleeps
+    for path in (RUNTIME_ID, MANAGEMENT_ID, RUNTIME_REVISIONS, MANAGEMENT_REVISIONS):
+        assert access.requests.count((path, APP_API)) == 1
+
+
+def test_images_running_observes_once_after_early_health_failure(case):
+    module, world, _graph, build = case
+    context = build(wait_seconds=7)
+    del context.manifest["container_apps"]["management"]["id"]
+    serve_old_image(world)
+
+    report = module.run_checks(context)
+
+    assert status(report, "revisions-healthy") == "fail"
+    check = next(item for item in report["checks"] if item["id"] == "images-running")
+    assert check["status"] == "fail"
+    assert "runtime--0" in check["detail"] and "ca-management" in check["detail"]
+    assert not context.access.sleeps
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 1
+
+
+def test_images_running_decides_on_a_read_crossing_the_deadline(case, monkeypatch):
+    module, world, _graph, build = case
+    context = build(wait_seconds=5)
+    assert module.revisions_healthy(context).status == "pass"
+    serve_old_image(world)
+    arm = context.access.arm
+
+    def slow_read(path, version):
+        if path == RUNTIME_REVISIONS:
+            context.access.now += 6
+        return arm(path, version)
+
+    monkeypatch.setattr(context.access, "arm", slow_read)
+    assert module.images_running(context).status == "fail"
+    assert context.clock() == 6 and not context.access.sleeps
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 1
+
+
+def test_images_running_polls_both_stale_apps_in_one_window(case):
+    module, world, _graph, build = case
+    context = build(wait_seconds=15)
+    assert module.revisions_healthy(context).status == "pass"
+    serve_old_image(world)
+    serve_old_image(world, MANAGEMENT_REVISIONS)
+    context.access.traffic[RUNTIME_REVISIONS] = iter([{}, {"runtime--1": 100, "runtime--0": 0}])
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "management--0" in result.detail
+    assert "runtime--0" not in result.detail
+    assert context.access.sleeps == [10, 5]
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 2
+    assert context.access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 3
+
+
+@pytest.mark.parametrize("problem", ["inactive", "unhealthy", "no-traffic", "mixed-split"])
+def test_images_running_does_not_retry_terminal_failures(case, problem):
+    module, world, _graph, build = case
+    context = build()
+    assert module.revisions_healthy(context).status == "pass"
+    latest, older = world[RUNTIME_REVISIONS]["value"]
+    if problem == "no-traffic":
+        latest["properties"]["trafficWeight"] = 0
+    elif problem == "unhealthy":
+        latest["properties"]["healthState"] = "Unhealthy"
+    else:
+        latest["properties"]["active"] = False
+        if problem == "mixed-split":
+            serve_old_image(world)
+            latest["properties"]["trafficWeight"] = 50
+            older["properties"]["trafficWeight"] = 50
+
+    result = module.images_running(context)
+
+    assert result.status == "fail" and not context.access.sleeps
+    assert context.access.requests.count((RUNTIME_REVISIONS, APP_API)) == 1
+
+
+def test_images_running_rechecks_template_only_for_pending_apps(case, monkeypatch):
+    module, world, _graph, build = case
+    context = build()
+    assert module.revisions_healthy(context).status == "pass"
+    context.access.requests.clear()
+    serve_old_image(world)
+    world[MANAGEMENT_REVISIONS]["value"][0]["properties"]["active"] = False
+
+    def change_template(seconds):
+        context.access.sleep(seconds)
+        container = world[RUNTIME_ID]["properties"]["template"]["containers"][0]
+        container["image"] = "ghcr.io/other/runtime:v1.0.0"
+
+    monkeypatch.setattr(context, "sleep", change_template)
+    result = module.images_running(context)
+
+    assert result.status == "fail" and "ghcr.io/other/runtime:v1.0.0" in result.detail
+    assert "ca-management" in result.detail and "inactive" in result.detail
+    assert context.access.sleeps == [10]
+    assert context.access.requests.count((RUNTIME_ID, APP_API)) == 2
+    assert context.access.requests.count((MANAGEMENT_ID, APP_API)) == 1
 
 
 def test_private_endpoints_report_pending_connections(case):

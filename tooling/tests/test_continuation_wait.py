@@ -1,0 +1,368 @@
+"""Offline replay of the two final-sweep races in #164."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import unittest
+from contextlib import redirect_stdout
+from datetime import datetime, timezone
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tooling/ci"))
+
+import auto_continue  # noqa: E402
+import continuation_wait  # noqa: E402
+import triage_sweep  # noqa: E402
+
+
+class HandoffTest(unittest.TestCase):
+    def setUp(self):
+        self.pr = {"number": 14, "draft": True, "state": "open",
+                   "head": {"ref": "copilot/x", "sha": "a" * 40, "repo": {"full_name": "o/r"}}}
+        self.run_info = {"id": 88, "event": "dynamic", "path": auto_continue.AGENT_PATH,
+                         "name": "Addressing comment on PR #14", "head_sha": "b" * 40,
+                         "created_at": "2026-12-15T11:00:00Z", "head_branch": "copilot/x"}
+        self.ledger = ("---\nissue: 42\napproval: approved\nawaiting: agent\nimplement: in-progress\n"
+                       "converge: pending\n---\n## History\n- 2026-12-15 — approved for implementation by @owner\n"
+                       "- 2026-12-15 — paused after phase: session scope\n")
+        self.comments = []
+        self.tasks = "- [X] T001 done\n- [ ] T002 next\n"
+        self.questions = ""
+        self.other_runs = []
+        self.waits = []
+        self.rechecks = []
+        self.posts = []
+        self.seconds = -146
+        self.enterContext(patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r", "PR": "14", "DEFAULT_BRANCH": "main",
+                                                 "SDD_AUTO_CONTINUE": "on", "RELAY_TOKEN": "fake",
+                                                 "START_WAITER": "true", "GITHUB_EVENT_NAME": "workflow_run"}, clear=True))
+        self.enterContext(patch.object(sys, "argv", ["triage_sweep.py"]))
+        self.enterContext(patch.object(subprocess, "run", side_effect=self.github))
+        self.output = self.enterContext(redirect_stdout(StringIO()))
+        self.enterContext(patch.object(continuation_wait.time, "monotonic", side_effect=lambda: self.seconds))
+        self.enterContext(patch.object(continuation_wait.time, "sleep", side_effect=self.advance))
+        clock = self.enterContext(patch.object(auto_continue, "datetime", wraps=datetime))
+        clock.now.return_value = datetime(2026, 12, 15, 11, 55, tzinfo=timezone.utc)
+
+    def advance(self, seconds):
+        self.seconds += seconds
+
+    def handoff(self):
+        return next(arg.split("=", 1)[1] for arg in self.waits[0] if arg.startswith("handoff="))
+
+    def wait(self, run_id="90"):
+        with patch.dict(os.environ, {"HANDOFF": self.handoff(), "GITHUB_RUN_ID": run_id}):
+            return continuation_wait.main()
+
+    def recheck(self):
+        with patch.dict(os.environ, {"HANDOFF": self.handoff(), "START_WAITER": "false"}):
+            self.assertEqual(triage_sweep.main(), 0)
+
+    @staticmethod
+    def comment(body):
+        return {"user": {"type": "User", "login": "owner"}, "created_at": "2026-12-15T11:55:00Z", "body": body}
+
+    def github(self, cmd, **kwargs):
+        self.assertEqual(cmd[0], "gh")
+        path = next((s for s in cmd if s.startswith("repos/")), "")
+        if cmd[1:4] == ["workflow", "run", "sdd-continuation-wait.yml"]:
+            self.waits.append(cmd)
+            data = ""
+        elif cmd[1:4] == ["workflow", "run", "sdd-triage-sweep.yml"]:
+            self.rechecks.append(cmd)
+            data = ""
+        elif cmd[1:4] == ["api", "--method", "POST"]:
+            self.posts.append(cmd)
+            self.comments.append(self.comment(cmd[-1].removeprefix("body=")))
+            data = {}
+        elif path == "repos/o/r/pulls/14":
+            data = self.pr
+        elif "/pulls/14/files" in path:
+            data = [[{"filename": "specs/042-x/gates.md"}]]
+        elif "/contents/" in path:
+            self.assertTrue(path.endswith("?ref=" + self.pr["head"]["sha"]))
+            data = self.ledger if "gates.md" in path else self.tasks if "tasks.md" in path else self.questions
+        elif "/issues/14/comments" in path:
+            data = [self.comments]
+        elif "/actions/runs?branch=" in path and "&event=dynamic" in path:
+            session = dict(self.run_info, status="in_progress" if self.seconds < 0 else "completed")
+            data = [{"workflow_runs": [session, *self.other_runs]}]
+        elif "/actions/workflows/sdd-continuation-wait.yml/runs" in path:
+            data = [{"workflow_runs": [{"id": 90, "display_title": f"SDD continuation: PR #14 {self.handoff()}",
+                                        "head_branch": "main", "event": "workflow_dispatch"}] if self.waits else []}]
+        elif "/actions/workflows/" in path:
+            data = [{"workflow_runs": []}]
+        elif "/collaborators/owner/permission" in path:
+            data = {"permission": "write"}
+        elif "/collaborators/" in path:
+            raise subprocess.CalledProcessError(1, cmd, stderr="gh: Not Found (HTTP 404)")
+        elif cmd[1:] == ["api", "user"]:
+            data = {"login": "owner"}
+        else:
+            self.fail(f"Unexpected command: {cmd}")
+        return subprocess.CompletedProcess(cmd, 0, data if isinstance(data, str) else json.dumps(data), "")
+
+    def test_last_sweeps_arrange_one_follow_up_without_project_ci_or_cron(self):
+        for first, last, used, ci_at, later_ci in ((-146, -117, 2, 788, "failure"), (-36, -20, 7, 2476, "success")):
+            with self.subTest(later_ci=later_ci):
+                self.waits.clear()
+                self.posts.clear()
+                self.rechecks.clear()
+                self.comments = [{"user": {"type": "User", "login": "owner"}, "created_at": "2026-12-15T10:50:00Z",
+                                  "body": f"<!-- sdd-auto-continue:relay after={i} approval=1 session={i} tasks=0 passes=0 -->"}
+                                 for i in range(1, used + 1)]
+                for self.seconds in (first, last):
+                    self.assertEqual(triage_sweep.main(), 0)
+                self.assertEqual(self.posts, [])
+                self.assertEqual(len(self.waits), 1, "the last activity must arrange one follow-up")
+                self.assertEqual(self.wait(), 0)
+                self.assertTrue(0 <= self.seconds <= 60)
+                self.assertEqual(len(self.rechecks), 1)
+                for cmd in self.waits + self.rechecks:
+                    self.assertEqual(cmd[cmd.index("--ref") + 1], "main")
+                    self.assertIn("pr=14", cmd)
+                    self.assertIn("handoff=" + self.handoff(), cmd)
+                self.recheck()
+                self.assertLess(self.seconds, ci_at)
+                self.assertEqual(len(self.posts), 1)
+                self.assertIn(f"after=88 approval=1 session={used + 1} ", self.posts[0][-1])
+                self.recheck()
+                self.assertEqual(len(self.posts), 1)
+
+    def test_timeout_duplicate_and_rerun_do_not_extend_the_wait(self):
+        self.seconds = -600
+        triage_sweep.main()
+        self.assertEqual(self.wait(), 0)
+        self.assertIn("timed out", self.output.getvalue())
+        self.assertEqual(self.seconds, -300)
+        self.assertEqual(self.wait(run_id="91"), 0)
+        with patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "2"}):
+            self.assertEqual(self.wait(), 0)
+        self.recheck()
+        triage_sweep.main()
+        self.assertEqual(self.seconds, -300)
+        self.assertEqual((len(self.waits), self.rechecks, self.posts), (1, [], []))
+
+    def test_completion_during_comment_read_needs_no_extra_poll(self):
+        triage_sweep.main()
+        self.seconds = -1
+
+        def slow_read(cmd, **kwargs):
+            if any(arg.startswith("repos/o/r/issues/14/comments") for arg in cmd):
+                self.advance(2)
+            return self.github(cmd, **kwargs)
+
+        with patch.object(subprocess, "run", side_effect=slow_read), \
+                patch.object(continuation_wait.time, "sleep", side_effect=AssertionError("stale final sleep")):
+            self.assertEqual(self.wait(), 0)
+        self.assertEqual((self.seconds, len(self.rechecks), self.posts), (1, 1, []))
+        self.recheck()
+        self.assertEqual(len(self.posts), 1)
+
+    def test_session_replaced_during_verification_cannot_request_a_recheck(self):
+        triage_sweep.main()
+        self.seconds = 0
+
+        def replace_session(cmd, **kwargs):
+            if any(arg.startswith("repos/o/r/issues/14/comments") for arg in cmd):
+                self.run_info["id"] = 89
+            return self.github(cmd, **kwargs)
+
+        with patch.object(subprocess, "run", side_effect=replace_session):
+            self.assertEqual(self.wait(), 0)
+        self.assertEqual((self.rechecks, self.posts), ([], []))
+        self.assertIn("session changed", self.output.getvalue())
+
+    def test_slow_verification_is_charged_to_the_poll_interval(self):
+        triage_sweep.main()
+        self.seconds = -34
+        reads = []
+
+        def slow_read(cmd, **kwargs):
+            if any(arg.startswith("repos/o/r/issues/14/comments") for arg in cmd):
+                reads.append(self.seconds)
+                self.advance(5)
+            return self.github(cmd, **kwargs)
+
+        with patch.object(subprocess, "run", side_effect=slow_read):
+            self.assertEqual(self.wait(), 0)
+        self.assertEqual(reads, [-34, -4])
+        self.assertEqual((self.seconds, len(self.rechecks)), (1, 1))
+
+    def test_wait_job_admits_only_first_attempt_with_continuation_enabled(self):
+        workflow = (ROOT / ".github/workflows/sdd-continuation-wait.yml").read_text(encoding="utf-8")
+        guard = " ".join(workflow.split("    if:", 1)[1].split("    runs-on:", 1)[0].split())
+        self.assertIn("vars.AGENTIC_WORKFLOWS == 'on' && github.run_attempt == '1' &&", guard)
+        self.assertIn("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", guard)
+        values = re.search(r"contains\(fromJSON\('(\[[^']+\])'\), vars.SDD_AUTO_CONTINUE\)", guard)
+        self.assertIsNotNone(values)
+        self.assertEqual(set(json.loads(values[1])), auto_continue.ENABLED_VALUES)
+
+    def test_no_wait_on_progress_terminal_work_or_human_gates(self):
+        for before, after in (("paused", "resumed"), ("awaiting: agent", "awaiting: human"),
+                              ("approved", "pending"), ("in-progress", "done")):
+            with self.subTest(after=after), patch.object(self, "ledger", self.ledger.replace(before, after)):
+                triage_sweep.main()
+        with patch.object(self, "questions", "---\nstatus: open\n---\n"):
+            triage_sweep.main()
+        with patch.dict(os.environ, {"SDD_AUTO_CONTINUE": "off"}):
+            triage_sweep.main()
+        self.tasks = "- [X] T001 done\n"
+        triage_sweep.main()
+        self.assertEqual((self.waits, self.posts), ([], []))
+        self.ledger = self.ledger.replace("implement: in-progress", "implement: done").replace(
+            "converge: pending", "converge: in-progress")
+        triage_sweep.main()
+        self.assertEqual(len(self.waits), 1, "convergence can remain after all tasks are done")
+
+    def test_cap_stall_and_existing_request_never_start_waiters(self):
+        def marker(i, tasks=0):
+            return self.comment(f"<!-- sdd-auto-continue:relay after={i} approval=1 session=1 tasks={tasks} passes=0 -->")
+
+        for comments in ([marker(i) for i in range(8)], [marker(87, 1)], [marker(88)],
+                         [self.comment("@copilot continue")]):
+            self.comments = comments
+            triage_sweep.main()
+        self.assertEqual((self.waits, self.posts), ([], []))
+
+    def test_takeover_stale_identity_and_human_or_triage_locks_abort(self):
+        triage_sweep.main()
+        self.seconds = 1
+        for changes in ({"sha": "c" * 40}, {"ref": "copilot/renamed"}, {"repo": {"full_name": "fork/r"}}):
+            with self.subTest(changes=changes), patch.dict(self.pr["head"], changes), \
+                    patch.dict(self.run_info, {"head_branch": self.pr["head"]["ref"]}):
+                self.assertEqual(self.wait(), 0)
+                self.recheck()
+        for label in ("sdd:needs-input", "sdd:review-triage", "sdd:re-triage"):
+            with self.subTest(label=label), patch.dict(self.pr, {"labels": [{"name": label}]}):
+                self.assertEqual(self.wait(), 0)
+                self.recheck()
+        with patch.dict(os.environ, {"SDD_AUTO_CONTINUE": "off"}):
+            self.assertEqual(self.wait(), 0)
+            self.recheck()
+        with patch.dict(self.run_info, {"id": 89}):
+            self.assertEqual(self.wait(), 0)
+            self.recheck()
+        self.comments.append(self.comment("@copilot continue"))
+        self.assertEqual(self.wait(), 0)
+        self.recheck()
+        self.assertEqual((self.rechecks, self.posts), ([], []))
+
+    def test_busy_older_run_and_unknown_state_are_not_completion(self):
+        triage_sweep.main()
+        self.seconds = 1
+        self.other_runs = [dict(self.run_info, id=80, status="in_progress", created_at="2026-12-15T10:00:00Z")]
+        self.assertEqual(self.wait(), 0)
+        self.recheck()
+        self.other_runs.clear()
+        with patch.object(auto_continue, "branch_runs", return_value=[]):
+            self.assertEqual(self.wait(), 0)
+            self.recheck()
+        with patch.object(auto_continue, "branch_runs", side_effect=subprocess.TimeoutExpired("gh", 5)):
+            self.assertEqual(self.wait(), 0)
+            self.assertIn("verification timed out", self.output.getvalue())
+        with patch.object(auto_continue, "gh_pages", side_effect=subprocess.CalledProcessError(1, "gh")):
+            self.assertEqual(self.wait(), 1)
+            self.recheck()
+        self.assertEqual((self.rechecks, self.posts), ([], []))
+
+    def test_older_running_session_with_a_cancelled_latest_one_arranges_a_follow_up(self):
+        self.other_runs = [dict(self.run_info, id=80, status="in_progress", created_at="2026-12-15T10:00:00Z")]
+        with patch.object(self, "run_info", dict(self.run_info, status="completed", conclusion="cancelled")):
+            original = self.github
+
+            def latest_cancelled(cmd, **kwargs):
+                result = original(cmd, **kwargs)
+                if "&event=dynamic" in next((s for s in cmd if s.startswith("repos/")), ""):
+                    data = json.loads(result.stdout)
+                    data[0]["workflow_runs"][0]["status"] = "completed"
+                    if self.seconds >= 0:
+                        data[0]["workflow_runs"][1]["status"] = "completed"
+                    result = subprocess.CompletedProcess(cmd, 0, json.dumps(data), "")
+                return result
+
+            with patch.object(subprocess, "run", side_effect=latest_cancelled):
+                self.seconds = -60
+                triage_sweep.main()
+                self.assertEqual((len(self.waits), self.posts), (1, []))
+                self.seconds = 1
+                self.assertEqual(self.wait(), 0)
+                self.assertEqual(len(self.rechecks), 1)
+                self.recheck()
+        self.assertEqual(len(self.posts), 1)
+        self.assertIn("after=88 ", self.posts[0][-1])
+
+    def test_waiter_without_confirmed_ownership_does_not_poll(self):
+        triage_sweep.main()
+        self.seconds = 1
+        with patch.object(continuation_wait, "waiter_ids", return_value=[]):
+            self.assertEqual(self.wait(), 0)
+        self.assertIn("couldn't confirm this run owns the handoff", self.output.getvalue())
+        self.assertEqual((self.seconds, self.rechecks, self.posts), (1, [], []))
+
+    def test_completion_before_wait_job_starts_and_manual_resume_before_write(self):
+        triage_sweep.main()
+        self.seconds = 1
+        self.assertEqual(self.wait(), 0)
+        self.assertEqual((self.seconds, len(self.rechecks)), (1, 1))
+        original = auto_continue.gh_text
+
+        def manual_during_check(args, **kwargs):
+            if args == ["api", "user"]:
+                self.comments.append(self.comment("@copilot continue"))
+            return original(args, **kwargs)
+
+        with patch.object(auto_continue, "gh_text", side_effect=manual_during_check):
+            self.recheck()
+        self.assertEqual(self.posts, [])
+
+    def test_outside_users_manual_request_is_ignored_not_fatal(self):
+        stranger = dict(self.comment("@copilot continue"), user={"type": "User", "login": "stranger"})
+        self.comments = [stranger]
+        triage_sweep.main()
+        self.assertEqual(len(self.waits), 1)
+        self.assertEqual(self.wait(), 0)
+        self.assertEqual(len(self.rechecks), 1)
+        self.recheck()
+        self.assertEqual(len(self.posts), 1)
+
+    def test_waiter_has_no_relay_authority_or_sweep_lock(self):
+        waiter = (ROOT / ".github/workflows/sdd-continuation-wait.yml").read_text(encoding="utf-8")
+        sweep = (ROOT / ".github/workflows/sdd-triage-sweep.yml").read_text(encoding="utf-8")
+        self.assertNotIn("secrets.", waiter)
+        self.assertNotIn("pull-requests: write", waiter)
+        self.assertNotIn("sdd-triage-sweep-pr-", waiter)
+        self.assertIn("sdd-triage-sweep-pr-${{ matrix.pr }}", sweep)
+        self.assertIn("SDD continuation: PR #${{ inputs.pr }} ${{ inputs.handoff }}", waiter)
+        for workflow in (waiter, sweep):
+            self.assertIn("HANDOFF: ${{ inputs.handoff }}", workflow)
+            self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", workflow)
+
+    def test_bad_or_unscoped_dispatch_cannot_expand_to_all_prs(self):
+        for pr, key in (("", "a" * 64), ("0", "a" * 64), ("14", "bad")):
+            for mode in ("--resolve", "--sweep-one"):
+                with self.subTest(pr=pr, mode=mode), patch.dict(os.environ, {"PR": pr, "HANDOFF": key}), \
+                        patch.object(sys, "argv", ["triage_sweep.py", mode]):
+                    self.assertNotEqual(triage_sweep.main(), 0)
+                    self.assertNotEqual(continuation_wait.main(), 0)
+        self.seconds = 1
+        with patch.dict(os.environ, {"HANDOFF": "c" * 64}):
+            self.assertEqual(triage_sweep.main(), 0)
+        self.assertEqual(self.posts, [])
+
+    def test_direct_handoff_keeps_its_identity_and_cannot_start_a_second_wait(self):
+        triage_sweep.main()
+        self.seconds = 1
+        with patch.object(sys, "argv", ["triage_sweep.py", "--sweep-one"]), \
+                patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch", "START_WAITER": "false"}):
+            with patch.dict(os.environ, {"HANDOFF": "c" * 64}):
+                self.assertEqual(triage_sweep.main(), 0)
+                self.assertEqual(self.posts, [])
+            self.recheck()
+            self.recheck()
+        self.assertEqual((len(self.waits), len(self.posts)), (1, 1))

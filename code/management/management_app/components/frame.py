@@ -17,6 +17,8 @@ import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.brand import brand_mark
+from management_app.components.control_styles import control_styles
+from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
 from management_app.security import PAGE_ROUTES
 from management_app.theme import NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
@@ -391,6 +393,7 @@ def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
         rx.Component,
         rx.box(
             rx.el.style(FRAME_CSS),
+            control_styles() if page in {"communities", "settings", "status"} else None,
             SessionProbe.create(page=page),
             gate("loading", _loading()),
             gate("anonymous", login_view()),
@@ -445,35 +448,18 @@ def page_content(
     error: rx.Var[str],
     on_retry: Any,
     content: rx.Component,
+    card_sized: bool = False,
 ) -> rx.Component:
-    """A page's data area: a loading indicator after 1 second, or an error with Retry."""
+    """Keep owner content mounted; show delayed progress or the owner's safe error copy."""
     return cast(
         rx.Component,
         rx.box(
             Delayed.create(
-                rx.hstack(
-                    rx.spinner(size="2"),
-                    rx.text("Loading"),
-                    role="status",
-                    data_testid="page-loading",
-                    align="center",
-                ),
+                loading_state(card_sized=card_sized),
                 active=loading,
                 delay=1000,
             ),
-            rx.cond(
-                error != "",
-                rx.hstack(
-                    rx.text(error, color=var("danger-ink")),
-                    rx.button("Retry", on_click=on_retry, variant="outline"),
-                    role="alert",
-                    data_testid="page-error",
-                    align="center",
-                    padding="12px",
-                    background=var("danger-soft"),
-                    border_radius=var("r-6"),
-                ),
-            ),
+            rx.cond(error != "", error_state(error, on_retry=on_retry)),
             content,
             width="100%",
         ),

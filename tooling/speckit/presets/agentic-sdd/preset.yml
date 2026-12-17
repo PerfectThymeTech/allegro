@@ -3,7 +3,7 @@ schema_version: "1.0"
 preset:
   id: "agentic-sdd"
   name: "Agentic SDD (human-gated loops)"
-  version: "1.3.1"
+  version: "1.4.1"
   description: "Issue-linked feature identity, repeat-until-clean clarify loop, interactive analyze loop with approval, converge loop, and a gate ledger that works live or asynchronously through pull request comments"
   author: "PerfectThymeTech/agentic-engineering"
   repository: "https://github.com/PerfectThymeTech/agentic-engineering"
@@ -37,15 +37,15 @@ provides:
 
     - type: "command"
       name: "speckit.tasks"
-      file: "commands/speckit.tasks.append.md"
-      strategy: "append"
-      description: "Record task generation in the gate ledger and invalidate stale approvals"
+      file: "commands/speckit.tasks.wrap.md"
+      strategy: "wrap"
+      description: "Plan independently verifiable pushes using project checks, record task generation and invalidate stale approvals"
 
     - type: "command"
       name: "speckit.analyze"
       file: "commands/speckit.analyze.wrap.md"
       strategy: "wrap"
-      description: "Interactive remediation loop: every finding becomes a human question until a pass is clean, then approval"
+      description: "Check each planned push against project validators; resolve findings in the human loop before approval"
 
     - type: "command"
       name: "speckit.implement"
