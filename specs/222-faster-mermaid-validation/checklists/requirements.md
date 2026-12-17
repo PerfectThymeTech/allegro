@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Faster Mermaid setup and rendering in documentation validation
+# Specification Quality Checklist: Full Mermaid validation timing and diagnostics
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-16
@@ -31,10 +31,6 @@
 
 ## Notes
 
-- The feature is developer tooling, so the platforms (Windows, Ubuntu), Mermaid, the prepared
-  browser and the existing limits are named as the subject and constraints of the feature, not
-  as design choices. The spec leaves how to pin, cache, launch and measure to the plan.
-- Three [NEEDS CLARIFICATION] markers remain (FR-009 render isolation, FR-013 where limited
-  feedback may run, FR-016 the existing path once parity holds). They are the first questions of
-  the clarify loop.
-- Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`
+- The [scope decision](../spec.md#session-2026-12-17) retains full validation and the
+  existing renderer. Timing completeness and safe failure reporting, not speed or
+  qualification, are the acceptance measures for this draft.
