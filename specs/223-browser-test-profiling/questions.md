@@ -2,14 +2,19 @@
 feature: 223-browser-test-profiling
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
-# Reapproval: analysis pass 3
+# Scoped approval: analysis pass 3
 
-## Q1: Revised measurement plan
+### Q1: Revised measurement plan
 
 **Question:** Do you approve the revised spec, plan and tasks for #238, starting with offline comparison T016-T020 and leaving T013-T015 and adoption blocked?
+
+**Answer:** [@marvinbuss approved T016-T020 only](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7790231883)
+at `6479855375e98b9539d024b51311be624424a0b2`. Stop after T020. T013-T015
+and T021-T024 remain unauthorized. No producer, workflow or browser changes,
+dispatches, extra runners, scheduling, sharding, adoption or gain claims.
 
 Approval resumes at T016, not T013. The [new contract](contracts/profile.md)
 uses separate Ubuntu PR and scheduled Windows timing cohorts, with at least

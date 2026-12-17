@@ -612,3 +612,181 @@ def test_render_validates_first_and_distinguishes_missing_from_zero(profile, int
     module["tests"][0]["id"] += "[private payload]"
     with pytest.raises(profile.ProfileError, match="^invalid_profile$"):
         profile.render(interrupted_run)
+
+
+def _observation(directory, platform, number, *, kind="warm", variant="baseline"):
+    windows = platform == "windows"
+    run = _profile(FakeClock(), platform, kind)
+    run["run_id"] = str(number)
+    name = f"profile-{number}.json"
+    (directory / name).write_text(json.dumps(run), encoding="utf-8")
+    job = "windows" if windows else "native"
+    return {
+        "repository": "owner/repo",
+        "workflow": "windows-validation.yml" if windows else "ci.yml",
+        "event": "schedule" if windows else "pull_request",
+        "job": job,
+        "run_id": str(number),
+        "attempt": 1,
+        "revision": "a" * 40,
+        "workload": "full-suite-v1",
+        "tier": "full",
+        "image": "windows-2022" if windows else "ubuntu-24.04",
+        "platform": platform,
+        "variant": variant,
+        "kind": kind,
+        "outcome": "passed",
+        "suite_seconds": run["suite_seconds"],
+        "created_at": "2026-12-16T10:00:00Z",
+        "completed_at": "2026-12-16T10:40:00Z",
+        "checks_completed_at": None if windows else "2026-12-16T10:39:00Z",
+        "jobs": [
+            {
+                "job_id": job,
+                "runner": platform,
+                "created_at": "2026-12-16T10:01:00Z",
+                "started_at": "2026-12-16T10:03:00Z",
+                "completed_at": "2026-12-16T10:38:00Z",
+                "billed_minutes": 35,
+                "unit_rate": 2 if windows else 1,
+            }
+        ],
+        "profile": name,
+        "new_flake": False,
+    }
+
+
+@pytest.fixture
+def observations(tmp_path):
+    return [_observation(tmp_path, "windows", 101), _observation(tmp_path, "ubuntu", 202)]
+
+
+def _offline(profile, tmp_path, rows, command="compare"):
+    path = tmp_path / "observations.json"
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    return profile.main([command, str(path)])
+
+
+def test_compare_binds_separate_runs_to_checkout(profile, observations, tmp_path, capsys):
+    observations[1]["event"] = "push"
+    assert _offline(profile, tmp_path, observations) == 0
+    assert "parity" in capsys.readouterr().out
+    path = tmp_path / "observations.json"
+    result = subprocess.run(
+        [sys.executable, profile.__file__, "compare", str(path)],
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 0 and b"parity" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"repository": "owner/other"},
+        {"revision": "b" * 40},
+        {"revision": "a" * 7},
+        {"workload": "other"},
+        {"variant": "optimized"},
+        {"tier": "quick"},
+        {"platform": "ubuntu"},
+        {"attempt": 2},
+        {"attempt": True},
+        {"run_id": "202"},
+        {"kind": "cold"},
+        {"suite_seconds": 8},
+        {"outcome": "failed"},
+        {"workflow": "ci.yml"},
+        {"event": "pull_request"},
+        {"job": "native"},
+        {"profile": "../private-value.json"},
+        {"profile": "C:\\private-value.json"},
+        {"profile": "https://private-value.invalid"},
+        {"extra": "private-value"},
+    ],
+)
+def test_compare_rejects_unbound_evidence(profile, observations, tmp_path, capsys, change):
+    observations[0].update(change)
+    assert _offline(profile, tmp_path, observations) != 0
+    error = capsys.readouterr().err
+    assert error and "private-value" not in error and str(tmp_path) not in error
+
+
+@pytest.mark.parametrize("count", [0, 1, 3])
+def test_compare_requires_unambiguous_pair(profile, observations, tmp_path, count):
+    rows = [*observations, _observation(tmp_path, "ubuntu", 303)]
+    assert _offline(profile, tmp_path, rows[:count]) != 0
+
+
+@pytest.mark.parametrize("side", [0, 1])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "missing",
+        "empty",
+        "duplicate",
+        "renamed",
+        "phase",
+        "setup",
+        "startup",
+        "timeout",
+        "teardown",
+        "call",
+        "skipped",
+        "interrupted",
+    ],
+)
+def test_compare_inventory_and_failures(profile, observations, tmp_path, capsys, side, failure):
+    row = observations[side]
+    path = tmp_path / row["profile"]
+    run = json.loads(path.read_text(encoding="utf-8"))
+    module = run["modules"][0]
+    test = module["tests"][0]
+    original = test["id"]
+    if failure == "missing":
+        path.unlink()
+    elif failure == "empty":
+        run["modules"].clear()
+    elif failure == "duplicate":
+        module["tests"].append(test)
+    elif failure == "renamed":
+        test["id"] += "_new"
+    elif failure == "phase":
+        test["phases"].pop()
+    elif failure == "interrupted":
+        row["outcome"] = run["outcome"] = "incomplete"
+    else:
+        row["outcome"] = run["outcome"] = "failed"
+        if failure in ("startup", "timeout"):
+            module["phases"][1]["outcome"] = "timeout" if failure == "timeout" else "error"
+        else:
+            phase = "call" if failure == "skipped" else failure
+            outcome = "skipped" if failure == "skipped" else "failed"
+            test["outcome"] = outcome
+            next(p for p in test["phases"] if p["name"] == phase)["outcome"] = outcome
+    if failure != "missing":
+        path.write_text(json.dumps(run), encoding="utf-8")
+    assert _offline(profile, tmp_path, observations) != 0
+    error = capsys.readouterr().err
+    if failure in ("renamed", "setup", "teardown", "call", "skipped"):
+        assert original in error
+    if failure == "renamed":
+        assert test["id"] in error
+
+
+def test_compare_never_echoes_unvalidated_ids(profile, observations, tmp_path, capsys):
+    path = tmp_path / observations[0]["profile"]
+    path.write_text(path.read_text().replace("test_open", "test_open[private-value]"))
+    assert _offline(profile, tmp_path, observations) != 0
+    assert "private-value" not in capsys.readouterr().err
+
+
+def test_compare_rejects_links_and_duplicate_keys(profile, observations, tmp_path, monkeypatch):
+    path = tmp_path / observations[0]["profile"]
+    monkeypatch.setattr(Path, "is_symlink", lambda self: self == path)
+    assert _offline(profile, tmp_path, observations) != 0
+    monkeypatch.undo()
+    source = tmp_path / "observations.json"
+    text = json.dumps(observations).replace('"tier":', '"tier": "quick", "tier":', 1)
+    source.write_text(text, encoding="utf-8")
+    assert profile.main(["compare", str(source)]) != 0

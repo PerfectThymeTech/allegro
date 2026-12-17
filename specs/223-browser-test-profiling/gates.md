@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -76,3 +76,6 @@ on the human's behalf.
 - 2026-12-17 — plan refreshed: per-event comparisons, tested SHA parity and separate #236 reporting handoff; native-only producer gap recorded
 - 2026-12-17 — tasks refreshed: independent offline T016-T020 first after reapproval, T024 for producer integration only, no task completions. T013-T015 and T021 remain blocked.
 - 2026-12-17 — analysis passed after 3 passes; waiting for explicit reapproval of the updated design. Offline comparison next, no T013 proceed, no qualifying evidence or gain.
+- 2026-12-17 — approved for implementation by @marvinbuss (#238 comment 7790231883, analysis pass 3, 6479855375e98b9539d024b51311be624424a0b2): T016-T020 ONLY. Stop at T020 awaiting human. T013-T015 and T021-T024 blocked. No producer, workflow, browser, live benchmark, dispatch, capacity, scheduling, sharding, adoption or gains.
+- 2026-12-17 — Standard track: read-only local tooling on sanitized profiles, no new trust boundary, sensitive data, infrastructure or material cost. Live qualification and activation not authorized. Phase 5 session: T016-T018; hold cloud auto-continuation for scoped local execution.
+- 2026-12-17 — T016: failing offline comparison cases reproduce missing CLI. Awaiting human beyond T020; no automatic relay during the scoped local sessions.
