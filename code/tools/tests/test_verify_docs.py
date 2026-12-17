@@ -193,9 +193,12 @@ def renderer(verify_docs, tmp_path, monkeypatch):
     return state
 
 
-def test_obsolete_pilot_state_cannot_replace_full_validation(
-    verify_docs, renderer, tmp_path, capsys
+@pytest.mark.parametrize("setting", [None, "", "0", "true", "1 "])
+def test_diagnostics_preserve_the_ordinary_full_run(
+    verify_docs, renderer, tmp_path, capsys, monkeypatch, setting
 ):
+    if setting is not None:
+        monkeypatch.setenv("MERMAID_DIAGNOSTICS", setting)
     renderer.env.update(MERMAID_SLOT="1", MERMAID_KEY="old", MERMAID_RESTORE="hit")
     (tmp_path / "allegro-mermaid").mkdir()
     for name in (
@@ -217,6 +220,17 @@ def test_obsolete_pilot_state_cannot_replace_full_validation(
     ]
     assert records[-1]["result"] == "documentation_verified"
     assert records[-1]["rendered_mermaid_diagrams"] == 2
+    assert [r["diagram_index"] for r in records if "diagram_index" in r] == [0, 0, 1, 1]
+
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+    renderer.calls.clear()
+    verify_docs.main()
+    observed = events(capsys)
+    assert [r for r in observed if r.get("event") != "documentation_timing"] == records
+    assert len(observed) == len(records) + 12
+    assert renderer.calls == ["prepare", "render", "render"]
+    assert len(set(renderer.profiles)) == 4
+    assert not renderer.running and not any(p.exists() for p in renderer.profiles)
 
 
 @pytest.mark.parametrize(
@@ -258,6 +272,30 @@ def test_full_timing_and_single_preparation(verify_docs, renderer, capsys, monke
     assert "private-endpoint" not in str(records)
 
 
+def test_observed_boundaries_use_monotonic_intervals_not_probe_or_cleanup_time(
+    verify_docs, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+    now = 0
+    monkeypatch.setattr(verify_docs.time, "monotonic_ns", lambda: now)
+    timings = verify_docs.Timings(now)
+    location = verify_docs.DiagramLocation(Path("docs/one.md"), 3, 0)
+    observation = verify_docs.BrowserObservation(timings, location, tmp_path)
+    with timings.phase("total"), timings.phase("rendering"):
+        with observation.measure():
+            observation.launched = now  # A valid clock sample, not a missing boundary.
+            observation.ready = 5_000_000
+            observation.finished = 17_000_000
+            now = 20_000_000
+    assert [(e["phase"], e["elapsed_ms"]) for e in events(capsys)] == [
+        ("launcher", 0),
+        ("browser_startup", 5),
+        ("render", 12),
+        ("rendering", 20),
+        ("total", 20),
+    ]
+
+
 @pytest.mark.parametrize("missing", ["ready", "owned"])
 def test_missing_readiness_is_not_a_zero_duration_success(
     verify_docs, renderer, capsys, missing, monkeypatch
@@ -267,10 +305,33 @@ def test_missing_readiness_is_not_a_zero_duration_success(
     verify_docs.main()
     records = events(capsys)
     assert records[-1]["result"] == "documentation_verified"
+    assert renderer.calls == ["prepare", "render", "render"]
+    assert len([e for e in records if "phase" in e]) == 12
+    for e in records:
+        if e.get("phase") in {"total", "rendering", "svg"}:
+            assert e["outcome"] == "passed" and e["elapsed_ms"] >= 0
     for phase in ("browser_startup", "render"):
         observations = [e for e in records if e.get("phase") == phase]
         assert len(observations) == 2
         assert all(e["outcome"] == "unavailable" and e["elapsed_ms"] is None for e in observations)
+
+
+@pytest.mark.parametrize("missing", ["owned", "ready"])
+def test_interruption_omits_unreached_phases(verify_docs, renderer, capsys, monkeypatch, missing):
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+    renderer.fail = True
+    setattr(renderer, missing, False)
+    with pytest.raises(verify_docs.RendererError, match="diagram_syntax_invalid"):
+        verify_docs.main()
+    records = events(capsys)
+    timings = [e for e in records if e.get("event") == "documentation_timing"]
+    entered = ["documents", "preparation", "launcher"]
+    if missing == "ready":
+        entered.append("browser_startup")
+    assert [e["phase"] for e in timings] == [*entered, "rendering", "total"]
+    assert all(e["outcome"] == "failed" and e["elapsed_ms"] >= 0 for e in timings[-3:])
+    assert renderer.calls == ["prepare", "render"] and not renderer.running
+    assert not any("result" in e for e in records)
 
 
 def test_failed_render_reports_interrupted_totals_without_summary(

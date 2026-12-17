@@ -25,7 +25,7 @@ dispatch, retry, qualification, switch or activation is part of these tasks.
 
 ## Phase 2: US1 — Explain elapsed time without changing results
 
-- [ ] T026 [US1] Test identical inputs with duplicate fences, absent/invalid settings,
+- [X] T026 [US1] Test identical inputs with duplicate fences, absent/invalid settings,
   upgrade leftovers, exact opt-in, missing readiness, interrupted work, isolation and
   unchanged counts, output and order in `code/tools/tests/test_verify_docs.py` first.
   In `code/tools/scripts/verify_docs.py` implement [data-model.md](data-model.md)

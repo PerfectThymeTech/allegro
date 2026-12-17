@@ -26,7 +26,6 @@ from urllib.parse import unquote, urlsplit
 import psutil
 from ci import ROOT, build_failure_category, environment, log_tail
 from markdown_it import MarkdownIt
-from markdown_it.token import Token
 from smoke import stop
 
 CLI_VERSION = "12.0.0"
@@ -69,13 +68,14 @@ class RendererError(RuntimeError):
 @dataclass
 class Timings:
     started: int
+    enabled: bool = field(default_factory=diagnostics_enabled)
 
     @contextmanager
     def phase(self, name: str, location: DiagramLocation | None = None):
-        if not diagnostics_enabled():
+        if not self.enabled:
             yield
             return
-        start = time.monotonic_ns()
+        start = self.started if name == "total" else time.monotonic_ns()
         failure = None
         try:
             yield
@@ -83,17 +83,17 @@ class Timings:
             failure = error
             raise
         finally:
-            self.report(name, self.started if name == "total" else start, location, failure)
+            self.report(name, start, time.monotonic_ns(), location, failure)
 
     def report(
         self,
         name: str,
         start: int | None,
+        end: int | None,
         location: DiagramLocation | None,
         failure: BaseException | None,
-        end: int | None = None,
     ) -> None:
-        elapsed = None if start is None else ((end or time.monotonic_ns()) - start) / 1_000_000
+        elapsed = None if start is None or end is None else (end - start) / 1_000_000
         event = {
             "event": "documentation_timing",
             "run": self.started,
@@ -135,24 +135,18 @@ class BrowserObservation:
             failure = error
             raise
         finally:
-            finished = self.finished or time.monotonic_ns()
-            self.timings.report(
-                "launcher",
-                self.started if self.launched or failure else None,
-                self.location,
-                failure if self.launched is None else None,
-                self.launched or finished,
-            )
-            self.timings.report(
-                "browser_startup",
-                self.launched if self.ready or failure else None,
-                self.location,
-                failure if self.launched and not self.ready else None,
-                self.ready or finished,
-            )
-            self.timings.report(
-                "render", self.ready, self.location, failure if self.ready else None, finished
-            )
+            finished = self.finished if self.finished is not None else time.monotonic_ns()
+            for phase, start, end in (
+                ("launcher", self.started, self.launched),
+                ("browser_startup", self.launched, self.ready),
+                ("render", self.ready, finished),
+            ):
+                # A failure ends the current interval. A successful but unobserved
+                # boundary leaves both adjacent intervals unavailable.
+                if failure is not None and (end is None or phase == "render"):
+                    self.timings.report(phase, start, finished, self.location, failure)
+                    break
+                self.timings.report(phase, start, end, self.location, None)
 
     def browser_started(self, process: psutil.Popen) -> bool:
         profile_arg = f"--user-data-dir={self.profile}"
@@ -329,7 +323,8 @@ def discover_documents(root: Path) -> list[Path]:
     return sorted(paths)
 
 
-def heading_fragments(tokens: list[Token]) -> set[str]:
+def heading_fragments(path: Path) -> set[str]:
+    tokens = MarkdownIt().parse(path.read_text(encoding="utf-8"))
     fragments: set[str] = set()
     for index, token in enumerate(tokens):
         if token.type != "heading_open":
@@ -386,8 +381,7 @@ def validate_documents(paths: list[Path], root: Path) -> list[Diagram]:
                         raise ValueError(f"invalid_local_document_link: {display}")
                     if target.fragment and resolved.suffix.lower() == ".md":
                         if resolved not in fragments:
-                            text = resolved.read_text(encoding="utf-8")
-                            fragments[resolved] = heading_fragments(parser.parse(text))
+                            fragments[resolved] = heading_fragments(resolved)
                         if unquote(target.fragment) not in fragments[resolved]:
                             raise ValueError(f"invalid_local_document_fragment: {display}")
     return diagrams
@@ -537,9 +531,7 @@ def render(
                 ],
                 values,
                 directory / "renderer.log",
-                BrowserObservation(timings, item.location, profile)
-                if diagnostics_enabled()
-                else None,
+                BrowserObservation(timings, item.location, profile) if timings.enabled else None,
             )
             with timings.phase("svg", item.location):
                 validate_svg(rendered)
@@ -550,8 +542,8 @@ def main(argv: list[str] | None = None) -> None:
     timings = Timings(time.monotonic_ns())
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.parse_args(argv or [])
-    values = environment()
     with timings.phase("total"):
+        values = environment()
         with timings.phase("documents"):
             paths = discover_documents(ROOT)
             diagrams = validate_documents(paths, ROOT)
