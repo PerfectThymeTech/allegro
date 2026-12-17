@@ -4,6 +4,18 @@ Decisions for [#226](https://github.com/PerfectThymeTech/allegro/issues/226),
 based on the [clarified scope](spec.md#clarifications). These are design
 inputs, not a measured baseline or authorization to change CI.
 
+## Why no live adapters in the disabled increment
+
+At [31070456](https://github.com/PerfectThymeTech/allegro/commit/31070456fa9833f93375a3796de5422b342c6bff),
+`Reader` falls back to authenticated or anonymous GitHub requests, and
+`CI_DELIVERY_DIR` can change a pytest environment and create files on a
+normal invocation. Unchanged workflows alone do not rule out local writes
+or quota use. Reject flag-only isolation and postponing organic reconciliation.
+Instead compare previously retained sanitized provider records offline and
+time real, isolated local work. Missing evidence blocks merge. The proposed
+[disabled boundary](plan.md#disabled-increment-proposal-x-and-xi) requires
+fresh approval, not a waiver for the current code.
+
 ## Measure the wait separately
 
 **Decision.** Use [Actions run history](https://docs.github.com/en/rest/actions/workflow-runs)
@@ -39,7 +51,8 @@ the Windows timeout remains a candidate failure.
 The two [workflow identities](contracts/delivery.md#candidate-inventory)
 come from the Git tree at that commit and the repository's Actions workflow
 registry, not the PR head. [#235](https://github.com/PerfectThymeTech/allegro/pull/235)
-still needs its own landed digest for `candidate-history`.
+landed at `255fbb9c`; its [Foundation definition](contracts/delivery.md#candidate-inventory)
+requires `candidate-history` and already includes `ready_for_review`.
 The original and combined inventories each have five legs but differ
 in membership. Counts, cutover dates and draft branch hashes cannot establish
 coverage; another origin scan would duplicate work.

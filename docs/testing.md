@@ -49,12 +49,10 @@ Supply the reviewed workflow blob and event inventory for the tested commit. An 
 revision is not evidence of a smaller suite. For a pull request, the source head alone
 does not identify the tested merge commit. These fixtures do not establish a live baseline.
 
-For an on-demand read, use the tools Python environment and existing read access to
-Actions, checks and contents (`GH_TOKEN` or `GITHUB_TOKEN`). For example:
-
-```sh
-uv run --project code/tools --locked python code/tools/scripts/ci_delivery.py --from 2026-12-15T00:00:00Z --until 2026-12-16T00:00:00Z
-```
+**Offline verification only.** Do not run the draft reader against GitHub, supply a
+token or enable producer observation. The [proposed disabled increment](../specs/226-ci-delivery-latency/plan.md#disabled-increment-proposal-x-and-xi)
+requires removing those paths before merge. The following reporting contract is
+exercised with supplied responses; live use requires separate review and approval.
 
 Use a completed UTC interval of at most seven days, excluding the end. Add `--run ID`
 for a single run, `--format json` for the complete records or `--boundary UTC` for
@@ -78,8 +76,8 @@ reader joins it by check ID and validates the run, attempt, job, OS and candidat
 Missing or invalid notices leave provider timings intact, not a zero count or a cache
 miss. A recording or write error must not change the measured command's exit status.
 
-Producer observation is off by default. To sample an existing full invocation, set
-`CI_DELIVERY_DIR` to a fresh empty temporary directory for that job only. The pytest
+Keep `CI_DELIVERY_DIR` and `CI_DELIVERY_COUNTS` unset outside isolated tests.
+The draft observer can write to an inherited directory. In tests the pytest
 plugin counts each item once, including setup skips and teardown errors. Only the
 three totals cross the process boundary. `ci_observe.read_phases` reads the numbered
 delivery records, not #223 browser profiles. Delete the directory after use.

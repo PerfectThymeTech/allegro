@@ -29,7 +29,8 @@ smaller inventory. Keep applicable history fixed in `Shadow.selection`;
 unknown membership or missing outcomes make comparison incomplete.
 
 Use the [landed identity table](contracts/delivery.md#candidate-inventory)
-on both fresh reads and replay. When #232 totals runner demand across
+on supplied offline history in #236 and on fresh reads only after W2
+authorization. When #232 totals runner demand across
 workflows, include separate Windows costs once, never in the Foundation denominator.
 
 `Receipt` is future gate evidence, not a timing record. Its identity is the

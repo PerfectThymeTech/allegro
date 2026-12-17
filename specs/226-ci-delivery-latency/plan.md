@@ -4,9 +4,9 @@
 
 ## Summary
 
-Land the inactive tools in #236 first. They reconstruct delivery on request,
-observe existing commands only on explicit local opt-in and replay policy
-and shadow cases offline. Nothing routes or skips tests. The diagram shows
+Land the disabled tools in #236 first. Replay supplied history, measure
+isolated local test commands and exercise policy and shadow cases offline.
+Nothing routes or skips tests. The diagram shows
 the **eventual** integrations, not the effect of merging #236. See
 [research and rejected alternatives](research.md).
 
@@ -22,7 +22,7 @@ flowchart LR
     F --> I[Images / Terraform / journey]
     N --> P[Project checks]
     I --> P
-    F -->|Once integrated| G[Candidate history from PR 235]
+    F -->|Since PR 235| G[Candidate package history]
     G --> P
     F --> H[Harness checks and Dependency review]
     X[Nightly or manual Windows] -. separate diagnostics .-> R
@@ -60,27 +60,46 @@ Pre-design and post-design checks against [the constitution](../../.specify/memo
 | I, IV–VI, VIII, XVII–XVIII | Existing delivery platform only; no runtime, model, UI, infra or live workloads. |
 | II, VII, XV | No privileged PR code, secrets, log ingestion or caller data. Validate hostile observations, pin actions to verified release SHAs with version comments, preserve audits and scans. |
 | III, IX | Test each interface before wiring it; maintain `docs/testing.md` with interval diagram, commands, limitations and rollback. No reduction in required coverage. |
-| X–XI, XIII–XIV, XVI | Enhanced track: candidate trust, cancellation authority and recurring runner/API costs. Require independent domain review and renewed approval. No shared defaults, generated assets or rule changes. |
+| X–XI, XIII–XIV, XVI | Enhanced: candidate trust, cancellation authority and runner/API cost. The v5 review timing proposal below needs fresh explicit human approval. No shared defaults, generated assets or rule changes. |
 
 **Ownership and approval.** CI maintainers own the inactive tools, offline
 tests and documentation in #236. No workflow edits, new permissions,
-dispatch, live cancellation or selection. Importing or upgrading the tools
-must do nothing on its own. Absent or invalid opt-in must preserve the
-original commands, results and files. A bad observation must not alter
-test behavior. The reader uses existing read access only when invoked.
+dispatch, live cancellation or selection. No Azure, Terraform or call-path
+change. The current draft is **not** proof of inactivity: [the reader](../../code/tools/scripts/ci_delivery.py)
+defaults to GitHub and [the observer](../../code/tools/scripts/ci_observe.py)
+can write to an inherited directory. Neither path may ship in #236.
 
-Before renewed approval record independent CI/check policy, Actions
-security, runner cost and affected producer owners' reviews against the
-revised design. Check stale proof, untrusted inputs and cancellation races
-against the controls below. Budget collection and overlapping runs explicitly:
-on quota pressure defer reporting; on uncertain cancellation pay for overlap
-rather than lose a result. No Azure, Terraform or call-path changes.
+### Disabled increment proposal (X and XI)
+
+After approval, first remove those connections (T031). Keep the bounded
+reader and report logic with a required, supplied offline source. No
+credential lookup, network default or public live command. Keep the
+observer and its process tests in a disposable, network-free test harness
+with explicit inputs and private sinks. Restore production producer entry
+points to the reviewed base behavior; no ambient setting, plugin registration
+or import may turn collection on. Retain all existing tests and assertions,
+exercising observer success and failure with explicit test injection instead
+of a live switch. W1 and W2 own any future wiring. Remove the isolated
+tools to undo the change; no state migration or remote cleanup is needed.
+
+Only the four Enhanced design reviews in [the ledger](gates.md#proposed-review-deferrals)
+may move past implementation and merge. This requires one explicit human
+decision on the revised scope, design, tasks **and each deferral**; until
+then the prior review requirement remains. All four owners must independently
+record decisions on the resulting revision and resolve findings before the
+first activation **or any affected live operation**, whichever comes first,
+including a manual read, publication, producer use or live qualification.
+Each operation needs separate human authorization. Uncertain isolation,
+reversibility, missing proof or scope expansion stops work for review and
+renewed approval. No deferral of CI, independent code/spec review, evidence
+deadlines or human merge. Quota pressure means incomplete reporting; on
+uncertain cancellation accept overlap rather than risk losing validation.
 
 ## Integration register
 
 [Q3](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7801354524)
 confirms accountable roles, not individual assignments or independent reviews.
-Record those reviews in [the ledger](gates.md) before renewed approval.
+Record decisions in [the ledger](gates.md) at the applicable review deadline.
 The [tools handoffs](tasks.md) do not require these workflows to land first.
 
 | Integration issue / accountable role | Depends on | Required evidence in that integration PR before merge |
@@ -112,7 +131,7 @@ is a substitute for the integration issues. #241 is enforcement only.
 | Location | Responsibility after approval (workflow rows are separate PRs) |
 | --- | --- |
 | `code/tools/scripts/ci_delivery.py` | Normalize attempts, join signals, calculate and render reports. |
-| `code/tools/scripts/ci_observe.py`, `ci.py`, `test_images.py`, `verify_terraform.py`, `run_pester.py` in the same directory | Isolate optional observations from real command exits. |
+| `code/tools/scripts/ci_observe.py`, `ci.py`, `test_images.py`, `verify_terraform.py`, `run_pester.py` in the same directory | Test observer boundaries offline; no delivery hooks in normal commands. |
 | `code/tools/scripts/ci_impact.py` | Pure change classification and retrospective comparison. |
 | `.github/workflows/ci.yml` | Existing producers, summaries, triggers, concurrency and candidate gate. |
 | `.github/workflows/ci-delivery.yml` | Bounded read-only collection and weekly reporting. No browser or validation workload. |
@@ -159,7 +178,7 @@ out a PR, restore its cache or execute artifact content in the reader.
 In #236 replay synthetic events, receipts and cancellation decisions only.
 The following runtime obligations belong to W3 and W4.
 
-Preserve `opened`, `reopened`, `synchronize`; explicitly add
+Preserve `opened`, `reopened`, `synchronize` and the already landed
 `ready_for_review`. Keep group `checks_requested`, push to `main` and
 validated manual dispatch. Remove shared replacement groups for **all**
 Foundation runs: even a pending ready run can otherwise be displaced
@@ -222,8 +241,8 @@ keep #238 detail nested and optional. Coordinate changes serially with
 ### 4. Acceptance and rollout
 
 Before #236 merges, require the [tools checks](quickstart.md#pre-merge-evidence-after-approval):
-safe defaults including upgrades, regressions, simulated-quota fixture
-parity, separate reconciliation against available organic history, real
+inactivity including upgrades and rollback, regressions, simulated-quota fixture
+parity, separate offline reconciliation against available organic history, real
 observer overhead under 10 seconds per job and full existing candidate
 suite evidence. No workflow evidence is claimed from synthetic results.
 Missing integration evidence blocks its owning PR, not the tools.

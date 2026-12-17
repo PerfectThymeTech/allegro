@@ -32,10 +32,11 @@ shadow mode, while every merge candidate keeps receiving the complete
 mandatory suite.
 
 **Delivery boundary.** These stories describe the complete #226 outcome.
-PR #236 delivers inactive tools, offline tests and documentation first.
-Its acceptance covers the reader, optional local observations, offline
-policy and shadow comparisons, not changes to live validation. Existing
-CI remains authoritative. Dedicated integrations must prove their own
+The revised proposal for #236 delivers disabled tools, offline tests and
+documentation first. Exercise the reader, observations, policy and shadow
+comparisons only in isolated offline verification. No live reads or
+observation of normal commands, even on local opt-in. Existing CI remains
+authoritative. Dedicated integrations must prove their own
 live behavior after the tools land. Track completion across increments
 under [#232](https://github.com/PerfectThymeTech/allegro/issues/232);
 merging #236 neither completes the rollout nor authorizes activation.
@@ -117,10 +118,11 @@ the 30-run threshold without presenting fixtures as a live baseline.
    **Then** retain each original inventory and separate event, platform and
    workflow cohorts. Unknown revisions cannot establish a baseline. Neither
    nightly nor manual Windows observations add to routine demand or latency.
-8. **Given** a clean install or upgrade with absent or invalid settings,
-   **When** existing checks pass or fail, **Then** commands, test selection,
-   counts and exits are unchanged. No new files, network calls, notices,
-   cancellations or other side effects result from the inactive tools.
+8. **Given** a clean install, upgrade or rollback with absent, invalid or
+   previously valid settings, **When** existing checks succeed, fail or
+   are interrupted, **Then** the commands, test selection, counts, cleanup
+   and exits are unchanged. No delivery files, network calls, notices,
+   cancellations or other live effects result in any environment.
 
 ---
 
@@ -327,8 +329,8 @@ are listed and incomplete comparisons are excluded, not counted as matches.
   candidate job and leg for the workflow revision and event, including on
   drafts. Always require native Ubuntu, images, Terraform and the in-process
   journey. Native Windows is additionally required only on pre-#253 revisions.
-  From #235 independently require its single candidate-history job, whichever
-  change lands first. Each required job MUST supply distinct proof of full
+  From #235 independently require its single candidate-history job, including
+  on drafts. Each required job MUST supply distinct proof of full
   completion for this candidate, event, run and attempt. `Project checks`
   MUST fail and name the job and reason for missing,
   skipped, cancelled, failed or stale work. It MUST NOT aggregate the
@@ -374,10 +376,12 @@ are listed and incomplete comparisons are excluded, not counted as matches.
 - **FR-019**: Maintenance documentation MUST state that any future
   enforcement of draft selection is rolled back to full execution when a
   required signal is lost or a missed failure is found.
-- **FR-020**: The tools increment MUST work independently with new behavior
-  off by default. Absent or invalid configuration and upgrades MUST preserve
-  existing behavior without new side effects. Explicit local use MUST NOT
-  trigger validation, modify remote state or change required results.
+- **FR-020**: The tools increment MUST work independently and stay off by
+  default and in every environment. Neither settings nor direct invocation
+  may activate it. Absence, invalid values, inherited settings, upgrade and
+  rollback MUST preserve existing behavior. Outside isolated offline tests
+  there MUST be no new collection, disclosure, access, provisioning, writes,
+  runner demand or API usage. Activation requires separate approval.
 
 ### Key Entities
 
@@ -401,8 +405,9 @@ are listed and incomplete comparisons are excluded, not counted as matches.
   outcome, available queue and phase timings, and which jobs never started
   or lost observations through interruption.
 - **SC-002**: Before #236 merges, demonstrate weekly/on-demand fixture parity
-  under simulated quota, reconcile available organic history and provide
-  default-off and upgrade regressions, real overhead (SC-003) and full
+  under simulated quota, reconcile available organic history offline against
+  retained provider evidence and provide configuration comparisons and
+  inactivity, upgrade and rollback regressions, real overhead (SC-003) and full
   existing candidate-suite evidence. Before each integration merges, require
   its applicable producer notice round-trip, candidate receipts and fresh
   validation (SC-006), or observed shadow results (SC-007), plus regression
@@ -427,9 +432,9 @@ are listed and incomplete comparisons are excluded, not counted as matches.
 ## Assumptions
 
 - The harness-owned checks (`Harness checks`, `Dependency review`,
-  `SDD gates`) and shared SDD defaults stay unchanged except where Foundation
-  CI's trigger events must change to meet FR-009 and FR-010; review and merge
-  authority do not change.
+  `SDD gates`) and shared SDD defaults stay unchanged. Foundation already
+  triggers on ready transitions; no workflow changes belong to #236.
+  Review and merge authority do not change.
 - Queue, start and completion times of jobs come from the run history that
   GitHub already keeps; in-job instrumentation adds only phase durations,
   test counts and cache status.

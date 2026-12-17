@@ -1,8 +1,12 @@
 # Foundation delivery contract v1
 
 Reader and proposed integration contracts. See the [metric definitions](../data-model.md)
-and [integration register](../plan.md#integration-register). #236 supports
-explicit reads, opt-in local observation and offline replay only. Workflow
+and [integration register](../plan.md#integration-register). The revised
+#236 supports **offline verification only**. Supply sanitized responses
+and disposable sinks explicitly in tests. No credentials, network fallback,
+environment switch or real producer hook. Direct use without an offline
+source must fail before I/O with a fixed diagnostic and nonzero exit.
+The live reader below belongs to W2; producer wiring belongs to W1. Workflow
 triggers, summaries, writes, gate enforcement and live selection below are
 obligations of later integrations, not capabilities activated by this PR.
 
@@ -55,9 +59,13 @@ At [#253's landed revision](https://github.com/PerfectThymeTech/allegro/commit/4
 | [Foundation CI](https://github.com/PerfectThymeTech/allegro/blob/4d5b5a92cf85edfdf6e4145d512d213da5376c64/.github/workflows/ci.yml) (`398048547`) | `4b9283f992c5c9a22341caa178baa29e2d121999` | `pull_request`, `merge_group`, `push` to main: core only, `native` on `ubuntu-24.04`. `workflow_dispatch` stays diagnostic. |
 | [Windows validation](https://github.com/PerfectThymeTech/allegro/blob/4d5b5a92cf85edfdf6e4145d512d213da5376c64/.github/workflows/windows-validation.yml) (`457635107`) | `ef7c7901767b19fbc8a00a702b245f3cffd2d2b7` | `windows` on `windows-2022`, `schedule` and `workflow_dispatch` separately. No candidate slots. |
 
+At [#235's landed revision](https://github.com/PerfectThymeTech/allegro/blob/255fbb9ca2e00b1084ec8dda851a1bf254fd0fd2/.github/workflows/ci.yml),
+Foundation `398048547` uses blob `bed6734a18a7bef2281171e86785a7e43624e5dc`.
+All four events now require core plus `candidate-history` (display name
+`Candidate package history`); dispatch alone also runs the independent
+repository report. Windows is unchanged. Preserve `ready_for_review`.
 Verify repository, path, workflow ID and event before mapping a blob.
-The first Foundation row below is historical; the third is #253. The
-#235 rows are fixture cases until their exact revisions are verified.
+Rows one, three and four below have landed; row two is synthetic only.
 This models membership, not proof that live receipt checks already exist.
 
 | #253 in revision | #235 in revision | Mandatory results and distinct receipts |

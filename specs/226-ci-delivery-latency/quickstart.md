@@ -16,12 +16,19 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
 ```
 
-- Compare a clean environment and an upgrade with observation unset,
-  invalid and explicitly enabled in a fresh temporary directory. Compare
-  command arguments, discovery, counts and status on success, failure,
-  interruption and write error. Absent/invalid settings cause no new files,
-  network requests, notices or actions. Imports are inert; only explicit
-  local observation may write sanitized records.
+- Compare clean base, clean candidate, in-place upgrade and rollback to
+  that base with settings absent, empty, malformed, pointing to a file,
+  symlink, stale directory or valid writable directory. Include inherited
+  `CI_DELIVERY_DIR`, `CI_DELIVERY_COUNTS`, plugin settings and dummy token
+  values. Trap delivery network, credential and write attempts; verify inert
+  imports and a direct live command failing closed. Never supply real secrets.
+- Compare normal commands on developer machines, Ubuntu and Windows,
+  including quick/full tests, isolated management, images, Terraform,
+  journey and Pester. Check arguments, child environment, discovery,
+  counts, cleanup, redacted output and exit on success, failure and
+  interruption. Exercise write errors only with test-owned temporary sinks.
+  Remove the candidate tools, repeat the comparison and verify no migration,
+  lingering plugin, file, schedule or remote cleanup.
 - Replay the [Ubuntu example](research.md#measure-the-wait-separately)
   offline. Expect queue 1,347 s and execution 1,036 s. Two concurrent
   60 s jobs use two runner-minutes, not two minutes of elapsed latency.
@@ -83,25 +90,26 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
 
 ## Pre-merge evidence after approval
 
-From a trusted checkout with read access to Actions, contents and checks,
-choose retained UTC windows. For example, the following illustrates the
-CLI, not a claim that December history already contains instrumentation:
+Compare the exact candidate with its current base. Record both SHAs and
+configuration diffs for workflows, callers, runner settings, permissions,
+secrets references, package inputs, infrastructure and all deployment
+environments. Verify zero new telemetry, uploads, data exposure, grants,
+provisioning, persistent writes, schedules, dispatches, runner allocations
+or API calls. Missing comparisons or uncertain isolation block merge.
 
-```sh
-python3 code/tools/scripts/ci_delivery.py --from 2026-12-15T00:00:00Z --until 2026-12-16T00:00:00Z
-python3 code/tools/scripts/ci_delivery.py --from 2026-12-15T00:00:00Z --until 2026-12-16T00:00:00Z --run 49665112582 --format json
-python3 code/tools/scripts/ci_delivery.py --from "$FROM" --until "$UNTIL" --windows
-```
-
-For the last command choose `FROM` and `UNTIL` after `4d5b5a9`. Check
-separate nightly/manual reports without triggering a run. Reconcile available
-organic history against provider records and record landed commit, workflow
+Replay already retained, sanitized provider observations supplied by a
+maintainer offline, separately from synthetic data. Compare with independent
+provider evidence at the same cutoff, including run 49665112582 where
+available and separate nightly/manual windows after `4d5b5a9`. Do not use
+the draft reader against GitHub or start another run. If evidence requires
+an affected live operation, stop for all reviews and separate authorization
+first; missing evidence still blocks merge. Record landed commit, workflow
 path, blob and events for each mapping. Verify the named dependencies and
 required commands against the landed workflow, not the proposed diff.
 Check section order, denominators and exclusions against [the model](data-model.md).
 For one recent completed run, time a maintainer locating the queue,
 phases and outcome (≤2 minutes). Record unavailable detail honestly.
-Measure real local observer work on existing invocations, including setup,
+Measure real observer work on isolated offline invocations, including setup,
 collection, serialization, output and cleanup on success and failure.
 Record elapsed overhead by job and sample, not an average or a guessed
 CI delta; reject any job at or above 10 s. Require regression results and
@@ -112,7 +120,9 @@ fixture counts or separate Windows runs for hosted candidate evidence.
 
 ## Dedicated integration evidence
 
-After #236 lands, repeat the relevant cases against the actual integrations
+After #236 lands, require [all deferred reviews](gates.md#proposed-review-deferrals)
+and separate human authorization before any activation or affected live
+operation. Repeat the relevant cases against the actual integrations
 in the [register](plan.md#integration-register). W1 verifies live notice
 round-trip and the complete wired overhead; W2 verifies bounded reporting;
 W3 verifies real ready transitions and receipts; W4 tests the isolated

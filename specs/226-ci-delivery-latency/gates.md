@@ -37,6 +37,40 @@ on the human's behalf.
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
 | `review_rounds` | Rounds of automated review triage on the pull request (decisions are in the PR's triage summary comments) |
 
+## Proposed review deferrals
+
+**Enhanced, Constitution v5 X/XI — pending human decision, none granted.**
+Only the revised [disabled increment](plan.md#disabled-increment-proposal-x-and-xi)
+is eligible to request deferral. The draft at `31070456` has reachable
+network and ambient file paths; it cannot merge as-is. CI maintainers
+own T031 first, then T013–T030. Supplied data and isolated tests let this
+reversible increment ship without a live consumer. Earlier approvals,
+test coverage and evidence deadlines are not waived.
+
+| Independent design review proposed for deferral | Accountable owner and activation follow-up | Required decision on resulting revision |
+| --- | --- | --- |
+| CI/check policy | CI check-policy maintainer [#262](https://github.com/PerfectThymeTech/allegro/issues/262); CI integration maintainer and catalog owner [#265](https://github.com/PerfectThymeTech/allegro/issues/265) | Verify event, checkout and attempt binding, landed inventories, four independent checks, no substitution, skips or shadow enforcement. |
+| Actions security | Actions security owner [#264](https://github.com/PerfectThymeTech/allegro/issues/264) | Check hostile inputs, redaction, least privilege, isolation, no live adapter and no cancellation on ambiguity or races. |
+| Runner/API cost | CI reporting maintainer [#266](https://github.com/PerfectThymeTech/allegro/issues/266) | Review quota, retry and overlap bounds, exclusions, no new live demand and measured overhead below 10 s per job. |
+| Affected producers | CI integration maintainer [#263](https://github.com/PerfectThymeTech/allegro/issues/263) coordinates independent native, management, journey, image, Terraform, Pester and harness owners | Verify single invocation, original exits and cleanup, failure/skip counts, cache states, phase boundaries and #238 recognition only. |
+
+**Before merge**, CI maintainers must link [T031/T014/T015/T029 proof](quickstart.md#pre-merge-evidence-after-approval)
+by revision, environment and owner: compare base and candidate configuration
+and command traces everywhere, clean install, absent/invalid/inherited valid
+settings, upgrade and rollback to base. Prove no new privacy exposure,
+grants, provisioning, live writes, API use or runner cost. Preserve retained
+organic reconciliation, isolated overhead, full CI, scans, independent code
+and spec reviews and human merge. Missing proof blocks merge.
+
+**Before the earliest activation or affected live operation across all
+follow-ups**, including publication, manual reads and live qualification,
+each independent owner must record reviewer, exact resulting SHA, rationale,
+outcome and resolved findings here and on the linked issue. Require separate
+human authorization for that operation. No late review by dependency order.
+If isolation or rollback is uncertain, stop for prior reviews, reopened
+gates and renewed approval. No review, live evidence or authorization is
+claimed by this proposal.
+
 ## Accepted risks
 
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
@@ -95,3 +129,4 @@ on the human's behalf.
 - 2026-12-17 — Pass 6 Q3:A — linked and verified W1 #263, W2 #266, W3 #262, W4 #264 and W5 #265 in plan and task handoffs. Accountable roles only, not assignments or independent reviews. Serialize W1/W3/W5. #236 remains tools-only; renewed approval pending.
 - 2026-12-17 — Analyze passed after 7 passes at 28f2ea0. Q3:A resolves U2: five linked SDD issues match roles, dependencies and evidence. 20/20 FRs, 5/5 buildable SCs and 6/6 constrained field groups covered; SC-004/005 are rollout targets. 30 tasks, 0 unmapped, 0 unresolved findings or accepted risks. Checklist 16/16. Awaiting independent CI/check policy, Actions security, runner/API cost and affected producer reviews before explicit tools-only approval. T013 not started.
 - 2026-12-17 — Reopened clarification through convergence for an unapproved v5 X/XI proposal after merging main 04be7209 in 31070456. Retain earlier decisions, evidence deadlines and T001–T012 history. Prior Q4 has no answer; no implementation, activation or deferral authorized.
+- 2026-12-17 — Clarify round 4 scan: one scope decision (Q5), no answer or deferral assumed. FR-020, US1 and SC-002 now propose isolated verification only, without moving evidence deadlines. Earlier report layout stands. Checklist 16/16 unchanged, no new ambiguity markers. Reconciled #235 at 255fbb9c. Review only the proposal until human confirmation.
