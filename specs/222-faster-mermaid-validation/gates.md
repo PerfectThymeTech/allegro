@@ -1,7 +1,7 @@
 ---
 feature: 222-faster-mermaid-validation
 issue: 222
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -108,3 +108,4 @@ on the human's behalf.
 - 2026-12-17 — implementation complete for T025–T028; convergence must assess the Windows failure evidence.
 - 2026-12-17 — Convergence pass 1 at 2433bd2e: reviewed both stories, 7 FR, 3 SC, four approved tasks, five removal/retention areas and the constitution. One HIGH partial gap F1 (FR-010/011, SC-009): verify_docs.py:335,349,526 cleanup can mask the primary timeout and leave an owned profile locked. Reproduced locally, see research.md. Added T029 only; no code changes.
 - 2026-12-17 — Phase boundary after T028 and convergence pass 1. Implementation round 3 awaits explicit permission for T029 because #237 comment 7805932128 authorizes T025–T028 only. No benchmark, new renderer, deadline change or activation.
+- 2026-12-17 — Implementation round 3 answered: @marvinbuss chose A in #237 comment 7811248760 at c307a491e21d3bcbaf5e0d69291392d76535db54. Authorizes T029 only and a convergence recheck. Keep renderer, deadlines, validation and ownership boundaries. No benchmark, dispatch, retry, qualification, activation or merge.

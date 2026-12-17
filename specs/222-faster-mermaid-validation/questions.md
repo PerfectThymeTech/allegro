@@ -2,12 +2,18 @@
 feature: 222-faster-mermaid-validation
 gate: implement
 round: 3
-status: open
+status: answered
 ---
 
 # Implementation: Windows cleanup after a failed render
 
-## Q1: Authorize the convergence fix
+## Answered: authorize the convergence fix
+
+**Answer:** @marvinbuss [chose A](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7811248760)
+at `c307a491e21d3bcbaf5e0d69291392d76535db54`: T029 only, then recheck
+convergence. Preserve timeout or cancellation and report cleanup failures safely.
+Only owned processes and temporary profiles are in scope. No change to the renderer,
+deadlines or validation requirements, and no operational authorization.
 
 **Question:** May the next session implement T029 only, to preserve the original timeout or cancellation and safely clean up owned Windows renderer processes and profiles?
 
