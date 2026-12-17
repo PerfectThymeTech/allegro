@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: in-progress
-converge_passes: 1
+converge: converged
+converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-17
@@ -112,3 +112,5 @@ on the human's behalf.
 - 2026-12-17 — Implement session: T029 (Phase 5: Convergence). No competing continuation.
 - 2026-12-17 — T029 from e3f61c1f: 5 red cases reproduced lost timeout and cancellation, missing process/profile cleanup signals and a transient profile lock. Windows now contains only the suspended owned launcher and its descendants in the existing job helper. The five-second hung-child fixture exited 1 with one located timeout, no remaining child PID or profile. Persistent cleanup failures preserved cancellation exit 130 or timeout exit 1 and both fixed cleanup codes; cleanup alone failed closed. Transient lock release did not rerender. Windows validation: 261 passed including real offline Mermaid, 2 unrelated symlink skips. Ruff, strict modules and all 240 documents / 105 fence locations passed.
 - 2026-12-17 — implementation complete for T029 only; recheck convergence.
+- 2026-12-17 — Converged after 2 passes; tests green at b6680f85231dda044cf5d902ef2feac480c7e7cf. F1 resolved. Both stories, all 7 requirements, 3 success criteria, 5 plan areas, T025–T029 and applicable constitution controls checked; no remaining gaps. Local Windows: T029 suite 261 passed, 2 unrelated symlink skips; 23 focused post-push tests and Ruff passed. No claim of a full Windows corpus run.
+- 2026-12-17 — Ubuntu Foundation CI 50095288558, native job 154452456223: ci.py check passed (978 tools tests, 4 skips), one preparation, 240 documents, 105 ordered SVG passes including guide index 30, no diagnostic timings by default. E2E, candidate history and all four required checks passed. No workflow, audit or renderer dependency delta; no benchmark, qualification, activation or merge. Ready for independent reviews; #222 remains open.
