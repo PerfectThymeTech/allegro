@@ -1463,6 +1463,9 @@ def test_mermaid_audit_covers_every_locked_coordinate(audits, monkeypatch):
         if path
     }
     assert ("@mermaid-js/mermaid-cli", "12.0.0") in expected
+    # GHSA-238p-pmpm-9mq7 affects the CLI's default KaTeX range.
+    katex = [Version(version) for name, version in expected if name == "katex"]
+    assert katex and min(katex) >= Version("0.18.2")
     assert any(path.count("node_modules/") > 1 for path in packages)
     assert any(package.get("optional") for package in packages.values())
     seen = []
@@ -1479,6 +1482,24 @@ def test_mermaid_audit_covers_every_locked_coordinate(audits, monkeypatch):
     with httpx.Client(transport=httpx.MockTransport(response)) as client:
         assert audits.audit_mermaid(directory, client)["packages"] == len(expected)
     assert sorted(seen) == sorted(expected)
+
+
+def test_dependency_command_keeps_bun_and_includes_mermaid(audits, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["audit_dependencies.py"])
+    monkeypatch.setattr(audits, "check", lambda: None)
+    monkeypatch.setattr(audits, "load_mirror_gaps", lambda *args, **kwargs: ())
+    monkeypatch.setattr(audits, "audit_python", lambda *args, **kwargs: {"approved_mirror_gaps": 0})
+
+    def response(request):
+        count = len(json.loads(request.content)["queries"])
+        return httpx.Response(200, json={"results": [{}] * count})
+
+    client = httpx.Client(transport=httpx.MockTransport(response))
+    monkeypatch.setattr(audits.httpx, "Client", lambda **kwargs: client)
+    audits.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["frontend"]["packages"] > 0
+    assert result["mermaid"]["packages"] > 0
 
 
 @pytest.mark.parametrize(

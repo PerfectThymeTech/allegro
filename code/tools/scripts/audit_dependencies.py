@@ -1,4 +1,4 @@
-"""Advisory gates for locked Python, frontend and image dependencies.
+"""Advisory gates for locked Python, frontend, Mermaid and image dependencies.
 
 Runs `pip-audit` against each project's hashed lock, audits the resolved frontend packages and, with
 `--images`, scans the built images. Findings fail the run unless they are an approved mirror gap
@@ -8,6 +8,7 @@ summary of counts and package names; it never prints secrets or raw tool output.
 """
 
 import argparse
+import base64
 import json
 import re
 import subprocess
@@ -28,6 +29,10 @@ from test_images import SCANNER as SCANNER  # re-exported for verify_terraform.p
 from test_images import docker, scan_image
 
 MIRROR_GAPS = ROOT / "code/dependency-mirror-gaps.yaml"
+MERMAID = ROOT / "code/tools/mermaid"
+MERMAID_CLI = "@mermaid-js/mermaid-cli"
+CLI_VERSION = "12.0.0"
+NPM_ORIGIN = "https://registry.npmjs.org/"
 
 
 @dataclass(frozen=True)
@@ -262,6 +267,69 @@ def approved_findings(
     return approved
 
 
+def mermaid_packages(directory: Path) -> dict[str, dict]:
+    """Validate every lock entry, including nested and platform-specific packages."""
+
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError
+        return result
+
+    try:
+        manifest, lock = (
+            json.loads((directory / name).read_text(encoding="utf-8"), object_pairs_hook=unique)
+            for name in ("package.json", "package-lock.json")
+        )
+        packages = lock["packages"]
+        root = {
+            "name": "allegro-mermaid",
+            "version": "1.0.0",
+            "dependencies": {MERMAID_CLI: CLI_VERSION},
+        }
+        expected = {**root, "private": True}
+        if "node_modules/katex" in packages:
+            expected["overrides"] = {"katex": packages["node_modules/katex"]["version"]}
+        if (
+            manifest != expected
+            or lock["lockfileVersion"] != 3
+            or packages.pop("") != root
+            or packages[f"node_modules/{MERMAID_CLI}"]["version"] != CLI_VERSION
+        ):
+            raise ValueError
+        component = r"[a-zA-Z0-9][a-zA-Z0-9._-]*"
+        for path, package in packages.items():
+            if not re.fullmatch(rf"(?:node_modules/(?:@{component}/)?{component}/)+", path + "/"):
+                raise ValueError
+            name = path.rsplit("node_modules/", 1)[1]
+            version = package["version"]
+            filename = f"{name.split('/')[-1]}-{version}.tgz"
+            integrity = package["integrity"]
+            if (
+                package.get("link")
+                or package.get("name", name) != name
+                or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?", version, re.ASCII)
+                or package["resolved"] != f"{NPM_ORIGIN}{name}/-/{filename}"
+                or not isinstance(integrity, str)
+                or not integrity.startswith("sha512-")
+                or len(base64.b64decode(integrity[7:], validate=True)) != 64
+            ):
+                raise ValueError
+        return packages
+    except ValueError, KeyError, TypeError, AttributeError, OSError:
+        raise RuntimeError("mermaid_lock_invalid") from None
+
+
+def audit_mermaid(
+    directory: Path, client: httpx.Client, *, gaps: tuple[MirrorGap, ...] = ()
+) -> dict[str, int]:
+    coordinates = {
+        (path.rsplit("node_modules/", 1)[1], package["version"])
+        for path, package in mermaid_packages(directory).items()
+    }
+    return audit_npm("mermaid", sorted(coordinates), client, gaps)
+
+
 def audit_frontend(
     lock: Path, client: httpx.Client, *, gaps: tuple[MirrorGap, ...] = ()
 ) -> dict[str, int]:
@@ -272,9 +340,14 @@ def audit_frontend(
         if not name or not separator or not version:
             raise RuntimeError("frontend_lock_coordinate_invalid")
         coordinates.add((name, version.removeprefix("v")))
-    packages = sorted(coordinates)
+    return audit_npm("frontend", sorted(coordinates), client, gaps)
+
+
+def audit_npm(
+    project: str, packages: list[tuple[str, str]], client: httpx.Client, gaps: tuple[MirrorGap, ...]
+) -> dict[str, int]:
     if not packages:
-        raise RuntimeError("empty_frontend_audit")
+        raise RuntimeError(f"empty_{project}_audit")
     findings = []
     for offset in range(0, len(packages), 100):
         batch = packages[offset : offset + 100]
@@ -288,25 +361,33 @@ def audit_frontend(
             },
         )
         response.raise_for_status()
-        results = response.json().get("results")
+        try:
+            payload = response.json()
+        except ValueError:
+            raise RuntimeError("advisory_response_invalid") from None
+        results = payload.get("results") if isinstance(payload, dict) else None
         if not isinstance(results, list) or len(results) != len(batch):
             raise RuntimeError("advisory_response_invalid")
         for coordinate, result in zip(batch, results, strict=True):
+            if not isinstance(result, dict) or "error" in result:
+                raise RuntimeError("advisory_response_invalid")
             vulnerabilities = result.get("vulns", [])
             if not isinstance(vulnerabilities, list):
                 raise RuntimeError("advisory_response_invalid")
             for vulnerability in vulnerabilities:
-                identifier = vulnerability.get("id", "")
-                if not re.fullmatch(r"(?:CVE-\d{4}-\d+|GHSA-[a-z0-9-]+)", identifier):
+                identifier = vulnerability.get("id") if isinstance(vulnerability, dict) else None
+                if not isinstance(identifier, str) or not re.fullmatch(
+                    r"(?:CVE-\d{4}-\d+|GHSA-[a-z0-9-]+)", identifier
+                ):
                     raise RuntimeError("advisory_identifier_invalid")
                 findings.append(
                     {"package": coordinate[0], "version": coordinate[1], "id": identifier}
                 )
     if findings:
-        print(json.dumps({"frontend_findings": findings}))
+        print(json.dumps({f"{project}_findings": findings}))
     approved = approved_findings(findings, "npm", gaps, client)
     if approved != len(findings):
-        raise RuntimeError("frontend_vulnerabilities_detected")
+        raise RuntimeError(f"{project}_vulnerabilities_detected")
     return {
         "packages": len(packages),
         "vulnerabilities": len(findings),
@@ -442,11 +523,14 @@ def main() -> None:
         ]
     with httpx.Client(timeout=30) as client:
         frontend = audit_frontend(ROOT / "code/management/reflex.lock/bun.lock", client, gaps=gaps)
-    result = {"python": python, "frontend": frontend}
+        mermaid = audit_mermaid(MERMAID, client, gaps=gaps)
+    result = {"python": python, "frontend": frontend, "mermaid": mermaid}
     if arguments.images:
         result["images"] = audit_images()
     excepted = (
-        sum(int(item["approved_mirror_gaps"]) for item in python) + frontend["approved_mirror_gaps"]
+        sum(int(item["approved_mirror_gaps"]) for item in python)
+        + frontend["approved_mirror_gaps"]
+        + mermaid["approved_mirror_gaps"]
     )
     status = "dependency_audits_passed_with_exceptions" if excepted else "dependency_audits_passed"
     print(json.dumps({"result": status, **result}))
