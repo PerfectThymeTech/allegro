@@ -646,6 +646,25 @@ SCANNED_PYTHON_STAGES = [
 ]
 
 
+def test_evaluation_image_contains_only_application_and_locked_runtime() -> None:
+    project = SCRIPTS.parents[1] / "evaluation"
+    dockerfile = (project / "Dockerfile").read_text()
+    assert " AS application" in dockerfile and "synthetic" not in dockerfile
+    assert "uv export --locked --offline --no-dev --no-emit-project" in dockerfile
+    assert "--no-emit-package" not in dockerfile and "--require-hashes" in dockerfile
+    assert "COPY src/evaluation/ ./evaluation/" in dockerfile
+    assert "tests/" not in dockerfile and "deidentification" not in dockerfile
+    assert (project / ".dockerignore").read_text().splitlines() == [
+        "**",
+        "!.python-version",
+        "!pyproject.toml",
+        "!uv.lock",
+        "!src/evaluation/*.py",
+    ]
+    assert not (project / "src/evaluation/deidentification.py").exists()
+    assert not (project / "tests/evaluation/v1.json").exists()
+
+
 @pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
 def test_python_alpine_stages_upgrade_patched_krb5_libs(dockerfile: str, stage: int) -> None:
     # The pinned Python base ships krb5-libs with HIGH CVEs; the image scan fails without this.

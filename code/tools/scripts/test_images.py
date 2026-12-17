@@ -6,7 +6,7 @@ run-unique label, and verifies `/healthz` and `/readyz` against the OpenAPI cont
 the `X-Caller-Instance` header so a response from someone else's container cannot pass. Before any
 container starts, each built image is scanned with `scan_image`, the same pinned Trivy policy as the
 image audit in `audit_dependencies.py`. The browser shell test then runs against the management
-image. The synthetic target has only an inert boot and an offline import probe.
+image. The evaluation application is exercised offline with an empty inventory.
 Every container, image and scan cache it created is removed at the end, even when a step
 fails, and a failed container removal fails the run.
 """
@@ -204,41 +204,81 @@ with client:
     )
 
 
-def verify_synthetic(image: str) -> None:
-    """Check the inert default command before running the isolated import probe."""
+def verify_evaluation(image: str) -> None:
+    """Check the application package and run the API lifespan and independent purge offline."""
     config = json.loads(docker("image", "inspect", "--format", "{{json .Config}}", image))
     if (
         config["User"] != "10001:10001"
         or config.get("Entrypoint")
-        or config["Cmd"] != ["/bin/true"]
+        or config["Cmd"]
+        != [
+            "/app/.venv/bin/python",
+            "-EB",
+            "-c",
+            "from evaluation.api import create_app; from evaluation.retention import purge",
+        ]
+        or any(
+            item.startswith(("AZURE_", "OPENAI_", "EVALUATION_")) for item in config.get("Env", [])
+        )
         or config.get("Healthcheck")
         or config.get("ExposedPorts")
     ):
-        raise RuntimeError("synthetic_image_must_be_inert")
+        raise RuntimeError("unexpected_evaluation_configuration")
     run = ("run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL")
     if docker(*run, image):
-        raise RuntimeError("unexpected_synthetic_startup_output")
+        raise RuntimeError("unexpected_evaluation_startup_output")
     source = """
-import importlib.util, os, shutil
+import asyncio, importlib.util, os, shutil, sys
 from hashlib import sha256
 from pathlib import Path
-from evaluation import deidentification
+from unittest.mock import MagicMock
+
+attempts = []
+def offline(event, args):
+    if event in ('socket.connect', 'socket.getaddrinfo', 'socket.sendto'):
+        attempts.append(event)
+        raise RuntimeError('unexpected_network_access')
+
+sys.addaudithook(offline)
+from azure.core.pipeline.transport import AioHttpTransport
+from cryptography.hazmat.primitives.asymmetric import rsa
+from evaluation.api import create_app, utc_now
+from evaluation.retention import purge
+from evaluation.settings import Settings
+from evaluation.store import Store
+
 assert os.getuid() == 10001
 assert not any(shutil.which(tool) for tool in ('uv', 'node', 'bun', 'pip'))
-assert deidentification.Deidentifier and deidentification.AzureProviders
-assert not importlib.util.find_spec('azure.cosmos')
-assert not importlib.util.find_spec('azure.storage')
-assert {p.name for p in Path('evaluation').iterdir()} == {
-    '__init__.py', 'deidentification.py', 'policy.py', 'settings.py', 'validation.py'
-}
-for path in (Path(deidentification.__file__), Path('tests/evaluation/v1.json')):
+assert not Path('tests').exists()
+for module in ('evaluation.deidentification', 'openai', 'azure.ai'):
+    assert importlib.util.find_spec(module) is None
+
+async def smoke():
+    key = rsa.generate_private_key(65537, 2048).public_key()
+    settings = Settings('smoke', 'local', 'issuer', 'api', 'tester', {'local': key})
+    control = MagicMock()
+    dependencies = (settings, control, MagicMock(), MagicMock())
+    app = create_app(*dependencies)
+    async with app.router.lifespan_context(app):
+        await asyncio.sleep(0)
+        assert control.scan.called
+        probes = {r.path: r.endpoint for r in app.routes if hasattr(r, 'endpoint')}
+        assert (await probes['/healthz']()).status_code == 200
+        assert (await probes['/readyz']()).status_code == 503
+    control.reset_mock()
+    assert 0 < await purge(Store(*dependencies, utc_now)) <= 300
+    assert control.scan.called
+
+asyncio.run(smoke())
+assert not attempts
+for path in sorted(Path('evaluation').iterdir()):
+    assert path.suffix == '.py'
     print(sha256(path.read_bytes()).hexdigest())
 """
     hashes = docker(*run, "--entrypoint", "/app/.venv/bin/python", image, "-EB", "-c", source)
-    project = ROOT / "code/evaluation"
-    files = ("src/evaluation/deidentification.py", "tests/evaluation/v1.json")
-    if hashes.splitlines() != [sha256((project / path).read_bytes()).hexdigest() for path in files]:
-        raise RuntimeError("synthetic_image_content_mismatch")
+    files = sorted((ROOT / "code/evaluation/src/evaluation").glob("*.py"))
+    if hashes.splitlines() != [sha256(path.read_bytes()).hexdigest() for path in files]:
+        raise RuntimeError("evaluation_image_content_mismatch")
 
 
 def verify_browser(url: str) -> None:
@@ -302,7 +342,7 @@ def main() -> None:
     instance = uuid4().hex
     runtime = f"caller-runtime:smoke-{instance}"
     management = f"caller-management:smoke-{instance}"
-    synthetic = f"caller-evaluation-synthetic:smoke-{instance}"
+    evaluation = f"caller-evaluation:smoke-{instance}"
     cache = f"caller-smoke-scan-{instance}"
     urls = {
         "caller-runtime": f"http://127.0.0.1:{runtime_port}",
@@ -327,10 +367,10 @@ def main() -> None:
         )
         images.append(management)
         scan_image(management, cache, docker)
-        docker("build", "--target", "synthetic", "--tag", synthetic, "code/evaluation")
-        images.append(synthetic)
-        scan_image(synthetic, cache, docker)
-        verify_synthetic(synthetic)
+        docker("build", "--tag", evaluation, "code/evaluation")
+        images.append(evaluation)
+        scan_image(evaluation, cache, docker)
+        verify_evaluation(evaluation)
         for image, service in ((runtime, "caller-runtime"), (management, "management")):
             offline(image, service)
             if docker("image", "inspect", "--format", "{{.Config.User}}", image) != "10001:10001":

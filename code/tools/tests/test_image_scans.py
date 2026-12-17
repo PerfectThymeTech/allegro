@@ -30,7 +30,15 @@ CLEAN = json.dumps(
         ]
     }
 )
-SYNTHETIC = {"Cmd": ["/bin/true"], "User": "10001:10001"}
+APPLICATION = {
+    "Cmd": [
+        "/app/.venv/bin/python",
+        "-EB",
+        "-c",
+        "from evaluation.api import create_app; from evaluation.retention import purge",
+    ],
+    "User": "10001:10001",
+}
 FAILURES = {
     "scanner_error": None,
     "vulnerable": json.dumps(
@@ -92,11 +100,12 @@ class Docker:
         if arguments[:1] == ("info",):
             return "linux"
         if "{{json .Config}}" in arguments:
-            return json.dumps(SYNTHETIC)
+            return json.dumps(APPLICATION)
         if "/app/.venv/bin/python" in arguments:
-            project = SCRIPTS.parents[1] / "evaluation"
-            files = ("src/evaluation/deidentification.py", "tests/evaluation/v1.json")
-            return "\n".join(sha256((project / path).read_bytes()).hexdigest() for path in files)
+            project = SCRIPTS.parents[1] / "evaluation/src/evaluation"
+            return "\n".join(
+                sha256(path.read_bytes()).hexdigest() for path in sorted(project.glob("*.py"))
+            )
         if PINNED_SCANNER in arguments:
             if self.report is None:
                 raise subprocess.CalledProcessError(1, ["docker", *arguments])
@@ -149,18 +158,20 @@ def test_smoke_scans_each_actual_built_image_before_removal(smoke, monkeypatch) 
         smoke.main()
     builds = docker.builds()
     assert len(builds) == 3
-    runtime, management, synthetic = (tag(build) for build in builds)
+    runtime, management, evaluation = (tag(build) for build in builds)
     assert builds[0][-1] == "code/backend"
     assert builds[1][-1] == "code/management"
     assert any(item.startswith("PUBLIC_API_URL=http://127.0.0.1:") for item in builds[1])
     assert builds[2][-1] == "code/evaluation"
-    assert builds[2][builds[2].index("--target") + 1] == "synthetic"
-    assert [scan[-1] for scan in docker.scans()] == [runtime, management, synthetic]
+    assert "--target" not in builds[2]
+    assert [scan[-1] for scan in docker.scans()] == [runtime, management, evaluation]
     boot, probe = [
-        c for c in docker.calls if c[0] == "run" and synthetic in c and PINNED_SCANNER not in c
+        c for c in docker.calls if c[0] == "run" and evaluation in c and PINNED_SCANNER not in c
     ]
-    assert boot[-1] == synthetic and "--entrypoint" not in boot
+    assert boot[-1] == evaluation and "--entrypoint" not in boot
     assert "/app/.venv/bin/python" in probe
+    assert "sys.addaudithook" in probe[-1] and "socket.connect" in probe[-1]
+    assert "create_app(" in probe[-1] and "await purge(" in probe[-1]
     for call in (boot, probe):
         assert call[call.index("--network") + 1] == "none"
         assert "--read-only" in call
@@ -170,7 +181,7 @@ def test_smoke_scans_each_actual_built_image_before_removal(smoke, monkeypatch) 
         index for index, call in enumerate(docker.calls) if call[:2] == ("image", "rm")
     )
     assert last_scan < first_removal
-    assert sorted(docker.removed_images()) == sorted([runtime, management, synthetic])
+    assert sorted(docker.removed_images()) == sorted([runtime, management, evaluation])
     assert len(docker.removed_volumes()) == 1
     assert ("volume", "create", docker.removed_volumes()[0]) in docker.calls
     cache_creation = ("volume", "create", docker.removed_volumes()[0])
@@ -181,29 +192,34 @@ def test_smoke_scans_each_actual_built_image_before_removal(smoke, monkeypatch) 
     "change",
     [
         {"Cmd": ["python"]},
+        {"Cmd": ["/bin/true"]},
+        {"Env": ["EVALUATION_ALLOW_REAL_PERSONAL_DATA=true"]},
+        {"Env": ["AZURE_OPENAI_ENDPOINT=unexpected"]},
         {"Entrypoint": ["sh"]},
         {"User": "root"},
         {"ExposedPorts": {"80/tcp": {}}},
         {"Healthcheck": {"Test": ["CMD", "python"]}},
     ],
 )
-def test_synthetic_refuses_active_configuration_before_boot(smoke, monkeypatch, change) -> None:
+def test_evaluation_refuses_unexpected_configuration_before_boot(
+    smoke, monkeypatch, change
+) -> None:
     def inspect(*args):
         assert args[:2] == ("image", "inspect")
-        return json.dumps(SYNTHETIC | change)
+        return json.dumps(APPLICATION | change)
 
     monkeypatch.setattr(smoke, "docker", inspect)
-    with pytest.raises(RuntimeError, match="synthetic_image_must_be_inert"):
-        smoke.verify_synthetic("candidate")
+    with pytest.raises(RuntimeError, match="unexpected_evaluation_configuration"):
+        smoke.verify_evaluation("candidate")
 
 
-def test_synthetic_requires_matching_packaged_content(smoke, monkeypatch) -> None:
+def test_evaluation_requires_matching_packaged_content(smoke, monkeypatch) -> None:
     def stale(*args):
         return "stale" if "--entrypoint" in args else Docker()(*args)
 
     monkeypatch.setattr(smoke, "docker", stale)
-    with pytest.raises(RuntimeError, match="synthetic_image_content_mismatch"):
-        smoke.verify_synthetic("candidate")
+    with pytest.raises(RuntimeError, match="evaluation_image_content_mismatch"):
+        smoke.verify_evaluation("candidate")
 
 
 def test_smoke_and_audit_use_identical_scanner_arguments(smoke, monkeypatch) -> None:
@@ -215,10 +231,10 @@ def test_smoke_and_audit_use_identical_scanner_arguments(smoke, monkeypatch) -> 
     audit_docker = Docker()
     monkeypatch.setattr(audits, "docker", audit_docker)
     assert audits.audit_images() == {"images": 4, "high_or_critical": 0}
-    (synthetic,) = [build for build in audit_docker.builds() if build[-1] == "code/evaluation"]
-    assert synthetic[synthetic.index("--target") + 1] == "synthetic"
-    assert tag(synthetic) in [scan[-1] for scan in audit_docker.scans()]
-    assert tag(synthetic) in audit_docker.removed_images()
+    (evaluation,) = [build for build in audit_docker.builds() if build[-1] == "code/evaluation"]
+    assert "--target" not in evaluation
+    assert tag(evaluation) in [scan[-1] for scan in audit_docker.scans()]
+    assert tag(evaluation) in audit_docker.removed_images()
     smoke_shapes = {shape(scan) for scan in smoke_docker.scans()}
     audit_shapes = {shape(scan) for scan in audit_docker.scans()}
     assert len(smoke_shapes) == 1

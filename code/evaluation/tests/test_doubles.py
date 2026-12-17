@@ -56,12 +56,8 @@ def test_private_blob_failure_and_verified_removal(blob):
     asyncio.run(exercise())
 
 
-def test_model_and_audit_fail_independently(model, audit):
+def test_audit_retry_and_duplicate(audit):
     async def exercise():
-        model.side_effect = [TimeoutError(), {"summary": "synthetic"}]
-        with pytest.raises(TimeoutError):
-            await model("input")
-        assert await model("input") == {"summary": "synthetic"}
         audit.fail_next("append", TimeoutError())
         event = {"action": "read"}
         with pytest.raises(TimeoutError):

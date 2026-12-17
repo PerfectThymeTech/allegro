@@ -12,7 +12,7 @@ on digest-pinned Alpine (3.12.15 on Alpine 3.23 at that time). Those runtime ima
 management build stage passed Docker Scout 1.27.0 with no detected vulnerabilities; no findings
 were suppressed.
 
-The application and synthetic Dockerfiles resolve Python 3.15.2 on Alpine 3.24 and uv 0.13.10 from official digest-pinned
+The application Dockerfiles resolve Python 3.15.2 on Alpine 3.24 and uv 0.13.10 from official digest-pinned
 images. Management also uses digest-pinned Node 24.22.3 during build. Digests were resolved from
 official registries on 2026-11-30. Python dependencies use independent locks and the approved
 Python feed; frontend packages use the approved npm feed with normal certificate validation.
@@ -90,11 +90,12 @@ resources as part of this credential-free foundation.
 
 ## Offline evaluation packaging
 
-`docker build --target synthetic --tag caller-evaluation-synthetic:local code/evaluation`
-builds a non-root, inert image, not a service or a live evaluation. Its context
-allows only lock inputs, the transformation modules and the versioned synthetic
-fixture. Dependencies use hashes exported from the evaluation lock, excluding
-the Cosmos and Blob clients. For a local Python mirror, pass
+`docker build --tag caller-evaluation:local code/evaluation` builds the
+non-root application image for the private API and independent purge. Its
+context allows only Python application modules and lock inputs. The locked
+runtime includes the async Cosmos and Blob clients, not model providers or
+qualification fixtures. The default command checks imports and exits; it
+does not start a deployed host or connect to storage. For a local Python mirror, pass
 `--secret id=uv_index,env=UV_DEFAULT_INDEX` to BuildKit. The mirror setting is
 not copied into the image. See [offline smoke checks](testing.md#actual-image-smoke-scans).
 

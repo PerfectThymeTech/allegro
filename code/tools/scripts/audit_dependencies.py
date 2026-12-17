@@ -409,10 +409,10 @@ def audit_images() -> dict[str, int]:
         docker("build", "--target", "build", "--tag", builder, "code/management")
         images.append(builder)
         scan_image(builder, cache, docker)
-        synthetic = f"caller-evaluation-synthetic:audit-{identifier}"
-        docker("build", "--target", "synthetic", "--tag", synthetic, "code/evaluation")
-        images.append(synthetic)
-        scan_image(synthetic, cache, docker)
+        evaluation = f"caller-evaluation:audit-{identifier}"
+        docker("build", "--tag", evaluation, "code/evaluation")
+        images.append(evaluation)
+        scan_image(evaluation, cache, docker)
         return {"images": len(images), "high_or_critical": 0}
     finally:
         try:

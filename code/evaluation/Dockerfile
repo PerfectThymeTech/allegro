@@ -4,11 +4,11 @@ COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
 WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
-RUN uv export --locked --offline --no-dev --no-emit-project --quiet --no-emit-package azure-cosmos --no-emit-package azure-storage-blob -o requirements.txt
+RUN uv export --locked --offline --no-dev --no-emit-project --quiet -o requirements.txt
 RUN uv venv
 RUN --mount=type=secret,id=uv_index,env=UV_DEFAULT_INDEX uv pip sync --require-hashes --only-binary :all: requirements.txt
 
-FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS synthetic
+FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS application
 # The pinned base still ships krb5-libs 1.22.1-r0 (HIGH CVEs); drop once the base is rebuilt.
 RUN apk add --no-cache --upgrade 'krb5-libs>=1.22.3-r0'
 # The pinned base still ships sqlite-libs 3.53.4-r0 (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, HIGH).
@@ -22,7 +22,6 @@ RUN python -m pip uninstall --yes pip
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY src/evaluation/ ./evaluation/
-COPY tests/evaluation/v1.json ./tests/evaluation/v1.json
 USER 10001:10001
-# Packaging only: starting this image must not run the evaluation.
-CMD ["/bin/true"]
+# Verify the application package without binding a host or connecting to storage.
+CMD ["/app/.venv/bin/python", "-EB", "-c", "from evaluation.api import create_app; from evaluation.retention import purge"]

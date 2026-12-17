@@ -49,7 +49,7 @@ async def new_draft(send):
     return await send("POST", "/v1/drafts", 201, {"kind": "datasets", "changes": DATA})
 
 
-async def publish_text(send, dataset=REAL):
+async def publish_text(send, dataset=DATA):
     saved = await send("POST", "/v1/datasets", 201, {**dataset, "cases": [{**TEXT, **FRESH}]})
     path = saved.headers["location"]
     case = (await send("GET", path, 200)).json()["content"]["cases"][0]

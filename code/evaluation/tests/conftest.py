@@ -2,7 +2,6 @@
 
 import os
 from hashlib import sha256
-from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import jwt
@@ -149,11 +148,6 @@ def restricted(cosmos, records, clock, blob):
         return entry
 
     return seed
-
-
-@pytest.fixture
-def model() -> AsyncMock:
-    return AsyncMock(side_effect=AssertionError("unexpected model call"))
 
 
 @pytest.fixture

@@ -2,9 +2,4 @@
 !.python-version
 !pyproject.toml
 !uv.lock
-!src/evaluation/__init__.py
-!src/evaluation/deidentification.py
-!src/evaluation/policy.py
-!src/evaluation/settings.py
-!src/evaluation/validation.py
-!tests/evaluation/v1.json
+!src/evaluation/*.py
