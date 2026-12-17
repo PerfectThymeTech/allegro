@@ -16,11 +16,25 @@ from datetime import UTC, datetime, timedelta
 
 from ci_observe import ACTIONS, JOBS, PHASES, _unique, _valid_phase, decode
 
+REPOSITORY = "PerfectThymeTech/allegro"
+FOUNDATION = "ci.yml"
+WINDOWS = "windows-validation.yml"
+WORKFLOW_IDS = {FOUNDATION: 398048547, WINDOWS: 457635107}
+WORKFLOW_EVENTS = {
+    FOUNDATION: ("pull_request", "merge_group", "push", "workflow_dispatch"),
+    WINDOWS: ("schedule", "workflow_dispatch"),
+}
 BASELINE = ("native:ubuntu-24.04", "native:windows-2022", "images", "terraform", "e2e")
-# Historical ci.yml blob, not a default for future candidates.
+CORE = ("native:ubuntu-24.04", "images", "terraform", "e2e")
+# Landed file blobs, not the PR head or the latest default-branch revision.
+ORIGINAL = "423992ae6682b2de818150d275a6af6ccdc5c008"  # pragma: allowlist secret
+UBUNTU = "4b9283f992c5c9a22341caa178baa29e2d121999"  # pragma: allowlist secret
+COMBINED = "bed6734a18a7bef2281171e86785a7e43624e5dc"  # pragma: allowlist secret
+WINDOWS_BLOB = "ef7c7901767b19fbc8a00a702b245f3cffd2d2b7"  # pragma: allowlist secret
 INVENTORIES = {
-    ("423992ae6682b2de818150d275a6af6ccdc5c008", event): BASELINE  # pragma: allowlist secret
-    for event in ("pull_request", "merge_group", "push")
+    ORIGINAL: BASELINE,
+    UBUNTU: CORE,
+    COMBINED: CORE + ("history",),
 }
 STEPS = {
     "Set up uv": "uv",
@@ -48,6 +62,7 @@ STEPS = {
     "Unit tests (gate ledger, SDD gates, action pins, agent rules)": "harness",
     "Review dependency changes": "dependency-review",
     "Require every application job to pass": "project",
+    "Check introduced commits and the full candidate": "history",
     "Summarize delivery": "summary",
 }
 EVENTS = {
@@ -210,8 +225,18 @@ def _steps(rows: list[dict], start: str | None, end: str | None) -> list[Step]:
     return steps
 
 
-def _job(raw: dict, run_created: str | None) -> Job:
-    name, os = JOBS.get(raw.get("name"), ("unknown", "unknown"))
+def _job(raw: dict, run_created: str | None, workflow: str, repository: str) -> Job:
+    label = raw.get("name")
+    name, os = JOBS.get(label, ("unknown", "unknown"))
+    if workflow == WINDOWS:
+        if label != "Windows validation (windows-2022)":
+            name, os = "unknown", "unknown"
+    elif label == "Candidate package history":
+        name, os = "history", "ubuntu-24.04"
+    elif label == "Windows validation (windows-2022)" or (
+        repository == REPOSITORY and label == "Candidate history"
+    ):
+        name, os = "unknown", "unknown"
     fields = ("created_at", "started_at", "completed_at")
     created, start, end = clocks = tuple(_clock(raw.get(key)) for key in fields)
     queue, execution = _seconds(created, start), _seconds(start, end)
@@ -325,11 +350,25 @@ def _join(run: Run, rows: dict[int, dict], annotations: Mapping[int, list[dict]]
         job.observation_reason = None
 
 
+def _matches_source(raw, repository, workflow):
+    if "repository" in raw and (
+        not isinstance(raw["repository"], dict) or raw["repository"].get("full_name") != repository
+    ):
+        return False
+    return (
+        workflow in WORKFLOW_IDS
+        and raw.get("path") == f".github/workflows/{workflow}"
+        and raw.get("event") in WORKFLOW_EVENTS[workflow]
+        and (repository != REPOSITORY or raw.get("workflow_id") == WORKFLOW_IDS[workflow])
+    )
+
+
 def normalize_run(
     raw: dict,
     jobs: Mapping[int, list[dict]],
     *,
     repository: str,
+    workflow: str = FOUNDATION,
     workflow_sha: str | None = None,
     inventories: Mapping[tuple[str, str], tuple[str, ...] | bool] | None = None,
     tested: str | None = None,
@@ -338,15 +377,15 @@ def normalize_run(
 ) -> Run:
     """Read one run, including unavailable pages and partial retries.
 
-    The caller supplies the reviewed (workflow blob, event) → required legs map
-    and the blob at the tested revision. An unknown inventory is not a baseline.
+    Allegro uses reviewed landed blobs only. Other repositories can supply
+    synthetic inventory maps for offline tests. Unknowns are not baselines.
     """
     event = raw.get("event")
     latest = raw.get("run_attempt")
     if (
         not all(_positive(raw.get(k)) for k in ("id", "workflow_id", "run_attempt"))
         or latest > 1000
-        or event not in EVENTS
+        or not _matches_source(raw, repository, workflow)
         or (event == "push" and raw.get("head_branch") != "main")
         or not re.fullmatch(r"[\w.-]+/[\w.-]+", repository, re.ASCII)
     ):
@@ -363,6 +402,7 @@ def normalize_run(
             not _positive(n)
             or n >= latest
             or n in details
+            or not _matches_source(detail, repository, workflow)
             or any(detail.get(k) != raw.get(k) for k in ("id", "workflow_id", "head_sha", "event"))
         ):
             raise ValueError("Mismatched attempt identity")
@@ -396,7 +436,7 @@ def normalize_run(
     )
     rows = _executions(run, jobs)
     for job_id, row in rows.items():
-        attempts[row["run_attempt"]].jobs[job_id] = _job(row, run.created_at)
+        attempts[row["run_attempt"]].jobs[job_id] = _job(row, run.created_at, workflow, repository)
     if annotations:
         _join(run, rows, annotations)
     for n, attempt in attempts.items():
@@ -413,10 +453,27 @@ def normalize_run(
     return run
 
 
+def _landed_inventory(run):
+    if run.workflow_id != WORKFLOW_IDS[FOUNDATION] or run.event not in WORKFLOW_EVENTS[FOUNDATION]:
+        return None
+    if run.action == "ready_for_review" and run.workflow_sha != COMBINED:
+        return None
+    return INVENTORIES.get(run.workflow_sha)
+
+
 def _inventory(run, workflow_sha, inventories):
     run.workflow_sha = _sha(workflow_sha) if run.tested else None
-    mapping = INVENTORIES if inventories is None else inventories
-    inventory = mapping.get((run.workflow_sha, run.event)) if run.workflow_sha else None
+    inventory = None
+    if run.repository == REPOSITORY:
+        inventory = _landed_inventory(run)
+        if (
+            workflow_sha
+            and not inventory
+            and not (run.workflow_id == WORKFLOW_IDS[WINDOWS] and run.workflow_sha == WINDOWS_BLOB)
+        ):
+            run.candidate_reason = run.candidate_reason or "unavailable"
+    elif inventories is not None and run.workflow_sha:
+        inventory = inventories.get((run.workflow_sha, run.event))
     if type(inventory) is bool:
         inventory = BASELINE + (("history",) if inventory else ())
     run.required = inventory
@@ -441,8 +498,6 @@ class Incomplete(Exception):
 
 
 MAX_RESPONSE = 8 * 1024 * 1024
-FOUNDATION = "ci.yml"
-WINDOWS = "windows-validation.yml"
 
 
 class Reader:
@@ -626,7 +681,11 @@ def _signals(run):
 
 
 def _read_run(reader, raw, result, inventories):
-    options = {"repository": reader.repository, "inventories": inventories}
+    options = {
+        "repository": reader.repository,
+        "workflow": reader.workflow,
+        "inventories": inventories,
+    }
     if reader.workflow == WINDOWS:
         # The separate native workflow checks out its event SHA, never a PR test merge.
         options["tested"] = raw["head_sha"]
@@ -653,6 +712,8 @@ def _read_run(reader, raw, result, inventories):
     result.runs[run.id] = run
     if run.tested:
         blob = reader.once(f"contents/.github/workflows/{reader.workflow}", ref=run.tested)
+        if reader.repository == REPOSITORY and blob.get("path") != raw["path"]:
+            raise Incomplete
         _inventory(run, blob["sha"], inventories)
     return run
 
@@ -713,13 +774,8 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
     for raw in sorted(records, key=lambda r: r["id"] in cache):
         i = raw["id"]
         try:
-            if (
-                not start <= raw["created_at"] < end
-                or raw["path"] != f".github/workflows/{reader.workflow}"
-                or (
-                    reader.workflow == WINDOWS
-                    and raw["event"] not in ("schedule", "workflow_dispatch")
-                )
+            if not start <= raw["created_at"] < end or not _matches_source(
+                raw, reader.repository, reader.workflow
             ):
                 raise Incomplete
             old = cache.get(i)
@@ -917,6 +973,10 @@ def load_slice(content: bytes, *, repository: str, cutoff: str) -> Slice:
         runs = {}
         for key, row in data.runs.items():
             run = _restore_run(row, repository)
+            _require(run.event in WORKFLOW_EVENTS[data.workflow])
+            if repository == REPOSITORY:
+                _require(run.workflow_id == WORKFLOW_IDS[data.workflow])
+                _require(run.required == _landed_inventory(run))
             if data.workflow == WINDOWS:
                 _require(run.event in ("schedule", "workflow_dispatch") and run.required is None)
             _require(str(run.id) == key and data.start <= run.created_at < data.end)

@@ -187,6 +187,12 @@ def test_wrong_attempt_and_run_identities_are_rejected(delivery):
 START = "2026-12-14T00:00:00Z"
 END = "2026-12-21T00:00:00Z"
 REPO = "example/fixture"
+ALLEGRO = "PerfectThymeTech/allegro"
+ORIGINAL = "423992ae6682b2de818150d275a6af6ccdc5c008"  # pragma: allowlist secret
+UBUNTU = "4b9283f992c5c9a22341caa178baa29e2d121999"  # pragma: allowlist secret
+COMBINED = "bed6734a18a7bef2281171e86785a7e43624e5dc"  # pragma: allowlist secret
+WINDOWS = "ef7c7901767b19fbc8a00a702b245f3cffd2d2b7"  # pragma: allowlist secret
+CORE = ("native:ubuntu-24.04", "images", "terraform", "e2e")
 
 
 class History:
@@ -246,6 +252,115 @@ def collect(delivery, history, **kwargs):
     return delivery.collect(
         delivery.Reader(REPO, history, **kwargs.pop("limits", {})), START, END, cutoff=END, **kwargs
     )
+
+
+@pytest.mark.parametrize("event", ["pull_request", "push", "merge_group", "workflow_dispatch"])
+@pytest.mark.parametrize(
+    ("blob", "expected"),
+    [
+        (ORIGINAL, ("native:ubuntu-24.04", "native:windows-2022", "images", "terraform", "e2e")),
+        (UBUNTU, CORE),
+        (COMBINED, CORE + ("history",)),
+        ("b" * 40, None),  # Windows plus history exists only in supplied fixture inventories.
+    ],
+)
+def test_landed_inventories_require_the_tested_blob(delivery, event, blob, expected):
+    raw = dict(History().runs[3], workflow_id=398048547, event=event)
+    run = delivery.normalize_run(raw, {}, repository=ALLEGRO, workflow_sha=blob, tested="4" * 40)
+    assert run.required == expected
+    assert set(run.attempts[1].missing) == set(expected or ())
+    if event in ("pull_request", "workflow_dispatch"):
+        assert (
+            delivery.normalize_run(raw, {}, repository=ALLEGRO, workflow_sha=blob).required is None
+        )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"workflow_id": 457635107},
+        {"event": "schedule"},
+        {"path": ".github/workflows/windows-validation.yml"},
+        {"repository": {"full_name": "other/repo"}},
+    ],
+)
+def test_landed_blob_does_not_override_wrong_identity(delivery, change):
+    raw = dict(History().runs[3], workflow_id=398048547)
+    with pytest.raises(ValueError, match="identity"):
+        delivery.normalize_run(raw | change, {}, repository=ALLEGRO, workflow_sha=COMBINED)
+    assert delivery.normalize_run(raw, {}, repository=REPO, workflow_sha=COMBINED).required is None
+
+
+def test_history_membership_survives_retry_and_rejects_substitution(delivery):
+    history = History()
+    raw = dict(history.runs[-1], workflow_id=398048547)
+    earlier = dict(history.details["101/attempts/1"], workflow_id=398048547)
+    first = history.jobs["101/1"]["jobs"]
+    retry = history.jobs["101/2"]["jobs"]
+    job = dict(first[0], id=999, name="Candidate package history")
+    job["steps"] = [
+        dict(first[0]["steps"][0], name="Check introduced commits and the full candidate")
+    ]
+    options = dict(repository=ALLEGRO, workflow_sha=COMBINED, earlier=[earlier])
+    run = delivery.normalize_run(raw, {1: [*first, job], 2: [*retry, job]}, **options)
+    assert run.required == CORE + ("history",)
+    assert run.attempts[1].jobs[999].steps[0].id == "history"
+    assert not run.attempts[1].missing
+    assert "history" in run.attempts[2].missing and 999 not in run.attempts[2].jobs
+    for other in (
+        "Repository package history",
+        "Candidate history",
+        "Windows validation (windows-2022)",
+    ):
+        job["name"] = other
+        run = delivery.normalize_run(raw, {1: [*first, job], 2: retry}, **options)
+        assert "history" in run.attempts[1].missing
+
+
+@pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
+def test_landed_windows_source_is_diagnostic_only(delivery, event):
+    history = History()
+    path = ".github/workflows/windows-validation.yml"
+    run = dict(history.runs[3], workflow_id=457635107, event=event, path=path)
+    history.runs = [run]
+    history.workflows[run["head_sha"]] = {"path": path, "sha": WINDOWS}
+    job = dict(history.jobs["102/1"]["jobs"][1], name="Windows validation (windows-2022)")
+    history.jobs["102/1"] = {"total_count": 1, "jobs": [job]}
+
+    def replay_windows():
+        reader = delivery.Reader(ALLEGRO, history, workflow="windows-validation.yml")
+        return delivery.collect(reader, START, END, cutoff=END)
+
+    data = replay_windows()
+    assert not data.gaps
+    observed = data.runs[102]
+    assert observed.workflow_sha == WINDOWS and observed.required is None
+    assert observed.exclusion == "diagnostic" and observed.required_s is None
+    assert observed.event_class == ("manual" if event == "workflow_dispatch" else "scheduled")
+    history.workflows[run["head_sha"]]["sha"] = "9" * 40
+    unknown = replay_windows().runs[102]
+    assert unknown.required is None and unknown.candidate_reason == "unavailable"
+    assert unknown.attempts[1].jobs[job["id"]].execution_s == 60
+    run["workflow_id"] = 398048547
+    assert replay_windows().gaps == ["run:102"]
+
+
+def test_reviewed_inventory_cannot_be_replaced_by_a_slice_or_foreign_blob(delivery):
+    history = History()
+    run = dict(history.runs[3], workflow_id=398048547)
+    history.runs = [run]
+    blob = history.workflows[run["head_sha"]]
+    blob["sha"] = COMBINED
+    data = delivery.collect(delivery.Reader(ALLEGRO, history), START, END, cutoff=END)
+    assert data.runs[102].attempts[1].missing == {"history": "not-started"}
+    assert delivery.report(data)["cohorts"][0]["covered"] == 0
+    content = json.loads(delivery.dump_slice(data))
+    content["runs"]["102"]["required"].remove("history")
+    with pytest.raises(ValueError, match="Invalid reporting slice"):
+        delivery.load_slice(json.dumps(content).encode(), repository=ALLEGRO, cutoff=END)
+    blob["path"] = ".github/workflows/windows-validation.yml"
+    rejected = delivery.collect(delivery.Reader(ALLEGRO, history), START, END, cutoff=END)
+    assert rejected.gaps == ["run:102"] and rejected.runs[102].required is None
 
 
 def test_independent_results_and_first_failure(delivery):
