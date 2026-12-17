@@ -1531,6 +1531,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     assert jobs["dependency-review"]["name"] == "Dependency review"
     for name in ("harness", "dependency-review", *application):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
+    assert "benchmark-mermaid" not in jobs
     for job in jobs.values():
         assert job["runs-on"].startswith("ubuntu-")
         assert "continue-on-error" not in job
@@ -1584,6 +1585,25 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
             assert not step.get("uses", "").startswith("actions/setup-python@")
     assert "secrets." not in source
     assert "id-token" not in source
+
+
+def test_native_documentation_steps_are_full_and_sequential() -> None:
+    source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    workflow = yaml.load(source, Loader=yaml.BaseLoader)
+    native = workflow["jobs"]["native"]
+    assert set(workflow["on"]) == {"pull_request", "merge_group", "push", "workflow_dispatch"}
+    assert "native" in workflow["jobs"]["project"]["needs"]
+    assert native["runs-on"] == "ubuntu-24.04"
+    assert native["timeout-minutes"] == "45"
+    assert "if" not in native and "continue-on-error" not in native
+    steps = native["steps"]
+    commands = [step.get("run", "") for step in steps]
+    prefix = "uv run --project code/tools --locked python code/tools/scripts/"
+    docs = [i for i, command in enumerate(commands) if "verify_docs.py" in command]
+    assert [commands[i] for i in docs] == [prefix + "verify_docs.py"]
+    (verify,) = docs
+    assert commands.index(prefix + "ci.py test") < verify
+    assert "if" not in steps[verify] and "continue-on-error" not in steps[verify]
 
 
 def test_candidate_history_is_required_even_for_drafts_and_dispatch():
@@ -1688,7 +1708,8 @@ def test_windows_validation_is_independent_and_runs_the_full_native_suite() -> N
     assert ci["concurrency"]["group"].startswith("ci-")
     assert windows["permissions"] == {"contents": "read"}
     assert "secrets." not in source and "id-token" not in source
-    (job,) = windows["jobs"].values()
+    assert set(windows["jobs"]) == {"windows"}
+    job = windows["jobs"]["windows"]
     assert job["runs-on"] == "windows-2022" and job["timeout-minutes"] == "55"
     assert job["name"] == "Windows validation (windows-2022)"
     assert not {"permissions", "if", "needs", "continue-on-error"} & job.keys()
@@ -1995,7 +2016,7 @@ def test_documentation_structure_and_links(tmp_path: Path, monkeypatch, text, va
     (tmp_path / "target.md").write_text("# Target\n")
     if valid:
         diagrams = module.validate_documents([document], tmp_path)
-        assert len(diagrams) == 1 and "A --> B" in diagrams[0][1]
+        assert len(diagrams) == 1 and "A --> B" in diagrams[0].source
     else:
         with pytest.raises(ValueError):
             module.validate_documents([document], tmp_path)
@@ -2242,6 +2263,7 @@ def test_diagram_renderer_reports_only_safe_failure_category(
         return child
 
     monkeypatch.setattr(module.psutil, "Popen", spawn)
+    monkeypatch.setattr(module, "WindowsJob", lambda: None)
     monkeypatch.setattr(module, "stop", lambda processes: stopped.extend(processes))
     with pytest.raises(RuntimeError, match="diagram_renderer_failed:" + category) as rejected:
         module.run_renderer(["renderer"], {}, tmp_path / "renderer.log")
@@ -2366,11 +2388,199 @@ def test_diagram_renderer_timeout_cleans_owned_process(
         return process
 
     monkeypatch.setattr(module.psutil, "Popen", spawn)
+    monkeypatch.setattr(module, "WindowsJob", lambda: None)
     monkeypatch.setattr(module, "stop", lambda processes: stopped.extend(processes))
     with pytest.raises(RuntimeError, match="diagram_renderer_timeout:" + phase) as rejected:
         module.run_renderer(["renderer"], {}, tmp_path / "renderer.log")
     assert "sensitive-fixture-must-not-leak" not in str(rejected.value)
     assert stopped == [process]
+
+
+@pytest.mark.parametrize(
+    "failure,category,cleanup_fails",
+    [
+        ("exit", "diagram_renderer_failed:unclassified", False),
+        ("spawn", "diagram_renderer_unavailable", False),
+        ("launcher_timeout", "diagram_renderer_timeout:launcher_or_package", False),
+        ("browser_timeout", "diagram_renderer_timeout:mermaid_started", False),
+        ("browser_timeout", "diagram_renderer_timeout:mermaid_started", True),
+        ("cancel_before", "diagram_renderer_cancelled", False),
+        ("cancel_after", "diagram_renderer_cancelled", False),
+        ("cancel_after", "diagram_renderer_cancelled", True),
+    ],
+)
+def test_diagram_failure_is_located_and_stops_only_owned_processes(
+    tmp_path, monkeypatch, capsys, failure, category, cleanup_fails
+):
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import verify_docs as docs
+
+    name = 'docs/-%! & $(echo) "\n::error::##[error]name.md' if failure == "exit" else "docs/a.md"
+    location = docs.DiagramLocation(Path(name), 47, 6)
+    diagrams = [docs.Diagram(location, "private-source")]
+    stopped = []
+    now = 1_000_000_000
+    browser = SimpleNamespace(pid=123)
+
+    class Process:
+        pid = 122
+
+        def poll(self):
+            if failure == "launcher_timeout":
+                return None
+            return None if not hasattr(self, "observed") else 1
+
+        def children(self, recursive):
+            assert recursive
+            self.observed = True
+            return [browser]
+
+        def wait(self, timeout):
+            assert 0 < timeout < 300
+            if failure == "cancel_after":
+                raise KeyboardInterrupt
+            if failure == "browser_timeout":
+                raise docs.psutil.TimeoutExpired(seconds=timeout, pid=self.pid)
+            return 1
+
+    process = Process()
+
+    def spawn(arguments, **options):
+        nonlocal now
+        assert not options.get("shell")
+        assert all("$(echo)" not in arg and "private-source" not in arg for arg in arguments)
+        if failure == "cancel_before":
+            raise KeyboardInterrupt
+        if failure == "spawn":
+            raise OSError("private-source")
+        now += (300 if failure == "launcher_timeout" else 2) * 1_000_000_000
+        config = json.loads(Path(arguments[arguments.index("-p") + 1]).read_text())
+        profile = Path(config["userDataDir"])
+        (profile / "DevToolsActivePort").touch()
+        browser.cmdline = lambda: ["browser", f"--user-data-dir={profile}"]
+        options["stdout"].write("Parse error on line 2\n" + "x" * 70000 + "private-source")
+        if failure == "browser_timeout":
+            options["stdout"].write("Generating single mermaid chart")
+        return process
+
+    def stop_owned(processes):
+        stopped.extend(processes)
+        if cleanup_fails:
+            raise RuntimeError(f"private-source: {tmp_path}")
+
+    monkeypatch.setattr(docs.time, "monotonic_ns", lambda: now)
+    monkeypatch.setattr(docs.psutil, "Popen", spawn)
+    monkeypatch.setattr(docs, "WindowsJob", lambda: None)
+    monkeypatch.setattr(docs, "stop", stop_owned)
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+    monkeypatch.setattr(docs, "renderer_launcher", lambda: ["npx"])
+    values = {"NPM_CONFIG_REGISTRY": "https://registry.example.invalid/"}
+    monkeypatch.setattr(docs, "ROOT", tmp_path)
+    monkeypatch.setattr(docs, "environment", lambda: values)
+    monkeypatch.setattr(docs, "discover_documents", lambda root: [root / name])
+    monkeypatch.setattr(docs, "validate_documents", lambda paths, root: diagrams)
+    monkeypatch.setattr(docs, "prepared_browser", lambda values: ("browser", "prepared"))
+    monkeypatch.setattr(docs, "prepare", lambda values, output: None)
+    error = KeyboardInterrupt if failure.startswith("cancel") else docs.RendererError
+    with pytest.raises(error) as caught:
+        docs.main()
+    output = capsys.readouterr()
+    assert "private-source" not in output.out + output.err + str(caught.value)
+    assert "##[error]" not in output.out
+    records = [json.loads(line) for line in output.out.splitlines()]
+    expected = {
+        "event": "documentation_failed",
+        "diagram_index": 6,
+        "document": location.path.as_posix(),
+        "line": 47,
+        "category": category,
+    }
+    if cleanup_fails:
+        expected["cleanup_failures"] = ["renderer_process_cleanup_failed"]
+        assert caught.value.__notes__ == ["renderer_process_cleanup_failed"]
+    assert records[-1] == expected
+    assert sum(r.get("event") == "documentation_failed" for r in records) == 1
+    assert not any("result" in r for r in records)
+    assert not any(r["event"] == "diagram_render_passed" for r in records)
+    if failure in {"spawn", "cancel_before"}:
+        assert not stopped
+    else:
+        assert process in stopped
+        if failure != "launcher_timeout":
+            assert browser in stopped
+
+
+def test_real_renderer_deadline_reaps_hanging_launcher_and_child(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import verify_docs as docs
+
+    location = docs.DiagramLocation(Path("docs/hang.md"), 3, 0)
+    observation = docs.BrowserObservation(docs.Timings(1), location, tmp_path)
+    # Only the child should match, not the Windows venv launcher's Python delegate.
+    command = [
+        sys.executable,
+        "-c",
+        "import subprocess, sys, time; "
+        "profile = '--user-data-dir=' + sys.argv[1]; "
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)', profile]); "
+        "print(p.pid, flush=True); time.sleep(30)",
+        str(tmp_path),
+    ]
+    log = tmp_path / "hang.log"
+    with pytest.raises(docs.RendererError, match="diagram_renderer_timeout"):
+        docs.run_renderer(command, docs.environment(), log, observation, timeout=2)
+    assert observation.launched is not None and observation.ready is None
+    assert int(log.read_text().strip()) in {child.pid for child in observation.owned}
+    assert not any(child.is_running() for child in observation.owned)
+
+
+def test_hung_renderer_releases_its_profile_before_reporting(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import verify_docs as docs
+
+    marker = tmp_path / "child.json"
+    worker = (
+        "import json,os,pathlib,sys,time; "
+        "profile=pathlib.Path(sys.argv[1]); lock=(profile/'lockfile').open('w'); "
+        "pathlib.Path(sys.argv[2]).write_text(json.dumps([os.getpid(),str(profile)])); "
+        "time.sleep(30)"
+    )
+    launcher = (
+        "import json,pathlib,subprocess,sys,time; "
+        "config=json.loads(pathlib.Path(sys.argv[sys.argv.index('-p')+1]).read_text()); "
+        f"subprocess.Popen([sys.executable,'-c',{worker!r},config['userDataDir'],sys.argv[1]]); "
+        "print('Generating single mermaid chart',flush=True); time.sleep(30)"
+    )
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/hang.md").write_text("# Title\n\n```mermaid\nflowchart LR\n```\n")
+    monkeypatch.setattr(docs, "ROOT", tmp_path)
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+    monkeypatch.setattr(docs, "prepared_browser", lambda values: ("browser", "prepared"))
+    monkeypatch.setattr(docs, "prepare", lambda values, output: None)
+    monkeypatch.setattr(
+        docs, "renderer_command", lambda *a, **kw: [sys.executable, "-c", launcher, str(marker)]
+    )
+    run = docs.run_renderer
+    monkeypatch.setattr(docs, "run_renderer", lambda *args: run(*args, timeout=5))
+    assert docs.cli([]) == 1
+    pid, profile = json.loads(marker.read_text())
+    assert not docs.psutil.pid_exists(pid)
+    assert not Path(profile).parent.exists()
+    output = capsys.readouterr()
+    assert not output.err and str(tmp_path) not in output.out
+    records = [json.loads(line) for line in output.out.splitlines()]
+    assert not any("result" in r for r in records)
+    assert [r for r in records if r["event"] == "documentation_failed"] == [
+        {
+            "event": "documentation_failed",
+            "category": "diagram_renderer_timeout:mermaid_started",
+            "document": "docs/hang.md",
+            "line": 3,
+            "diagram_index": 0,
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -2446,17 +2656,13 @@ def test_diagram_rendering_prepares_once_then_forbids_package_network(
         lambda *arguments, **keywords: SimpleNamespace(stdout=str(browser)),
     )
     monkeypatch.setattr(module, "renderer_browser", lambda prepared, values: (prepared, "prepared"))
-    monkeypatch.setattr(
-        module,
-        "validate_documents",
-        lambda paths, root: [
-            (tmp_path / "first.md", "flowchart LR\n A --> B"),
-            (tmp_path / "second.md", "flowchart LR\n B --> C"),
-        ],
-    )
+    for name, edge in (("first", "A --> B"), ("second", "B --> C")):
+        (tmp_path / "docs" / f"{name}.md").write_text(
+            f"# {name}\n\n```mermaid\nflowchart LR\n {edge}\n```\n", encoding="utf-8"
+        )
     commands = []
 
-    def execute(arguments, values, log):
+    def execute(arguments, values, log, observation=None):
         commands.append(arguments)
         assert arguments[:2] == ["test-node", "test-npx.js"]
         if arguments[-1] == "--version":
