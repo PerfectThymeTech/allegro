@@ -7,8 +7,10 @@ non-zero. It reads `docs/`, `specs/`, `code/contracts/` and the root README.
 """
 
 import argparse
+import base64
 import hashlib
 import json
+import platform
 import re
 import shutil
 import subprocess
@@ -22,12 +24,12 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import psutil
+from audit_dependencies import CLI_VERSION, MERMAID, MERMAID_CLI, NPM_ORIGIN, mermaid_packages
 from ci import ROOT, build_failure_category, environment
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from smoke import stop
 
-CLI_VERSION = "12.0.0"
 POLL_MS = 10
 
 
@@ -178,19 +180,19 @@ class BrowserObservation:
             self.finished = time.monotonic_ns()
 
 
-def renderer_launcher() -> list[str]:
+def renderer_launcher(tool: str = "npx") -> list[str]:
     windows = sys.platform == "win32"
-    launcher = shutil.which("npx.cmd" if windows else "npx")
+    launcher = shutil.which(f"{tool}.cmd" if windows else tool)
     if not launcher:
-        raise RuntimeError("node_npx_required_for_mermaid_validation")
+        raise RuntimeError(f"node_{tool}_required_for_mermaid_validation")
     if not windows:
         return [launcher]
     node = shutil.which("node.exe")
     if not node:
-        raise RuntimeError("node_npx_required_for_mermaid_validation")
-    script = Path(launcher).parent / "node_modules/npm/bin/npx-cli.js"
+        raise RuntimeError(f"node_{tool}_required_for_mermaid_validation")
+    script = Path(launcher).parent / f"node_modules/npm/bin/{tool}-cli.js"
     if not script.is_file():
-        raise RuntimeError("node_npx_script_unavailable")
+        raise RuntimeError(f"node_{tool}_script_unavailable")
     return [node, str(script)]
 
 
@@ -246,6 +248,9 @@ def run_renderer(
     values: dict[str, str],
     log: Path,
     observation: BrowserObservation | None = None,
+    *,
+    cwd: Path | None = None,
+    timeout: float = 300,
 ) -> None:
     with (
         log.open("w", encoding="utf-8") as output,
@@ -253,7 +258,7 @@ def run_renderer(
     ):
         process = psutil.Popen(
             arguments,
-            cwd=ROOT,
+            cwd=cwd or ROOT,
             env=values,
             stdin=subprocess.DEVNULL,
             stdout=output,
@@ -261,7 +266,7 @@ def run_renderer(
         )
         try:
             try:
-                result = observation.wait(process) if observation else process.wait(timeout=300)
+                result = observation.wait(process) if observation else process.wait(timeout=timeout)
             except subprocess.TimeoutExpired, psutil.TimeoutExpired:
                 output.flush()
                 with log.open("rb") as diagnostic:
@@ -491,8 +496,165 @@ def handoff(values: dict[str, str], timings: Timings, preparing: bool):
             shutil.rmtree(directory)
 
 
-def render(corpus: Corpus, values: dict[str, str], output: Path, timings: Timings, browser: str):
-    renderer = renderer_command(values, offline=True)
+@dataclass(frozen=True)
+class Candidate:
+    command: list[str]
+    key: str
+    hit: bool
+
+
+def node_runtime(values: dict[str, str]) -> tuple[str, str, str, str]:
+    node = shutil.which("node")
+    if not node:
+        raise RendererError("node_required_for_mermaid_validation")
+    probe = "JSON.stringify([process.platform,process.arch,process.versions.node])"
+    result = subprocess.run(
+        [node, "-p", probe], env=values, capture_output=True, check=True, text=True, timeout=10
+    )
+    system, arch, version = json.loads(result.stdout)
+    return node, system, arch, version
+
+
+def download_key(system: str, arch: str, version: str, lock: bytes) -> str:
+    return f"mermaid-v1-{system}-{arch}-{version}-{hashlib.sha256(lock).hexdigest()}"
+
+
+def verified_blob(path: Path, digest: str) -> bool:
+    if not path.is_file() or path.is_symlink() or path.stat().st_nlink != 1:
+        return False
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha512").hexdigest() == digest
+
+
+def restore_downloads(directory: Path, blobs: dict[str, Path]) -> bool:
+    # The transfer directory is flat. Never restore npm indexes, logs or installed files.
+    try:
+        if directory.is_symlink() or directory.is_junction():
+            return False
+        if {p.name for p in directory.iterdir()} != blobs.keys():
+            return False
+        for digest, target in blobs.items():
+            source = directory / digest
+            if not verified_blob(source, digest):
+                return False
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        return True
+    except OSError:
+        return False
+
+
+def discard_downloads(directory: Path) -> None:
+    if directory.is_symlink() or directory.is_file():
+        directory.unlink()
+    elif directory.is_junction():
+        directory.rmdir()
+    elif directory.exists():
+        shutil.rmtree(directory)
+
+
+@contextmanager
+def candidate_renderer(downloads: Path, matched_key: str | None = None, *, prefix: str = ""):
+    """Install into a fresh workspace and expose only the verified Node command for this run."""
+    deadline = time.monotonic() + 300
+
+    def remaining() -> float:
+        seconds = deadline - time.monotonic()
+        if seconds <= 0:
+            raise RendererError("mermaid_preparation_timeout")
+        return seconds
+
+    values = environment()
+    node, system, arch, version = node_runtime(values)
+    registry = values["NPM_CONFIG_REGISTRY"].rstrip("/") + "/"
+    origin = urlsplit(registry)
+    if (
+        origin.scheme != "https"
+        or not origin.hostname
+        or origin.username is not None
+        or origin.port not in (None, 443)
+        or origin.query
+        or origin.fragment
+    ):
+        raise RendererError("mermaid_registry_invalid")
+    with tempfile.TemporaryDirectory(prefix="mermaid-", dir=values.get("RUNNER_TEMP")) as temp:
+        work = Path(temp).resolve()
+        for name in ("package.json", "package-lock.json"):
+            shutil.copyfile(MERMAID / name, work / name)
+        packages = mermaid_packages(work)
+        lock = work / "package-lock.json"
+        raw = lock.read_bytes()
+        key = prefix + download_key(system, arch, version, raw)
+        # npm's default registry substitution loses the path prefix of a mirror.
+        data = json.loads(raw)
+        cache = work / "cache"
+        content = cache / "_cacache/content-v2/sha512"
+        blobs = {}
+        libc = platform.libc_ver()[0] or "musl"
+        for path, package in packages.items():
+            data["packages"][path]["resolved"] = registry + package["resolved"].removeprefix(
+                NPM_ORIGIN
+            )
+            if (
+                system not in package.get("os", [system])
+                or arch not in package.get("cpu", [arch])
+                or libc not in package.get("libc", [libc])
+            ):
+                continue
+            digest = base64.b64decode(package["integrity"][7:]).hex()
+            blobs[digest] = content / digest[:2] / digest[2:4] / digest[4:]
+        lock.write_text(json.dumps(data), encoding="utf-8")
+        hit = matched_key == key and restore_downloads(downloads, blobs)
+        if not hit:
+            discard_downloads(downloads)
+            if cache.exists():
+                shutil.rmtree(cache)
+        values.update(
+            PUPPETEER_SKIP_DOWNLOAD="true",
+            NPM_CONFIG_CACHE=str(cache),
+            NPM_CONFIG_FETCH_TIMEOUT="30000",
+            NPM_CONFIG_FETCH_RETRIES="0",
+        )
+        install = [
+            *renderer_launcher("npm"),
+            "ci",
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            "--replace-registry-host=never",
+            "--include=optional",
+            "--include=peer",
+        ]
+        if hit:
+            install.append("--offline")
+        run_renderer(install, values, work / "install.log", cwd=work, timeout=remaining())
+        if not all(verified_blob(blob, digest) for digest, blob in blobs.items()):
+            raise RendererError("mermaid_integrity_invalid")
+        entry = work / "node_modules" / MERMAID_CLI / "src/cli.js"
+        if not entry.is_file() or entry.resolve() != entry:
+            raise RendererError("mermaid_entry_invalid")
+        command = [node, str(entry)]
+        log = work / "version.log"
+        run_renderer([*command, "--version"], values, log, cwd=work, timeout=remaining())
+        if log.read_text(encoding="utf-8").strip() != CLI_VERSION:
+            raise RendererError("mermaid_cli_version_invalid")
+        if not hit:
+            downloads.mkdir(parents=True)
+            for digest, blob in blobs.items():
+                shutil.copyfile(blob, downloads / digest)
+        remaining()
+        yield Candidate(command, key, hit)
+
+
+def render(
+    corpus: Corpus,
+    values: dict[str, str],
+    output: Path,
+    timings: Timings,
+    browser: str,
+    candidate: Candidate | None = None,
+):
+    renderer = candidate.command if candidate else renderer_command(values, offline=True)
     for item in corpus.diagrams:
         with tempfile.TemporaryDirectory(prefix="caller-diagrams-") as temporary:
             directory = Path(temporary)

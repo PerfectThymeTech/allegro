@@ -139,10 +139,11 @@ def candidate(verify_docs, tmp_path, monkeypatch):
         installs=[],
         payload=payload,
         registry="https://mirror.example.invalid/npm/",
+        fetch_error=False,
     )
     monkeypatch.setattr(verify_docs, "MERMAID", tool)
     monkeypatch.setattr(verify_docs, "node_runtime", lambda values: (state.node, *state.runtime))
-    monkeypatch.setattr(verify_docs, "npm_launcher", lambda: ["node", "npm-cli.js"])
+    monkeypatch.setattr(verify_docs, "renderer_launcher", lambda tool: ["node", f"{tool}-cli.js"])
     monkeypatch.setattr(verify_docs, "environment", lambda: {"NPM_CONFIG_REGISTRY": state.registry})
 
     def execute(arguments, values, log, *, cwd, timeout):
@@ -162,6 +163,8 @@ def candidate(verify_docs, tmp_path, monkeypatch):
                 assert blob.read_bytes() == payload
             else:
                 assert not blob.exists()
+                if state.fetch_error:
+                    raise verify_docs.RendererError("diagram_renderer_failed:package_fetch_failed")
                 blob.parent.mkdir(parents=True)
                 blob.write_bytes(state.payload)
                 (cache.parent / "metadata").write_text("must not be saved")
@@ -193,7 +196,8 @@ def test_candidate_cold_then_verified_offline_in_a_fresh_workspace(verify_docs, 
 
 
 @pytest.mark.parametrize(
-    "reason", ["unavailable", "partial", "corrupt", "extra", "platform", "arch", "node", "lock"]
+    "reason",
+    ["unavailable", "partial", "corrupt", "extra", "link", "platform", "arch", "node", "lock"],
 )
 def test_candidate_cache_miss_is_one_clean_cold_install(verify_docs, candidate, reason):
     with verify_docs.candidate_renderer(candidate.downloads) as cold:
@@ -207,6 +211,8 @@ def test_candidate_cache_miss_is_one_clean_cold_install(verify_docs, candidate, 
         blob.write_bytes(b"corrupt")
     elif reason == "extra":
         (candidate.downloads / "metadata").write_text("unexpected")
+    elif reason == "link":
+        (candidate.downloads.parent / "external").hardlink_to(blob)
     elif reason == "lock":
         candidate.lock.write_text(candidate.lock.read_text() + "\n")
     else:
@@ -219,6 +225,44 @@ def test_candidate_cache_miss_is_one_clean_cold_install(verify_docs, candidate, 
             assert cold.key != other.key
     assert candidate.installs == [False, False]
     assert not (candidate.downloads / "metadata").exists()
+
+
+def test_candidate_fetch_failure_does_not_fall_back(verify_docs, candidate):
+    candidate.fetch_error = True
+    with pytest.raises(verify_docs.RendererError, match="package_fetch_failed"):
+        with verify_docs.candidate_renderer(candidate.downloads):
+            pytest.fail("unexpected fallback")
+    assert candidate.installs == [False]
+    assert not candidate.downloads.exists()
+
+
+def test_candidate_renders_every_diagram_directly(verify_docs, candidate, monkeypatch, tmp_path):
+    with verify_docs.candidate_renderer(candidate.downloads) as prepared:
+        calls = []
+
+        def execute(arguments, values, log, observation):
+            assert arguments[:2] == prepared.command
+            assert arguments[2] == "-i"
+            calls.append(observation.location.index)
+            Path(arguments[arguments.index("-o") + 1]).write_text(
+                '<svg viewBox="0 0 1 1"><g/><g/><g/><g/></svg>'
+            )
+
+        monkeypatch.setattr(verify_docs, "run_renderer", execute)
+        monkeypatch.setattr(verify_docs, "renderer_launcher", lambda: pytest.fail("npx called"))
+        diagrams = [
+            verify_docs.Diagram(verify_docs.DiagramLocation(Path("docs/a.md"), line, i), "graph")
+            for i, line in enumerate([2, 7])
+        ]
+        verify_docs.render(
+            verify_docs.Corpus({}, diagrams),
+            {},
+            tmp_path,
+            verify_docs.Timings(1),
+            "browser",
+            prepared,
+        )
+        assert calls == [0, 1]
 
 
 @pytest.mark.parametrize("change", ["payload", "version"])

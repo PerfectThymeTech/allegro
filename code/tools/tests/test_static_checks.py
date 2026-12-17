@@ -2043,6 +2043,7 @@ def test_diagram_renderer_timeout_cleans_owned_process(
     assert stopped == [process]
 
 
+@pytest.mark.parametrize("tool", ["npm", "npx"])
 @pytest.mark.parametrize(
     "platform,node_available,script_available,error",
     [
@@ -2053,7 +2054,7 @@ def test_diagram_renderer_timeout_cleans_owned_process(
     ],
 )
 def test_renderer_launcher_bypasses_windows_batch_wrapper(
-    tmp_path: Path, monkeypatch, platform, node_available, script_available, error
+    tmp_path: Path, monkeypatch, tool, platform, node_available, script_available, error
 ) -> None:
     import importlib.util
 
@@ -2066,25 +2067,25 @@ def test_renderer_launcher_bypasses_windows_batch_wrapper(
     specification.loader.exec_module(module)
     installation = tmp_path / "Node installation with spaces"
     installation.mkdir()
-    wrapper = installation / "npx.cmd"
+    wrapper = installation / f"{tool}.cmd"
     node = installation / "node.exe"
-    script = installation / "node_modules/npm/bin/npx-cli.js"
+    script = installation / f"node_modules/npm/bin/{tool}-cli.js"
     if script_available:
         script.parent.mkdir(parents=True)
         script.touch()
     monkeypatch.setattr(module.sys, "platform", platform)
     commands = {
-        "npx.cmd": str(wrapper),
+        f"{tool}.cmd": str(wrapper),
         "node.exe": str(node) if node_available else None,
-        "npx": "/usr/bin/npx",
+        tool: f"/usr/bin/{tool}",
     }
     monkeypatch.setattr(module.shutil, "which", commands.get)
     if error:
-        with pytest.raises(RuntimeError, match=error):
-            module.renderer_launcher()
+        with pytest.raises(RuntimeError, match=error.replace("npx", tool)):
+            module.renderer_launcher(tool)
     else:
-        selected = module.renderer_launcher()
-        assert selected == ([str(node), str(script)] if platform == "win32" else ["/usr/bin/npx"])
+        selected = module.renderer_launcher(tool)
+        assert selected == ([str(node), str(script)] if platform == "win32" else [commands[tool]])
         assert not any(argument.endswith(".cmd") for argument in selected)
 
 
