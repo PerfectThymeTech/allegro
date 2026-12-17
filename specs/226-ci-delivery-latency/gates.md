@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 4
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 8
 accepted_risks: 0
@@ -138,3 +138,4 @@ claimed by this proposal.
 - 2026-12-17 — Analyze pass 8 on unchanged proposal 66a9afdf plus Q5 decision record at bcede262: C1 HIGH (Q6), T016/017/021/024/025 rely on later T018/019/023/026/027 for executable behavior; make each push independently green per docs/process.md section 5. I4 MEDIUM (Q7), research.md:75–77 describes pre-#235 empty-list and matrix behavior as current; ci.yml:371 enforces five outcomes now. Coverage: 20/20 FR, 5/5 buildable SC, 6/6 field groups; SC-004/005 rollout targets. 31 tasks, T001 supplies shared fixtures, none unmapped. Zero accepted risks. Q5 condition unmet: no implementation approval or deferrals recorded. Await human decisions, rerun affected checks and obtain renewed approval before T031.
 - 2026-12-17 — Reopened plan, tasks and downstream gates for @marvinbuss Q6:A and Q7:A (PR #236 comment 7810787049 at 3d217420). Recheck the unchanged requirements, correct the research baseline and pair behavior tests with implementation in each push. No implementation or domain review deferral authorized.
 - 2026-12-17 — Plan rechecked for Q7:A. Research now distinguishes e0cac8a matrix and empty-list behavior, #253 Windows separation and #235 at 255fbb9c (exactly five successes). W3 still requires named checkout and attempt receipts. No requirement, workflow, plan boundary or proof change; prior clarification stands.
+- 2026-12-17 — Task revision for Q6:A: T016/017/021/024/025 check fixture integrity independently. T018/019/023/026/027 first assert all paired behaviors, then implement and pass in the same push. Exact quickstart commands mapped to both pushes. All 31 IDs, checkboxes, requirement references, negative cases and T031-first order retained.

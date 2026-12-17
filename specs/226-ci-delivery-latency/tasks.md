@@ -62,10 +62,10 @@ then compare CLI and weekly output from identical input without any selector.
 distinct full-run identities and no cancellation on uncertain ordering.
 Reject invalid or missing evidence offline, without changing the live gate.
 
-- [ ] T016 [P] [US2] In `code/tools/tests/test_ci_policy.py` replay the [offline controller cases](quickstart.md#offline-checks-first) with paired metadata snapshots. Expect only the proven older ID after recheck, never a write. Cover stale, repeated, ambiguous, changed-on-recheck, cross-PR and non-PR events and protect queued and running ready runs (FR-009, FR-010; SC-006).
-- [ ] T017 [P] [US2] In `code/tools/tests/test_ci_delivery.py` test synthetic receipts for all four [inventories](contracts/delivery.md#candidate-inventory): valid, empty, missing, duplicate, wrong-SHA, prior-attempt, draft-only, skipped, failed, timeout and cancelled. Reject equal-count swaps, same-SHA Windows diagnostics, profiles, all-ref substitution and drafts missing applicable #235 evidence (FR-011–FR-013).
-- [ ] T018 [US2] Implement only the pure [rechecked cancellation decision](contracts/delivery.md#pr-cancellation) in `code/tools/scripts/ci_cancel.py`. Return no target on uncertainty. No live adapter, credentials, network or workflow entry point (FR-009, FR-010, FR-020; SC-006).
-- [ ] T019 [US2] Implement offline fixture evaluation of [distinct terminal receipts](contracts/delivery.md#candidate-inventory) in `code/tools/tests/test_ci_delivery.py` against named membership, reporting job/reason. Bind checkout and event per [data-model.md](data-model.md#identity-and-lifecycle) `Run.candidate` and `Attempt.number`. Never mint receipts from observations or publish a gate result (FR-011–FR-013).
+- [ ] T016 [P] [US2] In `code/tools/tests/test_ci_policy.py` build paired metadata fixtures for the [offline controller cases](quickstart.md#offline-checks-first). Check the distinct run IDs, event order, exact field changes on recheck and unchanged controls. Include a proven older target, stale, repeated, ambiguous, changed-on-recheck, cross-PR and non-PR events, and queued and running ready runs. Do not import the future decision module (FR-009, FR-010; SC-006).
+- [ ] T017 [P] [US2] In `code/tools/tests/test_ci_delivery.py` build synthetic receipts for all four [inventories](contracts/delivery.md#candidate-inventory). Check named baseline membership and that each mutation creates the intended difference: empty, missing, duplicate, wrong-SHA, prior-attempt, draft-only, skipped, failed, timeout, cancelled, equal-count swaps, same-SHA Windows diagnostics, profiles, all-ref substitution and drafts missing applicable #235 evidence. Do not call the future evaluator (FR-011–FR-013).
+- [ ] T018 [US2] First replay every T016 pair in `code/tools/tests/test_ci_policy.py`: expect only the proven older ID after recheck, no target on uncertainty, protection of queued and running ready runs and no writes. Then implement the pure [rechecked cancellation decision](contracts/delivery.md#pr-cancellation) in `code/tools/scripts/ci_cancel.py` in the same push. No live adapter, credentials, network or workflow entry point (FR-009, FR-010, FR-020; SC-006).
+- [ ] T019 [US2] In `code/tools/tests/test_ci_delivery.py` first assert acceptance of each valid T017 set and rejection of every mutation with job/reason. Then implement offline evaluation of [distinct terminal receipts](contracts/delivery.md#candidate-inventory) against named membership in the same file and push. Bind checkout and event per [data-model.md](data-model.md#identity-and-lifecycle) `Run.candidate` and `Attempt.number`. Never mint receipts from observations or publish a gate result (FR-011–FR-013).
 - [ ] T020 [US2] Document candidate identity, retries, future controller trust, safe overlap, missing evidence and independent checks in `docs/testing.md`. Verify offline event cases and separate last-applicable signals; run existing `code/tools/tests/test_static_checks.py` checks against unchanged workflows. Distinguish proposed W3/W4 behavior from landed policy (FR-006, FR-009–FR-013; SC-006).
 
 ## Phase 5: US3 — Define impact without changing execution (P2)
@@ -73,19 +73,19 @@ Reject invalid or missing evidence offline, without changing the live gate.
 **Independent check:** table-driven change sets produce expected buckets
 and fixed reasons without network, checkout or workflow changes.
 
-- [ ] T021 [P] [US3] Test every mapped root and full fallback, including mixed changes, configuration inside mapped roots, deletes, renames, hostile paths and incomplete input in `code/tools/tests/test_ci_impact.py` (FR-014, FR-015).
+- [ ] T021 [P] [US3] In `code/tools/tests/test_ci_impact.py` build cases for every mapped root and full fallback, including mixed changes, configuration inside mapped roots, deletes, renames, hostile paths and incomplete input. Check fixture coverage against the [impact table](contracts/delivery.md#draft-prediction), including both rename paths and deliberately missing sides, without importing the future classifier (FR-014, FR-015).
 - [ ] T022 [P] [US3] Document the bucket-to-command and fixture mapping, conservative exclusions and #230 catalog alignment in `docs/testing.md` using [the impact table](contracts/delivery.md#draft-prediction) (FR-014, FR-015).
-- [ ] T023 [US3] Implement a versioned pure classifier and full-first reason precedence in `code/tools/scripts/ci_impact.py` per [data-model.md](data-model.md#identity-and-lifecycle) `Shadow.selection`; return only bounded identifiers (FR-014, FR-015).
+- [ ] T023 [US3] First assert expected buckets and fixed reasons for every T021 case in `code/tools/tests/test_ci_impact.py`, including full fallback taking precedence over positive matches. Then implement the versioned pure classifier in `code/tools/scripts/ci_impact.py` in the same push per [data-model.md](data-model.md#identity-and-lifecycle) `Shadow.selection`; return only bounded identifiers (FR-014, FR-015).
 
 ## Phase 6: US4 — Compare shadow predictions (P3)
 
 **Independent check:** replay a draft with failures inside and outside the
 selection; report both and leave the same full result. No enforcement mode.
 
-- [ ] T024 [P] [US4] Test supplied diff pages, changed bases, fork restrictions and conservative fallback in `code/tools/tests/test_ci_impact.py`; test the absence of selection-driven skips or switches in `code/tools/tests/test_ci_policy.py` (FR-015, FR-016).
-- [ ] T025 [P] [US4] Test mixed failures, nested/absent spans, missed counts, actual vs projected minutes and time to first failure in `code/tools/tests/test_ci_delivery.py` across all inventories. Keep historical Windows failures and applicable #235 cost and failures even on docs-only drafts; exclude separate Windows diagnostics. Distinguish absent producers from missing required selections and exclude unknown comparisons without dropping history (FR-016, FR-017; SC-007).
-- [ ] T026 [US4] Validate supplied draft snapshots offline in `code/tools/scripts/ci_impact.py` after measurement tests and #230 alignment. Produce `Shadow.selection` per [data-model.md](data-model.md#identity-and-lifecycle), including full fallback. No network, producer wiring, paths in reports or execution changes (FR-015, FR-016, FR-020).
-- [ ] T027 [US4] Add per-run and aggregate comparisons after phase tables in `code/tools/scripts/ci_delivery.py`, using [data-model.md](data-model.md#identity-and-lifecycle) `Shadow.selection` and `Phase.observation`. Use the same revision-specific Foundation inventory on both sides, keeping applicable history fixed. Flag every known miss; report reasons and exclude unknown comparisons from estimates and agreement counts (FR-017; SC-007).
+- [ ] T024 [P] [US4] In `code/tools/tests/test_ci_impact.py` check supplied diff fixtures for page continuity, before/after base and head identities, changed bases, missing pages and fork restrictions without calling future snapshot validation. In `code/tools/tests/test_ci_policy.py` verify the absence of selection-driven skips or switches in the existing workflows (FR-015, FR-016).
+- [ ] T025 [P] [US4] In `code/tools/tests/test_ci_delivery.py` check fixture execution IDs, phase nesting, missing spans and independently calculated full-run totals across all inventories. Include mixed failures, historical Windows failures, docs-only drafts with applicable #235 cost and failures, separate Windows diagnostics, absent producers, missing required selections and indeterminate comparisons. Do not call the future comparison code (FR-016, FR-017; SC-007).
+- [ ] T026 [US4] After measurement tests and #230 alignment, first assert correct selection on complete T024 snapshots and full fallback on incomplete, changed or restricted snapshots in `code/tools/tests/test_ci_impact.py`. Then validate supplied snapshots offline in `code/tools/scripts/ci_impact.py` in the same push. Produce `Shadow.selection` per [data-model.md](data-model.md#identity-and-lifecycle). No network, producer wiring, paths in reports or execution changes (FR-015, FR-016, FR-020).
+- [ ] T027 [US4] First assert per-run and aggregate missed counts, actual vs projected minutes and time to first failure for every T025 case in `code/tools/tests/test_ci_delivery.py`. Retain historical Windows failures and mandatory #235 cost and failures even on docs-only drafts; exclude separate Windows diagnostics. Distinguish absent producers from missing required selections. Then implement comparisons after phase tables in `code/tools/scripts/ci_delivery.py` in the same push using [data-model.md](data-model.md#identity-and-lifecycle) `Shadow.selection` and `Phase.observation`. Use the same revision-specific inventory on both sides. Flag every known miss; report reasons and exclude unknown comparisons from estimates and agreement counts without dropping history (FR-017; SC-007).
 - [ ] T028 [US4] Extend `docs/testing.md` with pilot interpretation, #241 handoff and immediate return to full validation on missed failures or lost signals. Verify no enforcement path exists in `.github/workflows/ci.yml` (FR-016, FR-019; SC-007).
 
 ## Phase 7: Cross-cutting verification
@@ -96,10 +96,25 @@ selection; report both and leave the same full result. No enforcement mode.
 ## Dependencies and execution order
 
 T001 → T002/T003 → T004 → T005 → US1 → US2 → US3 → US4 → final checks.
-Within each story run the tests first, confirm failure and follow listed
-order (T012 → T031 → T013). Parallel examples after prerequisites: US1 T006/T007/T008, US2
-T016/T017, US3 T021/T022, US4 T024/T025. Never edit the same workflow
-concurrently or overlap heavy browser workloads.
+Follow listed order (T012 → T031 → T013) except for independent `[P]`
+tasks within a phase: US1 T006/T007/T008, US2 T016/T017, US3 T021/T022,
+US4 T024/T025. Never edit the same workflow concurrently or overlap heavy
+browser workloads.
+
+Each task is one independently passing push. Fixture checks verify the
+inputs without the later implementation. In the paired behavior task,
+write the assertions first, confirm failure locally, implement and rerun
+the same checks before pushing. No skipped cases or placeholder passes.
+Run the following [quickstart pytest commands](quickstart.md#offline-checks-first)
+at **both** ends of each pair; all selected tests must pass at each push.
+
+| Fixture → behavior | Required command at each push |
+| --- | --- |
+| T016 → T018 | `uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_ci_policy.py code/tools/tests/test_static_checks.py` |
+| T017 → T019 and T025 → T027 | `uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_ci_delivery.py code/tools/tests/test_ci_observe.py` |
+| T021 → T023 and T024 → T026 | `uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_ci_impact.py` |
+
+T024 also runs the T016 policy and static checks for the unchanged workflows.
 
 ## Implementation strategy
 
