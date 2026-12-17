@@ -25,6 +25,31 @@ from test_terraform_delivery import evaluation_case as evaluation_case
 from test_terraform_delivery import execution_case as execution_case
 
 
+@pytest.mark.parametrize(
+    "holds",
+    [
+        ("async_start_binding",),
+        ("preservation_plan",),
+        ("async_start_binding", "preservation_plan"),
+    ],
+)
+def test_activation_holds_block_reservation_and_unfreeze(control, monkeypatch, holds):
+    import synthetic_protocol
+
+    monkeypatch.setattr(synthetic_protocol, "ACTIVATION_BLOCKERS", holds)
+    control.store.value["consumers"] = 0
+    for frozen in (False, True):
+        control.store.value["frozen"] = frozen
+        before = control.store.read()
+        with pytest.raises(ValueError, match="^synthetic_activation_blocked$"):
+            if frozen:
+                control.maintenance("unfreeze")
+            else:
+                control.reserve_slot(control.binding)
+        assert control.store.read() == before
+        assert not control.calls
+
+
 @pytest.fixture
 def caller(monkeypatch):
     tools = Path(__file__).resolve().parents[1]

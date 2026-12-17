@@ -1803,13 +1803,22 @@ def test_synthetic_caller_keeps_existing_delivery_paths_separate():
         assert "synthetic_control.py" not in source and "containerapp job start" not in source
         return yaml.load(source, Loader=yaml.BaseLoader)
 
-    deploy = load("terraform-app-environment.yml")["jobs"]["deploy"]
+    caller = load("terraform-app-environment.yml")
+    permissions = {"contents": "read", "actions": "read", "id-token": "write"}
+    assert set(caller["on"]) == {"workflow_dispatch"}
+    assert caller["permissions"] == permissions
+    deploy = caller["jobs"]["deploy"]
     assert deploy["uses"] == "./.github/workflows/terraform-deploy.yml"
     assert deploy["with"]["root"] == "app_environment"
     assert '["ubuntu-24.04"]' in deploy["with"]["runner_labels"]
-    assert set(load("terraform-deploy.yml")["jobs"]) == {"plan", "apply"}
+    delivery = load("terraform-deploy.yml")
+    assert set(delivery["on"]) == {"workflow_call"}
+    assert set(delivery["jobs"]) == {"plan", "apply"}
+    assert all(job["permissions"] == permissions for job in delivery["jobs"].values())
     assert "pull_request" in load("ci.yml")["on"]
     images = load("images.yml")
+    assert set(images["on"]) == {"push", "workflow_dispatch"}
+    assert images["jobs"]["publish"]["permissions"] == {"contents": "read", "packages": "write"}
     assert images["on"]["push"] == {"branches": ["main"], "tags": ["v*"]}
     assert images["jobs"]["publish"]["strategy"]["matrix"]["include"] == [
         {"image": "runtime", "context": "code/backend"},
@@ -2066,6 +2075,18 @@ def test_synthetic_handoff_mutations_reject_obsolete_dependencies(
 
 def test_synthetic_disabled_increment_proof_inventory():
     root = SCRIPTS.parents[2]
+    stages = [p for p in (root / "code/infra/environments").iterdir() if p.is_dir()]
+    assert stages
+    for stage in stages:
+        variables = stage / f"{stage.name}.tfvars.json"
+        assert set(stage.glob("*.tfvars*")) == {variables}
+        app = json.loads(variables.read_text(encoding="utf-8"))["app_environment"]
+        assert app.get("synthetic_evaluation", {"mode": "off"}) == {"mode": "off"}
+        assert "synthetic_controller" not in app
+    for context in ("backend", "management"):
+        directory = root / "code" / context
+        assert "tests" in (directory / ".dockerignore").read_text().splitlines()
+        assert "synthetic" not in (directory / "Dockerfile").read_text().lower()
     quickstart = (root / "specs/192-azure-synthetic-evaluation/quickstart.md").read_text(
         encoding="utf-8"
     )

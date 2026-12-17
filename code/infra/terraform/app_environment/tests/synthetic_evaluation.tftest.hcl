@@ -1,4 +1,34 @@
 mock_provider "azurerm" {
+  # Mock applies need well-formed computed IDs for dependent resources. Leave
+  # the application modules, role assignments and their inputs under test.
+  mock_resource "azurerm_cosmosdb_account" {
+    defaults = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.DocumentDB/databaseAccounts/cosmos-test" }
+  }
+  mock_resource "azurerm_log_analytics_workspace" {
+    defaults = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.OperationalInsights/workspaces/log-test" }
+  }
+  mock_resource "azurerm_monitor_action_group" {
+    defaults = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.Insights/actionGroups/ag-test" }
+  }
+  mock_resource "azurerm_key_vault" {
+    defaults = {
+      id        = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.KeyVault/vaults/kv-test"
+      vault_uri = "https://kv-test.vault.azure.net/"
+    }
+  }
+  mock_resource "azurerm_cognitive_account" {
+    defaults = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.CognitiveServices/accounts/aif-test-runtime" }
+  }
+  mock_resource "azurerm_container_app_environment" {
+    defaults = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.App/managedEnvironments/cae-test" }
+  }
+  mock_resource "azurerm_user_assigned_identity" {
+    defaults = {
+      id           = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-test-management"
+      principal_id = "00000000-0000-4000-8000-000000000022"
+      client_id    = "00000000-0000-4000-8000-000000000023"
+    }
+  }
   mock_data "azurerm_user_assigned_identity" {
     defaults = {
       id           = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-test-runtime"
@@ -10,6 +40,16 @@ mock_provider "azurerm" {
 
 mock_provider "azapi" {}
 mock_provider "tls" {}
+
+override_resource {
+  target = module.runtime_app.azurerm_container_app.this
+  values = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.App/containerApps/ca-test-runtime" }
+}
+
+override_resource {
+  target = module.management_app.azurerm_container_app.this
+  values = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.App/containerApps/ca-test-management" }
+}
 
 override_data {
   target = data.azurerm_resources.runtime_identity
@@ -189,6 +229,61 @@ run "synthetic_evaluation_is_off_when_omitted" {
       module.model_access.live_deployment == var.app_environment.model.live.deployment
     )
     error_message = "The runtime model account and deployments must remain independent of evaluation."
+  }
+}
+
+run "invalid_mode_refused" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = { mode = "invalid" } })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "existing_omitted_state" {
+  command   = apply
+  state_key = "disabled"
+  assert {
+    condition     = output.evaluation_services == null && length(azurerm_role_assignment.synthetic) == 0
+    error_message = "The existing ordinary deployment must have no synthetic services or access."
+  }
+}
+
+run "upgrade_to_explicit_off" {
+  command   = apply
+  state_key = "disabled"
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = { mode = "off" } })
+  }
+  assert {
+    condition = (
+      output.environment_manifest == run.existing_omitted_state.environment_manifest &&
+      output.workload_identity_client_ids == run.existing_omitted_state.workload_identity_client_ids &&
+      output.evaluation_services == null && length(terraform_data.synthetic) == 0 &&
+      length(azurerm_cognitive_account.synthetic) == 0 && length(azurerm_cognitive_deployment.synthetic) == 0 &&
+      length(azurerm_role_assignment.synthetic) == 0 && length(azurerm_role_definition.synthetic) == 0 &&
+      length(module.synthetic_identity) == 0 && length(azurerm_federated_identity_credential.synthetic) == 0 &&
+      length(module.synthetic_endpoint) == 0 && length(module.synthetic_blob_endpoint) == 0 &&
+      length(azapi_resource.synthetic_storage) == 0 && length(azapi_resource.synthetic_container) == 0 &&
+      length(azurerm_container_app.synthetic) == 0 && length(azurerm_container_app_job.synthetic) == 0 &&
+      length(azurerm_monitor_scheduled_query_rules_alert_v2.synthetic) == 0
+    )
+    error_message = "Explicit off must preserve the ordinary deployment without adding resources, access or alerts."
+  }
+}
+
+run "rollback_to_omitted" {
+  command   = plan
+  state_key = "disabled"
+  assert {
+    condition = (
+      var.app_environment.synthetic_evaluation == null && output.evaluation_services == null &&
+      output.environment_manifest == run.existing_omitted_state.environment_manifest &&
+      output.workload_identity_client_ids == run.upgrade_to_explicit_off.workload_identity_client_ids &&
+      length(azurerm_role_assignment.synthetic) == 0 && length(module.synthetic_identity) == 0 &&
+      length(azurerm_cognitive_account.synthetic) == 0 && length(azurerm_container_app_job.synthetic) == 0
+    )
+    error_message = "Removing the off setting must not replace applications, change access or expose services."
   }
 }
 

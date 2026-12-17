@@ -1553,17 +1553,68 @@ def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatc
         assert stream.events == ["limit", "overflow", "closed"]
 
 
-def test_disabled_delivery_needs_no_evaluation_services(execution_case, monkeypatch):
-    module, inputs, values, _, _, execute = execution_case
-    inputs.variables["app_environment"]["synthetic_evaluation"] = {"mode": "off"}
-    for check in ("evaluation_publication", "evaluation_reviews", "evaluation_freeze"):
-        monkeypatch.setattr(
-            module, check, lambda *args: pytest.fail("unexpected call"), raising=False
+@pytest.mark.parametrize(
+    "setting",
+    [None, {"mode": "invalid"}, {"mode": "enabled"}, {"mode": "off", "extra": True}],
+)
+def test_invalid_evaluation_refused_before_delivery(delivery_case, setting):
+    module, directory, _, _ = delivery_case
+    path = directory / "dev/dev.tfvars.json"
+    document = json.loads(path.read_text())
+    document["app_environment"]["synthetic_evaluation"] = setting
+    path.write_text(json.dumps(document))
+    with pytest.raises(module.EvidenceError):
+        module.load_inputs("dev", "app_environment", "tfplans", directory=directory)
+
+
+def test_disabled_delivery_upgrade_and_rollback(execution_case, delivery_case, monkeypatch):
+    module, _, values, commands, blobs, execute = execution_case
+    directory = delivery_case[1]
+    path = directory / "dev/dev.tfvars.json"
+    original = path.read_text()
+    for check in ("evaluation_guard", "evaluation_freeze", "preservation_evidence"):
+        monkeypatch.setattr(module, check, lambda *_: pytest.fail("unexpected evaluation call"))
+
+    def deliver(inputs, operation, digest=""):
+        return module.deliver(
+            inputs,
+            operation,
+            expected_digest=digest,
+            values=values,
+            runner=execute,
+            protection_checker=lambda *_: None,
         )
-    result = module.deliver(
-        inputs, "plan", values=values, runner=execute, protection_checker=lambda *args: None
-    )
-    assert result["result"] == "terraform_plan_stored"
+
+    traces = []
+    digest = ""
+    for index, mode in enumerate(("omitted", "off", "rollback")):
+        if mode == "off":
+            document = json.loads(original)
+            document["app_environment"]["synthetic_evaluation"] = {"mode": "off"}
+            path.write_text(json.dumps(document))
+        else:
+            path.write_text(original)
+        inputs = module.load_inputs("dev", "app_environment", "tfplans", directory=directory)
+        if traces:
+            # An earlier saved plan cannot authorize a different effective input.
+            commands.clear()
+            with pytest.raises(ValueError, match="terraform_plan_binding_invalid"):
+                deliver(inputs, "apply", digest)
+            assert not any(cmd[:2] == ["terraform", "apply"] for cmd in commands)
+        values["GITHUB_RUN_ID"] = str(123 + index)
+        commands.clear()
+        before = set(blobs)
+        plan = deliver(inputs, "plan")
+        digest = plan["plan_sha256"]
+        assert plan["result"] == "terraform_plan_stored"
+        assert deliver(inputs, "apply", digest)["result"] == "terraform_plan_applied"
+        assert sorted(Path(key).name for key in set(blobs) - before) == [
+            "manifest.json",
+            "plan.tfplan",
+            "review.txt",
+        ]
+        traces.append([cmd[:4] if cmd[0] == "az" else cmd[:2] for cmd in commands])
+    assert traces[0] == traces[1] == traces[2]
 
 
 def test_apply_writes_the_environment_manifest_for_the_environment_check(execution_case, tmp_path):
