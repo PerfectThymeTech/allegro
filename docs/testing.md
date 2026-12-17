@@ -130,6 +130,50 @@ comparison in the [verification guide](../specs/226-ci-delivery-latency/quicksta
 There is no runtime setting to reset, migration, scheduled work or remote
 data to remove. Any change to ordinary validation blocks rollout.
 
+### Candidate identity and offline checks
+
+**Current behavior.** [Foundation CI](../.github/workflows/ci.yml) already
+triggers on `ready_for_review`, even when the PR head is unchanged. A PR
+tests the merge commit, not just the source head. A merge group tests its
+group commit; a push to `main` tests the pushed commit. For a validated
+manual dispatch, application jobs use the selected head while candidate
+history checks its resolved PR test merge. The current five-result guard
+does not verify individual checkout receipts. Concurrency is still grouped
+by ref with cancellation enabled.
+
+`Project checks` reports the application aggregate only. For PRs and merge
+groups, **Last required** uses the last applicable result across Project,
+Harness, Dependency review and SDD gates. A `main` push has the first three,
+not SDD. Manual runs are diagnostic. A completed failure is a timing signal,
+not a pass. A missing, ambiguous, stale, skipped or cancelled signal leaves
+required latency unavailable; never substitute the Project timestamp.
+Keep earlier attempts in runner cost, counting each execution ID once.
+
+**Proposed W3 (candidate validation).** The [receipt replay](../code/tools/tests/test_ci_delivery.py)
+requires a fresh full run for every ready transition, including a second
+transition on the same head. Each required job and OS must have one success
+and one full terminal receipt matching the workflow revision, event, action,
+draft state, run, attempt and expected checkout. Missing, duplicate, partial,
+failed or mismatched evidence identifies a slot and reason. A carried rerun
+result, draft-only pass, profile, notice, separate Windows run or repository
+history report cannot fill a missing slot. These tests publish no check.
+
+**Proposed W4 (supersession).** W3 must isolate validation runs first.
+A separate trusted default-branch controller would use provider metadata,
+never PR code, caches, artifacts or notices. The [offline decision](../code/tools/scripts/ci_cancel.py)
+only compares two supplied snapshots. Both must prove distinct first-attempt
+Foundation runs for the same open PR and source, a current trigger and an
+active older target. A changed head needs PR membership and strict ancestry.
+On the same head the complete timeline must put the latest ready transition
+strictly between the runs. Ties, incomplete evidence, stale notifications or
+any change on recheck mean **no target**: allow overlap rather than lose a
+required result. No `main`, group or manual run is eligible. No writer,
+credential or workflow is connected to this decision.
+
+Use the [offline pytest commands](../specs/226-ci-delivery-latency/quickstart.md#offline-checks-first)
+for delivery/observation and policy/static checks. The [integration register](../specs/226-ci-delivery-latency/plan.md#integration-register)
+assigns live evidence to separate changes; passing replay does not activate them.
+
 ## Package history in CI
 
 **Candidate package history** must succeed for `Project checks` on drafts and ready PRs.
