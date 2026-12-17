@@ -183,7 +183,12 @@ def test_stream_filters_split_and_oversized_records_without_losing_privacy_signa
     for _ in range(100):
         output.feed(b"x" * 8192)
     output.feed(b'"}\n{"event":"test.fake","outcome":"failure"}\n')
-    assert output.events() == [{"event": "test.relay", "outcome": "failure"}]
+    output.feed(b'{"event":"test.relay.failure","outcome":"failure","browser_close":"1008",')
+    output.feed(b'"error_code":"unapproved"}\n')
+    assert output.events() == [
+        {"event": "test.relay", "outcome": "failure"},
+        {"event": "test.relay.failure", "outcome": "failure"},
+    ]
     assert len(output.tail) == 65536
     with pytest.raises(RuntimeError, match="editor_private_marker_detected"):
         output.check_privacy()

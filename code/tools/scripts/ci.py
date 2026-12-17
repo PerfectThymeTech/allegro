@@ -110,6 +110,7 @@ class ChildOutput:
             "test.admission.failure",
             "test.live.failure",
             "test.model.failure",
+            "test.relay.failure",
             "test.work.failure",
             "test.session.failure",
         ):
