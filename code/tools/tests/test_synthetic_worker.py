@@ -29,6 +29,21 @@ def supervisor(worker):
     return supervisor
 
 
+@pytest.mark.parametrize(
+    ("account", "suffix"),
+    [("model", "openai.azure.com"), ("language", "cognitiveservices.azure.com")],
+)
+@pytest.mark.parametrize("length", [63, 64])
+def test_synthetic_account_label_boundary_with_matching_dns(worker, account, suffix, length):
+    host = "a" * length + "." + suffix
+    args = ("https://" + host, "10.0.0.1", account, ["10.0.0.1"])
+    if length == 63:
+        assert worker.private_host(*args) == host
+    else:
+        with pytest.raises(ValueError, match="^synthetic_request_refused$"):
+            worker.private_host(*args)
+
+
 @pytest.mark.parametrize("answers", [[], ["1.1.1.1"], ["10.0.0.2"], ["10.0.0.1", "1.1.1.1"]])
 def test_only_exact_private_addresses(worker, answers):
     url = "https://fixture.openai.azure.com"

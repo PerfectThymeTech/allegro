@@ -419,6 +419,28 @@ def test_the_management_role_name_is_required(base):
 EVALUATION = "app_environment.synthetic_evaluation"
 
 
+@pytest.mark.parametrize("account", ["model", "language"])
+@pytest.mark.parametrize("length", [63, 64])
+def test_synthetic_account_label_boundary_before_provisioning(base, account, length):
+    import terraform_delivery
+
+    record = synthetic_environment()
+    label = "a" * length
+    record["names"][account] = label
+    mutate(base, EVALUATION, record)
+    report = validator.validate("int", base=base)
+    if length == 63:
+        assert not report.errors
+        return
+    assert [(e["setting"], e["problem"]) for e in report.errors] == [
+        (f"{EVALUATION}.names.{account}", "invalid_format")
+    ]
+    assert label not in str(report.errors)
+    with pytest.raises(terraform_delivery.EvidenceError) as refusal:
+        terraform_delivery.load_inputs("int", "app_environment", "tfplans", directory=base)
+    assert label not in str(refusal.value.findings)
+
+
 @pytest.mark.parametrize("mode", ["off", "enabled", "retire"])
 def test_synthetic_structure_is_not_a_deployment_decision(base, mode):
     record = synthetic_environment()
