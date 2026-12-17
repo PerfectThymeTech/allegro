@@ -238,6 +238,9 @@ class ConversationCapabilityClient:
                 if status in {401, 403, 413, 422}:
                     await self._settle(intent, "denied-" + uuid4().hex)
                     raise PermissionError("capability_not_allowed")
+                if status == 504:
+                    # Management's gateway deadline; the attempt stays unsettled, so no replay.
+                    raise TimeoutError("capability_gateway_deadline")
                 if status != 200:
                     raise RuntimeError("capability_outcome_unknown")
                 result = json.loads(
