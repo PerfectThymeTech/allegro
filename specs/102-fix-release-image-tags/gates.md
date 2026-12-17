@@ -1,13 +1,13 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 5
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -147,3 +147,4 @@ on the human's behalf.
 - 2026-12-17 — tasks revalidated after explicit CI-owner transfer sequence
 - 2026-12-17 — completed T003/T012 clarified as historical; CI-owned hold and permission work remains pending
 - 2026-12-17 — tasks revalidated with historical workflow work excluded from final feature scope
+- 2026-12-17 — analyze passed after 4 passes; pending independent reviews and renewed implementation approval

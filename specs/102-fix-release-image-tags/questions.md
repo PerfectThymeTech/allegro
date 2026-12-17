@@ -1,65 +1,38 @@
 ---
 feature: 102-fix-release-image-tags
 gate: analyze
-round: 3
-status: answered
+round: 4
+status: open
 ---
 
-# Analysis pass 3: publication ownership and cutover (answered)
+# Approval to implement
 
-**Design decisions only.** The four round-12 decisions in the
-[clarification record](spec.md#session-2026-12-17) stand. The
-[earlier approval](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7743572590)
-does not cover this revision. [Round 13](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7792927333)
-left all eight threads open. **Keep affected publication, retries and repairs
-on hold.** The ledger does not stop either workflow. Do not use the current
-rerun or direct-copy instructions as authorization. Limit recovery to
-read-only inspection and escalation.
+Analysis passed after four passes. The four round-12 decisions and Q1/Q2
+answers are recorded in [spec.md](spec.md#clarifications). The previous
+approval does not cover this revision. **Keep publication, retries, repairs
+and other writes on hold.** The ledger does not stop either workflow; interim
+recovery remains read-only inspection and escalation.
 
-The maintainer answered both questions in [PR comment 7799683748](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7799683748).
-These answers guide design revisions; they do not grant permissions or
-authorize implementation, operations or merge. Independent release/registry,
-CI, security/identity and Azure platform reviews remain outstanding.
+The maintainer answered Q1/Q2 in [PR comment 7799683748](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7799683748).
+Those design decisions do not grant permissions or authorize operations.
 
-## Q1: Journal ownership and publisher access
+**Question:** Do you approve the revised specification, plan and tasks for implementation? (approval)
 
-**Question:** Who should own the durable write journal, and how should protected publishers access it under FR-010? (I4, HIGH)
+Why it matters: implementation approval is a separate human gate. The plan
+requires independent domain reviews before approval, and approval does not
+authorize publication, activation, deployment or merge.
 
-Why it matters: the [proposed hosted identity](plan.md#storage-and-access-proposal-for-review)
-needs `id-token: write`, which the exact permissions in FR-010 and SC-004
-exclude. A package token does not grant Azure access. The publisher must
-not be able to clear its own uncertain write.
+**Recommended:** Option B — defer implementation approval until all required
+independent reviews and protected-hold evidence are recorded.
 
-**Recommended:** A — Azure platform owns storage and restore; release engineering owns recovery; security reviews narrowly scoped federation. Revise FR-010 before any grant.
-
-**Answer (@marvinbuss):** A. Azure platform owns storage and restore; release engineering owns recovery; security reviews short-lived, table-scoped federation for trusted publishing jobs only. Publishers may read and insert claims and read decisions, but cannot clear their own uncertainty. A separate maintainer appends audited decisions with independent registry-owner evidence. PRs, classification and smoke stay unprivileged.
-
-| Option | Design consequence |
+| Option | Description |
 | --- | --- |
-| A | Propose table-scoped access through a short-lived identity only for trusted publishing jobs. Revise FR-010, SC-004, contracts and role tests together. Allow claim reads/inserts and decision reads only. A separate maintainer appends audited decisions with independent registry-owner evidence. Keep classification, PRs and smoke unprivileged. Require dedicated platform and workflow reviews. |
-| B | Keep exact FR-010 permissions. Return the access model for a separately costed isolated managed-identity runner design with the same ownership and separation of duties. Do not fall back to long-lived keys. |
-| Short | Name another accountable owner and least-privilege access model. |
+| A | Approve only after linking independent release/registry, CI, security/identity and Azure platform reviews, plus CI/release proof that the protected hold blocks both writers, old refs, historical reruns, missing/invalid activation settings and direct manual copies. |
+| B | Request changes or defer approval until the required reviews and hold proof are available. |
 
-## Q2: Legacy writers and manual recovery
-
-**Question:** How should the CI and release owners prevent old workflows, reruns and direct repairs from bypassing destination holds? (C1, CRITICAL)
-
-Why it matters: the [current workflow](../../.github/workflows/images.yml)
-does not enforce a protected hold, its shared wiring is still in this PR,
-and the [existing runbook](../../docs/runbooks/image-publishing.md#recover-a-failed-release)
-permits unguarded writes. A journal only protects participating writers.
-Constitution XIII requires dedicated ownership of shared changes. Neither
-option permits leaving that wiring here or resuming an unguarded writer.
-
-**Recommended:** A — prove a fail-closed hold first, coordinate the existing YAML transfer to a dedicated CI-owner PR, and permit only guarded recovery after separate activation.
-
-**Answer (@marvinbuss):** A. CI and release owners establish and prove a protected hold for both writers before transferring the existing workflow diff to a dedicated CI-owner PR. Proof must cover old refs, historical reruns, missing or invalid activation settings and direct manual copies. Interim recovery is read-only. Future missing-only repair requires audited clearance, fresh checks and a new exclusive claim.
-
-| Option | Design consequence |
-| --- | --- |
-| A | CI and release owners first establish a protected repository/package hold for both writers. Coordinate migration of the existing workflow diff out of #196 without a gap or incompatible deployment. Restrict writers and prove old refs, historical reruns, missing/invalid activation settings and unguarded manual copies cannot write. Plan read-only interim guidance; allow a missing-only repair only after audited clearance, fresh checks and a new exclusive claim. |
-| B | Keep publication disabled and design a single independently controlled write authority as the only package writer. Move shared wiring to dedicated CI work, prohibit direct repairs and reassess trust, cost and availability before approval. |
-| Short | Propose an equivalent enforceable cutover with named owners and proof. |
+Once the reviews and hold evidence are linked, answer in one PR comment that
+starts with `@copilot` and explicitly says `approve` or `request changes`.
+Approval authorizes only the implementation gate, not any live operation.
 
 ## Disposition and coverage
 
