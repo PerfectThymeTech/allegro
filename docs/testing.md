@@ -31,6 +31,43 @@ not fail the cases after it. The speech cases use "Mute input" and "Mute output"
 
 Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-markers` is on.
 
+## Offline management comparison
+
+Use already collected evidence only. Put two validated v1 profile files and a
+`pair.json` array of two [observations](../specs/223-browser-test-profiling/contracts/profile.md#offline-tools)
+in an ignored `test-results/` directory. Use plain JSON filenames there, not links,
+URLs or paths. From the repository root:
+
+```text
+uv run --project code/tools --locked python code/tools/scripts/management_profile.py compare test-results/pair.json
+```
+
+Provide trusted run metadata: the tool checks consistency locally, not GitHub provenance.
+Bind each profile to its own run, attempt, OS, cache kind, outcome and suite time.
+Match one full Ubuntu and one full Windows observation by repository, actual checkout
+SHA, workload and variant. A PR head alone is not the tested merge commit. Different
+run numbers are normal. A full Ubuntu main run at the tested SHA can witness parity.
+Success prints the matched count. A nonzero exit indicates invalid or missing evidence,
+failed work or parity drift. Inspect the category and safe IDs, correct the input or
+report the gap. Never dispatch a replacement, drop a failing case or share raw logs.
+
+For the separate scheduling change, time Ubuntu PRs from workflow creation to
+`Project checks`, and Windows nightlies from workflow creation to Windows validation
+completion. Include queueing once. Compare only like workloads, events, runner images,
+tiers and verified restore patterns, with at least ten distinct green first attempts
+per variant in each group. Manual runs cannot fill a nightly gap; unknowns still count
+for parity, never for timing. Missing artifacts or an unmatched checkout cannot prove a gain.
+
+Only an optimized **nightly Windows job p95 above 35 minutes** warrants a separate
+pilot decision. Keep Ubuntu whole. If separately authorized, balance whole modules by
+measured duration, flag unknown durations and skew, and verify two nonempty Windows
+partitions cover the unsplit inventory exactly once. Any failure or unexpected skip
+must fail Windows validation, not create a Windows PR requirement. The
+[rollback criteria](../specs/223-browser-test-profiling/contracts/profile.md#separate-pilot-acceptance-contract-not-authorized-here)
+require a three-minute median PR improvement, no worse p95, at most 10% extra total
+cost and no new flakes. Nightly completion cannot prove PR latency; retain the unsplit
+path without qualifying evidence and a separate decision.
+
 ## Management browser suites
 
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.
