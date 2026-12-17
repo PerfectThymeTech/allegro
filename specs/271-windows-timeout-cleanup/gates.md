@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 0
+converge: converged
+converge_passes: 1
 converge_gap_passes: 0
 review_rounds: 0
 updated: 2026-12-17
@@ -53,3 +53,4 @@ on the human's behalf.
 - 2026-12-17 — T001 red on Windows, CPython 3.14.10, pytest 9.2.0, psutil 7.2.2, unmodified supervisor at 0a8af4fd: test_smoke.py -k fallback_kill, 4 failed as expected at ci.py:536, 1 passed. NoSuchProcess and ProcessLookupError masked TimeoutExpired; missing process prevented incomplete-output and privacy checks. AccessDenied propagated. Ruff lint and format passed.
 - 2026-12-17 — T002 green on Windows, CPython 3.14.10: the full test_smoke.py module passed once (35 passed, no skips, 84.89 s), including all five T001 cases from cac8b9e2, real nested worker disposal and unrelated listener isolation. Ruff check and format passed for both Python files. No retry, limit or workflow change. Linux verification remains with native CI.
 - 2026-12-17 — Implementation complete: only the fallback kill handles disappearance; existing bounded wait, reader checks and job cleanup retained.
+- 2026-12-17 — Converged after 1 pass at 816cc5fd: 2 FR, 2 SC, 3 acceptance scenarios, 2 tasks, 3 plan decisions (fallback only, unchanged finalization, test first) and 17 active principles checked. No remaining implementation gaps. Windows tests and Ruff green as recorded under T002. Native Linux CI and independent reviews remain separate merge requirements.
