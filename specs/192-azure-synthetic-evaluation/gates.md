@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 5
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 8
 accepted_risks: 0
@@ -187,3 +187,4 @@ implementation approval, live authorization or waiver is recorded here.
 - 2026-12-17 — Reopened clarify through converge at cb6f69e0 under constitution 5.0.0 (04be7209), X/XI and Governance. The maintainer requested consideration of the disabled increment exception for pending T060–T071, not approval. Pass 8 request superseded; no retroactive change to earlier commitments or authorization.
 - 2026-12-17 — Clarification round 5: maintainer direction to apply v5 where eligible incorporated as a proposal only. Rechecked isolation, rollback and first-operation deadline; no unresolved scope questions, 16/16 checklist. Human deferral decision still pending.
 - 2026-12-17 — V5 plan: preliminary configuration and publication comparison at cb6f69e0 vs 04be7209, inactive rollback and mandatory final proof. Independent reviews proposed for deferral only; no approval or live effects.
+- 2026-12-17 — T069 revised for mandatory pre-merge proof: stage and workflow comparisons, mocked upgrades and rollback, effective access, writes and publication. T060–T071 remain unchecked.

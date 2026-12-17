@@ -15,6 +15,14 @@ Consumer T033 and T046 refer to historical model work, not this list's
 telemetry and scanner tasks. Completed tasks record prior work only; the
 new offline phases require fresh approval and are mandatory before merge.
 
+**Enhanced, Constitution v5:** approval must explicitly cover the revised
+design, T060–T071 and [all three proposed review deferrals](gates.md#proposed-review-deferral)
+or follow completed independent reviews. The proposal does not lift #250
+or #251, change prior approvals, or authorize publication or live operations.
+T069 must establish [the full inactivity proof](quickstart.md#disabled-increment-proof)
+before merge. Any active effect or uncertainty about isolation or reversibility
+stops work and requires independent owner reviews before fresh approval.
+
 ## Phase 1: Setup
 
 Goal: reproducible, unprivileged test inputs. Checkpoint: no tenant or network required.
@@ -188,7 +196,7 @@ results permit only named cleanup, and unknown starts cannot release the slot.
 ## Phase 15: US3 – Guard the revised handoff (P2)
 
 - [ ] T068 [US3] Extend `code/tools/tests/test_static_checks.py` with in-memory mutations of the active spec (including FR-002/024 and SC-007/008), plan, tasks (T028/T030), contract, quickstart, runbook and `docs/testing.md`. Reject obsolete foundation coupling, inverted dependencies or missing exact-revision T033 before #252 integration and merge. Permit only explicitly historical statements; verify both activation holds and privacy/release gates (FR-023/024, SC-008).
-- [ ] T069 [US3] After T061, T063, T067, T068 and T071, run `specs/192-azure-synthetic-evaluation/quickstart.md` offline and the repository checks. Add regressions in `code/tools/tests/test_synthetic_control.py` for either hold independently blocking admission, absent/invalid configuration and upgrades with old manifests or uncertain records producing no new side effects. Exercise smoke and suite separately. Record only observed evidence in `specs/192-azure-synthetic-evaluation/research.md`, then reconverge and request independent review (SC-001–SC-008).
+- [ ] T069 [US3] After T061, T063, T067, T068 and T071, prove the [disabled increment matrix](quickstart.md#disabled-increment-proof) offline. Compare every environment, workflow permission, trigger and image context against the current base in `code/tools/tests/test_static_checks.py`; exercise omitted, off, invalid, upgrade and rollback fixtures in `code/tools/tests/test_terraform_delivery.py` and `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl`. In `code/tools/tests/test_synthetic_control.py` verify each hold independently, stale manifests, uncertain records, and separate smoke/suite paths. Require unchanged ordinary behavior and zero new live calls, privacy effects, grants, provisioning, publication, writes or cost. Run repository checks; link evidence, base/head and owner in `specs/192-azure-synthetic-evaluation/gates.md`, then reconverge and request independent code/spec review (FR-001, US1/AC11, SC-001–SC-008; Constitution X/XIII).
 
 T060/T061/T070 and T064/T065 are parallel test groups within their phases. T068
 can be verified with document fixtures alone. Complete one phase per session.
