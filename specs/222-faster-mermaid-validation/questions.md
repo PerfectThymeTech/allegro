@@ -1,13 +1,32 @@
 ---
 feature: 222-faster-mermaid-validation
 gate: implement
-round: 1
+round: 2
 status: open
 ---
 
-# Implementation: hosted benchmark authorization
+# Implementation: hosted pilot evidence
 
-## Q1: T018 dispatch scope
+## Q1: T018 pilot run
+
+**Question:** What is the Actions run URL for the one authorized Foundation CI pilot?
+
+**Recommended:** After the current PR head passes required checks and Foundation CI is idle, run the pilot once and reply `@copilot Q1: <run URL>` on PR #237.
+
+This session could inspect Actions but could not dispatch. A maintainer should check for
+an existing pilot first. If none exists, run this once from an authenticated checkout:
+
+```text
+gh workflow run ci.yml --repo PerfectThymeTech/allegro --ref copilot/ci-reduce-mermaid-setup-time -f benchmark_mermaid=true
+```
+
+Wait for completion before posting the link. Include failed or incomplete runs; do not
+retry. The [evidence guide](quickstart.md#comparison-before-switching) describes the four
+artifacts. The separate Windows validation workflow is not the pilot.
+
+## Answered questions: implementation round 1
+
+### Q1: T018 dispatch scope
 
 **Question:** After required checks pass, do you authorize one pilot Foundation CI dispatch with `benchmark_mermaid` enabled on this PR head, or should T018 stay on hold?
 
@@ -17,8 +36,8 @@ Check the [paired evidence](quickstart.md#comparison-before-switching) before sp
 time on more batches. The pilot adds two Windows and two Ubuntu jobs, at most two concurrent.
 A dispatch also repeats normal CI and cancels an active run on the same ref.
 
-Reply on PR #237 with `@copilot Q1: authorize one T018 pilot` or `@copilot Q1: hold`.
-For a maintainer-run pilot, include the run link. A pilot supplies at most two pairs per
+**Answer:** @marvinbuss [authorized one T018 pilot](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7799754826)
+on 2026-12-17. No additional dispatches or retries are authorized. A pilot supplies at most two pairs per
 group; qualification requires at least 20 per group and separate authorization for more
 dispatches. Neither renderer default changes on dispatch.
 
