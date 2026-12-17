@@ -38,7 +38,7 @@ def fixture_env(root: Path) -> dict[str, str]:
 def run(
     root: Path,
     *args: str,
-    expected: int = 0,
+    expected: int | tuple[int, ...] = 0,
     stdin: str = "",
     index: Path | None = None,
     event: dict[str, str] | None = None,
@@ -64,7 +64,7 @@ def run(
     )
     # Pytest's assertion rewriting would include the offending output in a failure.
     check_output(result.stdout, result.stderr)
-    if result.returncode != expected:
+    if result.returncode not in ((expected,) if isinstance(expected, int) else expected):
         pytest.fail(f"unexpected fixture exit status: {result.returncode}", pytrace=False)
     return result
 
@@ -391,10 +391,42 @@ def test_history_jobs_reject_contaminated_tools_lock_without_site_packages(repos
             assert f"publication_history_contains_private_origin: {head} " in result.stderr
 
 
+def locate_history_matches(repository, diagnostic):
+    import re
+
+    assert diagnostic == FULL_HISTORY_DIAGNOSTIC
+    inventory = run(repository, "git", "for-each-ref", "--format=%(objectname) %(refname)")
+    refs = [line.split(" ", 1) for line in inventory.stdout.splitlines()]
+    matches = {}
+    for tip, ref in [*refs, (oid(repository), "HEAD")]:
+        update = f"HEAD {tip} refs/heads/recovery-probe {'0' * len(tip)}\n"
+        result = run(
+            repository,
+            sys.executable,
+            "-I",
+            "-S",
+            str(GUARD),
+            "outbound",
+            stdin=update,
+            expected=(0, 1),
+        )
+        if result.returncode:
+            match = re.fullmatch(
+                r"publication_history_contains_private_origin: ([0-9a-f]{40}|[0-9a-f]{64}) "
+                r"see docs/security.md#package-origin-recovery",
+                result.stderr.strip(),
+            )
+            assert match is not None
+            matches[ref] = (tip, match[1])
+    assert matches
+    return matches
+
+
 def test_package_origin_recovery(repository, tmp_path):
-    base = oid(repository)
-    introduction = reverted(repository)
-    removal = oid(repository)
+    run(repository, "git", "branch", "clean")
+    expected_intro = reverted(repository)
+    expected_removal = oid(repository)
+    run(repository, "git", "tag", "-a", "reviewed-tip", "-m", "Published tag")
     (repository / "feature").write_bytes(b"reviewed change\n")
     run(repository, "git", "add", "feature")
     run(repository, "git", "commit", "-m", "Keep this change")
@@ -403,14 +435,31 @@ def test_package_origin_recovery(repository, tmp_path):
     receiver = tmp_path / "receiver.git"
     ref = "refs/heads/main"
     run(receiver, "git", "fetch", str(repository), f"{ref}:{ref}")
-    recorded = oid(receiver, ref)
-    tree = oid(receiver, f"{recorded}^{{tree}}")
-    published = run(receiver, "git", "rev-list", "--reverse", f"{base}..{recorded}").stdout
-    assert published.splitlines() == [introduction, removal, recorded]
     original = run(
         repository, sys.executable, str(GUARD), "check", "--require-complete", expected=1
     )
-    assert original.stderr.strip() == FULL_HISTORY_DIAGNOSTIC
+    matches = locate_history_matches(repository, original.stderr.strip())
+    assert set(matches) == {ref, "HEAD", "refs/tags/reviewed-tip"}
+    recorded, introduction = matches[ref]
+    assert matches["HEAD"] == matches[ref]
+    assert matches["refs/tags/reviewed-tip"][1] == introduction == expected_intro
+    assert oid(receiver, ref) == recorded
+    _, base = run(
+        repository, "git", "rev-list", "--parents", "-n", "1", introduction
+    ).stdout.split()
+    assert base == oid(repository, "clean")
+    run(
+        repository,
+        sys.executable,
+        "-I",
+        "-S",
+        str(GUARD),
+        "outbound",
+        stdin=f"HEAD {base} refs/heads/recovery-probe {'0' * len(base)}\n",
+    )
+    tree = oid(receiver, f"{recorded}^{{tree}}")
+    published = run(receiver, "git", "rev-list", "--reverse", f"{base}..{recorded}").stdout
+    assert published.splitlines() == [introduction, expected_removal, recorded]
 
     # Build a separate clean line without moving the original ref.
     run(repository, "git", "checkout", "-b", "replacement", base)

@@ -281,6 +281,36 @@ fixed diagnostic and commit IDs, never matching lines, local settings or raw log
 If only the index is affected, correct and re-stage the file and repeat the
 [commit check](development-setup.md#install-publication-hooks); no history repair is needed.
 
+**If the only clue is `publication_history_contains_private_origin see
+docs/security.md#package-origin-recovery`**, do not assume the current branch introduced
+it. Use a restricted, complete checkout of the failing snapshot with all branches
+and tags. Include the exact detached candidate SHA if applicable. Keep the output of
+`git for-each-ref --format='%(objectname) %(refname)'` and `git rev-parse --verify HEAD`
+private. Reconcile this inventory with the advertised remote heads and tags and the
+tested SHA. Stop on missing objects, shallow history or ref drift. Do not print patches,
+matching lines, configuration or raw ref names in CI.
+
+For each distinct object ID (including HEAD), set `tip` to that full hex ID in Bash
+or Git Bash. From the checkout root run this read-only probe with the reviewed guard
+and Python 3.14.10. The zero destination asks for the entire ancestry, including
+side parents; it does **not** contact a remote or move a ref.
+
+```bash
+printf 'HEAD %s refs/heads/recovery-probe %0*d\n' "$tip" "${#tip}" 0 |
+  python -I -S code/tools/scripts/check_publication.py outbound
+```
+
+Exit 0 clears only that tip. On the fixed history failure, map the tip back to **all**
+matching refs in the inventory and record the reported introducing SHA. The probe
+peels annotated tags to commits and reports the first introduction per tip. Repeat
+for every tip. Stop for maintainer investigation on any other failure, a non-commit
+tag, no matching tip, or a discrepancy with the original scan. Keep affected tags
+and detached merges frozen; identify their owning branches and never move the tags.
+Use the recorded PR base if its probe passes. If that base is affected or there is
+no PR, inspect `git rev-list --parents -n 1 INTRODUCING_SHA` (IDs only) and probe the
+parent before proposing it as a clean `BASE`. A root, multiple parents, another
+match or an uncertain boundary requires an explicit maintainer baseline decision.
+
 For published commits, the maintainer leads these steps. Substitute the actual branch
 and full IDs for `BRANCH`, `BASE`, `OLD` and `NEW` below.
 
