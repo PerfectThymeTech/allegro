@@ -36,6 +36,9 @@ class Selection(NamedTuple):
     reason: str
 
 
+INCOMPLETE = Selection(VERSION, ("full",), "incomplete")
+
+
 def _area(path: str) -> str:
     # Reject ambiguous components before matching; never normalize traversal into a valid root.
     parts = path.split("/")
@@ -93,26 +96,25 @@ def _area(path: str) -> str:
 
 def classify(changes: object, *, complete: bool) -> Selection:
     """Map normalized file records, including removed paths and both sides of a rename."""
-    incomplete = Selection(VERSION, ("full",), "incomplete")
     if complete is not True or not isinstance(changes, (list, tuple)) or not changes:
-        return incomplete
+        return INCOMPLETE
     areas = set()
     for item in changes:
         if not isinstance(item, dict):
-            return incomplete
+            return INCOMPLETE
         status = item.get("status")
         if status not in ("added", "modified", "removed", "renamed"):
-            return incomplete
+            return INCOMPLETE
         keys = {"status", "filename"}
         if status == "renamed":
             keys.add("previous_filename")
             if item.get("filename") == item.get("previous_filename"):
-                return incomplete
+                return INCOMPLETE
         if item.keys() != keys:
-            return incomplete
+            return INCOMPLETE
         for key in keys - {"status"}:
             if not isinstance(item[key], str):
-                return incomplete
+                return INCOMPLETE
             areas.add(_area(item[key]))
 
     # Reason precedence is independent of the order of files or rename sides.
@@ -123,3 +125,61 @@ def classify(changes: object, *, complete: bool) -> Selection:
         return Selection(VERSION, ("full",), "mixed")
     area = areas.pop()
     return Selection(VERSION, BUCKETS[area], area)
+
+
+def predict(snapshot: object) -> Selection:
+    """Check a supplied event, bracketing PR states and ordered merge-base diff pages."""
+    if not isinstance(snapshot, dict) or snapshot.keys() != {
+        "event",
+        "before",
+        "after",
+        "truncated",
+        "pages",
+    }:
+        return INCOMPLETE
+    event = snapshot["event"]
+    if (
+        snapshot["truncated"] is not False
+        or not isinstance(event, dict)
+        or event.keys() != {"base", "head", "merge_base"}
+        or not all(
+            isinstance(sha, str) and re.fullmatch("[a-f0-9]{40}", sha) for sha in event.values()
+        )
+        or event["head"] in (event["base"], event["merge_base"])
+    ):
+        return INCOMPLETE
+    for state in (snapshot["before"], snapshot["after"]):
+        if (
+            not isinstance(state, dict)
+            or state.keys() != event.keys() | {"accessible", "changed_files"}
+            or state["accessible"] is not True
+            or type(state["changed_files"]) is not int
+            or any(state[key] != value for key, value in event.items())
+        ):
+            return INCOMPLETE
+    count = snapshot["before"]["changed_files"]
+    pages = snapshot["pages"]
+    if count <= 0 or snapshot["after"]["changed_files"] != count or not isinstance(pages, list):
+        return INCOMPLETE
+    changes = []
+    seen = set()
+    for number, page in enumerate(pages, 1):
+        if (
+            not isinstance(page, dict)
+            or page.keys() != {"number", "base", "head", "files"}
+            or type(page["number"]) is not int
+            or page["number"] != number
+            or page["base"] != event["merge_base"]
+            or page["head"] != event["head"]
+            or not isinstance(page["files"], list)
+            or not page["files"]
+        ):
+            return INCOMPLETE
+        for item in page["files"]:
+            if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
+                return INCOMPLETE
+            if item["filename"] in seen or len(changes) >= count:
+                return INCOMPLETE
+            seen.add(item["filename"])
+            changes.append(item)
+    return classify(changes, complete=len(changes) == count)

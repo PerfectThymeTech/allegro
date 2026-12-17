@@ -319,3 +319,49 @@ def test_snapshot_fault_changes_only_the_designated_field(path, value):
     assert current[path[-1]] == value != prior[path[-1]]
     current[path[-1]] = prior[path[-1]]
     assert changed == original
+
+
+@pytest.fixture
+def predict(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    from ci_impact import predict
+
+    return predict
+
+
+def test_complete_snapshot_uses_every_page_without_retaining_paths(predict, classify):
+    snapshot = draft_snapshot()
+    prior = deepcopy(snapshot)
+    assert predict(snapshot) == classify([change(DOC)], complete=True)
+    assert snapshot == prior
+    snapshot["pages"][1]["files"] = [rename(BACKEND, "docs/new.md")]
+    selection = predict(snapshot)
+    assert selection.buckets == ("full",) and selection.reason == "mixed"
+    assert "docs/new.md" not in repr(selection)
+    snapshot["pages"][1]["files"] = [change("../private.md")]
+    assert predict(snapshot).reason == "unsafe"
+
+
+@pytest.mark.parametrize(("path", "value"), list(snapshot_faults()))
+def test_inconsistent_or_restricted_snapshots_force_full(predict, path, value):
+    selection = predict(altered_snapshot(path, value))
+    assert selection.buckets == ("full",) and selection.reason == "incomplete"
+
+
+def test_invalid_or_unavailable_page_evidence_cannot_reduce_validation(predict):
+    snapshot = draft_snapshot()
+    for invalid in (None, {}, [], snapshot | {"error": "unavailable"}, snapshot | {"pages": []}):
+        assert predict(invalid).buckets == ("full",)
+    for path, value in (
+        (("pages", 0, "number"), True),
+        (("pages", 0, "files"), None),
+        (("pages", 0, "files", 0), {"status": "added", "filename": []}),
+        (("pages", 0), None),
+        (("truncated",), 0),
+    ):
+        assert predict(altered_snapshot(path, value)).buckets == ("full",)
+    for stage in ("event", "before", "after"):
+        snapshot[stage]["head"] = "not-a-sha"
+    for page in snapshot["pages"]:
+        page["head"] = "not-a-sha"
+    assert predict(snapshot).buckets == ("full",)
