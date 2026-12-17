@@ -4,7 +4,7 @@
 
 | Entity | Required values and invariants |
 | --- | --- |
-| Availability | `enabled` is a backend boolean, default false. `record` is the Test page choice, initially false, scoped to one start attempt in one tab, never to a profile, cookie or persistent browser store. |
+| Availability | `enabled` is a backend boolean, default false. #194 leaves `int` unbound and every environment off. A bound store with capture disabled is a different state: reads and cleanup continue. `record` is the Test page choice, initially false, scoped to one start attempt in one tab, never to a profile, cookie or persistent browser store. |
 | Request | Optional signed speech extension (`v` = 1, `requested` = true). `source` = `test_lab` forbids `runId`; `simulated_caller` and `quality_run` require it. Owner derives from `StartPermit.actor_key` (SHA-256 of UTF-8 tenant ID, NUL, actor ID), the tester or run starter. No display name. |
 | Recording | One per recorded leg. Immutable `id`, `environment`, `ownerKey`, `source`, optional `runId` as above, `conversationId`, `leg`, published `revisionId` and `revisionNumber`, UTC `startedAt`. Today `sessionId` identifies the voice conversation and its only leg (1); an agent or generation change is not another leg. No transcript, prompt, tool result or user label. |
 | Track | `direction` is caller or assistant. Mono 24,000 Hz, PCM16LE before compression. `bytes` counts compressed data, `frames` retain observed offsets, `peaks` cover 20 ms each. Both begin at session zero; pad gaps and the shorter side with silence. |

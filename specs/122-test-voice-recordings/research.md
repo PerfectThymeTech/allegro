@@ -1,8 +1,22 @@
 # Design decisions: test voice recordings
 
-For [#122](https://github.com/PerfectThymeTech/allegro/issues/122). The two rounds
-in [the spec](spec.md) decide policy. These choices implement it; they are not
+For [#122](https://github.com/PerfectThymeTech/allegro/issues/122). The dated
+answers in [the spec](spec.md) decide policy. These choices implement it; they are not
 approval to deploy, a jurisdictional review or measured results.
+
+## Keep the initial upgrade unbound
+
+**Decision.** Preserve the whole `int` input from `main` and leave recording
+off everywhere. [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+owns activation. The previously verified image pair predates the audit,
+erasure and alert fixes, so it cannot qualify an enabled deployment.
+
+**Why.** An explicit false flag on a bound store preserves readers and cleanup
+for rollback, but still creates infrastructure, grants and monitoring
+([mock plan](../../code/infra/terraform/app_environment/tests/composition.tftest.hcl)).
+It would also change the reviewed management settings. Omitting the binding
+avoids those effects on the current unbound baseline. Never remove an
+existing live binding as a way to stop capture.
 
 ## Collect at the voice wire, not at the model
 
@@ -92,7 +106,7 @@ audio or transcripts. A run prefix avoids a second user-searchable index.
 
 **Decision.** Automate deterministic comparison and document the live protocol
 in this change. Keep SC-003/004 explicitly pending until the authorized `int`
-run. [Terraform delivery](../../docs/runbooks/terraform-delivery.md) runs only
+run in #267. [Terraform delivery](../../docs/runbooks/terraform-delivery.md) runs only
 from `main`; the maintained [capacity record](../../docs/capacity.md) separates
 local checks from live evidence. A simulated result cannot certify network or
 audible latency. The handoff must preserve the measurement obligation without

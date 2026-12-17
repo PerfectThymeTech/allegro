@@ -10,10 +10,38 @@ adapters and no external network. Do not supply real voices or credentials.
 ```sh
 uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
+uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
 uv run --project code/tools --locked python code/tools/scripts/ci.py test
 uv run --project code/tools --locked python code/tools/scripts/ci.py e2e
 uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
 ```
+
+## Disabled increment: FR-002 and SC-001
+
+After approval and before any rollout, compare the candidate to the current
+reviewed `main` base without printing settings. Both commands must exit zero:
+
+```sh
+git diff --exit-code --quiet origin/main HEAD -- code/infra/environments
+uv run --project code/tools --locked python code/tools/scripts/validate_environment.py
+```
+
+In the unbound mocked plan expect no recording account, service, container,
+policy, private endpoint, DNS attachment, grants, diagnostics, recording alerts
+or recording settings in either app. Compare image references and reviewed
+fingerprint to the unchanged inputs. Check every configured environment stays
+off. A bound-but-disabled fixture must retain cleanup and playback; it is
+not the upgrade baseline. Invalid bindings must fail validation without
+provisioning or capture.
+
+With the prior unbound settings and synthetic identities, start both apps,
+complete an ordinary voice call and refuse an explicit recording request
+without failing the call. Expect unavailable status (including an older
+runtime without the field), no recording controls, workers, storage calls,
+recording routes, sweeps or pending-run queries. Check the prior management
+fingerprint still matches. Invalid settings must fail closed. Run enabled
+scenarios below only with synthetic bindings; retain opt-in and non-test
+refusals. Record evidence in ledger history, never raw environment values.
 
 ## Targeted checks
 
@@ -57,10 +85,17 @@ uv run --project code/tools --locked python code/tools/scripts/verify_terraform.
    gets the audited missing response and cannot advance the operation.
    Check foreign runs untouched. Advance to just before and exactly
    30 days. Delay the lifecycle scanner, exercise the sweep and prove no
-   remaining blobs by day 31. Inspect mocked deployment for `int` only,
+   remaining blobs by day 31. Inspect a synthetic bound `int` plan for
    least privilege, regional networking, zero soft delete and safe disable.
 
-## Authorized `int` qualification — pending
+## Authorized `int` qualification — deferred to #267
+
+[#267](https://github.com/PerfectThymeTech/allegro/issues/267) owns all
+steps below. These are not #194 merge checks or authorization. Require
+clearance of #196, an independently reviewed green source, separate
+publication approval, verified paired immutable digests, scans and anonymous
+pulls, then review the new binding, fingerprint and rollback. Do not reuse
+the prior pair. Obtain explicit permission for each operational step.
 
 Only after protected [deployment](../../docs/runbooks/terraform-delivery.md),
 verify reviewed images, configuration, quota for five simultaneous sessions,

@@ -5,6 +5,11 @@ Neither the voice subprotocol `caller.voice.v1` nor the PCM framing changes.
 
 ## Availability and consent
 
+The disabled increment supplies neither a binding nor an enablement setting.
+Exercise enabled cases only with synthetic fixtures. Future activation in
+[#267](https://github.com/PerfectThymeTech/allegro/issues/267) never replaces
+per-session consent.
+
 `CALLER_TEST_RECORDING_ENABLED` is a backend-only boolean, absent = false.
 Require an explicit deployment environment `int` as well as the flag and
 valid store binding. No enablement from `CALLER_MODE`, origin headers, model

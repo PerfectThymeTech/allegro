@@ -4,7 +4,7 @@ issue: 122
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 2
@@ -124,3 +124,4 @@ on the human's behalf.
 - 2026-12-17 — review round 9: 1 applied, 0 rejected, 0 escalated (lastProgressMs data-model fix verified at 70f27c4)
 - 2026-12-17 — Scope reopened at ddb4690 per @marvinbuss (PR #194 decision 7804567314): deliver the disabled implementation only. Keep parent #122 open; separate activation in #267, subject to #196. Supersede the earlier int enablement and T046 inputs. Invalidate clarification and all downstream gates, including approval and convergence; retain prior evidence as historical only. No operational authorization.
 - 2026-12-17 — Clarify rescan: @marvinbuss explicitly replaces the rollout answer in 7737169955 via decision 7804567314. The original disclosure layout, scope of eligible sources, per-session opt-in, ownership, erasure and qualification thresholds stand. No unresolved clarification after the two prior rounds and this scope answer; 16/16 checklist items remain satisfied. This is not implementation approval.
+- 2026-12-17 — Revised plan: enhanced track for sensitive media, erasure and infrastructure. Preserve main unbound inputs with no new resources or activation. Require independent affected-domain review before replacement implementation approval. Corrected images, binding, live checks and activation belong to #267 after #196 clearance.

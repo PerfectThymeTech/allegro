@@ -7,12 +7,32 @@ and the clarification and analysis answers. Design only; no deployment authorize
 
 ## Summary
 
-The central voice backend records eligible test legs, not the browser or
-management relay. A default-off backend flag, set explicitly only in `int`,
-makes recording available. The Test page still requires opt-in before each
+The central voice backend can record eligible test legs, not the browser or
+management relay. The backend flag stays off in every environment. Only
+`int` may be activated later, and the Test page requires opt-in before each
 microphone start. Management authorizes and audits each read and deletion.
 Production, telephony, customer calls, transcript storage and downloads stay
 out of scope.
+
+### Disabled increment and review boundary
+
+**Enhanced track** (Constitution X–XIV): sensitive voice data, irreversible
+erasure and optional infrastructure. The [2026-12-17 scope decision](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314)
+revises the [parent design at 2174d79](https://github.com/PerfectThymeTech/allegro/tree/2174d79/specs/122-test-voice-recordings).
+@marvinbuss owns this increment's scope; the recording PR owner delivers
+FR-002/SC-001 and the synthetic capability checks in #194. The revised
+design needs independent privacy/security, application and infrastructure/
+operations owner review before renewed implementation approval. Earlier
+results support unchanged behavior, not the new rollout decision.
+
+[#122](https://github.com/PerfectThymeTech/allegro/issues/122) stays open.
+[#267](https://github.com/PerfectThymeTech/allegro/issues/267) owns corrected
+images, binding and live qualification; release owners must clear
+[#196](https://github.com/PerfectThymeTech/allegro/pull/196) before separately
+authorized publication. The `int` environment owner decides activation
+after qualification. Neither publication nor activation is a prerequisite
+for this disabled increment. No new switch, store, permission or service
+is needed to keep it off.
 
 ## Technical Context
 
@@ -59,7 +79,11 @@ sequenceDiagram
     end
 ```
 
-The diagram shows the console path. All authorized clients face the same
+The diagram shows a bound synthetic test or a future authorized deployment.
+Unbound startup never creates the recorder or recording clients, mounts
+playback/deletion routes, or starts expiry and pending-run checks. The
+availability probe reports false and the disclosure and switch stay hidden.
+All authorized clients face the same
 backend decision. The voice recording capability owns one published exchange
 format, not shared access to either app's private tables. Management owns
 playback, erasure and audit. The voice process owns admission, capture and
@@ -98,7 +122,7 @@ recovery remain authoritative. No model or agent can control recording.
    verification on every request could starve large runs. Include checkpoint
    writes in audit RU estimates and alert Operations after 5 minutes without
    progress on a pending deletion.
-4. Sweep at startup and hourly even with capture off. List 256 objects per
+4. When storage is bound, sweep at startup and hourly even with capture off. List 256 objects per
    page with metadata, cap each pass at 50 minutes and resume continuation
    next pass. Use conditional deletes and idempotent expiry audit IDs.
    Deny reads at day 30; zero objects remaining by day 31. Alert on overdue
@@ -116,8 +140,22 @@ recovery remain authoritative. No model or agent can control recording.
 
 ### Azure and rollout
 
+- **#194:** Restore `code/infra/environments/int/int.tfvars.json` byte for
+  byte from the reviewed `main` base, rechecking upstream drift before merge.
+  Omit `app_environment.recordings`; a binding with `enabled=false` still
+  provisions resources and changes the fingerprint. Do not replace the
+  existing application pins or recompute the unbound fingerprint. Block
+  merge on unexpected configuration, resource, grant, alert or cost changes.
+  Exercise unbound upgrades, invalid settings and enabled synthetic fixtures
+  per [quickstart](quickstart.md). No real plan, apply, recording or rollout.
+- **#267 only:** Obtain independent review and separate authorization for
+  publication, infrastructure, deployment, qualification and activation.
+  Require the corrected runtime and management images from the same reviewed
+  green revision, verified digests, scans and anonymous pulls. The earlier
+  `83a3b845` pair and bound fingerprint are not activation evidence.
+  The following describes optional infrastructure, not current `int` state.
 - Optional `app_environment.recordings` binding: account name and `enabled`
-  default false. Explicit true in `int` only; reject enabling elsewhere.
+  default false. Permit explicit true in `int` only; reject enabling elsewhere.
   Provision from binding presence, **not** flag value. Bind
   `CALLER_RECORDING_ACCOUNT` and `CALLER_RECORDING_ENVIRONMENT` in both apps,
   `CALLER_TEST_RECORDING_ENABLED` only in backend. Validate account syntax,
@@ -181,7 +219,7 @@ code/
 ├── management/management_app/       api, models, services, adapters, components, pages
 ├── contracts/                       common fixtures, not runtime imports
 ├── infra/terraform/app_environment/ storage, roles, settings and checks
-├── infra/environments/int/          explicit enablement
+├── infra/environments/int/          unchanged from main; no recording binding
 ├── tools/                           environment and contract checks
 └── e2e/tests/                       local two-app journey
 docs/                                maintained guides and runbooks
