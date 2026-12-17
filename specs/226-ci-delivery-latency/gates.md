@@ -1,12 +1,12 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+clarify_rounds: 3
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 5
 accepted_risks: 0
 approval: pending
@@ -85,3 +85,6 @@ on the human's behalf.
 - 2026-12-17 — Plan updated: four revision-specific inventories, landed blob evidence, distinct Foundation receipts and separate #238 profile endpoints. Constitution X/XIII: CI policy, security, cost and producer reviews pending; workflow integration belongs in dedicated PRs. No activation or new permissions.
 - 2026-12-17 — Tasks updated: stable T001–T030 and original 12 ticks. Require digest replay, negative receipt tests, #238 handoff and dedicated workflow evidence. No implementation in this revision.
 - 2026-12-17 — Analyze pass 5 at 0073609: 1 CRITICAL finding posted as Q2 (I3, XIII: workflow evidence depends on unmerged tools). 19/19 FRs, 5/5 buildable SCs, 6/6 field groups mapped to 30 tasks; no unmapped tasks or accepted risks. SC-004/005 remain rollout targets. Independent domain review and renewed approval pending after resolution; T013 not started.
+- 2026-12-17 — Analysis pass 5 Q2: A by @marvinbuss at b8e3020 (PR #236 comment 7799807813). Reopen clarification and downstream gates to split inactive tools from separately owned integrations. No implementation or activation approval. Synced #253 at 4d5b5a9; workflow files match main; 105 focused regression tests passed, not full-suite or overhead evidence.
+- 2026-12-17 — Clarify round 3: pass 5 Q2 answered, 0 deferred. FR-020 and SC-002 distinguish tools acceptance from integration evidence. Checklist still 16/16; presentation unchanged.
+- 2026-12-17 — Clarify passed after 3 rounds; fresh scan found no remaining requirement questions. Integration issue links and domain review remain pre-approval evidence.

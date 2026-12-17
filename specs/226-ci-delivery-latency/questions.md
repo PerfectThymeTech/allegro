@@ -2,12 +2,14 @@
 feature: 226-ci-delivery-latency
 gate: analyze
 round: 5
-status: open
+status: answered
 ---
 
 # Design decisions and approval
 
-## Q2: Delivery order for the tools and their workflow integrations
+## Answered question: analysis pass 5
+
+### Q2: Delivery order for the tools and their workflow integrations
 
 **Question:** Which change should deliver the tools to `main` before the separate workflows use them? (I3, CRITICAL)
 
@@ -24,10 +26,13 @@ requires independently mergeable increments with safe defaults.
 | A | Scope #236 to the tools, offline tests and documentation. Before approval, identify linked integration issues, owners and acceptance criteria in the plan and tasks. Require safe defaults, regression, overhead and full-suite evidence for the tools here. Require workflow-specific receipts, notice round-trip and shadow evidence in the respective dedicated PRs before their merge. Track overall completion separately from the tools increment. |
 | B | Keep #236 as the final integration evidence PR for #226. Land the inactive tools in separately approved prerequisite PRs, then the dedicated workflow changes. Reconcile the tool changes already on this branch against those landed revisions before verifying the combined result here. |
 
-Reply on #236 with `@copilot Q2: A` or `@copilot Q2: B`. Neither authorizes
-implementation or changes the inventory decision. Repeat analysis on the
-revised sequence, then obtain independent domain review and explicit renewed
-approval. No workflow edits, additional permissions, dispatch or enforcement.
+**Answer:** [@marvinbuss, 2026-12-17](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7799807813)
+chose A at `b8e3020`. Keep the tools inactive; require safe defaults,
+regression, overhead and full-suite evidence here. Identify linked workflow
+issues, owners and acceptance before approval. Each integration owns its
+live evidence; track overall completion separately. Use landed #253 identities;
+#238's new approval covers only its T024 producer recognition. Repeat analysis
+and require independent domain review and renewed approval. Design only.
 
 ## Answered question: implementation round 1
 

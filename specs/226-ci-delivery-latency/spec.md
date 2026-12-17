@@ -31,6 +31,15 @@ parts of the suite a change can affect and pilots targeted draft feedback in
 shadow mode, while every merge candidate keeps receiving the complete
 mandatory suite.
 
+**Delivery boundary.** These stories describe the complete #226 outcome.
+PR #236 delivers inactive tools, offline tests and documentation first.
+Its acceptance covers the reader, optional local observations, offline
+policy and shadow comparisons, not changes to live validation. Existing
+CI remains authoritative. Dedicated integrations must prove their own
+live behavior after the tools land. Track completion across increments
+under [#232](https://github.com/PerfectThymeTech/allegro/issues/232);
+merging #236 neither completes the rollout nor authorizes activation.
+
 ## Clarifications
 
 ### Session 2026-12-16
@@ -58,6 +67,7 @@ mandatory suite.
 ### Session 2026-12-17
 
 - Q: Reconcile the design now or after the Windows change lands? → A: [Reconcile now](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7791638437). Preserve historical requirements by landed workflow digest. [#253](https://github.com/PerfectThymeTech/allegro/pull/253) separates Windows validation; #235 independently adds mandatory candidate history. Keep [#238](https://github.com/PerfectThymeTech/allegro/pull/238) profiling separate, all four checks independent and draft selection shadow-only. Independent review and renewed approval precede conflicting implementation.
+- Q: Which change delivers the tools first? → A: [Pass 5 Q2: A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7799807813). #236 proves safe defaults, regression, overhead and the full existing suite. Separate workflow PRs prove notice delivery, receipts and shadow results. Link their issues, owners and acceptance criteria before approval. #253 has landed; #238's new approval is producer recognition only.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -107,6 +117,10 @@ the 30-run threshold without presenting fixtures as a live baseline.
    **Then** retain each original inventory and separate event, platform and
    workflow cohorts. Unknown revisions cannot establish a baseline. Neither
    nightly nor manual Windows observations add to routine demand or latency.
+8. **Given** a clean install or upgrade with absent or invalid settings,
+   **When** existing checks pass or fail, **Then** commands, test selection,
+   counts and exits are unchanged. No new files, network calls, notices,
+   cancellations or other side effects result from the inactive tools.
 
 ---
 
@@ -360,6 +374,10 @@ are listed and incomplete comparisons are excluded, not counted as matches.
 - **FR-019**: Maintenance documentation MUST state that any future
   enforcement of draft selection is rolled back to full execution when a
   required signal is lost or a missed failure is found.
+- **FR-020**: The tools increment MUST work independently with new behavior
+  off by default. Absent or invalid configuration and upgrades MUST preserve
+  existing behavior without new side effects. Explicit local use MUST NOT
+  trigger validation, modify remote state or change required results.
 
 ### Key Entities
 
@@ -382,10 +400,14 @@ are listed and incomplete comparisons are excluded, not counted as matches.
 - **SC-001**: Within 2 minutes a maintainer can locate any completed run's
   outcome, available queue and phase timings, and which jobs never started
   or lost observations through interruption.
-- **SC-002**: Before merge, demonstrate weekly/on-demand fixture parity
+- **SC-002**: Before #236 merges, demonstrate weekly/on-demand fixture parity
   under simulated quota, reconcile available organic history and provide
-  real overhead and full-suite evidence (SC-003, SC-006). Simulations never
-  count as live evidence. After merge, #232 verifies weekly execution,
+  default-off and upgrade regressions, real overhead (SC-003) and full
+  existing candidate-suite evidence. Before each integration merges, require
+  its applicable producer notice round-trip, candidate receipts and fresh
+  validation (SC-006), or observed shadow results (SC-007), plus regression
+  and overhead checks. Simulations never count as live evidence.
+  After the integrations land, #232 verifies weekly execution,
   FR-006 baselines of at least 30 comparable real runs per event class and
   before/after rollout comparisons before any enforcement decision in #241.
 - **SC-003**: Recording timings adds less than 10 seconds to every job.
