@@ -3,6 +3,7 @@
 import copy
 import json
 import struct
+import subprocess
 from pathlib import Path
 
 import httpx
@@ -287,6 +288,46 @@ def test_a_failed_check_fails_the_run(case):
     del world[NSG_ID]
     report = module.run_checks(build())
     assert report["result"] == "fail"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        subprocess.TimeoutExpired(["az", SENTINEL], 120, stderr=SENTINEL),
+        OSError(SENTINEL),
+        json.JSONDecodeError(SENTINEL, "", 0),
+    ],
+)
+def test_run_checks_reports_persistent_app_read_failure_and_checks_other_app(
+    case, monkeypatch, failure
+):
+    module, _world, _graph, build = case
+    context = build(wait_seconds=3)
+    arm = context.access.arm
+
+    def read(path, version):
+        if path == RUNTIME_ID:
+            raise failure
+        return arm(path, version)
+
+    monkeypatch.setattr(context.access, "arm", read)
+
+    report = module.run_checks(context)
+
+    assert report["result"] == "fail" and SENTINEL not in json.dumps(report)
+    checks = {item["id"]: item for item in report["checks"]}
+    assert len(checks) == len(module.CHECKS)
+    for check in ("services-provisioned", "settings-complete", "public-access-matches"):
+        assert checks[check]["status"] == "fail" and "runtime" in checks[check]["detail"]
+    assert checks["revisions-healthy"]["status"] == "fail"
+    images = checks["images-running"]
+    assert images["status"] == "fail" and images["service"] == "container-apps"
+    expected = f"ghcr.io/x/runtime:sha-{'a' * 40}"
+    assert images["detail"] == f"ca-runtime: expected {expected}, app_unreadable"
+    assert context.access.requests.count((MANAGEMENT_REVISIONS, APP_API)) == 1
+    assert (RUNTIME_REVISIONS, APP_API) not in context.access.requests
+    assert context.access.sleeps == [3]
+    assert checks["signin-redirect-matches"]["status"] == "pass"
 
 
 def test_a_skipped_check_fails_the_run_unless_it_is_the_allowed_skip(case):

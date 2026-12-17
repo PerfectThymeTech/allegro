@@ -144,6 +144,10 @@ when any check fails. The first deployment is expected to fail once at `signin-r
 the management callback address exists only after the apps exist; the identity script's redirect phase
 registers it and a rerun passes.
 
+If an app read times out, the checker still evaluates the other app and returns a complete report.
+`images-running` identifies the unavailable app with `app_unreadable`. An unreadable app is not
+evidence that its public ingress is disabled.
+
 ### Image rollout checks
 
 After the apply, `revisions-healthy` starts a single five-minute rollout window and checks the health of

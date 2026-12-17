@@ -182,7 +182,7 @@ def api_version(resource_id: str) -> str:
 def fetch(context: Context, resource_id: str) -> dict[str, Any] | None:
     try:
         return context.access.arm(resource_id, api_version(resource_id))
-    except LookupError:
+    except LookupError, OSError, ValueError, subprocess.TimeoutExpired:
         return None
 
 
@@ -263,10 +263,7 @@ def object_at(data: object, *path: str) -> dict[str, Any]:
 
 
 def app_properties(context: Context, app_id: str) -> dict[str, Any]:
-    try:
-        return object_at(fetch(context, app_id), "properties")
-    except OSError, ValueError, subprocess.TimeoutExpired:
-        return {}
+    return object_at(fetch(context, app_id), "properties")
 
 
 def revision_reason(state: dict[str, Any]) -> str | None:
@@ -657,7 +654,10 @@ def public_access_matches(context: Context) -> Check:
     if state != ("Enabled" if enabled else "Disabled"):
         problems.append("environment public network access does not match")
     for name, app in apps(context).items():
-        resource = fetch(context, app["id"]) or {}
+        resource = fetch(context, app["id"])
+        if resource is None:
+            problems.append(f"{name}: app_unreadable")
+            continue
         ingress = resource.get("properties", {}).get("configuration", {}).get("ingress") or {}
         if bool(ingress.get("external")) != enabled:
             problems.append(f"{name}: external ingress does not match")
