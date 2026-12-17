@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 2
 accepted_risks: 0
@@ -74,3 +74,4 @@ on the human's behalf.
 - 2026-12-17 — implementation Q1 answered by @marvinbuss (#238 comment 7789665545): not proceed. T013-T015 and measured adoption blocked. Current phase excludes T016-T020; same-run contract needs revision. Reopen design through approval; preserve T001-T012.
 - 2026-12-17 — clarification rescan after #238 comment 7789665545: full Ubuntu PR and scheduled Windows samples remain separate. No unresolved clarification; pending design reapproval.
 - 2026-12-17 — plan refreshed: per-event comparisons, tested SHA parity and separate #236 reporting handoff; native-only producer gap recorded
+- 2026-12-17 — tasks refreshed: independent offline T016-T020 first after reapproval, T024 for producer integration only, no task completions. T013-T015 and T021 remain blocked.
