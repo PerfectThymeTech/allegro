@@ -1,13 +1,30 @@
 ---
 feature: 222-faster-mermaid-validation
-gate: analyze
-round: 2
-status: answered
+gate: implement
+round: 1
+status: open
 ---
 
-# Implementation approval
+# Implementation: hosted benchmark authorization
 
-## Q1: Approve implementation
+## Q1: T018 dispatch scope
+
+**Question:** After required checks pass, do you authorize one pilot Foundation CI dispatch with `benchmark_mermaid` enabled on this PR head, or should T018 stay on hold?
+
+**Recommended:** Authorize one pilot only, capped at 200 additional runner minutes plus normal CI.
+
+Check the [paired evidence](quickstart.md#comparison-before-switching) before spending runner
+time on more batches. The pilot adds two Windows and two Ubuntu jobs, at most two concurrent.
+A dispatch also repeats normal CI and cancels an active run on the same ref.
+
+Reply on PR #237 with `@copilot Q1: authorize one T018 pilot` or `@copilot Q1: hold`.
+For a maintainer-run pilot, include the run link. A pilot supplies at most two pairs per
+group; qualification requires at least 20 per group and separate authorization for more
+dispatches. Neither renderer default changes on dispatch.
+
+## Answered questions: implementation approval
+
+### Q1: Approve implementation
 
 **Question:** Do you approve the spec, plan, and tasks for implementation?
 

@@ -1,7 +1,7 @@
 ---
 feature: 222-faster-mermaid-validation
 issue: 222
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -77,3 +77,5 @@ on the human's behalf.
 - 2026-12-17 — paused after T015: Phase 5: US3 — Located failures and cleanup (P1) done
 - 2026-12-17 — resumed: T016 after phase 5 (PR #237 comment 7792596548). Windows job 153963370638 failed T013: launcher delegate matched the child profile argument. Restrict marker to the child; preserve deadline and cleanup assertions (SC-004).
 - 2026-12-17 — implement session: T016–T019 (Phase 6: US5 — Qualify each platform independently); no T018 dispatch authorization.
+- 2026-12-17 — T016–T017: 61ae6f9 addresses the Windows fixture PID ambiguity (hosted rerun pending); 7fdd9b5 and 09f8a79 test and wire default-off paired evidence. Local focused checks: 85 passed, actionlint and action pins passed; CodeQL Python and Actions: 0 alerts. Required jobs and defaults unchanged.
+- 2026-12-17 — paused after T017: T018 requires separate dispatch authorization. One implementation question open for @marvinbuss on PR #237. No benchmark dispatch, qualification or T019 removal.
