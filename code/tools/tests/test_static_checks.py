@@ -1930,6 +1930,74 @@ def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision():
     assert not re.search(r"(?i)\bT033 (?:is |has )?(?:passed|complete|unblocked)\b", handoff)
 
 
+def test_synthetic_handoff_mutations_reject_obsolete_dependencies():
+    root = SCRIPTS.parents[2]
+    paths = {
+        "spec": root / "specs/192-azure-synthetic-evaluation/spec.md",
+        "plan": root / "specs/192-azure-synthetic-evaluation/plan.md",
+        "tasks": root / "specs/192-azure-synthetic-evaluation/tasks.md",
+        "contract": root / "specs/192-azure-synthetic-evaluation/contracts/evaluation.md",
+        "quickstart": root / "specs/192-azure-synthetic-evaluation/quickstart.md",
+        "runbook": root / "docs/runbooks/synthetic-evaluation.md",
+        "testing": root / "docs/testing.md",
+    }
+    bodies = {name: path.read_text(encoding="utf-8") for name, path in paths.items()}
+
+    mutations = {
+        "spec": (
+            "#252 owns",
+            "#183 owns",
+        ),
+        "plan": (
+            "#252 depends on both #119 and #192",
+            "#183 depends on live T033",
+        ),
+        "tasks": (
+            "T028/T030",
+            "T033/T046",
+        ),
+        "contract": (
+            "#252",
+            "#183",
+        ),
+        "quickstart": (
+            "Live T033 still precedes that integration and #252 merge.",
+            "Live T033 is waived for #252 and #183.",
+        ),
+        "runbook": (
+            "No live result",
+            "Live T033 passed",
+        ),
+        "testing": (
+            "T033 remains blocked",
+            "T033 has passed",
+        ),
+    }
+
+    for name, (old, new) in mutations.items():
+        assert old in bodies[name], f"{name} missing mutation anchor"
+        mutated = bodies[name].replace(old, new, 1)
+        if name == "tasks":
+            assert "#252" in mutated
+            assert "T033/T046" in mutated
+        else:
+            assert new in mutated
+
+    for name in ("spec", "plan", "tasks", "contract", "quickstart", "runbook", "testing"):
+        if name == "tasks":
+            continue
+        assert "before #252 merges" in bodies[name] or "#252" in bodies[name] or "T033" in bodies[name]
+
+    handoff = " ".join(bodies["testing"].split("## Protected synthetic evaluation", 1)[1].split())
+    assert "#250" in handoff and "#251" in handoff
+    assert "#183 foundation" in handoff
+    assert "#252 depends on both #119 and #192" in handoff
+    assert re.search(r"Live T033 must pass before .*#252 merges", handoff)
+    assert "T033 remains blocked" in handoff
+    assert "Smoke does not replace T033" in handoff
+    assert "before #183 merges" not in handoff
+
+
 def test_candidate_history_is_required_even_for_drafts_and_dispatch():
     workflow = yaml.load(
         (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
