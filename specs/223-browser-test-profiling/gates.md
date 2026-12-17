@@ -1,13 +1,13 @@
 ---
 feature: 223-browser-test-profiling
 issue: 223
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 3
+analyze: in-progress
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -89,3 +89,4 @@ on the human's behalf.
 - 2026-12-17 — Scope rescan: standalone offline tools and disabled defaults, no parent performance acceptance. Original answers retained, no further functional clarification; checklist 16/16. Resolve increment tracking at analysis.
 - 2026-12-17 — Standard offline increment design revised. #235 first; preserve T024 recognition but no implicit recording. Defer #236 and real qualification to parent register. One proposed inactive-default push, no implementation.
 - 2026-12-17 — Scope revised: 18 prior task ticks retained. Six uncompleted tasks T013-T015 and T021-T023 moved to the open #223 parent register, not completed. T025 alone proposed after #235 and renewed approval.
+- 2026-12-17 — Analyze pass 4: one finding posted (A2 HIGH, independent child issue ownership with parent #223 open). Single T025 proposal, all 23 active requirements/criteria mapped. No implementation or live qualification authorized.

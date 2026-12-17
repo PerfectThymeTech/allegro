@@ -1,11 +1,58 @@
 ---
 feature: 223-browser-test-profiling
-gate: implement
-round: 3
-status: answered
+gate: analyze
+round: 4
+status: open
 ---
 
-# Answered: scope after T024
+# Analysis pass 4: independent increment tracking
+
+## Q1: Issue ownership for the offline increment
+
+**Question:** Which dedicated child issue of #223 should own the offline tools on #238 while #223 stays open? (A2, HIGH)
+
+**Recommended:** Authorize a single SDD child issue for the tools, or supply
+its number. Keep this draft and branch. After explicit authorization, bind
+the increment to that child's own feature directory and ledger, close only
+the child from the PR and retain a non-closing reference to #223. Preserve
+the parent design and task history; verify the transfer before proceeding.
+
+Why it matters: [Constitution XIII](../../.specify/memory/constitution.md#xiii-one-issue-one-feature-one-branch-one-pull-request)
+requires separately tracked increments. At preparation time #223 has no
+child issue. `tooling/ci/status_block.py:295-305,412-414` requires a closing
+reference to the ledger issue for automatic SDD refresh. Using `Refs #223`
+keeps the parent open but cannot provide that association. Do not reinstate
+a closing reference to the parent or change shared automation here.
+
+| Option | Resolution |
+| --- | --- |
+| A | Authorize creating and linking one tools-only child and preparing the ownership transfer on #238. |
+| B | Supply an existing eligible child issue number for that transfer. |
+| C | Keep the draft on hold without changing ownership. |
+
+This is not an implementation, qualification, activation or merge decision.
+Recheck analysis after resolving ownership. T025 still requires renewed
+approval and #235 must land first.
+
+## Pass 4 coverage
+
+One tracking finding, no accepted risks. The single proposed push T025
+includes its regression tests, command guards, output isolation and guide.
+The 18 retained tasks keep their original IDs and checkmarks. All 19 named
+profile fields remain mapped to T003; the schema is unchanged.
+
+| Increment scope | Coverage |
+| --- | --- |
+| FR-001 to FR-005, FR-019; SC-001/002 | T001-T010, T024, T025: explicit local reports, safe failures and dormant CI identities |
+| FR-006 to FR-009; SC-007 | T011-T012, T025: unchanged default commands, coverage, output and isolation |
+| FR-010, FR-013, FR-016 to FR-018; SC-003/004/006 | T016-T020: deterministic offline comparison only |
+| FR-020/021 | T010, T018, T024, T025: local guide and activation boundary |
+
+All 17 active requirements and six criteria are covered. The six open
+parent tasks, including live enforcement and reporting, remain in the
+[parent register](plan.md#parent-register). No qualification result is implied.
+
+## Answered: scope after T024
 
 ### Q1: Evidence and scope after producer recognition
 
