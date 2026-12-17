@@ -193,6 +193,116 @@ UBUNTU = "4b9283f992c5c9a22341caa178baa29e2d121999"  # pragma: allowlist secret
 COMBINED = "bed6734a18a7bef2281171e86785a7e43624e5dc"  # pragma: allowlist secret
 WINDOWS = "ef7c7901767b19fbc8a00a702b245f3cffd2d2b7"  # pragma: allowlist secret
 CORE = ("native:ubuntu-24.04", "images", "terraform", "e2e")
+NATIVE_WINDOWS = "native:windows-2022"
+HISTORY = "candidate-history"
+RECEIPT_SLOTS = {
+    ORIGINAL: CORE + (NATIVE_WINDOWS,),
+    "b" * 40: CORE + (NATIVE_WINDOWS, HISTORY),  # Synthetic landing order only.
+    UBUNTU: CORE,
+    COMBINED: CORE + (HISTORY,),
+}
+OCCURRENCES = (
+    ("pull_request", "opened", True),
+    ("pull_request", "synchronize", False),
+    ("merge_group", "checks_requested", None),
+    ("push", "push", None),
+    ("workflow_dispatch", "workflow_dispatch", None),
+)
+
+
+def receipt_fixture(blob, occurrence, run=100):
+    event, action, draft = occurrence
+    head = "1" * 40
+    tested = "2" * 40 if event in ("pull_request", "workflow_dispatch") else head
+    candidate = dict(
+        workflow=398048547,
+        blob=blob,
+        event=event,
+        action=action,
+        draft=draft,
+        run=run,
+        attempt=2,
+        head=head,
+        tested=tested,
+    )
+    results = dict.fromkeys(RECEIPT_SLOTS[blob], "success")
+    receipts = []
+    for leg in results:
+        # Validated dispatch checks out the head except for #235's resolved test merge.
+        checkout = head if event == "workflow_dispatch" and leg != HISTORY else tested
+        receipts.append(
+            dict(candidate, leg=leg, checkout=checkout, scope="full", terminal="success")
+        )
+    return candidate, results, receipts
+
+
+def receipt_mutations(receipt):
+    """One deliberate difference per case; retain candidate SHA for substitution cases."""
+    yield "checkout", "3" * 40
+    yield "head", "4" * 40
+    yield "tested", "5" * 40
+    yield "workflow", 457635107
+    yield "blob", "6" * 40
+    yield "run", receipt["run"] - 1
+    yield "attempt", 1
+    yield "event", "schedule"
+    yield "action", "reopened"
+    yield "draft", not receipt["draft"]
+    for scope in ("draft-only", "shadow", "partial", "profile", "notice"):
+        yield "scope", scope
+    for terminal in ("skipped", "failure", "timed_out", "cancelled", None):
+        yield "terminal", terminal
+    if receipt["leg"] == HISTORY:
+        yield "leg", "repository-history"
+        yield "leg", NATIVE_WINDOWS
+    if receipt["leg"] == NATIVE_WINDOWS:
+        yield "leg", HISTORY
+
+
+def receipt_faults(receipts, index):
+    row = receipts[index]
+    if index == 0:
+        yield "empty", []
+    yield "missing", receipts[:index] + receipts[index + 1 :]
+    yield "duplicate", [*receipts, row.copy()]
+    for field, value in receipt_mutations(row):
+        changed = receipts.copy()
+        changed[index] = row | {field: value}
+        yield field, changed
+
+
+@pytest.mark.parametrize("blob", RECEIPT_SLOTS)
+@pytest.mark.parametrize("occurrence", OCCURRENCES)
+def test_receipt_fixture_membership_and_single_faults(blob, occurrence):
+    candidate, results, receipts = receipt_fixture(blob, occurrence)
+    assert set(results) == {row["leg"] for row in receipts}
+    assert set(CORE) <= results.keys()
+    assert (NATIVE_WINDOWS in results) == (blob not in (UBUNTU, COMBINED))
+    assert (HISTORY in results) == (blob not in (ORIGINAL, UBUNTU))
+    assert len(receipts) == len(results)
+    assert all(result == "success" for result in results.values())
+    assert results.keys() == {r["leg"] for r in receipts if r["terminal"] == "success"}
+    for i, row in enumerate(receipts):
+        leg = row["leg"]
+        assert all(row[key] == value for key, value in candidate.items())
+        for field, changed in receipt_faults(receipts, i):
+            legs = [r["leg"] for r in changed]
+            if field == "empty":
+                assert not legs and results
+                continue
+            if field == "missing":
+                assert results.keys() - set(legs) == {leg}
+                continue
+            if field == "duplicate":
+                assert legs.count(leg) == 2 and changed[:-1] == receipts
+                continue
+            assert len(changed) == len(results)
+            assert [j for j, r in enumerate(changed) if r != receipts[j]] == [i]
+            assert {key for key in row if row[key] != changed[i][key]} == {field}
+            if field == "leg":
+                assert results.keys() - set(legs) == {leg}
+            if field in ("workflow", "leg", "scope"):
+                assert changed[i]["checkout"] == row["checkout"]
 
 
 class History:
