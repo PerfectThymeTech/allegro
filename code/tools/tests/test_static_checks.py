@@ -374,7 +374,7 @@ def test_publication_rejects_private_feed_without_echoing_url(publication, tmp_p
 
 @pytest.mark.parametrize("indexed_private", [False, True])
 def test_publication_move_ignores_missing_worktree_paths_but_keeps_index_gate(
-    publication, monkeypatch, tmp_path, indexed_private
+    publication, monkeypatch, tmp_path, capsys, indexed_private
 ):
     from types import SimpleNamespace
 
@@ -394,8 +394,15 @@ def test_publication_move_ignores_missing_worktree_paths_but_keeps_index_gate(
     monkeypatch.setattr(
         publication,
         "check_git",
-        lambda root: seen.append("index-and-history") or int(indexed_private),
+        lambda root: seen.append("legacy-index-and-history") or 0,
     )
+
+    def index(root):
+        seen.append("exact-index")
+        if indexed_private:
+            raise publication.PublicationError("publication_index_contains_private_origin")
+
+    monkeypatch.setattr(publication, "check_index", index)
     original = publication.check_paths
 
     def paths(values, root):
@@ -404,7 +411,9 @@ def test_publication_move_ignores_missing_worktree_paths_but_keeps_index_gate(
 
     monkeypatch.setattr(publication, "check_paths", paths)
     assert publication.main() == int(indexed_private)
-    assert seen == ["index-and-history"]
+    assert seen == ["legacy-index-and-history", "exact-index"]
+    error = capsys.readouterr().err
+    assert ("publication_index_contains_private_origin" in error) == indexed_private
 
 
 def test_publication_accepts_public_package_origins(publication, tmp_path):

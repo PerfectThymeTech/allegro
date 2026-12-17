@@ -406,7 +406,7 @@ uv run --project code/tools --no-sync python code/tools/scripts/check_publicatio
 
 | Entry point | What `check_publication.py` checks | What a pass does not prove |
 |---|---|---|
-| Local command above or `publication-origins` in pre-commit | `check`: tracked and nonignored untracked files, the index and history reachable from local refs | No coverage of unfetched refs or changes staged later |
+| Local command above or `publication-origins` in pre-commit | `check`: tracked and nonignored untracked files, the exact index (including binary blobs), and history reachable from local refs | No coverage of unfetched refs or changes staged later |
 | Same command in a shallow checkout | `check` sees only available history | A clean tip says nothing about missing ancestors |
 | Contributor or agent commit hook | `index`: the active staged snapshot after earlier listeners, including binary blobs and files absent on disk | Not unstaged changes or prior commits |
 | Contributor or agent push hook | `outbound`: each proposed tip minus its advertised destination history. A new ref needs every reachable commit; deletions send none | Stale tracking refs and other remotes cannot establish a baseline. Running without Git's update stream tests no updates |

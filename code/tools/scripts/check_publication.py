@@ -556,7 +556,11 @@ def check(root: Path) -> int:
     paths = [path for path in paths if path.exists() or path.is_symlink()]
     if not paths:
         raise PublicationError(INVALID)
-    return max(check_paths(paths, root), check_git(root))
+    if max(check_paths(paths, root), check_git(root)):
+        return 1
+    # Keep the legacy checks, but don't accept a clean result without reading binary index blobs.
+    check_index(root)
+    return 0
 
 
 def check_repository(root: Path) -> int:

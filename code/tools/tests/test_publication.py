@@ -132,6 +132,14 @@ def test_check_sees_staged_origin_behind_clean_worktree(repository: Path):
     assert result.stderr.strip() == "publication_index_contains_private_origin"
 
 
+def test_check_sees_staged_binary_origin_behind_clean_worktree(repository: Path):
+    (repository / LOCK).write_bytes(b"\0\xff" + PRIVATE.encode())
+    run(repository, "git", "add", str(LOCK))
+    (repository / LOCK).write_text(PUBLIC, encoding="utf-8")
+    result = run(repository, sys.executable, str(GUARD), "check", expected=1)
+    assert result.stderr.startswith(f"{LOCK.as_posix()}: publication_index_contains_private_origin")
+
+
 def test_check_sees_reverted_origin_in_local_history(repository: Path):
     (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
     run(repository, "git", "commit", "-am", "Change lock")
