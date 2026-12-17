@@ -30,9 +30,17 @@ def activate(config):
         "--output=test-results/playwright",
     ):
         return None
-    if config.args != ["tests"] or any(
-        config.getoption(name) for name in ("collectonly", "keyword", "markexpr", "deselect", "ignore", "ignore_glob")
-    ):
+    # Options can also arrive through PYTEST_ADDOPTS, so check the parsed values too.
+    excluded = (
+        "collectonly",
+        "keyword",
+        "markexpr",
+        "deselect",
+        "ignore",
+        "ignore_glob",
+        "override_ini",
+    )
+    if config.args != ["tests"] or any(config.getoption(name) for name in excluded):
         return None
     try:
         run_id, attempt, platform = key.split(":")

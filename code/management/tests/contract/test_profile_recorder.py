@@ -149,17 +149,39 @@ def test_partial_invocations_do_not_activate_recorder(session, extra, monkeypatc
     assert session.api.activate(config) is None
 
 
-@pytest.mark.parametrize("option", ["ignore", "ignore_glob"])
-def test_environment_supplied_ignores_do_not_activate_recorder(session, option, monkeypatch):
-    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", f"local-{'a' * 32}:1:local")
-    config = SimpleNamespace(
-        invocation_params=SimpleNamespace(
-            args=("-q", "--tb=short", "--output=test-results/playwright")
-        ),
-        args=["tests"],
-        getoption=lambda name: ["tests/browser"] if name == option else None,
-    )
-    assert session.api.activate(config) is None
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("ignore", ["tests/browser"]),
+        ("ignore_glob", ["tests/browser"]),
+        ("override_ini", ["python_files=test_health.py"]),
+    ],
+)
+def test_environment_supplied_collection_options_do_not_activate_recorder(
+    session, option, value, monkeypatch
+):
+    run_id = "local-" + "a" * 32
+    session.recorder.run.update(run_id=run_id, platform="local")
+    session.recorder.checkpoint()
+    monkeypatch.setattr(session.api, "CHECKPOINT", session.path)
+    registered = []
+
+    def config(selected):
+        monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", f"{run_id}:1:local")
+        return SimpleNamespace(
+            invocation_params=SimpleNamespace(
+                args=("-q", "--tb=short", "--output=test-results/playwright")
+            ),
+            args=["tests"],
+            getoption=lambda name: value if name == selected else None,
+            pluginmanager=SimpleNamespace(register=lambda *args: registered.append(args)),
+        )
+
+    assert session.api.activate(config(option)) is None
+    assert registered == []
+    # The same fresh export activates once the environment-supplied option is absent.
+    assert session.api.activate(config(None)) is not None
+    assert len(registered) == 1
 
 
 def test_full_run_requires_a_fresh_matching_export(session, monkeypatch):
