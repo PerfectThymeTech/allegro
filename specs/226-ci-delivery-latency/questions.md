@@ -2,12 +2,19 @@
 feature: 226-ci-delivery-latency
 gate: analyze
 round: 10
-status: open
+status: answered
 ---
 
 # Design decisions and approval
 
-## Q10: Renewed approval for the offline task order
+## Answered question: analysis pass 10
+
+### Q10: Renewed approval for the offline task order
+
+[Q10:A by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7812113888)
+approves `a651d87b` and resumes offline work at T016. T015 and T029 remain
+mandatory before convergence. All four Q8 review deferrals and operational
+restrictions stand.
 
 **Question:** Do you approve the offline-only spec, plan and reordered tasks at a651d87b (T016–T028 by phase, then T030, T015 and T029), retaining all mandatory pre-merge evidence and the four Q8 review deferrals?
 
