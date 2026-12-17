@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -49,3 +49,5 @@ on the human's behalf.
 - 2026-12-17 — Tasks created: T001 deterministic red regression before T002 narrow fix and Windows validation; unchanged Linux coverage.
 - 2026-12-17 — Analyze passed after 1 pass at 4a66b4db: FR-001, FR-002, SC-001 and SC-002 covered by T001 and T002. No unresolved findings, accepted risks or unchecked checklist items. Waiting for explicit approval of the spec, plan and tasks.
 - 2026-12-17 — Approved for implementation by @marvinbuss [Q1: A](https://github.com/PerfectThymeTech/allegro/pull/272#issuecomment-7810734911) at 423b7c60ff17b9306113c886a69f0f59226dbaf0: spec, plan and T001-T002, regression first, then fallback-only fix and Windows verification; preserve ownership, cleanup, privacy and genuine failures. No merge or operational action.
+- 2026-12-17 — Implement session: T001-T002 (phase 1, US1), approved for implementation by @marvinbuss at 423b7c60. Requirements checklist 8/8, none unchecked.
+- 2026-12-17 — T001 red on Windows, CPython 3.14.10, pytest 9.2.0, psutil 7.2.2, unmodified supervisor at 0a8af4fd: test_smoke.py -k fallback_kill, 4 failed as expected at ci.py:536, 1 passed. NoSuchProcess and ProcessLookupError masked TimeoutExpired; missing process prevented incomplete-output and privacy checks. AccessDenied propagated. Ruff lint and format passed.
