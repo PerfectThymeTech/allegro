@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 2
+converge_passes: 3
 converge_gap_passes: 1
 review_rounds: 2
 updated: 2026-12-17
@@ -101,3 +101,7 @@ on the human's behalf.
 - 2026-12-17 — Review evidence: staged binary and two candidate-base fixtures failed before their fixes. Afterward, 68 publication tests and 9 focused static tests passed; Ruff and edited-document link checks passed. Workflow and native jobs remain for hosted CI.
 - 2026-12-17 — review round 2: 1 applied, 0 rejected, 0 escalated
 - 2026-12-17 — Review evidence (FR-004, T016/T023): eight recovery-link cases failed before the fix; all 68 publication tests and eight focused static tests passed after it. Ruff and edited-document link checks passed. Range diagnostics retain the introducing SHA, and full-history matches now link recovery without a SHA.
+- 2026-12-17 — PR #235 review fixes under approved T009–T012, T017–T019 and T023. Decisions [history](https://github.com/PerfectThymeTech/allegro/pull/235#discussion_r4959838940), [ownership](https://github.com/PerfectThymeTech/allegro/pull/235#discussion_r4959839005), [output](https://github.com/PerfectThymeTech/allegro/pull/235#discussion_r4959838916), [handoff](https://github.com/PerfectThymeTech/allegro/pull/235#discussion_r4959839163) and [recovery](https://github.com/PerfectThymeTech/allegro/pull/235#pullrequestreview-6384148205). c8f15979 retained #253; c023295d removed pre-scan sync after the isolated lock fixture failed on json5. 2c141663 covers parent-first exit, timeout, interruption, split output, raw privacy markers and a real failed synthetic build through both collector scans. e7517685 locates affected refs and the first introduction from the fixed diagnostic.
+- 2026-12-17 — Convergence pass 3 at 167fddc6: 15 FR, 5 SC, 15 scenarios, 9 edge cases, 4 plan decisions, 17 active principles and 23 tasks checked; no new implementation tasks. Focused pytest: Windows 144 passed, 3 platform skips (symlinks and chmod); Linux 147 passed. Ruff, pins, module checks, edited-file secrets and whitespace, 230 document link/structure checks and isolated complete history passed. No uploads, live tests or hosted dispatch. Full application CI and independent reviews remain required.
+- 2026-12-17 — Publication evidence: isolated GitHub merge c06e48b7 for e7517685 passed candidate; separate fresh all-ref checkout passed check --require-complete (17/17 advertised heads and tags, no drift). The shared developer checkout correctly rejected unrelated local-only histories. The documented Git Bash probe located 75b15452 on four unadvertised tips and passed for 167fddc6. No existing refs were removed or rewritten.
+- 2026-12-17 — converged after 3 pass(es); focused tests green
