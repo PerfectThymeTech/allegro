@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -76,3 +76,6 @@ on the human's behalf.
 - 2026-12-16 — paused after T005: Phase 2: Foundation done
 - 2026-12-17 — resumed: T006 at b990561, PR #236 comment 7789946201. Standard for approved offline reporting and opt-in numeric instrumentation: no changed validation, authority, dispatch, new access or scheduled cost. Enhanced review and renewed approval needed before affected workflow or trust-boundary changes.
 - 2026-12-17 — implement session: T006–T012 (Phase 3 independent reporting only; pause before shared workflows)
+- 2026-12-17 — T006–T012 at a4b1093: independent reporting only. Synthetic 416-run quota recovery matched the reference after a late retry. #253 Windows validation is a separate diagnostic reader, not routine proof. Pester: 34 passed, 0 failed, 0 skipped; opt-in counts matched. No live baseline, weekly operation or per-job overhead qualification claimed.
+- 2026-12-17 — Stopped before T013 at maintainer request (PR #236 comment 7789946201). Implement Q1 awaits #253 design reconciliation. Prior approval at ced6128 does not authorize revised inventories or workflow changes. Reopen affected gates and obtain renewed approval and Enhanced review before affected work. No scheduling, permission, selection, gate or workflow changes.
+- 2026-12-17 — Verification: 783 tools tests passed, 4 existing opt-in Linux image cases skipped. CodeQL reported zero Python alerts through a9f1a18; the final rerun after the isolated Windows reader timed out. Full hosted evidence remains outstanding. Awaiting human Q1 before T013.

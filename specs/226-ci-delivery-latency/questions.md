@@ -1,16 +1,40 @@
 ---
 feature: 226-ci-delivery-latency
-gate: analyze
-round: 4
-status: answered
+gate: implement
+round: 1
+status: open
 ---
 
-# Implementation approval
+# Implementation pause before T013
+
+## Q1: Reconcile the approved inventory and workflow ownership
+
+**Question:** Should we revise the #226 design now against [#253](https://github.com/PerfectThymeTech/allegro/pull/253), or wait for its final workflow revision?
+
+**Recommended:** A — reconcile the design now and seek fresh approval after analysis. Leave shared workflow edits to dedicated PRs.
+
+The [Windows decision](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7789946201)
+is settled. The [approved inventory](contracts/delivery.md#candidate-inventory)
+still lists Windows for both candidate variants. Preserve that history, but after
+#253 require Ubuntu native, images, Terraform and journey for routine candidates,
+plus the existing history job once #235 integrates. Keep all four independent
+checks. Nightly and manual Windows results never supply a candidate receipt.
+
+- **A:** Reconcile the spec, plan, receipts, coverage, tasks and #238 handoff
+  with those boundaries. Use the actual landed workflow digest before classifying
+  new cohorts. Reopen affected gates, obtain the required independent review
+  and return for approval before any conflicting implementation.
+- **B:** Keep T013 and later tasks paused until #253 lands.
+
+Reply `@copilot Q1: A` or `@copilot Q1: B` on #236. Neither answer authorizes
+workflow edits, new permissions, dispatch or selection enforcement.
+
+## Prior implementation approval
 
 Analysis pass 4 found no unresolved findings or accepted risks. All
 16 [requirements checklist](checklists/requirements.md) items pass.
 
-## Q2: Implementation approval
+### Q2: Implementation approval
 
 **Question:** Do you approve the spec, plan, and tasks for implementation?
 
