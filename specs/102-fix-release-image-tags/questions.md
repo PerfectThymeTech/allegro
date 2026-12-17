@@ -2,10 +2,10 @@
 feature: 102-fix-release-image-tags
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
-# Analysis pass 3: publication ownership and cutover
+# Analysis pass 3: publication ownership and cutover (answered)
 
 **Design decisions only.** The [four maintainer decisions](spec.md#session-2026-12-17)
 stand. The [earlier approval](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7743572590)
@@ -15,10 +15,10 @@ on hold.** The ledger does not stop either workflow. Do not use the current
 rerun or direct-copy instructions as authorization. Limit recovery to
 read-only inspection and escalation.
 
-Answer both questions in one [PR comment](https://github.com/PerfectThymeTech/allegro/pull/196)
-using `@copilot Q1: A, Q2: A` or your alternatives. Identify the responsible
-owners or link their reviews. Answers guide design revisions; they do not
-grant permissions or authorize implementation, operations or merge.
+The maintainer answered both questions in [PR comment 7799683748](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7799683748).
+These answers guide design revisions; they do not grant permissions or
+authorize implementation, operations or merge. Independent release/registry,
+CI, security/identity and Azure platform reviews remain outstanding.
 
 ## Q1: Journal ownership and publisher access
 
@@ -30,6 +30,8 @@ exclude. A package token does not grant Azure access. The publisher must
 not be able to clear its own uncertain write.
 
 **Recommended:** A — Azure platform owns storage and restore; release engineering owns recovery; security reviews narrowly scoped federation. Revise FR-010 before any grant.
+
+**Answer (@marvinbuss):** A. Azure platform owns storage and restore; release engineering owns recovery; security reviews short-lived, table-scoped federation for trusted publishing jobs only. Publishers may read and insert claims and read decisions, but cannot clear their own uncertainty. A separate maintainer appends audited decisions with independent registry-owner evidence. PRs, classification and smoke stay unprivileged.
 
 | Option | Design consequence |
 | --- | --- |
@@ -49,6 +51,8 @@ Constitution XIII requires dedicated ownership of shared changes. Neither
 option permits leaving that wiring here or resuming an unguarded writer.
 
 **Recommended:** A — prove a fail-closed hold first, coordinate the existing YAML transfer to a dedicated CI-owner PR, and permit only guarded recovery after separate activation.
+
+**Answer (@marvinbuss):** A. CI and release owners establish and prove a protected hold for both writers before transferring the existing workflow diff to a dedicated CI-owner PR. Proof must cover old refs, historical reruns, missing or invalid activation settings and direct manual copies. Interim recovery is read-only. Future missing-only repair requires audited clearance, fresh checks and a new exclusive claim.
 
 | Option | Design consequence |
 | --- | --- |

@@ -1,7 +1,12 @@
 # Publication state
 
-**Proposed, not provisioned.** GHCR tags and the destination journal
-survive the job. The journal answers whether another write is safe; the
+**Proposed, not provisioned.** Azure platform owns journal storage and
+restore; release engineering owns recovery; security reviews federation.
+The existing workflow and manual repair path remain capable of writes, so
+this model does not establish an enforced hold. Until the protected hold and
+cutover are proven, publication and repair remain prohibited and interim
+recovery is read-only. GHCR tags and the destination journal survive the job.
+The journal answers whether another write is safe; the
 registry answers what is present. Neither the job summary nor the expiring
 provenance artifact is a lock. Keep the following run-local values:
 
@@ -18,8 +23,8 @@ provenance artifact is a lock. Keep the following run-local values:
 | Record | Key and contents | Authority |
 | --- | --- | --- |
 | Destination | `key`: SHA-256 of canonical UTF-8 `host/path:tag`. Compare the stored tuple, not only the hash. | Fixed registry host, allowlisted package and exact validated tag. No commit/run component in a **version** key. Distinct packages and versions remain independent. |
-| Claim | `slot`: destination partition and fixed-width generation starting at 1. `identity`: schema/epoch, original tuple, unpredictable attempt ID, commit, run ID and attempt, image, operation and service timestamp. `expected`: frozen manifest SHA-256 for version/repair; scanned config SHA-256 and build reference for commit. Never assume the config hash is the manifest hash. | Insert once by the authorized writer. No upsert, renewal, reuse, delete or expiry. Only an acknowledged new insert allows its still-running owner to dispatch once. |
-| Decision | `binding`: separate table, same partition and generation, exact attempt ID, epoch and expected evidence. `disposition`: `taken` or `cleared`. `audit`: observed digest if present, immutable incident/evidence reference, reviewer and deciding actor IDs, reason code and service time. | Create-only maintainer role after independent review. No free text, credentials, customer data or body dumps. One decision per generation; a stale decision never covers a later claim. |
+| Claim | `slot`: destination partition and fixed-width generation starting at 1. `identity`: schema/epoch, original tuple, unpredictable attempt ID, commit, run ID and attempt, image, operation and service timestamp. `expected`: frozen manifest SHA-256 for version/repair; scanned config SHA-256 and build reference for commit. Never assume the config hash is the manifest hash. | Trusted publishers may read and insert claims only. No upsert, renewal, reuse, delete or expiry; publishers cannot clear or otherwise resolve uncertainty. Only an acknowledged new insert allows its still-running owner to dispatch once. |
+| Decision | `binding`: separate table, same partition and generation, exact attempt ID, epoch and expected evidence. `disposition`: `taken` or `cleared`. `audit`: observed digest if present, immutable incident/evidence reference, reviewer and deciding actor IDs, reason code and service time. | Separately authenticated maintainer appends one decision after independent registry-owner evidence. No publisher may append or alter decisions. No free text, credentials, customer data or body dumps. One decision per generation; a stale decision never covers a later claim. |
 
 **Effective state, not a mutable flag:** a claim blocks forever unless the
 matching generation is cleared. A verified matching registry observation

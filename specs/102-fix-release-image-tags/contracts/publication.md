@@ -4,15 +4,18 @@
 
 Keep `push` to `main`, `v*` tag pushes and `workflow_dispatch`. Ignore
 deletion events. Require repository ID `1430241032`. The workflow and
-`classify` job each have exactly `contents: read`. `publish` and `release`
-each have exactly `contents: read` and `packages: write`. Guard both on
-repository ID, classifier success and matching mode. Permit only the two
+`classify` job each have exactly `contents: read`. After the hold and
+activation prerequisites pass, `publish` and `release` each have exactly
+`contents: read`, `packages: write` and `id-token: write`. Guard both on
+repository ID, classifier success and matching mode. PR, classifier and smoke
+jobs receive neither package-write nor OIDC permission. Permit only the two
 [organization image paths](../data-model.md). Never delete or prune.
 
-The following additions are **proposed**. The identity proposal in
-[the plan](../plan.md#storage-and-access-proposal-for-review) is blocked
-on human analysis and dedicated access review. Until then FR-010 applies
-unchanged, the new writer is disabled and affected retries stay on hold.
+The journal-backed writer and short-lived identity are **design direction
+only**, not implemented or granted. The existing workflow and manual repair
+path can still write; this contract does not enforce a hold. Until the
+protected hold and cutover are independently proved, no publication, retry
+or repair is authorized, and recovery is read-only inspection and escalation.
 
 Read `GITHUB_REF` as data. Emit `mode=release` and `version` only for the
 anchored `refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)` match with at most 128
@@ -33,6 +36,18 @@ either publisher. Never interpolate untrusted refs into a shell program.
   push only that tag, then `anonymous-pull`. Write the digest returned by
   that complete pull to the summary with `verified=yes`. Do not resolve
   the tag a second time for reporting.
+
+## Protected hold and legacy cutover (FR-009–010, FR-019)
+
+Before any transfer or activation of image-writing workflows, CI and release
+owners must establish and independently prove a protected, fail-closed hold
+for both current writers and direct manual copies. Proof must cover old refs,
+historical reruns, missing or invalid activation settings and unguarded manual
+copies. Move the existing shared workflow diff to a dedicated CI-owner PR only
+after this evidence exists and without an unheld transition. Until then, this
+contract does not assert that any hold is enforced and all recovery guidance
+is read-only. Missing, invalid or absent activation denies writes; there is
+no fallback to an older workflow or manual copy.
 
 **Commit export and proof.** Export `linux/amd64` with the Docker exporter
 and push only that platform. Keep Buildx minimal provenance separate from
@@ -154,6 +169,16 @@ insert-only. The protected platform owner supplies an expected account,
 schema and epoch plus a read-only initialization marker. Never auto-create
 an empty journal, switch accounts or trust a secondary on failure.
 
+**Ownership and access.** Azure platform owns journal storage and restore;
+release engineering owns recovery; security reviews federation and role
+separation. Trusted publishers may read claims and decisions and insert
+claims only. They cannot append decisions, clear claims, update or delete
+records, or otherwise resolve their own uncertainty. A separately
+authenticated maintainer may append one audited decision for the exact
+attempt, only with independent registry-owner evidence. The role tests must
+prove both allowed and denied operations. PR, classifier and smoke identities
+receive no journal or OIDC access.
+
 1. Under existing serialization, read the marker and destination history
    from the authoritative primary. Validate identity, record shape and
    continuity. Bound each query to 64 generations per destination and
@@ -257,7 +282,12 @@ reused PID. Skip readback on unconfirmed shutdown. Normal positive exit
 codes remain distinct from signal deaths. A definite pre-dispatch failure
 can be reported as such; no error code alone clears a claim. Never retry.
 
-The runbook must give the release maintainer these recovery steps:
+Until the protected hold and authorized cutover are independently proven,
+the runbook must give read-only inspection and escalation only. Do not retry,
+copy, repair or otherwise write during this interim period. After separate
+activation, any missing-only repair must use audited clearance, fresh checks
+and a new exclusive claim; the runbook must give the release maintainer these
+recovery steps:
 
 1. Withhold deployment. Retrieve the original SHA, version and **both**
    preflight digests from the failed run. Inspect both tags for both images;

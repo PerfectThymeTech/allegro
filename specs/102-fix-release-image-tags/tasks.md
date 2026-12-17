@@ -101,7 +101,7 @@ recorded in [gates.md](gates.md). Hold affected retries, repairs and
 releases. No task here authorizes shared YAML, live infrastructure or
 permission changes.
 
-- [ ] T038 Record the approved trust model and linked, separately owned platform and CI work in `specs/102-fix-release-image-tags/gates.md`. Verify the protected publication hold, safe defaults and unchanged role checks before enabling any integration. No work on a live target (FR-010, FR-017–018).
+- [ ] T038 Record the approved trust model, independent review evidence and linked, separately owned platform and CI work in `specs/102-fix-release-image-tags/gates.md`. Before transferring the existing workflow diff or enabling integration, CI and release owners must prove a protected hold for both writers and direct manual copies, including old refs, historical reruns and absent/invalid activation settings. The dedicated CI-owner PR must test this hold and exact permissions for trusted publishers, PRs, classifier and smoke. Do not edit shared workflow wiring or work on a live target in this feature PR (FR-010, FR-019, FR-017–018, SC-007).
 
 ## Phase 8: US1 — interrupted copies and content proof (P1)
 
@@ -121,8 +121,8 @@ one total write and zero B writes with a shared fake primary; a separate
 unrelated destination remains available.
 
 - [ ] T043 [US3] In `code/tools/tests/test_publish_release.py` and `code/tools/tests/test_verify_published_images.py` reproduce the two-run race for both packages, commit and moved version, cancellation after claim, lost acknowledgment, simultaneous inserts, partial reservations, stale/unauthorized clearance and unavailable state. Include manual repair and a prior confirmed write (FR-002, FR-004–005, FR-012–014, FR-017–018, SC-003, SC-005).
-- [ ] T044 [US3] Implement the approved insert-only adapter in `code/tools/scripts/publication_state.py` and its isolated tests in `code/tools/tests/test_publication_state.py`. Map [data-model.md](data-model.md#persistent-evidence) `Destination.key`, `Claim.slot`, `Claim.identity`, `Claim.expected`, `Decision.binding`, `Decision.disposition` and `Decision.audit`. Verify conditional conflicts, record limits, epoch and complete reads, denied mutations, redaction and no fallback (FR-017–018).
-- [ ] T045 [US3] Integrate T044 with `code/tools/scripts/publish_release.py` and commit/repair entry points under `code/tools/scripts/`. Require both exclusive claims before either release write, independent commit guards, no replay after failure, and the same guarded missing-only repair. Cover [data-model.md](data-model.md) `Pair.ready`, `Candidate.blockers` and `Outcome.write`. Block integration until dedicated workflow wiring and platform prerequisites are independently reviewed (FR-001–005, FR-010–014, FR-017–018).
+- [ ] T044 [US3] Implement the approved insert-only adapter in `code/tools/scripts/publication_state.py` and its isolated tests in `code/tools/tests/test_publication_state.py`. Map [data-model.md](data-model.md#persistent-evidence) `Destination.key`, `Claim.slot`, `Claim.identity`, `Claim.expected`, `Decision.binding`, `Decision.disposition` and `Decision.audit`. Verify conditional conflicts, record limits, epoch and complete reads, redaction, no fallback, publisher read/insert-claim/read-decision permissions, and denied decision writes or claim clearing (FR-017–018).
+- [ ] T045 [US3] Integrate T044 with `code/tools/scripts/publish_release.py` and commit/repair entry points under `code/tools/scripts/`. Require both exclusive claims before either release write, independent commit guards, no replay after failure, and the same guarded missing-only repair. Cover [data-model.md](data-model.md) `Pair.ready`, `Candidate.blockers` and `Outcome.write`. Block integration until the protected hold and dedicated CI/platform prerequisites are independently reviewed and approved (FR-001–005, FR-010, FR-014, FR-017–019).
 
 ## Phase 10: US2 — recovery and continuity (P2)
 
@@ -130,12 +130,12 @@ unrelated destination remains available.
 An unresolved write still blocks; authorized clearance only permits a
 fresh preflight.
 
-- [ ] T046 [US2] In `code/tools/tests/test_publish_release.py` cover simultaneous missing-source and hold diagnostics, false clearance, proven non-dispatch and partial recovery. Align `docs/runbooks/image-publishing.md` with the [journal protocol](contracts/publication.md#destination-journal), owner escalation, cutover inventory, no blind reruns, incident evidence and rollback without removing holds (FR-003, FR-009, FR-013, FR-017–018).
+- [ ] T046 [US2] In `code/tools/tests/test_publish_release.py` cover simultaneous missing-source and hold diagnostics, false clearance, proven non-dispatch and partial recovery. Keep interim `docs/runbooks/image-publishing.md` recovery read-only; after separately authorized activation, document missing-only repair with audited clearance, fresh checks and a new exclusive claim, plus owner escalation, cutover inventory, no blind reruns, incident evidence and rollback without removing holds (FR-003, FR-009, FR-013, FR-017–019).
 
 ## Phase 11: Integration and closure
 
 - [ ] T047 [US1] In `code/tools/scripts/test_images.py` and `code/tools/tests/test_image_scans.py` exercise the [isolated Linux round trip](quickstart.md#isolated-linux-round-trip) for both canonical exports and real `code/tools/scripts/commit_provenance.py` checks. Assert usable content and unchanged digests, negative evidence, loopback-only destinations, owned cleanup, unchanged health/browser and audit gates. Coordinate any shared workflow edits separately; missing actual CI evidence blocks completion (FR-001, FR-005–008, FR-016, SC-001, SC-006).
-- [ ] T048 Run `specs/102-fix-release-image-tags/quickstart.md` including the new state tests and require both real smoke proofs on the reviewed head. Update `docs/testing.md`, `docs/runbooks/image-publishing.md` and `specs/102-fix-release-image-tags/gates.md` with evidence, limitations, independent review and pending activation owner. Do not activate or publish (FR-008–010, FR-014–018, SC-001–006).
+- [ ] T048 Run `specs/102-fix-release-image-tags/quickstart.md` including the new state tests and require both real smoke proofs on the reviewed head. Update `docs/testing.md`, `docs/runbooks/image-publishing.md` and `specs/102-fix-release-image-tags/gates.md` with evidence, limitations, independent reviews and pending activation owner. Keep recovery read-only until protected cutover evidence is complete. Do not activate or publish (FR-008–010, FR-014–019, SC-001–007).
 
 **Dependencies:** T038 precedes all new work. T039 and T040 can run in
 parallel, then T041 and T042. T043 → T044 → T045 depends on those

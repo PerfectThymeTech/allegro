@@ -2,11 +2,13 @@
 
 **Branch**: `copilot/fix-publish-images-release-tag` | **Revised**: 2026-12-17 | **Spec**: [Release tags](spec.md)
 
-**Input**: Issue #102, [earlier decisions](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7742596503)
-and [four round-12 decisions](spec.md#session-2026-12-17). **Enhanced, proposed only.**
+**Input**: Issue #102, [earlier decisions](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7742596503),
+[four round-12 decisions](spec.md#session-2026-12-17) and the [round-13 access and cutover decisions](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7799683748). **Enhanced, design only.**
 This revision supersedes the assumption that run-local evidence is enough.
-Keep the four findings open. Hold affected retries, repairs and releases.
-No code, workflow, access, registry, infrastructure or activation authorization follows from this plan.
+Keep the review threads open. Treat affected releases, retries, repairs and
+other registry writes as prohibited; this plan does not enforce a hold.
+No code, workflow, access, registry, infrastructure or activation
+authorization follows from this plan.
 
 ## Summary
 
@@ -46,7 +48,7 @@ and a real isolated round trip tests the tools used to produce that image.
 | Principles | Before research and after design |
 | --- | --- |
 | I, IV–VIII, XVII–XVIII | Retain the public GHCR exception in [Security](../../docs/security.md). Delivery metadata only; no call path, frontend, new application service, model or agent behavior. Azure platform owner must separately review provision, quotas, cost and recovery. |
-| II, XV | Keep repository-ID guards, action SHAs, pinned scanner, job-scoped package writes and no deletion. Validate refs, digest and registry answers; redact command output. Test invalid input, authorization, scan failures and anonymous verification. |
+| II, XV | Keep repository-ID guards, action SHAs, pinned scanner, job-scoped package writes and no deletion. Validate refs, digest and registry answers; redact command output. Test invalid input, authorization, scan failures and anonymous verification. OIDC and journal access remain disabled until the protected hold is proven and separately approved. |
 | III | Record boundaries and sequence below, update the publishing runbook with operations, failure and recovery in the implementation change, validate Markdown and render Mermaid. |
 | IX, X, XII | Restore immutable tags under #102. Reproduce both defects first; run new and existing contracts in `ci.py check`. No skipped tests, release or merge on missing evidence. |
 | XI, XIII, XIV | Implementation, convergence and approval reopened. Only feature artifacts now. Infrastructure and any new shared YAML each require dedicated work. No automated merge, activation, clearance or review disposition. |
@@ -54,9 +56,10 @@ and a real isolated round trip tests the tools used to produce that image.
 
 **Pre/post design gate:** the [constitution](../../.specify/memory/constitution.md)
 requires independent release/registry, CI, security/identity and Azure platform
-owner review of this revision before renewed human approval. Privilege,
-resource and cost decisions are pending, not inherited. The original
-permissions in FR-010 remain binding. No implementation while any gate is open.
+owner review of this revision before renewed implementation approval. All four
+reviews remain outstanding; record each reviewer, decision and evidence before
+approval. Privilege, resource and cost decisions are not inherited. No
+implementation while any review or gate is open.
 
 ## Project structure
 
@@ -65,14 +68,14 @@ See [research](research.md), [run state](data-model.md),
 
 | Implementation target | Responsibility |
 | --- | --- |
-| `.github/workflows/images.yml` | Commit group, `contents: read` only for workflow and classifier. Both repository-ID-guarded publishers (independent `publish` matrix and version-locked `release`) add only `packages: write`. Share the scanner pin and policy. |
+| `.github/workflows/images.yml` | The existing shared workflow diff must move to a dedicated CI-owner PR only after FR-019's protected hold is established and proved. Future trusted publisher jobs may receive `contents: read`, `packages: write` and `id-token: write` only behind that hold and activation; classifier, PR and smoke jobs stay unprivileged. |
 | `code/tools/scripts/verify_published_images.py` | Share one read-only absence check between `tag-free` on `main` and release preflight. Require a readable package and explicit missing manifest; never infer absence from denial or an arbitrary 404. |
 | `code/tools/scripts/scan_publication.py` | One scan policy for the local build and public release digest. Evaluate unfiltered Trivy JSON in memory; return only safe categories, never raw output. |
 | `code/tools/scripts/publish_release.py` | One testable Python entry point; use `verify_published_images.py` for reads and anonymous verification, Docker for scans and exact manifest copies. Keep the verifier read-only. |
 | `code/tools/scripts/copy_process.py`, `code/tools/tests/test_copy_process.py` | Bound cleanup for a signalled leader, retain ownership until shutdown is proven, and never infer remote absence from local exit. |
 | Proposed `code/tools/scripts/publication_state.py` and matching tools tests | One narrow journal adapter shared by commit, pair and repair writers, with a fake for offline replay. Do not let anonymous verification write state. |
 | `code/tools/scripts/test_images.py`, `commit_provenance.py`, `code/tools/tests/publication_fixtures.py` | Real Linux export and local promotion; offline valid and matching-hash invalid images. Preserve actual smoke and audit jobs. |
-| `code/tools/tests/test_verify_published_images.py` | Test commit lookup, actual ref selection, both groups, local scan policy, redaction and retained build steps. Replace only obsolete job-layout assumptions with exact per-role permissions and guards; retain path, repository ID, pin, no-delete and unrelated checks. |
+| `code/tools/tests/test_verify_published_images.py` | Test commit lookup, actual ref selection, both groups, local scan policy, redaction and retained build steps. The separately owned CI PR must prove exact permissions and fail-closed hold behavior for both writers, including old refs, historical reruns, missing/invalid activation and manual copies; retain path, repository ID, pin, no-delete and unrelated checks. |
 | `code/tools/tests/test_publish_release.py` | Exercise both destinations and synthetic scan results against a fake registry and Docker recorder; assert write history, ordering, redaction, summary and exit status. |
 | `docs/runbooks/image-publishing.md` | Replace automatic bootstrap of unreadable packages with separate maintainer setup. Document both gates, displacement and partial recovery; preserve int copy, rollback and retention guidance. |
 
@@ -83,31 +86,34 @@ See [research](research.md), [run state](data-model.md),
 | Signal termination (FR-014) | Release tooling owner: distinguish POSIX signal death from an ordinary positive exit. Retain the owned session identity before reaping the leader; stop and wait for the remaining group within the existing cleanup slice. Never signal an unverified/reused group. | A surviving child, shutdown failure or expired budget leaves an unresolved claim. No readback before confirmed stop. After stop only a matching validated digest settles a signal or timeout. Test a real local launcher/child, late marker and 404. |
 | Content (FR-015) | Image owner: extend the shared anonymous verifier, not a second Docker pull. Validate configuration first, then stream descriptor bytes and decode each layer against its corresponding DiffID under one clock. | [Verification contract](contracts/publication.md#content-proof) defines limits and malformed inputs. Reuse in historical verification without allowing new indexes. |
 | Integration (FR-016) | CI owner: extend `test_images.py` invoked by the existing 30-minute Linux `images` job. Both contexts use the publication build flags, labels, filtered evidence and promotion operation. No additional lane. | [Smoke proof](quickstart.md#isolated-linux-round-trip) must pass before merge; synthetic outputs cannot replace it. If the time budget fails, stop and return measurements to the owner. |
-| Durable hold (FR-017–018) | Release engineering owns destinations and incident response. Azure platform owns journal availability and restore. Security owns identity separation and audit review. | [Journal contract](contracts/publication.md#destination-journal) and [state transitions](data-model.md) are mandatory for normal, manual and repair writers. Recovery never depends on an expiring run artifact. |
+| Durable hold (FR-017–018) | Release engineering owns recovery. Azure platform owns journal storage and restore. Security reviews identity separation and audit. | [Journal contract](contracts/publication.md#destination-journal) and [state transitions](data-model.md) are mandatory for normal, manual and repair writers. Recovery never depends on an expiring run artifact. |
 
-### Storage and access proposal for review
+## Round 13 access and cutover
+
+| Decision | Owner and approved design direction | Required evidence |
+| --- | --- | --- |
+| Journal ownership and access (FR-010, SC-004, FR-017–018) | Azure platform owns journal storage and restore; release engineering owns recovery; security reviews short-lived, table-scoped federation for trusted publisher jobs. | Publishers may read and insert claims and read decisions only; they cannot clear or mutate uncertainty. An independently authenticated maintainer may append an audited decision only with independent registry-owner evidence. PR, classifier and smoke identities remain unprivileged. Verify allowed and denied operations in role tests. |
+| Protected hold and legacy cutover (FR-009–010, FR-019) | CI and release owners establish and prove the repository/package hold for both writers before transferring existing workflow changes to a dedicated CI-owner PR. Until then interim recovery is read-only. | Evidence must show old refs, historical reruns, missing or invalid activation and direct manual copies cannot bypass the hold. A later missing-only repair requires audited clearance, fresh checks and a new exclusive claim. The hold is not currently proven or enforced by this feature design. |
+
+### Storage and access proposal
 
 Use one dedicated Azure storage account with two small tables for create-only
 claims and separately controlled decisions. No application or Terraform-state
 account, queue, daemon, timer or distributed lease. Access the primary endpoint
 only. Use table-scoped read and add permissions, never replace, upsert, delete,
-key access or role management. A publisher can add claims and read decisions,
-not issue clearance. Only a separately authenticated release maintainer can
-append a clearance, with an independent registry owner's evidence. Platform
+key access or role management. Azure platform owns storage and restore.
+Trusted publishers may read/insert claims and read decisions, never clear their
+own uncertainty. Only a separately authenticated release maintainer can
+append a clearance, with independent registry-owner evidence. Platform
 operators administer the account but do not routinely hold data roles.
 
-**Identity is a design decision, not a grant.** The existing hosted jobs
-cannot obtain an Azure workload token with FR-010's exact permissions.
-The proposed least-change route is a dedicated, protected publication
-identity federated to the approved repository/workflow and trusted ref,
-with `id-token: write` only on guarded publishing jobs. This **requires**
-an explicit FR-010/SC-004 decision and separate workflow approval before
-use. Do not assume an environment name alone restricts the workflow or
-trust arbitrary manual refs. Restrict the exact workflow identity and
-approved source revisions, exclude PR/fork and unreviewed refs, and test
-denials. No identity in smoke or classification. If permission changes are
-not accepted, retain the hold and redesign; do not substitute a long-lived
-secret or silently weaken FR-010. See [open decisions](questions.md).
+**Identity is design direction, not a grant.** Use short-lived, table-scoped
+federation for trusted publishing jobs only, after security review and the
+protected hold. Restrict the exact workflow identity and approved source
+revisions; PR/fork, classifier, smoke and unreviewed refs receive no OIDC
+permission. An environment name alone is not a trust boundary. Do not use
+long-lived secrets or silently weaken FR-010. A denied or invalid activation
+setting fails closed.
 
 ### Failure, cost and delivery boundaries
 
@@ -129,17 +135,18 @@ secret or silently weaken FR-010. See [open decisions](questions.md).
   each mean at most 156.25 MiB payload before replication, backups and logs.
   Include retained storage, transactions, audit export, network and additional
   Linux runner minutes in platform review. No region, spend or quota approved.
-- **Delivery:** separate platform issue/PR/ledger for Terraform storage,
-  protections, identity and audit; separate CI-owner issue/PR/ledger for any
-  shared `.github` wiring, including trusted writer restrictions, smoke
-  configuration if needed and disabling legacy writers. Both cite this
-  approved design revision, prove inert defaults and require their own
-  approvals. No new lane or duplicated exporter. No shared YAML in this
-  revision. Future product helper changes must not activate on merge:
-  hold publishing at the repository boundary first; unavailable or invalid
-  state configuration means no writes, never legacy fallback.
+- **Delivery:** first, CI and release owners establish and prove the protected
+  hold covering both current workflows, legacy refs/reruns and direct manual
+  copies. Only after that proof may the existing workflow diff transfer to a
+  dedicated CI-owner issue/PR/ledger. Separately owned platform work covers
+  Terraform storage, restore, identity and audit. Each PR cites this design,
+  proves safe defaults and obtains its own approval. No new lane or duplicated
+  exporter. No shared YAML or permission changes in this revision. Missing,
+  invalid or absent activation settings deny every write; there is no legacy
+  fallback. Until separately activated, all recovery remains read-only.
 - **Cutover and rollback:** before enabling, inventory and quiesce older
-  publishers, manual repair owners and unguarded reruns. Seed taken and
+  publishers, old refs, historical reruns, manual repair owners and direct
+  copies. Prove missing/invalid activation denies writes. Seed taken and
   uncertain destinations from prior evidence; freeze coverage gaps. Test
   restore with denied writes, ledger integrity and late settlement before
   granting activation for this repository. On incident disable writers,
@@ -147,6 +154,18 @@ secret or silently weaken FR-010. See [open decisions](questions.md).
   back to an unguarded writer, delete a claim or move a tag. Re-enable only
   with separate human approval. Terraform plan, apply, live qualification,
   activation and production release are distinct decisions.
+
+### Independent reviews and current status
+
+All reviews below are required before renewed implementation approval and
+remain pending; no reviewer decision is inferred from this plan.
+
+| Independent owner | Review scope | Status |
+| --- | --- | --- |
+| Release engineering / registry owner | GHCR immutability, journal ownership, recovery and registry evidence | Pending |
+| CI owner | Protected hold, legacy writer cutover, workflow job permissions and historical reruns | Pending |
+| Security / identity owner | OIDC trust conditions, table-scoped role separation, audit and denied-operation tests | Pending |
+| Azure platform owner | Journal availability, restore, quotas, cost and platform operations | Pending |
 
 ## Boundaries and sequence
 
