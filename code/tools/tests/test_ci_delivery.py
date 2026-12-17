@@ -469,6 +469,164 @@ def test_receipt_evaluation_rejects_malformed_or_unrelated_proof():
     )
 
 
+def shadow_fixture(delivery, blob=COMBINED, *, run_id=103):
+    """Synthetic draft with parallel jobs, a nested step and serial disjoint test spans."""
+    from ci_impact import classify
+
+    raw = dict(History().runs[2], id=run_id, conclusion="failure")
+    origin = datetime.fromisoformat(raw["created_at"])
+
+    def stamp(seconds):
+        return (origin + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def span(bucket, start, end, failures=0):
+        return dict(bucket=bucket, start_ms=start * 1000, end_ms=end * 1000, failures=failures)
+
+    jobs = []
+    spans = {}
+
+    def add(name, queue, duration, phases):
+        execution = run_id * 100 + len(jobs)
+        failed = any(p["failures"] for p in phases)
+        jobs.append(
+            dict(
+                id=execution,
+                name=name,
+                run_id=run_id,
+                run_attempt=1,
+                created_at=stamp(0),
+                started_at=stamp(queue),
+                completed_at=stamp(queue + duration),
+                conclusion="failure" if failed else "success",
+            )
+        )
+        spans[execution] = phases
+
+    add(
+        "Native checks (ubuntu-24.04)",
+        10,
+        60,
+        [span("quick", 0, 10, 2), span("browser", 10, 25), span("docs", 30, 40, 1)],
+    )
+    jobs[0]["steps"] = [
+        dict(
+            name="Test both applications and responsive shell",
+            started_at=stamp(10),
+            completed_at=stamp(35),
+            conclusion="failure",
+        )
+    ]
+    add("Linux image health and browser smoke", 8, 60, [span("images", 5, 25)])
+    add("Terraform tests, structure and security scan", 5, 60, [span("terraform", 5, 25)])
+    add("In-process end-to-end journey", 6, 60, [span("journey", 0, 20)])
+    add("Harness checks", 4, 12, [])
+    legs = CORE
+    if NATIVE_WINDOWS in RECEIPT_SLOTS[blob]:
+        add("Native checks (windows-2022)", 5, 60, [span("quick", 0, 10, 1)])
+        legs += (NATIVE_WINDOWS,)
+    if HISTORY in RECEIPT_SLOTS[blob]:
+        add("Candidate package history", 1, 18, [span("fixed", 0, 18, 1)])
+        legs += ("history",)
+    run = delivery.normalize_run(
+        raw,
+        {1: jobs},
+        repository=REPO,
+        tested="4" * 40,
+        workflow_sha=blob,
+        inventories={(blob, "pull_request"): legs},
+    )
+    run.draft = True
+    run.action = "opened"
+    data = delivery.Slice(REPO, START, END, END, runs={run_id: run})
+    evidence = dict(
+        head=run.head,
+        base=run.base,
+        tested=run.tested,
+        workflow_sha=blob,
+        producer_started=True,
+        selection=classify([{"status": "modified", "filename": "docs/testing.md"}], complete=True),
+        spans=spans,
+    )
+    return data, {(run_id, 1): evidence}
+
+
+@pytest.mark.parametrize("blob", RECEIPT_SLOTS)
+def test_shadow_fixture_has_independent_cost_and_failure_oracles(delivery, blob):
+    data, observations = shadow_fixture(delivery, blob)
+    run = data.runs[103]
+    jobs = run.attempts[1].jobs
+    evidence = observations[103, 1]
+    assert evidence["selection"].buckets == ("docs",)
+    assert jobs.keys() == evidence["spans"].keys()
+    assert {job.leg for job in jobs.values()} == {*run.required, "harness"}
+    windows = NATIVE_WINDOWS in RECEIPT_SLOTS[blob]
+    history = HISTORY in RECEIPT_SLOTS[blob]
+    assert sum(j.execution_s for j in jobs.values()) == 252 + 60 * windows + 18 * history
+    assert sum(p["failures"] for spans in evidence["spans"].values() for p in spans) == (
+        3 + windows + history
+    )
+    native = next(j for j in jobs.values() if j.leg == CORE[0])
+    quick, browser, docs = evidence["spans"][native.id]
+    assert native.steps[0].elapsed_ms == browser["end_ms"] - quick["start_ms"] == 25000
+    assert quick["end_ms"] == browser["start_ms"] < browser["end_ms"] < docs["start_ms"]
+    assert quick["failures"] == 2 and docs["failures"] == 1
+    for job in jobs.values():
+        spans = evidence["spans"][job.id]
+        assert all(0 <= p["start_ms"] < p["end_ms"] <= job.execution_s * 1000 for p in spans)
+        if job.name == "history":
+            assert spans[0]["bucket"] == "fixed" and job.conclusion == "failure"
+
+
+def shadow_gap(delivery, reason):
+    data, observations = shadow_fixture(delivery)
+    evidence = observations[103, 1]
+    run = data.runs[103]
+    if reason in ("absent-producer", "missing-selection"):
+        evidence.update(producer_started=reason == "missing-selection", selection=None)
+    elif reason == "missing-span":
+        del evidence["spans"][10301]
+    elif reason == "overlap":
+        evidence["spans"][10300][1]["start_ms"] = 5000
+    elif reason == "unknown-outcome":
+        evidence["spans"][10301][0]["failures"] = None
+    elif reason == "cancelled":
+        run.conclusion = run.attempts[1].conclusion = "cancelled"
+    elif reason == "missing-history":
+        del run.attempts[1].jobs[10305]
+        run.attempts[1].missing["history"] = "not-started"
+        del evidence["spans"][10305]
+    elif reason == "diagnostic":
+        data.workflow = delivery.WINDOWS
+        run.workflow_id = 457635107
+        run.workflow_sha = WINDOWS
+        run.event, run.draft, run.action, run.required = "schedule", None, "schedule", None
+        job = run.attempts[1].jobs[10300]
+        job.os = "windows-2022"
+        run.attempts[1].jobs = {job.id: job}
+    else:
+        raise AssertionError(reason)
+    return data, observations
+
+
+def test_shadow_gap_inputs_distinguish_absence_from_incomplete_observations(delivery):
+    def observation(reason):
+        return shadow_gap(delivery, reason)[1][103, 1]
+
+    absent = observation("absent-producer")
+    missing = observation("missing-selection")
+    assert absent["selection"] is missing["selection"] is None
+    assert not absent["producer_started"] and missing["producer_started"]
+    assert 10301 not in observation("missing-span")["spans"]
+    quick, browser, _ = observation("overlap")["spans"][10300]
+    assert browser["start_ms"] < quick["end_ms"]
+    assert observation("unknown-outcome")["spans"][10301][0]["failures"] is None
+    assert shadow_gap(delivery, "cancelled")[0].runs[103].conclusion == "cancelled"
+    partial = shadow_gap(delivery, "missing-history")[0].runs[103]
+    assert "history" in partial.required and "history" in partial.attempts[1].missing
+    diagnostic = shadow_gap(delivery, "diagnostic")[0]
+    assert diagnostic.workflow == delivery.WINDOWS and diagnostic.runs[103].required is None
+
+
 class History:
     """Paginated REST responses; every read consumes one unit of shared quota."""
 
