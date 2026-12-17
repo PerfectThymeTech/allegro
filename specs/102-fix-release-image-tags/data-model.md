@@ -42,10 +42,11 @@ clean, blocked, incomplete and not run. Store only safe categories in
    an unheld destination and conclusive absence before building, then
    provenance, a clean local scan and an exclusive claim before pushing.
 2. Release mode → admitted under version group → resolving → scanning →
-   ready or blocked. Blocked is terminal, with zero writes. Store both
-   expected digests before leaving ready. Reserve both destinations in
-   runtime/management order. A partial or uncertain reservation writes no
-   tags and requires reconciliation; no cross-package transaction is assumed.
+   eligible → reserving → ready. Record both expected digests before
+   reserving runtime, then management. Enter `ready` only after both
+   claims are acknowledged for this attempt. Any failed, partial or
+   uncertain reservation leads to `blocked`, terminal with zero tag writes.
+   Reconcile any existing claim; no cross-package transaction is assumed.
 3. Ready → writing → verifying for each image. Verified means anonymous
    config/layer validation including ordered DiffIDs and
    `observed version = current commit digest = preflight digest`.

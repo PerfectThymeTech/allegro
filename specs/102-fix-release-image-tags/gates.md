@@ -1,13 +1,13 @@
 ---
 feature: 102-fix-release-image-tags
 issue: 102
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 3
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 2
+analyze: in-progress
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -15,7 +15,7 @@ implement: pending
 converge: pending
 converge_passes: 10
 converge_gap_passes: 0
-review_rounds: 12
+review_rounds: 13
 updated: 2026-12-17
 ---
 
@@ -133,3 +133,5 @@ on the human's behalf.
 - 2026-12-17 — Clarify round 3: four design-only answers by @marvinbuss (linked under Session 2026-12-17 in spec.md), zero deferrals. Fresh requirements scan: no unresolved product intent or markers; checklist remains 16/16. Owner review, storage access model, CI coordination and fresh implementation approval are outstanding design gates, not granted by these answers.
 - 2026-12-17 — Enhanced plan updated: one design for signal cleanup, bounded config/encoding/DiffID proof, existing Linux smoke integration and durable per-destination claims. Azure platform, security/identity, CI and release/registry owner reviews pending. Storage identity proposal conflicts with current FR-010 until separately decided. No live evidence, new permissions, workflow wiring or implementation approved.
 - 2026-12-17 — Tasks updated: preserve T001–T037 and add T038–T048 unchecked for the four decisions, external prerequisites and proof. No new implementation is authorized. Shared workflow and platform wiring are dedicated dependencies.
+- 2026-12-17 — Review round 13 reconciled from PR #196 comment 7792927333 (run 49958847337 could not commit the ledger): 0 applied, 0 rejected, 8 escalated. The four design-only directions stand. Additional feedback concerns a protected hold, shared workflow ownership, unguarded rerun/repair guidance and reservation order. No thread disposition or implementation approval inferred.
+- 2026-12-17 — Analyze pass 3 on dbb4161e plus the FR-017/T045 ordering clarification: 24/24 requirements and success criteria mapped, 26/26 model fields covered, 17 scenarios and 48 tasks (11 pending). Two decisions posted: I4 HIGH journal ownership and FR-010 access, C1 CRITICAL protected hold, legacy/rerun and manual recovery exclusion, dedicated CI ownership of existing workflow diff. No accepted risks. Four design directions remain settled; all eight review threads remain open. Awaiting human decisions, independent domain reviews and renewed approval; no implementation or activation.
