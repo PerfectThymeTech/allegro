@@ -2,7 +2,7 @@
 feature: 271-windows-timeout-cleanup
 issue: 271
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-17 — Compact restoration of #227 FR-007 and the existing nested timeout regression at 04be7209. No new boundary, data handling or commitment. Human approval required before tests or code.
+- 2026-12-17 — Clarify passed after 0 question rounds: #271 explicitly requires original timeout, bounded reaping, output/privacy checks, handle closure, genuine errors and descendant isolation. Fresh scan: no ambiguities or new visuals, 8/8 checklist items clear.
