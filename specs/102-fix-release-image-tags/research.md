@@ -91,7 +91,7 @@ contract for every run.
 
 ## Round 12: feasibility and rejected alternatives (2026-12-17)
 
-These are design proposals for the [four maintainer decisions](spec.md#session-2026-12-17),
+These are design proposals for the [maintainer decisions](spec.md#session-2026-12-17),
 not evidence of live qualification.
 
 **Signal death.** `copy_process.run_copy` stops the group on timeout but
@@ -145,6 +145,9 @@ An 8 KiB record and a 64-character partition hash are below published
 [Table limits](https://learn.microsoft.com/en-us/azure/storage/tables/scalability-targets)
 (1 MiB per entity, 1,024-character key). This is not a quota reservation.
 The [GitHub OIDC trust boundary](https://docs.github.com/en/actions/reference/security/oidc)
-needs independent identity review. Existing exact FR-010 permissions do
-not grant token issuance. No platform, access, billing or workflow change
-has been approved. The current PR cannot assert a durable hold is active.
+needs independent identity review. The round-13 decision revises FR-010 with
+design direction for short-lived, table-scoped federation on trusted publisher
+jobs only; it grants no token permission or Azure role. PRs, classification
+and smoke remain unprivileged. No platform, access, billing or workflow change
+has been approved. The current PR cannot assert a durable hold is active, and
+the existing workflow and manual repair path remain capable of writes.

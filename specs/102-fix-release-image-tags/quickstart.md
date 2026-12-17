@@ -19,7 +19,7 @@ uv run --project code/tools --locked pytest -q \
 | US1 / SC-001: release a published commit, then a second version | Each time both digest scans precede the first write. Only the two new version destinations are written. Public checks and both digest comparisons pass. |
 | US1 / SC-002: duplicate, finding or scan error on either side | Failure names the blocker; neither image is written. Repeat with a malformed digest, denied access and an ambiguous 404. |
 | US1 / FR-008: ambiguous commit sources | Run each malformed, media-type and digest/body conflict against runtime and management. Require the affected name, no scan and zero writes. With a failed source, an existing version is still reported and a 404 cannot establish absence. |
-| US1: fail second copy, lose a reply or fail verification on either side | Failed summary distinguishes written, unknown and verified states for both images. Replaying a partial release writes nothing. Walk the [repair procedure](contracts/publication.md#partial-publication) against these recorded states. |
+| US1: fail second copy, lose a reply or fail verification on either side | Failed summary distinguishes written, unknown and verified states for both images. Replaying a partial release writes nothing. Model the [interim recovery procedure](contracts/publication.md#partial-publication) as read-only; test future guarded repair only after separate activation. |
 | US1: expire the shared clock during setup, lookup, scan, copy, verification or readback | No write after expiry. After the first write, the summary preserves both outcomes, including any unverified or unknown state. No retry uses the reporting reserve. |
 | US1: time out a launcher with a late-writing child | The child stops before readback. A timed-out copy plus a 404 is unknown, not absent. Unconfirmed shutdown prevents readback. |
 | SC-004: contradictory 404 and single-platform publication | Test both images with conflicting HTTP and JSON manifest evidence. Check the workflow export, both Docker store metadata shapes, redacted per-image proof and rejection of indexes. Historical int-copy verification still accepts valid indexes. |
@@ -27,7 +27,7 @@ uv run --project code/tools --locked pytest -q \
 | US3 / SC-003: push and manual dispatch, same commit or moved version | Inspect the actual workflow keys and non-cancellation flags. Model simultaneous admissions: shared commit or version excludes overlap through verification, disjoint pairs share no group. A second admitted release reads the first write and fails. |
 | SC-004: each image on both paths | Require package access plus explicit manifest absence. Simulate 401/403, ambiguous 404, unreadable new package, conflicting evidence and timeout. Stop the affected commit job before build or both release writes. Restore access and rerun all checks. |
 | SC-004: synthetic local and remote scan reports | Test secrets at every severity, including LOW and UNKNOWN, HIGH/CRITICAL vulnerabilities, a MEDIUM vulnerability alone, mixed results, malformed reports and scanner failures. Only the lower-severity vulnerability alone and clean reports pass. No synthetic match or raw diagnostic reaches logs or summaries. |
-| SC-004: routing and permissions | Assert exactly `contents: read` on workflow and classifier; only the two publishers add `packages: write`. Require both repository-ID guards, fixed organization paths, no deletion, independent commit jobs, pinned scan, anonymous pull and digest reporting. Deletion events publish nothing. |
+| SC-004/SC-007: routing, hold and permissions | Require exactly `contents: read` on workflow and classifier; trusted publishers may receive only `contents: read`, `packages: write` and `id-token: write` after hold/activation. PR, classifier and smoke have no package-write or OIDC permission. The dedicated CI-owner PR must prove both writers fail closed for old refs, historical reruns, missing/invalid activation and direct manual copies. Retain both repository-ID guards, fixed organization paths, no deletion, independent commit jobs, pinned scan, anonymous pull and digest reporting. Deletion events publish nothing. |
 
 Run the existing checks with the prerequisites from [Testing](../../docs/testing.md):
 
@@ -42,10 +42,12 @@ configuration, not the hosted scheduler. At the next authorized publication,
 compare run timelines for shared keys and confirm both public digests from
 the summaries. Do not move a real tag to induce a collision.
 
-## Round 12 acceptance plan
+## Round 12–13 acceptance plan
 
 Future tests after renewed approval only. Until then, do not publish,
-dispatch a live run, create state or clear a destination.
+dispatch a live run, create state or clear a destination. The current workflow
+and manual recovery path remain capable of writes; this plan does not enforce
+the requested hold.
 
 1. **Signals (FR-014).** Launch a disposable process that leaves a child
    waiting to write a marker. Signal the launcher, not the test host.
@@ -79,6 +81,13 @@ dispatch a live run, create state or clear a destination.
    can still write. With authoritative non-write evidence and a recorded
    decision, permit only new admission and fresh registry/scan checks.
    Never replay an acknowledged claim or the successful sibling.
+5. **Protected hold and access proof (FR-010, FR-019, SC-007).** In a
+   separately owned CI/platform qualification, demonstrate that the hold
+   blocks both current writers across old refs, historical reruns, absent or
+   invalid activation settings and direct manual copies. Verify trusted
+   publishers can read/insert claims and read decisions but cannot clear them;
+   PR, classifier and smoke identities have no OIDC or package-write access.
+   Do not transfer or enable workflow changes before independent evidence.
 
 ## Isolated Linux round trip
 

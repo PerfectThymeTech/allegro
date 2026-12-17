@@ -4,8 +4,8 @@ issue: 102
 awaiting: agent
 clarify: passed
 clarify_rounds: 4
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 3
 accepted_risks: 0
@@ -137,3 +137,5 @@ on the human's behalf.
 - 2026-12-17 — Analyze pass 3 on dbb4161e plus the FR-017/T045 ordering clarification: 24/24 requirements and success criteria mapped, 26/26 model fields covered, 17 scenarios and 48 tasks (11 pending). Two decisions posted: I4 HIGH journal ownership and FR-010 access, C1 CRITICAL protected hold, legacy/rerun and manual recovery exclusion, dedicated CI ownership of existing workflow diff. No accepted risks. Four design directions remain settled; all eight review threads remain open. Awaiting human decisions, independent domain reviews and renewed approval; no implementation or activation.
 - 2026-12-17 — analysis pass 3 answers integrated; spec revision reopened clarify and all downstream gates
 - 2026-12-17 — clarify round 4: 0 questions; revised requirements have no remaining ambiguities
+- 2026-12-17 — plan updated for Q1/Q2 ownership, protected hold and review evidence
+- 2026-12-17 — tasks updated to cover protected hold, scoped publisher roles and read-only interim recovery
