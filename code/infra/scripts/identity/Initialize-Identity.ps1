@@ -10,7 +10,8 @@ registration with its service principal and the application roles named in the v
 assignment of the runtime identity, the tester role and the read-only Graph permission Application.Read.All
 of the deployment identity, the editor and tester roles of the user group, and a client secret that is valid
 for at most 90 days. Phase "redirect" registers the management app's callback address after the first app
-environment deployment.
+environment deployment. Phase "evaluation" defines human evaluation roles and grants only the
+administrator role to the explicitly supplied AdministratorUserId (directory user object ID).
 
 The only secret is the client secret. It is written to code/.local/identity/<env>/management-signin-secret
 (ignored by git, owner-only access) and is never printed or logged. No other secret, certificate or key is
@@ -29,6 +30,8 @@ param(
     [string] $Environment,
 
     [string] $Phase = 'registration',
+
+    [string] $AdministratorUserId,
 
     # Test seam: the Azure CLI executable or script to call.
     [string] $AzPath = 'az',
@@ -87,7 +90,11 @@ function Test-Guid {
 
 function Read-Inputs {
     if ($Environment -notin @('int', 'dev', 'tst', 'prd')) { Stop-Script 2 'Invalid input: environment must be int, dev, tst or prd.' }
-    if ($Phase -notin @('registration', 'redirect')) { Stop-Script 2 'Invalid input: phase must be registration or redirect.' }
+    if ($Phase -notin @('registration', 'redirect', 'evaluation')) { Stop-Script 2 'Invalid input: unknown phase.' }
+    if (($Phase -eq 'evaluation') -ne [bool]$AdministratorUserId -or
+        ($AdministratorUserId -and -not (Test-Guid $AdministratorUserId))) {
+        Stop-Script 2 'Invalid input: only the evaluation phase requires an explicit AdministratorUserId GUID.'
+    }
     $path = Join-Path $RepositoryRoot "code/infra/environments/$Environment/$Environment.tfvars.json"
     if (-not (Test-Path -LiteralPath $path)) { Stop-Script 2 "Invalid input: $path does not exist." }
     try { $document = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -Depth 20 }
@@ -107,6 +114,7 @@ function Read-Inputs {
             Management    = $identity.roles.management
             UserGroup     = $identity.user_group_id
             ManagementApp = $document.app_environment.container_apps.management.app_name
+            ManagementClient = $identity.management_app_client_id
             AppsGroup     = $document.app_environment.resource_group_name
         }
     }
@@ -121,6 +129,10 @@ function Read-Inputs {
     }
     if (@($inputs.Editor, $inputs.Tester, $inputs.Runtime, $inputs.Management | Select-Object -Unique).Count -ne 4) {
         Stop-Script 2 'Invalid input: the four role names must differ.'
+    }
+    if (@($inputs.Editor, $inputs.Tester, $inputs.Runtime, $inputs.Management) |
+        Where-Object { $_ -in @('Allegro.Administrator', 'Evaluation.PersonalData.Reader') }) {
+        Stop-Script 2 'Invalid input: evaluation roles are reserved.'
     }
     return $inputs
 }
@@ -154,6 +166,13 @@ function Test-Preflight {
         Stop-Script 1 "Preflight failed: missing $label."
     }
 
+    if ($Phase -eq 'evaluation') {
+        $user = Invoke-Az -Arguments @('ad', 'user', 'show', '--id', $AdministratorUserId, '--output', 'json') -AllowFailure
+        if ($user.id -ne $AdministratorUserId -or -not (Test-Guid $Inputs.ManagementClient)) {
+            Stop-Script 2 'Invalid input: review the designated user and management application IDs.'
+        }
+        return
+    }
     $assignments = Invoke-Az -Arguments @('role', 'assignment', 'list', '--assignee', $me.id, '--include-inherited', '--include-groups',
         '--scope', "/subscriptions/$($Inputs.Subscription)", '--output', 'json') -AllowFailure
     $azure = @($assignments | ForEach-Object { $_.roleDefinitionName })
@@ -279,6 +298,39 @@ function Initialize-RuntimeRegistration {
         Invoke-Az -Arguments @('ad', 'app', 'update', '--id', $app.appId, '--app-roles', "@$file") -Raw | Out-Null
     }
     finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+}
+
+function Invoke-Evaluation {
+    param($Inputs)
+    $app = Invoke-Az -Arguments @('ad', 'app', 'show', '--id', $Inputs.ManagementClient, '--output', 'json')
+    $sp = Invoke-Az -Arguments @('ad', 'sp', 'show', '--id', $Inputs.ManagementClient, '--output', 'json')
+    if ($app.appId -ne $Inputs.ManagementClient -or -not $sp.id) { throw 'registration_missing' }
+    $roles = @($app.appRoles | Where-Object { $_ } |
+        Select-Object allowedMemberTypes, description, displayName, id, isEnabled, value)
+    $ids = @{}
+    foreach ($name in 'Allegro.Administrator', 'Evaluation.PersonalData.Reader') {
+        $existing = @($roles | Where-Object { $_.value -eq $name })
+        if ($existing.Count) {
+            $role = $existing[0]
+            if ($existing.Count -ne 1 -or $role.value -cne $name -or -not $role.isEnabled -or
+                ($role.allowedMemberTypes -join ',') -ne 'User' -or -not (Test-Guid $role.id)) {
+                throw 'incompatible_role'
+            }
+            $ids[$name] = $role.id
+            continue
+        }
+        Write-Change "define the human role $name"
+        $ids[$name] = [guid]::NewGuid().ToString()
+        $roles += @{
+            id = $ids[$name]; value = $name; displayName = $name; description = $name
+            isEnabled = $true; allowedMemberTypes = @('User')
+        }
+    }
+    if ($script:Changes -and -not $script:Preview) {
+        Invoke-GraphWrite -Method 'patch' -Url "https://graph.microsoft.com/v1.0/applications/$($app.id)" -Body @{ appRoles = $roles }
+    }
+    Set-RoleAssignment -ResourceId $sp.id -PrincipalId $AdministratorUserId -RoleId $ids['Allegro.Administrator'] `
+        -Description 'Allegro.Administrator to the designated user'
 }
 
 function Invoke-Registration {
@@ -500,7 +552,11 @@ $Preflight = Test-Preflight -Inputs $inputs
 $mode = if ($script:Preview) { 'preview (nothing is changed)' } else { 'apply' }
 Write-Host "Environment $Environment, phase $Phase, $mode."
 
-if ($Phase -eq 'registration') { Invoke-Registration -Inputs $inputs } else { Invoke-Redirect -Inputs $inputs }
+switch ($Phase) {
+    'registration' { Invoke-Registration -Inputs $inputs }
+    'redirect' { Invoke-Redirect -Inputs $inputs }
+    'evaluation' { Invoke-Step 'evaluation roles' { Invoke-Evaluation -Inputs $inputs } }
+}
 
 if ($script:Preview) { Write-Host "Preview finished: $($script:Changes) change(s) would be made." }
 else { Write-Host "Finished: $($script:Changes) change(s) made." }

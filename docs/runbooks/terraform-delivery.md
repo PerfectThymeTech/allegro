@@ -107,6 +107,23 @@ Neither kind is an alternative infrastructure-as-code tool. Each is listed below
 | Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (Managed Identity Contributor on the deployment identity) | [Renaming the repository](#renaming-the-repository) |
 | Copy the int-pinned tags without changing digests. For a mirror, run `ci.py prepare` first, then use `--no-sync`; for CI or the public index, use `--locked`. Check Buildx in the temporary Docker session before running `copy_int_images.py`. | Once, after the first successful public publication under `ghcr.io/perfectthymetech/allegro/*` and before the next int deploy | Maintainer with read access to the sources and both destinations for preview. Only `--apply` also requires write access to both destination packages. | [One-time copy of the int tags](image-publishing.md#one-time-copy-of-the-int-tags) |
 
+## Evaluation directory roles
+
+After registration, the directory administrator (Cloud Application Administrator for this
+non-Graph application) verifies the tenant, management client ID and designated **user**
+object ID against the approved change. Preview `Initialize-Identity.ps1 -Environment int
+-Phase evaluation -AdministratorUserId <user-object-id> -WhatIf` in the identity scripts
+directory. Review the role delta before separately authorizing a run without `-WhatIf`.
+The phase preserves existing assignments, grants only `Allegro.Administrator` to that user
+and defines `Evaluation.PersonalData.Reader` without assigning it. Neither role enables real data.
+Repeat the preview to confirm no changes, including after directory propagation delays.
+
+To roll back, remove the specific new user assignment from the management Enterprise
+Application, verify the assignment list and revoke affected sessions. For a replacement
+administrator explicitly remove the previous grant. Disable, then remove only newly created
+role definitions after verifying there are no other assignments. Retain the reviewed
+change record and directory audit IDs, not tokens or personal details.
+
 ## Renaming the repository
 
 The product is called Allegro; the repository moves from `marvinbuss/caller-ai` to `marvinbuss/allegro`. The

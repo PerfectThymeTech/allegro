@@ -25,6 +25,11 @@ switch -Regex ($command) {
         Out-Json $state.account; exit 0
     }
     '^ad signed-in-user' { if ($state.directoryReadable -eq $false) { Fail }; Out-Json @{ id = 'user-object-id' }; exit 0 }
+    '^ad user show' {
+        $id = Get-Option '--id'
+        if ($state.users -notcontains $id) { Fail }
+        Out-Json @{ id = $id }; exit 0
+    }
     '^role assignment list' { Out-Json @($state.azureRoles | ForEach-Object { @{ roleDefinitionName = $_ } }); exit 0 }
     '^ad group show' {
         $id = Get-Option '--group'
@@ -117,6 +122,7 @@ switch -Regex ($command) {
             if (-not $app) { Fail }
             $body = Read-Body
             if ($body.api) { $app.api = $body.api }
+            if ($body.appRoles) { $app.appRoles = $body.appRoles }
             if ($body.optionalClaims) { $app.optionalClaims = $body.optionalClaims }
             Save-State; exit 0
         }

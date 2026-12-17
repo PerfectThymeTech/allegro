@@ -108,3 +108,5 @@ on the human's behalf.
 - 2026-12-17 — resumed: T038 tester visibility
 - 2026-12-17 — implement session: T038–T041 (Phase 8, US6 tester visibility and management consumption)
 - 2026-12-17 — paused after T041: Phase 8 done (44/51; next T042). T038–T041 through 8009a76: filtered counts and history, signed management requests and synthetic audio replay across both services. Synced with main at e0cac8a. Offline: 235 evaluation tests, 3,148 quick tests, 2 E2E journeys and locked checks (700 tooling passed, 4 skipped). No live actions or real data. T033 not passed; qualification remains with #252.
+- 2026-12-17 — resumed: T042 evaluation directory roles
+- 2026-12-17 — implement session: T042–T048 (Phase 9, infrastructure, delivery and documentation)
