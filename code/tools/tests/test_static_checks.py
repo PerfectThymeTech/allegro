@@ -1998,6 +1998,29 @@ def test_synthetic_handoff_mutations_reject_obsolete_dependencies():
     assert "before #183 merges" not in handoff
 
 
+def test_synthetic_disabled_increment_proof_inventory():
+    root = SCRIPTS.parents[2]
+    quickstart = (root / "specs/192-azure-synthetic-evaluation/quickstart.md").read_text(
+        encoding="utf-8"
+    )
+    gates = (root / "specs/192-azure-synthetic-evaluation/gates.md").read_text(
+        encoding="utf-8"
+    )
+
+    for required in (
+        "Missing, explicit off and invalid input",
+        "Upgrade and rollback",
+        "Effective workflows and publication",
+        "Privacy and cost",
+        "No synthetic resources or grants",
+        "no evaluation publication",
+        "provider call",
+    ):
+        assert required in quickstart
+    assert "T069" in gates
+    assert "#250" in gates and "#251" in gates
+
+
 def test_candidate_history_is_required_even_for_drafts_and_dispatch():
     workflow = yaml.load(
         (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
