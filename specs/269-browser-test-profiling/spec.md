@@ -1,6 +1,6 @@
 # Feature Specification: Standalone offline management profiling tools
 
-**Issue**: #223 (open parent) | **Increment**: [#238](https://github.com/PerfectThymeTech/allegro/pull/238)
+**Issue**: #269 | **Parent**: [#223](https://github.com/PerfectThymeTech/allegro/issues/223) (open) | **Increment**: [#238](https://github.com/PerfectThymeTech/allegro/pull/238)
 | **Branch**: `copilot/ci-profile-management-browser-tests` | **Revised**: 2026-12-17
 
 ## Scope
@@ -28,8 +28,9 @@ remains the reference for deferred work.
 
 - Q: How should measurement continue without qualifying paired PR profiles? → A: [Maintainer decision on #238](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7789665545): use comparable Ubuntu observations and separately matched Windows nightlies. Never pool events, platforms, workloads or verified restore patterns. Retain all parity checks, report unknowns and gaps, and keep T013-T015 and adoption blocked. No test changes, gains claimed, new dispatch, benchmark run, sharding, Windows PR requirement or added capacity.
 - Q: What should this draft deliver before reporting integration? → A: Prepare a standalone offline tools increment. Preserve #253 and T024 recognition. Let #235 land first. Defer evidence collection, optimization, balanced execution, adoption, #236 integration, qualification and activation. Keep #223 open. Design only until renewed approval.
+- Q: Which issue owns the standalone tools? → A: The maintainer selected A for A2: create one child under #223 and transfer the existing draft's tracking to it. [#269](https://github.com/PerfectThymeTech/allegro/issues/269) owns this increment only. This is not implementation approval.
 
-The last answer narrows delivery, not the safety or evidence standards.
+The scope decision narrows delivery, not the safety or evidence standards.
 Earlier references to mandatory Windows PR runs, uploads, optimization or
 pilot acceptance are historical parent decisions, not increment requirements.
 

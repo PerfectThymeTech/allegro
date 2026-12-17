@@ -1,12 +1,12 @@
 ---
-feature: 223-browser-test-profiling
-issue: 223
-awaiting: human
+feature: 269-browser-test-profiling
+issue: 269
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 4
 accepted_risks: 0
 approval: pending
@@ -19,7 +19,12 @@ review_rounds: 0
 updated: 2026-12-17
 ---
 
-# Gate ledger: 223-browser-test-profiling
+# Gate ledger: 269-browser-test-profiling
+
+This ledger follows the standalone tools on [#238](https://github.com/PerfectThymeTech/allegro/pull/238).
+Entries before the A2 transfer are inherited history from [#223](https://github.com/PerfectThymeTech/allegro/issues/223),
+not approval for new work. The [parent register](plan.md#parent-register)
+remains open outside this increment.
 
 This file records the human-gated loops for this feature. Agents update the
 front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
@@ -90,3 +95,5 @@ on the human's behalf.
 - 2026-12-17 — Standard offline increment design revised. #235 first; preserve T024 recognition but no implicit recording. Defer #236 and real qualification to parent register. One proposed inactive-default push, no implementation.
 - 2026-12-17 — Scope revised: 18 prior task ticks retained. Six uncompleted tasks T013-T015 and T021-T023 moved to the open #223 parent register, not completed. T025 alone proposed after #235 and renewed approval.
 - 2026-12-17 — Analyze pass 4: one finding posted (A2 HIGH, independent child issue ownership with parent #223 open). Single T025 proposal, all 23 active requirements/criteria mapped. No implementation or live qualification authorized.
+- 2026-12-17 — A2, pass 4: maintainer selected A via project. Transfer the existing #238 branch and ledger from draft-only #223 to its single tools child #269. Parent remains open; preserve original history at 4418cf8561d25fb9413cc27134a607e7cd7cb39c. Ownership only; prior approvals exhausted. Reopen dependent gates.
+- 2026-12-17 — Child re-scan: A2 ownership only. No altered functional scope or outstanding clarification. Original decisions and 16/16 checklist items preserved.

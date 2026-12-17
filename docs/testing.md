@@ -34,7 +34,7 @@ Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-
 ## Offline management comparison
 
 Use already collected evidence only. Put two validated v1 profile files and a
-`pair.json` array of two [observations](../specs/223-browser-test-profiling/contracts/profile.md#offline-tools)
+`pair.json` array of two [observations](../specs/269-browser-test-profiling/contracts/profile.md#offline-tools)
 in an ignored `test-results/` directory. Use plain JSON filenames there, not links,
 URLs or paths. From the repository root:
 
@@ -69,7 +69,7 @@ pilot decision. Keep Ubuntu whole. If separately authorized, balance whole modul
 measured duration, flag unknown durations and skew, and verify two nonempty Windows
 partitions cover the unsplit inventory exactly once. Any failure or unexpected skip
 must fail Windows validation, not create a Windows PR requirement. The
-[rollback criteria](../specs/223-browser-test-profiling/contracts/profile.md#separate-pilot-acceptance-contract-not-authorized-here)
+[rollback criteria](../specs/269-browser-test-profiling/contracts/profile.md#separate-pilot-acceptance-contract-not-authorized-here)
 require a three-minute median PR improvement, no worse p95, at most 10% extra total
 cost and no new flakes. Nightly completion cannot prove PR latency; retain the unsplit
 path without qualifying evidence and a separate decision.
@@ -83,7 +83,7 @@ It does not start tests, retrieve artifacts, or write results to the repository.
 uv run --project code/tools --locked python code/tools/scripts/management_profile.py benchmark test-results/observations.json
 ```
 
-Use the [observation contract](../specs/223-browser-test-profiling/contracts/profile.md#offline-tools).
+Use the [observation contract](../specs/269-browser-test-profiling/contracts/profile.md#offline-tools).
 Supply `revision` as the full lowercase tested SHA and `run_id` as a decimal string.
 Use `tier: full`, the workflow filename and the job identifier. In `jobs`, provide
 each billed job once with unique `job_id` (the measured one matches `job`), `runner`

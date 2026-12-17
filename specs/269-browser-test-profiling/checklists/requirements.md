@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Profile management browser tests and pilot balanced Windows execution
+# Specification Quality Checklist: Standalone offline management profiling tools
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-16
@@ -34,6 +34,6 @@
 - The feature is CI work, so the spec names the platforms (Windows, Ubuntu),
   the measured suites and the required `Project checks` aggregate from the
   issue's acceptance criteria. It names no tools, libraries or code structure.
-- Two [NEEDS CLARIFICATION] markers remain (FR-017 keep-or-revert rule, FR-021
-  delivery of the CI workflow change). They are the first questions of the
-  clarify loop (`/speckit-clarify`), not answered here.
+- [Original clarifications](../questions.md) and the
+  [open parent register](../plan.md#parent-register) remain linked after
+  transfer. The checklist covers the tools increment, not qualification.
