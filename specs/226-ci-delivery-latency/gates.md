@@ -1,13 +1,13 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 4
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 7
+analyze: in-progress
+analyze_passes: 8
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -135,3 +135,4 @@ claimed by this proposal.
 - 2026-12-17 — Clarify round 4: Q5:A by @marvinbuss, PR #236 comment 7810292458 on 66a9afdf. One answered, none deferred as clarification. Explicitly conditional on unchanged clean revalidation, including all four proposed design-review deferrals. No approval recorded yet. Fresh scope, failure, visual, privacy, cost, evidence and rollback scan: no remaining requirement questions, checklist 16/16 unchanged.
 - 2026-12-17 — Plan rerun for Q5:A: preserved 66a9afdf plan, data model, research, contract and quickstart. Checked the disabled boundary, retained evidence and W1–W5 responsibilities against v5 and main 04be7209. Carry the research description of the reducer into analysis against the actual #235 length guard. No implementation approval.
 - 2026-12-17 — Task review rerun for Q5:A: unchanged 66a9afdf list, 31 IDs (7 shared, 11/5/3/5 by story), 12 completed. T031 first. Review test-only push dependencies in analysis; no task or scope edits and no implementation approval.
+- 2026-12-17 — Analyze pass 8 on unchanged proposal 66a9afdf plus Q5 decision record at bcede262: C1 HIGH (Q6), T016/017/021/024/025 rely on later T018/019/023/026/027 for executable behavior; make each push independently green per docs/process.md section 5. I4 MEDIUM (Q7), research.md:75–77 describes pre-#235 empty-list and matrix behavior as current; ci.yml:371 enforces five outcomes now. Coverage: 20/20 FR, 5/5 buildable SC, 6/6 field groups; SC-004/005 rollout targets. 31 tasks, T001 supplies shared fixtures, none unmapped. Zero accepted risks. Q5 condition unmet: no implementation approval or deferrals recorded. Await human decisions, rerun affected checks and obtain renewed approval before T031.

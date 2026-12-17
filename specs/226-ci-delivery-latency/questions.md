@@ -1,11 +1,56 @@
 ---
 feature: 226-ci-delivery-latency
-gate: clarify
-round: 4
-status: answered
+gate: analyze
+round: 8
+status: open
 ---
 
 # Design decisions and approval
+
+The [conditional Q5 answer](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7810292458)
+requires a new decision if any finding appears. No implementation or
+review deferral has been approved in the ledger. Reply on #236 with
+`@copilot Q6: A, Q7: A` to request both corrections and another analysis
+before renewed approval. This does not start implementation.
+
+## Q6: Independently passing test and implementation pushes
+
+**Question:** Should the five early test tasks validate fixtures independently and put each behavior test first in the same push as its implementation? (C1, HIGH)
+
+Why it matters: [tasks](tasks.md) T016/T017/T021/T024/T025 and the
+execution order require confirming failure before later pushes add the
+cancellation decision (T018), receipt evaluator (T019), classifier (T023),
+snapshot validation (T026) and shadow comparison (T027). For example,
+T021 cannot exercise `ci_impact.py` before T023. The
+[native job](https://github.com/PerfectThymeTech/allegro/blob/66a9afdf6d0c5107ef83c101d983d3bd92ac67f7/.github/workflows/ci.yml#L260) runs
+[all tools tests](https://github.com/PerfectThymeTech/allegro/blob/66a9afdf6d0c5107ef83c101d983d3bd92ac67f7/code/tools/scripts/ci.py#L895) at each push.
+[One push per task](https://github.com/PerfectThymeTech/allegro/blob/66a9afdf6d0c5107ef83c101d983d3bd92ac67f7/docs/process.md#L189-L207) requires
+tests first within the behavior change, not a separate failing push.
+
+**Recommended:** A. Keep every ID, expected result and negative case. Make fixture checks pass on their own, then add the behavior assertions before the code in each paired task.
+
+| Option | Action |
+| --- | --- |
+| A | Revise the five pairs and execution order as above. Cite the [quickstart](quickstart.md#offline-checks-first) pytest command for each pair and require it to pass at each push. No skips, placeholders or relaxed checks. |
+| B | Move each behavior change into its earlier test task after writing its tests, then use the later ID for independent edge-case verification. Update dependencies and parallel markers. |
+
+## Q7: Landed candidate check behavior
+
+**Question:** Should the research distinguish the historical empty-list behavior from the current five-result check? (I4, MEDIUM)
+
+Why it matters: [research](research.md#preserve-job-and-candidate-identity) says an empty list passes
+and the native matrix collapses to one result. The
+[landed workflow](https://github.com/PerfectThymeTech/allegro/blob/255fbb9ca2e00b1084ec8dda851a1bf254fd0fd2/.github/workflows/ci.yml#L357-L380)
+requires exactly five successful results and has a single Ubuntu native
+job. A count still cannot establish which job supplied a receipt for a
+particular checkout and attempt.
+
+**Recommended:** A. Correct the historical comparison without changing the check, candidate inventory or future receipt requirements.
+
+| Option | Action |
+| --- | --- |
+| A | Date the matrix and empty-list claims to the [original workflow](https://github.com/PerfectThymeTech/allegro/blob/e0cac8a/.github/workflows/ci.yml); document the current count guard and remaining receipt gap in `research.md`. |
+| B | Replace the outdated comparison with only the current five-result guard and the receipt gap. |
 
 ## Answered question: clarify round 4
 
