@@ -2,17 +2,17 @@
 feature: 122-test-voice-recordings
 issue: 122
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 1
 converge_gap_passes: 0
 review_rounds: 9
@@ -122,3 +122,4 @@ on the human's behalf.
 - 2026-12-17 — Reviews 4956034816 and 4956161361 (T037): a single read-only, two-second existence query per minute observes pending owner audits even without requests. A confirmed checkpoint/count change advances lastProgressMs without extending retention. Verified first 503, 299/300 seconds, two hours of silence, restart, no-op retries, failed writes, multiple runs, completion, query outage and sweep isolation. Offline: 253 management and 4 synthetic two-app tests, Ruff, mypy, docs, Terraform format/structure and SQL-equivalent checks passed. Pinned native Terraform and live query/alert execution not run here. T046 remains blocked pending green checks, independent review, separate publication authorization and verified immutable pins.
 - 2026-12-17 — review round 8: 0 applied, 0 rejected, 5 escalated (round limit; 3 maintainer apply decisions await passing head checks, 2 new findings await decisions)
 - 2026-12-17 — review round 9: 1 applied, 0 rejected, 0 escalated (lastProgressMs data-model fix verified at 70f27c4)
+- 2026-12-17 — Scope reopened at ddb4690 per @marvinbuss (PR #194 decision 7804567314): deliver the disabled implementation only. Keep parent #122 open; separate activation in #267, subject to #196. Supersede the earlier int enablement and T046 inputs. Invalidate clarification and all downstream gates, including approval and convergence; retain prior evidence as historical only. No operational authorization.

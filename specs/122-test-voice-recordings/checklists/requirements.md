@@ -31,9 +31,10 @@
 
 ## Notes
 
-- Three [NEEDS CLARIFICATION] markers (recording default, who may play,
-  retention period) come from the issue's open questions and go to the
-  clarify loop (`/speckit-clarify`).
+- The [clarifications](../spec.md#clarifications) settle consent, access,
+  retention and rollout. The 2026-12-17 decision keeps this increment
+  disabled; [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+  owns live qualification and activation.
 - The spec names storage properties (private, in-region, no versioning) and
   the 24 kHz mono format because the issue states them as acceptance criteria
   and the constitution requires residency rules; the storage product and codec

@@ -26,14 +26,21 @@ a failing simulated call from the interruption (#156, #167), the audio judges
 "Turn-taking" and "Speech and tone" (#155), and saving a voice session as a
 dataset case (#158).
 
-This feature records the voice audio of test conversations only, never
+This increment delivers test recording **off in every environment**. It
+does not complete [parent #122](https://github.com/PerfectThymeTech/allegro/issues/122).
+The [maintainer decision](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314)
+supersedes the original request to enable `int` here. [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+owns qualification and a separate activation decision. Enabled scenarios
+below use synthetic tests in this increment, not a live environment.
+
+The capability records the voice audio of test conversations only, never
 production, under documented collection, access, retention, deletion and
 residency rules, and offers the consumers playback with seeking and waveform
 peaks. For test sessions only, it supersedes feature 007's "Voice is volatile"
 assumption; production voice stays volatile. The constitution requires these
 rules and a jurisdictional recording and disclosure review before production
-use (Architecture and Operational Constraints). This feature records only in
-non-production test environments (`int`), so that review is not its
+use (Architecture and Operational Constraints). Only non-production `int`
+is eligible for future activation, so that review is not its
 prerequisite; it stays required before any production recording, which this
 feature does not enable.
 
@@ -41,11 +48,15 @@ The central voice backend is the recorder for every authorized test client.
 The management application offers the controls and the playback; it never
 captures audio. The playback screens belong to their consumers (#156, #167,
 #158, #130). This feature delivers the backend recording and its test
-recording flag (on in `int`), the storage, the playback, peaks, deletion and
+recording flag (off), optional storage support, playback, peaks, deletion and
 run deletion interfaces, plus the disclosure line and the per-session switch
 on the Test page.
 
 ## Clarifications
+
+### Session 2026-12-17
+
+- Q: Should #194 turn recording on in `int`? → A: No. Keep every environment off and preserve `int` as on `main`, without a recording store binding. Defer publication, binding, qualification and activation to #267. Keep explicit opt-in before every Test page microphone start. This replaces only the rollout portion of the 2026-12-15 answer. (@marvinbuss, [PR comment 7804567314](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314))
 
 ### Session 2026-12-15
 
@@ -54,7 +65,7 @@ on the Test page.
 - Q: Who may play a recording and read its peaks? → A: Test page recordings: the owner only. Simulated caller and quality run recordings: the environment's testers and editors. Deletion by the owner and by deleting the owning run still apply (A). (@marvinbuss, PR comment 7733573744)
 - Q: How long is a recording kept? → A: It expires 30 days after the recording starts, or earlier when the owner or the owning run deletes it (A). (@marvinbuss, PR comment 7733573744)
 - Q: Playback only, or downloads too? → A: Streaming playback only; no file downloads (A). (@marvinbuss, PR comment 7733573744)
-- Q: Should this feature turn test recording on in `int`, or ship with it off everywhere? → A: Modified A. The central voice backend records for every authorized test client; the management application doesn't. A backend application configuration flag, off by default, gates recording for all test clients and is set on explicitly for `int` in this feature through Terraform. The flag only makes recording available: the Test page still needs an explicit opt-in for each session before the microphone opens, with no carry-over. The backend is designed for reuse by future call sources without enabling production, telephony or customer calls now. No separate jurisdictional review is required for non-production test recording, `int` included; the constitution's review before production use stays in force, and the separate proposal #198 is not a dependency. SC-003 and SC-004 are measured in `int` after the authorized deployment. No review has been performed or attested. (@marvinbuss, PR comment 7737169955)
+- Q: Which service controls recording, and where is it eligible? → A: The central voice backend records for every authorized test client; the management application doesn't. The flag defaults off and only makes recording available. The Test page needs explicit opt-in for each session before the microphone opens, with no carry-over. Production, telephony and customer calls remain excluded. The production jurisdictional review remains mandatory; #198 is not a dependency. The original `int` enablement decision is superseded above. (@marvinbuss, PR comment 7737169955)
 - Q: Should this feature build the copy of a recording into a dataset? → A: No; #158 owns the copy (A). Only users authorized to play a recording may copy it, subject to the dataset's permissions and to #158 disclosing the dataset's different access and retention; the source recording keeps its 30-day limit. (@marvinbuss, PR comment 7737169955)
 - Q: Should this feature provide an operation that deletes every recording of a run? → A: Yes (A): one audited, content-free delete-by-run operation, allowed for the run's owner, tested with synthetic run ids; #156 and #167 call it when they delete a run. No conversation deletion operation. (@marvinbuss, PR comment 7737169955)
 - Q: What counts as playback starting within two seconds? → A: First rendered sample at any valid offset, including silence, and audible output at audible starts. Preserve session timing; network response alone is insufficient. (@marvinbuss, PR comment 7742596526, A1)
@@ -65,8 +76,9 @@ on the Test page.
 
 ### User Story 1 - A tester opts in to record a voice session (Priority: P1)
 
-A tester opens the Test page in Speech mode. Before the microphone opens, a
-line says what happens when they record: the session is kept for playback,
+When recording is available, a tester opens the Test page in Speech mode.
+Before the microphone opens, a line says what happens when they record:
+the session is kept for playback,
 only they can play it, and it is deleted after 30 days. A "Record this
 session" switch next to it is off. The tester turns it on, starts the session,
 talks to the assistant, and stops. The caller audio they sent and the
@@ -77,8 +89,8 @@ session's clock. The next session starts with the switch off again.
 recording, and a tester's voice is personal data that is kept only after the
 tester's explicit choice for that session.
 
-**Independent Test**: In an environment where the backend's test recording
-flag is on (`int`), start a Speech session without touching the switch and
+**Independent Test**: With recording available in a synthetic test,
+start a Speech session without touching the switch and
 check that nothing is stored. Turn the switch on, start a session, speak and
 listen, stop, and check that a complete recording with two aligned tracks and
 its metadata exists. Start the next session and check that the switch is off
@@ -86,8 +98,8 @@ again.
 
 **Acceptance Scenarios**:
 
-1. **Given** the Test page in Speech mode before a session starts, **When** the
-   page renders, **Then** one 12 px `--fg-subtle` line with an info icon sits
+1. **Given** recording is available and the Test page is in Speech mode,
+   **When** the page renders, **Then** one 12 px `--fg-subtle` line with an info icon sits
    directly above the Start and mute controls and says "Turn on Record this
    session to keep this voice session for playback. Only you can play it. It is
    deleted 30 days after recording.", and a "Record this session" switch on the
@@ -124,8 +136,8 @@ A privacy reviewer and an operator can show that only test voice sessions are
 ever recorded: the central voice backend records a session only when its test
 recording flag is on and the session's valid test start permit asks for it,
 whichever authorized test client started the session. The flag is off unless
-an environment's configuration turns it on; this feature turns it on for `int`
-only.
+an environment's configuration turns it on. This increment leaves it off
+everywhere, including `int`.
 
 **Why this priority**: Recording production callers without the
 jurisdictional review and disclosure would breach the constitution and
@@ -135,7 +147,8 @@ callers' privacy; the guard must hold in code, configuration and tests.
 combination of the backend flag, the permit's recording request and the
 session's origin, and check that a recording exists only when the flag is on,
 the request is present and the origin is a test source; configuration checks
-show the flag defaults to off and is on only in `int`.
+show every environment remains off. Only the synthetic `int` fixture may
+enable recording in these checks.
 
 **Acceptance Scenarios**:
 
@@ -145,9 +158,10 @@ show the flag defaults to off and is on only in `int`.
 2. **Given** the flag is on, **When** a voice session's permit does not ask
    for recording (a test with recording off, or any non-test session),
    **Then** nothing is recorded.
-3. **Given** a new environment, **When** its configuration does not set the
-   flag, **Then** test recording is off; **given** the `int` configuration,
-   **Then** the flag is set on explicitly.
+3. **Given** a new environment without recording settings or an upgrade from
+   the current `int` configuration, **When** the applications start, **Then**
+   normal calls still work, no recording controls appear, and no recording
+   resources, permissions or background activity are introduced.
 4. **Given** the flag is on and a request asks for recording, **When** it
    comes from a production, customer or telephony origin or from a non-test
    session (anything but the Test page, a simulated caller run or a quality
@@ -369,12 +383,13 @@ recording's state.
   carries the recording request and the permit's source is a test source
   (FR-003), and it MUST NOT record any other voice session. The management
   application MUST NOT capture audio.
-- **FR-002**: The voice backend's test recording flag MUST be an application
-  configuration setting that defaults to off and is set per environment in the
-  infrastructure configuration (Terraform); this feature MUST set it on
-  explicitly for `int` only, and an environment that doesn't set it MUST NOT
-  record. While it is off, no client may record. The flag only makes recording
-  available: each Test page session still needs the tester's opt-in (FR-010).
+- **FR-002**: The voice backend's per-environment recording setting MUST
+  default to off. This increment MUST leave every environment off and `int`
+  unbound, preserving its image pins, reviewed settings fingerprint, storage,
+  monitoring and permissions from `main`. Missing or invalid settings MUST NOT
+  allow recording. No client may record while off. Only `int` is eligible
+  for separately authorized activation in #267; even then each Test page
+  session requires fresh opt-in before microphone access (FR-010).
 - **FR-003**: The backend MUST accept a recording request only from the test
   sources `test_lab` (the Test page), `simulated_caller` and `quality_run`. A
   request from a production, customer or telephony origin or from a non-test
@@ -411,7 +426,7 @@ recording's state.
 - **FR-010**: The switch MUST be off before every session, and recording MUST
   happen only when the tester turns it on for that session (explicit opt-in);
   the choice MUST NOT carry over to the next session, a reload or another tab.
-  The switch decides whether the session's permit asks for recording; during a
+  When available, the switch decides whether the permit asks for recording; during a
   session it MUST be disabled, and the line MUST read "This session is
   recorded." when the backend accepted the recording request at session start,
   or "This session is not recorded." otherwise.
@@ -511,7 +526,7 @@ recording's state.
   sequence in the architecture documentation; the capacity measurement; the
   recording events in the monitoring runbook; a new recordings runbook
   (retention, deletion requests, failures); and the backend flag with its
-  `int` setting in the configuration guide.
+  disabled `int` state and separate activation path in the configuration guide.
 
 ### Key Entities
 
@@ -529,8 +544,8 @@ recording's state.
 - **Test recording request**: The flag in a test start permit that asks the
   voice backend to record the session, with the source and run id.
 - **Test recording flag**: The voice backend's per-environment setting that
-  makes recording available to all authorized test clients; off by default,
-  on in `int`.
+  makes recording available to authorized test clients; off by default and
+  not enabled by this increment.
 
 ## Success Criteria *(mandatory)*
 
@@ -539,8 +554,10 @@ recording's state.
 - **SC-001**: In automated tests, 0 recordings exist for any voice session
   without the permit's recording request, with the backend's test recording
   flag off or from a non-test source, across every combination of flag,
-  request and source; configuration checks show the flag off by default and
-  on only in `int`.
+  request and source. No checked-in environment enables capture. Compared
+  with `main`, `int` has zero configuration changes and zero additional
+  recording resources, alerts or grants. Upgrading without a binding
+  preserves unrecorded calls, the reviewed fingerprint and hidden controls.
 - **SC-002**: In automated tests, every playback, peaks read and deletion by a
   user who isn't allowed returns not found, and 100% of them leave an audit
   record.
@@ -548,11 +565,11 @@ recording's state.
   recording, the client renders the first sample within 2 seconds, including
   silent starts. At audible starts it also produces audible output within
   the same 2 seconds. Preserve silence and the shared session clock. Measure
-  both cases in `int` after authorized deployment; a network response alone
+  both cases in `int` under #267 after authorized deployment; a network response alone
   is not evidence of playback.
 - **SC-004**: With 5 concurrent recorded voice sessions at the slot limit, the
   p95 first-audio latency is within 10% and frame loss within 0.1 percentage
-  points of unrecorded sessions, measured in `int` after the authorized
+  points of unrecorded sessions, measured in `int` under #267 after the authorized
   deployment and recorded in the capacity documentation.
 - **SC-005**: 100% of recordings that started more than 30 days ago are gone
   within 1 day after that, and a completed individual or run deletion
@@ -566,7 +583,7 @@ recording's state.
 ## Assumptions
 
 - **Today's Test page is Test Lab.** Until #132 ships, the Test page in Speech
-  mode carries the disclosure line and switch; #132 moves them.
+  mode carries the disclosure and switch only when available; #132 moves them.
 - **Control names.** The issue's "Mute microphone" and "Mute replies" are
   today's "Mute input" and "Mute output".
 - **Simulated callers and quality runs don't exist yet.** This feature defines
@@ -599,6 +616,9 @@ recording's state.
 
 ## Out of Scope
 
+- Image publication, environment binding, live qualification and activation
+  ([#267](https://github.com/PerfectThymeTech/allegro/issues/267)). SC-003/004
+  remain required there; synthetic checks are not live evidence.
 - Playback and waveform screens (#156, #167, #158, #130).
 - Audio judges (#155).
 - Test Lab's live waveforms (#132).
