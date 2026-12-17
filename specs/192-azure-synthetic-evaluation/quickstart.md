@@ -60,7 +60,7 @@ sequenceDiagram
     opt Accepted asynchronously
         Guard->>ARM: Observe only the original authenticated operation within bounds
     end
-    Guard->>Guard: Bind one verified name or quarantine; late name is cleanup only
+    Guard->>Guard: Bind one verified name or quarantine. Late names allow cleanup only
     App->>Guard: Authenticate and claim once before work
     Guard->>ARM: Check named execution and template
     Guard-->>App: Permit only current claim within budget
@@ -92,7 +92,7 @@ flowchart TD
     E -->|Yes| F[Bind private saved bytes, class and evidence]
     F --> G[Owner reviews exact plan]
     G --> H{Same proof, bytes, review, lock and idle at apply?}
-    H -->|Yes| I[Apply only reviewed changes or finish no-op; stay frozen]
+    H -->|Yes| I[Apply only reviewed changes or finish no-op. Stay frozen]
     E -->|No or uncertain| J[Refuse preservation]
     H -->|No or uncertain| J
 ```
