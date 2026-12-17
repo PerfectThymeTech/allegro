@@ -1359,7 +1359,7 @@ def test_native_documentation_steps_are_full_and_sequential() -> None:
         assert "if" not in steps[i] and "continue-on-error" not in steps[i]
 
 
-def test_mermaid_benchmark_is_disabled_bounded_and_not_required() -> None:
+def test_mermaid_benchmark_is_opt_in_bounded_and_not_required() -> None:
     source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     workflow = yaml.load(source, Loader=yaml.BaseLoader)
     opt_in = workflow["on"]["workflow_dispatch"]["inputs"]["benchmark_mermaid"]
@@ -1367,9 +1367,7 @@ def test_mermaid_benchmark_is_disabled_bounded_and_not_required() -> None:
     jobs = workflow["jobs"]
     native = jobs["native"]
     job = jobs["benchmark-mermaid"]
-    assert (
-        job["if"] == "github.event_name == 'workflow_dispatch' && inputs.benchmark_mermaid && false"
-    )
+    assert job["if"] == "github.event_name == 'workflow_dispatch' && inputs.benchmark_mermaid"
     assert set(job["needs"]) == {"dependency-review", "native"}
     assert job["permissions"] == {"contents": "read"}
     assert job["runs-on"] == native["runs-on"]
@@ -1417,7 +1415,26 @@ def test_mermaid_benchmark_transfers_only_exact_isolated_downloads() -> None:
         "mermaid-downloads" in s.get("run", "")
         for s in steps[steps.index(save) + 1 : steps.index(warm)]
     )
-    assert "steps.warm.outputs.cache-matched-key != steps.identity.outputs.key" in str(steps)
+    assert "steps.warm.outputs.cache-matched-key == steps.identity.outputs.key" in str(steps)
+    for slot in (1, 2):
+        sequence = []
+        for step in steps:
+            if f"matrix.slot == {3 - slot}" in step.get("if", ""):
+                continue
+            if step in transfers:
+                sequence.append(step["id"])
+            if "--benchmark " in step.get("run", ""):
+                sequence.append(step["run"].split("--benchmark ")[1].strip())
+        cold_leg = ["start-cold", "cold", "candidate-cold", "save", "finish-save"]
+        warm_leg = ["start-warm", "warm", "candidate-warm"]
+        assert sequence == (
+            ["existing-cold", *cold_leg, "existing-warm", *warm_leg, "report"]
+            if slot == 1
+            else [*cold_leg, "existing-cold", *warm_leg, "existing-warm", "report"]
+        )
+    assert steps[-1]["uses"].startswith("actions/upload-artifact@")
+    assert steps[-1]["with"]["path"] == "${{ runner.temp }}/mermaid-evidence.json"
+    assert all("!cancelled()" in step["if"] for step in steps[-2:])
 
 
 def test_default_ci_no_longer_uploads_temporary_compiler_diagnostic() -> None:

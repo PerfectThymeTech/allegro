@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import sys
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
@@ -263,11 +264,194 @@ def test_benchmark_cold_tie_or_regression_blocks_only_one_platform(
 
 
 def test_benchmark_rejects_different_revision_sets(verify_docs, benchmark_runs):
+    assert not verify_docs.benchmark_comparison(benchmark_runs[:80])["win32"]["qualified"]
     for run in benchmark_runs:
         if run["system"] == "linux":
             run["revision"] = "d" * 40
     report = verify_docs.benchmark_comparison(benchmark_runs)
     assert not any(system["qualified"] for system in report.values())
+
+
+@pytest.mark.parametrize(
+    ("index", "key", "value"),
+    [
+        (1, "restore", None),
+        (1, "restore", {"outcome": "hit", "bytes": 123, "ms": 1}),
+        (1, "save", {"outcome": "saved", "bytes": 123}),
+        (1, "save", {"outcome": "failed", "bytes": 123, "ms": 1}),
+        (41, "restore", {"outcome": "hit", "bytes": 0, "ms": 1}),
+        (41, "restore", {"outcome": "miss", "bytes": 0, "ms": 1}),
+        (41, "save", {"outcome": "saved", "bytes": 123, "ms": 1}),
+        (0, "peak_bytes", 0),
+        (0, "sample_ms", None),
+        (1, "cache_bytes", -1),
+    ],
+)
+def test_benchmark_requires_observed_transfers_and_costs(
+    verify_docs, benchmark_runs, index, key, value
+):
+    benchmark_runs[index][key] = value
+    assert not verify_docs.benchmark_comparison(benchmark_runs)["win32"]["qualified"]
+
+
+def test_benchmark_reports_costs_and_hypothesis_per_state(verify_docs, benchmark_runs):
+    for run in benchmark_runs:
+        if run["path"] == "existing":
+            run["phases_ms"]["total"] += 160_000
+    report = verify_docs.benchmark_comparison(benchmark_runs)
+    assert report["win32"]["warm"]["hypothesis"] == "within"
+    assert report["linux"]["cold"]["hypothesis"] == "above"
+    stats = report["linux"]["cold"]["candidate"]
+    assert stats["restore"] == stats["save"] == {"median": 1, "p95": 1}
+    assert stats["runner_minutes"] == pytest.approx(20 * 109.4999 / 60_000)
+    assert stats["peak_bytes"] == 4096 and stats["cache_bytes"] == 20 * 123
+
+
+def test_benchmark_rejects_corrupt_warm_downloads_without_fetching(verify_docs, candidate):
+    with verify_docs.candidate_renderer(candidate.downloads) as cold:
+        key = cold.key
+    next(candidate.downloads.iterdir()).write_bytes(b"bad")
+    with pytest.raises(verify_docs.RendererError, match="benchmark_restore_invalid"):
+        with verify_docs.candidate_renderer(candidate.downloads, key, require_hit=True):
+            pytest.fail("unverified warm install")
+    assert candidate.installs == [False]
+
+
+@pytest.fixture
+def benchmark_job(verify_docs, renderer, monkeypatch):
+    renderer.env.update(
+        GITHUB_JOB="benchmark-mermaid",
+        GITHUB_ACTIONS="true",
+        GITHUB_SHA="a" * 40,
+        GITHUB_RUN_ATTEMPT="2",
+        MERMAID_SLOT="1",
+        MERMAID_KEY="benchmark-mermaid-123-2-1-test",
+        MERMAID_SAVE="success",
+        PRIVATE_VALUE="private-token",
+    )
+    monkeypatch.setattr(
+        verify_docs, "node_runtime", lambda values: ("node", "linux", "x64", "24.22.3")
+    )
+    return renderer
+
+
+@pytest.mark.parametrize("slot", [1, 2])
+def test_benchmark_measures_transfers_once_and_only_publishes_evidence(
+    verify_docs, benchmark_job, slot, monkeypatch, tmp_path, capsys
+):
+    env = benchmark_job.env
+    env.update(MERMAID_SLOT=str(slot), MERMAID_KEY=f"benchmark-mermaid-123-2-{slot}-test")
+    now = 1_000_000_000
+    monkeypatch.setattr(verify_docs.time, "monotonic_ns", lambda: now)
+    original = verify_docs.prepare
+
+    def prepare(values, output):
+        cache = Path(values["NPM_CONFIG_CACHE"])
+        assert not (cache / "_npx").exists()
+        seed = cache / "_cacache/blob"
+        if seed.exists():
+            assert values["NPM_CONFIG_OFFLINE"] == "true"
+            assert seed.read_bytes() == b"baseline"
+        else:
+            assert "NPM_CONFIG_OFFLINE" not in values
+            seed.parent.mkdir(parents=True)
+            seed.write_bytes(b"baseline")
+        original(values, output)
+
+    @contextmanager
+    def direct(downloads, matched, *, prefix, require_hit):
+        assert prefix == f"benchmark-mermaid-123-2-{slot}-"
+        if require_hit:
+            assert matched == env["MERMAID_KEY"] and (downloads / "blob").read_bytes() == b"blob"
+        else:
+            assert matched is None and not downloads.exists()
+            downloads.mkdir()
+            (downloads / "blob").write_bytes(b"blob")
+        yield verify_docs.Candidate(
+            ["node", "cli.js", "--offline", "--yes=false"], prefix + "test", require_hit
+        )
+
+    monkeypatch.setattr(verify_docs, "prepare", prepare)
+    monkeypatch.setattr(verify_docs, "candidate_renderer", direct)
+    for state in ("cold", "warm"):
+        if slot == 1:
+            verify_docs.main(["--benchmark", f"existing-{state}"])
+        verify_docs.main(["--benchmark", f"start-{state}"])
+        env["MERMAID_RESTORE"] = "miss" if state == "cold" else "hit"
+        now += 2_500_000
+        if state == "warm":
+            (tmp_path / "saved").rename(tmp_path / "mermaid-downloads")
+        verify_docs.main(["--benchmark", f"candidate-{state}"])
+        if state == "cold":
+            now += 4_000_000
+            verify_docs.main(["--benchmark", "finish-save"])
+            (tmp_path / "mermaid-downloads").rename(tmp_path / "saved")
+        if slot == 2:
+            verify_docs.main(["--benchmark", f"existing-{state}"])
+    verify_docs.main(["--benchmark", "report"])
+    evidence = tmp_path / "mermaid-evidence.json"
+    raw = evidence.read_text()
+    for private in ("private-token", "https:", "docs/one.md", "flowchart", "cli.js", str(tmp_path)):
+        assert private not in raw
+    runs = json.loads(raw)
+    assert len(runs) == 4
+    for run in runs:
+        assert run["scope"] == "full" and run["documents"] == 1 and run["diagrams"] == 2
+        assert [item["line"] for item in run["locations"]] == [3, 7]
+        assert run["peak_bytes"] > 0 and run["sample_ms"] == 100
+        if run["path"] == "existing":
+            assert run["restore"] is run["save"] is None and run["order"] == slot
+        else:
+            assert run["order"] == 3 - slot
+            assert run["poll_ms"] == verify_docs.POLL_MS
+            assert run["restore"]["ms"] == 2.5
+            if run["state"] == "cold":
+                assert run["save"] == {"outcome": "saved", "ms": 4, "bytes": 4}
+                assert run["phases_ms"]["total"] == 6.5
+            else:
+                assert run["save"] is None and run["phases_ms"]["total"] == 2.5
+    capsys.readouterr()
+    verify_docs.main(["--compare", str(evidence)])
+    summary = json.loads(capsys.readouterr().out)["linux"]
+    assert summary["cold"]["pairs"] == summary["warm"]["pairs"] == 1
+    assert not summary["qualified"]
+
+
+@pytest.mark.parametrize("failure", ["no_clock", "unexpected_hit", "renderer"])
+def test_benchmark_incomplete_job_retains_fixed_failure_without_raw_diagnostics(
+    verify_docs, benchmark_job, tmp_path, failure, monkeypatch
+):
+    def fail(*args):
+        raise ValueError("private-token")
+
+    monkeypatch.setattr(verify_docs, "benchmark_leg", fail)
+    if failure != "no_clock":
+        verify_docs.main(["--benchmark", "start-cold"])
+    benchmark_job.env["MERMAID_RESTORE"] = "hit" if failure == "unexpected_hit" else "miss"
+    with pytest.raises(verify_docs.RendererError, match="benchmark_"):
+        verify_docs.main(["--benchmark", "candidate-cold"])
+    with pytest.raises(verify_docs.RendererError, match="benchmark_incomplete"):
+        verify_docs.main(["--benchmark", "report"])
+    raw = (tmp_path / "mermaid-evidence.json").read_text()
+    assert "private-token" not in raw
+    assert sorted(run["result"] for run in json.loads(raw)) == ["failed"] + ["incomplete"] * 3
+
+
+def test_benchmark_failed_save_retains_clock_and_cannot_count(
+    verify_docs, benchmark_job, benchmark_runs, tmp_path
+):
+    env = benchmark_job.env
+    env["MERMAID_SAVE"] = "failure"
+    leg = benchmark_runs[1]
+    leg.update(system="linux", run="123", attempt="2", slot=1, save=None)
+    state = {"legs": {"candidate-cold": leg}, "start-cold": 1_000_000, "start-save": 4_000_000}
+    (tmp_path / "mermaid-measurements.json").write_text(json.dumps(state))
+    verify_docs.benchmark("finish-save", env, 7_000_000)
+    with pytest.raises(verify_docs.RendererError, match="benchmark_incomplete"):
+        verify_docs.main(["--benchmark", "report"])
+    failed = json.loads((tmp_path / "mermaid-evidence.json").read_text())[0]
+    assert failed["save"] == {"ms": 3, "bytes": 123, "outcome": "failed"}
+    assert failed["phases_ms"]["total"] == 6
 
 
 @pytest.fixture

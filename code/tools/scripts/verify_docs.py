@@ -15,14 +15,17 @@ import platform
 import re
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
-from contextlib import contextmanager, nullcontext
+from collections import defaultdict
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Event, Thread
 from urllib.parse import unquote, urlsplit
 
 import psutil
@@ -78,6 +81,7 @@ class RendererError(RuntimeError):
 @dataclass
 class Timings:
     started: int
+    observations: list[dict] | None = None
 
     @contextmanager
     def phase(self, name: str, location: DiagramLocation | None = None):
@@ -118,7 +122,10 @@ class Timings:
                 str(failure) if isinstance(failure, RendererError) else type(failure).__name__
             )
             event.update(outcome="failed", category=category)
-        print(json.dumps(event), flush=True)
+        if self.observations is not None:
+            self.observations.append(event)
+        else:
+            print(json.dumps(event), flush=True)
 
 
 @dataclass
@@ -599,7 +606,9 @@ def discard_downloads(directory: Path) -> None:
 
 
 @contextmanager
-def candidate_renderer(downloads: Path, matched_key: str | None = None, *, prefix: str = ""):
+def candidate_renderer(
+    downloads: Path, matched_key: str | None = None, *, prefix: str = "", require_hit: bool = False
+):
     """Install into a fresh workspace and expose only the verified Node command for this run."""
     deadline = time.monotonic() + 300
 
@@ -651,6 +660,8 @@ def candidate_renderer(downloads: Path, matched_key: str | None = None, *, prefi
         lock.write_text(json.dumps(data), encoding="utf-8")
         hit = matched_key == key and restore_downloads(downloads, blobs)
         if not hit:
+            if require_hit:
+                raise RendererError("benchmark_restore_invalid")
             discard_downloads(downloads)
             if cache.exists():
                 shutil.rmtree(cache)
@@ -788,19 +799,413 @@ def render(
                 shutil.copyfile(rendered, artifact)
 
 
+DIAGRAM_PHASES = ("launcher", "browser_startup", "render", "svg")
+BENCHMARK_PHASES = ("preparation", "documents", "rendering", *DIAGRAM_PHASES, "total")
+SAVINGS_MS = {"win32": (155_000, 265_000), "linux": (35_000, 75_000)}
+SAMPLE_MS = 100
+
+
+def valid_duration(value) -> bool:
+    return type(value) in (int, float) and math.isfinite(value) and value >= 0
+
+
+def complete_leg(run: dict) -> bool:
+    if run.get("scope") != "full" or run.get("result") != "documentation_verified":
+        return False
+    if not all(
+        type(run.get(key)) is int and run[key] > 0
+        for key in ("documents", "diagrams", "peak_bytes", "sample_ms", "cache_bytes")
+    ):
+        return False
+    locations = run.get("locations", [])
+    if len(locations) != run["diagrams"] or not all(
+        item.get("index") == i
+        and item.get("svg") == "passed"
+        and item.get("line", 0) > 0
+        and re.fullmatch("[0-9a-f]{64}", item.get("document", ""))
+        for i, item in enumerate(locations)
+    ):
+        return False
+    phases = run.get("phases_ms", {})
+    if not all(valid_duration(phases.get(key)) for key in BENCHMARK_PHASES):
+        return False
+    candidate = run["path"] == "candidate"
+    cold = run["state"] == "cold"
+    expected = {
+        "restore": ("miss" if cold else "hit") if candidate else None,
+        "save": "saved" if candidate and cold else None,
+    }
+    transfers = 0
+    for name, outcome in expected.items():
+        if outcome is None:
+            if name not in run or run[name] is not None:
+                return False
+            continue
+        transfer = run.get(name) or {}
+        if (
+            transfer.get("outcome") != outcome
+            or not valid_duration(transfer.get("ms"))
+            or transfer.get("bytes") != (0 if outcome == "miss" else run["cache_bytes"])
+        ):
+            return False
+        transfers += transfer["ms"]
+    measured = phases["preparation"] + phases["documents"] + phases["rendering"]
+    return phases["total"] >= measured + transfers
+
+
+def paired(legs: list[dict]) -> bool:
+    if len(legs) != 2 or {leg.get("path") for leg in legs} != {"existing", "candidate"}:
+        return False
+    first, second = legs
+    slot = first.get("slot")
+    if slot not in (1, 2) or not all(
+        leg.get("order") == (slot if leg["path"] == "existing" else 3 - slot) and complete_leg(leg)
+        for leg in legs
+    ):
+        return False
+    return all(
+        first.get(key) and first[key] == second.get(key)
+        for key in ("arch", "node", "cli", "browser", "documents", "diagrams", "locations")
+    )
+
+
+def path_statistics(runs: list[dict]) -> dict:
+    samples = {name: [run["phases_ms"][name] for run in runs] for name in BENCHMARK_PHASES}
+    for name in ("restore", "save"):
+        if runs[0][name] is not None:
+            samples[name] = [run[name]["ms"] for run in runs]
+    result = {}
+    for name, values in samples.items():
+        values.sort()
+        result[name] = {
+            "median": statistics.median(values),
+            "p95": values[math.ceil(0.95 * len(values)) - 1],
+        }
+    result.update(
+        runner_minutes=math.fsum(samples["total"]) / 60_000,
+        peak_bytes=max(run["peak_bytes"] for run in runs),
+        sample_ms=max(run["sample_ms"] for run in runs),
+        cache_bytes=sum(run["cache_bytes"] for run in runs),
+    )
+    return result
+
+
+def benchmark_comparison(runs: list[dict]) -> dict:
+    """Compare independent distributions; an invalid pair blocks its entire group."""
+    groups = defaultdict(lambda: defaultdict(list))
+    for run in runs:
+        if run.get("system") not in SAVINGS_MS or run.get("state") not in ("cold", "warm"):
+            raise RendererError("benchmark_identity_invalid")
+        identity = tuple(run.get(k) for k in ("revision", "run", "attempt", "slot"))
+        groups[run["system"], run["state"]][identity].append(run)
+    report = {}
+    revisions = set()
+    for system, (low, high) in SAVINGS_MS.items():
+        platform_result = report[system] = {}
+        qualified = True
+        for state in ("cold", "warm"):
+            pairs = groups[system, state]
+            valid = {key: legs for key, legs in pairs.items() if all(key) and paired(legs)}
+            group = platform_result[state] = {
+                "pairs": len(valid),
+                "invalid_pairs": len(pairs) - len(valid),
+            }
+            if not valid:
+                qualified = False
+                continue
+            revisions.add(frozenset(key[0] for key in valid))
+            for path in ("existing", "candidate"):
+                group[path] = path_statistics(
+                    [leg for legs in valid.values() for leg in legs if leg["path"] == path]
+                )
+            group["savings"] = {
+                phase: {
+                    metric: group["existing"][phase][metric] - group["candidate"][phase][metric]
+                    for metric in ("median", "p95")
+                }
+                for phase in BENCHMARK_PHASES
+            }
+            total = group["savings"]["total"]
+            median = total["median"]
+            group["hypothesis"] = (
+                "below" if median < low else "above" if median > high else "within"
+            )
+            # Both slots of each batch are needed to balance path order.
+            balanced = all((*key[:3], 3 - key[3]) in valid for key in valid)
+            qualified &= (
+                len(valid) >= 20
+                and not group["invalid_pairs"]
+                and balanced
+                and median > 0
+                and total["p95"] > 0
+            )
+        platform_result["qualified"] = qualified and (
+            groups[system, "cold"].keys() == groups[system, "warm"].keys()
+        )
+    if len(revisions) != 1 or not all(any(groups[s, c] for c in ("cold", "warm")) for s in report):
+        for platform_result in report.values():
+            platform_result["qualified"] = False
+    return report
+
+
+@contextmanager
+def sample_memory(record: dict):
+    """Sample RSS of this validator and its descendants, never unrelated host processes."""
+    root = psutil.Process()
+    done = Event()
+    record.update(sample_ms=SAMPLE_MS, peak_bytes=0)
+
+    def sample():
+        while True:
+            try:
+                rss = root.memory_info().rss
+                for child in root.children(recursive=True):
+                    try:
+                        rss += child.memory_info().rss
+                    except psutil.NoSuchProcess:
+                        continue
+            except psutil.Error:
+                record["peak_bytes"] = None
+                return
+            record["peak_bytes"] = max(record["peak_bytes"], rss)
+            if done.wait(SAMPLE_MS / 1000):
+                return
+
+    thread = Thread(target=sample)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join()
+
+
+def benchmark_timings(record: dict, events: list[dict]) -> None:
+    # Construct evidence from measured fields only. Hash paths, not diagram contents.
+    phases = record["phases_ms"] = {}
+    record["poll_ms"] = POLL_MS
+    locations = record["locations"] = []
+    for name in BENCHMARK_PHASES:
+        observations = [event for event in events if event["phase"] == name]
+        count = record.get("diagrams") if name in DIAGRAM_PHASES else 1
+        if len(observations) == count and all(e["outcome"] == "passed" for e in observations):
+            phases[name] = math.fsum(e["elapsed_ms"] for e in observations)
+    for event in events:
+        if "document" not in event:
+            continue
+        if event["diagram_index"] == len(locations):
+            locations.append(
+                {
+                    "document": hashlib.sha256(event["document"].encode()).hexdigest(),
+                    "line": event["line"],
+                    "index": event["diagram_index"],
+                    "svg": "incomplete",
+                }
+            )
+        if event["phase"] == "svg":
+            locations[-1]["svg"] = event["outcome"]
+        if event["outcome"] == "failed":
+            locations[-1]["failed_phase"] = event["phase"]
+
+
+def benchmark_leg(record: dict, values: dict, temp: Path) -> None:
+    cold = record["state"] == "cold"
+    direct = record["path"] == "candidate"
+    downloads = temp / "mermaid-downloads"
+    seed = temp / "mermaid-seed"
+    events = []
+    with tempfile.TemporaryDirectory(dir=temp) as directory, sample_memory(record):
+        output = Path(directory)
+        cache = output / "npm"
+        content = cache / "_cacache"
+        if not direct:
+            values["NPM_CONFIG_CACHE"] = str(cache)
+            if not cold:
+                # Seed only npm downloads, never the previous _npx installation.
+                cache.mkdir()
+                seed.rename(content)
+                values["NPM_CONFIG_OFFLINE"] = "true"
+        timings = Timings(time.monotonic_ns(), events)
+        try:
+            with ExitStack() as stack, timings.phase("total"):
+                candidate = None
+                with timings.phase("preparation"):
+                    if direct:
+                        prefix = (
+                            f"benchmark-mermaid-{record['run']}-{record['attempt']}-"
+                            f"{record['slot']}-"
+                        )
+                        candidate = stack.enter_context(
+                            candidate_renderer(
+                                downloads,
+                                None if cold else values["MERMAID_KEY"],
+                                prefix=prefix,
+                                require_hit=not cold,
+                            )
+                        )
+                        if candidate.key != values["MERMAID_KEY"] or candidate.hit == cold:
+                            raise RendererError("benchmark_restore_invalid")
+                    else:
+                        prepare(values, output)
+                values.update(UV_OFFLINE="1", UV_NO_SYNC="1", NPM_CONFIG_OFFLINE="true")
+                with timings.phase("documents"):
+                    corpus = validate_documents(discover_documents(ROOT), ROOT)
+                    record.update(documents=len(corpus.documents), diagrams=len(corpus.diagrams))
+                    if not corpus.diagrams:
+                        raise RendererError("no_architecture_diagrams_found")
+                browser, record["browser"] = renderer_browser("", values)
+                with timings.phase("rendering"):
+                    render(corpus, values, output, timings, browser, candidate)
+        finally:
+            benchmark_timings(record, events)
+        store = downloads if direct else content
+        record["cache_bytes"] = sum(p.stat().st_size for p in store.rglob("*") if p.is_file())
+        if not direct and cold:
+            content.rename(seed)
+        record["result"] = "documentation_verified"
+
+
+def benchmark(action: str, values: dict, ended: int) -> None:
+    """Coordinate one runner's four serial legs across explicit Actions cache steps."""
+    if values.get("GITHUB_JOB") != "benchmark-mermaid" or values.get("GITHUB_ACTIONS") != "true":
+        raise RendererError("benchmark_job_required")
+    temp = Path(values["RUNNER_TEMP"]).resolve()
+    state_file = temp / "mermaid-measurements.json"
+    state = json.loads(state_file.read_text()) if state_file.exists() else {"legs": {}}
+    legs = state["legs"]
+
+    def stamp(name: str):
+        state[name] = time.monotonic_ns()
+        state_file.write_text(json.dumps(state))
+
+    def elapsed(name: str, end: int) -> float:
+        if name not in state or not 0 < state[name] < end:
+            raise RendererError("benchmark_transfer_missing")
+        return (end - state[name]) / 1_000_000
+
+    if action in ("start-cold", "start-warm"):
+        stamp(action)
+        return
+    if action == "finish-save":
+        duration = elapsed("start-save", ended)
+        cold = legs["candidate-cold"]
+        outcome = "unconfirmed" if values.get("MERMAID_SAVE") == "success" else "failed"
+        cold["save"] = {"outcome": outcome, "ms": duration, "bytes": cold["cache_bytes"]}
+        cold["phases_ms"]["total"] = elapsed("start-cold", ended)
+        state_file.write_text(json.dumps(state))
+        return
+
+    slot = int(values["MERMAID_SLOT"])
+    _, system, arch, node = node_runtime(values)
+    identity = {
+        "revision": values["GITHUB_SHA"],
+        "run": values["GITHUB_RUN_ID"],
+        "attempt": values["GITHUB_RUN_ATTEMPT"],
+        "slot": slot,
+        "system": system,
+        "arch": arch,
+        "node": node,
+        "cli": CLI_VERSION,
+        "scope": "full",
+    }
+    if action == "report":
+        for path in ("existing", "candidate"):
+            for cache in ("cold", "warm"):
+                legs.setdefault(
+                    f"{path}-{cache}",
+                    {**identity, "state": cache, "path": path, "result": "incomplete"},
+                )
+        evidence = list(legs.values())
+        (temp / "mermaid-evidence.json").write_text(json.dumps(evidence), encoding="utf-8")
+        summary = benchmark_comparison(evidence)[system]
+        print(json.dumps(summary))
+        if any(summary[cache]["pairs"] != 1 for cache in ("cold", "warm")):
+            raise RendererError("benchmark_incomplete_or_mismatched")
+        return
+
+    path, cache = action.split("-")
+    record = legs[action] = {
+        **identity,
+        "path": path,
+        "state": cache,
+        "order": sum(leg["state"] == cache for leg in legs.values()) + 1,
+        "result": "failed",
+        "restore": None,
+        "save": None,
+    }
+    try:
+        if path == "candidate":
+            expected = "miss" if cache == "cold" else "hit"
+            transfer = record["restore"] = {
+                "outcome": "failed",
+                "ms": elapsed(f"start-{cache}", ended),
+                "bytes": 0,
+            }
+            if values.get("MERMAID_RESTORE") != expected:
+                raise RendererError("benchmark_restore_invalid")
+            transfer["outcome"] = expected
+        benchmark_leg(record, values, temp)
+        if path == "candidate":
+            record["phases_ms"]["total"] = elapsed(f"start-{cache}", time.monotonic_ns())
+            if cache == "warm":
+                transfer["bytes"] = record["cache_bytes"]
+                # The save action can succeed with only a warning. Require proof from
+                # the exact, verified warm restore after local downloads were removed.
+                saved = legs["candidate-cold"]["save"]
+                if (
+                    saved
+                    and saved["outcome"] == "unconfirmed"
+                    and saved["bytes"] == transfer["bytes"]
+                ):
+                    saved["outcome"] = "saved"
+    except Exception as error:
+        record["result"] = "failed"
+        record["category"] = "benchmark_validation_failed"
+        if isinstance(error, RendererError):
+            record["category"] = str(error)
+        raise RendererError(record["category"]) from None
+    finally:
+        state_file.write_text(json.dumps(state))
+    if action == "candidate-cold":
+        stamp("start-save")
+
+
 def main(argv: list[str] | None = None) -> None:
     timings = Timings(time.monotonic_ns())
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--prepare", action="store_true")
     mode.add_argument("--verify-prepared", action="store_true")
+    mode.add_argument(
+        "--benchmark",
+        choices=(
+            "existing-cold",
+            "existing-warm",
+            "start-cold",
+            "candidate-cold",
+            "finish-save",
+            "start-warm",
+            "candidate-warm",
+            "report",
+        ),
+    )
+    mode.add_argument("--compare", nargs="+", type=Path, help="Compare benchmark evidence files")
     args = parser.parse_args(argv or [])
+    if args.compare:
+        runs = [
+            leg for path in args.compare for leg in json.loads(path.read_text(encoding="utf-8"))
+        ]
+        print(json.dumps(benchmark_comparison(runs)))
+        return
     values = environment()
     values.update(
         PUPPETEER_SKIP_DOWNLOAD="true",
         NPM_CONFIG_FETCH_TIMEOUT="30000",
         NPM_CONFIG_FETCH_RETRIES="0",
     )
+    if args.benchmark:
+        benchmark(args.benchmark, values, timings.started)
+        return
     output = ROOT / "code/tools/test-results/diagrams"
     output.mkdir(parents=True, exist_ok=True)
     if args.prepare:

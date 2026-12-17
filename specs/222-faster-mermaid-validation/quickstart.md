@@ -42,6 +42,21 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --
    full results and sanitized records. Count only complete matching pairs. Repeat authorized
    batches on the same revision until each of Windows cold, Windows warm, Ubuntu cold and
    Ubuntu warm has at least 20 pairs (ten batches minimum). Never pool groups.
+   Download each `mermaid-<run>-<attempt>-<OS>-<slot>` artifact within seven days.
+   Extract each `mermaid-evidence.json` into a separate directory. Include **all** files,
+   including failures, as arguments to the temporary reporting command, for example:
+
+   ```text
+   uv run --project code/tools --locked python code/tools/scripts/verify_docs.py --compare evidence/run1-slot1-linux/mermaid-evidence.json evidence/run1-slot2-linux/mermaid-evidence.json
+   ```
+
+   Reconcile inputs against the dispatch list: a missing artifact is missing evidence,
+   not permission to drop a run. Locations use the SHA-256 of the UTF-8 repository-relative
+   path with `/` separators, fence line and index. Durations are milliseconds. Runner minutes
+   cover timed legs, not queue or unrelated jobs. Peak bytes are sampled process-tree RSS.
+   Transfer bytes count the verified download payload before archive compression, not wire
+   traffic; `null` denotes a non-applicable transfer. A save is confirmed only by the
+   exact verified warm restore. Neither the report nor the workflow switches defaults.
 3. Apply the [decision rule](contracts/validation.md#platform-decision). Record revisions,
    run links, sample sizes, failures, transfer, phase and total statistics, counts, parity
    and costs in [research](research.md). A tied cold p95 or warm mismatch must block that
