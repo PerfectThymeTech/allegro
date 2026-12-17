@@ -60,6 +60,12 @@ In this section, `gates.py <subcommand>` means
    there); elsewhere, run `git push`. Work you haven't pushed is lost when a
    session hits its time limit. Don't batch several tasks into one commit;
    the `speckit.git.commit` hooks then find nothing left, or only the ledger.
+
+   Never put implementation evidence in `tasks.md`, even if an approved task
+   asks for notes beside or under it. Do the work and record observed results,
+   allocations and other evidence in ledger history (`gates.py log`), the
+   feature's `research.md` or the pull request. Tick only the checkbox;
+   leave the approved wording and indented lines unchanged.
 8. **Pause cleanly** when the session scope is done and open tasks remain, or
    when the budget says stop:
    - Make sure every finished task is committed and pushed.

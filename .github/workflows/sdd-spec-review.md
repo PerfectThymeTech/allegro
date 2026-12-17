@@ -74,9 +74,9 @@ permissions:
   pull-requests: read
 engine:
   id: copilot
-  # A different model family (OpenAI) than the sdd-developer agent (Anthropic), so the review is independent.
-  # Exact catalog ID plus reasoning effort; see docs/setup.md#models-per-agent.
-  model: gpt-6.2-sol?effort=high
+  # A different model family (Anthropic) than the sdd-developer agent (OpenAI), so the review is independent.
+  # Exact catalog ID plus reasoning effort; threat detection uses the same model. See docs/setup.md#models-per-agent.
+  model: claude-opus-5.5?effort=high
 # Keep an explicit model (gh-aw 1.3+ would otherwise route by cost).
 model-routing: false
 timeout-minutes: 30
