@@ -10,6 +10,7 @@ import string
 import subprocess
 import sys
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path
 from textwrap import dedent, indent
 
@@ -374,7 +375,7 @@ def test_publication_rejects_private_feed_without_echoing_url(publication, tmp_p
 
 @pytest.mark.parametrize("indexed_private", [False, True])
 def test_publication_move_ignores_missing_worktree_paths_but_keeps_index_gate(
-    publication, monkeypatch, tmp_path, indexed_private
+    publication, monkeypatch, tmp_path, capsys, indexed_private
 ):
     from types import SimpleNamespace
 
@@ -394,8 +395,15 @@ def test_publication_move_ignores_missing_worktree_paths_but_keeps_index_gate(
     monkeypatch.setattr(
         publication,
         "check_git",
-        lambda root: seen.append("index-and-history") or int(indexed_private),
+        lambda root: seen.append("legacy-index-and-history") or 0,
     )
+
+    def index(root):
+        seen.append("exact-index")
+        if indexed_private:
+            raise publication.PublicationError("publication_index_contains_private_origin")
+
+    monkeypatch.setattr(publication, "check_index", index)
     original = publication.check_paths
 
     def paths(values, root):
@@ -404,7 +412,9 @@ def test_publication_move_ignores_missing_worktree_paths_but_keeps_index_gate(
 
     monkeypatch.setattr(publication, "check_paths", paths)
     assert publication.main() == int(indexed_private)
-    assert seen == ["index-and-history"]
+    assert seen == ["legacy-index-and-history", "exact-index"]
+    error = capsys.readouterr().err
+    assert ("publication_index_contains_private_origin" in error) == indexed_private
 
 
 def test_publication_accepts_public_package_origins(publication, tmp_path):
@@ -490,73 +500,300 @@ def test_frontend_cleanup_command_needs_no_metadata(publication, monkeypatch, tm
     ]
 
 
-@pytest.mark.parametrize("failed", [False, True])
-def test_frontend_commands_always_restore_public_lock(monkeypatch, tmp_path, failed):
+@pytest.fixture
+def generation(monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(SCRIPTS))
-    from types import SimpleNamespace
-
     import ci
 
     monkeypatch.setattr(ci, "ROOT", tmp_path)
-    lock = tmp_path / "code/management/reflex.lock/bun.lock"
-    lock.parent.mkdir(parents=True)
-    lock.write_text("{}")
-    commands = []
+    for key in list(os.environ):
+        if key.startswith("GIT_") or key in ("CI", "GITHUB_ACTIONS", "NPM_CONFIG_REGISTRY"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    subprocess.run(["git", "init", "-q", "--template="], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text(".local/\n.web/\n.venv/\n.env\n")
+    project = tmp_path / "code/management"
+    lock = project / "reflex.lock"
+    lock.mkdir(parents=True)
+    (lock / "bun.lock").write_bytes(b"sha512-reviewed\n")
+    (lock / "package.json").write_bytes(b'{"devDependencies":{"vite":"8.3.4"}}')
+    subprocess.run(["git", "add", "code"], cwd=tmp_path, check=True)
+    (project / "new.py").write_text("working input")
+    (project / ".env").write_text("ignored")
+    local = tmp_path / "code/.local"
+    local.mkdir()
+    (local / "feeds.toml").write_text(
+        '[environment]\nNPM_CONFIG_REGISTRY = "https://mirror.example.invalid/npm/"\n'
+    )
+    monkeypatch.setenv("BUN_CONFIG_DEFAULT_REGISTRY", "https://explicit.example.invalid/")
+    return ci, lock
 
-    def execute(command, **options):
+
+@pytest.mark.parametrize("action", ["frontend", "test", "quick"])
+def test_generation_keeps_worktree_and_index_portable_during_writes(
+    generation, monkeypatch, action, capsys
+):
+    from threading import Event, Thread
+    from types import SimpleNamespace
+
+    ci, lock = generation
+    roots = set()
+    commands = []
+    writing, resume = Event(), Event()
+    errors = []
+
+    @contextmanager
+    def spawn(command, *, cwd, env):
+        output = ci.ChildOutput()
+        roots.add(cwd)
         commands.append(command)
-        if len(commands) == 1 and failed:
-            raise subprocess.CalledProcessError(1, command)
-        return SimpleNamespace(returncode=0)
+        assert cwd.is_relative_to(ci.ROOT / "code/.local")
+        assert Path(command[0]).is_relative_to(lock.parent / ".venv")
+        assert (cwd / "new.py").read_text() == "working input"
+        assert not (cwd / ".env").exists()
+        assert not (cwd.parent / ".local/feeds.toml").exists()
+        if not (
+            env["NPM_CONFIG_REGISTRY"].startswith("https://mirror.example.invalid/")
+            and env["BUN_CONFIG_DEFAULT_REGISTRY"].startswith("https://explicit.example.invalid/")
+        ):
+            raise RuntimeError("mirror_precedence_changed")
+        if "export" in command or "pytest" in command:
+            copy = cwd / "reflex.lock"
+            assert (copy / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+            (copy / "bun.lock").unlink()
+            (copy / "package.json").write_text('{"devDependencies":{"vite":"^8.3.4"}}')
+            private = "https://" + "feedproxy" + ".example.invalid"
+            (copy / "package-lock.json").write_text(private)
+            output.feed(("registry=" + private).encode())
+            writing.set()
+            assert resume.wait(10)
+        yield SimpleNamespace(wait=lambda **options: 0), output
 
-    monkeypatch.setattr(ci.subprocess, "run", execute)
-    if failed:
-        with pytest.raises(subprocess.CalledProcessError):
-            ci.run("uv", "run", "reflex", "export")
+    def generate():
+        try:
+            ci.main()
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            writing.set()
+
+    monkeypatch.setattr(sys, "argv", ["ci.py", action])
+    monkeypatch.setattr(ci, "run", lambda *args: None)
+    monkeypatch.setattr(ci, "owned_process", spawn)
+    thread = Thread(target=generate)
+    thread.start()
+    try:
+        assert writing.wait(10)
+        assert sorted(p.name for p in lock.iterdir()) == ["bun.lock", "package.json"]
+        subprocess.run(["git", "add", "code/management/reflex.lock"], cwd=ci.ROOT, check=True)
+        for path, reviewed in (
+            ("bun.lock", b"sha512-reviewed\n"),
+            ("package.json", b'{"devDependencies":{"vite":"8.3.4"}}'),
+        ):
+            staged = subprocess.check_output(
+                ["git", "show", f":code/management/reflex.lock/{path}"], cwd=ci.ROOT
+            )
+            if staged != reviewed or (lock / path).read_bytes() != reviewed:
+                pytest.fail("tracked_lock_changed", pytrace=False)
+    finally:
+        resume.set()
+        thread.join(10)
+    if errors:
+        raise errors[0]
+    assert len(roots) == 1 and not roots.pop().exists()
+    assert [cmd[2] if cmd[1] == "-m" else "skeleton" for cmd in commands] == {
+        "frontend": ["reflex", "reflex", "playwright"],
+        "test": ["reflex", "pytest"],
+        "quick": ["skeleton", "pytest"],
+    }[action]
+    assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+    if any("feedproxy" in stream or "registry=" in stream for stream in capsys.readouterr()):
+        pytest.fail("generation_output_disclosed", pytrace=False)
+
+
+@pytest.mark.parametrize("change", ["edit", "add", "delete"])
+def test_overlapping_generation_preserves_contributor_changes(generation, change):
+    ci, lock = generation
+    with pytest.raises(RuntimeError, match="^frontend_lock_conflict$"):
+        with ci.management_workspace() as first:
+            with pytest.raises(RuntimeError, match="^frontend_lock_conflict$"):
+                with ci.management_workspace() as second:
+                    assert first != second and first.exists()
+                    target = lock / ("new.lock" if change == "add" else "bun.lock")
+                    if change == "delete":
+                        target.unlink()
+                    else:
+                        target.write_bytes(b"contributor")
+            assert not second.exists() and first.exists()
+    assert not first.exists()
+    if change == "delete":
+        assert not target.exists()
     else:
-        ci.run("uv", "run", "reflex", "export")
-    assert len(commands) == 2
-    assert commands[1][-1] == "frontend"
-    assert "--no-sync" in commands[1]
+        assert target.read_bytes() == b"contributor"
 
 
-@pytest.mark.parametrize(
-    "command",
-    [
-        ("uv", "run", "--directory", "code/management", "--locked", "reflex", "init"),
-        ("uv", "run", "--directory", "code/management", "--locked", "python", "-m", "pytest"),
-    ],
-)
-def test_reflex_runs_leave_the_saved_frontend_lock_as_found(monkeypatch, tmp_path, command):
-    # Falling back to npm on the Windows runner, Reflex loosened vite to ^8.3.4 and swapped the
-    # Bun lock for npm's; the audit's checks then ran against the rewritten lock.
-    monkeypatch.syspath_prepend(str(SCRIPTS))
-    from types import SimpleNamespace
+@pytest.mark.parametrize("exception", [KeyboardInterrupt, RuntimeError])
+def test_generation_disposes_only_owned_writes(generation, exception):
+    ci, lock = generation
+    with pytest.raises(exception):
+        with ci.management_workspace() as work:
+            (work / "code/management/reflex.lock/bun.lock").unlink()
+            raise exception
+    assert not work.exists()
+    assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
 
-    import ci
 
-    monkeypatch.setattr(ci, "ROOT", tmp_path)
-    directory = tmp_path / "code/management/reflex.lock"
-    directory.mkdir(parents=True)
-    (directory / "bun.lock").write_text("{}")
-    (directory / "package.json").write_text('{"devDependencies": {"vite": "8.3.4"}}')
-    commands = []
+@pytest.mark.parametrize("interrupted", [True, False])
+def test_generation_failure_never_prints_child_settings(
+    generation, monkeypatch, capsys, interrupted
+):
+    ci, lock = generation
+    stopped = []
+    monkeypatch.setattr(ci, "run", lambda *args: None)
 
-    def execute(arguments, **options):
-        commands.append(arguments)
-        if len(commands) == 1:
-            (directory / "bun.lock").unlink()
-            (directory / "package-lock.json").write_text("{}")
-            (directory / "package.json").write_text('{"devDependencies": {"vite": "^8.3.4"}}')
-        return SimpleNamespace(returncode=0)
+    class Child:
+        def wait(self, **options):
+            if interrupted:
+                raise KeyboardInterrupt
+            return 1
 
-    monkeypatch.setattr(ci.subprocess, "run", execute)
-    ci.run(*command)
-    assert sorted(path.name for path in directory.iterdir()) == ["bun.lock", "package.json"]
-    assert (directory / "bun.lock").read_text() == "{}"
-    package = json.loads((directory / "package.json").read_text())
-    assert package["devDependencies"]["vite"] == "8.3.4"
-    assert commands[-1][-1] == "frontend"
+    @contextmanager
+    def spawn(*args, cwd, **options):
+        (cwd / "reflex.lock/bun.lock").unlink()
+        output = ci.ChildOutput()
+        output.feed(b"registry=https://" + b"feedproxy" + b".example.invalid\n")
+        try:
+            yield Child(), output
+        finally:
+            stopped.append(cwd)
+
+    monkeypatch.setattr(ci, "owned_process", spawn)
+    with pytest.raises(KeyboardInterrupt if interrupted else RuntimeError) as failure:
+        ci.management(("-m", "reflex", "export"))
+    output = str(failure.value) + "".join(capsys.readouterr())
+    if "feedproxy" in output or "registry=" in output:
+        pytest.fail("generation_output_disclosed", pytrace=False)
+    assert len(stopped) == 1 and not stopped[0].exists()
+    assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+
+
+def test_management_pytest_summary_excludes_parameter_ids_and_failure_text(generation, monkeypatch):
+    ci, _ = generation
+    tests = ci.ROOT / "code/management/tests"
+    tests.mkdir()
+    test = tests / "test_private.py"
+    test.write_text(
+        "import os, pytest\n"
+        "value = os.environ['SYNTHETIC_SETTING']\n"
+        "@pytest.mark.parametrize('setting', [value], ids=[value])\n"
+        "def test_hidden(setting):\n"
+        "    print(setting)\n"
+        "    assert False, setting\n"
+        "def test_unknown():\n"
+        "    raise type('PrivateValue', (Exception,), {})(value)\n"
+    )
+    subprocess.run(["git", "add", "code/management/tests"], cwd=ci.ROOT, check=True)
+    monkeypatch.setenv("SYNTHETIC_SETTING", "registry=https://" + "feedproxy" + ".example.invalid")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys,pathlib; sys.path.insert(0,sys.argv[1]); import ci; "
+            "ci.ROOT=pathlib.Path.cwd(); ci.run=lambda *args: None; "
+            "ci.project_python=lambda project: pathlib.Path(sys.executable); "
+            "ci.management(('-m','pytest','-q','--tb=short'))",
+            str(SCRIPTS),
+        ],
+        cwd=ci.ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if any(
+        marker in stream
+        for stream in (result.stdout, result.stderr)
+        for marker in (
+            "registry=",
+            "feedproxy",
+            "PrivateValue",
+            str(ci.ROOT),
+            "assert False",
+            "Traceback",
+        )
+    ):
+        pytest.fail("pytest_summary_disclosed_private_output", pytrace=False)
+    assert result.returncode == 1 and not result.stdout
+    message = result.stderr.strip()
+    prefix = "management_pytest_failed:"
+    assert message.startswith(prefix)
+    path = "code/management/tests/test_private.py"
+    assert json.loads(message.removeprefix(prefix)) == [
+        {
+            "path": path,
+            "function": "test_hidden",
+            "outcome": "failed",
+            "exception": "AssertionError",
+        },
+        {"path": path, "function": "test_unknown", "outcome": "failed"},
+    ]
+
+
+def test_pytest_summary_validates_indexed_definitions_and_bounds_rows(generation):
+    ci, _ = generation
+    path = "code/management/tests/test_examples.py"
+    test = ci.ROOT / path
+    test.parent.mkdir()
+    test.write_text("async def test_example(): pass\n")
+    subprocess.run(["git", "add", path], cwd=ci.ROOT, check=True)
+    test.write_text("def test_unindexed(): pass\n")
+    valid = {"path": path, "function": "test_example", "outcome": "failed"}
+    output = ci.ChildOutput()
+    for invalid in (
+        {"path": str(test)},
+        {"path": "code/management/tests/../test_examples.py"},
+        {"path": "code/management/tests/test_untracked.py"},
+        {"function": "test_example[sensitive]"},
+        {"function": "test_unindexed"},
+        {"outcome": "failed: sensitive"},
+    ):
+        output.feed(json.dumps({"pytest_failure": valid | invalid}).encode() + b"\n")
+    assert ci.pytest_summary(output) == "unclassified"
+    output = ci.ChildOutput()
+    row = valid | {"exception": "Error: sensitive", "extra": "sensitive"}
+    output.feed((json.dumps({"pytest_failure": row}).encode() + b"\n") * 20)
+    assert json.loads(ci.pytest_summary(output)) == [valid] * 8
+
+
+def test_nested_generation_uses_the_outer_fallback_lock(generation, monkeypatch):
+    ci, lock = generation
+    with ci.management_workspace() as outer:
+        relative = lock.relative_to(ci.ROOT)
+        (outer / relative / "bun.lock").unlink()
+        (outer / relative / "package-lock.json").write_bytes(b"fallback")
+        with monkeypatch.context() as patch:
+            patch.setattr(ci, "ROOT", outer)
+            with ci.management_workspace() as inner:
+                assert (inner / relative / "package-lock.json").read_bytes() == b"fallback"
+                assert not (inner / relative / "bun.lock").exists()
+    assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+
+
+@pytest.mark.parametrize("link", ["local", "input"])
+def test_generation_rejects_linked_paths(generation, link):
+    ci, lock = generation
+    try:
+        if link == "local":
+            local = ci.ROOT / "code/.local"
+            local.rename(ci.ROOT / "outside")
+            local.symlink_to(ci.ROOT / "outside", target_is_directory=True)
+        else:
+            (lock.parent / "linked").symlink_to(lock / "bun.lock")
+    except OSError:
+        pytest.skip("symbolic links unavailable")
+    with pytest.raises(RuntimeError, match="^frontend_workspace_invalid$"):
+        with ci.management_workspace():
+            pytest.fail("linked input accepted")
 
 
 @pytest.mark.parametrize("digest", ["a" * 64, "b" * 64])
@@ -1283,7 +1520,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     workflow = yaml.load(source, Loader=yaml.BaseLoader)
     assert workflow["permissions"] == {"contents": "read"}
     assert workflow["on"] == {
-        "pull_request": "",
+        "pull_request": {"types": ["opened", "synchronize", "reopened", "ready_for_review"]},
         "merge_group": {"types": ["checks_requested"]},
         "push": {"branches": ["main"]},
         "workflow_dispatch": {
@@ -1309,7 +1546,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     # The harness requires `Project checks`; it passes only when every application job passed.
     project = workflow["jobs"]["project"]
     assert project["name"] == "Project checks" and project["if"] == "always()"
-    assert set(project["needs"]) == set(application)
+    assert set(project["needs"]) == {*application, "candidate-history"}
     gate = project["steps"][0]
     assert gate["env"]["RESULTS"] == "${{ join(needs.*.result, ' ') }}"
     assert "if" not in gate and "continue-on-error" not in gate
@@ -1462,6 +1699,97 @@ def test_mermaid_benchmark_transfers_only_exact_isolated_downloads() -> None:
     assert all("!cancelled()" in step["if"] for step in steps[-2:])
 
 
+def test_candidate_history_is_required_even_for_drafts_and_dispatch():
+    workflow = yaml.load(
+        (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
+    )
+    events = workflow["on"]
+    assert {"opened", "synchronize", "reopened", "ready_for_review"} <= set(
+        events["pull_request"]["types"]
+    )
+    assert events["merge_group"]["types"] == ["checks_requested"]
+    assert events["push"]["branches"] == ["main"]
+    jobs = workflow["jobs"]
+    job = jobs["candidate-history"]
+    assert not {"if", "needs", "continue-on-error"} & job.keys()
+    assert job["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert all("continue-on-error" not in step for step in job["steps"])
+    resolve = next(step for step in job["steps"] if step.get("id") == "candidate")
+    checkout = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+    scan = next(s for s in job["steps"] if "check_publication.py" in s.get("run", ""))
+    assert job["steps"].index(resolve) < job["steps"].index(checkout) < job["steps"].index(scan)
+    assert "if" not in resolve
+    for fragment in (
+        "workflow_dispatch",
+        "commits/${GITHUB_SHA}/pulls",
+        "--paginate",
+        '.state == "open"',
+        ".head.sha == $sha",
+        "length == 1",
+        ".merge_commit_sha",
+        ".base.sha",
+        "exit 1",
+    ):
+        assert fragment in resolve["run"]
+    assert "if" not in checkout and "if" not in scan
+    assert checkout["with"]["ref"] == "${{ steps.candidate.outputs.merge }}"
+    assert scan["run"].endswith("code/tools/scripts/check_publication.py candidate")
+    for key, field in (("BASE", "base"), ("HEAD", "head")):
+        value = scan["env"]["PUBLICATION_" + key]
+        assert f"github.event.pull_request.{field}.sha" in value
+        assert f"github.event.merge_group.{field}_sha" in value
+        assert f"steps.candidate.outputs.{field}" in value
+    assert scan["env"]["PUBLICATION_MERGE"] == checkout["with"]["ref"]
+    assert "GH_TOKEN" not in scan["env"]
+
+    project = jobs["project"]
+    assert "candidate-history" in project["needs"] and "repository-history" not in project["needs"]
+    assert not jobs["harness"].get("needs") and not jobs["dependency-review"].get("needs")
+    aggregate = project["steps"][0]
+    assert "needs.*.result" in aggregate["env"]["RESULTS"]
+    # Require a positive success for every job, not just the absence of failures.
+    assert f"${{#outcomes[@]}} != {len(project['needs'])}" in aggregate["run"]
+    assert 'for result in "${outcomes[@]}"' in aggregate["run"]
+    assert 'if [ "${result}" != "success" ]' in aggregate["run"]
+    assert "exit 1" in aggregate["run"]
+
+
+def test_repository_history_is_an_independent_complete_dispatch_report():
+    jobs = yaml.load(
+        (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
+    )["jobs"]
+    report = jobs["repository-history"]
+    assert report["if"] == "github.event_name == 'workflow_dispatch'"
+    assert "needs" not in report and "continue-on-error" not in report
+    assert report["permissions"] == {"contents": "read"}
+    scan = report["steps"][-1]
+    assert scan["run"].endswith("code/tools/scripts/check_publication.py check --require-complete")
+    assert "if" not in scan
+    for job, depth, tags in (
+        (jobs["candidate-history"], "2147483647", "false"),
+        (report, "0", "true"),
+    ):
+        assert int(job["timeout-minutes"]) > 0
+        assert all("continue-on-error" not in step for step in job["steps"])
+        [checkout] = [s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@")]
+        assert checkout["with"]["persist-credentials"] == "false"
+        assert checkout["with"]["fetch-depth"] == depth
+        assert checkout["with"]["fetch-tags"] == tags
+        assert "filter" not in checkout["with"]
+        setup, guard = job["steps"][-2:]
+        assert setup["uses"].startswith("actions/setup-python@")
+        assert setup["with"] == {"python-version": "3.14.10"}
+        assert "if" not in setup
+        assert guard["run"].startswith("python -I -S code/tools/scripts/check_publication.py ")
+        assert [s for s in job["steps"] if s is not checkout and s.get("id") != "candidate"] == [
+            setup,
+            guard,
+        ]
+        for step in job["steps"]:
+            if "uses" in step:
+                assert re.fullmatch(r"[\w/-]+@[0-9a-f]{40}", step["uses"])
+
+
 def test_windows_validation_is_independent_and_runs_the_full_native_suite() -> None:
     workflows = SCRIPTS.parents[2] / ".github/workflows"
     ci = yaml.load((workflows / "ci.yml").read_text(), Loader=yaml.BaseLoader)
@@ -1511,11 +1839,13 @@ def test_compiler_artifact_requires_scanners_and_contains_only_compiler_output(
     monkeypatch.setattr(ci, "ROOT", tmp_path)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("RUNNER_OS", "Windows")
-    source = tmp_path / "code/management/test-results/editor-host.log"
-    source.parent.mkdir(parents=True)
-    source.write_text(
-        "Creating Production Build failed with exit code 1\nsynthetic compiler diagnostic\n"
-    )
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    output = ci.ChildOutput()
+    output.feed(b"Creating Production Build failed with exit code 1\nsynthetic diagnostic\n")
+    ci.save_editor_diagnostic(output)
+    source, target = ci.editor_paths()
+    expected = source.read_bytes()
     calls = []
 
     def scan(*arguments):
@@ -1524,18 +1854,32 @@ def test_compiler_artifact_requires_scanners_and_contains_only_compiler_output(
             raise subprocess.CalledProcessError(1, arguments)
 
     monkeypatch.setattr(ci, "run", scan)
-    target = tmp_path / "code/tools/test-results/diagnostics/editor-build.log"
     if scanner_fails:
         with pytest.raises(subprocess.CalledProcessError):
             ci.collect_editor_diagnostic()
         assert not target.exists()
     else:
         ci.collect_editor_diagnostic()
-        assert target.read_text() == source.read_text()
+        assert target.read_bytes() == expected and not source.exists()
     assert len(calls) == 1 and "check_secrets.py" in str(calls[0])
 
 
-@pytest.mark.parametrize("rejection", ["profile", "oversized", "runtime_log", "private_origin"])
+@pytest.mark.parametrize(
+    "rejection",
+    [
+        "profile",
+        "oversized",
+        "runtime_log",
+        "private_origin",
+        "stale_run",
+        "stale_attempt",
+        "raw_setting",
+        "wrong_marker",
+        "no_run",
+        "extra_field",
+        "legacy",
+    ],
+)
 def test_compiler_artifact_rejects_unapproved_inputs(monkeypatch, tmp_path, rejection):
     monkeypatch.syspath_prepend(str(SCRIPTS))
     import ci
@@ -1543,21 +1887,76 @@ def test_compiler_artifact_rejects_unapproved_inputs(monkeypatch, tmp_path, reje
     monkeypatch.setattr(ci, "ROOT", tmp_path)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("RUNNER_OS", "Windows")
-    source = tmp_path / "code/management/test-results/editor-host.log"
-    source.parent.mkdir(parents=True)
-    content = "Creating Production Build failed with exit code 1\n"
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    source, target = ci.editor_paths()
+    output = ci.ChildOutput()
+    output.feed(b"Creating Production Build failed with exit code 1\n")
+    ci.save_editor_diagnostic(output)
+    record = json.loads(source.read_bytes())
     if rejection == "profile":
         monkeypatch.delenv("GITHUB_ACTIONS")
+    elif rejection == "no_run":
+        monkeypatch.delenv("GITHUB_RUN_ID")
     elif rejection == "oversized":
-        content += "x" * 262145
+        record["phase"] = "x" * 262145
     elif rejection == "runtime_log":
-        content = "Application runtime output is not approved\n"
+        record = {"event": "test.session", "outcome": "failure"}
+    elif rejection == "stale_run":
+        monkeypatch.setenv("GITHUB_RUN_ID", "124")
+    elif rejection == "stale_attempt":
+        monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "3")
+    elif rejection == "raw_setting":
+        record["phase"] = "registry=synthetic-value"
+    elif rejection == "extra_field":
+        record["extra"] = "unapproved"
+    elif rejection == "wrong_marker":
+        record["marker"] = "success"
+    elif rejection == "legacy":
+        source.unlink()
+        source = tmp_path / "code/management/test-results/editor-host.log"
+        source.parent.mkdir(parents=True)
     else:
-        content += "https://" + "feedproxy" + ".example.invalid/npm/"
-    source.write_text(content)
-    with pytest.raises(RuntimeError, match="compiler_diagnostic_"):
+        record["phase"] = "https://" + "feedproxy" + ".example.invalid/npm/"
+    source.write_bytes(json.dumps(record).encode())
+    error = "private_origin_rejected" if rejection == "private_origin" else ""
+    with pytest.raises(RuntimeError, match="compiler_diagnostic_" + error):
         ci.collect_editor_diagnostic()
-    assert not (tmp_path / "code/tools/test-results/diagnostics/editor-build.log").exists()
+    assert not target.exists()
+
+
+def test_publication_full_guard_remains_unconditional():
+    config = yaml.safe_load((SCRIPTS.parents[1] / ".pre-commit-config.yaml").read_text())
+    hooks = {hook["id"]: hook for hook in config["repos"][0]["hooks"]}
+    guard = hooks["publication-origins"]
+    assert guard["always_run"] is True and guard["pass_filenames"] is False
+    assert shlex.split(guard["entry"])[-2:] == ["code/tools/scripts/check_publication.py", "check"]
+    assert not {"files", "exclude", "stages"} & guard.keys()
+
+
+def test_publication_cloud_setup_and_redirected_session():
+    github = SCRIPTS.parents[2] / ".github"
+    setup = yaml.safe_load((github / "workflows/copilot-setup-steps.yml").read_text())
+    steps = setup["jobs"]["copilot-setup-steps"]["steps"]
+    prepare = next(i for i, step in enumerate(steps) if "ci.py prepare" in step.get("run", ""))
+    script = "code/tools/scripts/publication_hooks.py"
+    installed = next(
+        step for step in steps[prepare + 1 :] if f"{script} install" in step.get("run", "")
+    )
+    assert not installed.get("continue-on-error")
+    assert f"{script} verify" in installed["run"]
+
+    hooks = json.loads((github / "hooks/publication.json").read_text())
+    assert hooks["version"] == 1
+    [start] = hooks["hooks"]["sessionStart"]
+    assert start["type"] == "command"
+    command = start["bash"]
+    assert command.index(f"{script} install") < command.index(f"{script} verify")
+    assert "&&" in command and "|| true" not in command
+    assert "core.hooksPath" not in command and "prepare-commit-msg" not in command
+    existing = json.loads((github / "hooks/speckit.json").read_text())["hooks"]
+    assert any("agentic.budget" in hook["bash"] for hook in existing["postToolUse"])
+    assert any("agentic.context" in hook["bash"] for hook in existing["sessionStart"])
 
 
 def test_whitespace_exception_is_limited_to_framework_manifest() -> None:
@@ -1948,25 +2347,28 @@ def test_the_repository_holds_the_old_product_name_only_in_historical_records(pr
     assert product_name.findings(product_name.tracked()) == []
 
 
-def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch):
-    monkeypatch.syspath_prepend(str(SCRIPTS))
-    import ci
+def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch, generation):
+    from types import SimpleNamespace
 
+    ci, lock = generation
     commands = []
     monkeypatch.setattr(ci, "run", lambda *arguments: commands.append(arguments))
+
+    @contextmanager
+    def spawn(command, **options):
+        commands.append(tuple(command))
+        yield SimpleNamespace(wait=lambda **kwargs: 0), ci.ChildOutput()
+
+    monkeypatch.setattr(ci, "owned_process", spawn)
     monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
     ci.main()
-    assert len(commands) == 2
-    assert {command[command.index("--directory") + 1] for command in commands} == {
-        "code/backend",
-        "code/management",
-    }
-    assert all("pytest" in command and "--locked" in command for command in commands)
-    assert all(
-        command[command.index("--locked") + 1 : command.index("--locked") + 4]
-        == ("python", "-m", "pytest")
-        for command in commands
-    )
+    backend, locked, init, management = commands
+    assert backend[:7] == ("uv", "run", "--directory", "code/backend", "--locked", "python", "-m")
+    assert locked == ("uv", "lock", "--check", "--offline", "--project", "code/management")
+    assert init[1:] == ("-m", "reflex", "init", "--no-agents")
+    assert Path(management[0]).is_relative_to(lock.parent / ".venv")
+    assert management[1] == "-m"
+    assert backend[7:] == management[2:] == ("pytest", "-q", "--tb=short")
     assert all(
         not {"-k", "--ignore", "--live-endurance", "--execute"} & set(command)
         for command in commands

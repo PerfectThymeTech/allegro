@@ -11,6 +11,7 @@ name: Foundation CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
     types: [checks_requested]
   push:
@@ -158,6 +159,84 @@ jobs:
           head-ref: ${{ steps.dispatch-refs.outputs.head_ref }}
           fail-on-severity: high
           fail-on-scopes: runtime, development, unknown
+
+  candidate-history:
+    name: Candidate package history
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Resolve the exact tested commit before checkout
+        id: candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() {
+            echo "::error::publication_input_invalid: verify the open PR head and test merge, then retry"
+            exit 1
+          }
+          [[ "${GITHUB_SHA}" =~ ^[0-9a-f]{40}$ ]] || fail
+          if [[ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ]]; then
+            echo "merge=${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          # Dispatch identifies a head, not the tested merge. Check all pages and
+          # revalidate the single matching PR before accepting its current merge.
+          number="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls?per_page=100" 2>/dev/null |
+            jq -er --arg sha "${GITHUB_SHA}" '[.[][] | select(.state == "open" and .head.sha == $sha)] |
+              if length == 1 then .[0].number else empty end' 2>/dev/null)" || fail
+          [[ "${number}" =~ ^[1-9][0-9]*$ ]] || fail
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${number}" 2>/dev/null |
+            jq -er --arg sha "${GITHUB_SHA}" '
+              select(.state == "open" and .head.sha == $sha and .mergeable == true) |
+              select([.base.sha, .merge_commit_sha] | all(test("\\A[0-9a-f]{40}\\z"))) |
+              "base=\(.base.sha)\nhead=\(.head.sha)\nmerge=\(.merge_commit_sha)"' \
+              >> "${GITHUB_OUTPUT}" 2>/dev/null || fail
+
+      # A positive depth fetches just this SHA, unlike depth zero. The guard
+      # verifies complete objects, actual refs and parents, not just this setting.
+      - name: Check out only the complete candidate ancestry
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.candidate.outputs.merge }}
+          fetch-depth: 2147483647
+          fetch-tags: false
+          persist-credentials: false
+      - name: Prepare isolated scanner Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.10"
+      - name: Check introduced commits and the full candidate
+        env:
+          PUBLICATION_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.candidate.outputs.base }}
+          PUBLICATION_HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || steps.candidate.outputs.head }}
+          PUBLICATION_MERGE: ${{ steps.candidate.outputs.merge }}
+        run: python -I -S code/tools/scripts/check_publication.py candidate
+
+  repository-history:
+    name: Repository package history
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out all branches and tags independently of the candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Prepare isolated scanner Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.10"
+      - name: Check all fetched history
+        run: python -I -S code/tools/scripts/check_publication.py check --require-complete
 
   # windows-validation.yml runs these same steps outside the required checks.
   native:
@@ -400,7 +479,7 @@ jobs:
 
   project:
     name: Project checks
-    needs: [native, images, terraform, e2e]
+    needs: [native, images, terraform, e2e, candidate-history]
     # Runs even when an application job failed or was skipped, so the required
     # check always reports instead of staying pending.
     if: always()
@@ -411,7 +490,12 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          for result in ${RESULTS}; do
+          read -ra outcomes <<< "${RESULTS}"
+          if (( ${#outcomes[@]} != 5 )); then
+            echo "::error::Missing required project job result."
+            exit 1
+          fi
+          for result in "${outcomes[@]}"; do
             if [ "${result}" != "success" ]; then
               echo "::error::An application job did not succeed (results: ${RESULTS})."
               exit 1
