@@ -60,6 +60,10 @@ after [independent review](https://github.com/PerfectThymeTech/allegro/pull/193#
   [#250](https://github.com/PerfectThymeTech/allegro/issues/250) and
   [#251](https://github.com/PerfectThymeTech/allegro/issues/251) activation holds.
   No assumed Azure semantics, new permissions or real consumer grants.
+- Q: Which account names must preflight accept? → A: Apply the
+  [private-client limit](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4955301816)
+  to both model and Language account labels. Include the 63/64 boundary
+  regression in the design for independent review, not implementation approval.
 
 ### Session 2026-12-15
 
@@ -199,6 +203,10 @@ evidence, the plan or apply is refused before any resource is created.
    output and effective permission, **Then** protected delivery accepts the
    exact saved plan only after repeating the proof at apply. Missing proof,
    drift, unknown effects, grants or mixed lifecycle changes block both stages.
+10. **Given** an otherwise valid enabled configuration, **When** either the
+    model or Language account label is 63 characters long, **Then** it passes
+    the name check. At 64 characters, reject that field before provisioning,
+    without truncating it, echoing its value or relaxing the private client.
 
 ---
 
@@ -332,6 +340,9 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   grants or live calls on a fresh disabled configuration. Building and
   automated offline testing MUST NOT require live credentials, deployed
   artifacts, tenant evidence or a separate platform review.
+  Model and Language account names MUST each fit one DNS label of at most
+  63 ASCII characters. Reject longer names during configuration validation
+  before plan or apply, preserving the existing syntax and uniqueness rules.
 - **FR-002**: The environment MUST reuse the existing network, private DNS,
   managed identity, model deployment and monitoring patterns, and MUST be
   deployable independently of both foundation and model consumer. #192 is the sole
@@ -540,7 +551,9 @@ and operation. Never report them from offline tests or require them to build.
   the existing workflow on GitHub-hosted runners only, with 0 new runner
   labels or runners. Default-off tests produce zero new resources, permissions
   or provider calls. Unreviewed controller releases cannot deploy, and missing
-  cost controls prevent activation.
+  cost controls prevent activation. For each account type, offline checks
+  accept a valid 63-character label and reject a 64-character label in
+  both configuration validation and private hostname validation.
 - **SC-002**: With any FR-004 item missing, stale or insufficient, 100 % of
   plans and applies fail before any evaluation resource changes. Otherwise
   valid evidence passes the age check at 30 days but fails at 31 days.

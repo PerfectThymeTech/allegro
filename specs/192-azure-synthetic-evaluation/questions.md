@@ -2,12 +2,19 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 7
-status: open
+status: superseded
 ---
 
-# Analysis pass 7: revised implementation approval
+# Protected evaluation design decisions
 
-## Q1: Approve the revised disabled implementation after independent owner review
+## Historical answers (prior scope and approvals superseded where revised)
+
+### Analysis pass 7: superseded before approval
+
+The [account-name finding](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4955301816)
+requires a new review target. The following request was not approved.
+
+#### Prior Q1: Approve the revised disabled implementation after independent owner review
 
 **Question:** After independent domain-owner review, do you approve the revised #192 design at `13cde2c22efe9820417751e4ca59005d24e9e8f9` and tasks T060–T069 for default-off implementation and offline testing only?
 
@@ -32,7 +39,7 @@ within strict bounds, with cleanup-only recovery and durable quarantine.
 No production adapter assumptions, grants, workflow changes, provisioning,
 publication, activation, live execution or merge. #250 and #251 remain holds.
 
-### Analysis coverage
+#### Analysis coverage
 
 | Scope | Trace | Result |
 | --- | --- | --- |
@@ -47,11 +54,9 @@ items. No unmapped tasks, unresolved design inconsistencies, duplicate
 requirements, open ambiguities or accepted risks. This is artifact analysis,
 not independent review, implementation completion or a live result.
 
-# Historical answers (prior scope and approvals superseded where revised)
+### Convergence round 5: answered
 
-## Convergence round 5: answered
-
-### Answered Q1: Continue the default-off fixes?
+#### Answered Q1: Continue the default-off fixes?
 
 **Question:** After five passes with gaps, should we fix truncated responses (T056) and late receipt acknowledgements (T057) and run another set of convergence passes under the existing scope?
 
@@ -75,9 +80,9 @@ Implement T056 and T057 and resume convergence under the existing approved
 default-off scope. Offline tests only; no publication, provisioning, activation,
 live evaluation or merge.
 
-## Implementation: publication history
+### Implementation: publication history
 
-### Answered Q1: History cleanup
+#### Answered Q1: History cleanup
 
 **Question:** Has a maintainer removed the private package index URL from the PR history and verified the unchanged publication guard in a fresh full-history checkout?
 
@@ -89,13 +94,13 @@ and again on the cleaned implementation checkout. Resume T025 under the existing
 default-off approval only. No publication, provisioning, activation, live
 evaluation or merge is authorized.
 
-## Analysis pass 6: implementation approval
+### Analysis pass 6: implementation approval
 
 No unresolved findings or accepted risks. [Spec](spec.md), [plan](plan.md)
 and [32 tasks](tasks.md) at `e25a003` cover 24 requirements, eight success
 criteria and 65 constrained fields. All 16 requirements checklist items pass.
 
-### Answered Q1: Default-off implementation
+#### Answered Q1: Default-off implementation
 
 **Question:** Do you approve the revised spec, plan and tasks for building and testing the default-off #192 path in #193?
 
@@ -105,7 +110,7 @@ testing only. Independent controller review is still required before deployment.
 No image publication, provisioning, activation, live evaluation or merge is
 authorized. #183 T033 remains blocked.
 
-## Analysis pass 5: answered
+### Analysis pass 5: answered
 
 [Maintainer decisions](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124)
 on [the four findings](https://github.com/PerfectThymeTech/allegro/blob/c236f1a/specs/192-azure-synthetic-evaluation/questions.md)
@@ -121,14 +126,14 @@ acceptance, completed review, live result or approval is implied.
 - **Q4 B / U4:** Require corroborated exits and no pending work before reuse.
   Price bounded resources and review alerts and escalation before enabling.
 
-## Analysis pass 4: evidence hold
+### Analysis pass 4: evidence hold
 
 The [maintainer answered](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7744535296)
 the [four design choices on `02a9fe0`](https://github.com/PerfectThymeTech/allegro/blob/02a9fe0/specs/192-azure-synthetic-evaluation/questions.md)
 with **Q1 A, Q2 A, Q3 A, Q4 A**. No new evidence, risk acceptance or
 approval. Pass 5 supersedes these proof requests.
 
-## Analysis pass 3: revised requirements
+### Analysis pass 3: revised requirements
 
 [Maintainer answers on `ed55682`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7736916261):
 **Q1 A** excludes the Azure Automation relay as documented. **Q2 A** keeps
@@ -141,7 +146,7 @@ shutdown. Reassess both on one path. No risk acceptance, approval or host select
 One concurrent run across revisions and refusal before model request 501
 remain mandatory. #183 T033 stays blocked and must pass live before T046 and merge.
 
-## Analysis pass 2: answered
+### Analysis pass 2: answered
 
 [Maintainer answers on `429c7d2`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7733573817):
 Q1 B (compare only), Q2 A (reject the watchdog as sole enforcement).
@@ -150,7 +155,7 @@ selects neither host. These choices direct design only. Before approval, map the
 selected operations, permissions and failure cases in the contract, add
 test-first tasks for the Azure side of T014/T023–T024 and repeat analysis.
 
-### Prior Q1: Authorize and identify one run through ARM
+#### Prior Q1: Authorize and identify one run through ARM
 
 **Question:** How should the protected workflow prove via ARM that exactly the approved application run finished? (U2, HIGH)
 
@@ -168,7 +173,7 @@ cannot establish FR-011/014/016/020 or SC-003.
 | B | If no existing surface qualifies, return a separate design comparison of the smallest ARM integration versus another Azure host for the same entry point. Include new trust, permissions, state and cost; select neither without review. |
 | Short | Another compliant design direction (10 words or fewer). |
 
-### Prior Q2: Guarantee actual termination
+#### Prior Q2: Guarantee actual termination
 
 **Question:** Should we rule out the proposed watchdog or hold it for evidence of a hard stop within 30 minutes of the original request? (U1, HIGH)
 
@@ -191,7 +196,7 @@ Both decisions must hold together. Neither chooses a job, controller,
 workflow change or relaxed deadline. One run across revisions, no automatic
 retries and refusal before model request 501 remain mandatory.
 
-## Analysis pass 1: answered
+### Analysis pass 1: answered
 
 [Maintainer answers on `bf2d2db`](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731692895):
 Q1 App, Q2 Guard (assessment only), Q3 Gap. [Q4 A](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7731325949)
@@ -201,19 +206,19 @@ approval, guard selection or authorization to publish, provision or execute.
 [Previous questions and options](https://github.com/PerfectThymeTech/allegro/blob/c02d4c81b34f4b036fcd6a40eea93c42bbb6be11/specs/192-azure-synthetic-evaluation/questions.md)
 · [Application reuse and workflow gap](research.md#reuse-assessment-for-analysis-pass-1)
 
-## Answered: Q4 — live proof and handoff (C2, HIGH)
+#### Answered: Q4 — live proof and handoff (C2, HIGH)
 
 **Answer:** A, superseded by pass 5. #183's maintainer still records merged
 references and actual deployment results. T029–T030 are not live proof.
 
-## Clarify round 2: answered
+### Clarify round 2: answered
 
 [Round 2 answers on PR #193](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7727891449)
 on `0b6bd73`: Q1 A, Q2 A, Q3 A. See the [specification](spec.md#clarifications).
 The maintainer retains model selection and approval. These answers do not
 authorize implementation or deployment. T033 remains blocked pending verification.
 
-### Prior Q1: Evidence freshness
+#### Prior Q1: Evidence freshness
 
 **Question:** When should a dated evidence item become too old to use for a plan or apply? (FR-004, SC-002)
 
@@ -228,7 +233,7 @@ workload assumptions require new evidence and sizing even within the window.
 | A | Reject evidence older than 30 days or past its stated expiry, whichever comes first. |
 | B | Require a platform-owner expiry date per item and use it instead of a fixed maximum age. |
 
-### Prior Q2: Reporting outside Sweden Central
+#### Prior Q2: Reporting outside Sweden Central
 
 **Question:** Which content-free results may the hosted workflow record in GitHub outside Sweden Central? (FR-009, FR-021)
 
@@ -247,7 +252,7 @@ Sweden Central.
 Neither option permits sample content in reports or logs or expands where
 evaluation data may be processed.
 
-### Prior Q3: Runbook diagrams
+#### Prior Q3: Runbook diagrams
 
 **Question:** How should the runbook arrange the diagrams so readers can see at a glance who deploys, who starts the job and where private calls happen? (FR-023)
 
@@ -262,7 +267,7 @@ sequence from review to reporting.
 | A | Start with a left-to-right GitHub → Azure control plane → private workload map showing deployment and data paths. Follow with a top-to-bottom sequence from review through start, observation and reporting. |
 | B | Use two side-by-side sequences, one for deployment and one for evaluation. Align the GitHub, Azure control and private workload columns to show which actions and data cross each boundary. |
 
-## Round 1: answered
+### Round 1: answered
 
 [Original questions](https://github.com/PerfectThymeTech/allegro/blob/4d93baea0396ded5e2be84ba75a821ca43f4d876/specs/192-azure-synthetic-evaluation/questions.md)
 · [Answers](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7719184202)
