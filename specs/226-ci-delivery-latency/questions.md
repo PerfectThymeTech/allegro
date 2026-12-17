@@ -1,11 +1,34 @@
 ---
 feature: 226-ci-delivery-latency
 gate: analyze
-round: 8
-status: answered
+round: 9
+status: open
 ---
 
 # Design decisions and approval
+
+## Q8: Renewed approval for disabled tools and review timing
+
+**Question:** Do you approve the offline-only spec, plan and tasks at 4cc6dbc2 (T031 first, then T013–T030) and explicitly defer all four Enhanced design reviews until before first activation or any affected live operation, whichever comes first?
+
+Why it matters: approval would start T031, removing live reads and automatic
+producer hooks. Neither Q5's conditional answer nor Q6/Q7 granted this approval.
+
+**Recommended:** A. Approve only the revised offline work and defer CI/check policy, Actions security, runner/API cost and affected producer design reviews. Keep all pre-merge evidence and separate operational approvals.
+
+The [revised design and tasks](https://github.com/PerfectThymeTech/allegro/tree/4cc6dbc2cc178e88cc34b0e804807d97b9645db0/specs/226-ci-delivery-latency)
+keep all five fixture pushes independently passing and pair each behavior
+test with its implementation. The research now distinguishes the historical
+empty-list case from today's five mandatory successes. Pass 9 found no
+remaining issues. The [owners and follow-ups](gates.md#proposed-review-deferrals)
+must complete all four reviews on the resulting revision before the earliest
+affected operation. No workflow change, permission, live read, dispatch,
+activation, enforcement or merge is included.
+
+| Option | Reply on #236 |
+| --- | --- |
+| A | `@copilot Q8: A. I approve the offline-only spec, plan and tasks at 4cc6dbc2 (T031 first, then T013–T030) and explicitly defer CI/check policy, Actions security, runner/API cost and affected producer design reviews until before first activation or any affected live operation, whichever comes first.` |
+| B | `@copilot Q8: B` with changes or a request to complete independent reviews before approval. |
 
 ## Answered questions: analysis pass 8
 
