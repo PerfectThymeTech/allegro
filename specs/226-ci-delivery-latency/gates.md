@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 4
 plan: done
@@ -72,6 +72,52 @@ human authorization for that operation. No late review by dependency order.
 If isolation or rollback is uncertain, stop for prior reviews, reopened
 gates and renewed approval. No review completion, live evidence or
 operational authorization is claimed.
+
+## T015 offline measurements
+
+**Revision:** `cf3377d127c0576301268ef67929741873ba5451`, Windows x64,
+CPython 3.14.10, 2026-12-17. CI maintainers own verification. These are
+measured local observer costs, **not** hosted runs, production timings,
+a rollout baseline or W1 qualification. The platform in each row identifies
+the serialization profile, not a second machine.
+
+For each supported job/platform pair, a fresh isolated Python process
+exercised every phase in `ci_observe.PHASES` once in order. Each phase ran
+a real local Git index lookup under `unittest` and `observe_counts`. The
+failure sample requested a deliberately absent file on the last lookup.
+Checked disjoint counts, original exit, recorded outcome, sanitized summary,
+notice write and decode, and removal of the private count files and temporary
+directory. Parent `perf_counter_ns` elapsed time from before process start
+through exit includes all work, so each value bounds observer cost from
+above. No averages, network requests or provider timing estimates.
+
+| Local observer profile | Phases | Success (ms) | Failure (ms) |
+| --- | ---: | ---: | ---: |
+| Native / ubuntu-24.04 | 11 | 3148.30 | 2839.79 |
+| Native / windows-2022 | 11 | 2799.36 | 2712.55 |
+| Images / ubuntu-24.04 | 6 | 1815.66 | 1942.18 |
+| Terraform / ubuntu-24.04 | 6 | 1900.12 | 2206.71 |
+| Journey / ubuntu-24.04 | 2 | 1134.31 | 1130.40 |
+| Candidate history / ubuntu-24.04 | 1 | 1096.73 | 864.85 |
+| Project / ubuntu-24.04 | 1 | 1222.83 | 874.64 |
+| Harness / ubuntu-latest | 1 | 1032.62 | 917.37 |
+| Dependency review / ubuntu-latest | 1 | 852.07 | 824.84 |
+
+All 18 isolated samples were below 10,000 ms including the local payload.
+Separately, an explicit native pytest counter ran the 67 impact checks
+with and without one deliberate failing assertion. The first gross samples
+were 4150.13 and 39589.70 ms; the latter **does not** establish a sub-10 s
+bound because it includes the tests. A separate timed run isolated observer
+work: wall time less `pytest.main` plus time inside the actual count callbacks.
+Success: 4818.72 ms wall, 2299.89 ms pytest, 3.08 ms for 201 callbacks,
+2521.90 ms measured. Failure: 45011.41 ms wall, 43198.70 ms pytest,
+3.50 ms for 204 callbacks, 1816.20 ms measured. This includes process setup,
+count serialization, local output and cleanup, not pytest's internal plugin
+dispatch. No timeout or required test changed.
+
+**Still missing:** [Q11](questions.md#q11-retained-history-and-timed-diagnosis)
+requires independent same-cutoff history and a timed maintainer diagnosis.
+The clock excerpt alone is insufficient. T015 remains open and blocks T029.
 
 ## Accepted risks
 
@@ -175,3 +221,4 @@ operational authorization is claimed.
 - 2026-12-17 — paused after T028: Phase 6 done. Phase 7 order is T030, T015, T029. T015 retained history, independent same-cutoff comparison, timed maintainer diagnosis and per-job overhead evidence remain outstanding; no synthetic substitution. All Q8/Q10 review deadlines and operational restrictions remain in force.
 - 2026-12-17 — Resumed after T028: Phase 7 T030 then T015, T029 only after T015. Clean private checkout at 4df940f7; verified contributor and publication hooks and no active cloud writer. Offline evidence only.
 - 2026-12-17 — T030: documented #232 schedule, comparable cohorts and matched demand handoff before #241. Offline only: three targeted tests passed. Synthetic history split 3/2 starts with conserved total minutes; two matched synthetic drafts each covered 1/1, used 4.5 actual runner-minutes and missed two quick failures while retaining the 19 s history failure. No real batching, schedule or pilot result inferred. Documentation links passed.
+- 2026-12-17 — T015 at cf3377d: 380 offline tests passed, including parity, late/partial retry, interrupted producers, cancellation and exclusion rules. Verified historical and current workflow paths, blob IDs, events and named dependencies from Git; workflows, deployment inputs and ordinary producers match main 4ad90a1b. Retained research excerpt 49665112582/152974710742 reproduced queue 1347 s, execution 1036 s and failure. Actual isolated observer timings above, distinct from fixture replay. Q11 outstanding: retained sanitized history and independent same-cutoff comparison plus timed maintainer diagnosis. T015 not checked; T029 not started. No live collection.

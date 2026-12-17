@@ -1,11 +1,32 @@
 ---
 feature: 226-ci-delivery-latency
-gate: analyze
-round: 10
-status: answered
+gate: implement
+round: 3
+status: open
 ---
 
 # Design decisions and approval
+
+## Q11: Retained history and timed diagnosis
+
+**Question:** Can a maintainer supply the two outstanding offline inputs for T015: retained history with an independent same-cutoff comparison and a timed diagnosis of one recent completed run?
+
+Reply on #236 using `@copilot Q11:` with these two items:
+
+1. A link to or attachment of the existing sanitized Foundation history
+   and independent reference for the **same UTC window and cutoff**.
+   Include run, attempt, job, step and applicable check timing/outcome,
+   tested revision and workflow blob; include run 49665112582 if retained.
+   Separate post-#253 nightly and manual Windows observations from Foundation.
+2. A maintainer's timed result using the retained report:
+   `run ID; elapsed seconds; queue; phases or unavailable detail; outcome`.
+   Time from opening the report to locating those facts. Target: ≤120 seconds.
+
+**Recommended:** Use retained records only. Do not fetch live data or
+start a run. No raw logs, credentials, personal data or private paths.
+
+The [local measurements](gates.md#t015-offline-measurements) cannot
+replace either input.
 
 ## Answered question: analysis pass 10
 
