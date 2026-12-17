@@ -900,7 +900,8 @@ def test_render_is_offline_in_a_fresh_sandbox(verify_docs, renderer, tmp_path, m
 
 
 @pytest.mark.skipif(
-    os.environ.get("GITHUB_JOB") != "native" and os.environ.get("CALLER_MERMAID_TESTS") != "1",
+    os.environ.get("GITHUB_JOB") not in ("native", "windows")
+    and os.environ.get("CALLER_MERMAID_TESTS") != "1",
     reason="native CI or CALLER_MERMAID_TESTS=1 with a prepared sandboxed browser",
 )
 def test_real_isolated_mermaid_syntax_and_offline_image(verify_docs, tmp_path, capsys):

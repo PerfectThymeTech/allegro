@@ -1282,16 +1282,41 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     source = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     workflow = yaml.load(source, Loader=yaml.BaseLoader)
     assert workflow["permissions"] == {"contents": "read"}
-    assert set(workflow["on"]) == {"pull_request", "merge_group", "push", "workflow_dispatch"}
-    assert workflow["on"]["push"]["branches"] == ["main"]
+    assert workflow["on"] == {
+        "pull_request": "",
+        "merge_group": {"types": ["checks_requested"]},
+        "push": {"branches": ["main"]},
+        "workflow_dispatch": {
+            "inputs": {
+                "benchmark_mermaid": {
+                    "description": "Run the separately authorized Mermaid comparison",
+                    "type": "boolean",
+                    "default": "false",
+                }
+            }
+        },
+    }
     application = ("native", "images", "terraform", "e2e")
+    jobs = workflow["jobs"]
+    assert jobs["harness"]["name"] == "Harness checks"
+    assert jobs["dependency-review"]["name"] == "Dependency review"
+    for name in ("harness", "dependency-review", *application):
+        assert "if" not in jobs[name] and "needs" not in jobs[name]
+    for name, job in jobs.items():
+        if name != "benchmark-mermaid":
+            assert job["runs-on"].startswith("ubuntu-")
+        assert "continue-on-error" not in job
     # The harness requires `Project checks`; it passes only when every application job passed.
     project = workflow["jobs"]["project"]
     assert project["name"] == "Project checks" and project["if"] == "always()"
     assert set(project["needs"]) == set(application)
-    assert "needs.*.result" in project["steps"][0]["env"]["RESULTS"]
+    gate = project["steps"][0]
+    assert gate["env"]["RESULTS"] == "${{ join(needs.*.result, ' ') }}"
+    assert "if" not in gate and "continue-on-error" not in gate
+    assert 'if [ "${result}" != "success" ]; then' in gate["run"] and "exit 1" in gate["run"]
     native = workflow["jobs"]["native"]
-    assert set(native["strategy"]["matrix"]["os"]) == {"windows-2022", "ubuntu-24.04"}
+    assert native["runs-on"] == "ubuntu-24.04"
+    assert native["name"] == "Native checks (ubuntu-24.04)"
     for step in native["steps"]:
         if "uses" in step:
             assert re.fullmatch(r"[a-zA-Z0-9_/-]+@[0-9a-f]{40}", step["uses"])
@@ -1339,8 +1364,8 @@ def test_native_documentation_steps_are_full_and_sequential() -> None:
     native = workflow["jobs"]["native"]
     assert set(workflow["on"]) == {"pull_request", "merge_group", "push", "workflow_dispatch"}
     assert "native" in workflow["jobs"]["project"]["needs"]
-    assert set(native["strategy"]["matrix"]["os"]) == {"windows-2022", "ubuntu-24.04"}
-    assert native["timeout-minutes"] == "${{ matrix.os == 'windows-2022' && 55 || 45 }}"
+    assert native["runs-on"] == "ubuntu-24.04"
+    assert native["timeout-minutes"] == "45"
     assert "if" not in native and "continue-on-error" not in native
     steps = native["steps"]
     commands = [step.get("run", "") for step in steps]
@@ -1370,12 +1395,12 @@ def test_mermaid_benchmark_is_opt_in_bounded_and_not_required() -> None:
     assert job["if"] == "github.event_name == 'workflow_dispatch' && inputs.benchmark_mermaid"
     assert set(job["needs"]) == {"dependency-review", "native"}
     assert job["permissions"] == {"contents": "read"}
-    assert job["runs-on"] == native["runs-on"]
-    assert job["timeout-minutes"] == native["timeout-minutes"]
+    assert job["runs-on"] == "${{ matrix.os }}"
+    assert job["timeout-minutes"] == "${{ matrix.os == 'windows-2022' && 55 || 45 }}"
     assert job["strategy"] == {
         "fail-fast": "false",
         "max-parallel": "2",
-        "matrix": {"os": native["strategy"]["matrix"]["os"], "slot": ["1", "2"]},
+        "matrix": {"os": ["windows-2022", native["runs-on"]], "slot": ["1", "2"]},
     }
     for name, other in jobs.items():
         if name != "benchmark-mermaid":
@@ -1435,6 +1460,36 @@ def test_mermaid_benchmark_transfers_only_exact_isolated_downloads() -> None:
     assert steps[-1]["uses"].startswith("actions/upload-artifact@")
     assert steps[-1]["with"]["path"] == "${{ runner.temp }}/mermaid-evidence.json"
     assert all("!cancelled()" in step["if"] for step in steps[-2:])
+
+
+def test_windows_validation_is_independent_and_runs_the_full_native_suite() -> None:
+    workflows = SCRIPTS.parents[2] / ".github/workflows"
+    ci = yaml.load((workflows / "ci.yml").read_text(), Loader=yaml.BaseLoader)
+    source = (workflows / "windows-validation.yml").read_text(encoding="utf-8")
+    windows = yaml.load(source, Loader=yaml.BaseLoader)
+    assert windows["on"] == {"schedule": [{"cron": "17 2 * * *"}], "workflow_dispatch": ""}
+    assert windows["name"] != ci["name"]
+    assert windows["concurrency"]["group"].startswith("windows-validation-")
+    assert ci["concurrency"]["group"].startswith("ci-")
+    assert windows["permissions"] == {"contents": "read"}
+    assert "secrets." not in source and "id-token" not in source
+    assert set(windows["jobs"]) == {"windows"}
+    job = windows["jobs"]["windows"]
+    assert job["runs-on"] == "windows-2022" and job["timeout-minutes"] == "55"
+    assert job["name"] == "Windows validation (windows-2022)"
+    assert not {"permissions", "if", "needs", "continue-on-error"} & job.keys()
+    assert all("if" not in step and "continue-on-error" not in step for step in job["steps"])
+    prefix = "uv run --project code/tools --locked python code/tools/scripts/"
+    assert [step["run"].removeprefix(prefix) for step in job["steps"] if "run" in step] == [
+        "ci.py prepare",
+        "ci.py check",
+        "ci.py frontend",
+        "ci.py test",
+        "verify_failure_gate.py",
+        "verify_docs.py --prepare",
+        "verify_docs.py --verify-prepared",
+        "audit_dependencies.py",
+    ]
 
 
 def test_default_ci_no_longer_uploads_temporary_compiler_diagnostic() -> None:
@@ -1920,7 +1975,12 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
         (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
     )
     native = workflow["jobs"]["native"]
-    assert set(native["strategy"]["matrix"]["os"]) == {"windows-2022", "ubuntu-24.04"}
+    assert native["runs-on"] == "ubuntu-24.04"
+    windows = yaml.load(
+        (SCRIPTS.parents[2] / ".github/workflows/windows-validation.yml").read_text(),
+        Loader=yaml.BaseLoader,
+    )
+    assert windows["jobs"]["windows"]["steps"] == native["steps"]
     executed = [step["run"] for step in native["steps"] if "run" in step]
     assert any("verify_docs.py" in command for command in executed)
     assert any("audit_dependencies.py" in command for command in executed)

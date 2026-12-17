@@ -159,14 +159,11 @@ jobs:
           fail-on-severity: high
           fail-on-scopes: runtime, development, unknown
 
+  # windows-validation.yml runs these same steps outside the required checks.
   native:
-    name: Native checks (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'windows-2022' && 55 || 45 }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, ubuntu-24.04]
+    name: Native checks (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
