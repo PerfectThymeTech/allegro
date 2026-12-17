@@ -541,7 +541,7 @@ class Reader:
 
 def _sdd(reader, run, until, cutoff):
     run.sdd_completed_at = run.sdd_conclusion = None
-    if not run.head or (run.event == "pull_request" and not run.pr):
+    if until <= run.created_at or not run.head or (run.event == "pull_request" and not run.pr):
         return
     path = f"commits/{run.head}/check-runs"
     if path not in reader.cache:
@@ -613,13 +613,18 @@ def _signals(run):
         return
     ends = []
     for name in ("project", "harness", "dependency-review"):
-        results = [j for j in jobs if j.name == name]
-        if not results:
+        # Partial retries can retain a previous result, but never choose between duplicates.
+        for attempt in reversed(run.attempts.values()):
+            results = [j for j in attempt.jobs.values() if j.name == name]
+            if results:
+                break
+        if len(results) != 1:
             run.exclusion = name
             return
-        job = results[-1]
+        job = results[0]
         if (
             not job.completed_at
+            or not job.started_at
             or job.reason == "invalid"
             or job.conclusion not in ("failure", "timed_out", "success")
         ):
@@ -713,8 +718,11 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
     windows = {}
     for raw in reversed(records):
         key = raw.get("event"), raw.get("head_sha")
-        windows[raw["id"]] = following.get(key, cutoff)
-        following[key] = raw["created_at"]
+        later, next_id = following.get(key, (cutoff, None))
+        if later == raw["created_at"] and next_id is not None:
+            windows[next_id] = later
+        windows[raw["id"]] = later
+        following[key] = raw["created_at"], raw["id"]
     for raw in sorted(records, key=lambda r: r["id"] in cache):
         i = raw["id"]
         try:
@@ -744,6 +752,8 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
             if not run.conclusion or run.exclusion == "sdd":
                 result.unfinished.append(i)
         except errors:
+            if i in result.runs:
+                _signals(result.runs[i])
             result.gaps.append(f"run:{i}" if _positive(i) else "invalid")
             if _positive(i):
                 result.cursor = result.cursor or i

@@ -340,6 +340,34 @@ def test_cached_signals_are_refreshed_independently(delivery):
     assert prior.runs[104].required_s == 180
 
 
+def test_interrupted_refresh_never_reuses_a_stale_required_time(delivery):
+    history = History()
+    prior = collect(delivery, history)
+    data = collect(delivery, history, limits={"limit": 1}, previous=[prior])
+    assert data.gaps and data.runs[104].required_s is None
+    assert data.runs[104].project_s == 120 and data.runs[104].exclusion == "sdd"
+
+
+def test_same_second_occurrences_cannot_borrow_a_single_signal(delivery):
+    history = History()
+    history.runs[1]["created_at"] = history.runs[2]["created_at"]
+    checks = history.checks["3" * 40]
+    checks["check_runs"].pop(0)
+    checks["total_count"] -= 1
+    runs = collect(delivery, history).runs
+    assert runs[103].required_s is runs[104].required_s is None
+
+
+def test_duplicate_project_check_is_not_a_latency_sample(delivery):
+    history = History()
+    page = history.jobs["102/1"]
+    project = next(j for j in page["jobs"] if j["name"] == "Project checks")
+    page["jobs"].append(dict(project, id=9999))
+    page["total_count"] += 1
+    run = collect(delivery, history).runs[102]
+    assert run.project_s is run.required_s is None and run.exclusion == "project"
+
+
 def test_slice_rejects_untrusted_expired_or_malformed_records(delivery):
     data = collect(delivery, History())
     saved = delivery.dump_slice(data)
