@@ -201,17 +201,16 @@ jobs:
           fetch-depth: 2147483647
           fetch-tags: false
           persist-credentials: false
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Prepare isolated scanner Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          version: "0.13.10"
-          enable-cache: false
+          python-version: "3.14.10"
       - name: Check introduced commits and the full candidate
         env:
           PUBLICATION_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.candidate.outputs.base }}
           PUBLICATION_HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || steps.candidate.outputs.head }}
           PUBLICATION_MERGE: ${{ steps.candidate.outputs.merge }}
-        run: uv run --project code/tools --locked python code/tools/scripts/check_publication.py candidate
+        run: python -I -S code/tools/scripts/check_publication.py candidate
 
   repository-history:
     name: Repository package history
@@ -227,13 +226,12 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Prepare isolated scanner Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          version: "0.13.10"
-          enable-cache: false
+          python-version: "3.14.10"
       - name: Check all fetched history
-        run: uv run --project code/tools --locked python code/tools/scripts/check_publication.py check --require-complete
+        run: python -I -S code/tools/scripts/check_publication.py check --require-complete
 
   # windows-validation.yml runs these same steps outside the required checks.
   native:

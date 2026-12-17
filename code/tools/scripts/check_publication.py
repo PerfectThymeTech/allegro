@@ -26,8 +26,6 @@ from collections.abc import Sequence
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-import json5
-
 ROOT = Path(__file__).resolve().parents[3]
 PROJECTS = ("backend", "management", "tools")
 URLS = re.compile(r"https?://[^\s\x00\"'<>`]+", re.IGNORECASE)
@@ -410,6 +408,8 @@ def check_git(root: Path) -> int:
 
 
 def inventory(root: Path) -> dict:
+    import json5
+
     python = set()
     for project in PROJECTS:
         lock = tomllib.loads((root / f"code/{project}/uv.lock").read_text(encoding="utf-8"))
@@ -457,6 +457,8 @@ def relocate_python(content: str, metadata: dict) -> str:
 
 
 def relocate_frontend(content: str) -> str:
+    import json5
+
     parsed = json5.loads(content)
     for package in parsed["packages"].values():
         name, separator, version = package[0].rpartition("@")

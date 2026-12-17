@@ -373,6 +373,24 @@ def candidate(work, event, expected=0):
     return run(work, sys.executable, str(GUARD), "candidate", event=event, expected=expected).stderr
 
 
+def test_history_jobs_reject_contaminated_tools_lock_without_site_packages(repository):
+    base = oid(repository)
+    lock = Path("code/tools/uv.lock")
+    (repository / lock).write_text(f'registry="{PRIVATE.strip()}"\n')
+    run(repository, "git", "add", str(lock))
+    run(repository, "git", "commit", "-m", "Contaminated tools lock")
+    head = oid(repository)
+    work, event = candidate_checkout(repository, base, head)
+    command = (sys.executable, "-I", "-S", str(GUARD))
+    for args in (("candidate",), ("check", "--require-complete")):
+        result = run(work, *command, *args, event=event, expected=1)
+        assert not result.stdout
+        assert "private_package_origin: correct the file and retry" in result.stderr
+        assert "Traceback" not in result.stderr
+        if args == ("candidate",):
+            assert f"publication_history_contains_private_origin: {head} " in result.stderr
+
+
 def test_package_origin_recovery(repository, tmp_path):
     base = oid(repository)
     introduction = reverted(repository)

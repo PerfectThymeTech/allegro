@@ -32,6 +32,8 @@ Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-
 ## Package history in CI
 
 **Candidate package history** must succeed for `Project checks` on drafts and ready PRs.
+Both history jobs use pinned Python 3.14.10 with `-I -S` and only the standard
+library. Neither installs project packages or resolves the locks it inspects.
 A prior test pass, reused build or clean final lock cannot replace the
 [commit, push and candidate checks](development-setup.md#package-origin-checks).
 An introduction followed by a revert still fails. The guard links to

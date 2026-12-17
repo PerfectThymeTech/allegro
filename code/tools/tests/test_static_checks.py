@@ -1532,7 +1532,6 @@ def test_candidate_history_is_required_even_for_drafts_and_dispatch():
     assert "if" not in checkout and "if" not in scan
     assert checkout["with"]["ref"] == "${{ steps.candidate.outputs.merge }}"
     assert scan["run"].endswith("code/tools/scripts/check_publication.py candidate")
-    assert "--locked" in scan["run"]
     for key, field in (("BASE", "base"), ("HEAD", "head")):
         value = scan["env"]["PUBLICATION_" + key]
         assert f"github.event.pull_request.{field}.sha" in value
@@ -1563,7 +1562,7 @@ def test_repository_history_is_an_independent_complete_dispatch_report():
     assert report["permissions"] == {"contents": "read"}
     scan = report["steps"][-1]
     assert scan["run"].endswith("code/tools/scripts/check_publication.py check --require-complete")
-    assert "--locked" in scan["run"] and "if" not in scan
+    assert "if" not in scan
     for job, depth, tags in (
         (jobs["candidate-history"], "2147483647", "false"),
         (report, "0", "true"),
@@ -1575,6 +1574,15 @@ def test_repository_history_is_an_independent_complete_dispatch_report():
         assert checkout["with"]["fetch-depth"] == depth
         assert checkout["with"]["fetch-tags"] == tags
         assert "filter" not in checkout["with"]
+        setup, guard = job["steps"][-2:]
+        assert setup["uses"].startswith("actions/setup-python@")
+        assert setup["with"] == {"python-version": "3.14.10"}
+        assert "if" not in setup
+        assert guard["run"].startswith("python -I -S code/tools/scripts/check_publication.py ")
+        assert [s for s in job["steps"] if s is not checkout and s.get("id") != "candidate"] == [
+            setup,
+            guard,
+        ]
         for step in job["steps"]:
             if "uses" in step:
                 assert re.fullmatch(r"[\w/-]+@[0-9a-f]{40}", step["uses"])
