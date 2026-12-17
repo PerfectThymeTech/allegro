@@ -2,7 +2,8 @@
 
 **Input:** [spec](spec.md), [plan](plan.md), [data model](data-model.md),
 [profile contract](contracts/profile.md), [validation guide](quickstart.md).
-Only T025 is proposed for renewed approval on #238. T001-T012, T016-T020
+Only T025 is proposed for renewed approval for [#269](https://github.com/PerfectThymeTech/allegro/issues/269)
+on #238. T001-T012, T016-T020
 and T024 describe previously approved work, not new pushes. Preserve their
 tests; T025 supersedes their automatic recording and CI summary expectations.
 T013-T015 and T021-T023 remain open under [#223](https://github.com/PerfectThymeTech/allegro/issues/223)
