@@ -48,6 +48,8 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
 
 ### Changed (Allegro differences from the template)
 
+- Suspended mandatory Windows execution indefinitely. [Windows validation](docs/testing.md#windows-validation)
+  runs the full native suite nightly and on demand, separate from required Ubuntu checks.
 - `.github/workflows/ci.yml` keeps Allegro's application jobs next to
   `Harness checks` and `Dependency review`. `Project checks` passes only when
   every application job passed, and the workflow also runs on `merge_group`.
