@@ -90,33 +90,52 @@ def test_invalid_document_fails_even_after_a_valid_diagram(verify_docs, tmp_path
 
 def test_empty_diagram_reports_safe_relative_location(verify_docs, tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
-    path = tmp_path / "empty.md"
+    monkeypatch.setattr(verify_docs, "ROOT", tmp_path)
+    (tmp_path / "docs").mkdir()
+    path = tmp_path / "docs/empty.md"
     path.write_text("# Title\n\n```mermaid\nflowchart LR\n```\n\n```mermaid\n\n```\n")
-    with pytest.raises(ValueError, match="empty_mermaid_diagram: empty.md:7"):
-        verify_docs.validate_documents([path], tmp_path)
-    assert events(capsys) == [
-        {
-            "event": "diagram_render_failed",
-            "document": "empty.md",
-            "line": 7,
-            "diagram_index": 1,
-            "category": "empty_mermaid_diagram",
-        }
-    ]
+    with pytest.raises(ValueError, match="empty_mermaid_diagram: docs/empty.md:7"):
+        verify_docs.main()
+    assert only_failure(capsys) == {
+        "event": "documentation_failed",
+        "document": "docs/empty.md",
+        "line": 7,
+        "diagram_index": 1,
+        "category": "empty_mermaid_diagram",
+    }
 
 
-def test_missing_corpus_fails_before_renderer_preparation(verify_docs, tmp_path, monkeypatch):
+def test_missing_corpus_fails_before_renderer_preparation(
+    verify_docs, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
     monkeypatch.setattr(verify_docs, "ROOT", tmp_path)
     monkeypatch.setattr(verify_docs, "renderer_launcher", lambda: pytest.fail("unexpected launch"))
     with pytest.raises(ValueError, match="root_documentation_required"):
         verify_docs.main()
+    assert only_failure(capsys) == {
+        "event": "documentation_failed",
+        "category": "root_documentation_required",
+    }
     (tmp_path / "docs").mkdir()
     with pytest.raises(RuntimeError, match="no_architecture_diagrams_found"):
         verify_docs.main()
+    assert only_failure(capsys) == {
+        "event": "documentation_failed",
+        "category": "no_architecture_diagrams_found",
+    }
 
 
 def events(capsys):
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+
+def only_failure(capsys):
+    records = events(capsys)
+    assert not any("result" in event for event in records)
+    (failure,) = [event for event in records if event["event"] == "documentation_failed"]
+    assert records[-1] == failure
+    return failure
 
 
 @pytest.fixture
@@ -345,6 +364,13 @@ def test_failed_render_reports_interrupted_totals_without_summary(
     assert not renderer.running and renderer.calls == ["prepare", "render"]
     assert "private-source" not in str(records)
     assert not any("result" in event for event in records)
+    assert records[-1] == {
+        "event": "documentation_failed",
+        "document": "docs/one.md",
+        "line": 3,
+        "diagram_index": 0,
+        "category": "diagram_renderer_failed:diagram_syntax_invalid",
+    }
     failure = next(e for e in records if e.get("phase") == "render")
     assert failure["category"] == "diagram_renderer_failed:diagram_syntax_invalid"
     assert [e["phase"] for e in records if e.get("outcome") == "failed"] == [
@@ -355,20 +381,71 @@ def test_failed_render_reports_interrupted_totals_without_summary(
 
 
 @pytest.mark.parametrize(
-    "reference,category",
+    "text,category",
     [
-        ("absent.md", "invalid_local_document_link"),
-        ("one.md#absent", "invalid_local_document_fragment"),
+        ("# Two\n[broken](absent.md)", "invalid_local_document_link"),
+        ("# Two\n![broken](missing.png)", "invalid_local_document_link"),
+        ("# Two\n[broken](one.md#absent)", "invalid_local_document_fragment"),
+        ("# Two\n# Three", "document_requires_one_title"),
+        ("# Two\n[bad](%00)", "invalid_local_document_link"),
     ],
 )
-def test_invalid_reference_stops_before_any_render(
-    verify_docs, renderer, tmp_path, reference, category
+def test_invalid_document_stops_before_any_render(
+    verify_docs, renderer, tmp_path, text, category, capsys, monkeypatch
 ):
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
     referring = tmp_path / "docs/two.md"
-    referring.write_text(f"# Two\n\n[broken]({reference})\n")
+    referring.write_text(text)
     with pytest.raises(ValueError, match=category) as failure:
         verify_docs.main()
     assert "two.md" in str(failure.value)
+    assert not renderer.calls
+    assert only_failure(capsys) == {
+        "event": "documentation_failed",
+        "document": "docs/two.md",
+        "category": category,
+    }
+
+
+@pytest.mark.parametrize("diagnostics", [False, True])
+def test_preparation_failure_never_prints_child_arguments(
+    verify_docs, renderer, monkeypatch, capsys, diagnostics
+):
+    if diagnostics:
+        monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+
+    def fail(*args, **kwargs):
+        raise verify_docs.subprocess.CalledProcessError(1, ["private-probe-argument"])
+
+    monkeypatch.setattr(verify_docs.subprocess, "run", fail)
+    if not diagnostics:
+        with pytest.raises(verify_docs.subprocess.CalledProcessError):
+            verify_docs.main()
+        assert events(capsys) == []
+    else:
+        assert verify_docs.cli([]) == 1
+        output = capsys.readouterr()
+        assert not output.err and "private-probe-argument" not in output.out
+        records = [json.loads(line) for line in output.out.splitlines()]
+        assert records[-1] == {"event": "documentation_failed", "category": "preparation_failed"}
+        assert not any("result" in record for record in records)
+    assert not renderer.calls
+
+
+def test_cancelled_preparation_returns_nonzero_without_a_diagram(
+    verify_docs, renderer, monkeypatch, capsys
+):
+    monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
+
+    def interrupt(values):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(verify_docs, "prepared_browser", interrupt)
+    assert verify_docs.cli([]) == 130
+    assert only_failure(capsys) == {
+        "event": "documentation_failed",
+        "category": "validation_cancelled",
+    }
     assert not renderer.calls
 
 
@@ -391,13 +468,15 @@ def test_missing_or_invalid_svg_cannot_reuse_a_previous_result(
     verify_docs, renderer, tmp_path, monkeypatch, capsys, svg
 ):
     monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
-    diagrams = verify_docs.validate_documents([tmp_path / "docs/one.md"], tmp_path)
-    output = tmp_path / "output"
-    output.mkdir()
+    output = tmp_path / "code/tools/test-results/diagrams"
+    output.mkdir(parents=True)
     valid = '<svg viewBox="0 0 1 1"><g/><g/><g/><g/></svg>'
     (output / "one-0.svg").write_text(valid)
 
-    def execute(arguments, values, log, observation):
+    def execute(arguments, values, log, observation=None):
+        if arguments[-1] == "--version":
+            log.write_text("12.0.0\n")
+            return
         rendered = Path(arguments[arguments.index("-o") + 1])
         assert not rendered.exists()
         if svg is not None:
@@ -405,10 +484,10 @@ def test_missing_or_invalid_svg_cannot_reuse_a_previous_result(
 
     monkeypatch.setattr(verify_docs, "run_renderer", execute)
     with pytest.raises(verify_docs.RendererError, match="rendered_diagram_empty_or_invalid"):
-        verify_docs.render(diagrams, renderer.env, output, verify_docs.Timings(1), "browser")
+        verify_docs.main()
     records = events(capsys)
     assert records[-1] == {
-        "event": "diagram_render_failed",
+        "event": "documentation_failed",
         "document": "docs/one.md",
         "line": 3,
         "diagram_index": 0,
@@ -494,7 +573,7 @@ def test_real_isolated_mermaid_syntax_and_offline_image(verify_docs, tmp_path, c
                 if category:
                     with pytest.raises(verify_docs.RendererError, match=category):
                         verify_docs.render(*args)
-                    failure = events(capsys)[-1]
+                    failure = next(e for e in events(capsys) if e.get("outcome") == "failed")
                     assert failure["document"] == "example.md" and failure["line"] == 3
                     assert failure["category"] == category
                 else:

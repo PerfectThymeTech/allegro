@@ -37,7 +37,7 @@ dispatch, retry, qualification, switch or activation is part of these tasks.
 
 ## Phase 3: US2 — Diagnose failures safely
 
-- [ ] T027 [US2] In `code/tools/tests/test_verify_docs.py` and `code/tools/tests/test_static_checks.py`
+- [X] T027 [US2] In `code/tools/tests/test_verify_docs.py` and `code/tools/tests/test_static_checks.py`
   first exercise missing corpus, no diagrams, empty fences, title/link/image/fragment
   errors, preparation failure, malformed syntax, offline isolation, renderer failure,
   stale/missing/invalid SVG, timeout, cancellation and hostile names or child logs.

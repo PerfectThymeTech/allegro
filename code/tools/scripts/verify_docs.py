@@ -36,23 +36,23 @@ def diagnostics_enabled() -> bool:
     return os.environ.get("MERMAID_DIAGNOSTICS") == "1"
 
 
+def diagnostic_json(value: object) -> str:
+    # Legacy Actions commands can occur mid-line, even inside a JSON string.
+    return json.dumps(value).replace("##[", r"\u0023\u0023[")
+
+
 @dataclass(frozen=True)
 class DiagramLocation:
     path: Path
     line: int
     index: int
 
-    def report_failure(self, category: str) -> None:
-        if not diagnostics_enabled():
-            return
-        event = {
-            "event": "diagram_render_failed",
+    def fields(self) -> dict[str, str | int]:
+        return {
             "document": self.path.as_posix(),
             "line": self.line,
             "diagram_index": self.index,
-            "category": category,
         }
-        print(json.dumps(event), flush=True)
 
 
 @dataclass(frozen=True)
@@ -64,11 +64,52 @@ class Diagram:
 class RendererError(RuntimeError):
     """A fixed renderer diagnostic safe to include in timing events."""
 
+    def __init__(self, category: str):
+        self.category = category
+        super().__init__(category)
+
+
+class DocumentError(ValueError):
+    def __init__(
+        self, category: str, document: Path | None = None, location: DiagramLocation | None = None
+    ):
+        self.category = category
+        self.document = document
+        self.location = location
+        detail = ": " + diagnostic_json(document.as_posix())[1:-1] if document else ""
+        if location:
+            detail += f":{location.line}"
+        super().__init__(category + detail)
+
 
 @dataclass
 class Timings:
     started: int
     enabled: bool = field(default_factory=diagnostics_enabled)
+    current_diagram: DiagramLocation | None = None
+    failure_context: dict[str, str | int] | None = None
+
+    def failure_details(self, error: BaseException, phase: str) -> dict[str, str | int]:
+        fields: dict[str, str | int] = {}
+        if isinstance(error, DocumentError | RendererError):
+            category = error.category
+        elif isinstance(error, KeyboardInterrupt | SystemExit):
+            category = (
+                "diagram_renderer_cancelled" if self.current_diagram else "validation_cancelled"
+            )
+        elif self.current_diagram:
+            category = "diagram_renderer_failed:unclassified"
+        else:
+            category = f"{phase}_failed"
+        fields["category"] = category
+        if self.current_diagram:
+            fields.update(self.current_diagram.fields())
+        elif isinstance(error, DocumentError):
+            if error.location:
+                fields.update(error.location.fields())
+            elif error.document:
+                fields["document"] = error.document.as_posix()
+        return fields
 
     @contextmanager
     def phase(self, name: str, location: DiagramLocation | None = None):
@@ -102,17 +143,17 @@ class Timings:
             "outcome": "unavailable" if elapsed is None else "passed",
         }
         if location:
-            event.update(
-                document=location.path.as_posix(), line=location.line, diagram_index=location.index
-            )
+            event.update(location.fields())
         if name == "browser_startup":
             event["poll_ms"] = POLL_MS
         if failure is not None:
-            category = (
-                str(failure) if isinstance(failure, RendererError) else type(failure).__name__
-            )
-            event.update(outcome="failed", category=category)
-        print(json.dumps(event), flush=True)
+            if self.failure_context is None:
+                self.failure_context = self.failure_details(failure, name)
+            event.update(outcome="failed", category=self.failure_context["category"])
+        print(diagnostic_json(event), flush=True)
+        if name == "total" and self.failure_context is not None:
+            terminal = {"event": "documentation_failed", **self.failure_context}
+            print(diagnostic_json(terminal), flush=True)
 
 
 @dataclass
@@ -311,10 +352,10 @@ def run_renderer(
 def discover_documents(root: Path) -> list[Path]:
     old = root / "code/docs"
     if old.exists() and any(path.is_file() for path in old.rglob("*")):
-        raise ValueError("duplicate_maintained_documentation")
+        raise DocumentError("duplicate_maintained_documentation")
     maintained = root / "docs"
     if not maintained.is_dir():
-        raise ValueError("root_documentation_required")
+        raise DocumentError("root_documentation_required")
     paths = set(maintained.rglob("*.md"))
     paths.update((root / "code/contracts").rglob("*.md"))
     paths.update((root / "specs").rglob("*.md"))
@@ -351,39 +392,47 @@ def validate_documents(paths: list[Path], root: Path) -> list[Diagram]:
     resolved_root = root.resolve()
     for path in paths:
         relative = path.relative_to(root)
-        display = json.dumps(relative.as_posix())[1:-1]
-        tokens = parser.parse(path.read_text(encoding="utf-8"))
+        try:
+            tokens = parser.parse(path.read_text(encoding="utf-8"))
+        except OSError, UnicodeError:
+            raise DocumentError("document_unreadable", relative) from None
         if sum(token.type == "heading_open" and token.tag == "h1" for token in tokens) != 1:
-            raise ValueError(f"document_requires_one_title: {display}")
+            raise DocumentError("document_requires_one_title", relative)
         for token in tokens:
             if token.type == "fence" and token.info.strip() == "mermaid":
                 if token.map is None:
-                    raise ValueError(f"missing_diagram_location: {display}")
+                    raise DocumentError("missing_diagram_location", relative)
                 location = DiagramLocation(relative, token.map[0] + 1, len(diagrams))
                 if not token.content.strip():
-                    location.report_failure("empty_mermaid_diagram")
-                    raise ValueError(f"empty_mermaid_diagram: {display}:{location.line}")
+                    raise DocumentError("empty_mermaid_diagram", relative, location)
                 diagrams.append(Diagram(location, token.content))
             for child in token.children or []:
                 if child.type not in {"link_open", "image"}:
                     continue
                 reference = child.attrGet("src" if child.type == "image" else "href") or ""
                 if not isinstance(reference, str):
-                    raise ValueError(f"invalid_local_document_link: {display}")
-                target = urlsplit(reference)
-                if not target.scheme and not target.netloc and (target.path or target.fragment):
+                    raise DocumentError("invalid_local_document_link", relative)
+                try:
+                    target = urlsplit(reference)
+                    if target.scheme or target.netloc or not (target.path or target.fragment):
+                        continue
                     resolved = (
                         (path.parent / unquote(target.path)).resolve()
                         if target.path
                         else path.resolve()
                     )
-                    if not resolved.is_relative_to(resolved_root) or not resolved.is_file():
-                        raise ValueError(f"invalid_local_document_link: {display}")
-                    if target.fragment and resolved.suffix.lower() == ".md":
-                        if resolved not in fragments:
+                except OSError, ValueError:
+                    raise DocumentError("invalid_local_document_link", relative) from None
+                if not resolved.is_relative_to(resolved_root) or not resolved.is_file():
+                    raise DocumentError("invalid_local_document_link", relative)
+                if target.fragment and resolved.suffix.lower() == ".md":
+                    if resolved not in fragments:
+                        try:
                             fragments[resolved] = heading_fragments(resolved)
-                        if unquote(target.fragment) not in fragments[resolved]:
-                            raise ValueError(f"invalid_local_document_fragment: {display}")
+                        except OSError, UnicodeError:
+                            raise DocumentError("document_unreadable", relative) from None
+                    if unquote(target.fragment) not in fragments[resolved]:
+                        raise DocumentError("invalid_local_document_fragment", relative)
     return diagrams
 
 
@@ -443,25 +492,6 @@ def prepare(values: dict[str, str], output: Path) -> None:
     print(json.dumps({"event": "diagram_renderer_prepared", "version": CLI_VERSION}), flush=True)
 
 
-@contextmanager
-def diagram_events(location: DiagramLocation):
-    index = location.index
-    print(json.dumps({"event": "diagram_render_started", "diagram_index": index}), flush=True)
-    try:
-        yield
-    except RendererError as error:
-        location.report_failure(str(error))
-        raise
-    except KeyboardInterrupt, SystemExit:
-        location.report_failure("diagram_renderer_cancelled")
-        raise
-    except Exception:
-        category = "diagram_renderer_failed:unclassified"
-        location.report_failure(category)
-        raise RendererError(category) from None
-    print(json.dumps({"event": "diagram_render_passed", "diagram_index": index}), flush=True)
-
-
 def validate_svg(path: Path) -> None:
     try:
         if path.is_symlink() or not path.is_file():
@@ -490,13 +520,12 @@ def render(
     values = {**values, "NPM_CONFIG_OFFLINE": "true", "UV_OFFLINE": "1", "UV_NO_SYNC": "1"}
     renderer = renderer_command(values, offline=True)
     for item in diagrams:
-        with (
-            diagram_events(item.location),
-            tempfile.TemporaryDirectory(prefix="caller-diagrams-") as temporary,
-        ):
+        index = item.location.index
+        timings.current_diagram = item.location
+        print(json.dumps({"event": "diagram_render_started", "diagram_index": index}), flush=True)
+        with tempfile.TemporaryDirectory(prefix="caller-diagrams-") as temporary:
             directory = Path(temporary)
             configuration = directory / "browser.json"
-            index = item.location.index
             profile = directory / f"profile-{index}"
             profile.mkdir()
             # The CLI serves its bundled modules via Puppeteer interception. Force all
@@ -536,6 +565,8 @@ def render(
             with timings.phase("svg", item.location):
                 validate_svg(rendered)
                 shutil.copyfile(rendered, artifact)
+        print(json.dumps({"event": "diagram_render_passed", "diagram_index": index}), flush=True)
+        timings.current_diagram = None
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -548,7 +579,7 @@ def main(argv: list[str] | None = None) -> None:
             paths = discover_documents(ROOT)
             diagrams = validate_documents(paths, ROOT)
             if not diagrams:
-                raise RuntimeError("no_architecture_diagrams_found")
+                raise RendererError("no_architecture_diagrams_found")
         with timings.phase("preparation"):
             browser, browser_version = prepared_browser(values)
             output = ROOT / "code/tools/test-results/diagrams"
@@ -568,6 +599,24 @@ def main(argv: list[str] | None = None) -> None:
     )
 
 
+def cli(argv: list[str]) -> int:
+    try:
+        main(argv)
+    except (
+        KeyboardInterrupt,
+        OSError,
+        ValueError,
+        RuntimeError,
+        subprocess.SubprocessError,
+        psutil.Error,
+    ) as error:
+        if not diagnostics_enabled():
+            raise
+        # The failure event is the CLI diagnostic. A traceback may expose child arguments.
+        return 130 if isinstance(error, KeyboardInterrupt) else 1
+    return 0
+
+
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, signal.default_int_handler)
-    main(sys.argv[1:])
+    sys.exit(cli(sys.argv[1:]))

@@ -2413,7 +2413,7 @@ def test_diagram_failure_is_located_and_stops_only_owned_processes(
     monkeypatch.syspath_prepend(str(SCRIPTS))
     import verify_docs as docs
 
-    name = 'docs/-%! & $(echo) "\n::error::name.md' if failure == "exit" else "docs/a.md"
+    name = 'docs/-%! & $(echo) "\n::error::##[error]name.md' if failure == "exit" else "docs/a.md"
     location = docs.DiagramLocation(Path(name), 47, 6)
     diagrams = [docs.Diagram(location, "private-source")]
     stopped = []
@@ -2467,19 +2467,28 @@ def test_diagram_failure_is_located_and_stops_only_owned_processes(
     monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
     monkeypatch.setattr(docs, "renderer_launcher", lambda: ["npx"])
     values = {"NPM_CONFIG_REGISTRY": "https://registry.example.invalid/"}
+    monkeypatch.setattr(docs, "ROOT", tmp_path)
+    monkeypatch.setattr(docs, "environment", lambda: values)
+    monkeypatch.setattr(docs, "discover_documents", lambda root: [root / name])
+    monkeypatch.setattr(docs, "validate_documents", lambda paths, root: diagrams)
+    monkeypatch.setattr(docs, "prepared_browser", lambda values: ("browser", "prepared"))
+    monkeypatch.setattr(docs, "prepare", lambda values, output: None)
     error = KeyboardInterrupt if failure.startswith("cancel") else docs.RendererError
     with pytest.raises(error) as caught:
-        docs.render(diagrams, values, tmp_path, docs.Timings(now), "browser")
+        docs.main()
     output = capsys.readouterr()
     assert "private-source" not in output.out + output.err + str(caught.value)
+    assert "##[error]" not in output.out
     records = [json.loads(line) for line in output.out.splitlines()]
     assert records[-1] == {
-        "event": "diagram_render_failed",
+        "event": "documentation_failed",
         "diagram_index": 6,
         "document": location.path.as_posix(),
         "line": 47,
         "category": category,
     }
+    assert sum(r.get("event") == "documentation_failed" for r in records) == 1
+    assert not any("result" in r for r in records)
     assert not any(r["event"] == "diagram_render_passed" for r in records)
     if failure in {"spawn", "cancel_before"}:
         assert not stopped
