@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 5
+converge_passes: 6
 converge_gap_passes: 0
 review_rounds: 16
 updated: 2026-12-17
@@ -121,3 +121,6 @@ on the human's behalf.
 - 2026-12-16 — review round 15: 1 applied, 0 rejected, 0 escalated
 - 2026-12-16 — FR-004 review thread 4950850033: two fake ARM cases failed before retaining safe list states (named timeout and unrecognized detail). All 233 checker and delivery tests passed afterward, including reason precedence, redaction, unchanged recipient selection and bounded retries.
 - 2026-12-17 — review round 16: 1 applied, 0 rejected, 0 escalated; verified maintainer fix 25c0b9a9d9cf for resolved FR-005 thread 4954978538 (181 offline checker tests passed)
+- 2026-12-17 — Integrated main e0cac8a3 in 06b170f4. The image runbook keeps the completed copy, preview-only checks, anonymous pulls and digest verification, plus recording every served reference. The approved scope, evidence deadlines and controls are unchanged.
+- 2026-12-17 — FR-005 [maintainer decision](https://github.com/PerfectThymeTech/allegro/pull/195#discussion_r4955135262), root 4954978538: 25c0b9a9 fixes shared app reads. Before the fix the CLI timeout and OS error aborted run_checks and malformed JSON lost the app detail. All three now produce a complete redacted failure report with app_unreadable, evaluate management and preserve the shared deadline.
+- 2026-12-17 — Converged after 6 passes; no new tasks. 236 checker/delivery cases passed, plus 69 copy/runbook cases. Offline tools: 809 passed, 5 Docker-dependent skips; one unrelated failure-gate timeout passed in isolation. Checker mypy, Ruff, strict modules, whitespace, offline secrets and headings and links in 220 documents passed. No live operations.
