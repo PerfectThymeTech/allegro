@@ -1,7 +1,7 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 4
 plan: done
@@ -111,3 +111,5 @@ on the human's behalf.
 - 2026-12-17 — resumed: T042 evaluation directory roles
 - 2026-12-17 — implement session: T042–T048 (Phase 9, infrastructure, delivery and documentation)
 - 2026-12-17 — T042–T047 completed through eb36845. T048 blocked: the new evaluation-storage module requires README.md (CI run 49955985610, job 153979611121); see implement Q1. Local Terraform verification passed 81 mock tests and configuration scan, 36 Pester tests passed, both image modes passed offline after the Cosmos lifecycle fix, 221 documents and 106 diagrams verified. No deployment or live data; T033 remains unpassed under #252.
+- 2026-12-17 — Implement Q1 answered by @marvinbuss (#183, comment 7801089256): document evaluation-storage and finish T048 offline with the structure check and retention safeguards unchanged. No live actions or qualification.
+- 2026-12-17 — implement session: T048 (Phase 9, infrastructure, delivery and documentation)
