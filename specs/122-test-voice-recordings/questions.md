@@ -1,20 +1,44 @@
 ---
 feature: 122-test-voice-recordings
 gate: analyze
-round: 3
-status: superseded
+round: 4
+status: open
 ---
 
-# Disabled increment: prior analysis
+# Disabled increment: one approval decision
 
-The [maintainer direction](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314)
-supersedes the original rollout, not the consent or production restrictions.
-Review [the revised artifacts at b06c7a2](https://github.com/PerfectThymeTech/allegro/tree/b06c7a2cad28e2452321c51fc284b9069d453a95/specs/122-test-voice-recordings).
-The draft still contains the earlier enabled inputs. Do not merge or deploy it.
+## Q1: Deferral, revised design and implementation
+
+**Question:** Do you explicitly approve the proposed Constitution X deferral of the three independent domain design reviews, the revised spec and plan, and implementation of T046–T047 at `3b67ac5995015cee2d090eb6281e4cccff41edaa`?
+
+Review the [exact design and tasks](https://github.com/PerfectThymeTech/allegro/tree/3b67ac5995015cee2d090eb6281e4cccff41edaa/specs/122-test-voice-recordings),
+[ledger proposal](gates.md#disabled-increment-review-proposal) and
+[proof matrix](quickstart.md#disabled-increment-fr-002-and-sc-001).
+The current draft still enables `int`; T046 must restore the unbound `main`
+inputs, not provision a disabled store. T047 must verify safe defaults,
+invalid settings, upgrade, rollback and no new live effects before merge.
+
+| Option | Decision |
+| --- | --- |
+| A | Explicitly approve the deferral, revised design and T046–T047 together for the disabled increment only. |
+| B | Request changes, or require the domain reviews before implementation. |
+
+Reply in the existing session with the decision and revision. Approval
+permits implementation only. @marvinbuss is accountable for application,
+privacy/security and infrastructure/operations review and `int` activation
+on [#267](https://github.com/PerfectThymeTech/allegro/issues/267), not a
+substitute for independent review. All three reviews and findings must be
+completed against the resulting revision before the first activation or
+affected live operation, whichever comes first. A push to `main` currently
+triggers publication, so the [merge hold](plan.md#disabled-increment-and-review-boundary)
+applies. No publication, deployment, live work, merge or waiver is authorized.
 
 ## Superseded A1: Independent review of the disabled increment
 
-Pass 3 required completed domain reviews before approval under v4. The
+The [maintainer direction](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314)
+supersedes the original rollout, not the consent or production restrictions.
+Pass 3 at [b06c7a2](https://github.com/PerfectThymeTech/allegro/tree/b06c7a2cad28e2452321c51fc284b9069d453a95/specs/122-test-voice-recordings)
+required completed domain reviews before approval under v4. The
 [maintainer requested disabled delivery](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7805045740)
 but did not attest to reviews. [#270](https://github.com/PerfectThymeTech/allegro/pull/270)
 subsequently changed the deadline for eligible, unapproved revisions. The

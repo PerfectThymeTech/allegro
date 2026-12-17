@@ -1,13 +1,13 @@
 ---
 feature: 122-test-voice-recordings
 issue: 122
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -173,3 +173,4 @@ and human merge are not deferred. Live SC-003/004 remain pending on #267.
 - 2026-12-17 — Clarification rescan under v5: retained the maintainer decisions 7804567314 and 7805045740 on disabled-only delivery and consent. US2, FR-002 and SC-001 now expressly cover invalid inputs, reversible upgrades and zero new live effects. All 16 checklist items remain satisfied; no new product questions or visual changes. Prior A1 timing question superseded, not answered or waived. A combined deferral/design/task decision is still required.
 - 2026-12-17 — Proposed X/XI deferral recorded above with the rationale, T046–T047 proof, three accountable reviews, #267 and reversal path. The active main-push publisher is a separate pre-merge blocker until publication prevention is verified or the first-operation gates are met. No exceptions to CI, independent code/spec review or human authority.
 - 2026-12-17 — T046 and T047 revised under X: test-first unbound defaults, invalid settings, legacy status, no extra probes, rollback, all-environment and cost comparison, and release-trigger review. No implementation or completion claims.
+- 2026-12-17 — Analysis pass 4, design 3b67ac5995015cee2d090eb6281e4cccff41edaa, main 04be720: A1 addressed by the revised X design and proof obligations, not accepted as risk. All 26 FRs, seven SCs and 47 tasks checked; 16/16 checklist items, no remaining design findings. Await one explicit XI decision on the proposed three-review deferral, revised spec/plan and T046–T047 together. No deferral or implementation approved yet. Enabled inputs and automatic publication still prevent merge. Prior evidence is not current inactivity proof.
