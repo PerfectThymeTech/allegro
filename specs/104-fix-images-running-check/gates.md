@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 5
 converge_gap_passes: 0
-review_rounds: 15
-updated: 2026-12-16
+review_rounds: 16
+updated: 2026-12-17
 ---
 
 # Gate ledger: 104-fix-images-running-check
@@ -120,3 +120,4 @@ on the human's behalf.
 - 2026-12-16 — review round 14: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
 - 2026-12-16 — review round 15: 1 applied, 0 rejected, 0 escalated
 - 2026-12-16 — FR-004 review thread 4950850033: two fake ARM cases failed before retaining safe list states (named timeout and unrecognized detail). All 233 checker and delivery tests passed afterward, including reason precedence, redaction, unchanged recipient selection and bounded retries.
+- 2026-12-17 — review round 16: 1 applied, 0 rejected, 0 escalated; verified maintainer fix 25c0b9a9d9cf for resolved FR-005 thread 4954978538 (181 offline checker tests passed)
