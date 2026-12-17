@@ -530,7 +530,9 @@ class Blob:
 
     async def get_blob_properties(self):
         if self.metadata is None:
-            raise ResourceNotFoundError()
+            missing = ResourceNotFoundError(response=Mock(status_code=404))
+            missing.error_code = "BlobNotFound"
+            raise missing
         return SimpleNamespace(metadata=self.metadata, size=len(self.data), etag='"e2e"')
 
     async def download_blob(self, offset, length, **kwargs):

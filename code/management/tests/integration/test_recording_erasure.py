@@ -24,6 +24,12 @@ RUN_URL = BASE + "runs/" + RUN
 PREFIX = f"v1/run/{RUN}/"
 
 
+def not_found(code):
+    error = ResourceNotFoundError(response=Mock(status_code=404))
+    error.error_code = code
+    return error
+
+
 class Blobs:
     def __init__(self):
         self.entries = {}
@@ -93,12 +99,17 @@ class Blobs:
     def get_blob_client(self, name):
         async def properties():
             if name not in self.entries:
-                raise ResourceNotFoundError()
+                raise not_found("BlobNotFound")
             return self.entries[name]
 
         async def download(*, offset, length, etag, match_condition):
             item = await properties()
             assert etag == item.etag and match_condition == MatchConditions.IfNotModified
+            if self.fault == "disappear":
+                del self.entries[name]
+                raise not_found("BlobNotFound")
+            if self.fault in {"ContainerNotFound", "unknown"}:
+                raise not_found(self.fault)
             if self.fault == "append":
                 item.data = VECTOR["COMPLETE"]
                 item.size, item.etag = len(item.data), '"v2"'
@@ -193,6 +204,7 @@ def test_owner_only_after_finalization(erasure, state):
     ]
 
 
+@pytest.mark.parametrize("fault", ["append", "disappear"])
 @pytest.mark.parametrize(
     "method,suffix,action",
     [
@@ -201,20 +213,37 @@ def test_owner_only_after_finalization(erasure, state):
         ("GET", "/peaks?track=caller&fromMs=0&toMs=20", "peaks"),
     ],
 )
-def test_append_during_authorization_is_audited_as_missing(erasure, method, suffix, action):
+def test_blob_race_during_authorization_is_audited_as_missing(
+    erasure, method, suffix, action, fault
+):
     url = BASE + LAB + suffix
     absent = missing(erasure.client.request(method, url, headers=erasure.headers))
     item = erasure.blobs.add(LAB, VECTOR["OPEN_PREFIX"])
-    erasure.blobs.fault = "append"
+    erasure.blobs.fault = fault
     metrics = erasure.gate.service.metrics = Mock()
     response = erasure.client.request(method, url, headers=erasure.headers)
     private(response)
     assert missing(response) == absent
-    assert item.etag == '"v2"' and not erasure.blobs.deleted
+    assert not erasure.blobs.deleted
+    if fault == "append":
+        assert item.etag == '"v2"'
+    else:
+        assert not erasure.blobs.entries
     metrics.dependency_failure.assert_not_called()
     _, refused = erasure.container.documents.values()
     assert refused["action"] == action and refused["recordingId"] == LAB
     assert refused["reason"] == "not_found" and refused["outcome"] == "failure"
+
+
+@pytest.mark.parametrize("fault", ["ContainerNotFound", "unknown", "disappear"])
+def test_unconfirmed_absence_or_audit_is_unavailable(erasure, fault):
+    erasure.blobs.add(LAB)
+    erasure.blobs.fault = fault
+    erasure.container.reject_replace = fault == "disappear"
+    remove(erasure, 503, BASE + LAB)
+    assert not erasure.blobs.deleted
+    (item,) = erasure.container.documents.values()
+    assert item["reason"] == ("pending" if fault == "disappear" else "storage_unavailable")
 
 
 def test_audit_outage_and_individual_version_race_never_delete_replacement(erasure):

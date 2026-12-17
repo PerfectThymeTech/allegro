@@ -18,6 +18,7 @@ from azure.core.exceptions import (
     ServiceRequestError,
     ServiceResponseError,
 )
+from azure.storage.blob import StorageErrorCode
 from azure.storage.blob.aio import ContainerClient
 from pydantic import Field, model_validator
 
@@ -50,6 +51,18 @@ class ScopeMismatch(StoreUnavailable):
 
 class VersionConflict(StoreUnavailable):
     pass
+
+
+class BlobMissing(StoreUnavailable):
+    """The individual blob, not its container, was confirmed absent."""
+
+
+def _confirm_absence(error: ResourceNotFoundError) -> None:
+    if (
+        error.status_code != 404
+        or getattr(error, "error_code", None) != StorageErrorCode.BLOB_NOT_FOUND
+    ):
+        raise StoreUnavailable from None
 
 
 def _path(identifier: str) -> str:
@@ -243,7 +256,8 @@ class RecordingStore:
         try:
             props = await _read(blob.get_blob_properties)
             item = _metadata(props.metadata, props.size, props.etag)
-        except ResourceNotFoundError:
+        except ResourceNotFoundError as error:
+            _confirm_absence(error)
             return None
         except ValueError, KeyError, TypeError, AttributeError:
             if strict:
@@ -311,7 +325,8 @@ class RecordingStore:
                     etag=item.etag, match_condition=MatchConditions.IfNotModified
                 )
             return True
-        except ResourceNotFoundError:
+        except ResourceNotFoundError as error:
+            _confirm_absence(error)
             return True
         except ResourceModifiedError:
             raise VersionConflict from None
@@ -368,8 +383,9 @@ class RecordingStore:
 
         try:
             data = await _read(download)
-        except ResourceNotFoundError:
-            raise StoreUnavailable from None
+        except ResourceNotFoundError as error:
+            _confirm_absence(error)
+            raise BlobMissing from None
         if len(data) != length:
             raise CorruptRecording
         return data

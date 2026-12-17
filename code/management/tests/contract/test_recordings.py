@@ -570,9 +570,9 @@ def test_five_slow_streams_refuse_only_authorized_overload_and_release_on_discon
     assert audio.client.get(AUDIO, headers=audio.headers).status_code == 200
 
 
-@pytest.mark.parametrize("failure", ["stale", "timeout", "disconnect", "cancel"])
+@pytest.mark.parametrize("failure", ["stale", "missing", "timeout", "disconnect", "cancel"])
 def test_stream_cleanup_after_first_window_never_substitutes_content(audio, monkeypatch, failure):
-    from management_app.adapters.recording_store import StoreUnavailable
+    from management_app.adapters.recording_store import BlobMissing, StoreUnavailable
     from management_app.api import recordings
 
     block, left, right = paired(0, bytes(2 * WINDOW), bytes(2 * WINDOW))
@@ -597,6 +597,8 @@ def test_stream_cleanup_after_first_window_never_substitutes_content(audio, monk
                 return block
             if failure == "stale":
                 raise StoreUnavailable("private-provider")
+            if failure == "missing":
+                raise BlobMissing
             reading.set()
             try:
                 await asyncio.Event().wait()
@@ -633,7 +635,11 @@ def test_stream_cleanup_after_first_window_never_substitutes_content(audio, monk
     assert len(messages) == 2 and messages[0]["status"] == 200
     assert messages[1]["more_body"] and len(messages[1]["body"]) == 44 + 2 * WINDOW
     (item,) = audio.container.documents.values()
-    expected = {"stale": "storage_unavailable", "timeout": "timeout"}.get(failure, "interrupted")
+    expected = {
+        "stale": "storage_unavailable",
+        "missing": "storage_unavailable",
+        "timeout": "timeout",
+    }.get(failure, "interrupted")
     assert item["outcome"] == "failure" and item["reason"] == expected
     metrics = audio.gate.service.metrics
     assert metrics.saturation.call_args.args == ("recording_streams", 0)

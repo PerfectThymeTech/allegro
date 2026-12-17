@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from management_app.adapters.recording_audit import RecordingAudit, Reservation
 from management_app.adapters.recording_store import (
     WINDOW,
+    BlobMissing,
     Location,
     Media,
     RecordingStore,
@@ -81,7 +82,7 @@ class Recordings:
         start = time.monotonic()
         try:
             return await operation
-        except VersionConflict:
+        except BlobMissing, VersionConflict:
             raise
         except Exception:
             if self.metrics:
@@ -154,8 +155,8 @@ class Recordings:
             return None
         try:
             media = await self.timed("store", self.store.open(item, now))
-        except VersionConflict:
-            # A writer can append between reading properties and checking finalization.
+        except BlobMissing, VersionConflict:
+            # Deletion or an append can invalidate the snapshot before finalization is known.
             return None
         if media.state not in {"complete", "incomplete", "failed"}:
             return None

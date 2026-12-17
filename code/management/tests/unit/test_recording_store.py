@@ -136,8 +136,25 @@ def test_scoped_run_and_invalid_paths(storage):
     container.get_blob_client.assert_called_once_with(f"v1/run/{RUN}/" + "b" * 32)
     props.metadata["runId"] = "2" * 32
     assert asyncio.run(store.locate(MEMBER)) is None
-    blob.get_blob_properties.side_effect = ResourceNotFoundError()
+    missing = ResourceNotFoundError(response=Mock(status_code=404))
+    missing.error_code = "BlobNotFound"
+    blob.get_blob_properties.side_effect = missing
     assert asyncio.run(store.locate(MEMBER)) is None
+
+
+@pytest.mark.parametrize("code", ["ContainerNotFound", None])
+def test_container_or_ambiguous_not_found_is_not_proof_of_erasure(storage, code):
+    from management_app.adapters.recording_store import StoreUnavailable
+
+    store, _, blob, _, _ = storage
+    location = asyncio.run(store.locate(ID))
+    error = ResourceNotFoundError(response=Mock(status_code=404))
+    error.error_code = code
+    blob.get_blob_properties.side_effect = blob.delete_blob.side_effect = error
+    with pytest.raises(StoreUnavailable):
+        asyncio.run(store.locate(ID))
+    with pytest.raises(StoreUnavailable):
+        asyncio.run(store.erase(location))
 
 
 @pytest.mark.parametrize("data,state", [(VECTOR["OPEN_PREFIX"], "incomplete"), (b"", "failed")])
