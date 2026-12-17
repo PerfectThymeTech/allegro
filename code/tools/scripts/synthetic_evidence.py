@@ -22,7 +22,7 @@ REFERENCE = re.compile(
 )
 SUBSCRIPTION = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 LANGUAGE_TIER = re.compile("S|S0")
-ACCOUNT = re.compile(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]")
+ACCOUNT = re.compile(r"[a-z0-9][a-z0-9-]{0,61}[a-z0-9]")
 APP = re.compile(r"[a-z](?!.*--)[a-z0-9-]{0,30}[a-z0-9]")
 EMAIL = re.compile(r"[A-Za-z0-9._+-]{1,39}@[A-Za-z0-9-]{1,39}(?:\.[A-Za-z0-9-]{1,39})+")
 HASH = re.compile(r"[0-9a-f]{64}")
