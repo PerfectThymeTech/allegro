@@ -230,34 +230,328 @@ anonymous authorization. An expired, oversized, invalid or conflicting response 
 
 ## One-time copy of the int tags
 
-int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) that was published before the move, so it exists
-only under the old path. A maintainer copies it once to the new path, with the same digest. Until the copy is done,
-**do not deploy int**. Because the tag stays the same, `images-running` can pass even if the new image fails to
-pull and the previous revision is still serving.
+int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) published before the move. Both images
+have already been copied to the new path with their original digests. For verification, preview only:
+expect `skip` for both images. Investigate any other result; **do not rerun `--apply`** for this check.
+Do not deploy int until both digests are verified. Because the tag stays the same, `images-running` can
+pass even if the new image fails to pull and the previous revision is still serving.
 
-- **Owner and rights**: a maintainer with read access to the old `ghcr.io/marvinbuss/caller-ai` images and
-  write access to both new packages.
+- **Owner and rights**: a maintainer needs read access to the old `ghcr.io/marvinbuss/caller-ai` images and
+  both new packages for preview. Only an actual copy requires write access to both new packages.
 - **Preconditions**: both new packages are public and a new-main-commit publication has passed both anonymous
   checks and reported both digests (see [First publication](#first-publication)). Ensure exclusive control of
   both pinned destination tags throughout the copy and stop other publishers of these tags. Stop the copy if
   exclusivity cannot be ensured: GHCR does not provide an atomic create-if-absent operation.
 - **Inputs**: the script fixes the two image names and the historical int tag above; confirm they match the
-  reviewed `code/infra/environments/int/int.tfvars.json`. Run from the repository root with Docker Buildx and
-  the locked tools environment available.
+  reviewed `code/infra/environments/int/int.tfvars.json`. Run from the repository root with Docker Buildx.
 
-1. Sign Docker in to GHCR using your own short-lived registry credentials and an ephemeral, memory-backed Docker
-   configuration or credential helper; do not save credentials in the repository or on disk. Sign out and discard
-   the ephemeral configuration after the operation.
-2. Preview first; this performs lookups and prints source digests, destination references and planned copy/skip
-   actions but makes no changes:
+### Choose one tools environment before signing in
+
+**Package mirror (outside CI):** Configure the Git-ignored `code/.local/feeds.toml` as described in
+[Public and Local Feeds](../development-setup.md#public-and-local-feeds). Set `UV_DEFAULT_INDEX` under
+`[environment]` to the approved mirror URL. Shell variables take precedence, but setting `UV_DEFAULT_INDEX`
+alone does not select mirror preparation. The lock names public PyPI, so a direct `--locked` run with a
+mirror can fail with “index … is no longer configured”.
+
+Follow [Locked Python Preparation](../development-setup.md#locked-python-preparation) for this checkout:
+
+```text
+uv run --no-project --python 3.14.10 python code/tools/scripts/ci.py prepare
+```
+
+This installs hash-checked dependencies from the checked-in locks through the mirror. It also prepares
+the applications and Terraform. A fresh Terraform download requires x86-64 Windows or Linux (including
+WSL), not native macOS. **Stop if preparation fails.** Fix the setup on a supported host and repeat
+preparation after checkout or lock changes. Only then use `--no-sync` to reuse the prepared tools
+environment. Never rewrite the locks or install unlocked dependencies to get past an error.
+
+**CI or the public index:** Use `--locked` instead. No mirror preparation is needed.
+
+### Temporary Docker sign-in
+
+Load **one** function below in an interactive terminal. Use the default signed mode for
+[preview and copy](#preview-and-copy) and a separate invocation for [anonymous pulls](#anonymous-pulls).
+For rollback, load the function and go directly to anonymous mode; do not sign in.
+An empty `DOCKER_CONFIG` can hide both Buildx and the selected context. These functions build a new
+configuration and expose only trusted plugin directories. The built-in `default` context works without
+an existing `.docker` directory. Named contexts require the original `contexts` directory, which the
+functions link into the temporary configuration. Never copy the normal configuration, registry entries
+or private keys. Keep `DOCKER_CONTEXT`, `DOCKER_HOST` and TLS settings intact. If using client
+certificates, set `DOCKER_CERT_PATH` to their original absolute directory first. Use a private local
+temp location outside the checkout and disable tracing and recording.
+
+**Signed mode on Windows and macOS:** The shared OS credential helper can replace your usual
+`ghcr.io` sign-in at login and remove it at logout. Be prepared to sign in again later.
+Stop if the helper isn't working; never fall back to a disk file.
+
+**Signed mode on Linux and WSL:** Use the Linux CLI and verified memory-backed storage only.
+The nonempty `credHelpers` map with an empty GHCR suffix prevents Docker from automatically selecting
+`pass` or Secret Service. This relies on Docker CLI 28.0.4 behavior; confirm equivalent behavior on
+other versions. The unencrypted file warning is expected **only** on the private tmpfs.
+
+In either mode, **stop** on a configuration warning or a context or endpoint mismatch. The functions
+stop on any stderr from context or endpoint checks, the signed Buildx check or anonymous pulls, even
+on exit zero. This includes benign diagnostics. They keep stderr in the private temporary directory
+until cleanup, separate from stdout. Discard any digest from a failed step.
+
+In signed mode, `docker buildx version` must exit zero, write nothing to stderr and display a
+nonblank version before the username prompt. Otherwise, stop. Fix the configuration or trusted
+plugin paths, install Buildx if needed and
+repeat the check by rerunning the session. Never retry the registry operation to diagnose a missing plugin.
+Enter your GitHub username, then your own short-lived credential only at Docker's hidden password
+prompt, never in a command, file or log. Cancel with Ctrl+C on any unexpected prompt.
+
+**After every sign-in attempt**, including cancellation, check logout output for removal warnings even on exit
+zero. Confirm the temporary directory is gone, your original context is active and the GHCR entry is
+absent from Windows Credential Manager or macOS Keychain. If cleanup failed or the terminal was killed,
+stop, remove any remaining entry through the OS, revoke the temporary credential and finish cleanup
+before any anonymous check. Detach only the junction or symlink before deleting the owned directory;
+never recurse into the original context store.
+
+#### Windows (PowerShell 7.4 or newer)
+
+Use a local NTFS temp directory under your private profile and a local context store. Signed mode
+requires `wincred` on `PATH`. The `finally` blocks restore the environment even if logout fails.
+
+```powershell
+function Invoke-IntDocker([scriptblock]$Work, [switch]$Anonymous) {
+    $ErrorActionPreference = 'Stop'
+    $PSNativeCommandUseErrorActionPreference = $true
+    $base = $env:DOCKER_CONFIG ? $env:DOCKER_CONFIG : "$HOME\.docker"
+    $original = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($base)
+    function Invoke-CheckedDocker {
+        $diagnostics = Join-Path $tmp 'stderr'
+        docker @args 2> $diagnostics
+        if ($LASTEXITCODE -or (Get-Item -LiteralPath $diagnostics).Length) {
+            throw 'Docker failed or wrote to stderr'
+        }
+    }
+    $dirs = @()
+    $source = Join-Path $original 'config.json'
+    if (Test-Path -LiteralPath $source) {
+        $profileConfig = Get-Content -LiteralPath $source -Raw | ConvertFrom-Json -AsHashtable
+        $dirs += @($profileConfig.cliPluginsExtraDirs | Where-Object { $_ })
+    }
+    $dirs += Join-Path $original 'cli-plugins'
+    foreach ($dir in $dirs) {
+        if (![IO.Path]::IsPathFullyQualified($dir)) { throw 'Use absolute plugin paths' }
+    }
+    $config = @{ cliPluginsExtraDirs = $dirs }
+    if ($Anonymous) {
+        $config.auths = @{}
+        $config.credHelpers = @{ 'ghcr.io' = '' }
+    } else {
+        docker-credential-wincred list | Out-Null
+        $config.credsStore = 'wincred'
+    }
+    $saved = @{}
+    foreach ($name in 'DOCKER_CONFIG','DOCKER_AUTH_CONFIG','BUILDX_CONFIG','BUILDX_BUILDER') {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+    }
+    $attempted = $false
+    $tmp = [IO.Directory]::CreateTempSubdirectory('int-docker-').FullName
+    try {
+        $link = Join-Path $tmp 'contexts'
+        $context = Invoke-CheckedDocker context show
+        $endpoint = Invoke-CheckedDocker context inspect --format '{{json .Endpoints.docker}}'
+        if (!$context -or !$endpoint -or $endpoint -eq 'null') { throw 'Missing Docker context' }
+        $config.currentContext = $context
+        if ($context -cne 'default') {
+            $store = Join-Path $original 'contexts'
+            if (!(Test-Path -LiteralPath $store -PathType Container)) {
+                throw 'Missing Docker context store'
+            }
+            New-Item -ItemType Junction -Path $link -Target $store | Out-Null
+        }
+        $file = Join-Path $tmp 'config.json'
+        $config | ConvertTo-Json | Set-Content -LiteralPath $file -Encoding utf8NoBOM
+        $savedConfig = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable
+        if ($Anonymous) {
+            if ($savedConfig.ContainsKey('credsStore') -or $savedConfig.auths.Count -ne 0 -or
+                $savedConfig.credHelpers['ghcr.io'] -cne '') { throw 'Invalid anonymous configuration' }
+        } elseif ($savedConfig.credsStore -ne 'wincred') {
+            throw 'Invalid temporary Docker configuration'
+        }
+        $env:DOCKER_AUTH_CONFIG = $env:BUILDX_CONFIG = $env:BUILDX_BUILDER = $null
+        $env:DOCKER_CONFIG = $tmp
+        if ((Invoke-CheckedDocker context show) -cne $context -or
+            (Invoke-CheckedDocker context inspect --format '{{json .Endpoints.docker}}') -cne $endpoint) {
+            throw 'Docker context changed'
+        }
+        if (!$Anonymous) {
+            $version = (Invoke-CheckedDocker buildx version) -join "`n"
+            if ([string]::IsNullOrWhiteSpace($version)) { throw 'Missing Buildx version' }
+            $version
+            $user = Read-Host 'GitHub username'
+            if (!$user) { throw 'Missing username' }
+            $attempted = $true
+            docker login ghcr.io --username $user
+            if ($LASTEXITCODE) { throw 'Login failed' }
+        }
+        & $Work
+        if ($LASTEXITCODE) { throw 'Command failed' }
+    } finally {
+        try {
+            if ($attempted) { docker logout ghcr.io }
+        } finally {
+            try {
+                if (Test-Path -LiteralPath $link) { [IO.Directory]::Delete($link) }
+                Remove-Item -LiteralPath $tmp -Recurse -Force
+            } finally {
+                foreach ($name in $saved.Keys) {
+                    [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
+                }
+            }
+        }
+    }
+}
+```
+
+#### Linux, WSL and macOS (Bash)
+
+Use Bash with Python 3. For signed sessions on Linux/WSL, stop if `/dev/shm` isn't tmpfs; don't
+substitute `/tmp`. Use a host with swap disabled or encrypted so credentials cannot spill to disk.
+On macOS signed mode uses the system Keychain helper. Run the function directly, not in a conditional or `&&`
+list (which can disable Bash's error handling). The subshell disables `nocasematch` so `Default`
+remains a named context and endpoint comparisons are exact, without changing the caller's settings.
+
+```bash
+int_docker() (
+    set +x
+    set -eu
+    shopt -u nocasematch
+    umask 077
+    mode=signed
+    if [[ ${1-} == --anonymous ]]; then mode=anonymous; shift; fi
+    original=${DOCKER_CONFIG:-"$HOME/.docker"}
+    if [[ $original != /* ]]; then original="$PWD/$original"; fi
+    system=$(uname -s)
+    case $system in
+        Linux)
+            if [[ $mode == signed ]]; then
+                [[ $(findmnt -n -o FSTYPE -T /dev/shm) == tmpfs ]] || exit 1
+                tmp=$(mktemp -d /dev/shm/int-docker.XXXXXXXX)
+            else
+                tmp=$(mktemp -d "${TMPDIR:-/tmp}/int-docker.XXXXXXXX")
+            fi ;;
+        Darwin)
+            if [[ $mode == signed ]]; then docker-credential-osxkeychain list >/dev/null; fi
+            tmp=$(mktemp -d "${TMPDIR:?}/int-docker.XXXXXXXX") ;;
+        *) exit 1 ;;
+    esac
+    attempted=no
+    cleanup() {
+        status=$?
+        trap '' INT TERM HUP
+        if [[ $attempted == yes ]]; then docker logout ghcr.io || status=1; fi
+        if [[ -L $tmp/contexts ]]; then unlink "$tmp/contexts" || exit 1; fi
+        rm -rf -- "${tmp:?}" || exit 1
+        exit "$status"
+    }
+    trap cleanup EXIT
+    trap 'exit 1' INT TERM HUP
+    checked_docker() {
+        if ! docker "$@" 2>"$tmp/stderr" || [[ -s $tmp/stderr ]]; then
+            printf '%s\n' 'Docker failed or wrote to stderr' >&2
+            return 1
+        fi
+    }
+    context=$(checked_docker context show) || exit 1
+    endpoint=$(checked_docker context inspect --format '{{json .Endpoints.docker}}') || exit 1
+    [[ -n $context && -n $endpoint && $endpoint != null ]] || exit 1
+    if [[ $context != default ]]; then
+        [[ -d $original/contexts ]] || exit 1
+        ln -s "$original/contexts" "$tmp/contexts"
+    fi
+    python3 -I - "$original" "$tmp" "$context" "$system" "$mode" <<'PY'
+import json, pathlib, sys
+original, tmp, context, system, mode = sys.argv[1:]
+source = pathlib.Path(original, "config.json")
+dirs = json.loads(source.read_text()).get("cliPluginsExtraDirs", []) if source.exists() else []
+if not isinstance(dirs, list) or not all(pathlib.Path(d).is_absolute() for d in dirs):
+    sys.exit("Use absolute plugin paths")
+dirs.append(str(source.parent / "cli-plugins"))
+config = {"currentContext": context, "cliPluginsExtraDirs": dirs}
+if mode == "signed" and system == "Darwin":
+    config.update({"credsStore": "osxkeychain"})
+else:
+    config.update({"auths": {}, "credHelpers": {"ghcr.io": ""}})
+target = pathlib.Path(tmp, "config.json")
+target.write_text(json.dumps(config))
+if json.loads(target.read_text()) != config:
+    sys.exit("Invalid temporary Docker configuration")
+PY
+    unset DOCKER_AUTH_CONFIG BUILDX_CONFIG BUILDX_BUILDER
+    export DOCKER_CONFIG="$tmp"
+    actual=$(checked_docker context show) || exit 1
+    address=$(checked_docker context inspect --format '{{json .Endpoints.docker}}') || exit 1
+    [[ $actual == "$context" && $address == "$endpoint" ]] || exit 1
+    if [[ $mode == signed ]]; then
+        version=$(checked_docker buildx version) || exit 1
+        [[ $version =~ [^[:space:]] ]] || { printf '%s\n' 'Missing Buildx version' >&2; exit 1; }
+        printf '%s\n' "$version"
+        read -r -p 'GitHub username: ' user
+        [[ -n $user ]] || exit 1
+        attempted=yes
+        docker login ghcr.io --username "$user"
+    fi
+    "$@"
+)
+```
+
+### Preview and copy
+
+1. Run the preview **inside** the temporary session. Choose the block for your shell. Both examples
+   use the prepared mirror; for CI or the public index replace the `uv` line with the one in step 2.
+   Each invocation signs in, runs one command and signs out automatically.
+
+   PowerShell:
+
+   ```powershell
+   Invoke-IntDocker {
+       uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py
+   }
+   ```
+
+   Bash:
 
    ```bash
+   preview() {
+       uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py
+   }
+   int_docker preview
+   ```
+
+2. For CI or the public index, use this line **inside** the block above instead of the mirror line:
+
+   ```text
    uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py
    ```
 
-3. If both preflights succeed, add `--apply` to run the copy:
+   Preview prints source digests, destination references and planned copy/skip actions without writing
+   anything. For each image, record the digest after `@` in `source` and the full `destination`
+   reference. Check both results and cleanup before continuing. For read-only verification, require
+   two `skip` actions and go straight to step 4.
 
-   ```bash
+   - `buildx_unavailable`: the local version check failed or timed out before any lookup. Check Docker
+     and plugin discovery in the temporary configuration, then repeat the version check and preview.
+   - `inspection_inconclusive: <reference>`: Buildx ran but couldn't confirm the manifest. Check the
+     reference, registry availability and read access, then preview again. Never assume the tag is missing.
+
+3. **Authorized future copy only:** Skip this step for read-only verification. Proceed only after a successful
+   preview of both images, with write access and exclusive control of both destination tags. Use the same
+   environment as the preview. Repeat the block in step 1 with the corresponding line below in place
+   of the preview line. Check cleanup again afterwards.
+
+   Prepared mirror:
+
+   ```text
+   uv run --project code/tools --no-sync python code/tools/scripts/copy_int_images.py --apply
+   ```
+
+   CI or public index:
+
+   ```text
    uv run --project code/tools --locked python code/tools/scripts/copy_int_images.py --apply
    ```
 
@@ -267,9 +561,52 @@ pull and the previous revision is still serving.
    references and digests. A conflict or inconclusive lookup stops preflight without writing either image.
    If a copy or verification fails partway, do not deploy: investigate access, availability or the conflicting
    tag, then preview and rerun. Matching tags are skipped; never overwrite a conflicting tag.
-4. In a clean Docker session with no registry credentials and no cached image layers, pull **both** exact
-   references from `int.tfvars.json` and compare the reported digests to the script's verified source digests.
-   Only deploy int after both match. After deploying, [verify and record both serving references](#verify-the-deployment).
+4. After successful sign-out and cleanup, use a clean Docker engine with **no cached image layers**.
+   A fresh client configuration does not clear the engine cache. For **both** runtime and management,
+   use the exact references from [int.tfvars.json](../../code/infra/environments/int/int.tfvars.json)
+   and confirm they match the preview destinations. Follow [Anonymous pulls](#anonymous-pulls) and
+   compare the reported digests with the corresponding source digests. Stop on any mismatch.
+   Read-only verification ends here; it does not authorize deployment. Only deploy int after both match.
+   After deploying, [verify and record both serving references](#verify-the-deployment).
+
+### Anonymous pulls
+
+Load the [temporary Docker function](#temporary-docker-sign-in) for your shell. Use **only** the two
+complete references selected by step 4 above or by [rollback](#roll-back), as `repository:tag` or
+`repository@sha256:…`. Don't substitute the current int pin for a rollback target.
+
+Run one block below. Anonymous pulls need neither Buildx nor tmpfs. Anonymous mode creates a fresh
+private directory, keeps the selected context and plugin paths, clears inherited authentication
+and uses empty `auths`, `credHelpers: {"ghcr.io":""}` and
+no `credsStore`. An empty directory alone can silently select a shared helper. Never reuse a signed
+directory, log in or log out for these pulls. Stop on any configuration warning or credential prompt.
+
+PowerShell:
+
+```powershell
+Invoke-IntDocker -Anonymous -Work {
+    $runtime = Read-Host 'Complete runtime reference'
+    $management = Read-Host 'Complete management reference'
+    Invoke-CheckedDocker pull '--' "$runtime"
+    Invoke-CheckedDocker pull '--' "$management"
+}
+```
+
+Bash:
+
+```bash
+pull_both() {
+    read -r -p 'Complete runtime reference: ' runtime
+    read -r -p 'Complete management reference: ' management
+    checked_docker pull -- "$runtime" </dev/null || return 1
+    checked_docker pull -- "$management" </dev/null || return 1
+}
+int_docker --anonymous pull_both
+```
+
+Record each pull's `Digest:` against its full reference. Stop if either pull fails, a digest is missing
+or differs from the expected value, or cleanup fails. Confirm the temporary directory was removed and
+the original context restored before returning to the calling step.
 
 ## Use a tag in an environment
 
@@ -298,8 +635,8 @@ to identify the image for each app; do not assume that a tag exists in both name
      on the old path. This also works for the migrated int pin after the one-time copy has been verified.
    - **If the target is available only under the old path**, take its repository and tag or digest together
      from the known-good deployment's version of `int.tfvars.json`.
-2. Before proposing the rollback, pull both complete selected references from a Docker session with no registry
-   credentials and check their digests against the deployment record where available.
+2. Before proposing the rollback, follow [Anonymous pulls](#anonymous-pulls) with both complete references
+   selected in step 1. Compare each digest with the deployment record where available.
    Stop if a pull fails or a recorded digest differs. Use those verified references in the reviewed rollback
    change to `code/infra/environments/int/int.tfvars.json`. Keep an app's current repository only if it matches
    the verified reference. Do not revert the publishing workflow, republish old tags, or change either package.
