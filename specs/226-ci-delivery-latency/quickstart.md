@@ -29,17 +29,31 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
   malformed and wrong-origin slices. Verify bounded requests, explicit
   gaps, recovery and exact [weekly parity](contracts/delivery.md#incremental-collection)
   with a complete reference read at the same cutoff.
-- Exercise the actual aggregate step against both [inventories](contracts/delivery.md#candidate-inventory)
+- Replay all four [inventories](contracts/delivery.md#candidate-inventory)
+  with distinct fixture blobs in both landing orders. Verify a retry spanning
+  a change keeps its original mapping. An unknown or unverified blob must
+  retain clocks but cannot establish coverage, parity or a 30-run baseline.
+  Never promote a fixture or branch digest. Compare CLI and weekly replay.
+- Exercise the reducer for each revision against its expected jobs
   on drafts, ready PRs, groups, main and validated dispatch. Remove each
   mandatory result or receipt in turn, change the SHA, replay
   a draft or prior attempt, skip an audit or cancel a job: each must block
   with a job and reason. Break the observer: the original outcome stays.
-- With #235, leave the five application legs green and fail or omit
+- After #253 the four core legs need no Windows receipt. Before #253
+  remove native Windows and expect failure. In both cases try to fill
+  each missing leg with a same-SHA nightly or manual Windows success:
+  no substitution. A separate Windows failure cannot fail a candidate.
+  Swap native Windows and history between equal-size sets; reject both.
+- With #235, leave all other applicable legs green and fail or omit
   candidate history. Even a green manual all-ref report cannot rescue it.
   Verify exactly one history execution and receipt on a successful draft.
   For a docs-only prediction, retain its time and any failure in both
   views. Missing history means incomplete coverage, not savings. Before
-  integration, the same five passing legs suffice and history is not applicable.
+  integration, history is not applicable.
+- Check #238 joins against Ubuntu PR and scheduled Windows endpoints
+  separately. Mismatch job, event, platform, attempt or checkout; omit
+  or duplicate the profile. Ordinary phase totals, costs and candidate
+  results must not change. Never infer profile cache kind from a uv hit.
 - Replay draft → ready → draft → ready on one head, then a new revision.
   Each ready event starts distinct full validation even with the controller
   disabled. With a fake GitHub client, assert the [controller](contracts/delivery.md#pr-cancellation)
@@ -69,12 +83,17 @@ CLI, not a claim that December history already contains instrumentation:
 ```sh
 python3 code/tools/scripts/ci_delivery.py --from 2026-12-15T00:00:00Z --until 2026-12-16T00:00:00Z
 python3 code/tools/scripts/ci_delivery.py --from 2026-12-15T00:00:00Z --until 2026-12-16T00:00:00Z --run 49665112582 --format json
+python3 code/tools/scripts/ci_delivery.py --from "$FROM" --until "$UNTIL" --windows
 ```
 
-Reconcile available organic history against provider records separately.
+For the last command choose `FROM` and `UNTIL` after #253 lands. Check
+separate nightly/manual reports without triggering a run. Reconcile available
+organic history against provider records and record landed commit, workflow
+path, blob and events for each mapping. Verify the named dependencies and
+required commands against the landed workflow, not the proposed diff.
 Check section order, denominators and exclusions against [the model](data-model.md).
 For one recent completed run, time a maintainer locating the queue,
-phases and outcome (≤2 minutes). Compare both OS summaries to actual
+phases and outcome (≤2 minutes). Compare each applicable platform's summary to actual
 step clocks and counts, including a failing run. Measure cumulative
 observer wall time including output and cleanup on success and failure;
 reject any job at or above 10 s. Verify that independent statuses remain

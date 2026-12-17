@@ -1,6 +1,6 @@
 # Implementation Plan: Measure Foundation CI delivery without weakening checks
 
-**Branch**: `copilot/ci-measure-delivery-latency` | **Date**: 2026-12-16 | **Spec**: [#226](spec.md)
+**Branch**: `copilot/ci-measure-delivery-latency` | **Revised**: 2026-12-17 | **Spec**: [#226](spec.md)
 
 ## Summary
 
@@ -15,14 +15,18 @@ flowchart LR
     F -. run requested .-> K[Trusted default-branch controller]
     M[GitHub run and PR metadata] -->|Verify then recheck| K
     K -->|Cancel by ID only| O[Proven older Foundation run on same PR]
-    F --> N[Native Windows and Ubuntu]
+    F --> N[Native Ubuntu]
+    F -->|Before 253 only| L[Native Windows]
+    L --> P
     F --> I[Images / Terraform / journey]
     N --> P[Project checks]
     I --> P
     F -->|Once integrated| G[Candidate history from PR 235]
     G --> P
     F --> H[Harness checks and Dependency review]
-    N -. existing management run .-> B[Optional browser profile from issue 223]
+    X[After 253: nightly or manual Windows] -. separate diagnostics .-> R
+    X -. nightly only for profiling decisions .-> B[Optional profile from PR 238]
+    N -. existing PR management run .-> B
     F -. clocks and observations .-> R[Read-only delivery report]
     P -. result .-> R
     H -. results .-> R
@@ -55,13 +59,23 @@ Pre-design and post-design checks against [the constitution](../../.specify/memo
 | I, IV–VI, VIII, XVII–XVIII | Existing delivery platform only; no runtime, model, UI, infra or live workloads. |
 | II, VII, XV | No privileged PR code, secrets, log ingestion or caller data. Validate hostile observations, pin actions to verified release SHAs with version comments, preserve audits and scans. |
 | III, IX | Test each interface before wiring it; maintain `docs/testing.md` with interval diagram, commands, limitations and rollback. No reduction in required coverage. |
-| X–XI, XIII–XIV, XVI | One dedicated Foundation CI change, gated by human decisions and independent review. No shared defaults, generated assets, #223 artifacts or rule changes. No implementation without approval. |
+| X–XI, XIII–XIV, XVI | Enhanced track: candidate trust, cancellation authority and recurring runner/API costs. Require independent domain review and renewed approval. No shared defaults, generated assets or rule changes. |
 
-Only the three named workflow files below are proposed shared assets:
-Foundation CI policy and reporting are the purpose of #226, not incidental
-edits ([process](../../docs/process.md), “Features that change the harness”).
-Keep browser-specific wiring separate. No exception to the constitution
-is assumed.
+**Ownership and approval.** #236 owns the tools, offline contracts, tests
+and documentation. Workflow paths below describe integration targets, not
+edits in this PR. CI maintainers coordinate dedicated changes through #232,
+with their own issues, ledgers, review and approval against this design.
+Keep optional capabilities off until separately authorized. Do not count a
+handoff as delivered: link the reviewed revisions and acceptance evidence
+in the ledger before closing the corresponding tasks. #253 owns Windows
+scheduling, #235 owns history and #238 owns profile wiring.
+
+Before renewed approval record independent CI/check policy, Actions
+security, runner cost and affected producer owners' reviews against the
+revised design. Check stale proof, untrusted inputs and cancellation races
+against the controls below. Budget collection and overlapping runs explicitly:
+on quota pressure defer reporting; on uncertain cancellation pay for overlap
+rather than lose a result. No Azure, Terraform or call-path changes.
 
 ## Project Structure
 
@@ -72,7 +86,7 @@ is assumed.
 
 ### Source Code (repository root)
 
-| Location | Responsibility after approval |
+| Location | Responsibility after approval (workflow rows are separate PRs) |
 | --- | --- |
 | `code/tools/scripts/ci_delivery.py` | Normalize attempts, join signals, calculate and render reports. |
 | `code/tools/scripts/ci_observe.py`, `ci.py`, `test_images.py`, `verify_terraform.py`, `run_pester.py` in the same directory | Isolate optional observations from real command exits. |
@@ -87,7 +101,11 @@ is assumed.
 
 ### 1. Observations and reports (US1)
 
-Build the offline reader first. For each attempt, map known job and step
+Build the offline reader first. Preserve the historical mappings. For
+each landed workflow revision verify its actual file blob and event set
+against the [four inventory cases](contracts/delivery.md#candidate-inventory)
+before registering it. Replay unknown revisions after verification; never
+promote a proposed digest or silently pool unlike runs. For each attempt, map known job and step
 names to stable IDs. Use monotonic intervals for work hidden inside a
 step (notably backend vs management and image build vs smoke vs scan).
 Observe pytest outcomes in the existing invocations, Terraform JSON
@@ -139,12 +157,13 @@ intact. It cannot supply a gate result or dispatch a replacement.
 
 Keep `Project checks` on `always()`. Use the reviewed [candidate inventory](contracts/delivery.md#candidate-inventory)
 for that workflow revision and event, never just the jobs returned. The
-four current application needs expand to five legs. Coordinate with #235
-at integration, whichever PR lands first: preserve those needs and require
-the existing candidate-history job as another direct dependency. Do not
+core is Ubuntu native, images, Terraform and journey. Require the Windows
+matrix leg only before #253. Its separate nightly/manual workflow never
+feeds this gate. Independently, from #235 require
+the existing `candidate-history` job as another direct dependency. Do not
 create or rerun its origin scan. Verify each named result and one distinct
 full-run receipt per required job or leg even on drafts,
-including one output key per native OS, never a last-writer
+including one output key per applicable native OS, never a last-writer
 matrix value. Derive receipts from checkout's actual commit and the
 terminal required step, not the observer. Validate in the existing
 aggregator without executing upstream strings. Bind to the current
@@ -157,7 +176,7 @@ full run rather than accepting carried partial reruns.
 remain independent. Report the [last applicable result](data-model.md#cohorts-and-calculations)
 by event without dependencies between top-level checks. Preserve existing `Dependency review` behavior
 on group/main and validated dispatch, all scan steps, names, limits,
-matrix, permissions and required test commands.
+applicable platforms, permissions and required test commands.
 
 ### 3. Shadow evidence (US3–US4)
 
@@ -167,8 +186,8 @@ Each draft producer must record a selection. If it never executes,
 retain the run without a prediction; exclude unknown comparisons. Never
 feed the selection to triggers, `if`,
 `needs`, commands or success conditions. Compare at observed granularity,
-not simulated savings from unknown test order. Keep #223 timings nested
-and optional. Coordinate edits to `ci.py` and `ci.yml` serially with
+not simulated savings from unknown test order. Follow the [profile handoff](contracts/delivery.md#optional-producer-data);
+keep #238 detail nested and optional. Coordinate changes serially with
 #238/#242. No changes to host lifecycle or lane count.
 
 ### 4. Acceptance and rollout

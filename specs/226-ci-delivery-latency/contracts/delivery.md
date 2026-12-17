@@ -1,10 +1,14 @@
 # Foundation delivery contract v1
 
-Proposed interfaces, not installed commands. See the [metric definitions](../data-model.md).
+Reader and proposed integration contracts. See the [metric definitions](../data-model.md).
 
 ## Maintainer reader
 
-`python3 code/tools/scripts/ci_delivery.py --from <UTC> --until <UTC> [--run <id>] [--format markdown|json]`
+`python3 code/tools/scripts/ci_delivery.py --from <UTC> --until <UTC> [--run <id>] [--format markdown|json] [--windows]`
+
+Default to Foundation only. `--windows` reads only `windows-validation.yml`,
+separating `schedule` from `workflow_dispatch`. Neither has a candidate
+inventory, `Project checks` endpoint, last-required signal or draft comparison.
 
 Use inclusive/exclusive ISO timestamps, at most seven days per request,
 and a positive run ID for drill-down. Default Markdown goes to stdout.
@@ -36,18 +40,38 @@ history, truncation or rate exhaustion. No validation job depends on it.
 
 ## Candidate inventory
 
-Use the reviewed workflow revision and event to determine what `Project
-checks` requires, not a count, observed jobs or a shadow prediction.
+For `ci.yml` drafts, ready heads, merge groups, main and validated Foundation
+dispatches, the core is `native` (Ubuntu), `images`, `terraform` and `e2e`
+(journey). The two changes are independent. These are expected memberships,
+not evidence that either proposal has landed.
 
-| Workflow | Mandatory results and distinct receipts |
-| --- | --- |
-| Before #235 | Native Windows, native Ubuntu, images, Terraform and journey |
-| With #235 | All baseline legs plus the single candidate-history job, including on drafts |
+| #253 in revision | #235 in revision | Mandatory results and distinct receipts |
+| --- | --- | --- |
+| No | No | Core + native Windows |
+| No | Yes | Core + native Windows + `candidate-history` |
+| Yes | No | Core only |
+| Yes | Yes | Core + `candidate-history` |
+
+**Live gate.** Encode the reviewed membership in the workflow's named
+dependencies and reducer, independent of the reporting lookup. For each
+expected job/OS require a successful result and one unique full receipt
+from its terminal mandatory step. Match workflow, event/action and draft
+state where applicable, run ID, attempt, job/OS and actual checkout SHA
+against the current candidate. Reject missing, duplicate, partial,
+malformed, stale or mismatched proof. Never fill a slot from another run,
+including Windows validation on the same SHA, a prior draft or a rerun's
+carried outputs. No historical receipt backfill.
+
+**Reporting.** Resolve the workflow file blob at the verified tested
+revision. Register each reviewed landed blob with its workflow and events;
+preserve earlier entries. Never use a proposal SHA, today's default branch,
+job count, observed success or selection as a fallback. An unknown mapping
+leaves clocks and outcomes visible but inventory and coverage unknown.
 
 Use #235's candidate checkout: PR test merge (also for validated dispatch),
 or the event commit on main and merge groups. Require its terminal success
 and matching receipt; neither telemetry nor the separate dispatch-only
-all-ref report can substitute. The latter is outside `Project checks`.
+all-ref `repository-history` report can substitute. The latter is outside `Project checks`.
 
 Report history queue, execution, phases and outcome once per execution,
 without origin strings or scan output. Show missing required history as
@@ -143,14 +167,18 @@ starts or cleanup is interrupted, reconstruct available history and flag
 the absent summary and fields. Preserve even runs with zero jobs. Missing
 emission after a producer ran is a reporting defect, not a validation failure.
 
-**#238/#242 handoff.** Reserve a separate browser-profile summary section
-and optional drill-down by repository/run/attempt/native OS/tested SHA,
-with durations in milliseconds and explicit cache state. #223 owns its
-machine-readable profile and default-retention artifacts. Agree actual
-producer version and attachment name with that owner before any wiring.
-Missing, incompatible or duplicate profiles leave the ordinary management
-phase intact. Do not import individual test details or add nested times,
-upload compiler diagnostics, create another test job or change `Project checks`.
+**#238/#242 handoff.** #238 owns #223 profile production, parity, retention
+and benchmark decisions. Confirm artifact name, schema, cache signals and
+scope with that owner before separate wiring. Join optional validated totals
+only by repository, workflow, event, job, run, attempt, platform and actual
+checkout SHA. Keep verified profile cache kind separate from setup-uv status.
+Full Ubuntu PR (`ci.yml` / `native`) ends at `Project checks` for profiling;
+full nightly Windows (`windows-validation.yml` / `windows`) ends at Windows
+completion. Manual Windows and historical Windows PRs replace neither.
+Neither endpoint replaces #226's last applicable result. Missing, incompatible,
+duplicate or mismatched profiles leave ordinary management timing intact.
+Never execute attachments, import test details, add nested time or start
+another invocation. Optional here does not relax #238's own parity rules.
 
 ## Draft prediction
 
@@ -178,6 +206,9 @@ unit/contract set, **not** a second invocation. Browser means the complete
 owned-host browser tier. Retain fixed setup, source, harness, dependency,
 scan and gating work in every estimate. This includes applicable candidate
 history even for docs-only drafts: retain its cost and any first failure.
+Use the same revision's inventory on both sides. Retain historical native
+Windows observations where required; never count separate Windows runs
+as candidate coverage, savings, missed failures or time to first failure.
 
 If the draft producer executes, require its selection even on full fallback.
 If it never executes, report selection unavailable, not a full prediction.

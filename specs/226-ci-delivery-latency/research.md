@@ -29,10 +29,17 @@ capacity, timeouts or dispatch runs to fill gaps.
 
 **Decision.** Distinguish the PR head from the checkout of the
 [synthetic merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
-Verify distinct checkout receipts from both native legs and every other
-mandatory candidate job. [#235's detection plan](https://github.com/PerfectThymeTech/allegro/blob/814c1c293df49e7aec3f9c3fc41c266dcc7a03cf/specs/227-package-origin-guard/plan.md#source-code-repository-root)
-owns the candidate-history job. A fixed five-leg list would miss its
-absence after integration; another origin scan would duplicate its work.
+Verify distinct checkout receipts from every applicable leg.
+At [main e0cac8a](https://github.com/PerfectThymeTech/allegro/blob/e0cac8a/.github/workflows/ci.yml)
+the Foundation blob `423992ae6682b2de818150d275a6af6ccdc5c008` requires both
+native platforms. Preserve that history, including [run 49941565635](https://github.com/PerfectThymeTech/allegro/actions/runs/49941565635):
+the Windows timeout remains a candidate failure.
+[#253](https://github.com/PerfectThymeTech/allegro/pull/253) proposes moving Windows
+to a separate schedule and manual workflow. [#235](https://github.com/PerfectThymeTech/allegro/pull/235)
+independently adds `candidate-history`. Neither proposal supplies a landed
+digest. The original and combined inventories each have five legs but differ
+in membership. Counts, cutover dates and draft branch hashes cannot establish
+coverage; another origin scan would duplicate work.
 Keep the separate manual all-ref report outside the candidate verdict. Require a new
 run for every ready event, superseding a same-head draft. A shared PR
 key alone cannot protect newer work from delayed events: GitHub does
@@ -91,10 +98,10 @@ Summary Markdown alone is not a structured history interface.
 
 ## Coordinate one management run
 
-**Decision.** Follow [#238 round 1](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7778368235)
-and [#242 round 2](https://github.com/PerfectThymeTech/allegro/pull/242#issuecomment-7778750375)
-as successive decisions for **one** #223 producer. Use the existing
-`native` → `ci.py test` management invocation on each OS. Agree the
+**Decision.** Follow [#238's profile contract](https://github.com/PerfectThymeTech/allegro/blob/00dd42c9ca2e0ccd70e1d979850248e5597fa1ab/specs/223-browser-test-profiling/contracts/profile.md)
+and [#242 coordination](https://github.com/PerfectThymeTech/allegro/pull/242#issuecomment-7778750375)
+for **one** #223 producer. Reuse each platform's existing management
+invocation in its own workflow. Agree the
 [join contract](contracts/delivery.md) before wiring. #223 owns profiling,
 isolation, optimization, ranked details and its benchmark; its necessary
 attachment wiring belongs in a coordinated dedicated change to existing

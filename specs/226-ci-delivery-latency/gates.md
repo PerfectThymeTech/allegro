@@ -4,7 +4,7 @@ issue: 226
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 4
@@ -82,3 +82,4 @@ on the human's behalf.
 - 2026-12-17 — Implement Q1: A from @marvinbuss on c8a89d3 (PR #236 comment 7791638437). Reopened clarify and all dependent gates for #253/#235, separated #238 handoff and cleared previous approval. Enhanced: candidate trust, controller authority and scheduled cost require independent domain review before renewed approval. Design only; T001–T012 preserved, T013 not started.
 - 2026-12-17 — Clarify round 2: 1 answered (implementation Q1), 0 deferred. Revalidated requirements 16/16; visual structure unchanged.
 - 2026-12-17 — Clarify passed after 2 rounds; fresh scan found no remaining questions.
+- 2026-12-17 — Plan updated: four revision-specific inventories, landed blob evidence, distinct Foundation receipts and separate #238 profile endpoints. Constitution X/XIII: CI policy, security, cost and producer reviews pending; workflow integration belongs in dedicated PRs. No activation or new permissions.

@@ -22,10 +22,15 @@ and `Shadow.selection`. Each group includes its row's keys and invariants.
 
 Start with one row per run, even without attempts visible or jobs started.
 Resolve the [candidate inventory](contracts/delivery.md#candidate-inventory)
-by workflow version and event, not the observed job count. For `Job.execution`,
-candidate history is not applicable before #235 and required after integration.
-Keep the two cohorts separate. For `Shadow.selection`, include applicable
-history as fixed coverage; a missing result makes comparison incomplete.
+by workflow path, landed blob and event, not observed job count. Apply
+#253 (remove native Windows) and #235 (add candidate history) independently,
+including on replay and slice recovery. A missing required leg is not a
+smaller inventory. Keep applicable history fixed in `Shadow.selection`;
+unknown membership or missing outcomes make comparison incomplete.
+
+`Receipt` is gate evidence, not a timing record. Its identity is the
+Foundation event occurrence and candidate, attempt and required job/OS
+as defined in the contract. No signal, profile, slice or notice can mint it.
 
 Queued → running → terminal (success, failure, cancellation, skipped,
 timeout or other provider outcome). Cancellation can bypass either earlier
@@ -42,7 +47,13 @@ conflicting identities and impossible counts are invalid, not zero.
   variant and known cache state for matched comparisons. Dispatches are
   diagnostic only. Use the workflow file blob at the tested revision, not
   run number or the workflow's stable numeric ID, for comparability.
-  Unknown versions stay outside baselines.
+  Unknown versions stay outside baselines and matched comparisons. Do not
+  pool versions even when the required sets or counts happen to match.
+- Keep `windows-validation.yml` in its own report by blob, platform and
+  event. Show nightly and manual job costs and failures separately. Neither
+  contributes to routine demand, cancellation share, sample sizes, coverage
+  or signal latencies. Earlier Foundation Windows jobs remain in their
+  original runs, including their costs and failures.
 - For each job, queue = start − job creation; execution = end − start.
   Run creation to job creation is scheduling delay, not runner queue.
   Show distributions per logical job/phase, with observation count,
