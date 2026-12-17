@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 4
 plan: done
@@ -147,3 +147,6 @@ operational authorization is claimed.
 - 2026-12-17 — T031: four offline regressions failed before removal (credential lookup trapped, automatic producer wiring, backend and failed image scan writes). All four producers now match main 04be7209 byte-for-byte; no workflow changes. Supplied offline fetch and explicit test sinks only. Windows: 157 passed, 1 Docker scan unavailable; Ruff and Markdown checks passed. Not live, full-suite or all-environment proof.
 - 2026-12-17 — T013 offline replay: Git verified ci.yml at e0cac8a (423992ae), #253 4d5b5a9 (4b9283f9) and #235 255fbb9c (bed6734a), plus Windows ef7c7901. Contract IDs 398048547/457635107; no live collection. New tests exposed missing mappings and wrong source acceptance, then 130 delivery, policy and observation tests passed including partial retry, diagnostic Windows and tampered slice cases. Ruff passed.
 - 2026-12-17 — T014: prior summary, unittest and probe tests failed for absent helpers. Offline Windows checks now 190 passed, 1 Docker scan unavailable. Disposable base/upgrade/rollback/clean scripts preserved quick, full, journey, tools, management, Terraform environment, Pester exit and interrupted image cleanup traces with absent, empty, malformed, file, stale and writable settings. Symlink case runs on non-Windows; hosted and full environment comparisons remain T029. Counts, cleanup, cache ambiguity, profile isolation and sanitized output verified. Ruff passed.
+- 2026-12-17 — T015 partial, synthetic fixtures only: 12-run replay crossed original, Ubuntu-only, Ubuntu plus history and unknown digests. Simulated quota stopped at 50 remaining, restored overlapping slices and matched on-demand JSON exactly at one cutoff (coverage 3/3/3/0). 416-run burst, interrupted jobs, zero-job cancellations and late retries passed. 191 focused tests passed, one Docker-only scan unavailable. Ruff, changed code/docs secret scan and strict module checks passed; cached Mermaid CLI 12.0.0 rendered the new timeline offline.
+- 2026-12-17 — T015 isolated Windows tools samples at c53e3066: real local pytest child plus observer setup, explicit counter, serialization, private summary/notice output and cleanup. Total wall time INCLUDING work bounds observer overhead: test_run_pester.py 3 passed, 3011.82 ms; controlled one-test assertion failure exit 1, 2728.28 ms. Both below 10000 ms; not full-job, platform or integration proof. Remaining representative job evidence and exact candidate hosted results pending; no live readers or dispatches.
+- 2026-12-17 — T015 retained excerpt only: research.md run 49665112582, Ubuntu job 152974710742, 2026-12-15 22:38:40 → 23:01:07 → 23:18:23 UTC reproduced 1347 s queue / 1036 s execution, failure. No retained full provider snapshots, independent comparison at a common cutoff, post-#253 nightly/manual observations or timed maintainer diagnosis supplied. Q9 requests those inputs offline. T015 remains unchecked; do not advance to Phase 4 or treat approval as permission to collect.

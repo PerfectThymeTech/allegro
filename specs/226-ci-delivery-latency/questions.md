@@ -1,11 +1,37 @@
 ---
 feature: 226-ci-delivery-latency
-gate: analyze
-round: 9
-status: answered
+gate: implement
+round: 2
+status: open
 ---
 
 # Design decisions and approval
+
+## Q9: Retained evidence for T015
+
+**Question:** Can a CI maintainer supply the already retained, sanitized run evidence and timed diagnosis needed to finish offline verification?
+
+Why it matters: the retained Ubuntu clock excerpt verifies one interval,
+not full organic replay or a maintainer's ability to diagnose a recent
+run in two minutes. Q8 does not authorize live reads or new runs.
+
+**Recommended:** Supply existing offline evidence only. Keep T015 open if it is unavailable.
+
+On #236 reply `@copilot Q9:` with approved offline evidence references:
+
+- Retained sanitized Foundation run, attempt, job, step and applicable
+  independent check observations plus comparison evidence at the same UTC
+  cutoff. Include run 49665112582 where available and separate post-#253
+  nightly/manual Windows samples. Identify the reviewed workflow blobs and
+  tested revisions; no logs, credentials, raw payloads or private paths.
+- For one recent completed run, a maintainer's timed offline result: run ID,
+  elapsed seconds, queue, phases or explicitly unavailable detail, and
+  outcome. The target is at most 120 seconds.
+
+See the [evidence checklist](quickstart.md#pre-merge-evidence-after-approval).
+The isolated local samples in [the ledger](gates.md) are not full per-job
+or hosted proof. Do not substitute fixture results, waive missing evidence
+or start a live operation to supply it.
 
 ## Answered question: analysis pass 9
 

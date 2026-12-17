@@ -82,6 +82,54 @@ explicitly register a counter for setup skips, calls and teardown errors. Only t
 three totals cross the process boundary. `ci_observe.read_phases` reads the numbered
 delivery records, not #223 browser profiles. Delete the directory after use.
 
+### Reading a delivery timeline
+
+```mermaid
+sequenceDiagram
+    participant F as Foundation run
+    participant J as Required job
+    participant R as Runner
+    participant P as Project checks
+    F->>J: Job created after scheduling delay
+    Note over J,R: Queue from job creation to runner start
+    J->>R: Start execution
+    R->>R: Prepare and check
+    R->>R: Test or build, scan and clean up
+    R-->>J: Job completed
+    J-->>P: Result for this dependency
+    Note over F,P: Project latency from run creation to aggregate completion
+    P-->>F: Project result, not the last independent signal
+```
+
+For an offline diagnosis, select one run with `--run` in the supplied replay.
+Read **Queue** and **Execution** for the same event, workflow blob, platform
+and cache state. Then check **Phases** and the run outcome. For example,
+fixture 101's first Ubuntu attempt waited 1,347 s and ran for 1,036 s.
+The dependency audit failed after tests. In JSON, inspect `attempts` for
+missing jobs, `observation_reason` for interrupted cleanup and `exclusion`
+for a missing required signal. A cancelled run with no jobs still counts as
+a start. A retry may add cost without adding a comparable run.
+
+The [reviewed inventories](../specs/226-ci-delivery-latency/contracts/delivery.md#candidate-inventory)
+separate the original two-platform suite, Ubuntu-only validation and the
+current five dependencies including **Candidate package history**. Keep the
+all-ref report and separate `--windows` replays out of candidate evidence.
+`Project checks` requires five successes today; named checkout receipts are
+future work. Never infer a smaller suite from missing records.
+
+Replay uses half-open UTC windows. A quota stop or missing page leaves a
+gap, not a zero. Supply the retained inputs again at the same cutoff to
+reconcile overlaps and late retries. Reject malformed or expired slices
+(14 days), unexpected origins and mismatched workflows. The tests neither
+upload slices nor schedule reports. Keep only sanitized evidence, not raw
+responses, logs, credentials or caller content.
+
+**Rollback:** remove the offline modules and their test-only injection
+together, discard temporary test outputs and repeat the base command
+comparison in the [verification guide](../specs/226-ci-delivery-latency/quickstart.md#offline-checks-first).
+There is no runtime setting to reset, migration, scheduled work or remote
+data to remove. Any change to ordinary validation blocks rollout.
+
 ## Package history in CI
 
 **Candidate package history** must succeed for `Project checks` on drafts and ready PRs.

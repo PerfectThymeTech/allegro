@@ -458,6 +458,47 @@ def test_partial_read_is_explicit_and_resumable(delivery):
     assert not collect(delivery, history, previous=[partial]).gaps
 
 
+def test_quota_recovery_matches_on_demand_across_landed_digests(delivery, capsys):
+    history = burst(12)
+    for i, run in enumerate(history.runs):
+        blob = (ORIGINAL, UBUNTU, COMBINED, "9" * 40)[i % 4]
+        run.update(workflow_id=398048547, head_sha=f"{i + 1:040x}")
+        history.workflows[run["head_sha"]] = {"path": run["path"], "sha": blob}
+        page = history.jobs[f"{run['id']}/1"]
+        if blob == UBUNTU:
+            page["jobs"].pop(1)
+            page["total_count"] -= 1
+        elif blob == COMBINED:
+            page["jobs"][1]["name"] = "Candidate package history"
+
+    history.remaining = 60
+    partial = delivery.collect(delivery.Reader(ALLEGRO, history), START, END, cutoff=END)
+    assert partial.gaps and partial.unfinished and history.remaining == 50
+    saved = delivery.load_slice(delivery.dump_slice(partial), repository=ALLEGRO, cutoff=END)
+    history.remaining = 1000
+    weekly = delivery.collect(
+        delivery.Reader(ALLEGRO, history), START, END, cutoff=END, previous=[saved, saved]
+    )
+    assert not weekly.gaps and not weekly.unfinished
+    summary = delivery.report(weekly)
+    assert {c["workflow"]: c["covered"] for c in summary["cohorts"]} == {
+        ORIGINAL: 3,
+        UBUNTU: 3,
+        COMBINED: 3,
+        "9" * 40: 0,
+    }
+    assert all(c["starts"] == 3 and c["provisional"] for c in summary["cohorts"])
+    assert (
+        delivery.main(
+            ["--from", START, "--until", END, "--format", "json"],
+            reader=delivery.Reader(ALLEGRO, history),
+            cutoff=END,
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out) == json.loads(json.dumps(summary))
+
+
 def test_cached_signals_are_refreshed_independently(delivery):
     history = History()
     prior = collect(delivery, history)
