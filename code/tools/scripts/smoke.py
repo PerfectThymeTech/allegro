@@ -240,8 +240,27 @@ def running_apps(*, phase: Phase | None = None) -> Iterator[dict[str, str]]:
         yield urls
 
 
+class _EditorExitedEarly(RuntimeError):
+    def __init__(self, tools: ModuleType, output) -> None:
+        super().__init__("editor_process_exited_before_ready")
+        self.tools = tools
+        self.output = output
+
+
 @contextmanager
-def running_configuration_editor(
+def running_configuration_editor(**options) -> Iterator[dict]:
+    try:
+        with _running_configuration_editor(**options) as host:
+            yield host
+    except _EditorExitedEarly as exited:
+        # Built after teardown so the diagnostics include the final process output.
+        raise editor_failure(
+            exited.tools, "editor_process_exited_before_ready", exited.output
+        ) from None
+
+
+@contextmanager
+def _running_configuration_editor(
     *,
     graph: dict,
     identities: tuple[str, ...],
@@ -325,8 +344,7 @@ def running_configuration_editor(
         with httpx.Client(verify=context, timeout=1, trust_env=False) as client:
             while time.monotonic() < deadline:
                 if server.poll() is not None:
-                    stack.close()
-                    raise editor_failure(tools, "editor_process_exited_before_ready", output)
+                    raise _EditorExitedEarly(tools, output)
                 try:
                     response = client.get(origin + "/readyz")
                     response.raise_for_status()

@@ -764,6 +764,7 @@ def test_image_command_decodes_utf8_explicitly(images, monkeypatch: pytest.Monke
         ("timeout", "editor_readiness_deadline_exceeded", ["passed", "timeout", "passed"]),
         ("exit", "editor_process_exited_before_ready", ["passed", "error", "passed"]),
         ("foreign", "editor_response_from_unowned_process", ["passed", "error", "passed"]),
+        ("exit_cleanup", "cleanup failed", ["passed", "error", "error"]),
         ("cleanup", "cleanup failed", ["passed", "passed", "error"]),
         ("body", "body failed", ["passed", "passed", "passed"]),
     ],
@@ -787,14 +788,14 @@ def test_editor_spans_cover_owned_work(monkeypatch, checkout, failure, message, 
                 raise SMOKE.psutil.TimeoutExpired(timeout)
             return int(failure == "compile")
 
-        child = SimpleNamespace(wait=wait, poll=lambda: 1 if failure == "exit" else None)
+        child = SimpleNamespace(wait=wait, poll=lambda: 1 if failure.startswith("exit") else None)
         children.append(child)
         return child
 
     class Stopped(list):
         def append(self, child):
             super().append(child)
-            if failure == "cleanup" and len(self) == 2:
+            if failure.endswith("cleanup") and len(self) == 2:
                 raise RuntimeError("cleanup failed")
 
     def record(name, seconds, outcome):
