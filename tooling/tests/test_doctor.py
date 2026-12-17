@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from tooling.ci import auto_continue
 from tooling.repo import doctor
 
 
@@ -280,7 +281,7 @@ class DoctorTest(unittest.TestCase):
                 self.assertTrue(failed, output)
                 self.assertIn("FAILED   network.allowed: node", output)
 
-    def test_github_reads_only_names_and_distinguishes_denied_from_missing(self):
+    def github_report(self, variables, shared="GH_AW_AGENT_TOKEN"):
         def get(*args, live):
             self.assertTrue(live)
             self.assertEqual(args[:7], ("gh", "api", "--method", "GET", "--hostname", "github.com", "--paginate"))
@@ -289,22 +290,42 @@ class DoctorTest(unittest.TestCase):
                 self.assertEqual(args[-1], ".secrets[].name")
             return answers[endpoint]
 
-        answers = {"": "Organization", "/actions/secrets": "UNRELATED_REPO_NAME\nCOPILOT_GITHUB_TOKEN",
+        names = "UNRELATED_REPO_NAME\nCOPILOT_GITHUB_TOKEN"
+        answers = {"": "Organization", "/actions/secrets": names,
+                   "/actions/organization-secrets": None if shared is None else "UNRELATED_ORG_NAME\n" + shared,
                    "/contents/.github/workflows": "\n".join(n + ".lock.yml" for n in doctor.WORKFLOWS),
-                   "/actions/permissions": "true",
-                   "/actions/variables": "SDD_INTAKE_ASSIGN\tMANUAL\nSDD_DASHBOARD\tOff\nAGENTIC_WORKFLOWS\tyes"}
+                   "/actions/permissions": "true", "/actions/variables": variables}
+        output = StringIO()
+        instance = doctor.Doctor(self.root, self.root)
+        with patch.object(instance, "run", side_effect=get), redirect_stdout(output):
+            instance.github(REPO)
+        return instance.failed, output.getvalue()
+
+    def test_github_accepts_continuation_aliases_and_only_surrounding_padding(self):
+        for value in (*sorted(auto_continue.ENABLED_VALUES), " On ", "\tYeS\r\n", " Off ", "y\tes", "\\ton", "typo"):
+            with self.subTest(value=value):
+                # jq @tsv escapes field whitespace and literal backslashes.
+                encoded = json.dumps(value)[1:-1]
+                failed, output = self.github_report(f"SDD_AUTO_CONTINUE\t{encoded}\nSDD_DASHBOARD\toff")
+                valid = auto_continue.enabled(value) or value.strip().lower() == "off"
+                self.assertEqual(failed, not valid, output)
+                if valid:
+                    self.assertIn(f"VERIFIED SDD_AUTO_CONTINUE: {value.strip()}\n", output)
+                else:
+                    self.assertIn("FAILED   SDD_AUTO_CONTINUE: unknown", output)
+                    self.assertNotIn(encoded, output)
+
+    def test_github_reads_only_names_and_distinguishes_denied_from_missing(self):
+        variables = "SDD_INTAKE_ASSIGN\tMANUAL\nSDD_DASHBOARD\tOff\nAGENTIC_WORKFLOWS\tyes"
         for shared, expected in ((None, "UNKNOWN "), ("", "FAILED  "), ("GH_AW_AGENT_TOKEN", "VERIFIED")):
-            answers["/actions/organization-secrets"] = None if shared is None else "UNRELATED_ORG_NAME\n" + shared
-            output = StringIO()
-            instance = doctor.Doctor(self.root, self.root)
-            with patch.object(instance, "run", side_effect=get), redirect_stdout(output):
-                instance.github(REPO)
-            self.assertIn(expected + " GH_AW_AGENT_TOKEN name only", output.getvalue())
-            self.assertIn("VERIFIED COPILOT_GITHUB_TOKEN name only", output.getvalue())
-            self.assertNotIn("UNRELATED_", output.getvalue())
-            self.assertIn("VERIFIED SDD_INTAKE_ASSIGN: MANUAL", output.getvalue())
-            self.assertIn("VERIFIED SDD_DASHBOARD: Off", output.getvalue())
-            self.assertIn("FAILED   AGENTIC_WORKFLOWS: unknown", output.getvalue())
+            _, output = self.github_report(variables, shared)
+            self.assertIn(expected + " GH_AW_AGENT_TOKEN name only", output)
+            self.assertIn("VERIFIED COPILOT_GITHUB_TOKEN name only", output)
+            self.assertNotIn("UNRELATED_", output)
+            self.assertIn("VERIFIED SDD_INTAKE_ASSIGN: MANUAL", output)
+            self.assertIn("VERIFIED SDD_DASHBOARD: Off", output)
+            self.assertIn("FAILED   AGENTIC_WORKFLOWS: unknown", output)
+            self.assertIn("UNKNOWN  SDD_AUTO_CONTINUE: unset", output)
 
 
 if __name__ == "__main__":

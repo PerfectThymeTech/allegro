@@ -98,6 +98,8 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
 
 ### Fixed
 
+- `doctor --github` recognizes the runtime's `SDD_AUTO_CONTINUE` aliases
+  and surrounding whitespace without relaxing validation of other switches.
 - `tooling/ci/check_action_pins.py` also checks quoted `uses` keys
   (`- "uses": ...`) and fails on `uses` keys it can't parse, such as flow
   mappings (`- {uses: ...}`), instead of passing them unchecked. The

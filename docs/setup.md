@@ -68,7 +68,10 @@ necessarily for using the committed skills.
   only. Checks the two required Actions secret **names**, including shared
   organization secrets, default-branch lock names, Actions enablement and
   repository switches. An unreadable scope is not proof a secret is missing.
-  An `off` switch can be intentional. No secret values are requested and
+  An `off` switch can be intentional. For `SDD_AUTO_CONTINUE` only, the
+  doctor accepts `on`, `true`, `1`, `yes` and `off`, ignoring case and
+  surrounding whitespace like the runtime. Use `on` or `off` with
+  `setup-repo.sh`. No secret values are requested and
   no settings, permissions, Automations or workflows are changed.
 
 Even a clean report cannot confirm token validity, organizational access,

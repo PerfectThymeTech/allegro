@@ -466,6 +466,11 @@ class Doctor:
         for key in ("AGENTIC_WORKFLOWS", "SDD_INTAKE_ASSIGN", "SDD_AUTO_CONTINUE", "SDD_DASHBOARD"):
             allowed = ("auto", "manual") if key == "SDD_INTAKE_ASSIGN" else ("on", "off")
             value = values.get(key)
+            if key == "SDD_AUTO_CONTINUE" and value is not None:
+                # Mirror auto_continue.enabled without importing checkout code under -I.
+                # @tsv escapes tabs and line breaks; interior whitespace must still fail.
+                allowed = ("on", "true", "1", "yes", "off")
+                value = re.sub(r"\\[tnr]", " ", value).strip()
             # Actions expressions compare strings case-insensitively, and setup keeps the given case.
             valid = bool(value) and value.lower() in allowed
             state = value if valid else "unset" if not value and variables is not None else "unknown"
