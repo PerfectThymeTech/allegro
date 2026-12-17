@@ -2,12 +2,17 @@
 feature: 222-faster-mermaid-validation
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Renewed approval: timing and diagnostics only
 
-## Q1: Approve the narrowed design
+## Answered: narrowed design approval
+
+**Answer:** @marvinbuss [approved T025–T028 only](https://github.com/PerfectThymeTech/allegro/pull/237#issuecomment-7805932128)
+at `7aacb47304b82f37ff35e65fce49ecdd01596eb1`, conditional on #235 landing.
+[#235](https://github.com/PerfectThymeTech/allegro/pull/235) merged at `255fbb9c`.
+Return for renewed approval if reconciliation changes the design materially.
 
 **Question:** Do you approve the revised spec, plan and tasks for full-run Mermaid timing and diagnostics only, with implementation after PR #235 lands?
 
