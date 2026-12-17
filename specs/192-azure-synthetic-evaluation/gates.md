@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 8
 converge_gap_passes: 0
-review_rounds: 7
+review_rounds: 8
 updated: 2026-12-17
 ---
 
@@ -207,3 +207,4 @@ live authorization or waiver is recorded here.
 - 2026-12-17 — T068 verification limit for [discussion 4954904345](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4954904345): the active FR-024 identifies #252 correctly, but substituting #183 for #252 in that requirement in memory still let test_synthetic_handoff_mutations_reject_obsolete_dependencies pass. It checks replacement text rather than requiring rejection of the altered artifacts. Independent review and disposition required before merge. No finding resolved, review granted or gate decision changed here.
 - 2026-12-17 — review round 6: 0 applied, 0 rejected, 3 escalated (round limit; landed T060–T063 and T064–T067 statically reviewed only, local uv tests denied and head CI pending; T068 mutation test confirmed not to reject altered artifacts)
 - 2026-12-17 — review round 7: 0 applied, 0 rejected, 3 escalated (round limit reached; T068 mutation checker and T069 fixtures)
+- 2026-12-17 — review round 8: 0 applied, 0 rejected, 1 escalated (round limit reached; direct-start process ownership after controller restart, admission.py:229)
