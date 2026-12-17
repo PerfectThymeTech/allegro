@@ -91,3 +91,54 @@ Run tests before their implementation and again at each checkpoint.
 The first demonstrable increment is US1 against the fake registry. Do not
 ship it separately. Complete all phases, converge, pass CI and obtain the
 separate reviews before maintainer merge. No task requires a live release.
+
+## Phase 7: Reopened design — prerequisites
+
+T001–T037 record the earlier work, not approval of the revision. **Stop
+before T038** until the [analysis decisions](questions.md), independent
+domain reviews and renewed approval of this design and task revision are
+recorded in [gates.md](gates.md). Hold affected retries, repairs and
+releases. No task here authorizes shared YAML, live infrastructure or
+permission changes.
+
+- [ ] T038 Record the approved trust model and linked, separately owned platform and CI work in `specs/102-fix-release-image-tags/gates.md`. Verify the protected publication hold, safe defaults and unchanged role checks before enabling any integration. No work on a live target (FR-010, FR-017–018).
+
+## Phase 8: US1 — interrupted copies and content proof (P1)
+
+**Independent test:** terminate a local launcher that has a child and
+verify valid and corrupt synthetic images without registry access. Never
+report a complete pull on matching stored hashes alone.
+
+- [ ] T039 [P] [US1] In `code/tools/tests/test_copy_process.py` reproduce signal death with a surviving child and delayed marker. In `code/tools/tests/test_publish_release.py` cover both images, confirmed stop before readback, unknown on 404 or unconfirmed stop, matching evidence, no retry and both summary rows (FR-014, SC-005).
+- [ ] T040 [P] [US1] In `code/tools/tests/publication_fixtures.py` and `code/tools/tests/test_verify_published_images.py` replace ID-only and fake compressed payloads with valid tar/config fixtures and matching-hash negative cases for each supported encoding, ordered DiffIDs, malformed input, time and size limits (FR-015, SC-006).
+- [ ] T041 [US1] After T039, update `code/tools/scripts/copy_process.py` and `code/tools/scripts/publish_release.py` to retain group ownership through signal cleanup and distinguish positive failures, timeouts and interrupted outcomes. Bound shutdown and reconciliation without borrowing reporting time; preserve [data-model.md](data-model.md) `Outcome.write`, `Outcome.observed` and `Outcome.verified` (FR-013–014).
+- [ ] T042 [US1] After T040, add failure cases to `code/tools/tests/test_publish_release.py` and `code/tools/tests/test_copy_int_images.py`, then implement the [content proof](contracts/publication.md#content-proof) in `code/tools/scripts/verify_published_images.py`. Cover both paths, partial status, no later writes, safe redaction and historical child verification (FR-005–008, FR-013, FR-015, SC-006).
+
+## Phase 9: US3 — block late writes across runs (P1)
+
+**Independent test:** let A settle after B observes a missing tag. Assert
+one total write and zero B writes with a shared fake primary; a separate
+unrelated destination remains available.
+
+- [ ] T043 [US3] In `code/tools/tests/test_publish_release.py` and `code/tools/tests/test_verify_published_images.py` reproduce the two-run race for both packages, commit and moved version, cancellation after claim, lost acknowledgment, simultaneous inserts, partial reservations, stale/unauthorized clearance and unavailable state. Include manual repair and a prior confirmed write (FR-002, FR-004–005, FR-012–014, FR-017–018, SC-003, SC-005).
+- [ ] T044 [US3] Implement the approved insert-only adapter in `code/tools/scripts/publication_state.py` and its isolated tests in `code/tools/tests/test_publication_state.py`. Map [data-model.md](data-model.md#persistent-evidence) `Destination.key`, `Claim.slot`, `Claim.identity`, `Claim.expected`, `Decision.binding`, `Decision.disposition` and `Decision.audit`. Verify conditional conflicts, record limits, epoch and complete reads, denied mutations, redaction and no fallback (FR-017–018).
+- [ ] T045 [US3] Integrate T044 with `code/tools/scripts/publish_release.py` and commit/repair entry points under `code/tools/scripts/`. Require both exclusive claims before either release write, independent commit guards, no replay after failure, and the same guarded missing-only repair. Cover [data-model.md](data-model.md) `Pair.ready`, `Candidate.blockers` and `Outcome.write`. Block integration until dedicated workflow wiring and platform prerequisites are independently reviewed (FR-001–005, FR-010–014, FR-017–018).
+
+## Phase 10: US2 — recovery and continuity (P2)
+
+**Independent test:** first block on a missing source, then restore it.
+An unresolved write still blocks; authorized clearance only permits a
+fresh preflight.
+
+- [ ] T046 [US2] In `code/tools/tests/test_publish_release.py` cover simultaneous missing-source and hold diagnostics, false clearance, proven non-dispatch and partial recovery. Align `docs/runbooks/image-publishing.md` with the [journal protocol](contracts/publication.md#destination-journal), owner escalation, cutover inventory, no blind reruns, incident evidence and rollback without removing holds (FR-003, FR-009, FR-013, FR-017–018).
+
+## Phase 11: Integration and closure
+
+- [ ] T047 [US1] In `code/tools/scripts/test_images.py` and `code/tools/tests/test_image_scans.py` exercise the [isolated Linux round trip](quickstart.md#isolated-linux-round-trip) for both canonical exports and real `code/tools/scripts/commit_provenance.py` checks. Assert usable content and unchanged digests, negative evidence, loopback-only destinations, owned cleanup, unchanged health/browser and audit gates. Coordinate any shared workflow edits separately; missing actual CI evidence blocks completion (FR-001, FR-005–008, FR-016, SC-001, SC-006).
+- [ ] T048 Run `specs/102-fix-release-image-tags/quickstart.md` including the new state tests and require both real smoke proofs on the reviewed head. Update `docs/testing.md`, `docs/runbooks/image-publishing.md` and `specs/102-fix-release-image-tags/gates.md` with evidence, limitations, independent review and pending activation owner. Do not activate or publish (FR-008–010, FR-014–018, SC-001–006).
+
+**Dependencies:** T038 precedes all new work. T039 and T040 can run in
+parallel, then T041 and T042. T043 → T044 → T045 depends on those
+outcomes; T046 follows T045. T047 requires T041–T042, approved CI
+coordination and a test-only state boundary; it can run alongside T046.
+T048 follows both. No partial rollout of an unguarded publisher.
