@@ -221,15 +221,16 @@ class Controller:
                 require(state["fence"] == run["fence"] and digest(state["run"]) == previous)
                 state["run"] = run
 
+    def owns_start(self, run: Record) -> bool:
+        return run.get("start_owner") == self.owner and (
+            run["host_id"] is None or self.operation_ack == self.operation_digest(run)
+        )
+
     def live(self, run: Record, *, claiming: bool = False) -> None:
         now = self.now()
+        require(self.owns_start(run) and not run.get("uncertain"))
         if has_operation(run):
-            require(
-                self.intact(run)
-                and run["start_owner"] == self.owner
-                and not run.get("uncertain")
-                and (not run["host_id"] or self.operation_ack == run["operation_digest"])
-            )
+            require(self.intact(run))
             if claiming or not run["claim"]:
                 require(now < run["operation"]["startup"])
         require(
@@ -353,6 +354,7 @@ class Controller:
             "stop_at": binding["deadline"],
             "priced_until": now + schedule["evaluation_seconds"],
             "residual_per_hour": limits["residual_per_hour"],
+            "start_owner": self.owner,
             "host_id": None,
             "claim": None,
             "challenge": None,
@@ -362,8 +364,6 @@ class Controller:
             "language_calls": {},
             "receipt": None,
         }
-        if self.offline is not None:
-            run["start_owner"] = self.owner
         state["run"] = run
         self.live(run)
         self.store.write(state, tag)
@@ -396,7 +396,7 @@ class Controller:
                 run["binding"],
                 run["fence"],
                 run["start_owner"],
-                run["operation"],
+                run.get("operation"),
                 run["host_id"],
             ]
         )
@@ -486,6 +486,7 @@ class Controller:
             host = execution_id(self.job, started)
             state["run"]["host_id"] = host
             self.write_run(state, tag, previous)
+            self.operation_ack = self.operation_digest(state["run"])
             self.live(state["run"])
             self.named(state["run"])
             self.live(state["run"])

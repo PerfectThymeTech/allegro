@@ -385,11 +385,7 @@ def reconcile(control: Controller) -> None:
         if idle(state) or state["fence"] != run["fence"]:
             return
         run = state["run"]
-    elif (
-        run["status"] == "pending"
-        and not run["host_id"]
-        and run.get("start_owner", control.owner) != control.owner
-    ):
+    elif run["status"] == "pending" and not control.owns_start(run):
         revoke(control, binding, fence=run["fence"])
         return
     if run["status"] == "pending" and control.now() < run["stop_at"]:

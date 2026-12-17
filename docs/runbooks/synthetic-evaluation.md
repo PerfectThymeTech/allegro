@@ -291,6 +291,10 @@ dispatched, even a lost response must keep the slot closed.
 If the supervisor arrives before the controller records the Start execution ID,
 it can poll only for readiness within the reviewed startup budget. The controller
 returns no grant while waiting and checks the original deadline on every request.
+For direct and asynchronous starts, only the original controller process can
+authorize work after it receives the conditional write acknowledgement for that
+exact name, binding and fence. A visible record alone is not an acknowledgement.
+After restart, fail unfinished runs and use a verified name only for cleanup.
 The supervisor still submits the signed claim only once; it never restarts the job.
 If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
 deadline revokes authority independently; stop local work and sends by expiry, discard

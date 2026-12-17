@@ -790,6 +790,70 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
         control.start(binding)
 
 
+@pytest.mark.parametrize("restart", ["before_challenge", "before_claim", "same_owner"])
+def test_direct_start_claim_requires_original_process(control, restart):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+    from synthetic_protocol import Signer
+
+    child = control.responses["start"]
+    control.responses["execution"]["properties"]["status"] = "Running"
+    signer = Signer(child["name"])
+    control.start(control.binding)
+    assert control.store.value["run"]["host_id"] == child["id"]
+    if restart == "same_owner":
+        proof = signer.prove(control.challenge(signer.identity))
+        assert control.claim(proof)["binding"] == control.binding
+        control.reconcile()
+        assert control.store.value["run"]["status"] == "pending"
+        return
+
+    if restart == "before_claim":
+        proof = signer.prove(control.challenge(signer.identity))
+    recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+    recovered.expected = control.expected
+    before = control.store.read()
+    with pytest.raises(ValueError):
+        if restart == "before_challenge":
+            recovered.challenge(signer.identity)
+        else:
+            recovered.claim(proof)
+    assert control.store.read() == before
+    reconcile(recovered)
+    reconcile(recovered)
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and run["cleanup"] == "quarantined" and not run["claim"]
+    assert [path for method, path, _ in control.calls if method == "POST"] == [
+        control.job + "/start",
+        child["id"] + "/stop",
+    ]
+
+
+def test_direct_name_is_not_claimable_before_write_ack(control, monkeypatch):
+    from synthetic_protocol import Signer
+
+    control.responses["execution"]["properties"]["status"] = "Running"
+    signer = Signer(control.responses["start"]["name"])
+    write = control.store.write
+    visible = []
+
+    def interrupt(state, tag):
+        write(state, tag)
+        if state["run"]["host_id"]:
+            monkeypatch.setattr(control.store, "write", write)
+            visible.append(state["run"]["host_id"])
+            with pytest.raises(ValueError):
+                control.challenge(signer.identity)
+            raise TimeoutError()
+
+    monkeypatch.setattr(control.store, "write", interrupt)
+    with pytest.raises(ValueError, match="synthetic_launch_uncertain"):
+        control.start(control.binding)
+    assert visible == [control.responses["start"]["id"]]
+    run = control.store.value["run"]
+    assert run["stop_requested"] and not run["challenge"] and not run["claim"]
+
+
 def test_unresolved_start_keeps_the_slot_across_restart(control):
     from synthetic_control.admission import Controller
     from synthetic_control.execution import reconcile
