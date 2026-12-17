@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 1
+converge: converged
+converge_passes: 2
 converge_gap_passes: 0
 review_rounds: 0
 updated: 2026-12-17
@@ -108,3 +108,4 @@ on the human's behalf.
 - 2026-12-17 — T026 diagnosis at 487e1e6a: images passed alone and at position 98/272. Both preserved all eight commands, lock and sentinel; no summary. Original ci.py:398 cause narrowed to copy/verification, underlying exception unavailable. Combined 271 passed, 1 failed: inherited #235 nested timeout teardown raised NoSuchProcess at ci.py:538 after poll, masking TimeoutExpired. Separate supervisor fix recommended. See research.md. T026 remains unchecked; no code, tests or parent work changed. Awaiting human decision.
 - 2026-12-17 — Resumed T026 only under #238 comments 7808783615 and 7809915834. #271 handled separately in #272, merged as 4ad90a1b. Integrated into b5f5561b with no profiling changes. Windows validation selection unchanged; no waiver, retries or live runs.
 - 2026-12-17 — T026 complete after #272: Windows original combined selection on b5f5561b plus 4ad90a1b passed once, 277/277 (228 profile, 46 smoke including five new fallback regressions, 3 scheduling/static), no skips, observer, retries or timeout changes. The images sentinel and command assertions and real nested timeout passed. Recorder contract passed with locks unchanged. Original F1 was in copy/lock verification; exact exception unavailable, not attributed to #272. Separate fallback cleanup race fixed upstream. No profiling changes.
+- 2026-12-17 — Converged after 2 passes at 88a0aacb: 17 active FR, 6 SC, 4 stories, 20 tasks, 3 T025 decisions and 17 active constitution principles checked; no remaining increment gaps. Windows selection 277/277 passed once; isolated recorder contract, Ruff lint/format, module, whitespace and documentation link checks passed. No profiling, qualification or activation. Fresh CI and independent reviews remain separate; remove the manual #223 closing link before merge.
