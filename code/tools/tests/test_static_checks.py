@@ -1604,7 +1604,7 @@ def test_diagram_rendering_prepares_once_then_forbids_package_network(
         )
     commands = []
 
-    def execute(arguments, values, log):
+    def execute(arguments, values, log, observation=None):
         commands.append(arguments)
         assert arguments[:2] == ["test-node", "test-npx.js"]
         if arguments[-1] == "--version":

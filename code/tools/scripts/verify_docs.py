@@ -2,17 +2,21 @@
 
 Checks that each document has one title, that every local link and heading fragment resolves, and
 that each Mermaid block actually renders in a prepared Chromium through the pinned Mermaid CLI.
-Prints one JSON line per diagram and a final summary; any broken link, fragment or diagram exits
+Prints JSON timing events and a final summary; any broken link, fragment or diagram exits
 non-zero. It reads `docs/`, `specs/`, `code/contracts/` and the root README.
 """
 
+import argparse
+import hashlib
 import json
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -22,6 +26,9 @@ from ci import ROOT, build_failure_category, environment
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from smoke import stop
+
+CLI_VERSION = "12.0.0"
+POLL_MS = 10
 
 
 @dataclass(frozen=True)
@@ -48,6 +55,127 @@ class Diagram:
 class Corpus:
     documents: dict[Path, Document]
     diagrams: list[Diagram]
+
+
+class RendererError(RuntimeError):
+    """A fixed renderer diagnostic safe to include in timing events."""
+
+
+@dataclass
+class Timings:
+    started: int
+
+    @contextmanager
+    def phase(self, name: str, location: DiagramLocation | None = None):
+        start = time.monotonic_ns()
+        failure = None
+        try:
+            yield
+        except BaseException as error:
+            failure = error
+            raise
+        finally:
+            self.report(name, self.started if name == "total" else start, location, failure)
+
+    def report(
+        self,
+        name: str,
+        start: int | None,
+        location: DiagramLocation | None,
+        failure: BaseException | None,
+        end: int | None = None,
+    ) -> None:
+        elapsed = None if start is None else ((end or time.monotonic_ns()) - start) / 1_000_000
+        event = {
+            "event": "documentation_timing",
+            "run": self.started,
+            "phase": name,
+            "elapsed_ms": elapsed,
+            "outcome": "unavailable" if elapsed is None else "passed",
+        }
+        if location:
+            event.update(
+                document=location.path.as_posix(), line=location.line, diagram_index=location.index
+            )
+        if name == "browser_startup":
+            event["poll_ms"] = POLL_MS
+        if failure is not None:
+            category = (
+                str(failure) if isinstance(failure, RendererError) else type(failure).__name__
+            )
+            event.update(outcome="failed", category=category)
+        print(json.dumps(event), flush=True)
+
+
+@dataclass
+class BrowserObservation:
+    timings: Timings
+    location: DiagramLocation
+    profile: Path
+    launched: int | None = None
+    ready: int | None = None
+    finished: int | None = None
+
+    @contextmanager
+    def measure(self):
+        self.started = time.monotonic_ns()
+        failure = None
+        try:
+            yield
+        except BaseException as error:
+            failure = error
+            raise
+        finally:
+            finished = self.finished or time.monotonic_ns()
+            self.timings.report(
+                "launcher",
+                self.started if self.launched or failure else None,
+                self.location,
+                failure if self.launched is None else None,
+                self.launched or finished,
+            )
+            self.timings.report(
+                "browser_startup",
+                self.launched if self.ready or failure else None,
+                self.location,
+                failure if self.launched and not self.ready else None,
+                self.ready or finished,
+            )
+            self.timings.report(
+                "render", self.ready, self.location, failure if self.ready else None, finished
+            )
+
+    def browser_started(self, process: psutil.Popen) -> bool:
+        profile_arg = f"--user-data-dir={self.profile}"
+        try:
+            children = process.children(recursive=True)
+        except psutil.Error:
+            return False
+        for child in children:
+            try:
+                args = child.cmdline()
+            except psutil.Error:
+                continue
+            if profile_arg in args and not any(a.startswith("--type=") for a in args):
+                return True
+        return False
+
+    def wait(self, process: psutil.Popen) -> int:
+        deadline = self.started + 300_000_000_000
+        marker = self.profile / "DevToolsActivePort"
+        try:
+            while (result := process.poll()) is None:
+                if time.monotonic_ns() >= deadline:
+                    raise subprocess.TimeoutExpired("renderer", 300)
+                if self.launched is None and self.browser_started(process):
+                    self.launched = time.monotonic_ns()
+                if self.launched is not None and marker.is_file():
+                    self.ready = time.monotonic_ns()
+                    return process.wait(timeout=max(0, (deadline - self.ready) / 1_000_000_000))
+                time.sleep(POLL_MS / 1000)
+            return result
+        finally:
+            self.finished = time.monotonic_ns()
 
 
 def renderer_launcher() -> list[str]:
@@ -113,8 +241,16 @@ def renderer_browser(prepared: str, values: dict[str, str]) -> tuple[str, str]:
     return browser, match[1]
 
 
-def run_renderer(arguments: list[str], values: dict[str, str], log: Path) -> None:
-    with log.open("w", encoding="utf-8") as output:
+def run_renderer(
+    arguments: list[str],
+    values: dict[str, str],
+    log: Path,
+    observation: BrowserObservation | None = None,
+) -> None:
+    with (
+        log.open("w", encoding="utf-8") as output,
+        observation.measure() if observation else nullcontext(),
+    ):
         process = psutil.Popen(
             arguments,
             cwd=ROOT,
@@ -125,7 +261,7 @@ def run_renderer(arguments: list[str], values: dict[str, str], log: Path) -> Non
         )
         try:
             try:
-                result = process.wait(timeout=300)
+                result = observation.wait(process) if observation else process.wait(timeout=300)
             except subprocess.TimeoutExpired, psutil.TimeoutExpired:
                 output.flush()
                 with log.open("rb") as diagnostic:
@@ -136,10 +272,10 @@ def run_renderer(arguments: list[str], values: dict[str, str], log: Path) -> Non
                     if b"Generating single mermaid chart" in tail
                     else "launcher_or_package"
                 )
-                raise RuntimeError("diagram_renderer_timeout:" + phase) from None
+                raise RendererError("diagram_renderer_timeout:" + phase) from None
             if result != 0:
                 output.flush()
-                raise RuntimeError("diagram_renderer_failed:" + build_failure_category(log))
+                raise RendererError("diagram_renderer_failed:" + build_failure_category(log))
         finally:
             stop([process])
 
@@ -237,15 +373,7 @@ def validate_documents(paths: list[Path], root: Path) -> Corpus:
     return Corpus(documents, diagrams)
 
 
-def main() -> None:
-    corpus = validate_documents(discover_documents(ROOT), ROOT)
-    if not corpus.diagrams:
-        raise RuntimeError("no_architecture_diagrams_found")
-    launcher = renderer_launcher()
-    values = environment()
-    values["PUPPETEER_SKIP_DOWNLOAD"] = "true"
-    values["NPM_CONFIG_FETCH_TIMEOUT"] = "30000"
-    values["NPM_CONFIG_FETCH_RETRIES"] = "0"
+def prepared_browser(values: dict[str, str]) -> tuple[str, str]:
     browser = subprocess.run(
         [
             "uv",
@@ -269,42 +397,122 @@ def main() -> None:
     ).stdout.strip()
     if not Path(browser).is_file():
         raise RuntimeError("prepared_chromium_required_for_mermaid_validation")
-    browser, browser_version = renderer_browser(browser, values)
-    output = ROOT / "code/tools/test-results/diagrams"
-    output.mkdir(parents=True, exist_ok=True)
-    renderer = [
-        "--yes",
+    return renderer_browser(browser, values)
+
+
+def renderer_command(values: dict[str, str], *, offline: bool) -> list[str]:
+    return [
+        *renderer_launcher(),
+        *(["--offline", "--yes=false"] if offline else ["--yes"]),
         "--registry",
         values["NPM_CONFIG_REGISTRY"],
         "--package",
-        "@mermaid-js/mermaid-cli@12.0.0",
+        f"@mermaid-js/mermaid-cli@{CLI_VERSION}",
         "--",
         "mmdc",
     ]
+
+
+def prepare(values: dict[str, str], output: Path) -> None:
     preparation_log = output / "renderer-prepare.log"
     print(json.dumps({"event": "diagram_renderer_prepare_started"}), flush=True)
-    run_renderer([*launcher, *renderer, "--version"], values, preparation_log)
+    run_renderer([*renderer_command(values, offline=False), "--version"], values, preparation_log)
     with preparation_log.open("rb") as diagnostic:
         prepared_version = diagnostic.read(65536).decode("utf-8", errors="replace")
-    if not re.search(r"(?m)^12\.0\.0\r?$", prepared_version):
-        raise RuntimeError("mermaid_cli_version_invalid")
-    print(json.dumps({"event": "diagram_renderer_prepared", "version": "12.0.0"}), flush=True)
-    with tempfile.TemporaryDirectory(prefix="caller-diagrams-") as temporary:
-        directory = Path(temporary)
-        configuration = directory / "browser.json"
-        configuration.write_text(json.dumps({"executablePath": browser}), encoding="utf-8")
-        for item in corpus.diagrams:
+    if CLI_VERSION not in prepared_version.splitlines():
+        raise RendererError("mermaid_cli_version_invalid")
+    print(json.dumps({"event": "diagram_renderer_prepared", "version": CLI_VERSION}), flush=True)
+
+
+def renderer_identity(directory: Path, values: dict[str, str]) -> dict:
+    # Rediscover the sole npx installation; never execute a path supplied by the handoff.
+    installs = list((directory / "_npx").glob("*/package-lock.json"))
+    if len(installs) != 1:
+        raise RendererError("renderer_handoff_invalid")
+    lock = installs[0]
+    entry = lock.parent / "node_modules/@mermaid-js/mermaid-cli/src/cli.js"
+    if any(p.resolve() != p or not p.is_file() for p in (entry, lock)):
+        raise RendererError("renderer_handoff_invalid")
+    shim = lock.parent / "node_modules/.bin/mmdc"
+    if sys.platform == "win32":
+        shim = shim.with_suffix(".cmd")
+        if shim.resolve() != shim or not shim.is_file():
+            raise RendererError("renderer_handoff_invalid")
+    elif shim.resolve() != entry:
+        raise RendererError("renderer_handoff_invalid")
+    return {
+        "job": [
+            values.get(k)
+            for k in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "GITHUB_SHA")
+        ],
+        "version": CLI_VERSION,
+        "directory": str(directory),
+        "entry": str(entry),
+        "entry_hash": hashlib.sha256(entry.read_bytes()).hexdigest(),
+        "shim_hash": hashlib.sha256(shim.read_bytes()).hexdigest(),
+        "lock_hash": hashlib.sha256(lock.read_bytes()).hexdigest(),
+    }
+
+
+@contextmanager
+def handoff(values: dict[str, str], timings: Timings, preparing: bool):
+    temp = Path(values.get("RUNNER_TEMP", ""))
+    if not temp.is_absolute() or not temp.is_dir():
+        raise RendererError("renderer_handoff_requires_runner_temp")
+    directory = temp.resolve() / "allegro-mermaid"
+    manifest = directory / "renderer.json"
+    values["NPM_CONFIG_CACHE"] = str(directory)
+    if preparing:
+        directory.mkdir(mode=0o700)
+    elif not manifest.is_file() or manifest.resolve() != manifest:
+        raise RendererError("renderer_handoff_missing")
+    keep = not preparing
+    try:
+        if not preparing:
+            try:
+                data = json.loads(manifest.read_text(encoding="utf-8"))
+                if data["identity"] != renderer_identity(directory, values):
+                    raise ValueError
+                start = data["started"]
+                if type(start) is not int or not 0 < start <= timings.started:
+                    raise ValueError
+                manifest.unlink()
+                keep = False
+                timings.started = start
+            except OSError, ValueError, KeyError, TypeError:
+                raise RendererError("renderer_handoff_invalid") from None
+        yield
+        if preparing:
+            data = {"identity": renderer_identity(directory, values), "started": timings.started}
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            keep = True
+    finally:
+        if not keep:
+            shutil.rmtree(directory)
+
+
+def render(corpus: Corpus, values: dict[str, str], output: Path, timings: Timings, browser: str):
+    renderer = renderer_command(values, offline=True)
+    for item in corpus.diagrams:
+        with tempfile.TemporaryDirectory(prefix="caller-diagrams-") as temporary:
+            directory = Path(temporary)
+            configuration = directory / "browser.json"
             index = item.location.index
+            profile = directory / f"profile-{index}"
+            profile.mkdir()
+            configuration.write_text(
+                json.dumps({"executablePath": browser, "userDataDir": str(profile)}),
+                encoding="utf-8",
+            )
             diagram = directory / f"diagram-{index}.mmd"
             rendered = output / f"{item.location.path.stem}-{index}.svg"
+            rendered.unlink(missing_ok=True)
             diagram.write_text(item.source, encoding="utf-8")
             print(
                 json.dumps({"event": "diagram_render_started", "diagram_index": index}), flush=True
             )
             run_renderer(
                 [
-                    *launcher,
-                    "--offline",
                     *renderer,
                     "-i",
                     str(diagram),
@@ -315,20 +523,58 @@ def main() -> None:
                 ],
                 values,
                 output / f"renderer-{index}.log",
+                BrowserObservation(timings, item.location, profile),
             )
-            svg = ET.parse(rendered).getroot()
-            view_box = svg.attrib.get("viewBox", "").split()
-            if (
-                not svg.tag.endswith("svg")
-                or len(view_box) != 4
-                or float(view_box[2]) <= 0
-                or float(view_box[3]) <= 0
-                or len(list(svg.iter())) < 5
-            ):
-                raise RuntimeError("rendered_diagram_empty_or_invalid")
+            with timings.phase("svg", item.location):
+                svg = ET.parse(rendered).getroot()
+                view_box = svg.attrib.get("viewBox", "").split()
+                if (
+                    not svg.tag.endswith("svg")
+                    or len(view_box) != 4
+                    or float(view_box[2]) <= 0
+                    or float(view_box[3]) <= 0
+                    or len(list(svg.iter())) < 5
+                ):
+                    raise RendererError("rendered_diagram_empty_or_invalid")
             print(
                 json.dumps({"event": "diagram_render_passed", "diagram_index": index}), flush=True
             )
+
+
+def main(argv: list[str] | None = None) -> None:
+    timings = Timings(time.monotonic_ns())
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prepare", action="store_true")
+    mode.add_argument("--verify-prepared", action="store_true")
+    args = parser.parse_args(argv or [])
+    values = environment()
+    values.update(
+        PUPPETEER_SKIP_DOWNLOAD="true",
+        NPM_CONFIG_FETCH_TIMEOUT="30000",
+        NPM_CONFIG_FETCH_RETRIES="0",
+    )
+    output = ROOT / "code/tools/test-results/diagrams"
+    output.mkdir(parents=True, exist_ok=True)
+    if args.prepare:
+        with timings.phase("preparation"), handoff(values, timings, preparing=True):
+            prepare(values, output)
+        return
+
+    prepared = handoff(values, timings, preparing=False) if args.verify_prepared else nullcontext()
+    with timings.phase("total"), prepared:
+        with timings.phase("documents"):
+            corpus = validate_documents(discover_documents(ROOT), ROOT)
+            if not corpus.diagrams:
+                raise RuntimeError("no_architecture_diagrams_found")
+        if not args.verify_prepared:
+            with timings.phase("preparation"):
+                prepare(values, output)
+        else:
+            values.update(UV_OFFLINE="1", UV_NO_SYNC="1", NPM_CONFIG_OFFLINE="true")
+        browser, browser_version = prepared_browser(values)
+        with timings.phase("rendering"):
+            render(corpus, values, output, timings, browser)
     print(
         json.dumps(
             {
@@ -342,4 +588,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

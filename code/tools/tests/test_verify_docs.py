@@ -1,6 +1,7 @@
 """Full-corpus Markdown checks and stable Mermaid source locations."""
 
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -123,6 +124,7 @@ def renderer(verify_docs, tmp_path, monkeypatch):
         calls=[],
         profiles=[],
         ready=True,
+        owned=True,
         fail=False,
         running=False,
     )
@@ -146,13 +148,22 @@ def renderer(verify_docs, tmp_path, monkeypatch):
                     state.entry = install / "node_modules/@mermaid-js/mermaid-cli/src/cli.js"
                     state.entry.parent.mkdir(parents=True)
                     state.entry.touch()
+                    shim = install / "node_modules/.bin/mmdc"
+                    shim.parent.mkdir()
+                    if sys.platform == "win32":
+                        state.shim = shim.with_suffix(".cmd")
+                        state.shim.touch()
+                    else:
+                        state.shim = shim
+                        state.shim.symlink_to(state.entry)
                     state.lock = install / "package-lock.json"
                     state.lock.write_text("{}")
                 return
             state.calls.append("render")
-            assert "--offline" in args
+            assert "--offline" in args and "--yes=false" in args
             config = json.loads(Path(args[args.index("-p") + 1]).read_text(encoding="utf-8"))
             self.profile = Path(config["userDataDir"])
+            assert not any(profile.exists() for profile in state.profiles)
             state.profiles.append(self.profile)
             if state.ready:
                 (self.profile / "DevToolsActivePort").write_text("1234\n/private-endpoint")
@@ -166,6 +177,8 @@ def renderer(verify_docs, tmp_path, monkeypatch):
 
         def children(self, recursive):
             assert recursive
+            if not state.owned:
+                return []
             return [
                 SimpleNamespace(cmdline=lambda: [str(browser), f"--user-data-dir={self.profile}"])
             ]
@@ -211,6 +224,10 @@ def test_full_timing_and_single_preparation(verify_docs, renderer, split, capsys
         ["documents"] + ([] if split else ["preparation"]) + phases * 2 + ["rendering", "total"]
     )
     assert all(e["outcome"] == "passed" and e["elapsed_ms"] >= 0 for e in timings)
+    assert len({e["run"] for e in timings}) == 1
+    if split:
+        assert timings[0]["run"] == prepared[-1]["run"]
+        assert timings[-1]["elapsed_ms"] >= prepared[-1]["elapsed_ms"]
     starts = [e for e in timings if e["phase"] == "browser_startup"]
     assert [(e["diagram_index"], e["line"]) for e in starts] == [(0, 3), (1, 7)]
     assert all(e["poll_ms"] > 0 and e["document"] == "docs/one.md" for e in starts)
@@ -220,13 +237,27 @@ def test_full_timing_and_single_preparation(verify_docs, renderer, split, capsys
             verify_docs.main(["--verify-prepared"])
 
 
-@pytest.mark.parametrize("change", ["missing", "job", "entry", "lock"])
+def test_broken_document_consumes_handoff_and_reports_failure(verify_docs, renderer, capsys):
+    verify_docs.main(["--prepare"])
+    run = events(capsys)[-1]["run"]
+    (verify_docs.ROOT / "docs/broken.md").write_text("# Title\n[link](missing.md)")
+    with pytest.raises(ValueError, match="invalid_local_document_link"):
+        verify_docs.main(["--verify-prepared"])
+    failed = events(capsys)
+    assert [e["phase"] for e in failed] == ["documents", "total"]
+    assert all(e["outcome"] == "failed" and e["run"] == run for e in failed)
+    assert not renderer.entry.exists() and renderer.calls == ["prepare"]
+
+
+@pytest.mark.parametrize("change", ["missing", "job", "entry", "lock", "shim"])
 def test_split_handoff_fails_closed(verify_docs, renderer, change, capsys):
     if change != "missing":
         verify_docs.main(["--prepare"])
         if change == "job":
             renderer.env["GITHUB_RUN_ID"] = "124"
         else:
+            if change == "shim":
+                renderer.shim.unlink()
             getattr(renderer, change).write_text("changed")
     with pytest.raises(RuntimeError, match="renderer_handoff"):
         verify_docs.main(["--verify-prepared"])
@@ -234,8 +265,9 @@ def test_split_handoff_fails_closed(verify_docs, renderer, change, capsys):
     assert not any("result" in event for event in events(capsys))
 
 
-def test_missing_readiness_is_not_a_zero_duration_success(verify_docs, renderer, capsys):
-    renderer.ready = False
+@pytest.mark.parametrize("missing", ["ready", "owned"])
+def test_missing_readiness_is_not_a_zero_duration_success(verify_docs, renderer, capsys, missing):
+    setattr(renderer, missing, False)
     verify_docs.main()
     records = events(capsys)
     assert records[-1]["result"] == "documentation_verified"
@@ -253,6 +285,8 @@ def test_failed_render_reports_interrupted_totals_without_summary(verify_docs, r
     assert not renderer.running and renderer.calls == ["prepare", "render"]
     assert "private-source" not in str(records)
     assert not any("result" in event for event in records)
+    failure = next(e for e in records if e.get("phase") == "render")
+    assert failure["category"] == "diagram_renderer_failed:diagram_syntax_invalid"
     assert [e["phase"] for e in records if e.get("outcome") == "failed"] == [
         "render",
         "rendering",
