@@ -858,3 +858,236 @@ def test_revoked_start_stops_only_the_returned_name_before_observation(control, 
     assert stops == [control.responses["start"]["id"] + "/stop"]
     assert control.calls[-2][1] == control.job + "/start"
     assert control.store.value["run"]["status"] == "fail"
+
+
+@pytest.fixture
+def original(control):
+    from synthetic_control.admission import PendingStart
+
+    adapter = Mock()
+    pending = PendingStart("d" * 32, 1)
+
+    def start(job, before_start):
+        assert job == control.job
+        before_start()
+        return pending
+
+    adapter.start.side_effect = start
+    adapter.read.return_value = control.responses["start"]
+    control.offline = adapter
+    control.responses["execution"]["properties"]["status"] = "Running"
+    return adapter
+
+
+def test_original_start_pending_until_one_named_claim(control, original, capsys):
+    from synthetic_control.admission import PendingStart
+    from synthetic_control.execution import observe
+    from synthetic_protocol import Signer
+
+    binding = control.binding
+    signer = Signer(control.responses["start"]["name"])
+    expected = {"status": "pending", "execution_ref": binding["execution_ref"]}
+    original.read.side_effect = [PendingStart("d" * 32, 3), control.responses["start"]]
+    assert control.start(binding) == expected
+    assert observe(control, binding) == expected
+    assert control.challenge(signer.identity) == {"status": "waiting_for_start"}
+    with pytest.raises(ValueError):
+        control.claim({})
+    control.reconcile()
+    original.read.assert_not_called()
+    control.clock[0] += 1
+    control.reconcile()
+    control.clock[0] += 2
+    control.reconcile()
+    original.read.assert_called_once_with(control.job, "d" * 32, 5)
+    assert control.calls == [("GET", control.job, None)]
+    assert observe(control, binding) == expected
+    control.clock[0] += 1
+    control.reconcile()
+    control.reconcile()
+    assert original.read.call_count == 2
+    original.start.assert_called_once()
+    assert control.claim(signer.prove(control.challenge(signer.identity)))["binding"] == binding
+    with pytest.raises(ValueError):
+        control.challenge(signer.identity)
+    assert "d" * 32 not in str(capsys.readouterr())
+
+
+@pytest.mark.parametrize("when", ["before", "during", "after", "deadline", "startup"])
+def test_original_start_cleanup_only(control, original, when):
+    from synthetic_protocol import digest
+
+    if when == "startup":
+        control.sizing["schedule"]["startup_seconds"] = 2
+        control.store.value["reviewed"] = digest(control.record)
+    if when == "deadline":
+        # Admission needs the full schedule. Delay the original Start response.
+        start = original.start.side_effect
+
+        def late(job, check):
+            result = start(job, check)
+            control.clock[0] = control.binding["deadline"] - 2
+            return result
+
+        original.start.side_effect = late
+    control.start(control.binding)
+    if when == "before":
+        control.cancel_dispatch(control.binding)
+
+    def identify(*_):
+        run = control.store.value["run"]
+        assert run["operation"]["in_flight"] and run["operation"]["attempts"] == 1
+        if when == "during":
+            control.cancel_dispatch(control.binding)
+        if when in ("deadline", "startup"):
+            control.clock[0] += 1
+        return control.responses["start"]
+
+    original.read.side_effect = identify
+    control.clock[0] += 1
+    control.reconcile()
+    if when == "after":
+        control.cancel_dispatch(control.binding)
+    control.reconcile()
+    host = control.responses["start"]["id"]
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and run["host_id"] == host and run["stop_intent"]
+    assert run["cleanup"] == "quarantined" and not run["claim"]
+    assert [p for m, p, _ in control.calls if m == "POST"] == [host + "/stop"]
+    with pytest.raises(ValueError):
+        control.maintenance("freeze")
+    props = control.responses["execution"]["properties"]
+    props["status"] = "Succeeded"
+    control.clock[0] = max(control.now(), fixed_clock(541).timestamp())
+    exits = props.pop("detailedStatus")
+    control.reconcile()
+    assert control.store.value["run"]["cleanup"] == "quarantined"
+    props["detailedStatus"] = exits
+    control.reconcile()
+    assert control.store.value["run"]["cleanup"] == "confirmed"
+    assert control.store.value["run"]["status"] == "fail"
+
+
+@pytest.mark.parametrize("fault", ["lost", "attempts", "cutoff", "wait", "late", "substitute"])
+def test_original_start_permanent_uncertainty(control, original, fault):
+    from synthetic_control.admission import PendingStart
+
+    control.start(control.binding)
+
+    def pending(job, handle, timeout):
+        if fault == "lost":
+            raise TimeoutError()
+        if fault == "late":
+            control.clock[0] += timeout + 1
+            return control.responses["start"]
+        return PendingStart(
+            "e" * 32 if fault == "substitute" else handle, 59 if fault == "wait" else 1
+        )
+
+    original.read.side_effect = pending
+    if fault == "cutoff":
+        control.clock[0] += 57
+    for _ in range(12):
+        control.clock[0] += 1
+        control.reconcile()
+    if fault == "cutoff":
+        assert original.read.call_args_list[0].args[-1] == 2
+    assert original.read.call_count == (
+        12 if fault == "attempts" else 2 if fault == "cutoff" else 1
+    )
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and run["cleanup"] == "quarantined" and not run["host_id"]
+    with pytest.raises(ValueError):
+        control.start(control.binding)
+    original.start.assert_called_once()
+
+
+@pytest.mark.parametrize("fault", ["intact", "missing", "changed", "in_flight", "lost_write"])
+def test_original_start_restart_never_resumes_work(control, original, fault):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+
+    control.start(control.binding)
+    control.clock[0] += 1
+    if fault in ("in_flight", "lost_write"):
+        write = control.store.write
+
+        def interrupt(value, tag):
+            if value["run"]["operation"]["in_flight"]:
+                write(value, tag)
+                raise TimeoutError()
+            write(value, tag)
+
+        control.store.write = interrupt
+        with pytest.raises(TimeoutError):
+            control.reconcile()
+        control.store.write = write
+        if fault == "lost_write":
+            control.clock[0] += 90
+    elif fault == "missing":
+        del control.store.value["run"]["operation"]
+    elif fault == "changed":
+        control.store.value["run"]["operation"]["handle"] = "e" * 32
+    recovered = Controller(
+        control.store, control.arm, control.job, control.record, control.now, offline=original
+    )
+    recovered.expected = control.expected
+    reconcile(recovered)
+    reconcile(recovered)
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and run["cleanup"] == "quarantined"
+    if fault == "intact":
+        original.read.assert_called_once()
+        assert run["stop_requested"] and run["host_id"] == control.responses["start"]["id"]
+    else:
+        original.read.assert_not_called()
+        assert not run["host_id"]
+    with pytest.raises(ValueError):
+        recovered.maintenance("freeze")
+
+
+@pytest.mark.parametrize("race", ["identical", "conflict", "stale", "unrelated"])
+def test_original_start_rechecks_conditional_binding(control, original, race):
+    from synthetic_control.execution import complete_read
+
+    control.start(control.binding)
+    control.clock[0] += 1
+    reserved = []
+
+    def race_read(*_):
+        state, tag, _ = control.store.read()
+        reserved.append(deepcopy(state["run"]))
+        if race == "stale":
+            state["fence"] += 1
+            state["run"]["fence"] += 1
+            control.store.write(state, tag)
+        if race == "unrelated":
+            control.cancel_dispatch(
+                {**control.binding, "run_id": 106, "execution_ref": "e" * 32, "nonce": "f" * 32}
+            )
+        return control.responses["start"]
+
+    original.read.side_effect = race_read
+    control.reconcile()
+    state = control.store.value
+    if race == "stale":
+        assert state["fence"] == 2 and not state["run"]["host_id"]
+        assert state["run"]["operation"]["in_flight"]
+        return
+    child = control.responses["start"]
+    assert state["run"]["host_id"] == child["id"]
+    if race == "unrelated":
+        assert "106" in state["used"]
+        return
+    version = control.store.version
+    complete_read(
+        control,
+        reserved[0],
+        {key: value + ("-other" if race == "conflict" else "") for key, value in child.items()},
+    )
+    if race == "identical":
+        assert control.store.version == version
+    else:
+        run = control.store.value["run"]
+        assert run["status"] == "fail" and run["cleanup"] == "quarantined"
+        assert run["host_id"] == child["id"]
