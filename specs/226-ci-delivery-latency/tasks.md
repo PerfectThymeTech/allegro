@@ -54,7 +54,6 @@ then compare CLI and weekly output from identical input without any selector.
 - [X] T031 [US1] **First after renewed approval:** in `code/tools/tests/test_ci_delivery.py`, `test_ci_observe.py`, `test_image_scans.py` and `test_ci_policy.py` expose implicit network access and ambient observer activation with failing offline tests. Enforce the [disabled boundary](plan.md#disabled-increment-proposal-x-and-xi) in `code/tools/scripts/ci_delivery.py`, `ci_observe.py`, `ci.py`, `run_pester.py`, `test_images.py` and `verify_terraform.py`. Remove live defaults and normal producer wiring; retain all observer, isolation, failure and cleanup coverage through test-only injection. Update draft warnings in `docs/testing.md` to reflect the verified isolation (FR-004, FR-005, FR-013, FR-020).
 - [X] T013 [US1] First extend `code/tools/tests/test_ci_delivery.py` for the [landed #253 and #235 identities and four inventory cases](contracts/delivery.md#candidate-inventory), wrong workflow/event, unknown blobs, retries and separate nightly/manual Windows. In `code/tools/scripts/ci_delivery.py` retain historical mappings and register verified landed blobs only per [data-model.md](data-model.md#identity-and-lifecycle) `Run.candidate` and `Job.execution`. Keep the never-landed Windows plus history case synthetic (FR-001–FR-008).
 - [X] T014 [US1] In `code/tools/tests/test_ci_observe.py` and `code/tools/tests/test_ci_policy.py` first cover the [inactivity matrix](quickstart.md#offline-checks-first), including clean installs, upgrades, rollback and absent, invalid and inherited valid settings across producers. Preserve commands, counts and exits without side effects. Test isolated summary/notice serialization, harness and probe counts, unknown cache state and isolation from [#238 T024](contracts/delivery.md#optional-producer-data). Address observer gaps in `code/tools/scripts/ci_observe.py` only. No workflow or profile wiring (FR-003–FR-005, FR-008, FR-020).
-- [ ] T015 [US1] Document offline reporting, `--windows` replay, retention, failure modes, rollback and Mermaid timing sequence in `docs/testing.md`. Verify [slice parity](contracts/delivery.md#incremental-collection) across digests under simulated quota in `code/tools/tests/test_ci_delivery.py`. Follow [pre-merge checks](quickstart.md#pre-merge-evidence-after-approval) for retained organic history, interrupted runs, two-minute diagnosis and real isolated observer overhead under 10 s per job. Record samples and gaps separately from fixtures in `specs/226-ci-delivery-latency/gates.md` (FR-007, FR-008; SC-001–SC-003).
 
 ## Phase 4: US2 — Full validation for the current candidate (P1)
 
@@ -90,12 +89,21 @@ selection; report both and leave the same full result. No enforcement mode.
 
 ## Phase 7: Cross-cutting verification
 
-- [ ] T029 Run the #236 [quickstart](quickstart.md) checks, workflow lint, pins and documentation validation. Require every environment's base/candidate configuration comparisons, inactivity, upgrade and rollback regressions, quota fixture parity, retained organic history, measured overhead and real full-suite evidence for this tools revision (applicable jobs, independent checks, counts and scans). Record digests, owners, environments, results and gaps in `specs/226-ci-delivery-latency/gates.md`; block merge on missing proof. Never claim live W1–W5 evidence (FR-020; SC-001–SC-003, SC-006, SC-007).
 - [ ] T030 Document the #232 handoff in `docs/testing.md`: CI maintainers verify the live schedule, ≥30 comparable real runs per event class and matched pre/post-batching demand, coverage, misses and signal distributions before considering #241. Exercise the comparison on fixtures only for acceptance; never claim live results from simulations or dispatch benchmarks (FR-018, FR-019; SC-002, SC-004, SC-005).
+- [ ] T015 [US1] Document offline reporting, `--windows` replay, retention, failure modes, rollback and Mermaid timing sequence in `docs/testing.md`. Verify [slice parity](contracts/delivery.md#incremental-collection) across digests under simulated quota in `code/tools/tests/test_ci_delivery.py`. Follow [pre-merge checks](quickstart.md#pre-merge-evidence-after-approval) for retained organic history, interrupted runs, two-minute diagnosis and real isolated observer overhead under 10 s per job. Record samples and gaps separately from fixtures in `specs/226-ci-delivery-latency/gates.md` (FR-007, FR-008; SC-001–SC-003).
+- [ ] T029 Run the #236 [quickstart](quickstart.md) checks, workflow lint, pins and documentation validation. Require every environment's base/candidate configuration comparisons, inactivity, upgrade and rollback regressions, quota fixture parity, retained organic history, measured overhead and real full-suite evidence for this tools revision (applicable jobs, independent checks, counts and scans). Record digests, owners, environments, results and gaps in `specs/226-ci-delivery-latency/gates.md`; block merge on missing proof. Never claim live W1–W5 evidence (FR-020; SC-001–SC-003, SC-006, SC-007).
 
 ## Dependencies and execution order
 
-T001 → T002/T003 → T004 → T005 → US1 → US2 → US3 → US4 → final checks.
+T001 → T002/T003 → T004 → T005 → US1 through T014 → US2 → US3 → US4 → T030 → T015 → T029.
+T016–T028 and T030 use offline inputs and do not depend on T015 evidence.
+T015 remains mandatory before T029, convergence and merge, even if later
+stories are deferred. Require retained Foundation and separate nightly/manual
+Windows history, independent comparison at the same UTC cutoff, a timed
+maintainer diagnosis (≤120 seconds) and real isolated observer overhead
+below 10 seconds per job on success and failure. Missing evidence blocks
+merge; synthetic replay cannot replace it or authorize live collection.
+
 Follow listed order (T012 → T031 → T013) except for independent `[P]`
 tasks within a phase: US1 T006/T007/T008, US2 T016/T017, US3 T021/T022,
 US4 T024/T025. Never edit the same workflow concurrently or overlap heavy

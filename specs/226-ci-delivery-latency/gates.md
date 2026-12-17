@@ -1,17 +1,17 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 4
 plan: done
 tasks: done
-analyze: passed
+analyze: pending
 analyze_passes: 9
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -150,3 +150,5 @@ operational authorization is claimed.
 - 2026-12-17 — T015 partial, synthetic fixtures only: 12-run replay crossed original, Ubuntu-only, Ubuntu plus history and unknown digests. Simulated quota stopped at 50 remaining, restored overlapping slices and matched on-demand JSON exactly at one cutoff (coverage 3/3/3/0). 416-run burst, interrupted jobs, zero-job cancellations and late retries passed. 191 focused tests passed, one Docker-only scan unavailable. Ruff, changed code/docs secret scan and strict module checks passed; cached Mermaid CLI 12.0.0 rendered the new timeline offline.
 - 2026-12-17 — T015 isolated Windows tools samples at c53e3066: real local pytest child plus observer setup, explicit counter, serialization, private summary/notice output and cleanup. Total wall time INCLUDING work bounds observer overhead: test_run_pester.py 3 passed, 3011.82 ms; controlled one-test assertion failure exit 1, 2728.28 ms. Both below 10000 ms; not full-job, platform or integration proof. Remaining representative job evidence and exact candidate hosted results pending; no live readers or dispatches.
 - 2026-12-17 — T015 retained excerpt only: research.md run 49665112582, Ubuntu job 152974710742, 2026-12-15 22:38:40 → 23:01:07 → 23:18:23 UTC reproduced 1347 s queue / 1036 s execution, failure. No retained full provider snapshots, independent comparison at a common cutoff, post-#253 nightly/manual observations or timed maintainer diagnosis supplied. Q9 requests those inputs offline. T015 remains unchecked; do not advance to Phase 4 or treat approval as permission to collect.
+- 2026-12-17 — Q9 by @marvinbuss (PR #236 comment 7811885733, c81fd9bd): propose ordering only. Reopened tasks, analysis, approval, implementation and convergence. No change to clarified scope, plan, required evidence, Q8 review obligations or pre-merge deadlines. No authority to implement the new order or collect live evidence.
+- 2026-12-17 — Revised order for Q9 only: after renewed approval T016–T028 by phase, then T030 → T015 → T029. All 31 task lines identical to c81fd9bd including checkboxes. T015 remains open for retained history, independent same-cutoff comparison, timed maintainer diagnosis and per-job overhead proof before T029, convergence and merge. No new evidence claimed.

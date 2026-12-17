@@ -2,12 +2,19 @@
 feature: 226-ci-delivery-latency
 gate: implement
 round: 2
-status: open
+status: answered
 ---
 
 # Design decisions and approval
 
-## Q9: Retained evidence for T015
+## Answered question: implementation round 2
+
+### Q9: Retained evidence for T015
+
+[@marvinbuss at c81fd9bd](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7811885733)
+requested a revised task order for approval, not a waiver. The evidence
+below remains outstanding and mandatory before merge. No further
+implementation, live reads, dispatches or activation authorized.
 
 **Question:** Can a CI maintainer supply the already retained, sanitized run evidence and timed diagnosis needed to finish offline verification?
 
