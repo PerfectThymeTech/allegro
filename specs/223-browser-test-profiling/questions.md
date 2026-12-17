@@ -2,20 +2,22 @@
 feature: 223-browser-test-profiling
 gate: implement
 round: 3
-status: open
+status: answered
 ---
 
-# Human hold after T024
+# Answered: scope after T024
 
-## Q1: Evidence and scope after producer recognition
+### Q1: Evidence and scope after producer recognition
 
 **Question:** Should #238 remain paused, or is there a new explicit decision supported by qualifying evidence for the remaining work?
 
-**Recommended:** Remain paused. The [T024-only approval](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7799807769)
-is exhausted. T013-T015 and T021-T023 remain blocked. Producer recognition
-does not supply artifact publication, verified cache signals or measurements.
+**Answer:** On 2026-12-17 the maintainer chose "Prepare both narrower scopes
+now; defer qualification and activation" in the coordinating project. For
+#238 prepare only the standalone offline tooling design, after #235, without
+waiting for #236. Preserve #253, T024 recognition and browser coverage. This
+does not grant implementation approval or release the parent evidence hold.
 
-The next dependency is dedicated reporting wiring coordinated with #236,
+For the parent only, the next dependency is dedicated reporting wiring coordinated with #236,
 then qualifying organic full Ubuntu PR and separately matched scheduled
 Windows evidence under the [comparison contract](contracts/profile.md).
 Do not dispatch runs to fill gaps. T013 requires qualifying baselines and

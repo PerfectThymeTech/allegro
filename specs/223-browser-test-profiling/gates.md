@@ -1,17 +1,17 @@
 ---
 feature: 223-browser-test-profiling
 issue: 223
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -85,3 +85,5 @@ on the human's behalf.
 - 2026-12-17 — approved for implementation by @marvinbuss (#238 comment 7799807769 at 00dd42c9ca2e0ccd70e1d979850248e5597fa1ab): conflict resolution and T024 ONLY. Main 4d5b5a92 merged without changing the design. T013-T015 and T021-T023 remain blocked. No YAML wiring, browser changes, dispatches, benchmarks, added capacity, sharding, adoption or performance claims.
 - 2026-12-17 — implement session: T024 only (Phase 7). Standard track: identify the existing Windows validation invocation; retain the v1 profile boundary and permissions. Stop awaiting human after T024.
 - 2026-12-17 — STOP after T024: #238 comment 7799807769 exhausted. Six offline identity failures before the fix; 224 profile and scheduling checks passed afterward. No added invocation or YAML change relative to main. T013-T015 and T021-T023 blocked pending dedicated #236 reporting handoff, qualifying organic evidence and a new human decision. No automatic continuation.
+- 2026-12-17 — Maintainer scope decision via project: prepare standalone offline tools on #238 only, after #235. Parent #223 remains open. Reopened scope and all downstream gates; no renewed implementation, qualification or activation approval. Prior checkpoint 1686b8bf.
+- 2026-12-17 — Scope rescan: standalone offline tools and disabled defaults, no parent performance acceptance. Original answers retained, no further functional clarification; checklist 16/16. Resolve increment tracking at analysis.
