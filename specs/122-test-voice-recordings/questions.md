@@ -2,36 +2,25 @@
 feature: 122-test-voice-recordings
 gate: analyze
 round: 3
-status: open
+status: superseded
 ---
 
-# Disabled increment: design review
+# Disabled increment: prior analysis
 
 The [maintainer direction](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314)
 supersedes the original rollout, not the consent or production restrictions.
 Review [the revised artifacts at b06c7a2](https://github.com/PerfectThymeTech/allegro/tree/b06c7a2cad28e2452321c51fc284b9069d453a95/specs/122-test-voice-recordings).
 The draft still contains the earlier enabled inputs. Do not merge or deploy it.
 
-## Q1: Independent review of the disabled increment
+## Superseded A1: Independent review of the disabled increment
 
-**Question:** Which independent domain-owner reviews cover the revised disabled rollout at `b06c7a2`? (A1, CRITICAL)
-
-Why it matters: [Constitution X–XIII](../../.specify/memory/constitution.md#x-specification-before-code)
-requires enhanced review before approving a changed design. The earlier
-approval covered a different rollout. No review of this revision is recorded yet.
-
-**Recommended:** Supply reviewer names, domains, decisions and links to their independent reviews on #194 before renewed implementation approval.
-
-| Option | Description |
-| --- | --- |
-| A | Provide evidence covering application compatibility and unbound upgrades, privacy/security and fresh consent, and infrastructure/operations including zero `int` configuration, permission, storage or alert drift. |
-| B | Identify required changes to the revised spec, plan or tasks before approval. |
-
-Reply in the existing session with the evidence or requested changes.
-After resolving findings, rerun analysis and require explicit maintainer
-approval of the revised design and T046–T047 before implementation. This
-does not authorize publication or activation. [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
-owns that work, subject to [#196](https://github.com/PerfectThymeTech/allegro/pull/196).
+Pass 3 required completed domain reviews before approval under v4. The
+[maintainer requested disabled delivery](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7805045740)
+but did not attest to reviews. [#270](https://github.com/PerfectThymeTech/allegro/pull/270)
+subsequently changed the deadline for eligible, unapproved revisions. The
+revised design proposes that process instead of accepting A1 as a risk.
+The previous question is superseded, not answered. Independent reviews
+remain mandatory, and the proposed deferral requires explicit human approval.
 
 ## Historical answers — superseded for rollout
 

@@ -162,6 +162,10 @@ enable recording in these checks.
    the current `int` configuration, **When** the applications start, **Then**
    normal calls still work, no recording controls appear, and no recording
    resources, permissions or background activity are introduced.
+   **When** an invalid configuration is proposed, **Then** it cannot replace
+   the working configuration or authorize capture. **When** the unbound
+   upgrade is rolled back, **Then** the prior applications work with the same
+   settings and no recording data or resources need migration or deletion.
 4. **Given** the flag is on and a request asks for recording, **When** it
    comes from a production, customer or telephony origin or from a non-test
    session (anything but the Test page, a simulated caller run or a quality
@@ -386,8 +390,10 @@ recording's state.
 - **FR-002**: The voice backend's per-environment recording setting MUST
   default to off. This increment MUST leave every environment off and `int`
   unbound, preserving its image pins, reviewed settings fingerprint, storage,
-  monitoring and permissions from `main`. Missing or invalid settings MUST NOT
-  allow recording. No client may record while off. Only `int` is eligible
+  monitoring and permissions from `main`. Missing or invalid settings,
+  upgrade and rollback MUST preserve existing service without new recording
+  activity, disclosure, access, writes, provisioning or cost. Reject invalid
+  inputs before rollout. No client may record while off. Only `int` is eligible
   for separately authorized activation in #267; even then each Test page
   session requires fresh opt-in before microphone access (FR-010).
 - **FR-003**: The backend MUST accept a recording request only from the test
@@ -556,8 +562,10 @@ recording's state.
   flag off or from a non-test source, across every combination of flag,
   request and source. No checked-in environment enables capture. Compared
   with `main`, `int` has zero configuration changes and zero additional
-  recording resources, alerts or grants. Upgrading without a binding
-  preserves unrecorded calls, the reviewed fingerprint and hidden controls.
+  recording resources, alerts or grants. With defaults, absent settings,
+  rejected invalid settings, upgrade and rollback, existing calls and
+  the reviewed fingerprint remain intact. Recording controls stay hidden;
+  tests show zero new recording-related live effects or billable operations.
 - **SC-002**: In automated tests, every playback, peaks read and deletion by a
   user who isn't allowed returns not found, and 100% of them leave an audit
   record.

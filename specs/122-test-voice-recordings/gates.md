@@ -1,12 +1,12 @@
 ---
 feature: 122-test-voice-recordings
 issue: 122
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -128,3 +128,5 @@ on the human's behalf.
 - 2026-12-17 — Revised T046 for the disabled upgrade, main parity, tests and operator docs; reopened T047 for fresh verification. Prior checked tasks describe retained capabilities, not approval of the new scope. The deployment input is still bound on the draft until renewed approval permits T046.
 - 2026-12-17 — Analysis pass 3 at b06c7a2: 26 FRs, 7 success criteria, 47 tasks. FR-002/SC-001 map to T003/T033/T046/T047; live SC-003/004 evidence stays with #267. One unresolved A1 (Constitution X/XI): independent affected-domain reviews of the revised enhanced scope are not yet evidenced. Await reviewers and decisions, then reanalyze and require fresh explicit implementation approval. No accepted risk. Existing draft still differs from main in int binding, image tags and fingerprint; T046/T047 not executed.
 - 2026-12-17 — Pre-approval evidence only: existing synthetic startup, unbound fingerprint, availability, invalid configuration and source matrix checks passed (24 backend, 10 management); 233 documents link-checked. Baseline comparison at main 97e3014 confirms the current draft still changes the binding, both image tags and reviewed fingerprint. This is not T046 upgrade proof or T047 sign-off.
+- 2026-12-17 — Reopened clarification and dependent gates for the unapproved disabled revision after Constitution 5.0.0 (#270, main 04be720). Reassess A1 under X and XI without changing the Enhanced track or waiving any review. No earlier approval, test or nomination establishes approval of deferral, implementation, merge or any live operation.
+- 2026-12-17 — Clarification rescan under v5: retained the maintainer decisions 7804567314 and 7805045740 on disabled-only delivery and consent. US2, FR-002 and SC-001 now expressly cover invalid inputs, reversible upgrades and zero new live effects. All 16 checklist items remain satisfied; no new product questions or visual changes. Prior A1 timing question superseded, not answered or waived. A combined deferral/design/task decision is still required.
