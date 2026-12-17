@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 6
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 4
 accepted_risks: 0
@@ -152,3 +152,4 @@ on the human's behalf.
 - 2026-12-17 — Reopened all dependent gates for the requested inactive increment assessment under adopted Constitution 5.0.0 (main 04be7209139035cbe09bc5db921cf7137f403905, PR #270). Preserve the prior design decisions, evidence and hold. No implementation, deferral, workflow transfer, publication or merge approved.
 - 2026-12-17 — Clarify round 6: applied the explicit request to separate inactive work where feasible and the existing maintainer Q1:A/Q2:A decisions (PR comment 7799683748). No new intent questions or deferrals; 16/16 requirements checklist items remain checked. An offline-only child is a proposal for human decision, not authority to start T038. Prior approval question superseded, not answered.
 - 2026-12-17 — Plan updated: on main 04be7209 the publisher has no path exclusion, and the integration preview retains images.yml plus reachable scripts and manual repair. No X deferral requested or approved. Proposed Standard child: release tooling owns O1–O3, test-only comparison and rollback proof; separate child approval before code. CI and release own proof before any main push; release engineering owns future activation under #102. Four parent reviews still pending.
+- 2026-12-17 — Tasks updated: O1–O3 are a two-step handoff to a separate child, not selectable on #196. Keep 37 historical tasks, 11 gated parent tasks; bind tests to behavior changes, serialize shared release tests, require transfer proof with workflow assertions and read-only recovery. Approval stays pending.

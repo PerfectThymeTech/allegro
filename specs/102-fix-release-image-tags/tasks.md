@@ -4,6 +4,26 @@
 [state](data-model.md), [contract](contracts/publication.md) and
 [quickstart](quickstart.md). Start only after recorded approval.
 
+## Separate child proposal — not executable on #196
+
+The sole proposed early increment is [O1–O3](spec.md#offline-increment-boundary)
+(US3, P1). After a human accepts the parent boundary at an exact revision,
+release tooling takes this work to a separate child of #102 on clean `main`.
+Use its own spec, plan, tasks, ledger and PR. Require fresh human approval
+there. This handoff is **not** a new parent checkbox: the parent runner
+must not select this work or skip T038.
+
+| Child work in dependency order | Acceptance before completing that step |
+| --- | --- |
+| First push: write assertions first, then the finite test-local model in `code/tools/tests/test_publication_claim_replay.py`. Project [data-model.md](data-model.md#offline-projection) `Destination.key` and `Pair.ready`; compare the unsafe absence-only control with retained claims. | [Focused offline pytest](quickstart.md#offline-child-only) passes O1 and O2 for both packages, same and moved commits, late settlement, incomplete and fresh pairs and unrelated keys. A model that admits B or a partial pair fails. |
+| Second push: record the [O3 comparisons](quickstart.md#offline-child-only), exact revisions and observed results via `gates.py log` in the child's `gates.md`. No other executable files. | No operational callers or configuration changes; offline removal restores baseline. Normal `ci.py check` includes the replay and existing tools regressions. No new lane. |
+
+No parallel steps or parent code dependencies. CI and release owners must
+prove the hold covers the child's merge and rollback triggers before merge;
+the child cannot supply that proof. No deferred reviews, activation, real
+clearance or repair. Release engineering retains activation responsibility.
+Everything below is **parent-only**.
+
 ## Phase 1: Setup — reproduce both bugs
 
 - [X] T001 In `code/tools/tests/test_verify_published_images.py`, add failing regressions against `.github/workflows/images.yml` for both matrix images: a version release must not require a free commit tag, and main and tag pushes for the same SHA must share a group. Demonstrate failure on today's dual-tag list and ref key, not a missing future module (FR-001, FR-004, FR-008).
@@ -86,7 +106,7 @@ Run tests before their implementation and again at each checkpoint.
 - **US3:** T010 and T011 can run together, then T012 and T013 touch different files.
 - **US2:** after T014, T015 and T016 can run together.
 
-## Implementation strategy
+## Parent implementation strategy
 
 The first demonstrable increment is US1 against the fake registry. Do not
 ship it separately. Complete all phases, converge, pass CI and obtain the
@@ -99,9 +119,16 @@ before T038** until the [analysis decisions](questions.md), independent
 domain reviews and renewed approval of this design and task revision are
 recorded in [gates.md](gates.md). Hold affected retries, repairs and
 releases. No task here authorizes shared YAML, live infrastructure or
-permission changes.
+permission changes. For each future parent push run
+`uv run --project code/tools --locked python code/tools/scripts/ci.py check`
+(native CI): require all applicable checks and tools regressions to pass,
+including the [focused cases](quickstart.md#parent-validation) for that
+task. Record results via `gates.py log`, not in this list. Write behavior
+tests first within the same push as their fix. Keep interim runbook
+instructions read-only with the first affected change; do not wait for
+T046 to withdraw unsafe operating guidance.
 
-- [ ] T038 Record the trust model, independent review evidence and linked, separately owned platform and CI work in `specs/102-fix-release-image-tags/gates.md`. CI and release owners must first prove a protected hold for both writers and direct manual copies, including old refs, historical reruns and absent/invalid activation settings. Only after that proof, transfer the existing workflow diff to a dedicated CI-owner PR with tests for the hold and exact permissions for trusted publishers, PRs, classifier and smoke. Do not edit shared workflow wiring or work on a live target in this feature PR (FR-010, FR-019, FR-017–018, SC-007).
+- [ ] T038 Record the trust model, independent review evidence and linked, separately owned platform and CI work in `specs/102-fix-release-image-tags/gates.md`. Require CI and release proof of a protected hold for both writers and direct manual copies including old refs, historical reruns and absent/invalid settings. Only then coordinate the dedicated CI-owner transfer of the existing workflow diff with its dependent workflow assertions in `code/tools/tests/test_verify_published_images.py`. Verify exact roles and hold coverage there, no lost tests or shared YAML in the final parent diff, and green checks on both sides. Stop if a safe transfer sequence is not proved. Replace write recovery guidance in `docs/runbooks/image-publishing.md` with read-only escalation; inspect for any remaining bypass. No live action or workflow edits authorized here (FR-009–010, FR-019, FR-017–018, SC-007).
 
 ## Phase 8: US1 — interrupted copies and content proof (P1)
 
@@ -109,10 +136,10 @@ permission changes.
 verify valid and corrupt synthetic images without registry access. Never
 report a complete pull on matching stored hashes alone.
 
-- [ ] T039 [P] [US1] In `code/tools/tests/test_copy_process.py` reproduce signal death with a surviving child and delayed marker. In `code/tools/tests/test_publish_release.py` cover both images, confirmed stop before readback, unknown on 404 or unconfirmed stop, matching evidence, no retry and both summary rows (FR-014, SC-005).
-- [ ] T040 [P] [US1] In `code/tools/tests/publication_fixtures.py` and `code/tools/tests/test_verify_published_images.py` replace ID-only and fake compressed payloads with valid tar/config fixtures and matching-hash negative cases for each supported encoding, ordered DiffIDs, malformed input, time and size limits (FR-015, SC-006).
-- [ ] T041 [US1] After T039, update `code/tools/scripts/copy_process.py` and `code/tools/scripts/publish_release.py` to retain group ownership through signal cleanup and distinguish positive failures, timeouts and interrupted outcomes. Bound shutdown and reconciliation without borrowing reporting time; preserve [data-model.md](data-model.md) `Outcome.write`, `Outcome.observed` and `Outcome.verified` (FR-013–014).
-- [ ] T042 [US1] After T040, add failure cases to `code/tools/tests/test_publish_release.py` and `code/tools/tests/test_copy_int_images.py`, then implement the [content proof](contracts/publication.md#content-proof) in `code/tools/scripts/verify_published_images.py`. Cover both paths, partial status, no later writes, safe redaction and historical child verification (FR-005–008, FR-013, FR-015, SC-006).
+- [ ] T039 [P] [US1] In `code/tools/tests/test_copy_process.py` demonstrate a signalled disposable launcher can leave a child able to write a delayed marker. Require a deterministic handshake and bounded fixture cleanup. Test the real cleanup guarantee in T041 (FR-014, SC-005).
+- [ ] T040 [P] [US1] In `code/tools/tests/publication_fixtures.py` and `code/tools/tests/test_verify_published_images.py` add valid tar/config fixtures and matching-hash corrupt variants for each supported encoding. Independently verify fixture hashes, sizes and intended corruption without requiring the future verifier (FR-015, SC-006).
+- [ ] T041 [US1] After T039, test signals in `code/tools/tests/test_copy_process.py` and `code/tools/tests/test_publish_release.py` then update `code/tools/scripts/copy_process.py` and `code/tools/scripts/publish_release.py` to retain group ownership through signal cleanup and distinguish positive failures, timeouts and interrupted outcomes. For both images require no delayed marker, readback only after confirmed stop, unknown on 404 or unconfirmed stop, matching evidence, no retry, both summary rows and reporting reserve. Preserve [data-model.md](data-model.md) `Outcome.write`, `Outcome.observed` and `Outcome.verified` (FR-013–014, SC-005).
+- [ ] T042 [US1] After T040 and T041, switch to valid fixtures and add failing cases for wrong encoding, ordered DiffIDs, malformed input, time and size limits in `code/tools/tests/test_verify_published_images.py`, `code/tools/tests/test_publish_release.py` and `code/tools/tests/test_copy_int_images.py`, then implement the [content proof](contracts/publication.md#content-proof) in `code/tools/scripts/verify_published_images.py`. Cover both paths, partial status, no later writes, safe redaction and historical child verification (FR-005–008, FR-013, FR-015, SC-006).
 
 ## Phase 9: US3 — block late writes across runs (P1)
 
@@ -120,9 +147,10 @@ report a complete pull on matching stored hashes alone.
 one total write and zero B writes with a shared fake primary; a separate
 unrelated destination remains available.
 
-- [ ] T043 [US3] In `code/tools/tests/test_publish_release.py` and `code/tools/tests/test_verify_published_images.py` reproduce the two-run race for both packages, commit and moved version, cancellation after claim, lost acknowledgment, simultaneous inserts, partial reservations, stale/unauthorized clearance and unavailable state. Include manual repair and a prior confirmed write (FR-002, FR-004–005, FR-012–014, FR-017–018, SC-003, SC-005).
+- [ ] T043 [US3] In `code/tools/tests/test_publish_release.py` and `code/tools/tests/test_verify_published_images.py` verify the offline registry recorder can return absence before a delayed write settles, for both packages, commit and moved version. Require the trace to distinguish pending from confirmed writes. This tests the fixture only; no dependence on the proposed child (FR-002, FR-004–005, FR-012–014, FR-017–018, SC-003, SC-005).
 - [ ] T044 [US3] Implement the approved insert-only adapter in `code/tools/scripts/publication_state.py` and its isolated tests in `code/tools/tests/test_publication_state.py`. Map [data-model.md](data-model.md#persistent-evidence) `Destination.key`, `Claim.slot`, `Claim.identity`, `Claim.expected`, `Decision.binding`, `Decision.disposition` and `Decision.audit`. Verify conditional conflicts, record limits, epoch and complete reads, redaction, no fallback, publisher read/insert-claim/read-decision permissions, and denied decision writes or claim clearing (FR-017–018).
 - [ ] T045 [US3] Integrate T044 with `code/tools/scripts/publish_release.py` and commit/repair entry points under `code/tools/scripts/`. Require both exclusive claims before either release write, independent commit guards, no replay after failure, and the same guarded missing-only repair. Cover [data-model.md](data-model.md) `Pair.ready`, `Candidate.blockers` and `Outcome.write`. Block integration until the protected hold and dedicated CI/platform prerequisites are independently reviewed and approved (FR-001–005, FR-010, FR-014, FR-017–019).
+  First use T043 in `code/tools/tests/test_publish_release.py` and `code/tools/tests/test_verify_published_images.py` against the actual guarded logic with fake dependencies. Require zero successor writes on both paths and packages after cancellation, lost acknowledgement, simultaneous inserts, partial reservations, stale or unauthorized clearance, prior publication or inaccessible state. Include manual repair. No live dispatch.
 
 ## Phase 10: US2 — recovery and continuity (P2)
 
@@ -137,8 +165,8 @@ fresh preflight.
 - [ ] T047 [US1] In `code/tools/scripts/test_images.py` and `code/tools/tests/test_image_scans.py` exercise the [isolated Linux round trip](quickstart.md#isolated-linux-round-trip) for both canonical exports and real `code/tools/scripts/commit_provenance.py` checks. Assert usable content and unchanged digests, negative evidence, loopback-only destinations, owned cleanup, unchanged health/browser and audit gates. Coordinate any shared workflow edits separately; missing actual CI evidence blocks completion (FR-001, FR-005–008, FR-016, SC-001, SC-006).
 - [ ] T048 Run `specs/102-fix-release-image-tags/quickstart.md` including the new state tests and require both real smoke proofs on the reviewed head. Update `docs/testing.md`, `docs/runbooks/image-publishing.md` and `specs/102-fix-release-image-tags/gates.md` with evidence, limitations, independent reviews and pending activation owner. Keep recovery read-only until protected cutover evidence is complete. Do not activate or publish (FR-008–010, FR-014–019, SC-001–007).
 
-**Dependencies:** T038 precedes all new work. T039 and T040 can run in
-parallel, then T041 and T042. T043 → T044 → T045 depends on those
+**Dependencies:** T038 precedes all new parent work. T039 and T040 can run in
+parallel, then T041 → T042 (shared release tests). T043 → T044 → T045 depends on those
 outcomes; T046 follows T045. T047 requires T041–T042, approved CI
 coordination and a test-only state boundary; it can run alongside T046.
 T048 follows both. No partial rollout of an unguarded publisher.
