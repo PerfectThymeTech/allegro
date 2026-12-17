@@ -690,6 +690,16 @@ def preservation_case(evaluation_case, execution_case, monkeypatch):
     inventory = {address: f"/fixture/{index}" for index, address in enumerate(owned)}
     status.update(resources=inventory, sizing_fingerprint=record["sizing"]["fingerprint"])
     resources = {addr: {"id": inventory[addr], "name": name} for addr, name in owned.items()}
+    for address, image in (
+        (synthetic_plan.JOB, record["release"]["image"] + "@" + record["release"]["digest"]),
+        (
+            synthetic_plan.CONTROLLER,
+            "ghcr.io/perfectthymetech/allegro/synthetic-control@"
+            + app["synthetic_controller"]["digest"],
+        ),
+    ):
+        resources[address]["template"] = [{"container": [{"image": image}]}]
+    resources["module.foundation.azurerm_storage_account.this"] = {"id": "/foundation/store"}
     services = {
         "model_account_id": inventory['azurerm_cognitive_account.synthetic["model"]'],
         "language_account_id": inventory['azurerm_cognitive_account.synthetic["language"]'],
@@ -812,6 +822,8 @@ def test_preservation_rechecks_the_exact_reviewed_plan(preservation_case, change
     import synthetic_plan
 
     assert manifest["boundary_sha256"] == synthetic_plan.state_digest(proof["reviewed"])
+    review = next(v for k, v in blobs.items() if k.endswith("/review.txt"))
+    assert b"class: preserve" in review and manifest["boundary_sha256"].encode() in review
     assert "fixture-state" not in json.dumps(manifest)
     assert plan["changes"] == len(changed) + bool(changed)
     deliver("apply", plan["plan_sha256"])
@@ -851,6 +863,13 @@ def test_preservation_rechecks_the_exact_reviewed_plan(preservation_case, change
         "deferred",
         "incomplete",
         "wrong_image",
+        "mismatched_job",
+        "missing_dependency",
+        "foundation_write",
+        "old_observation",
+        "failed_plan",
+        "access_unknown",
+        "extra_action",
         "manifest_leaf",
         "lineage",
         "serial",
@@ -906,6 +925,31 @@ def test_preservation_refuses_uncertainty_at_each_gate(preservation_case, operat
         doc["complete"] = False
     elif fault == "wrong_image":
         app_change["change"]["after"]["template"][0]["container"][0]["image"] = "other:latest"
+    elif fault == "mismatched_job":
+        import synthetic_plan
+
+        address = synthetic_plan.JOB
+        item = next(row for row in changes if row["address"] == address)
+        for view in (doc["planned_values"], doc["prior_state"]["values"]):
+            row = next(r for r in view["root_module"]["resources"] if r["address"] == address)
+            row["values"]["template"][0]["container"][0]["image"] = "other:latest"
+        for snapshot in (observed, proof["reviewed"]):
+            snapshot["resources"][address]["template"][0]["container"][0]["image"] = "other:latest"
+        for side in ("before", "after"):
+            item["change"][side]["template"][0]["container"][0]["image"] = "other:latest"
+    elif fault == "missing_dependency":
+        for snapshot in (observed, proof["reviewed"]):
+            del snapshot["dependencies"]["routing"]
+    elif fault == "foundation_write":
+        changes[-3]["change"].update(actions=["update"], after={"id": "/foundation/other"})
+    elif fault == "old_observation":
+        proof["observed_at"] = 1
+    elif fault == "failed_plan":
+        doc["errored"] = True
+    elif fault == "access_unknown":
+        doc["proposed_unknown"] = {"outputs": {"evaluation_services": True}}
+    elif fault == "extra_action":
+        doc["action_invocations"] = [{"type": "other"}]
     elif fault == "manifest_leaf":
         doc["output_changes"]["environment_manifest"]["after"]["other"] = True
     elif fault == "lineage":
@@ -948,6 +992,31 @@ def test_preservation_without_trusted_source_refuses_even_noop(preservation_case
     with pytest.raises(ValueError, match="synthetic"):
         deliver()
     assert not any(c[:3] == ["az", "storage", "blob"] for c in commands)
+
+
+def test_preservation_expires_during_final_evidence_check(
+    preservation_case, evaluation_case, monkeypatch
+):
+    module = evaluation_case[0]
+    deliver, commands, _, _, _, proof, *_ = preservation_case("runtime")
+    digest = deliver()["plan_sha256"]
+    original = module.verify_evaluation_evidence
+    clock = [module.time.time()]
+    monkeypatch.setattr(module.time, "time", lambda: clock[0])
+    proof["valid_until"] = clock[0] + 20
+    checks = 0
+
+    def verify(inputs):
+        nonlocal checks
+        original(inputs)
+        checks += 1
+        if checks == 2:
+            clock[0] = proof["valid_until"]
+
+    monkeypatch.setattr(module, "verify_evaluation_evidence", verify)
+    with pytest.raises(ValueError, match="synthetic_preservation_expired"):
+        deliver("apply", digest)
+    assert not any(c[:2] == ["terraform", "apply"] for c in commands)
 
 
 @pytest.mark.parametrize("component", ["job", "controller"])

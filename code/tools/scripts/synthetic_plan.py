@@ -67,6 +67,20 @@ def _synthetic(address: str) -> bool:
     )
 
 
+def _check_image(address: str, values: Record, app: Record) -> None:
+    release = app["synthetic_evaluation"]["release"]
+    image = (
+        "ghcr.io/perfectthymetech/allegro/synthetic-control@"
+        + app["synthetic_controller"]["digest"]
+        if address == CONTROLLER
+        else f"{release['image']}@{release['digest']}"
+    )
+    templates = values.get("template", [])
+    containers = templates[0].get("container", []) if len(templates) == 1 else []
+    if len(containers) != 1 or containers[0].get("image") != image:
+        raise ValueError("synthetic_plan_image_mismatch")
+
+
 def check_changes(document: Record, app: Record, status: Record, destroy: bool) -> None:
     """Never use a whole-root destroy to retire. Check both plan and saved-plan JSON."""
     record = app.get("synthetic_evaluation", {"mode": "off"})
@@ -109,15 +123,7 @@ def check_changes(document: Record, app: Record, status: Record, destroy: bool) 
             if after.get("id") and after["id"] != prior.get(address):
                 raise ValueError("synthetic_resource_mismatch")
             if address in (CONTROLLER, JOB):
-                image = (
-                    "ghcr.io/perfectthymetech/allegro/synthetic-control@"
-                    + app["synthetic_controller"]["digest"]
-                    if address == CONTROLLER
-                    else f"{record['release']['image']}@{record['release']['digest']}"
-                )
-                containers = after.get("template", [{}])[0].get("container", [])
-                if len(containers) != 1 or containers[0].get("image") != image:
-                    raise ValueError("synthetic_plan_image_mismatch")
+                _check_image(address, after, app)
     if retiring and (not seen or seen != prior.keys()):
         raise ValueError("synthetic_incomplete_retirement")
     for name, output in document.get("output_changes", {}).items():
@@ -149,7 +155,7 @@ def _resources(module: Record, *, include_data: bool = False) -> dict[str, Recor
     return resources
 
 
-def state_digest(state: Record) -> str:
+def state_digest(state: Any) -> str:
     return hashlib.sha256(json.dumps(state, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
@@ -287,6 +293,8 @@ def preservation_digest(
             or (expected is not None and value["name"] != expected)
         ):
             raise ValueError("synthetic_inventory_mismatch")
+        if address in (JOB, CONTROLLER):
+            _check_image(address, value, app)
     services = {
         "model_account_id": inventory['azurerm_cognitive_account.synthetic["model"]'],
         "language_account_id": inventory['azurerm_cognitive_account.synthetic["language"]'],

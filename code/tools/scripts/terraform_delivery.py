@@ -18,6 +18,7 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -27,13 +28,20 @@ from uuid import UUID
 import httpx
 from ci import ROOT
 from synthetic_evidence import (
+    HASH,
     controller_errors,
     evidence_errors,
     positive_int,
     profile_errors,
     structure_errors,
 )
-from synthetic_plan import check_changes, require_activation_ready, state_digest
+from synthetic_plan import (
+    check_changes,
+    preservation_digest,
+    preservation_required,
+    require_activation_ready,
+    state_digest,
+)
 from synthetic_plan import freeze as evaluation_freeze
 from validate_environment import validate as validate_environment_files
 from verify_terraform import require_toolchain
@@ -278,9 +286,10 @@ def plan_manifest(
     *,
     now: float | None = None,
     destroy: bool = False,
+    boundary: str | None = None,
 ) -> dict[str, Any]:
     """Bind private plan bytes to exact source, workflow run, inputs and a one-day review window."""
-    return {
+    manifest: dict[str, Any] = {
         "schema_version": 1,
         "environment": inputs.environment,
         "stack": inputs.stack,
@@ -290,6 +299,11 @@ def plan_manifest(
         "created_at": time.time() if now is None else now,
         **binding,
     }
+    if boundary is not None:
+        if destroy or inputs.stack != "app_environment" or not HASH.fullmatch(boundary):
+            raise ValueError("terraform_plan_binding_invalid")
+        manifest.update({"schema_version": 2, "class": "preserve", "boundary_sha256": boundary})
+    return manifest
 
 
 def verify_plan(
@@ -300,23 +314,30 @@ def verify_plan(
     expected_digest: str,
     *,
     now: float | None = None,
-) -> None:
+) -> str | None:
     """Reject tampered, cross-run, changed-config or expired plans before apply."""
     try:
         current = time.time() if now is None else now
         created = manifest["created_at"]
+        boundary = manifest.get("boundary_sha256")
+        expected = plan_manifest(
+            inputs,
+            binding,
+            expected_digest,
+            now=created,
+            destroy=manifest["destroy"] is True,
+            boundary=boundary,
+        )
         if (
             type(created) not in (int, float)
             or not 0 <= current - created <= 86400
             or re.fullmatch(r"[a-f0-9]{64}", expected_digest) is None
             or not 0 < len(content) <= 64 * 1024 * 1024
             or hashlib.sha256(content).hexdigest() != expected_digest
-            or manifest
-            != plan_manifest(
-                inputs, binding, expected_digest, now=created, destroy=manifest["destroy"] is True
-            )
+            or state_digest(manifest) != state_digest(expected)
         ):
             raise ValueError("invalid_plan")
+        return boundary
     except ValueError, TypeError, KeyError:
         raise ValueError("terraform_plan_binding_invalid") from None
 
@@ -641,6 +662,13 @@ def delivery_environment(values: dict[str, str], stack: str = "") -> dict[str, s
     return cleaned
 
 
+def preservation_evidence(
+    inputs: DeliveryInputs, operation: str
+) -> AbstractContextManager[dict[str, Any]]:
+    """Only offline tests supply trusted observations and an exclusive freeze lease (#251)."""
+    raise ValueError("synthetic_preservation_unavailable")
+
+
 def deliver(
     inputs: DeliveryInputs,
     operation: str,
@@ -690,13 +718,34 @@ def deliver(
             # Provider and API exceptions may contain private state or response bodies.
             raise ValueError("synthetic_delivery_denied") from None
 
-    def inspect_plan(path: Path, status: dict[str, Any], destructive: bool) -> int:
+    def inspect_plan(
+        path: Path, status: dict[str, Any], destructive: bool, lease: ExitStack
+    ) -> tuple[int, str | None, float | None]:
         document = json.loads(
             command([binary, "show", "-json", str(path)]), object_pairs_hook=unique_object
         )
+        boundary = expires = None
         if inputs.stack == "app_environment":
-            check_changes(document, inputs.variables["app_environment"], status, destructive)
-        return plan_changes(document, allow_delete=destructive or evaluation["mode"] == "retire")
+            app = inputs.variables["app_environment"]
+            if evaluation["mode"] == "enabled" and preservation_required(document):
+                if destructive or runner is run_command:
+                    raise ValueError("synthetic_preservation_unavailable")
+                # Keep the same exclusive freeze through the last write, not just the read.
+                started = time.time()
+                try:
+                    proof = lease.enter_context(preservation_evidence(inputs, operation))
+                    if proof["observed_at"] < started:
+                        raise ValueError("stale_observation")
+                    boundary = preservation_digest(
+                        document, app, status, proof, fingerprint, time.time()
+                    )
+                    expires = proof["valid_until"]
+                except AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError:
+                    raise ValueError("synthetic_preservation_denied") from None
+            else:
+                check_changes(document, app, status, destructive)
+        changes = plan_changes(document, allow_delete=destructive or evaluation["mode"] == "retire")
+        return changes, boundary, expires
 
     if command(["git", "rev-parse", "HEAD"]).strip() != binding["source_sha"]:
         raise ValueError("terraform_source_mismatch")
@@ -798,7 +847,10 @@ def deliver(
 
     previous_umask = os.umask(0o077)
     try:
-        with tempfile.TemporaryDirectory(prefix="caller-tf-delivery-") as temporary:
+        with (
+            tempfile.TemporaryDirectory(prefix="caller-tf-delivery-") as temporary,
+            ExitStack() as lease,
+        ):
             directory = Path(temporary)
             variable_file = directory / "variables.tfvars.json"
             variable_file.write_text(json.dumps(inputs.variables), encoding="utf-8")
@@ -841,22 +893,26 @@ def deliver(
                 )
                 if not plan.is_file() or not 0 < plan.stat().st_size <= 64 * 1024 * 1024:
                     raise ValueError("terraform_plan_invalid")
-                changes = inspect_plan(plan, status, destroy)
+                changes, boundary, expires = inspect_plan(plan, status, destroy, lease)
                 if expect_no_changes and changes:
                     raise ValueError("terraform_unexpected_changes")
-                review.write_text(
-                    command([binary, "show", "-no-color", str(plan)]), encoding="utf-8"
-                )
+                text = command([binary, "show", "-no-color", str(plan)])
+                if boundary is not None:
+                    text = f"class: preserve\nboundary_sha256: {boundary}\n\n{text}"
+                review.write_text(text, encoding="utf-8")
                 digest = hashlib.sha256(plan.read_bytes()).hexdigest()
                 if inputs.fingerprint != fingerprint:
                     raise ValueError("terraform_configuration_changed")
                 manifest_path.write_text(
                     json.dumps(
-                        plan_manifest(inputs, binding, digest, destroy=destroy), sort_keys=True
+                        plan_manifest(inputs, binding, digest, destroy=destroy, boundary=boundary),
+                        sort_keys=True,
                     ),
                     encoding="utf-8",
                 )
                 for artifact in (plan, review, manifest_path):
+                    if expires is not None and time.time() >= expires:
+                        raise ValueError("synthetic_preservation_expired")
                     artifact.chmod(0o600)
                     blob("upload", artifact)
                 return {
@@ -871,7 +927,13 @@ def deliver(
             if not plan.is_file() or plan.stat().st_size > 64 * 1024 * 1024:
                 raise ValueError("terraform_plan_invalid")
             manifest = read_json(manifest_path)
-            verify_plan(inputs, binding, manifest, plan.read_bytes(), expected_digest)
+            saved_boundary = verify_plan(
+                inputs, binding, manifest, plan.read_bytes(), expected_digest
+            )
+            if saved_boundary is not None and (
+                operation != "apply" or evaluation["mode"] != "enabled"
+            ):
+                raise ValueError("synthetic_preservation_denied")
             command(initialization)
             destructive = manifest["destroy"] is True
             applied = directory / "applied.json"
@@ -898,24 +960,30 @@ def deliver(
                 except Exception:
                     raise ValueError("synthetic_enablement_denied") from None
                 return {"result": "synthetic_admission_enabled"}
-            inspect_plan(plan, guard(destructive), destructive)
+            changes, boundary, expires = inspect_plan(plan, guard(destructive), destructive, lease)
+            if boundary != saved_boundary:
+                raise ValueError("synthetic_preservation_changed")
             if inputs.fingerprint != fingerprint:
                 raise ValueError("terraform_configuration_changed")
             if evaluation["mode"] != "off":
                 verify_plan(inputs, binding, manifest, plan.read_bytes(), expected_digest)
             if evaluation["mode"] == "enabled":
                 verify_evaluation_evidence(inputs)
-            command(
-                [binary, "apply", "-input=false", "-no-color", "-lock-timeout=300s", str(plan)],
-                timeout=5400,
-            )
+            if expires is not None and time.time() >= expires:
+                raise ValueError("synthetic_preservation_expired")
+            preserved_noop = boundary is not None and not changes
+            if not preserved_noop:
+                command(
+                    [binary, "apply", "-input=false", "-no-color", "-lock-timeout=300s", str(plan)],
+                    timeout=5400,
+                )
             target = original.get("ENVIRONMENT_MANIFEST_PATH", "")
             if target and inputs.stack == "app_environment" and manifest["destroy"] is not True:
                 # The manifest names resources and settings only; it holds no secret value.
                 description = command([binary, "output", "-json", "environment_manifest"])
                 json.loads(description)
                 Path(target).write_text(description, encoding="utf-8")
-            if evaluation["mode"] == "enabled":
+            if evaluation["mode"] == "enabled" and boundary is None:
                 state = json.loads(
                     command([binary, "show", "-json"]), object_pairs_hook=unique_object
                 )
@@ -930,7 +998,7 @@ def deliver(
                 )
                 blob("upload", applied)
             return {
-                "result": "terraform_plan_applied",
+                "result": "terraform_no_changes" if preserved_noop else "terraform_plan_applied",
                 "plan_sha256": expected_digest,
                 "configuration_sha256": fingerprint,
             }

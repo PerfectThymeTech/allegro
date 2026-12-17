@@ -158,6 +158,27 @@ is verified by the offline tests.
    request. Neither marker proves activation. On uncertain delivery, confirm
    actual admission state, freeze through protected delivery and restart review;
    never delete a marker or retry an ambiguous activation.
+
+   **Application-only preservation is offline only (#251).** A frozen,
+   idle allocation must match the reviewed inventory, service outputs, state
+   lineage and serial, network, DNS, monitoring and effective access including
+   inherited grants. The only eligible writes are reviewed immutable image
+   digest changes on the existing runtime or management app and corresponding
+   manifest entries. A verified no-op issues no apply. Other application
+   resources, including any foundation resources, must remain unchanged;
+   no consumer grant is eligible. This rule does not require the independent
+   #183 foundation to be absent and does not alter ordinary off-mode delivery.
+
+   The private version 2 manifest binds `class: preserve` and `boundary_sha256`
+   alongside the existing whole-configuration, run, checksum and expiry
+   controls. Apply requires fresh independent proof under the same exclusive
+   freeze and recomputes the class from the exact saved bytes. This class
+   produces no activation receipt. The live proof source is unavailable:
+   refuse rather than use plan data, a flag or a mock as owner evidence.
+   On missing proof, changed state or uncertain apply, keep admission frozen,
+   reconcile state and access with the delivery owner and restart review
+   with a new plan. Never retry an uncertain write, turn evaluation off to
+   bypass the guard, or mix application changes with rotation or retirement.
 4. To retire, retain the controller binding and supply `retire` with the exact
    prior release. Require positive idle confirmation and zero dependent consumers.
    Review only deletion of the exact evaluation inventory from remote state
