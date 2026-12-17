@@ -1,6 +1,9 @@
 """Offline contracts for protected, exact-plan Terraform delivery."""
 
 import json
+from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -674,6 +677,277 @@ def test_evaluation_delivery_binds_plan_and_never_activates(evaluation_case):
     assert deliver("apply", digest)["result"] == "terraform_plan_applied"
     assert sum(c[:2] == ["terraform", "apply"] for c in commands) == 1
     assert not any("unfreeze" in str(c) for c in commands)
+
+
+@pytest.fixture
+def preservation_case(evaluation_case, execution_case, monkeypatch):
+    import synthetic_plan
+
+    module, deliver, commands, record, promotion, status, document, app = evaluation_case
+    blobs = execution_case[4]
+    names = record["names"]
+    owned = synthetic_plan.owned_names(names)
+    inventory = {address: f"/fixture/{index}" for index, address in enumerate(owned)}
+    status.update(resources=inventory, sizing_fingerprint=record["sizing"]["fingerprint"])
+    resources = {addr: {"id": inventory[addr], "name": name} for addr, name in owned.items()}
+    services = {
+        "model_account_id": inventory['azurerm_cognitive_account.synthetic["model"]'],
+        "language_account_id": inventory['azurerm_cognitive_account.synthetic["language"]'],
+        "model_endpoint": f"https://{names['model']}.openai.azure.com",
+        "language_endpoint": f"https://{names['language']}.cognitiveservices.azure.com",
+        "deployment": "gpt-6-luna",
+        "model_version": record["release"]["model_version"],
+    }
+    manifest = {}
+    for name in ("runtime", "management"):
+        image = app["container_apps"][name]["image"]
+        image.pop("tag", None)
+        image["digest"] = "sha256:" + "a" * 64
+        manifest[name] = {"id": f"/app/{name}", "image": image["digest"]}
+        resources[f"module.{name}_app.azurerm_container_app.this"] = {
+            "id": manifest[name]["id"],
+            "template": [{"container": [{"image": image["repository"] + "@" + image["digest"]}]}],
+            "ingress": [{"external_enabled": False}],
+        }
+    outputs = {
+        "evaluation_services": services,
+        "environment_manifest": {"container_apps": manifest},
+    }
+    dependencies = {
+        key: synthetic_plan.state_digest({"fixture": key})
+        for key in (
+            "environment",
+            "network",
+            "routing",
+            "endpoints",
+            "dns",
+            "ingress",
+            "storage",
+            "monitoring",
+            "alerts",
+            "identities",
+            "federation",
+            "roles",
+            "assignments",
+            "inherited_access",
+            "effective_access",
+            "consumers",
+        )
+    }
+    reviewed = {
+        "lineage": "fixture-state",
+        "serial": 7,
+        "resources": resources,
+        "outputs": outputs,
+        "dependencies": dependencies,
+        "release": deepcopy(record["release"]),
+        "controller_digest": app["synthetic_controller"]["digest"],
+        "sizing_fingerprint": status["sizing_fingerprint"],
+    }
+    proof = {"reviewed": reviewed, "observed": deepcopy(reviewed)}
+    reads = []
+
+    @contextmanager
+    def acquire(inputs, operation):
+        reads.append(operation)
+        now = module.time.time()
+        yield {"observed_at": now, "valid_until": now + 30, **proof}
+
+    def values(items, result):
+        return {
+            "root_module": {
+                "resources": [
+                    {"address": addr, "mode": "managed", "values": deepcopy(value)}
+                    for addr, value in items.items()
+                ]
+            },
+            "outputs": {k: {"value": deepcopy(v)} for k, v in result.items()},
+        }
+
+    def delta(before, after):
+        return {
+            "actions": ["no-op" if before == after else "update"],
+            "before": deepcopy(before),
+            "after": deepcopy(after),
+            "after_unknown": {},
+        }
+
+    def prepare(*changed, source=True):
+        if source:
+            monkeypatch.setattr(module, "preservation_evidence", acquire, raising=False)
+        planned = deepcopy(resources)
+        result = deepcopy(outputs)
+        for name in changed:
+            image = app["container_apps"][name]["image"]
+            image["digest"] = "sha256:" + "b" * 64
+            item = planned[f"module.{name}_app.azurerm_container_app.this"]
+            item["template"][0]["container"][0]["image"] = (
+                image["repository"] + "@" + image["digest"]
+            )
+            result["environment_manifest"]["container_apps"][name]["image"] = image["digest"]
+        configuration = replace(execution_case[1], environment="int").fingerprint
+        promotion["reviewed_configuration"] = proof["configuration_sha256"] = configuration
+        document.update(
+            complete=True,
+            errored=False,
+            prior_state={"values": values(resources, outputs)},
+            planned_values=values(planned, result),
+            resource_changes=[
+                {"address": addr, "mode": "managed", "change": delta(value, planned[addr])}
+                for addr, value in resources.items()
+            ],
+            output_changes={k: delta(v, result[k]) for k, v in outputs.items()},
+        )
+        return deliver, commands, blobs, document, status, proof, promotion, reads
+
+    return prepare
+
+
+@pytest.mark.parametrize("changed", [(), ("runtime",), ("management",), ("runtime", "management")])
+def test_preservation_rechecks_the_exact_reviewed_plan(preservation_case, changed):
+    deliver, commands, blobs, _, _, proof, _, reads = preservation_case(*changed)
+    plan = deliver()
+    manifest = json.loads(next(v for k, v in blobs.items() if k.endswith("/manifest.json")))
+    assert manifest["schema_version"] == 2 and manifest["class"] == "preserve"
+    import synthetic_plan
+
+    assert manifest["boundary_sha256"] == synthetic_plan.state_digest(proof["reviewed"])
+    assert "fixture-state" not in json.dumps(manifest)
+    assert plan["changes"] == len(changed) + bool(changed)
+    deliver("apply", plan["plan_sha256"])
+    assert reads == ["plan", "apply"]
+    assert sum(c[:2] == ["terraform", "plan"] for c in commands) == 1
+    applies = [c for c in commands if c[:2] == ["terraform", "apply"]]
+    assert len(applies) == int(bool(changed))
+    if applies:
+        assert "-lock-timeout=300s" in applies[0] and applies[0][-1].endswith("plan.tfplan")
+    assert not any(k.endswith(("/activation.json", "/applied.json")) for k in blobs)
+
+
+@pytest.mark.parametrize("operation", ["plan", "apply"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "inventory",
+        "output",
+        "network",
+        "dns",
+        "monitoring",
+        "inherited_access",
+        "grant",
+        "unknown",
+        "move",
+        "import",
+        "mixed",
+        "stale",
+        "freeze",
+        "approval",
+        "duplicate",
+        "missing",
+        "planned",
+        "ingress",
+        "data",
+        "drift",
+        "deferred",
+        "incomplete",
+        "wrong_image",
+        "manifest_leaf",
+        "lineage",
+        "serial",
+        "untrusted",
+    ],
+)
+def test_preservation_refuses_uncertainty_at_each_gate(preservation_case, operation, fault):
+    deliver, commands, _, doc, status, proof, promotion, _ = preservation_case("management")
+    digest = deliver()["plan_sha256"] if operation == "apply" else ""
+    commands.clear()
+    changes = doc["resource_changes"]
+    app_change = changes[-1]
+    observed = proof["observed"]
+    if fault == "inventory":
+        status["resources"].pop(next(iter(status["resources"])))
+    elif fault == "output":
+        doc["output_changes"]["evaluation_services"]["after"]["model_version"] = "other"
+    elif fault in ("network", "dns", "monitoring", "inherited_access"):
+        observed["dependencies"][fault] = "0" * 64
+    elif fault == "grant":
+        changes.append(
+            {"address": "azurerm_role_assignment.extra", "change": {"actions": ["create"]}}
+        )
+    elif fault == "unknown":
+        app_change["change"]["after_unknown"] = {"template": [{"container": [{"image": True}]}]}
+    elif fault == "move":
+        app_change["previous_address"] = "module.other"
+    elif fault == "import":
+        app_change["change"]["importing"] = {"id": "other"}
+    elif fault == "mixed":
+        changes[0]["change"]["actions"] = ["update"]
+    elif fault == "stale":
+        proof["valid_until"] = 1
+    elif fault == "freeze":
+        status["frozen"] = False
+    elif fault == "approval":
+        promotion["reviewed_configuration"] = "0" * 64
+    elif fault == "duplicate":
+        changes.append(deepcopy(changes[0]))
+    elif fault == "missing":
+        changes.pop(0)
+    elif fault == "planned":
+        doc["planned_values"]["root_module"]["resources"][0]["values"]["id"] = "other"
+    elif fault == "ingress":
+        app_change["change"]["after"]["ingress"][0]["external_enabled"] = 0
+    elif fault == "data":
+        changes.append({"address": "data.extra", "mode": "data", "change": {"actions": ["read"]}})
+    elif fault == "drift":
+        doc["resource_drift"] = [changes[0]]
+    elif fault == "deferred":
+        doc["deferred_changes"] = [changes[0]]
+    elif fault == "incomplete":
+        doc["complete"] = False
+    elif fault == "wrong_image":
+        app_change["change"]["after"]["template"][0]["container"][0]["image"] = "other:latest"
+    elif fault == "manifest_leaf":
+        doc["output_changes"]["environment_manifest"]["after"]["other"] = True
+    elif fault == "lineage":
+        observed["lineage"] = "other"
+    elif fault == "serial":
+        observed["serial"] += 1
+    elif fault == "untrusted":
+        proof["configuration_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="synthetic"):
+        deliver(operation, digest)
+    assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+
+
+@pytest.mark.parametrize("fault", ["bytes", "downgrade", "boundary", "expired", "rebaseline"])
+def test_preservation_does_not_trust_saved_class_or_changed_proof(preservation_case, fault):
+    deliver, commands, blobs, _, _, proof, *_ = preservation_case("runtime")
+    digest = deliver()["plan_sha256"]
+    key = next(k for k in blobs if k.endswith("/manifest.json"))
+    manifest = json.loads(blobs[key])
+    if fault == "bytes":
+        blobs[key.replace("manifest.json", "plan.tfplan")] += b"changed"
+    elif fault == "downgrade":
+        manifest["schema_version"] = 1
+        del manifest["class"], manifest["boundary_sha256"]
+    elif fault == "boundary":
+        manifest["boundary_sha256"] = "0" * 64
+    elif fault == "expired":
+        manifest["created_at"] -= 86401
+    else:
+        for snap in ("observed", "reviewed"):
+            proof[snap]["serial"] += 1
+    blobs[key] = json.dumps(manifest).encode()
+    with pytest.raises(ValueError, match="synthetic|terraform_plan_binding_invalid"):
+        deliver("apply", digest)
+    assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+
+
+def test_preservation_without_trusted_source_refuses_even_noop(preservation_case):
+    deliver, commands, *_ = preservation_case(source=False)
+    with pytest.raises(ValueError, match="synthetic"):
+        deliver()
+    assert not any(c[:3] == ["az", "storage", "blob"] for c in commands)
 
 
 @pytest.mark.parametrize("component", ["job", "controller"])
