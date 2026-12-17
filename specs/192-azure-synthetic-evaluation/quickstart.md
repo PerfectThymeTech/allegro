@@ -120,6 +120,18 @@ invalid [evidence item](data-model.md) named at both gates; exercise day
 missing owner confirmation, stale approval and unsafe deletion. Verify
 no candidate build without source review and no start on failed authorization.
 Default-off tests require no real images, approvals or Azure inputs.
+With an otherwise valid enabled fixture, vary one account at a time
+using lowercase alphanumeric labels and a single matching private DNS double:
+
+| Account | Host suffix | 63 characters | 64 characters |
+| --- | --- | --- | --- |
+| `names.model` | `openai.azure.com` | Configuration and private host accept | Both reject |
+| `names.language` | `cognitiveservices.azure.com` | Configuration and private host accept | Both reject |
+
+Expect only the affected name field and `invalid_format` from structural
+validation on rejection, no input echo and no provisioning. The suffix is
+outside the label length. Acceptance is not an approval or live DNS proof.
+
 Simulate missing controller review, missing cost controls and threshold
 breaches. Inject cancellation, missing
 completion, a second start and request 501 with doubles, not paid traffic.

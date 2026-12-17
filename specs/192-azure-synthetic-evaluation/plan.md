@@ -6,7 +6,7 @@
 
 The [post-review decision](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7789665595)
 supersedes the old consumer sequence. This is a design for fresh approval,
-not permission to implement, deploy or run. The two offline corrections below
+not permission to implement, deploy or run. The offline corrections below
 are required before merge; the platform and delivery holds are additional.
 
 [Pass 5 decisions](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7751694124)
@@ -168,6 +168,18 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    and the root's `tests/`; update `docs/testing.md` with required checks.
 
 ## Mandatory offline corrections
+
+### Account label compatibility (FR-001/010, US1/AC10, SC-001)
+
+Restore the T005/T021 boundary in `code/tools/scripts/synthetic_evidence.py`.
+Use the existing shared `ACCOUNT` full match for `names.model` and
+`names.language`: retain the two alphanumeric ends and allow at most 61
+interior characters, for 63 total. Both `validate_environment.py` and the
+plan/apply evidence checks already use `structure_errors`. Fail there, not
+after provisioning. Do not change other name rules, normalize input or
+relax `synthetic_protocol.private_host`, its service suffixes or IP pinning.
+The [boundary matrix](quickstart.md#offline-after-implementation) tests
+otherwise valid labels at both layers with no DNS or Azure calls.
 
 ### Original Start operation (FR-011/016/019, SC-003/004)
 

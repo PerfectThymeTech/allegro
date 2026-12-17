@@ -21,6 +21,12 @@ provisioning, not admission: the controller starts frozen. `retire` is an explic
 delete-only request tied to the last deployment, not an alternate enable mode.
 Do not accept an arbitrary image repository, endpoint, runner or model selector.
 
+In `Environment.names`, `model` and `language` are distinct account labels,
+each 2–63 ASCII characters inclusive. Use lowercase letters, digits and
+interior hyphens only; both ends must be alphanumeric. The limit applies
+to the label, not the complete hostname. Reject rather than rewrite invalid
+names. Controller, job and storage naming constraints are unchanged.
+
 Each evidence item has a unique fixed category, platform owner, observation
 date, optional earlier expiry and a non-sensitive value or opaque reference.
 Dates are ISO calendar dates in UTC. Reject future observations, expiry before

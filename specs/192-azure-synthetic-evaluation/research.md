@@ -17,6 +17,15 @@ not transfer approvals or relax any qualification or activation condition.
 
 ## Review corrections, 2026-12-17
 
+**Account label mismatch.** Reproduced [review 4955301816](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4955301816)
+offline at `4e6c5c7c`: `structure_errors` returned no errors for either
+account at 63 or 64 characters. With a matching private address double,
+`private_host` accepted 63 and rejected 64 for both service suffixes.
+The validator permits two endpoints plus 62 interior characters, while
+the private client caps the entire label at 63. Reject at configuration
+validation instead of changing the client or truncating a reviewed identity.
+This is pre-fix evidence, not proof of implementation or Azure acceptance.
+
 [Review 6382370138](https://github.com/PerfectThymeTech/allegro/pull/193#pullrequestreview-6382370138)
 and [maintainer direction](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7789665595)
 make both offline fixes mandatory. The earlier #183 sequencing and ordering

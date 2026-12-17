@@ -69,6 +69,10 @@ For a deployment:
   fresh review. Initial deployment and updates leave admission frozen.
   Only protected delivery may enable it after checking owner review of
   the [cost controls](../data-model.md#capacity-and-cost) and alert routing.
+- Validate both [account labels](../data-model.md#evaluation-environment-and-evidence)
+  before plan and apply. A valid 63-character label passes this check only;
+  a 64-character label returns `invalid_format` on `names.model` or
+  `names.language`, never the submitted value. Do not truncate or substitute.
 - Validate all [evidence](../data-model.md#evaluation-environment-and-evidence),
   recompute [sizing](../data-model.md#capacity-and-cost) and verify the published
   binding before plan and immediately before applying the same private saved
