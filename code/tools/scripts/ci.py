@@ -8,6 +8,7 @@ public indexes.
 """
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import warnings
 from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -68,6 +70,7 @@ class ChildOutput:
         self.oversized = False
         self.size = 0
         self.rows: deque[dict[str, str]] = deque(maxlen=64)
+        self.failures: list[dict[str, str]] = []
 
     def drain(self, stream: BinaryIO) -> None:
         with stream:
@@ -97,7 +100,14 @@ class ChildOutput:
             row = json.loads(line)
         except ValueError, RecursionError:
             return
-        if not isinstance(row, dict) or row.get("outcome") not in ("success", "failure"):
+        if not isinstance(row, dict):
+            return
+        if set(row) == {"pytest_failure"} and len(self.failures) < 8:
+            failure = row["pytest_failure"]
+            if isinstance(failure, dict) and failure.get("outcome") == "failed":
+                self.failures.append(failure)
+            return
+        if row.get("outcome") not in ("success", "failure"):
             return
         if row.get("event") not in (
             "test.admission",
@@ -537,6 +547,85 @@ def owned_process(
             job.kernel.CloseHandle(job.handle)
 
 
+def indexed_tests(path: str) -> set[str]:
+    """Resolve a bounded, regular stage-zero blob without trusting the generated copy."""
+
+    def read(*args: str) -> bytes:
+        return subprocess.run(
+            ["git", *args],
+            cwd=checkout_root(),
+            capture_output=True,
+            timeout=5,
+            check=True,
+            env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_NO_REPLACE_OBJECTS": "1"},
+        ).stdout
+
+    try:
+        entry = read(
+            "ls-files",
+            "-z",
+            "--format=%(objectmode) %(objectname) %(objectsize) %(stage) %(path)",
+            "--",
+            path,
+        )
+        mode, oid, size, stage, name = entry.split(b" ", 4)
+        if (
+            mode not in (b"100644", b"100755")
+            or stage != b"0"
+            or name != path.encode() + b"\0"
+            or not 0 < int(size) <= 1024 * 1024
+        ):
+            return set()
+        source = read("cat-file", "blob", oid.decode("ascii"))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            tree = ast.parse(source.decode("utf-8"))
+    except OSError, subprocess.SubprocessError, SyntaxError, ValueError, RecursionError, Warning:
+        return set()
+    return {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+def pytest_summary(output: ChildOutput) -> str:
+    """Rebuild each row from tracked test definitions, not untrusted subprocess text."""
+    rows = []
+    definitions = {}
+    for failure in output.failures:
+        path = failure.get("path")
+        function = failure.get("function")
+        if (
+            not isinstance(path, str)
+            or len(path) > 200
+            or not re.fullmatch(r"code/management/tests/(?:[a-z0-9_]+/)*test_[a-z0-9_]+\.py", path)
+            or not isinstance(function, str)
+            or not re.fullmatch(r"test_[a-zA-Z0-9_]{1,120}", function)
+        ):
+            continue
+        if path not in definitions:
+            definitions[path] = indexed_tests(path)
+        if function not in definitions[path]:
+            continue
+        safe = {"path": path, "function": function, "outcome": "failed"}
+        if failure.get("exception") in (
+            "AssertionError",
+            "ValueError",
+            "RuntimeError",
+            "TypeError",
+            "TimeoutError",
+            "KeyError",
+            "IndexError",
+            "AttributeError",
+            "OSError",
+            "Failed",
+        ):
+            safe["exception"] = failure["exception"]
+        rows.append(safe)
+    return json.dumps(rows, separators=(",", ":")) if rows else "unclassified"
+
+
 def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: int = 1800) -> None:
     run("uv", "lock", "--check", "--offline", "--project", "code/management")
     with management_workspace() as work:
@@ -544,14 +633,25 @@ def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: i
         if ui_url is not None:
             values["CALLER_UI_URL"] = ui_url
         for command in commands:
+            env = values
+            if command[:2] == ("-m", "pytest"):
+                env = {
+                    **values,
+                    "PYTHONPATH": values["PYTHONPATH"] + os.pathsep + str(Path(__file__).parent),
+                    "PYTEST_ADDOPTS": values.get("PYTEST_ADDOPTS", "")
+                    + " -p no:cacheprovider -p pytest_summary",
+                }
             with owned_process(
                 [str(project_python("management")), *command],
                 cwd=work / "code/management",
-                env=values,
+                env=env,
             ) as (process, log):
                 result = process.wait(timeout=timeout)
             if result:
                 phase = command[1] if command[0] == "-m" else "initialization"
+                if phase == "pytest":
+                    # Exit both CLI entry points without a supervisor traceback or absolute paths.
+                    raise SystemExit(f"management_pytest_failed:{pytest_summary(log)}")
                 raise RuntimeError(f"management_{phase}_failed:{build_failure_category(log)}")
 
 

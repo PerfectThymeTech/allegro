@@ -16,6 +16,14 @@ project. Quick tests initialize only the web skeleton; the full suite initialize
 project before pytest. Each invocation uses current working inputs and its own ignored
 directory. A `frontend_lock_conflict` preserves the original edits: inspect them and retry.
 
+On failure, `management_pytest_failed` reports at most eight JSON records. Each
+identifies a repository-relative management test path and function verified against
+the Git index, the failed outcome and, when recognized, a fixed exception class.
+Parameter IDs and values, assertion and exception text, captured output, local
+settings and tracebacks are never forwarded. The disposable pytest invocation
+disables the node-ID cache. An unverifiable location is omitted; if none can be
+verified the command still fails with `unclassified`.
+
 The full management suite takes several minutes because it builds a frontend and starts an owned
 runtime process for each editor host (the compiled frontend bakes in the host's origin port, so it
 is not shared between hosts). The editor-host cases are timing-sensitive: do not run other heavy

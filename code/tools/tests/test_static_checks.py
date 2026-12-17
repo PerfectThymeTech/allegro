@@ -678,6 +678,93 @@ def test_generation_failure_never_prints_child_settings(
     assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
 
 
+def test_management_pytest_summary_excludes_parameter_ids_and_failure_text(generation, monkeypatch):
+    ci, _ = generation
+    tests = ci.ROOT / "code/management/tests"
+    tests.mkdir()
+    test = tests / "test_private.py"
+    test.write_text(
+        "import os, pytest\n"
+        "value = os.environ['SYNTHETIC_SETTING']\n"
+        "@pytest.mark.parametrize('setting', [value], ids=[value])\n"
+        "def test_hidden(setting):\n"
+        "    print(setting)\n"
+        "    assert False, setting\n"
+        "def test_unknown():\n"
+        "    raise type('PrivateValue', (Exception,), {})(value)\n"
+    )
+    subprocess.run(["git", "add", "code/management/tests"], cwd=ci.ROOT, check=True)
+    monkeypatch.setenv("SYNTHETIC_SETTING", "registry=https://" + "feedproxy" + ".example.invalid")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys,pathlib; sys.path.insert(0,sys.argv[1]); import ci; "
+            "ci.ROOT=pathlib.Path.cwd(); ci.run=lambda *args: None; "
+            "ci.project_python=lambda project: pathlib.Path(sys.executable); "
+            "ci.management(('-m','pytest','-q','--tb=short'))",
+            str(SCRIPTS),
+        ],
+        cwd=ci.ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if any(
+        marker in stream
+        for stream in (result.stdout, result.stderr)
+        for marker in (
+            "registry=",
+            "feedproxy",
+            "PrivateValue",
+            str(ci.ROOT),
+            "assert False",
+            "Traceback",
+        )
+    ):
+        pytest.fail("pytest_summary_disclosed_private_output", pytrace=False)
+    assert result.returncode == 1 and not result.stdout
+    message = result.stderr.strip()
+    prefix = "management_pytest_failed:"
+    assert message.startswith(prefix)
+    path = "code/management/tests/test_private.py"
+    assert json.loads(message.removeprefix(prefix)) == [
+        {
+            "path": path,
+            "function": "test_hidden",
+            "outcome": "failed",
+            "exception": "AssertionError",
+        },
+        {"path": path, "function": "test_unknown", "outcome": "failed"},
+    ]
+
+
+def test_pytest_summary_validates_indexed_definitions_and_bounds_rows(generation):
+    ci, _ = generation
+    path = "code/management/tests/test_examples.py"
+    test = ci.ROOT / path
+    test.parent.mkdir()
+    test.write_text("async def test_example(): pass\n")
+    subprocess.run(["git", "add", path], cwd=ci.ROOT, check=True)
+    test.write_text("def test_unindexed(): pass\n")
+    valid = {"path": path, "function": "test_example", "outcome": "failed"}
+    output = ci.ChildOutput()
+    for invalid in (
+        {"path": str(test)},
+        {"path": "code/management/tests/../test_examples.py"},
+        {"path": "code/management/tests/test_untracked.py"},
+        {"function": "test_example[sensitive]"},
+        {"function": "test_unindexed"},
+        {"outcome": "failed: sensitive"},
+    ):
+        output.feed(json.dumps({"pytest_failure": valid | invalid}).encode() + b"\n")
+    assert ci.pytest_summary(output) == "unclassified"
+    output = ci.ChildOutput()
+    row = valid | {"exception": "Error: sensitive", "extra": "sensitive"}
+    output.feed((json.dumps({"pytest_failure": row}).encode() + b"\n") * 20)
+    assert json.loads(ci.pytest_summary(output)) == [valid] * 8
+
+
 def test_nested_generation_uses_the_outer_fallback_lock(generation, monkeypatch):
     ci, lock = generation
     with ci.management_workspace() as outer:
