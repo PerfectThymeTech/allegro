@@ -404,6 +404,70 @@ def test_failed_first_attempt_signals_only_durable_owner_work(erasure):
         telemetry.close()
 
 
+def test_quiet_run_check_survives_outage_and_clears_only_after_completion(erasure):
+    from management_app.observability import Telemetry
+    from management_app.services.recording_expiry import Expiry
+
+    erasure.blobs.add(member(1))
+    erasure.blobs.fault = "unavailable"
+    remove(erasure, 503)
+    erasure.clock.return_value += timedelta(hours=2)
+    restart(erasure)
+    telemetry = Telemetry("management", "local")
+    monitor = Expiry(erasure.gate.service, telemetry)
+    try:
+        asyncio.run(monitor.check_pending())
+        assert telemetry.events[-1]["stalled"] == "1"
+        remove(erasure, 503)
+        erasure.container.offline = True
+        asyncio.run(monitor.check_pending())
+        failed = telemetry.events[-1]
+        assert failed["reason_code"] == "audit_unavailable" and "stalled" not in failed
+        erasure.container.offline = False
+        asyncio.run(monitor.check_pending())
+        assert telemetry.events[-1]["stalled"] == "1"
+        erasure.blobs.fault = None
+        remove(erasure, 204)
+        asyncio.run(monitor.check_pending())
+        assert telemetry.events[-1]["stalled"] == "0"
+        assert erasure.container.queries == len(telemetry.events) == 4
+        assert all(e["event"] == "recording.run_check" for e in telemetry.events)
+        assert all(value not in str(telemetry.events) for value in (RUN, OWNER, "private-"))
+    finally:
+        telemetry.close()
+
+
+def test_pending_monitor_runs_while_expiry_is_busy_and_stops_on_shutdown(erasure):
+    from management_app.services.recording_expiry import Expiry
+
+    async def scenario():
+        monitor = Expiry(erasure.gate.service, erasure.telemetry)
+        sweeping, second = asyncio.Event(), asyncio.Event()
+
+        async def busy():
+            sweeping.set()
+            await asyncio.Event().wait()
+
+        async def tick(delay):
+            assert 0 < delay <= 60
+            if erasure.container.queries == 2:
+                second.set()
+                await asyncio.Event().wait()
+
+        monitor.sweep = busy
+        with patch("management_app.services.recording_expiry.asyncio.sleep", tick):
+            task = asyncio.create_task(monitor.run())
+            async with asyncio.timeout(2):
+                await sweeping.wait()
+                await second.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert erasure.container.queries == 2 and not erasure.blobs.pages
+
+    asyncio.run(scenario())
+
+
 def test_completed_run_cannot_mask_invalid_retry_audit_outage(erasure):
     erasure.blobs.add(member(1))
     remove(erasure, 204)

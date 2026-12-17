@@ -69,6 +69,9 @@ def test_recording_action_events_exclude_raw_targets_content_and_errors(caplog):
             telemetry.event("recording.played", "failure", reason=PRIVATE_VALUE)
         with pytest.raises(ValueError):
             telemetry.event("recording.started", "success", reason="accepted")
+        for fields in ({"stalled": True}, {"stalled": 2}, {"stalled": 1, "run_id": run}):
+            with pytest.raises(ValueError):
+                telemetry.event("recording.run_check", "success", reason="complete", fields=fields)
         with pytest.raises(ValueError):
             telemetry.event("request", "success", fields={"recording_id": recording})
         assert telemetry.events == events

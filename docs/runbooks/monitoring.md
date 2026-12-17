@@ -305,17 +305,24 @@ They evaluate every five minutes through the environment action group. Follow th
 | `overdue` | `recording.sweep` reports `lag_seconds` over 7,200 in 5 minutes | Oldest overdue start, lifecycle, delete grants and audit |
 | `heartbeat` | No successful sweep in 2 hours | Management replicas, binding, scan failures and log ingestion |
 | `audit` | Latest reason for a correlation is `audit_unavailable` and first failure at least 5 minutes ago (15-minute window) | Cosmos availability and pending outcomes |
-| `pending` | Unfinished run erasure with no progress for at least 5 minutes (1-hour window) | Owner retries, drain, version conflicts and checkpoint writes |
+| `pending` | Any owner erasure stalled for 5 minutes, or no successful durable check in 5 minutes | Check `recording.run_check`, audit connectivity, drain, version conflicts and checkpoint writes |
 
 Compare `recording.started`, `recording.refused`, `recording.finished` and `recording.failed`
 by outcome and fixed reason. Check `caller.recording.workers`, recording queue saturation and
 `caller.recording.store.duration`. `recording.played` covers audio ranges and peaks (reason
 `peaks` on success); `recording.deleted` covers individual and system expiry actions;
 `recording.run_deleted` reports counts and marks a pending owner checkpoint with
-`owner_pending=1`, even on a first `503` without a prior `202`. The five-minute clock
-starts at the first pending event and resets only on `progress=1` (a checkpoint or count
-advanced), not on repeated failures. Separate denials and invalid retries do not mark
-pending work. A `delete_run` completion clears the alert for that run reference.
+`owner_pending=1`, even on a first `503` without a prior `202`. These request events
+aid diagnosis; their age does not determine whether an operation is still pending.
+
+At startup and every minute, management checks durable pending owner audits independently
+of the hourly sweep. `recording.run_check` reports only `stalled=1` or `0`. The latest
+successful sample in 15 minutes drives the alert. A failed check cannot clear a stall.
+The five-minute clock starts at reservation and resets only on a confirmed checkpoint or
+count change, never on a retry alone. Separate refusals do not qualify. Progress or
+completion clears that run at the next successful check; another stalled run keeps the
+alert active. Missing or stale checks require investigation even if no requests arrived.
+
 Compare stream saturation,
 `caller.recording.duration` by operation and `caller.recording.sweep.lag`. First byte is not
 proof of rendered audio. Correlate by opaque references, never by exporting raw paths, text,

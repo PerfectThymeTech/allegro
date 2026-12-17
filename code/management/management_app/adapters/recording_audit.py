@@ -3,7 +3,7 @@
 import asyncio
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -26,9 +26,19 @@ from management_app.models.recording import (
 
 AUDIT_TTL = 86400
 RUN_TTL = 31 * AUDIT_TTL
+STALL_AFTER = timedelta(minutes=5)
+STALLED_QUERY = (
+    "SELECT TOP 1 VALUE 1 FROM c WHERE c.action = 'delete_run' AND c.outcome = 'pending' "
+    "AND IS_DEFINED(c.checkpoint) AND (c.lastProgressMs <= @cutoff OR "
+    "(NOT IS_DEFINED(c.lastProgressMs) AND DateTimeToTimestamp(c.timestamp) <= @cutoff))"
+)
 
 
 class CallAuditContainer(AuditContainer, Protocol):
+    def query_items(
+        self, *, query: str, parameters: list[dict[str, object]], max_item_count: int
+    ) -> AsyncIterable[object]: ...
+
     async def replace_item(
         self,
         *,
@@ -115,6 +125,24 @@ class RecordingAudit:
         if saved and saved.record.run_id != run_id:
             raise AuditUnavailable
         return saved
+
+    async def stalled(self) -> bool:
+        """One bounded existence query across the environment's owner partitions."""
+        cutoff = int((self.clock() - STALL_AFTER).timestamp() * 1000)
+        try:
+            async with asyncio.timeout(2):
+                rows = self.container.query_items(
+                    query=STALLED_QUERY,
+                    parameters=[{"name": "@cutoff", "value": cutoff}],
+                    max_item_count=1,
+                )
+                async for value in rows:
+                    if type(value) is not int or value != 1:
+                        raise AuditUnavailable
+                    return True
+                return False
+        except Exception:
+            raise AuditUnavailable from None
 
     async def expiry(self, identifier: str, expires: datetime) -> Reservation:
         digest = hashlib.sha256(
@@ -203,6 +231,7 @@ class RecordingAudit:
             runId=target if run and RUN.fullmatch(target) else None,
             deletedCount=0 if run else None,
             checkpoint=Checkpoint(phase="verify") if owner_run else None,
+            lastProgressMs=int(now.timestamp() * 1000) if owner_run else None,
             correlationId=uuid4().hex,
             ttl=RUN_TTL if owner_run else AUDIT_TTL,
         )
@@ -230,11 +259,18 @@ class RecordingAudit:
         fields = current.model_dump()
         if current.checkpoint and outcome == "success":
             fields["checkpoint"] = Checkpoint(phase="done")
+            fields["last_progress_ms"] = None
         elif checkpoint is not None:
             fields["checkpoint"] = checkpoint
         if deleted_count is not None:
             if current.deleted_count is None or deleted_count < current.deleted_count:
                 raise AuditUnavailable
             fields["deleted_count"] = deleted_count
+        # Commit progress atomically with the conditional checkpoint, never on a retry alone.
+        advanced = (checkpoint is not None and checkpoint != current.checkpoint) or (
+            deleted_count is not None and deleted_count != current.deleted_count
+        )
+        if current.checkpoint and outcome == "pending" and advanced:
+            fields["last_progress_ms"] = int(self.clock().timestamp() * 1000)
         updated = Audit.model_validate(fields | {"outcome": outcome, "reason": reason, "ttl": ttl})
         return await self._write(updated, reservation)

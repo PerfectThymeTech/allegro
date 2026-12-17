@@ -54,6 +54,7 @@ class Audit(TestMetadata):
     run_id: RunId | None = Field(default=None, alias="runId")
     deleted_count: int | None = Field(default=None, alias="deletedCount", ge=0, le=2**31 - 1)
     checkpoint: Checkpoint | None = None
+    last_progress_ms: int | None = Field(default=None, alias="lastProgressMs", ge=0)
     outcome: Outcome = "pending"
     reason: Reason = "pending"
     correlation_id: RunId = Field(alias="correlationId")
@@ -64,6 +65,8 @@ class Audit(TestMetadata):
         run = self.action == "delete_run"
         progress = self.checkpoint
         if self.day_bucket.startswith("run-") != (progress is not None):
+            raise ValueError("invalid_checkpoint")
+        if self.last_progress_ms is not None and (not progress or self.outcome != "pending"):
             raise ValueError("invalid_checkpoint")
         if progress and (
             (progress.phase == "done") != (self.outcome == "success")

@@ -164,15 +164,15 @@ run "private_recordings_survive_disabled_capture" {
 
   assert {
     condition = (
-      azurerm_monitor_scheduled_query_rules_alert_v2.recordings["pending"].window_duration == "PT1H" &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.recordings["pending"].window_duration == "PT15M" &&
       alltrue([for clause in [
-        "toint(entry.owner_pending) == 1",
-        "progressed = maxif(TimeGenerated, toint(entry.progress) == 1)",
-        "finished = countif(reason == 'delete_run') by tostring(entry.run_ref)",
-        "finished == 0 and coalesce(progressed, firstSeen) <= ago(5m)"
+        "eventName == 'recording.run_check' and reason == 'complete'",
+        "stalled = toint(entry.stalled)",
+        "arg_max(TimeGenerated, stalled)",
+        "isnull(TimeGenerated) or TimeGenerated <= ago(5m) or stalled == 1"
       ] : strcontains(one(azurerm_monitor_scheduled_query_rules_alert_v2.recordings["pending"].criteria).query, clause)])
     )
-    error_message = "Include failed pending owner attempts, alert five minutes after first sight or last progress, and clear on completion."
+    error_message = "Use the latest durable stall check, not request history, and fail closed on missing or stale checks."
   }
 
   assert {

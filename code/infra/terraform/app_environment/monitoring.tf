@@ -39,19 +39,19 @@ locals {
     audit = {
       window = "PT15M"
       query  = <<-KQL
-          | where eventName startswith 'recording.'
+          | where eventName startswith 'recording.' and eventName != 'recording.run_check'
           | summarize firstFailure = minif(TimeGenerated, reason == 'audit_unavailable'), arg_max(TimeGenerated, reason) by tostring(entry.correlation_id)
           | where reason == 'audit_unavailable' and firstFailure <= ago(5m)
           | summarize Count = count()
         KQL
     }
     pending = {
-      window = "PT1H"
+      window = "PT15M"
       query  = <<-KQL
-          | where eventName == 'recording.run_deleted' and (toint(entry.owner_pending) == 1 or reason in ('pending', 'delete_run'))
-          | summarize firstSeen = min(TimeGenerated), progressed = maxif(TimeGenerated, toint(entry.progress) == 1), finished = countif(reason == 'delete_run') by tostring(entry.run_ref)
-          | where finished == 0 and coalesce(progressed, firstSeen) <= ago(5m)
-          | summarize Count = count()
+          | where eventName == 'recording.run_check' and reason == 'complete'
+          | extend stalled = toint(entry.stalled)
+          | summarize arg_max(TimeGenerated, stalled)
+          | project Count = iff(isnull(TimeGenerated) or TimeGenerated <= ago(5m) or stalled == 1, 1, 0)
         KQL
     }
   }

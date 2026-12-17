@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
@@ -22,6 +22,23 @@ class Container:
         self.documents = {}
         self.offline = self.lose_reply = self.reject_replace = False
         self.writes = 0
+        self.queries = 0
+
+    async def query_items(self, *, query, parameters, max_item_count):
+        self.queries += 1
+        assert max_item_count == 1 and query.startswith("SELECT TOP 1 VALUE 1 ")
+        assert "c.action = 'delete_run'" in query and "c.outcome = 'pending'" in query
+        assert "IS_DEFINED(c.checkpoint)" in query and "c.lastProgressMs <= @cutoff" in query
+        if self.offline:
+            raise TimeoutError("private-store-detail")
+        (cutoff,) = parameters
+        assert cutoff["name"] == "@cutoff"
+        for item in self.documents.values():
+            if item["outcome"] == "pending" and "checkpoint" in item:
+                start = datetime.fromisoformat(item["timestamp"])
+                if item.get("lastProgressMs", int(start.timestamp() * 1000)) <= cutoff["value"]:
+                    yield 1
+                    return
 
     async def read_item(self, *, item, partition_key, initial_headers):
         assert initial_headers == {"x-ms-consistency-level": "Session"}
@@ -107,6 +124,74 @@ def test_run_retries_across_midnight_keep_one_owner_count_and_absolute_ttl(audit
     (item,) = container.documents.values()
     assert item["actor"] == OWNER and item["ttl"] == 86400
     assert item["runId"] == RUN and item["deletedCount"] == 4
+
+
+def test_pending_monitor_uses_durable_progress_not_retry_or_request_time(audit):
+    from management_app.adapters.recording_audit import AuditUnavailable, RecordingAudit
+    from management_app.models.recording import Checkpoint
+
+    repository, container, clock = audit
+
+    async def scenario():
+        # A separate, unconfirmed refusal has no owner checkpoint.
+        await repository.reserve("delete_run", RUN, OWNER)
+        clock.return_value += timedelta(minutes=10)
+        assert not await repository.stalled()
+        first = await repository.reserve("delete_run", RUN, OWNER, owner_run=True)
+        current = await repository.complete(first, "failure", "storage_unavailable")
+        clock.return_value += timedelta(seconds=299)
+        assert not await repository.stalled()
+        clock.return_value += timedelta(seconds=1)
+        assert await repository.stalled()
+        clock.return_value += timedelta(hours=2)
+        restarted = RecordingAudit(container, "int", clock)
+        assert await restarted.stalled()
+        retry = await restarted.reserve("delete_run", RUN, OWNER, owner_run=True)
+        assert retry == current
+        current = await restarted.complete(retry, "pending", "pending")
+        assert await restarted.stalled()
+        progress = Checkpoint(phase="verify", cursor="private-continuation")
+        current = await restarted.complete(current, "pending", "pending", checkpoint=progress)
+        assert not await restarted.stalled()
+        clock.return_value += timedelta(seconds=299)
+        current = await restarted.complete(current, "pending", "pending", checkpoint=progress)
+        assert not await restarted.stalled()
+        clock.return_value += timedelta(seconds=1)
+        assert await restarted.stalled()
+        assert current.record.timestamp == first.record.timestamp
+        assert current.record.ttl < first.record.ttl
+        container.reject_replace = True
+        with pytest.raises(AuditUnavailable):
+            await restarted.complete(current, "pending", "pending", deleted_count=1)
+        assert await restarted.stalled()
+        container.reject_replace = False
+        current = await restarted.complete(current, "pending", "pending", deleted_count=1)
+        assert not await restarted.stalled()
+        clock.return_value += timedelta(hours=2)
+        assert await restarted.stalled()
+        await restarted.complete(current, "success", "delete_run")
+        assert not await restarted.stalled()
+
+    asyncio.run(scenario())
+
+
+def test_legacy_pending_owner_survives_another_runs_completion(audit):
+    repository, container, clock = audit
+
+    async def scenario():
+        first = await repository.reserve("delete_run", RUN, OWNER, owner_run=True)
+        (legacy,) = container.documents.values()
+        del legacy["lastProgressMs"]
+        other = await repository.reserve("delete_run", "b" * 32, OWNER, owner_run=True)
+        clock.return_value += timedelta(hours=2)
+        await repository.complete(other, "success", "delete_run")
+        assert await repository.stalled()
+        current = await repository.run(RUN)
+        assert current.record.timestamp == first.record.timestamp
+        await repository.complete(current, "success", "delete_run")
+        assert not await repository.stalled()
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("conflict", [False, True])

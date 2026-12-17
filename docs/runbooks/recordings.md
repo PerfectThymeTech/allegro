@@ -73,6 +73,10 @@ the pending ID and Blob ETag against storage and conditionally confirms the audi
 before retrying removal. A competing writer stops the batch; an unconfirmed checkpoint
 returns `503`. Retry as the same owner; never clear a checkpoint by hand. Pending run
 state expires at most 31 days after the first request, not 31 days after the last retry.
+`lastProgressMs` is the UTC time in milliseconds of reservation or the last confirmed
+checkpoint/count change. Older items without it use the original audit timestamp.
+The periodic check reads only; it never resumes deletion or extends retention. Use the
+owner retry procedure above even if the most recent request is no longer in the log window.
 
 ## Failure and rollback
 

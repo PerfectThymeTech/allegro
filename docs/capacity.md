@@ -136,7 +136,10 @@ continuous calls, plus starts and finalization (at most 122 writes per full call
 The environment owner must price observed stored bytes per call × daily volume × retained
 days (30 plus deletion lag), read/range, list, write and delete transactions, private endpoint
 traffic, encoder and decoder CPU, audit RU including checkpoints, diagnostics and alert
-ingestion. Check throttling, memory, model session quota and workspace cap under load.
+ingestion. Include one cross-partition `call-audit` existence query per bound management
+replica per minute (one scalar result at most, two-second deadline). Measure RU and latency
+as the partition count grows. Check throttling, memory, model session quota and workspace
+cap under load.
 Recording adds no model requests or telephony allocation. Prices and deployed headroom are pending.
 
 ## Current State

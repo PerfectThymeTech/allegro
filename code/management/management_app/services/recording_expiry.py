@@ -1,4 +1,4 @@
-"""Hourly, bounded backstop for delayed Blob lifecycle deletion, independent of capture."""
+"""Monitor durable run erasure and backstop delayed Blob expiry, independent of capture."""
 
 import asyncio
 from contextlib import suppress
@@ -86,8 +86,35 @@ class Expiry:
             with suppress(Exception):
                 service.metrics.recording_sweep_lag(lag)
 
-    async def run(self) -> None:
+    async def check_pending(self) -> None:
+        try:
+            stalled = await self.service.timed("audit", self.service.audit.stalled())
+        except AuditUnavailable:
+            with suppress(Exception):
+                self.telemetry.event("recording.run_check", "failure", reason="audit_unavailable")
+        else:
+            with suppress(Exception):
+                self.telemetry.event(
+                    "recording.run_check",
+                    "success",
+                    reason="complete",
+                    fields={"stalled": int(stalled)},
+                )
+
+    async def _monitor(self) -> None:
+        while True:
+            next_check = asyncio.get_running_loop().time() + 60
+            await self.check_pending()
+            await asyncio.sleep(max(0, next_check - asyncio.get_running_loop().time()))
+
+    async def _sweeps(self) -> None:
         while True:
             next_pass = asyncio.get_running_loop().time() + 3600
             await self.sweep()
             await asyncio.sleep(max(0, next_pass - asyncio.get_running_loop().time()))
+
+    async def run(self) -> None:
+        # A long expiry pass must not block the independent one-minute audit check.
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(self._sweeps())
+            tasks.create_task(self._monitor())
