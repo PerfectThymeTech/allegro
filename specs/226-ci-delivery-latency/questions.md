@@ -1,11 +1,33 @@
 ---
 feature: 226-ci-delivery-latency
-gate: implement
-round: 1
-status: answered
+gate: analyze
+round: 5
+status: open
 ---
 
 # Design decisions and approval
+
+## Q2: Delivery order for the tools and their workflow integrations
+
+**Question:** Which change should deliver the tools to `main` before the separate workflows use them? (I3, CRITICAL)
+
+Why it matters: [the plan](plan.md#constitution-check) assigns the tools to
+#236 but [T013, T014, T018 and T026](tasks.md) require evidence from separate
+workflows that call those tools before #236 can finish. Merging the workflows
+first would leave them without their scripts. [Principle XIII](../../.specify/memory/constitution.md#xiii-one-issue-one-feature-one-branch-one-pull-request)
+requires independently mergeable increments with safe defaults.
+
+**Recommended:** A — land the inactive tools first and keep the integration evidence mandatory in the PRs that can produce it.
+
+| Option | Delivery and evidence |
+| --- | --- |
+| A | Scope #236 to the tools, offline tests and documentation. Before approval, identify linked integration issues, owners and acceptance criteria in the plan and tasks. Require safe defaults, regression, overhead and full-suite evidence for the tools here. Require workflow-specific receipts, notice round-trip and shadow evidence in the respective dedicated PRs before their merge. Track overall completion separately from the tools increment. |
+| B | Keep #236 as the final integration evidence PR for #226. Land the inactive tools in separately approved prerequisite PRs, then the dedicated workflow changes. Reconcile the tool changes already on this branch against those landed revisions before verifying the combined result here. |
+
+Reply on #236 with `@copilot Q2: A` or `@copilot Q2: B`. Neither authorizes
+implementation or changes the inventory decision. Repeat analysis on the
+revised sequence, then obtain independent domain review and explicit renewed
+approval. No workflow edits, additional permissions, dispatch or enforcement.
 
 ## Answered question: implementation round 1
 

@@ -1,13 +1,13 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 4
+analyze: in-progress
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -84,3 +84,4 @@ on the human's behalf.
 - 2026-12-17 — Clarify passed after 2 rounds; fresh scan found no remaining questions.
 - 2026-12-17 — Plan updated: four revision-specific inventories, landed blob evidence, distinct Foundation receipts and separate #238 profile endpoints. Constitution X/XIII: CI policy, security, cost and producer reviews pending; workflow integration belongs in dedicated PRs. No activation or new permissions.
 - 2026-12-17 — Tasks updated: stable T001–T030 and original 12 ticks. Require digest replay, negative receipt tests, #238 handoff and dedicated workflow evidence. No implementation in this revision.
+- 2026-12-17 — Analyze pass 5 at 0073609: 1 CRITICAL finding posted as Q2 (I3, XIII: workflow evidence depends on unmerged tools). 19/19 FRs, 5/5 buildable SCs, 6/6 field groups mapped to 30 tasks; no unmapped tasks or accepted risks. SC-004/005 remain rollout targets. Independent domain review and renewed approval pending after resolution; T013 not started.
