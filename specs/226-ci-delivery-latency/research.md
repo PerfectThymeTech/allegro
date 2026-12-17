@@ -72,10 +72,16 @@ before acting. Missing proof costs some overlap, not a lost validation.
 Reject granting [cancellation authority](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions)
 to Foundation or the reader: neither needs it to test or report.
 
-**Rationale.** The [current reducer](../../.github/workflows/ci.yml) loops
-over an anonymous list. An empty list passes and the matrix collapses to
-one result. [Reruns](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
-can carry forward outputs. Old evidence must not silently become new.
+**Rationale.** At [e0cac8a](https://github.com/PerfectThymeTech/allegro/blob/e0cac8a36f00a01fbf0da266f1bfdfe28bf09062/.github/workflows/ci.yml)
+the two native matrix legs supplied one dependency result. The loop
+rejected non-successes but an empty list ran zero iterations and passed.
+#253 separated Windows. [Since #235](https://github.com/PerfectThymeTech/allegro/blob/255fbb9ca2e00b1084ec8dda851a1bf254fd0fd2/.github/workflows/ci.yml#L357-L380),
+`Project checks` requires exactly five results from Ubuntu native, images,
+Terraform, journey and candidate history, and every result must be
+`success`. An empty list now fails. Keep that guard. The count and outcomes
+do not bind each job to its actual checkout and attempt.
+[Reruns](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+can carry forward outputs, so W3 still needs distinct candidate receipts.
 
 **Rejected.** Looking for a green name anywhere on a SHA confuses draft
 and ready runs. Replacing an independent check with telemetry changes

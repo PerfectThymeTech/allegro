@@ -2,18 +2,19 @@
 feature: 226-ci-delivery-latency
 gate: analyze
 round: 8
-status: open
+status: answered
 ---
 
 # Design decisions and approval
 
-The [conditional Q5 answer](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7810292458)
-requires a new decision if any finding appears. No implementation or
-review deferral has been approved in the ledger. Reply on #236 with
-`@copilot Q6: A, Q7: A` to request both corrections and another analysis
-before renewed approval. This does not start implementation.
+## Answered questions: analysis pass 8
 
-## Q6: Independently passing test and implementation pushes
+[Q6: A, Q7: A by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7810787049)
+at `3d217420`: keep fixture checks independently passing, test behavior first
+in its implementation push and correct the historical comparison. Reanalyze
+and return for approval. No implementation or review deferral authorized.
+
+### Q6: Independently passing test and implementation pushes
 
 **Question:** Should the five early test tasks validate fixtures independently and put each behavior test first in the same push as its implementation? (C1, HIGH)
 
@@ -34,7 +35,7 @@ tests first within the behavior change, not a separate failing push.
 | A | Revise the five pairs and execution order as above. Cite the [quickstart](quickstart.md#offline-checks-first) pytest command for each pair and require it to pass at each push. No skips, placeholders or relaxed checks. |
 | B | Move each behavior change into its earlier test task after writing its tests, then use the later ID for independent edge-case verification. Update dependencies and parallel markers. |
 
-## Q7: Landed candidate check behavior
+### Q7: Landed candidate check behavior
 
 **Question:** Should the research distinguish the historical empty-list behavior from the current five-result check? (I4, MEDIUM)
 
