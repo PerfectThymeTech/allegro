@@ -2,7 +2,7 @@
 feature: 122-test-voice-recordings
 issue: 122
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 2
 plan: pending
 tasks: pending
@@ -123,3 +123,4 @@ on the human's behalf.
 - 2026-12-17 — review round 8: 0 applied, 0 rejected, 5 escalated (round limit; 3 maintainer apply decisions await passing head checks, 2 new findings await decisions)
 - 2026-12-17 — review round 9: 1 applied, 0 rejected, 0 escalated (lastProgressMs data-model fix verified at 70f27c4)
 - 2026-12-17 — Scope reopened at ddb4690 per @marvinbuss (PR #194 decision 7804567314): deliver the disabled implementation only. Keep parent #122 open; separate activation in #267, subject to #196. Supersede the earlier int enablement and T046 inputs. Invalidate clarification and all downstream gates, including approval and convergence; retain prior evidence as historical only. No operational authorization.
+- 2026-12-17 — Clarify rescan: @marvinbuss explicitly replaces the rollout answer in 7737169955 via decision 7804567314. The original disclosure layout, scope of eligible sources, per-session opt-in, ownership, erasure and qualification thresholds stand. No unresolved clarification after the two prior rounds and this scope answer; 16/16 checklist items remain satisfied. This is not implementation approval.
