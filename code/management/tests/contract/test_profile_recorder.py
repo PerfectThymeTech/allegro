@@ -149,6 +149,19 @@ def test_partial_invocations_do_not_activate_recorder(session, extra, monkeypatc
     assert session.api.activate(config) is None
 
 
+@pytest.mark.parametrize("option", ["ignore", "ignore_glob"])
+def test_environment_supplied_ignores_do_not_activate_recorder(session, option, monkeypatch):
+    monkeypatch.setenv("ALLEGRO_MANAGEMENT_PROFILE", f"local-{'a' * 32}:1:local")
+    config = SimpleNamespace(
+        invocation_params=SimpleNamespace(
+            args=("-q", "--tb=short", "--output=test-results/playwright")
+        ),
+        args=["tests"],
+        getoption=lambda name: ["tests/browser"] if name == option else None,
+    )
+    assert session.api.activate(config) is None
+
+
 def test_full_run_requires_a_fresh_matching_export(session, monkeypatch):
     run_id = "local-" + "a" * 32
     session.recorder.run.update(run_id=run_id, platform="local")

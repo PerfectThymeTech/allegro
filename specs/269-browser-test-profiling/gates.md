@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-17
 ---
 
@@ -110,3 +110,4 @@ on the human's behalf.
 - 2026-12-17 — T026 complete after #272: Windows original combined selection on b5f5561b plus 4ad90a1b passed once, 277/277 (228 profile, 46 smoke including five new fallback regressions, 3 scheduling/static), no skips, observer, retries or timeout changes. The images sentinel and command assertions and real nested timeout passed. Recorder contract passed with locks unchanged. Original F1 was in copy/lock verification; exact exception unavailable, not attributed to #272. Separate fallback cleanup race fixed upstream. No profiling changes.
 - 2026-12-17 — Converged after 2 passes at 88a0aacb: 17 active FR, 6 SC, 4 stories, 20 tasks, 3 T025 decisions and 17 active constitution principles checked; no remaining increment gaps. Windows selection 277/277 passed once; isolated recorder contract, Ruff lint/format, module, whitespace and documentation link checks passed. No profiling, qualification or activation. Fresh CI and independent reviews remain separate; remove the manual #223 closing link before merge.
 - 2026-12-17 — review round 1: 1 applied, 0 rejected, 0 escalated
+- 2026-12-17 — review round 2: 2 applied, 0 rejected, 0 escalated

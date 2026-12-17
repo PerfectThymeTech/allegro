@@ -673,6 +673,23 @@ def test_missing_recorder_or_timeout_keeps_partial_run(local, profile, monkeypat
     assert path.with_suffix(".md").read_text(encoding="utf-8") == profile.render(partial)
 
 
+def test_export_psutil_timeout_is_recorded_as_timeout(local, profile, monkeypatch):
+    import psutil
+
+    ci, invoke, path, _ = local
+
+    @contextmanager
+    def execute(command, **kwargs):
+        if "export" in command:
+            raise psutil.TimeoutExpired(1800)
+        yield SimpleNamespace(wait=lambda **kwargs: 0), ci.ChildOutput()
+
+    monkeypatch.setattr(ci, "owned_process", execute)
+    with pytest.raises(psutil.TimeoutExpired):
+        invoke("profile")
+    assert profile.read_profile(path)["phases"][0]["outcome"] == "timeout"
+
+
 def test_profile_key_is_child_scoped(profile, monkeypatch, tmp_path):
     import ci
 

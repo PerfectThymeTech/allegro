@@ -31,7 +31,7 @@ def activate(config):
     ):
         return None
     if config.args != ["tests"] or any(
-        config.getoption(name) for name in ("collectonly", "keyword", "markexpr", "deselect")
+        config.getoption(name) for name in ("collectonly", "keyword", "markexpr", "deselect", "ignore", "ignore_glob")
     ):
         return None
     try:

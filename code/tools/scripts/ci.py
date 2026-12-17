@@ -635,6 +635,7 @@ def pytest_summary(output: ChildOutput) -> str:
 def _record_phase(snapshot: dict, project: Path, command: tuple[str, ...]) -> Iterator[None]:
     """Exchange only a validated v1 checkpoint before the disposable project is removed."""
     import management_profile as profile
+    import psutil
 
     export = snapshot["phases"][0]
     testing = command[:2] == ("-m", "pytest")
@@ -667,7 +668,7 @@ def _record_phase(snapshot: dict, project: Path, command: tuple[str, ...]) -> It
                 print("profile_checkpoint_failed", file=sys.stderr)
         else:
             outcome = "passed" if error is None else "failed"
-            if isinstance(error, (subprocess.TimeoutExpired, TimeoutError)):
+            if isinstance(error, (subprocess.TimeoutExpired, TimeoutError, psutil.TimeoutExpired)):
                 outcome = "timeout"
             export.update(seconds=elapsed, outcome=outcome)
 
