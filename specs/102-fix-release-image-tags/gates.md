@@ -4,8 +4,8 @@ issue: 102
 awaiting: agent
 clarify: passed
 clarify_rounds: 5
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 3
 accepted_risks: 0
@@ -141,3 +141,5 @@ on the human's behalf.
 - 2026-12-17 — tasks updated to cover protected hold, scoped publisher roles and read-only interim recovery
 - 2026-12-17 — SC-004 updated to specify OIDC and journal roles; rechecking clarification and downstream gates
 - 2026-12-17 — clarify round 5: 0 questions; role and hold acceptance criteria are clear
+- 2026-12-17 — plan revalidated against final FR-010 and SC-004 permission criteria
+- 2026-12-17 — tasks revalidated against final access model, hold prerequisites and recovery guard
