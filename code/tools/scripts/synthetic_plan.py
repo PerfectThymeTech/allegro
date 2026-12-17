@@ -2,14 +2,17 @@
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Callable
+from copy import deepcopy
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import httpx
+from synthetic_evidence import DIGEST, HASH
 
 type Record = dict[str, Any]
 
@@ -17,6 +20,13 @@ CONTROLLER = "azurerm_container_app.synthetic[0]"
 JOB = "azurerm_container_app_job.synthetic[0]"
 ENVIRONMENT = "module.container_app_environment.azurerm_container_app_environment.this"
 ALERTS = ("failure", "latency", "dependency", "saturation", "cost", "quarantine", "missing")
+APP_ADDRESSES = {
+    f"module.{name}_app.azurerm_container_app.this": name for name in ("runtime", "management")
+}
+DEPENDENCIES = frozenset(
+    "environment network routing endpoints dns ingress storage monitoring alerts identities "
+    "federation roles assignments inherited_access effective_access consumers".split()
+)
 
 
 def owned_names(names: dict[str, str]) -> dict[str, str | None]:
@@ -122,19 +132,199 @@ def check_changes(document: Record, app: Record, status: Record, destroy: bool) 
             raise ValueError("synthetic_unowned_output")
 
 
-def _resources(module: Record) -> dict[str, Record]:
-    resources = {
-        item["address"]: item["values"]
-        for item in module.get("resources", [])
-        if item["mode"] == "managed"
-    }
-    for child in module.get("child_modules", []):
-        resources.update(_resources(child))
+def _resources(module: Record, *, include_data: bool = False) -> dict[str, Record]:
+    resources: dict[str, Record] = {}
+
+    def visit(node: Record) -> None:
+        for item in node.get("resources", []):
+            address = item["address"]
+            if item["mode"] not in ("managed", "data") or address in resources:
+                raise ValueError("synthetic_inventory_mismatch")
+            if include_data or item["mode"] == "managed":
+                resources[address] = item["values"]
+        for child in node.get("child_modules", []):
+            visit(child)
+
+    visit(module)
     return resources
 
 
 def state_digest(state: Record) -> str:
     return hashlib.sha256(json.dumps(state, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def preservation_required(document: Record) -> bool:
+    """An enabled plan without a synthetic lifecycle write needs positive proof, even a no-op."""
+    return not any(
+        _synthetic(item["address"]) and item["change"]["actions"] != ["no-op"]
+        for item in document["resource_changes"]
+    )
+
+
+def _known(mask: Any) -> bool:
+    if isinstance(mask, dict):
+        return all(_known(value) for value in mask.values())
+    if isinstance(mask, list):
+        return all(_known(value) for value in mask)
+    return mask is False
+
+
+def _check_delta(change: Record, before: Record, after: Record) -> None:
+    # Canonical JSON distinguishes false from 0 and true from 1, unlike dict equality.
+    old, new = state_digest(before), state_digest(after)
+    if (
+        change["actions"] != (["no-op"] if old == new else ["update"])
+        or "importing" in change
+        or change.get("replace_paths")
+        or not _known(change["after_unknown"])
+        or state_digest(change["before"]) != old
+        or state_digest(change["after"]) != new
+    ):
+        raise ValueError("synthetic_preservation_delta")
+
+
+def _check_values(values: Record, resources: Record, outputs: Record) -> None:
+    actual = _resources(values["root_module"], include_data=True)
+    projected = {key: item["value"] for key, item in values["outputs"].items()}
+    if state_digest(actual) != state_digest(resources) or state_digest(projected) != state_digest(
+        outputs
+    ):
+        raise ValueError("synthetic_preservation_state")
+
+
+def _project_image(app: Record, name: str, resource: Record, manifest: Record) -> None:
+    image = app["container_apps"][name]["image"]
+    (template,) = resource["template"]
+    (container,) = template["container"]
+    repository = image["repository"]
+    if not repository or not resource["id"] or manifest["id"] != resource["id"]:
+        raise ValueError("synthetic_preservation_image")
+    if image.get("tag") is not None:
+        if (
+            image.get("digest") is not None
+            or manifest["image"] != image["tag"]
+            or container["image"] != repository + ":" + image["tag"]
+        ):
+            raise ValueError("synthetic_preservation_image")
+        return
+    old = manifest["image"]
+    if (
+        container["image"] != repository + "@" + old
+        or not DIGEST.fullmatch(old)
+        or not DIGEST.fullmatch(image["digest"])
+    ):
+        raise ValueError("synthetic_preservation_image")
+    container["image"] = repository + "@" + image["digest"]
+    manifest["image"] = image["digest"]
+
+
+def preservation_digest(
+    document: Record, app: Record, status: Record, proof: Record, configuration: str, now: float
+) -> str:
+    """Compare trusted snapshots and derive the only permitted after-state from reviewed inputs."""
+    record = app["synthetic_evaluation"]
+    names = record["names"]
+    baseline = proof["reviewed"]
+    dependencies = baseline["dependencies"]
+    resources = baseline["resources"]
+    outputs = baseline["outputs"]
+    inventory = status["resources"]
+    owned = owned_names(names)
+    boundary = state_digest(baseline)
+    if (
+        record["mode"] != "enabled"
+        or document["complete"] is not True
+        or document["errored"] is not False
+        or document.get("resource_drift")
+        or document.get("deferred_changes")
+        or document.get("action_invocations")
+        or not _known(document.get("proposed_unknown", {}))
+        or status["frozen"] is not True
+        or status["idle"] is not True
+        or status["names"] != names
+        or proof.keys()
+        != {"configuration_sha256", "observed_at", "valid_until", "reviewed", "observed"}
+        or proof["configuration_sha256"] != configuration
+        or type(proof["observed_at"]) not in (int, float)
+        or type(proof["valid_until"]) not in (int, float)
+        or not 0 < proof["observed_at"] <= now < proof["valid_until"]
+        or not math.isfinite(proof["valid_until"])
+        or baseline.keys()
+        != {
+            "lineage",
+            "serial",
+            "resources",
+            "outputs",
+            "dependencies",
+            "release",
+            "controller_digest",
+            "sizing_fingerprint",
+        }
+        or not isinstance(baseline["lineage"], str)
+        or not baseline["lineage"].strip()
+        or type(baseline["serial"]) is not int
+        or baseline["serial"] < 0
+        or dependencies.keys() != DEPENDENCIES
+        or not all(HASH.fullmatch(value) for value in dependencies.values())
+        or state_digest(proof["observed"]) != boundary
+        or state_digest(baseline["release"]) != state_digest(record["release"])
+        or state_digest(status["release"]) != state_digest(record["release"])
+        or baseline["controller_digest"] != app["synthetic_controller"]["digest"]
+        or baseline["sizing_fingerprint"] != record["sizing"]["fingerprint"]
+        or status["sizing_fingerprint"] != record["sizing"]["fingerprint"]
+        or inventory.keys() != owned.keys()
+        or len(set(inventory.values())) != len(owned)
+        or {addr for addr in resources if _synthetic(addr)} != owned.keys()
+        or not APP_ADDRESSES.keys() <= resources.keys()
+    ):
+        raise ValueError("synthetic_preservation_unverified")
+    for address, expected in owned.items():
+        value = resources[address]
+        if (
+            not isinstance(inventory[address], str)
+            or not inventory[address]
+            or value["id"] != inventory[address]
+            or (expected is not None and value["name"] != expected)
+        ):
+            raise ValueError("synthetic_inventory_mismatch")
+    services = {
+        "model_account_id": inventory['azurerm_cognitive_account.synthetic["model"]'],
+        "language_account_id": inventory['azurerm_cognitive_account.synthetic["language"]'],
+        "model_endpoint": f"https://{names['model']}.openai.azure.com",
+        "language_endpoint": f"https://{names['language']}.cognitiveservices.azure.com",
+        "deployment": owned["azurerm_cognitive_deployment.synthetic[0]"],
+        "model_version": record["release"]["model_version"],
+    }
+    if outputs["evaluation_services"] != services:
+        raise ValueError("synthetic_preservation_services")
+    _check_values(document["prior_state"]["values"], resources, outputs)
+    planned = deepcopy(resources)
+    result = deepcopy(outputs)
+    seen: set[str] = set()
+    for item in document["resource_changes"]:
+        address = item["address"]
+        if (
+            address in seen
+            or address not in resources
+            or "previous_address" in item
+            or "deposed" in item
+            or item["mode"] not in ("managed", "data")
+        ):
+            raise ValueError("synthetic_preservation_inventory")
+        seen.add(address)
+        if address in APP_ADDRESSES:
+            if item["mode"] != "managed":
+                raise ValueError("synthetic_preservation_image")
+            name = APP_ADDRESSES[address]
+            entry = result["environment_manifest"]["container_apps"][name]
+            _project_image(app, name, planned[address], entry)
+        _check_delta(item["change"], resources[address], planned[address])
+    if seen != resources.keys() or document["output_changes"].keys() != outputs.keys():
+        raise ValueError("synthetic_preservation_incomplete")
+    for key, change in document["output_changes"].items():
+        _check_delta(change, outputs[key], result[key])
+    _check_values(document["planned_values"], planned, result)
+    return boundary
 
 
 def verify_routes(
