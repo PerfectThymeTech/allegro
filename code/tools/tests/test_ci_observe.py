@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -311,23 +312,33 @@ def test_full_invocations_are_unchanged_and_observation_survives_failure(
     import ci
 
     monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
-    monkeypatch.setattr(ci, "save_frontend_lock", lambda: None)
+    monkeypatch.setattr(ci, "management_workspace", lambda: nullcontext(tmp_path))
     calls = []
 
     def run(command, *, cwd, env, check, timeout):
-        assert check and timeout == 1800 and "CI_DELIVERY_COUNTS" in env
+        assert check and timeout == 1800
+        assert ("CI_DELIVERY_COUNTS" in env) == ("pytest" in command)
         calls.append(command)
-        if "code/management" in command:
-            raise subprocess.CalledProcessError(7, command)
+
+    @contextmanager
+    def spawn(command, *, cwd, env):
+        assert cwd == tmp_path / "code/management"
+        tests = "pytest" in command
+        assert ("CI_DELIVERY_COUNTS" in env) == tests
+        if tests:
+            assert "-p no:cacheprovider -p pytest_summary" in env["PYTEST_ADDOPTS"]
+            assert "ci_observe" in env["PYTEST_PLUGINS"].split(",")
+        calls.append(command)
+        yield SimpleNamespace(wait=lambda timeout: 7 if tests else 0), ci.ChildOutput()
 
     monkeypatch.setattr(ci.subprocess, "run", run)
+    monkeypatch.setattr(ci, "owned_process", spawn)
     monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
-    with pytest.raises(subprocess.CalledProcessError) as exc:
+    with pytest.raises(SystemExit, match="^management_pytest_failed:unclassified$"):
         ci.main()
-    assert exc.value.returncode == 7
     monkeypatch.setattr(sys, "argv", ["ci.py", "e2e"])
     ci.main()
-    assert calls == [
+    backend, journey = [
         (
             "uv",
             "run",
@@ -340,7 +351,15 @@ def test_full_invocations_are_unchanged_and_observation_survives_failure(
             "-q",
             "--tb=short",
         )
-        for p in ("backend", "management", "e2e")
+        for p in ("backend", "e2e")
+    ]
+    python = str(ci.project_python("management"))
+    assert calls == [
+        backend,
+        ("uv", "lock", "--check", "--offline", "--project", "code/management"),
+        [python, "-m", "reflex", "init", "--no-agents"],
+        [python, "-m", "pytest", "-q", "--tb=short"],
+        journey,
     ]
     assert [(p["id"], p["outcome"]) for p in observe.read_phases(tmp_path)] == [
         ("backend", "success"),

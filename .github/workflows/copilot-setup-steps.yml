@@ -70,6 +70,12 @@ jobs:
         # `code/tools/scripts/ci.py check` and `test` (docs/development-setup.md).
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
 
+      - name: Install and verify publication hooks
+        run: |
+          set -euo pipefail
+          code/tools/.venv/bin/python code/tools/scripts/publication_hooks.py install
+          code/tools/.venv/bin/python code/tools/scripts/publication_hooks.py verify
+
       - name: Verify toolchain
         run: |
           set -euo pipefail

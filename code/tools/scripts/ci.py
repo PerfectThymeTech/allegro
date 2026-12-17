@@ -8,55 +8,168 @@ public indexes.
 """
 
 import argparse
+import ast
+import hashlib
+import json
 import os
 import re
+import shutil
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
-from contextlib import nullcontext
+import warnings
+from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from threading import Thread
+from typing import TYPE_CHECKING, BinaryIO
 from urllib.parse import urlsplit
 
+if TYPE_CHECKING:
+    import psutil
+
 ROOT = Path(__file__).resolve().parents[3]
+BUILD_FAILED = b"Creating Production Build failed"
+PHASES = {
+    "initialization": "initializing",
+    "compilation": "compiling",
+    "client_bundle": "building client environment",
+    "server_bundle": "building ssr environment",
+    "prerender": "prerender",
+}
+NODE_ERRORS = (
+    "ERR_UNSUPPORTED_ESM_URL_SCHEME",
+    "ERR_MODULE_NOT_FOUND",
+    "ERR_REQUIRE_ESM",
+    "ERR_UNKNOWN_FILE_EXTENSION",
+    "ERR_UNSUPPORTED_DIR_IMPORT",
+    "EACCES",
+    "ENOENT",
+    "EADDRINUSE",
+    "ECONNREFUSED",
+    "SYNTAXERROR",
+    "REFERENCEERROR",
+    "TYPEERROR",
+    "RANGEERROR",
+    "ROLLUPERROR",
+)
 
 
-def build_failure_metadata(log: Path) -> dict[str, int | str | bool]:
+class ChildOutput:
+    """Drain pipes without spooling. Only fixed classifications leave the reader."""
+
+    def __init__(self, marker: bytes = b""):
+        self.marker = marker
+        self.marker_seen = self.failed_build = self.complete = False
+        self.tail = self.pending = b""
+        self.oversized = False
+        self.size = 0
+        self.rows: deque[dict[str, str]] = deque(maxlen=64)
+        self.failures: list[dict[str, str]] = []
+
+    def drain(self, stream: BinaryIO) -> None:
+        with stream:
+            while chunk := stream.read1(8192):
+                self.feed(chunk)
+        self.complete = True
+
+    def feed(self, chunk: bytes) -> None:
+        self.size += len(chunk)
+        window = self.tail[-max(len(self.marker), len(BUILD_FAILED)) :] + chunk
+        self.failed_build |= BUILD_FAILED in window
+        self.marker_seen |= bool(self.marker) and self.marker in window
+        self.tail = (self.tail + chunk)[-65536:]
+        while chunk:
+            part, newline, chunk = chunk.partition(b"\n")
+            self.oversized |= len(self.pending) + len(part) > 8192
+            if not self.oversized:
+                self.pending += part
+            if newline:
+                if not self.oversized and self.pending.startswith(b"{"):
+                    self.record(self.pending)
+                self.pending = b""
+                self.oversized = False
+
+    def record(self, line: bytes) -> None:
+        try:
+            row = json.loads(line)
+        except ValueError, RecursionError:
+            return
+        if not isinstance(row, dict):
+            return
+        if set(row) == {"pytest_failure"} and len(self.failures) < 8:
+            failure = row["pytest_failure"]
+            if isinstance(failure, dict) and failure.get("outcome") == "failed":
+                self.failures.append(failure)
+            return
+        if row.get("outcome") not in ("success", "failure"):
+            return
+        if row.get("event") not in (
+            "test.admission",
+            "test.relay",
+            "test.work",
+            "test.session",
+            "test.cleanup",
+            "test.alert",
+            "test.latency",
+            "test.admission.failure",
+            "test.live.failure",
+            "test.model.failure",
+            "test.relay.failure",
+            "test.work.failure",
+            "test.session.failure",
+        ):
+            return
+        safe = {"event": row["event"], "outcome": row["outcome"]}
+        if row.get("reason_code") in (
+            "denied",
+            "unavailable",
+            "deadline",
+            "cleanup_pending",
+            "protocol_error",
+            "invalid_input",
+            "quota",
+            "stopped",
+            "completed",
+            "failed",
+            "revoked",
+        ):
+            safe["reason_code"] = row["reason_code"]
+        self.rows.append(safe)
+
+    def events(self) -> list[dict[str, str]]:
+        return list(self.rows.copy())
+
+    def check_privacy(self) -> None:
+        if self.marker_seen:
+            raise RuntimeError("editor_private_marker_detected")
+
+
+def log_tail(log: Path | ChildOutput) -> tuple[int, bytes]:
+    if isinstance(log, ChildOutput):
+        return log.size, log.tail
     with log.open("rb") as source:
-        source.seek(0, os.SEEK_END)
-        size = source.tell()
+        size = source.seek(0, os.SEEK_END)
         source.seek(max(0, size - 65536))
-        data = source.read(65536)
+        return size, source.read(65536)
+
+
+def build_failure_metadata(log: Path | ChildOutput) -> dict[str, int | str | bool]:
+    size, data = log_tail(log)
     diagnostic = re.sub(
         r"\x1b\[[0-?]*[ -/]*[@-~]", "", data.decode("utf-8", errors="replace").lower()
     )
     phase = "before_initialization"
-    for label, marker in (
-        ("initialization", "initializing"),
-        ("compilation", "compiling"),
-        ("client_bundle", "building client environment"),
-        ("server_bundle", "building ssr environment"),
-        ("prerender", "prerender"),
-    ):
+    for label, marker in PHASES.items():
         if marker in diagnostic:
             phase = label
     node_error = "none"
-    for code in (
-        "ERR_UNSUPPORTED_ESM_URL_SCHEME",
-        "ERR_MODULE_NOT_FOUND",
-        "ERR_REQUIRE_ESM",
-        "ERR_UNKNOWN_FILE_EXTENSION",
-        "ERR_UNSUPPORTED_DIR_IMPORT",
-        "EACCES",
-        "ENOENT",
-        "EADDRINUSE",
-        "ECONNREFUSED",
-        "SYNTAXERROR",
-        "REFERENCEERROR",
-        "TYPEERROR",
-        "RANGEERROR",
-        "ROLLUPERROR",
-    ):
+    for code in NODE_ERRORS:
         if code.lower() in diagnostic:
             node_error = code
             break
@@ -70,12 +183,9 @@ def build_failure_metadata(log: Path) -> dict[str, int | str | bool]:
     }
 
 
-def build_failure_category(log: Path) -> str:
+def build_failure_category(log: Path | ChildOutput) -> str:
     try:
-        with log.open("rb") as source:
-            source.seek(0, os.SEEK_END)
-            source.seek(max(0, source.tell() - 65536))
-            diagnostic = source.read(65536).decode("utf-8", errors="replace").lower()
+        diagnostic = log_tail(log)[1].decode("utf-8", errors="replace").lower()
     except OSError:
         return "diagnostic_unavailable"
     diagnostic = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", diagnostic)
@@ -163,63 +273,401 @@ def run(*arguments: str) -> None:
     values = environment()
     if arguments[:2] in (("uv", "export"), ("uv", "lock")):
         values["UV_DEFAULT_INDEX"] = "https://pypi.org/simple"
-    # Reflex rewrites its saved lock when it installs; falling back to npm it loosens the pins and
-    # swaps the Bun lock for npm's. Its commands and the management tests leave the lock as found.
-    saved = (
-        save_frontend_lock()
-        if "reflex" in arguments or ("code/management" in arguments and "pytest" in arguments)
-        else None
+    phase = nullcontext()
+    if values.get("CI_DELIVERY_DIR") and "pytest" in arguments and "quick" not in arguments:
+        from ci_observe import observe_pytest
+
+        for project in ("tools", "backend", "e2e"):
+            if f"code/{project}" in arguments:
+                phase = observe_pytest("journey" if project == "e2e" else project, values)
+                break
+    with phase:
+        subprocess.run(arguments, cwd=ROOT, env=values, check=True, timeout=1800)
+
+
+def checkout_root() -> Path:
+    # Management tests load smoke.py from the outer disposable project.
+    if ROOT.parent.name == ".local" and ROOT.parent.parent.name == "code":
+        return ROOT.parents[2]
+    return ROOT
+
+
+def project_python(project: str) -> Path:
+    venv = checkout_root() / "code" / project / ".venv"
+    return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def project_environment(work: Path, project: str) -> dict[str, str]:
+    values = environment()
+    venv = project_python(project).parent.parent
+    directory = work / "code" / project
+    values.update(
+        UV_PROJECT_ENVIRONMENT=str(venv),
+        UV_NO_SYNC="1",
+        PATH=str(project_python(project).parent) + os.pathsep + values.get("PATH", ""),
+        PYTHONPATH=str(directory / "src" if project == "backend" else directory),
+        REFLEX_WEB_WORKDIR=str(directory / ".web"),
+        REFLEX_STATES_WORKDIR=str(directory / ".states"),
     )
-    try:
-        # The management suite alone takes about 15 minutes on the Windows runner.
-        phase = nullcontext()
-        if values.get("CI_DELIVERY_DIR") and "pytest" in arguments and "quick" not in arguments:
-            from ci_observe import observe_pytest
-
-            for project in ("tools", "backend", "management", "e2e"):
-                if f"code/{project}" in arguments:
-                    phase = observe_pytest("journey" if project == "e2e" else project, values)
-                    break
-        with phase:
-            subprocess.run(arguments, cwd=ROOT, env=values, check=True, timeout=1800)
-    finally:
-        if saved is not None:
-            restore_frontend_lock(saved)
+    return values
 
 
-def save_frontend_lock() -> dict[Path, bytes]:
-    directory = ROOT / "code/management/reflex.lock"
-    if not directory.is_dir():
-        return {}
-    return {path: path.read_bytes() for path in directory.iterdir() if path.is_file()}
+def check_entry(path: Path) -> None:
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or (
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise ValueError
+    if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+        raise ValueError
 
 
-def restore_frontend_lock(saved: dict[Path, bytes] | None = None) -> None:
-    directory = ROOT / "code/management/reflex.lock"
-    if saved is not None and directory.is_dir():
-        for path in directory.iterdir():
-            if path.is_file() and path not in saved:
-                path.unlink()
-        for path, content in saved.items():
-            path.write_bytes(content)
-    if not (directory / "bun.lock").is_file():
-        return
-    subprocess.run(
+def lock_snapshot(root: Path) -> dict[str, bytes]:
+    directory = root / "code/management/reflex.lock"
+    for path in (root / "code", directory.parent, directory):
+        check_entry(path)
+    result = {}
+    for path in directory.iterdir():
+        check_entry(path)
+        result[path.name] = hashlib.sha256(path.read_bytes()).digest()
+    return result
+
+
+def copy_inputs(work: Path, locks: dict[str, bytes]) -> None:
+    # Select paths with Git's ignore rules, but copy current bytes, not HEAD or the index.
+    listing = subprocess.run(
         [
-            "uv",
-            "run",
-            "--project",
-            str(ROOT / "code/tools"),
-            "--no-sync",
-            "python",
-            str(ROOT / "code/tools/scripts/check_publication.py"),
-            "frontend",
+            "git",
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            "code/management",
+            "code/contracts",
+            "code/tools/scripts",
+            "code/backend",
         ],
-        cwd=ROOT,
-        env=environment(),
+        cwd=checkout_root(),
+        capture_output=True,
         check=True,
         timeout=30,
-    )
+    ).stdout
+    if not listing.endswith(b"\0"):
+        raise ValueError
+    # An outer Reflex run may have switched from Bun to npm in its disposable project.
+    lock = Path("code/management/reflex.lock")
+    inputs = [Path(os.fsdecode(name)) for name in listing[:-1].split(b"\0")]
+    inputs = [path for path in inputs if not path.is_relative_to(lock)]
+    inputs.extend(lock / name for name in locks)
+    for relative in inputs:
+        source = ROOT / relative
+        if not source.exists() and not source.is_symlink():
+            continue  # Tracked file deleted in the working tree.
+        for path in relative.parents:
+            check_entry(ROOT / path)
+        check_entry(source)
+        target = work / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+
+
+@contextmanager
+def management_workspace() -> Iterator[Path]:
+    """Give every lock writer its own project. Never restore or remove original files."""
+    local = checkout_root() / "code/.local"
+    try:
+        check_entry(local.parent)
+        local.mkdir(exist_ok=True)
+        check_entry(local)
+        subprocess.run(
+            ["git", "check-ignore", "-q", "code/.local/"],
+            cwd=checkout_root(),
+            capture_output=True,
+            check=True,
+            timeout=30,
+        )
+        before = lock_snapshot(ROOT)
+        # A killed outer pytest cannot run the inner workspace's finalizer.
+        parent = local if ROOT == checkout_root() else ROOT
+        temporary = tempfile.TemporaryDirectory(dir=parent, prefix="g")
+    except OSError, ValueError, subprocess.SubprocessError:
+        raise RuntimeError("frontend_workspace_invalid") from None
+    try:
+        with temporary as directory:
+            work = Path(directory).resolve()
+            try:
+                copy_inputs(work, before)
+                if lock_snapshot(work) != before:
+                    raise ValueError
+            except OSError, ValueError, subprocess.SubprocessError:
+                raise RuntimeError("frontend_workspace_invalid") from None
+            yield work
+    finally:
+        try:
+            unchanged = lock_snapshot(ROOT) == before
+        except OSError, ValueError:
+            unchanged = False
+        if not unchanged:
+            raise RuntimeError("frontend_lock_conflict") from None
+
+
+class WindowsJob:
+    """Assign the suspended primary thread's process before any child code runs."""
+
+    def __init__(self):
+        import ctypes
+        from ctypes.wintypes import HANDLE
+
+        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        for function in ("CreateJobObjectW", "OpenProcess", "OpenThread"):
+            getattr(self.kernel, function).restype = HANDLE
+        self.handle = HANDLE(self.kernel.CreateJobObjectW(None, None))
+        if not self.handle:
+            raise RuntimeError("process_ownership_failed")
+
+    def attach(self, process: psutil.Popen) -> None:
+        from ctypes.wintypes import HANDLE
+
+        # PROCESS_SET_QUOTA | PROCESS_TERMINATE, then THREAD_SUSPEND_RESUME.
+        target = HANDLE(self.kernel.OpenProcess(0x0101, False, process.pid))
+        try:
+            if not target or not self.kernel.AssignProcessToJobObject(self.handle, target):
+                raise RuntimeError("process_ownership_failed")
+            (primary,) = process.threads()
+            thread = HANDLE(self.kernel.OpenThread(0x0002, False, primary.id))
+            try:
+                if not thread or self.kernel.ResumeThread(thread) != 1:
+                    raise RuntimeError("process_ownership_failed")
+            finally:
+                if thread:
+                    self.kernel.CloseHandle(thread)
+        finally:
+            if target:
+                self.kernel.CloseHandle(target)
+
+    def terminate(self) -> None:
+        import ctypes
+        from ctypes.wintypes import DWORD
+
+        class Accounting(ctypes.Structure):
+            _fields_ = [
+                ("times", ctypes.c_int64 * 4),
+                ("page_faults", DWORD),
+                ("total", DWORD),
+                ("active", DWORD),
+                ("terminated", DWORD),
+            ]
+
+        info = Accounting()
+        deadline = time.monotonic() + 5
+        if not self.kernel.TerminateJobObject(self.handle, 1):
+            raise RuntimeError("process_cleanup_failed")
+        while self.kernel.QueryInformationJobObject(
+            self.handle, 1, ctypes.byref(info), ctypes.sizeof(info), None
+        ):
+            if not info.active:
+                return
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.02)
+        raise RuntimeError("process_cleanup_failed")
+
+
+def terminate_group(process: psutil.Popen, *, session: bool) -> None:
+    import psutil
+
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # The leader's group may be gone while nested groups are still running.
+    process.wait(timeout=5)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        groups = set()
+        # Orphan zombies can remain until init reaps them; they own no resources.
+        for member in psutil.process_iter():
+            try:
+                group = os.getpgid(member.pid)
+                owner = os.getsid(member.pid) if session else group
+                if owner == process.pid and member.status() != psutil.STATUS_ZOMBIE:
+                    groups.add(group)
+            except ProcessLookupError, psutil.NoSuchProcess:
+                continue
+        if not groups:
+            return
+        for group in groups:
+            try:
+                os.killpg(group, signal.SIGKILL)
+            except ProcessLookupError:
+                continue
+        time.sleep(0.02)
+    raise RuntimeError("process_cleanup_failed")
+
+
+@contextmanager
+def owned_process(
+    command: list[str], *, cwd: Path, env: dict[str, str], marker: bytes = b""
+) -> Iterator[tuple[psutil.Popen, ChildOutput]]:
+    import psutil
+
+    output = ChildOutput(marker)
+    job = WindowsJob() if os.name == "nt" else None
+    # Each inner host can stop its own group without escaping the outer command's session.
+    session = job is None and ROOT == checkout_root()
+    try:
+        process = psutil.Popen(
+            command,
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=session,
+            process_group=0 if job is None and not session else None,
+            creationflags=0x00000004 if job else 0,  # CREATE_SUSPENDED
+        )
+        reader = Thread(target=output.drain, args=(process.stdout,), daemon=True)
+        try:
+            if job:
+                job.attach(process)
+            reader.start()
+            yield process, output
+        finally:
+            try:
+                if job:
+                    job.terminate()
+                else:
+                    terminate_group(process, session=session)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.wait(timeout=5)
+                if reader.ident is None:
+                    process.stdout.close()
+                else:
+                    reader.join(timeout=5)
+                    if not output.complete:
+                        raise RuntimeError("process_output_incomplete")
+                    output.check_privacy()
+    finally:
+        if job:
+            job.kernel.CloseHandle(job.handle)
+
+
+def indexed_tests(path: str) -> set[str]:
+    """Resolve a bounded, regular stage-zero blob without trusting the generated copy."""
+
+    def read(*args: str) -> bytes:
+        return subprocess.run(
+            ["git", *args],
+            cwd=checkout_root(),
+            capture_output=True,
+            timeout=5,
+            check=True,
+            env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_NO_REPLACE_OBJECTS": "1"},
+        ).stdout
+
+    try:
+        entry = read(
+            "ls-files",
+            "-z",
+            "--format=%(objectmode) %(objectname) %(objectsize) %(stage) %(path)",
+            "--",
+            path,
+        )
+        mode, oid, size, stage, name = entry.split(b" ", 4)
+        if (
+            mode not in (b"100644", b"100755")
+            or stage != b"0"
+            or name != path.encode() + b"\0"
+            or not 0 < int(size) <= 1024 * 1024
+        ):
+            return set()
+        source = read("cat-file", "blob", oid.decode("ascii"))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            tree = ast.parse(source.decode("utf-8"))
+    except OSError, subprocess.SubprocessError, SyntaxError, ValueError, RecursionError, Warning:
+        return set()
+    return {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+def pytest_summary(output: ChildOutput) -> str:
+    """Rebuild each row from tracked test definitions, not untrusted subprocess text."""
+    rows = []
+    definitions = {}
+    for failure in output.failures:
+        path = failure.get("path")
+        function = failure.get("function")
+        if (
+            not isinstance(path, str)
+            or len(path) > 200
+            or not re.fullmatch(r"code/management/tests/(?:[a-z0-9_]+/)*test_[a-z0-9_]+\.py", path)
+            or not isinstance(function, str)
+            or not re.fullmatch(r"test_[a-zA-Z0-9_]{1,120}", function)
+        ):
+            continue
+        if path not in definitions:
+            definitions[path] = indexed_tests(path)
+        if function not in definitions[path]:
+            continue
+        safe = {"path": path, "function": function, "outcome": "failed"}
+        if failure.get("exception") in (
+            "AssertionError",
+            "ValueError",
+            "RuntimeError",
+            "TypeError",
+            "TimeoutError",
+            "KeyError",
+            "IndexError",
+            "AttributeError",
+            "OSError",
+            "Failed",
+        ):
+            safe["exception"] = failure["exception"]
+        rows.append(safe)
+    return json.dumps(rows, separators=(",", ":")) if rows else "unclassified"
+
+
+def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: int = 1800) -> None:
+    run("uv", "lock", "--check", "--offline", "--project", "code/management")
+    with management_workspace() as work:
+        values = project_environment(work, "management")
+        if ui_url is not None:
+            values["CALLER_UI_URL"] = ui_url
+        for command in commands:
+            env = values
+            observation = nullcontext()
+            if command[:2] == ("-m", "pytest"):
+                env = {
+                    **values,
+                    "PYTHONPATH": values["PYTHONPATH"] + os.pathsep + str(Path(__file__).parent),
+                    "PYTEST_ADDOPTS": values.get("PYTEST_ADDOPTS", "")
+                    + " -p no:cacheprovider -p pytest_summary",
+                }
+                if env.get("CI_DELIVERY_DIR") and "quick" not in command:
+                    from ci_observe import observe_pytest
+
+                    observation = observe_pytest("management", env)
+            with observation:
+                with owned_process(
+                    [str(project_python("management")), *command],
+                    cwd=work / "code/management",
+                    env=env,
+                ) as (process, log):
+                    result = process.wait(timeout=timeout)
+                if result:
+                    phase = command[1] if command[0] == "-m" else "initialization"
+                    if phase == "pytest":
+                        # Exit without a supervisor traceback or absolute paths.
+                        raise SystemExit(f"management_pytest_failed:{pytest_summary(log)}")
+                    raise RuntimeError(f"management_{phase}_failed:{build_failure_category(log)}")
 
 
 def prepare_local() -> None:
@@ -283,33 +731,92 @@ def prepare() -> None:
     )
 
 
+def editor_profile() -> str | None:
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_OS") != "Windows":
+        return None
+    run_id = os.environ.get("GITHUB_RUN_ID", "")
+    attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    if not all(re.fullmatch(r"[1-9][0-9]{0,19}", part) for part in (run_id, attempt)):
+        return None
+    return f"{run_id}-{attempt}"
+
+
+def editor_paths() -> tuple[Path, Path]:
+    directory = checkout_root()
+    for part in ("code", "tools", "test-results", "diagnostics"):
+        directory /= part
+        directory.mkdir(exist_ok=True)
+        check_entry(directory)
+    return directory.parent / "editor-build.json", directory / "editor-build.log"
+
+
+def clear_editor_diagnostic() -> None:
+    if editor_profile():
+        for path in editor_paths():
+            path.unlink(missing_ok=True)
+
+
+def save_editor_diagnostic(output: ChildOutput) -> None:
+    profile = editor_profile()
+    if profile and output.failed_build:
+        source, _ = editor_paths()
+        record = {
+            "run": profile,
+            "marker": BUILD_FAILED.decode(),
+            **build_failure_metadata(output),
+        }
+        with tempfile.TemporaryDirectory(dir=source.parent) as directory:
+            temporary = Path(directory) / "record"
+            temporary.write_bytes(json.dumps(record).encode())
+            os.replace(temporary, source)
+
+
 def collect_editor_diagnostic() -> None:
     from check_publication import check_paths
 
-    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_OS") != "Windows":
+    profile = editor_profile()
+    if not profile:
         raise RuntimeError("compiler_diagnostic_profile_not_authorized")
-    source = ROOT / "code/management/test-results/editor-host.log"
-    target = ROOT / "code/tools/test-results/diagnostics/editor-build.log"
-    target.unlink(missing_ok=True)
-    if source.is_symlink() or not source.is_file() or source.stat().st_size > 262144:
-        raise RuntimeError("compiler_diagnostic_source_invalid")
-    content = source.read_bytes()
-    if b"Creating Production Build failed" not in content:
+    try:
+        source, target = editor_paths()
+        target.unlink(missing_ok=True)
+        check_entry(source)
+        if not source.is_file() or source.stat().st_size > 262144:
+            raise ValueError
+        with source.open("rb") as stream:
+            content = stream.read(262145)
+        if len(content) > 262144:
+            raise ValueError
+        record = json.loads(content)
+        if not isinstance(record, dict) or record.get("run") != profile:
+            raise ValueError
+    except OSError, ValueError, RecursionError:
+        raise RuntimeError("compiler_diagnostic_source_invalid") from None
+    if record.get("marker") != BUILD_FAILED.decode():
         raise RuntimeError("compiler_diagnostic_not_failed_build")
     if check_paths([source], ROOT) != 0:
         raise RuntimeError("compiler_diagnostic_private_origin_rejected")
+    flags = ("utf16_marker", "python_traceback", "replacement_characters")
+    if (
+        set(record) != {"run", "marker", "phase", "node_error", "log_bytes", *flags}
+        or record["phase"] not in ("before_initialization", *PHASES)
+        or record["node_error"] not in ("none", *NODE_ERRORS)
+        or type(record["log_bytes"]) is not int
+        or not 0 < record["log_bytes"] <= 16777216
+        or not all(type(record[key]) is bool for key in flags)
+        or json.dumps(record).encode() != content
+    ):
+        raise RuntimeError("compiler_diagnostic_source_invalid")
     run(
-        "uv",
-        "run",
-        "--project",
-        str(ROOT / "code/tools"),
-        "--no-sync",
-        "python",
+        sys.executable,
         str(ROOT / "code/tools/scripts/check_secrets.py"),
         str(source),
     )
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(content)
+    if source.read_bytes() != content:
+        raise RuntimeError("compiler_diagnostic_source_invalid")
+    with target.open("xb") as stream:
+        stream.write(content)
+    source.unlink()
     print("compiler_only_diagnostic_retained")
 
 
@@ -396,22 +903,24 @@ def main() -> None:
     arguments = parser.parse_args()
     if arguments.command == "prepare":
         prepare()
-    elif arguments.command == "quick":
+    elif arguments.command in ("quick", "test"):
+        clear_editor_diagnostic()
         # Fast tier only: unit and contract tests; the full tier (`test`) stays the required gate.
-        for project in ("backend", "management"):
-            run(
-                "uv",
-                "run",
-                "--directory",
-                f"code/{project}",
-                "--locked",
-                "python",
-                "-m",
-                "pytest",
-                "-q",
-                "-m",
-                "quick",
+        quick = arguments.command == "quick"
+        options = ("-m", "quick") if quick else ("--tb=short",)
+        tests = ("pytest", "-q", *options)
+        run("uv", "run", "--directory", "code/backend", "--locked", "python", "-m", *tests)
+        # Quick tests need the PostCSS skeleton but never install packages or export a UI.
+        init = (
+            (
+                "-c",
+                "from reflex.utils.frontend_skeleton import initialize_web_directory; "
+                "initialize_web_directory()",
             )
+            if quick
+            else ("-m", "reflex", "init", "--no-agents")
+        )
+        management(init, ("-m", *tests))
     elif arguments.command == "diagnostics":
         collect_editor_diagnostic()
     elif arguments.command == "e2e":
@@ -428,51 +937,11 @@ def main() -> None:
             "--tb=short",
         )
     elif arguments.command == "frontend":
-        run(
-            "uv",
-            "run",
-            "--directory",
-            "code/management",
-            "--locked",
-            "reflex",
-            "init",
-            "--no-agents",
+        management(
+            ("-m", "reflex", "init", "--no-agents"),
+            ("-m", "reflex", "export", "--frontend-only", "--no-zip"),
+            ("-m", "playwright", "install", "chromium"),
         )
-        run(
-            "uv",
-            "run",
-            "--directory",
-            "code/management",
-            "--locked",
-            "reflex",
-            "export",
-            "--frontend-only",
-            "--no-zip",
-        )
-        run(
-            "uv",
-            "run",
-            "--directory",
-            "code/management",
-            "--locked",
-            "playwright",
-            "install",
-            "chromium",
-        )
-    elif arguments.command == "test":
-        for project in ("backend", "management"):
-            run(
-                "uv",
-                "run",
-                "--directory",
-                f"code/{project}",
-                "--locked",
-                "python",
-                "-m",
-                "pytest",
-                "-q",
-                "--tb=short",
-            )
     else:
         check()
 

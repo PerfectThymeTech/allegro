@@ -85,8 +85,9 @@ download/TLS limits. Preparation is not application, native Linux or remote-CI a
 
 Run repository-root static checks with
 `uv run --locked --project code/tools pre-commit run --config code/.pre-commit-config.yaml --all-files`.
-Install the hook with
-`uv run --locked --project code/tools pre-commit install --config code/.pre-commit-config.yaml`.
+Before committing, [install the full checks, then install and verify the publication hooks](development-setup.md#install-publication-hooks).
+The guard pair checks the final index and outgoing commits independently of earlier checks.
+If verification fails or Git redirects hooks, stop and repeat the documented recovery steps.
 Hooks use the isolated locks, check both application type surfaces, and scan secrets offline.
 Prepare all three environments before running hooks, and retain the required Python-feed
 environment variable if a command needs to install a locked dependency. Before the first
