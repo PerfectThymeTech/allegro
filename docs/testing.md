@@ -216,6 +216,47 @@ denied, skipped or stale evidence cannot become a pass. Confirm catalog
 alignment with its owner before W5. No live producer, skip or enforcement
 switch is part of this map.
 
+### Reading the offline shadow comparison
+
+Use the [delivery replay tests](../code/tools/tests/test_ci_delivery.py)
+with `-k shadow` to inspect the synthetic cases. `ci_impact.predict`
+checks that the event, both PR snapshots and every supplied diff page
+describe the same merge-base-to-head change. A changed base or head,
+restricted fork, truncation, duplicate file or missing page selects `full`.
+No diff is fetched. A full fallback is a prediction; an absent producer
+is not. A producer that ran without a selection is a reporting defect.
+
+Pass the offline observations to `ci_delivery.report` as `shadow`, keyed
+by run ID and attempt. Each record binds the head, base, tested commit and
+workflow blob to the producer state, selection and per-execution spans.
+Supply disjoint leaf intervals in milliseconds from job start and their
+failure counts. Keep setup, audits and candidate history fixed. Do not
+add inclusive parent steps, contract subsets or nested profiles again.
+
+The **Shadow comparison** follows the phase tables. Compare actual and
+projected runner minutes within the same inventory and cache cohort. Only
+measured omitted intervals reduce projected cost. First failure keeps the
+observed queue and job start; only earlier omitted work in the same job
+can bring it forward. A miss is **any** failure in an omitted bucket,
+even if a selected test also failed. `would miss` means no failure survived.
+For example, the combined docs-only fixture misses two quick failures even
+though candidate history still fails at 19 seconds in both views.
+
+Check the compared/start counts and exclusions before interpreting a match.
+Missing outcomes, cancellations and overlapping spans leave history visible
+but cannot establish savings or agreement. Historical required Windows
+legs count; separate nightly and manual Windows runs never do. Fixture
+results do not establish pilot coverage or justify changing validation.
+
+**Rollback and handoff:** A missed failure or lost required signal invalidates
+the recommendation. Keep full execution now; if a future
+[#241 rollout](https://github.com/PerfectThymeTech/allegro/issues/241)
+reduces work, immediately restore the full suite and require fresh complete
+results. CI maintainers must reconcile the discrepancy and review the
+[separate integration evidence](../specs/226-ci-delivery-latency/plan.md#integration-register)
+and #232 baseline before reconsidering enforcement. This report never
+authorizes selection, cancellation or activation.
+
 ## Package history in CI
 
 **Candidate package history** must succeed for `Project checks` on drafts and ready PRs.
