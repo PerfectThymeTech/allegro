@@ -13,6 +13,9 @@ INSTALLER = GUARD.with_name("publication_hooks.py")
 LOCK = Path("reflex.lock/bun.lock")
 PUBLIC = "https://registry.npmjs.org/example\n"
 PRIVATE = "https://" + "feedproxy" + ".example.invalid/npm/example\n"
+FULL_HISTORY_DIAGNOSTIC = (
+    "publication_history_contains_private_origin see docs/security.md#package-origin-recovery"
+)
 
 
 def fixture_env(root: Path) -> dict[str, str]:
@@ -145,7 +148,7 @@ def test_check_sees_reverted_origin_in_local_history(repository: Path):
     run(repository, "git", "commit", "-am", "Change lock")
     run(repository, "git", "revert", "--no-edit", "HEAD")
     result = run(repository, sys.executable, str(GUARD), "check", expected=1)
-    assert result.stderr.strip() == "publication_history_contains_private_origin"
+    assert result.stderr.strip() == FULL_HISTORY_DIAGNOSTIC
     assert not run(repository, "git", "ls-remote", "origin").stdout
 
 
@@ -176,7 +179,7 @@ def test_clean_range_does_not_narrow_local_all_ref_check(repository, guard):
     assert guard.first_introduction(repository, [head]) is None
     assert guard.first_introduction(repository, [other]) == other
     result = run(repository, sys.executable, str(GUARD), "check", expected=1)
-    assert result.stderr.strip() == "publication_history_contains_private_origin"
+    assert result.stderr.strip() == FULL_HISTORY_DIAGNOSTIC
 
 
 def merge_history(repository, side_change, *, binary=True):
@@ -389,7 +392,7 @@ def test_package_origin_recovery(repository, tmp_path):
     original = run(
         repository, sys.executable, str(GUARD), "check", "--require-complete", expected=1
     )
-    assert original.stderr.strip() == "publication_history_contains_private_origin"
+    assert original.stderr.strip() == FULL_HISTORY_DIAGNOSTIC
 
     # Build a separate clean line without moving the original ref.
     run(repository, "git", "checkout", "-b", "replacement", base)
@@ -484,7 +487,7 @@ def test_candidate_isolated_from_unrelated_history_but_report_fails(repository, 
     work, event = candidate_checkout(repository, base, head)
     candidate(work, event)
     result = run(repository, sys.executable, str(GUARD), "check", "--require-complete", expected=1)
-    assert result.stderr.strip() == "publication_history_contains_private_origin"
+    assert result.stderr.strip() == FULL_HISTORY_DIAGNOSTIC
     run(work, "git", "fetch", str(repository), "other:refs/remotes/origin/other")
     assert "publication_input_invalid" in candidate(work, event, 1)
 
@@ -497,7 +500,7 @@ def test_candidate_checks_base_history_outside_pr_range(repository, case):
     assert oid(repository, "HEAD^{tree}") == clean_tree
     run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
     work, event = candidate_checkout(repository, base, oid(repository))
-    assert candidate(work, event, 1).strip() == "publication_history_contains_private_origin"
+    assert candidate(work, event, 1).strip() == FULL_HISTORY_DIAGNOSTIC
 
 
 def test_candidate_binds_event_to_actual_checkout_and_both_parents(repository):

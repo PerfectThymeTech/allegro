@@ -322,9 +322,10 @@ def check_outbound(root: Path, data: bytes) -> None:
             raise PublicationError(history_diagnostic(match))
 
 
-def history_diagnostic(commit: str) -> str:
+def history_diagnostic(commit: str | None = None) -> str:
+    position = f": {commit}" if commit is not None else ""
     return (
-        f"publication_history_contains_private_origin: {commit} "
+        f"publication_history_contains_private_origin{position} "
         "see docs/security.md#package-origin-recovery"
     )
 
@@ -399,9 +400,9 @@ def check_git(root: Path) -> int:
     for command in commands:
         if git(root, *command):
             print(
-                "publication_"
-                + ("history" if command[0] == "log" else "index")
-                + "_contains_private_origin",
+                history_diagnostic()
+                if command[0] == "log"
+                else "publication_index_contains_private_origin",
                 file=sys.stderr,
             )
             failed = True
@@ -584,7 +585,7 @@ def check_complete_contents(root: Path) -> int:
         failure=INCOMPLETE,
     )
     if first_private_blob(root, blobs.splitlines()) is not None:
-        raise PublicationError("publication_history_contains_private_origin")
+        raise PublicationError(history_diagnostic())
     return 0
 
 

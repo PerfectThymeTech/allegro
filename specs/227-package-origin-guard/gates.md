@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-17
 ---
 
@@ -99,3 +99,5 @@ on the human's behalf.
 - 2026-12-17 — converged after 2 pass(es); tests green
 - 2026-12-17 — review round 1: 2 applied, 0 rejected, 4 escalated
 - 2026-12-17 — Review evidence: staged binary and two candidate-base fixtures failed before their fixes. Afterward, 68 publication tests and 9 focused static tests passed; Ruff and edited-document link checks passed. Workflow and native jobs remain for hosted CI.
+- 2026-12-17 — review round 2: 1 applied, 0 rejected, 0 escalated
+- 2026-12-17 — Review evidence (FR-004, T016/T023): eight recovery-link cases failed before the fix; all 68 publication tests and eight focused static tests passed after it. Ruff and edited-document link checks passed. Range diagnostics retain the introducing SHA, and full-history matches now link recovery without a SHA.

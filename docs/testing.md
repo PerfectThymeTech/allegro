@@ -34,8 +34,9 @@ Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-
 **Candidate package history** must succeed for `Project checks` on drafts and ready PRs.
 A prior test pass, reused build or clean final lock cannot replace the
 [commit, push and candidate checks](development-setup.md#package-origin-checks).
-An introduction followed by a revert still fails: use the reported commit SHA for
-[package origin recovery](security.md#package-origin-recovery), not the matching text.
+An introduction followed by a revert still fails. The guard links to
+[package origin recovery](security.md#package-origin-recovery) for any history match.
+Range checks also report the introducing commit SHA; full-history scans omit the SHA.
 Missing ancestry or a test merge with the wrong parents also blocks the candidate.
 After the range check, the guard scans reachable blobs in the isolated candidate's full
 ancestry, including binary or merge-only content in the base history.
