@@ -164,7 +164,7 @@ run "synthetic_evaluation_is_off_when_omitted" {
   command = plan
 
   assert {
-    condition     = output.evaluation_services == null && length(azurerm_cognitive_account.synthetic) == 0 && length(azurerm_role_assignment.synthetic) == 0
+    condition     = local.evaluation_services == null && output.evaluation_services == null && length(azurerm_cognitive_account.synthetic) == 0 && length(azurerm_role_assignment.synthetic) == 0
     error_message = "Omission must create no evaluation allocation, grants or service output."
   }
 
@@ -194,6 +194,44 @@ run "synthetic_evaluation_is_off_when_omitted" {
 
 run "isolated_allocation" {
   command = plan
+
+  override_resource {
+    target          = azurerm_cognitive_account.synthetic["model"]
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.CognitiveServices/accounts/fixture-model"
+    }
+  }
+
+  override_resource {
+    target          = azurerm_cognitive_account.synthetic["language"]
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test-apps/providers/Microsoft.CognitiveServices/accounts/fixture-language"
+    }
+  }
+
+  # Read the same local value a future #252 consumer uses without creating a consumer or grant.
+  assert {
+    condition = (
+      local.evaluation_services == {
+        model_account_id    = azurerm_cognitive_account.synthetic["model"].id
+        model_endpoint      = "https://${azurerm_cognitive_account.synthetic["model"].custom_subdomain_name}.openai.azure.com"
+        deployment          = one(azurerm_cognitive_deployment.synthetic).name
+        model_version       = one(azurerm_cognitive_deployment.synthetic).model[0].version
+        language_account_id = azurerm_cognitive_account.synthetic["language"].id
+        language_endpoint   = "https://${azurerm_cognitive_account.synthetic["language"].custom_subdomain_name}.cognitiveservices.azure.com"
+      } &&
+      output.evaluation_services == local.evaluation_services &&
+      length(azurerm_cognitive_account.synthetic) == 2 &&
+      one(azurerm_cognitive_deployment.synthetic).cognitive_account_id == local.evaluation_services.model_account_id &&
+      alltrue([for name in ["model", "language"] :
+        azurerm_role_assignment.synthetic[name].scope == local.evaluation_services["${name}_account_id"] &&
+        azurerm_role_assignment.synthetic[name].principal_id == module.synthetic_identity["job"].principal_id
+      ])
+    )
+    error_message = "A read-only consumer must see exactly the six fields of the single allocation, with service access limited to its job."
+  }
 
   override_module {
     target          = module.synthetic_endpoint["model"]
