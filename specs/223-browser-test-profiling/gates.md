@@ -1,13 +1,13 @@
 ---
 feature: 223-browser-test-profiling
 issue: 223
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -75,3 +75,4 @@ on the human's behalf.
 - 2026-12-17 — clarification rescan after #238 comment 7789665545: full Ubuntu PR and scheduled Windows samples remain separate. No unresolved clarification; pending design reapproval.
 - 2026-12-17 — plan refreshed: per-event comparisons, tested SHA parity and separate #236 reporting handoff; native-only producer gap recorded
 - 2026-12-17 — tasks refreshed: independent offline T016-T020 first after reapproval, T024 for producer integration only, no task completions. T013-T015 and T021 remain blocked.
+- 2026-12-17 — analysis passed after 3 passes; waiting for explicit reapproval of the updated design. Offline comparison next, no T013 proceed, no qualifying evidence or gain.

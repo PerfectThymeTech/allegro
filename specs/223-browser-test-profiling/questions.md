@@ -1,11 +1,36 @@
 ---
 feature: 223-browser-test-profiling
-gate: implement
-round: 1
-status: answered
+gate: analyze
+round: 3
+status: open
 ---
 
-# Answered: evidence for T013
+# Reapproval: analysis pass 3
+
+## Q1: Revised measurement plan
+
+**Question:** Do you approve the revised spec, plan and tasks for #238, starting with offline comparison T016-T020 and leaving T013-T015 and adoption blocked?
+
+Approval resumes at T016, not T013. The [new contract](contracts/profile.md)
+uses separate Ubuntu PR and scheduled Windows timing cohorts, with at least
+ten runs per variant in each exact cohort. Cross-platform parity matches
+actual tested revisions, not PR heads or timestamps. No Windows PR check,
+extra runs, capacity or split is authorized. T024 depends on a confirmed
+producer handoff; browser setup and measured adoption require qualifying
+evidence and a separate explicit proceed decision.
+
+| Option | Decision |
+| --- | --- |
+| A | Approve the revised design and resume the scoped offline work. |
+| B | Request changes before implementation resumes. |
+
+Pass 3: no unresolved findings or accepted risks. All 16 checklist items
+remain checked. The 21 requirements and seven success criteria map to 24
+tasks. T001-T012 remain complete; T016-T020 cover offline parity and
+comparison, T024 addresses the native-only producer, and T023 verifies
+dedicated wiring with #236. No measurement result is available.
+
+## Answered: evidence for T013
 
 ### Q1: Comparable unsplit profiles
 
