@@ -1,11 +1,45 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: analyze
-round: 8
-status: superseded
+round: 9
+status: open
 ---
 
 # Protected evaluation design decisions
+
+## Q1: Approve the disabled design, tasks and all three review deferrals
+
+**Question:** Do you explicitly approve design 310e5a58a65199b3eec112ad156545bea9136d31, T060–T071 for disabled implementation and offline testing only, and deferring all three Enhanced domain design reviews until after implementation and merge but before first activation or any affected live operation, whichever comes first?
+
+**Recommended:** Approve together only if you accept the [ownership and proof plan](gates.md#proposed-review-deferral). Otherwise request changes or require the reviews before approval.
+
+[Review this revision](https://github.com/PerfectThymeTech/allegro/tree/310e5a58a65199b3eec112ad156545bea9136d31/specs/192-azure-synthetic-evaluation).
+This one decision replaces the unanswered pass 8 request. Approval would
+start offline implementation, not approve a merge, grant or live action.
+
+| Option | One comment on #193 |
+| --- | --- |
+| A | `@copilot approve design 310e5a58a65199b3eec112ad156545bea9136d31 and T060–T071 for disabled offline implementation; explicitly defer Azure platform/identity, Terraform delivery/networking and evaluation/privacy design reviews until after implementation and merge, before first activation or any affected live operation, whichever comes first.` |
+| B | `@copilot Q1: B` with requested changes or a requirement for prior reviews. |
+
+A bare approval does not grant deferral. Record the explicit human decision,
+scope, revision and approver in the ledger before implementation. The
+[proof matrix](quickstart.md#disabled-increment-proof) is mandatory before
+merge. If active effects or uncertain isolation or reversibility emerge,
+stop and require prior independent reviews and renewed approval. All deferred
+owners must review the resulting revision and resolve findings before even
+the first affected publication, live plan, provisioning, deployment or
+qualification. Separate authorization and #250/#251 holds remain. #183 stays
+independent; #252 retains exact-revision live T033 before integration and merge.
+
+### Analysis pass 9
+
+No unresolved design findings or accepted risks. Coverage: 24 requirements,
+eight criteria, 26 scenarios, 70 constrained fields and 16/16 checklist items.
+The 12 open tasks cover protected preservation (T060–T063), original Start
+resolution (T064–T067), handoff and inactive upgrade/rollback proof
+(T068–T069), and account limits (T070–T071). No owner review or final
+merge proof is claimed.
 
 ## Superseded pass 8 request
 

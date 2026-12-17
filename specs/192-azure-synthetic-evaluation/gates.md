@@ -1,13 +1,13 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 5
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 8
+analyze: passed
+analyze_passes: 9
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -188,3 +188,4 @@ implementation approval, live authorization or waiver is recorded here.
 - 2026-12-17 — Clarification round 5: maintainer direction to apply v5 where eligible incorporated as a proposal only. Rechecked isolation, rollback and first-operation deadline; no unresolved scope questions, 16/16 checklist. Human deferral decision still pending.
 - 2026-12-17 — V5 plan: preliminary configuration and publication comparison at cb6f69e0 vs 04be7209, inactive rollback and mandatory final proof. Independent reviews proposed for deferral only; no approval or live effects.
 - 2026-12-17 — T069 revised for mandatory pre-merge proof: stage and workflow comparisons, mocked upgrades and rollback, effective access, writes and publication. T060–T071 remain unchecked.
+- 2026-12-17 — Pass 9: no unresolved artifact findings or accepted risks. 24 FR, 8 SC, 26 scenarios, 70 field citations, 16/16 checklist items. Review target https://github.com/PerfectThymeTech/allegro/tree/310e5a58a65199b3eec112ad156545bea9136d31/specs/192-azure-synthetic-evaluation supersedes 5e8829ac for pending work. Await one explicit human decision on this design, T060–T071 and all three proposed X/XI deferrals. No reviews, implementation, merge, activation or live action approved.
