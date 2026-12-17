@@ -4,7 +4,7 @@ issue: 122
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 3
@@ -36,6 +36,47 @@ on the human's behalf.
 | `converge` | `/speckit-converge` reported `Converged` |
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
 | `review_rounds` | Rounds of automated review triage on the pull request (decisions are in the PR's triage summary comments) |
+
+## Disabled increment review proposal
+
+**Pending explicit approval; no sign-off or live authority.** [#270](https://github.com/PerfectThymeTech/allegro/pull/270)
+adopted Constitution v5 at `04be720`. A1 concerned the v4 deadline for a
+still-unapproved revision. The [scope decision](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314)
+and [direction to proceed disabled](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7805045740)
+do not approve the new proposal. Apply X and XI together, not risk acceptance.
+
+**Rationale.** Enhanced because of sensitive audio, erasure and infrastructure.
+Only reversible, pre-production work is proposed: leave every environment
+unbound, preserve existing images and settings, and undo by a reviewed source
+revert with no live migration or data deletion. The enabled draft is not
+mergeable under this exception. [#122](https://github.com/PerfectThymeTech/allegro/issues/122)
+stays open; [#267](https://github.com/PerfectThymeTech/allegro/issues/267) owns
+activation and evidence. @marvinbuss is accountable for the increment, the
+following deferred reviews and the eventual `int` activation decision.
+
+| Independent design review proposed for deferral | Accountable owner | Decision and evidence required on #267 |
+| --- | --- | --- |
+| Application | @marvinbuss | Pending: call continuity, compatibility, disabled defaults, failure paths and rollback. |
+| Privacy/security | @marvinbuss | Pending: consent, test-only scope, no disclosure, access, audit, retention and verified erasure. |
+| Infrastructure/operations | @marvinbuss | Pending: provenance, configuration, resource and grant isolation, cost, alerts and recovery. |
+
+Accountability is not independent review. Record each independent reviewer,
+domain, resulting revision, decision, evidence and resolved findings **before
+first activation or any affected live operation, whichever comes first**,
+including publication, live planning, provisioning, deployment or qualification.
+Require separate authorization for each; [#196](https://github.com/PerfectThymeTech/allegro/pull/196)
+remains a publication hold. `main` pushes trigger publication: block merge
+unless prevention is verified or all prerequisites for that operation are
+already met. Do not infer authorization from the merge.
+
+**Proof due before merge (T046–T047).** Follow the [proof matrix](quickstart.md#disabled-increment-fr-002-and-sc-001).
+Record exact base/head, all-environment comparisons, mocked absence of
+recording resources, grants, settings and alerts, no new privacy effects,
+writes or cost, and synthetic default, invalid-input, upgrade and rollback
+results. Preserve the working baseline on invalid input. Block on missing
+proof, any active effect or uncertain isolation/reversal; return to domain
+review and renewed approval. Independent code/spec reviews, CI, SDD gates
+and human merge are not deferred. Live SC-003/004 remain pending on #267.
 
 ## Accepted risks
 
@@ -130,3 +171,4 @@ on the human's behalf.
 - 2026-12-17 — Pre-approval evidence only: existing synthetic startup, unbound fingerprint, availability, invalid configuration and source matrix checks passed (24 backend, 10 management); 233 documents link-checked. Baseline comparison at main 97e3014 confirms the current draft still changes the binding, both image tags and reviewed fingerprint. This is not T046 upgrade proof or T047 sign-off.
 - 2026-12-17 — Reopened clarification and dependent gates for the unapproved disabled revision after Constitution 5.0.0 (#270, main 04be720). Reassess A1 under X and XI without changing the Enhanced track or waiving any review. No earlier approval, test or nomination establishes approval of deferral, implementation, merge or any live operation.
 - 2026-12-17 — Clarification rescan under v5: retained the maintainer decisions 7804567314 and 7805045740 on disabled-only delivery and consent. US2, FR-002 and SC-001 now expressly cover invalid inputs, reversible upgrades and zero new live effects. All 16 checklist items remain satisfied; no new product questions or visual changes. Prior A1 timing question superseded, not answered or waived. A combined deferral/design/task decision is still required.
+- 2026-12-17 — Proposed X/XI deferral recorded above with the rationale, T046–T047 proof, three accountable reviews, #267 and reversal path. The active main-push publisher is a separate pre-merge blocker until publication prevention is verified or the first-operation gates are met. No exceptions to CI, independent code/spec review or human authority.

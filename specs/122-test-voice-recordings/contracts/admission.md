@@ -17,8 +17,10 @@ output or client settings. Tests inject the policy; local startup needs no
 credentials. Missing optional configuration leaves existing calls unrecorded.
 Do not accept truthy strings other than the configured boolean representation.
 
-Workload-only `GET /v1/status` adds `voice.testRecordingAvailable` (boolean).
-Management's status client accepts absence as false. Expose just
+Workload-only `GET /v1/status` supports `voice.testRecordingAvailable` (boolean).
+Management's status client accepts absence as false. In an unbound upgrade or
+rollback, preserve the legacy status shape for strict readers and answer
+unavailable locally without new remote probes. Expose just
 `{"available":true}` or `{"available":false}` to authenticated testers through
 `GET /v1/console/recording-availability` (same-origin, no-store). No storage
 addresses. Recheck on entering Speech and after a session. On timeout, stale

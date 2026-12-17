@@ -1,6 +1,6 @@
 # Implementation Plan: Keep test voice audio for playback
 
-**Branch**: `copilot/feature-keep-test-voice-audio` | **Date**: 2026-12-15 | **Spec**: [#122](spec.md)
+**Branch**: `copilot/feature-keep-test-voice-audio` | **Revised**: 2026-12-17 | **Spec**: [#122](spec.md)
 
 **Input**: [Issue #122](https://github.com/PerfectThymeTech/allegro/issues/122)
 and the clarification and analysis answers. Design only; no deployment authorized.
@@ -20,19 +20,50 @@ out of scope.
 erasure and optional infrastructure. The [2026-12-17 scope decision](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314)
 revises the [parent design at 2174d79](https://github.com/PerfectThymeTech/allegro/tree/2174d79/specs/122-test-voice-recordings).
 @marvinbuss owns this increment's scope; the recording PR owner delivers
-FR-002/SC-001 and the synthetic capability checks in #194. The revised
-design needs independent privacy/security, application and infrastructure/
-operations owner review before renewed implementation approval. Earlier
-results support unchanged behavior, not the new rollout decision.
+FR-002/SC-001 and synthetic checks in #194. Earlier approval does not
+cover this revision.
+
+**Proposed review timing (A1).** Under [Constitution v5, X and XI](../../.specify/memory/constitution.md#x-specification-before-code),
+seek one explicit human decision on the deferral, revised design and
+T046–T047. Only the three independent domain design reviews listed in
+[the ledger](gates.md#disabled-increment-review-proposal) may move later.
+This is reversible pre-production work: no environment adopts the
+recording configuration or new images. No new store, grant, schema
+migration or release switch is required. The current enabled draft does
+**not** satisfy that condition. T046 must remove the proposed binding,
+not set `enabled=false` on a provisioned account.
+
+**Proof before merge.** Compare all environment inputs and mocked resources
+against the reviewed `main` base. Test defaults, absent/rejected settings,
+upgrade and rollback with synthetic calls and side-effect counters
+([proof matrix](quickstart.md#disabled-increment-fr-002-and-sc-001)).
+No new data collection, disclosure, access, provisioning, writes, background
+work or billable traffic is allowed. Reject invalid inputs before replacing
+the working configuration. Undo the unbound increment by reverting its
+source through review and retaining the prior settings and images. Prove
+the previous pair works without restoring data, granting access or running
+a migration. Never remove a live store to simulate this rollback.
+
+**Stop conditions.** If isolation or reversibility is uncertain, or any
+active effect remains, stop and require the affected reviews, evidence and
+renewed approval before proceeding. The [image workflow](../../.github/workflows/images.yml)
+currently runs on pushes to `main`. A human merge is blocked unless release
+owners prove automatic publication is prevented for this increment, or
+the required independent reviews, #196 controls and separate authorization
+for any resulting publication are in place **before** that merge. Do not
+rely on a failed workflow as protection. No workflow changes are in scope.
 
 [#122](https://github.com/PerfectThymeTech/allegro/issues/122) stays open.
 [#267](https://github.com/PerfectThymeTech/allegro/issues/267) owns corrected
-images, binding and live qualification; release owners must clear
+images, binding and live qualification. @marvinbuss is accountable for
+the three reviews and the `int` activation decision. Each affected domain
+must independently review the resulting design, record the decision against
+its exact revision and resolve findings on #267 **before the first activation
+or affected live operation, whichever comes first**. This includes publication,
+live planning, provisioning, deployment and live qualification. Release owners must clear
 [#196](https://github.com/PerfectThymeTech/allegro/pull/196) before separately
-authorized publication. The `int` environment owner decides activation
-after qualification. Neither publication nor activation is a prerequisite
-for this disabled increment. No new switch, store, permission or service
-is needed to keep it off.
+authorized publication. Each operation needs separate authorization;
+activation follows qualification. No operational authorization is requested here.
 
 ## Technical Context
 
@@ -80,9 +111,11 @@ sequenceDiagram
 ```
 
 The diagram shows a bound synthetic test or a future authorized deployment.
-Unbound startup never creates the recorder or recording clients, mounts
-playback/deletion routes, or starts expiry and pending-run checks. The
-availability probe reports false and the disclosure and switch stay hidden.
+Unbound startup must not create the recorder or recording clients, mount
+playback/deletion routes, or start expiry and pending-run checks. Resolve
+unavailable locally without an extra runtime/model probe. Keep disclosure
+and switch hidden. Preserve legacy status and permit handling in both
+upgrade and rollback order.
 All authorized clients face the same
 backend decision. The voice recording capability owns one published exchange
 format, not shared access to either app's private tables. Management owns
@@ -187,9 +220,9 @@ recovery remain authoritative. No model or agent can control recording.
 
 ## Constitution Check
 
-Pre-design: the [constitution](../../.specify/memory/constitution.md) permits
-the clarified test-only boundary. Post-design: no exception proposed. These
-are required checks, not claims of implemented controls or measured results.
+The [constitution](../../.specify/memory/constitution.md) permits the proposed
+review deferral only under X. Enhanced analysis and all other gates remain.
+The following are required checks, not claims of completed reviews or live results.
 
 | Principles | Design and evidence |
 | --- | --- |

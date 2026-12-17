@@ -18,6 +18,24 @@ It would also change the reviewed management settings. Omitting the binding
 avoids those effects on the current unbound baseline. Never remove an
 existing live binding as a way to stop capture.
 
+## Review timing for the disabled increment
+
+**Decision proposed under [#270](https://github.com/PerfectThymeTech/allegro/pull/270).**
+Defer only the three domain design reviews in [the ledger](gates.md#disabled-increment-review-proposal),
+subject to explicit human approval and proof before merge. Retain Enhanced
+analysis: unintended capture exposes private audio, a stale binding can
+grant access or incur costs, and a mixed-version rollback can break status
+or calls. Exercise the unbound baseline, reject bad inputs before rollout,
+compare dependency effects and restore the prior application pair in tests.
+No data should exist to migrate or erase.
+
+**Why.** The [image workflow](../../.github/workflows/images.yml) runs on a
+`main` push independently of the capture flag. Keeping pins unchanged does
+not prevent registry writes. Require verified isolation before merge, or
+complete the reviews, clear #196 and obtain separate authorization before
+any publication-triggering merge. Moving the review deadline cannot waive
+these controls or qualify an image.
+
 ## Collect at the voice wire, not at the model
 
 **Decision.** Put the recorder behind a small session port in the voice backend.

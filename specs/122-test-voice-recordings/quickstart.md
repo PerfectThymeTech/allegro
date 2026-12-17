@@ -18,12 +18,15 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
 
 ## Disabled increment: FR-002 and SC-001
 
-After approval and before any rollout, compare the candidate to the current
-reviewed `main` base without printing settings. Both commands must exit zero:
+After explicit approval and **before merge**, record the exact reviewed
+`main` base and candidate SHA. Run against a clean checkout without printing
+settings. The comparison must detect the old bound draft, then all checks
+must pass on the restored inputs:
 
 ```sh
 git diff --exit-code --quiet origin/main -- code/infra/environments
 uv run --project code/tools --locked python code/tools/scripts/validate_environment.py
+python -I -S code/tools/scripts/check_publication.py check --require-complete
 ```
 
 In the unbound mocked plan expect no recording account, service, container,
@@ -32,7 +35,8 @@ or recording settings in either app. Compare image references and reviewed
 fingerprint to the unchanged inputs. Check every configured environment stays
 off. A bound-but-disabled fixture must retain cleanup and playback; it is
 not the upgrade baseline. Invalid bindings must fail validation without
-provisioning or capture.
+provisioning or capture. Compare the settings, resource counts, effective
+role definitions and assignments in the mocks, not just the flag.
 
 With the prior unbound settings and synthetic identities, start both apps,
 complete an ordinary voice call and refuse an explicit recording request
@@ -42,6 +46,21 @@ recording routes, sweeps or pending-run queries. Check the prior management
 fingerprint still matches. Invalid settings must fail closed. Run enabled
 scenarios below only with synthetic bindings; retain opt-in and non-test
 refusals. Record evidence in ledger history, never raw environment values.
+
+| Case | Evidence required from tests and comparisons |
+| --- | --- |
+| Defaults and omitted binding | Start from the prior unbound inputs. Verify ordinary speech, mute, stop and text; no disclosure, stored audio, new recording permissions, background audit queries, recording writes or extra billable probes. |
+| Invalid inputs | Reject missing account/environment, malformed flag and non-`int` enablement before rollout. Verify no recording client or resource is created and the unchanged baseline still serves calls. Do not silently accept malformed configuration. |
+| Upgrade | Exercise legacy status and permits with the new unbound apps, including a recording request. Confirm no media exchange with storage, additional model requests, recording-specific network calls, privacy or cost delta. Compare synthetic call and dependency counters with the baseline. |
+| Rollback | In the same synthetic environment restore the prior application pair and unchanged inputs, in reverse upgrade order. Check status compatibility, admission, audio and cleanup again. No new state, migration, grant or data recovery may be needed. |
+
+Inspect the effective merge-triggered workflows and record release-owner
+evidence that no unauthorized publication or other affected operation can
+run. [Publish Images](../../.github/workflows/images.yml) currently triggers
+on `main` pushes. Without verified prevention, the first-operation review
+and authorization requirements apply **before merge**. A failed run is not
+prevention. If any check fails or isolation is uncertain, stop; no deferral
+by assumption. Record CI and independent code/spec reviews on the final head.
 
 ## Targeted checks
 
@@ -91,7 +110,9 @@ uv run --project code/tools --locked python code/tools/scripts/verify_terraform.
 ## Authorized `int` qualification — deferred to #267
 
 [#267](https://github.com/PerfectThymeTech/allegro/issues/267) owns all
-steps below. These are not #194 merge checks or authorization. Require
+steps below. Before the first activation or affected live operation,
+whichever comes first, resolve and record all three independent domain
+reviews against the resulting revision. These steps grant no authority. Require
 clearance of #196, an independently reviewed green source, separate
 publication approval, verified paired immutable digests, scans and anonymous
 pulls, then review the new binding, fingerprint and rollback. Do not reuse
