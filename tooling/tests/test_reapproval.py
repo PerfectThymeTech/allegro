@@ -62,6 +62,23 @@ class ApprovalDriftTest(unittest.TestCase):
         self.commit("implement and converge")
         self.assertEqual(sdd_gates.approval_drift(FEATURE), [], "ticks, added tasks, and CRLF don't count")
 
+    def test_evidence_on_an_approved_task_is_drift_but_external_notes_and_follow_ups_are_not(self):
+        ticked = TASKS.replace("[ ] T001", "[X] T001")
+        note = "Baseline passed; allocated IDs 4–6."
+        self.write("tasks.md", ticked.replace("  Require MFA.", f"  Require MFA.\n  {note}"))
+        self.assertIn("`tasks.md` changed", "\n".join(sdd_gates.approval_drift(FEATURE)))
+
+        self.write("tasks.md", ticked)
+        self.write("research.md", note)
+        self.assertEqual(sdd_gates.approval_drift(FEATURE), [])
+
+        follow_up = ("\n## Phase 4: Convergence\n\n"
+                     "- [ ] T004 Verify the missing ID allocations per FR-001 (partial)\n"
+                     "  Check: the validator should report zero duplicate IDs.\n"
+                     "  Record the observed result and allocations with `gates.py log`.\n")
+        self.write("tasks.md", ticked + follow_up)
+        self.assertEqual(sdd_gates.approval_drift(FEATURE), [])
+
     def test_changed_spec_plan_or_reworded_task_fails(self):
         self.write("plan.md", "# Plan\n\nUse a form and a captcha.\n")
         self.write("tasks.md", TASKS.replace("Validate input", "Validate input on the server"))
