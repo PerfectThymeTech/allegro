@@ -26,16 +26,17 @@ at the corresponding commit digest. Several versions can name the same commit. A
 always blocks publication, even if it has the expected digest. Never overwrite or delete it.
 
 Absence requires **both** read access to the exact package and a manifest lookup returning HTTP 404 with
-only `MANIFEST_UNKNOWN` in a JSON error envelope. A manifest media type, digest header or
-manifest fields contradict that error and cannot prove absence. For a commit,
-`verify_published_images.py --operation tag-free` checks the
-package's tag list first. Authorization and both reads share 30 seconds; a listing or manifest
+one `MANIFEST_UNKNOWN` error in a JSON envelope. Its optional `message` and `detail` fields must
+be strings; any other type makes the result inconclusive, including after a failed copy. A manifest
+media type, digest header or manifest fields also prevent a finding of absence. For a commit,
+`verify_published_images.py --operation tag-free` checks the package's tag list first. Authorization
+and both reads share 30 seconds; a listing or manifest
 response larger than 4 MiB stops the job before build. A listed tag blocks the write; omission
 alone proves nothing. For a release,
 the readable public commit manifest proves package access. Denial, an unreadable package, a bare 404,
 `NAME_UNKNOWN`, conflicting evidence or a timeout means **stop**. A registry response with duplicate
-JSON keys or nonstandard numbers such as `NaN`, even in nested details, cannot prove a tag is
-missing. Restore access or resolve the registry problem before trying again.
+JSON keys or nonstandard numbers such as `NaN` cannot prove a tag is missing. Restore access or
+resolve the registry problem before trying again.
 
 ## The workflow
 

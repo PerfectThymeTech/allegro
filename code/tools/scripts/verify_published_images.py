@@ -208,6 +208,7 @@ def manifest_missing(response: httpx.Response) -> bool:
         and set(error) <= {"code", "message", "detail"}
         and error.get("code") == "MANIFEST_UNKNOWN"
         and isinstance(error.get("message", ""), str)
+        and isinstance(error.get("detail", ""), str)
     )
 
 

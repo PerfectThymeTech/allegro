@@ -447,7 +447,21 @@ def test_failed_source_still_checks_destination_under_release_deadline(
 
 @pytest.mark.parametrize("image", DIGESTS)
 @pytest.mark.parametrize(
-    "case", ["media", "index", "fields", "error-field", "detail", "mixed-type", "no-type"]
+    "case",
+    [
+        "media",
+        "index",
+        "fields",
+        "error-field",
+        "detail",
+        "mixed-type",
+        "no-type",
+        "null-detail",
+        "numeric-detail",
+        "boolean-detail",
+        "array-detail",
+        "object-detail",
+    ],
 )
 def test_contradictory_404_is_never_absence(registry, image, case, capsys):
     import verify_published_images as verifier
@@ -459,20 +473,29 @@ def test_contradictory_404_is_never_absence(registry, image, case, capsys):
         "mixed-type": f"application/json, {media}",
         "no-type": None,
     }.get(case, "application/json")
-    error = {"code": "MANIFEST_UNKNOWN", "message": PRIVATE}
+    error: dict[str, object] = {"code": "MANIFEST_UNKNOWN", "message": PRIVATE}
     body = {"errors": [error]}
     if case == "fields":
         body.update(SOURCES[image].json())
     if case == "error-field":
         error["mediaType"] = media
-    if case == "detail":
-        error["detail"] = [SOURCES[image].json()]
+    details = {
+        "detail": [SOURCES[image].json()],
+        "null-detail": None,
+        "numeric-detail": 42,
+        "boolean-detail": False,
+        "array-detail": [PRIVATE],
+        "object-detail": {"reference": PRIVATE},
+    }
+    if case in details:
+        error["detail"] = details[case]
 
     def contradiction():
         headers = {"Content-Type": kind} if kind else {}
         return httpx.Response(404, headers=headers, content=json.dumps(body).encode())
 
     def respond(request):
+        assert request.method == "GET" and request.url.host == "ghcr.io"
         if request.url.path == "/token":
             return httpx.Response(200, json={"token": TOKEN})
         if request.url.path.endswith("/tags/list"):
@@ -493,8 +516,10 @@ def test_contradictory_404_is_never_absence(registry, image, case, capsys):
 
     registry.responses[image, VERSION] = contradiction()
     assert registry.release() == 2
-    assert not registry.commands
-    assert f"{image}: version lookup inconclusive" in assert_redacted(registry, capsys)
+    assert not registry.commands and (image, VERSION) not in registry.manifests
+    summary = assert_redacted(registry, capsys)
+    assert f"{image}: version lookup inconclusive" in summary
+    assert "preflight failed; no writes" in summary
     del registry.responses[image, VERSION]
     registry.failures[f"{ROOT}/{image}:{VERSION}"] = "after-write"
     registry.after_copy[image, VERSION] = contradiction()
@@ -942,8 +967,16 @@ def test_timed_out_copy_cannot_prove_absence_from_a_single_read(registry, image,
 
 
 @pytest.mark.parametrize("image", DIGESTS)
-@pytest.mark.parametrize("failure", ["before-write", "after-write", "timeout"])
-def test_copy_failure_is_reconciled_without_retry(registry, image, failure, capsys):
+@pytest.mark.parametrize(
+    "failure,detail",
+    [("before-write", None), ("before-write", PRIVATE), ("after-write", None), ("timeout", None)],
+    ids=["before-write", "before-write-string-detail", "after-write", "timeout"],
+)
+def test_copy_failure_is_reconciled_without_retry(registry, image, failure, detail, capsys):
+    if detail is not None:
+        registry.responses[image, VERSION] = httpx.Response(
+            404, json={"errors": [{"code": "MANIFEST_UNKNOWN", "detail": detail}]}
+        )
     registry.failures[f"{ROOT}/{image}:{VERSION}"] = failure
     summary = assert_stopped(registry, image, capsys)
     assert ("read", image, VERSION) in registry.history[

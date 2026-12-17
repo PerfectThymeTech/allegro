@@ -74,14 +74,18 @@ def registry(manifest_status=200, seen=None, *, listing=None, manifest_body=None
 
 
 @pytest.mark.parametrize("image", ["runtime", "management"])
-def test_tag_free_requires_package_access_and_explicit_manifest_absence(module, image):
+@pytest.mark.parametrize("detail", [None, "private diagnostic"], ids=["absent", "string"])
+def test_tag_free_requires_package_access_and_explicit_manifest_absence(module, image, detail):
     name = f"perfectthymetech/allegro/{image}"
     repository = f"ghcr.io/{name}"
     with registry(200) as client, pytest.raises(ValueError, match="published_image_tag_exists"):
         module.tag_free(client, repository, TAG)
 
     seen = []
-    with registry(404, seen, manifest_body=MISSING) as client:
+    body = (
+        MISSING if detail is None else {"errors": [{"code": "MANIFEST_UNKNOWN", "detail": detail}]}
+    )
+    with registry(404, seen, manifest_body=body) as client:
         assert module.tag_free(client, repository, TAG)["result"] == "tag_free"
     assert {request.url.path for request in seen} == {
         "/token",

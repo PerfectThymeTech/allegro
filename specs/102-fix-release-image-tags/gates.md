@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 10
 converge_gap_passes: 0
-review_rounds: 11
+review_rounds: 12
 updated: 2026-12-17
 ---
 
@@ -128,3 +128,4 @@ on the human's behalf.
 - 2026-12-17 — T036 (4954290872, applied): the original check accepted contradictory 404s. The verifier now requires a single JSON error envelope without image media types, digest headers or manifest fields. Fourteen contradictory response cases across both packages fail commit and release preflight without writes and leave failed-copy readback unknown. The 115 focused registry checks passed.
 - 2026-12-17 — T037 (4954290881, applied): selected a single linux/amd64 Docker export and platform push. Per maintainer decision, retain minimal Buildx evidence as a separate Actions artifact per image with default retention. Check commit, run, attempt, local image and verified public digest/configuration, reject mismatches and retain index verification only for historical int copies. 27 focused offline cases passed using synthetic Docker and registry evidence; no live image build or push.
 - 2026-12-17 — Pass 10: converged after T035–T037 for the three release review findings. No gaps across 13 requirements, 4 success criteria, 12 scenarios and 37 tasks. All 454 offline tests passed, including the launcher, both package paths, provenance and historical int-copy coverage. Windows/Linux script types, action pins, documentation links and applicable hooks on a full-depth clone passed. Export and registry evidence were synthetic; Docker daemon unavailable. No publication. Independent re-review and hosted CI remain separate gates.
+- 2026-12-17 — review round 12: 1 applied, 0 rejected, 4 escalated; enforced string-only optional MANIFEST_UNKNOWN detail for both images (4954916175). All 36 focused offline cases passed, including 10 that failed before the fix. The broader suite passed 445 cases; 23 workflow assertions read the base workflow restored by triage. No publication.
