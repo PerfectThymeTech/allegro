@@ -672,7 +672,7 @@ class GptLiveSession:
                     value=self.protocol.voice_seconds,
                 )
             if event["type"] == "session.closed":
-                self._terminal(event["reason"] not in {"connection_lost", "content"})
+                self._terminal(event["reason"] in {"close_requested", "expired"})
                 self._receipt = ClosureReceipt(
                     sessionId=self.intent.session_id,
                     providerSessionId=self.provider_session_id,

@@ -222,6 +222,48 @@ async def test_voice_observed_once_at_terminal_result_not_handshake(live_case, m
     assert calls == [result == "closed"]
 
 
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("close_requested", "success"),
+        ("expired", "success"),
+        ("remote_hangup", "failure"),
+        ("connection_lost", "failure"),
+        ("content", "failure"),
+    ],
+)
+async def test_voice_close_reports_one_outcome_and_still_settles(live_case, reason, expected):
+    _, authority, _, socket, opened = live_case
+    probe, writer, _ = instance(RecordStore(), "voice")
+    calls = []
+
+    def observe(ok):
+        calls.append(ok)
+        probe.record_call("voice", ok)
+
+    async with writer:
+        slot, session = await opened()
+        session.adapter._call_observer = observe
+        if reason != "close_requested":
+            await socket.events.put(
+                json.dumps({"type": "session.closed", "reason": reason, "usage": {"seconds": 3}})
+            )
+            event = await session.next_event()
+            assert event["type"] == "session.closed" and event["reason"] == reason
+            assert probe.last_call("voice")[0] == expected
+        receipt, repeated = await asyncio.gather(session.close(), session.close())
+        assert calls == [expected == "success"]
+        assert probe.last_call("voice")[0] == expected
+        assert receipt == repeated and receipt.reason == reason and receipt.authenticated
+        assert receipt.voice_seconds == 3 and socket.closed == 1 and session.disposed
+        current = await authority.read(deadline=asyncio.get_running_loop().time() + 1)
+        settled = current.slot(slot.session_id)
+        assert settled.closure_receipt == receipt
+        assert settled.resources["live"].settled == settled.resources["live"].attempted == 1
+        await writer.flush()
+        assert (await writer.load_call("voice")).outcome == expected
+
+
 @pytest.mark.parametrize("status", [200, 400])
 async def test_text_stream_reports_one_terminal_provider_result(text_execution_case, status):
     setup, emit, _, _, controls, _, _, adapter = text_execution_case

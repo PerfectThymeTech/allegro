@@ -709,6 +709,8 @@ the existing codes, or `503 status_unavailable`. The full body is in the
   and time of the last real model call. `lastCallOutcome` (`success` or `failure`) and
   `lastCallAt` (UTC) are a pair, both null if no call is known. A voice connection alone does
   not count as success: the runtime observes the session's terminal result or a failed start.
+  Only `close_requested` and `expired` count as successful voice closures. A provider-initiated
+  `remote_hangup` counts as failure even when the runtime receives a valid closure receipt.
 - With recording enabled, each replica writes the newest pair at most once per model per minute.
   It flushes pending changes when the minute ends, even without more traffic. A read failure before
   the write leaves the newest pair pending for retry after backoff. A restart recovers the last
