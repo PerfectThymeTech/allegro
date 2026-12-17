@@ -3,7 +3,7 @@
   "info": {
     "title": "Allegro evaluation foundation",
     "version": "1.0.0",
-    "description": "Private HTTPS only. Signed human context on every operation; never accept cookies, app-only roles or runtime permits. Configuration.Manager edits assets and owns drafts. Editors and configured testers read ordinary assets and rate. Allegro.Administrator reads all shared assets. Real data reads (including ratings, expired projections and drafts) additionally require administrator or Evaluation.PersonalData.Reader and an enabled environment. Real writes require an enabled environment; deletion by ID and retention remain possible when disabled. No implicit content read on write. Audit actions, denials and protected access without content. All responses use Cache-Control: no-store and return a validated or generated X-Correlation-ID. Reject unknown fields, controls (except LF/tab in free text), path tricks in names and invalid UTF-8. Check x-maxUtf8Bytes independently on decoded text before normalization, on draft writes and again on publication; never truncate or partially commit."
+    "description": "Private HTTPS only. Signed human context on every operation; never accept cookies, app-only roles or runtime permits. Configuration.Manager edits assets and owns drafts. Editors and configured testers read ordinary assets and rate. Allegro.Administrator reads eligible shared assets. No role or setting admits real data, including historical access, staging, copies or ratings. Evaluation.PersonalData.Reader grants no rights. Filter restricted items before counts and paging. Keep editor deletion by ID, owner discard and retention without reading content. Audit actions, denials and protected access without content. All responses use Cache-Control: no-store and return a validated or generated X-Correlation-ID. Reject unknown fields, controls (except LF/tab in free text), path tricks in names and invalid UTF-8. Check x-maxUtf8Bytes independently on decoded text before normalization, on draft writes and again on publication; never truncate or partially commit."
   },
   "servers": [{"url": "/v1"}],
   "security": [{"HumanAssertion": []}],
@@ -327,7 +327,7 @@
     "securitySchemes": {
       "HumanAssertion": {
         "type": "http", "scheme": "bearer", "bearerFormat": "JWT",
-        "description": "Short-lived management assertion after session and write CSRF checks. Verify distinct evaluation type, configured key and algorithm, issuer, tenant, audience, human subject, roles, expiry, single-use nonce across replicas and binding to method, target and body digest. Sign a new assertion even on retry. Only for a new caller or new caller draft derived from a trusted source, management signs caller_origin (session or recording). Never take this claim from the browser. Preserve it on retries; omit it for manual input."
+        "description": "Short-lived management assertion after session and write CSRF checks. Verify distinct evaluation type, configured key and algorithm, issuer, tenant, audience, human subject, roles, expiry, single-use nonce across replicas and binding to method, target and body digest. Sign a new assertion even on retry. Only for a new caller or draft from a trusted non-personal session, management signs caller_origin=session. Recording origins are refused. Never take this claim from the browser. Preserve it on retries; omit it for manual input."
       }
     },
     "parameters": {
@@ -457,11 +457,14 @@
             "type": "object", "additionalProperties": false, "required": ["id", "expiresAt"],
             "properties": {"id": {"$ref": "#/components/schemas/Id"}, "expiresAt": {"$ref": "#/components/schemas/Time"}}
           }},
-          "pinnable": {"type": "boolean"}, "reasonCode": {"enum": [null, "dataset_case_expired"]}
+          "pinnable": {"type": "boolean"}, "reasonCode": {"enum": [null, "dataset_case_expired", "real_data_disabled"]}
         },
         "if": {"properties": {"expiredCases": {"minItems": 1}}},
         "then": {"properties": {"pinnable": {"const": false}, "reasonCode": {"const": "dataset_case_expired"}}},
-        "else": {"properties": {"pinnable": {"const": true}, "reasonCode": {"const": null}}}
+        "else": {"oneOf": [
+          {"properties": {"pinnable": {"const": true}, "reasonCode": {"const": null}}},
+          {"properties": {"pinnable": {"const": false}, "reasonCode": {"const": "real_data_disabled"}}}
+        ]}
       },
       "AssetInput": {"oneOf": [{"$ref": "#/components/schemas/Caller"}, {"$ref": "#/components/schemas/Judge"}, {"$ref": "#/components/schemas/Dataset"}]},
       "CallerChanges": {
@@ -489,7 +492,7 @@
       },
       "Caller": {
         "$ref": "#/components/schemas/CallerChanges",
-        "description": "Manual saves are ready. Trusted session or recording drafts start needs_review until editor save. Review state is server-owned.",
+        "description": "Manual saves are ready. Trusted non-personal session drafts start needs_review until editor save. Review state is server-owned.",
         "required": ["name", "summary", "channelPlan", "instructions", "persona", "minutes", "turns", "criteria", "judges"],
         "examples": [{
           "name": "Synthetic enquiry", "summary": "Ask for hours", "channelPlan": "voice_then_text",
@@ -538,8 +541,8 @@
         "type": "object",
         "properties": {
           "name": {"$ref": "#/components/schemas/Name"},
-          "source": {"enum": ["synthetic_speech", "recorded_calls", "simulated_callers", "chats", "human_ratings"]},
-          "classification": {"enum": ["none", "synthetic", "real"]},
+          "source": {"enum": ["synthetic_speech", "recorded_calls", "simulated_callers", "chats", "human_ratings"], "description": "recorded_calls is a restricted marker, never eligible. Mislabelled recordings return 422 recorded_calls_require_real."},
+          "classification": {"enum": ["none", "synthetic", "real"], "description": "Only none and synthetic are eligible. Explicit real returns 403 real_data_disabled for otherwise authorized requests."},
           "use": {"enum": ["quality_gate", "exploratory", "judge_calibration"]}
         },
         "if": {"required": ["source"], "properties": {"source": {"const": "recorded_calls"}}},
@@ -642,25 +645,12 @@
         },
         "if": {"properties": {"channel": {"const": "voice"}}}, "then": {"required": ["duration"]}, "else": {"not": {"required": ["duration"]}}
       },
-      "CheckedField": {
-        "type": "object", "additionalProperties": false, "required": ["status"],
-        "properties": {"status": {"enum": ["pending", "passed", "failed", "missing", "unverified"]}, "value": {"$ref": "#/components/schemas/Text"}},
-        "if": {"properties": {"status": {"const": "passed"}}}, "then": {"required": ["value"]}, "else": {"not": {"required": ["value"]}}
-      },
-      "Checked": {
-        "type": "object", "additionalProperties": false, "required": ["name", "expectedResult", "summary"],
-        "properties": {
-          "name": {"$ref": "#/components/schemas/CheckedField"}, "expectedResult": {"$ref": "#/components/schemas/CheckedField"},
-          "summary": {"$ref": "#/components/schemas/CheckedField", "properties": {"value": {"maxLength": 500}}}
-        }
-      },
       "ActiveCase": {
         "allOf": [{"$ref": "#/components/schemas/CaseSummary"}, {"$ref": "#/components/schemas/CaseText"}],
         "required": ["expectedTarget", "name", "expectedResult", "firstStoredAt", "expiresAt"], "unevaluatedProperties": false,
         "properties": {
           "status": {"const": "active"}, "firstStoredAt": {"$ref": "#/components/schemas/Time"},
-          "expiresAt": {"oneOf": [{"$ref": "#/components/schemas/Time"}, {"type": "null"}]},
-          "checked": {"$ref": "#/components/schemas/Checked"}
+          "expiresAt": {"type": "null"}
         },
         "if": {"properties": {"channel": {"const": "voice"}}},
         "then": {"required": ["transcript"]}, "else": {"required": ["turns"]}
@@ -668,13 +658,9 @@
       "ExpiredCase": {
         "allOf": [{"$ref": "#/components/schemas/CaseSummary"}, {"$ref": "#/components/schemas/CaseFields"}],
         "required": ["expectedTarget", "expiresAt"], "unevaluatedProperties": false,
-        "description": "Day 89 from first storage. Only individually verified de-identified fields survive; never runnable.",
+        "description": "Internal structured metadata at day 89 from first storage. Never runnable; restricted reads return 403, not this projection.",
         "properties": {
-          "status": {"const": "expired"}, "expiresAt": {"$ref": "#/components/schemas/Time"},
-          "checked": {
-            "type": "object", "additionalProperties": false,
-            "properties": {"name": {"$ref": "#/components/schemas/Text"}, "expectedResult": {"$ref": "#/components/schemas/Text"}, "summary": {"$ref": "#/components/schemas/Text", "maxLength": 500}}
-          }
+          "status": {"const": "expired"}, "expiresAt": {"$ref": "#/components/schemas/Time"}
         },
         "examples": [{"id": "case-1", "scenarioTag": "hours", "channel": "voice", "duration": 3, "expectedTarget": {"kind": "agent", "id": "shop"}, "status": "expired", "expiresAt": "2026-01-01T00:00:00Z"}]
       },

@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator, ValidationError, validators
 
+from tests.samples import TEXT
+
 pytestmark = pytest.mark.quick
 CONTRACT = Path(__file__).resolve().parents[3] / "contracts/evaluation.openapi.json"
 
@@ -186,12 +188,36 @@ def test_expired_members_prevent_pinning(api):
     }
     assert availability.is_valid(expired)
     assert not availability.is_valid({**expired, "pinnable": True, "reasonCode": None})
+    restricted = {**expired, "expiredCases": [], "reasonCode": "real_data_disabled"}
+    assert availability.is_valid(restricted)
+    assert not availability.is_valid({**restricted, "pinnable": True})
 
 
 def test_no_original_content_after_expiry_or_rejection(api):
     for name, extra in (("ExpiredCase", {"name": "original"}), ("Error", {"value": "rejected"})):
         example = api["components"]["schemas"][name]["examples"][0]
         assert not schema(api, name).is_valid({**example, **extra})
-    checked = schema(api, "CheckedField")
-    assert not checked.is_valid({"status": "failed", "value": "unverified"})
-    assert not checked.is_valid({"status": "passed"})
+
+
+def test_no_generated_fields_or_check_statuses(api):
+    definitions = api["components"]["schemas"]
+    expired = definitions["ExpiredCase"]["examples"][0]
+    active = {
+        **TEXT,
+        "status": "active",
+        "id": "case",
+        "expiresAt": None,
+        "firstStoredAt": expired["expiresAt"],
+    }
+    for name, case in (("ActiveCase", active), ("ExpiredCase", expired)):
+        validate = schema(api, name)
+        assert validate.is_valid(case)
+        for extra in (
+            {"checked": {"summary": "generated"}},
+            {"checked": {k: {"status": "pending"} for k in ("name", "expectedResult", "summary")}},
+            {"summary": "generated"},
+            {"status": "passed"},
+            {"textRef": "private"},
+        ):
+            assert not validate.is_valid({**case, **extra})
+    assert not {"Checked", "CheckedField"}.intersection(definitions)

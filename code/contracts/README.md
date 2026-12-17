@@ -39,13 +39,17 @@ serialized with Python `json.dumps(sort_keys=True, separators=(",", ":"))`).
 For staged voice include `audioSha256` over the headerless PCM. Submit both
 parts before expiry. Never submit source credentials or a fetch URL.
 
-Real cases expire 89 days after **first storage**, including copies, drafts
-and history raised to real. Reads enforce this even while purge is unavailable.
-Check `nextExpiryAt`, `expiredCases`, `pinnable` and `reasonCode` on every
-version read. An expired case has no runnable input; its optional `checked`
-object contains only passing text. Active cases report individual field
-statuses. No checked field can replace a transcript or turn. Real ingestion
-is off by default and requires the deployment evidence and deletion drills.
+Only `none` and `synthetic` data are eligible. No role or configuration
+enables real ingestion, reads, copies, staging, ratings or recording-derived
+callers. Otherwise authorized real requests return `403 real_data_disabled`;
+mislabelled recorded calls return `422 recorded_calls_require_real`.
+Editors can delete by ID or discard their own drafts without reading content.
+
+Restricted versions are never pinnable. Internal resolution tracks
+`nextExpiryAt`, `expiredCases`, `pinnable` and `reasonCode` without exposing
+them on denial. At day 89 from first storage, only structured expiry metadata
+remains for referenced cases. Verify deletion of originals, staged data,
+copies and legacy results by day 90 even if primary maintenance stalls.
 
 For audio, reserve a case in the owner's dataset draft before sending a
 canonical mono 24 kHz PCM16 WAV. Use each returned draft ETag for the next
