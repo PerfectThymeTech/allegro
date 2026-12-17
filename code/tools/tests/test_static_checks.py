@@ -1,19 +1,23 @@
 """Regression tests for portable, offline repository checks."""
 
 import json
+import os
 import re
 import secrets
 import shlex
+import shutil
 import string
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from textwrap import dedent, indent
 
 import httpx
 import json5
 import pytest
 import yaml
+from markdown_it import MarkdownIt
 from packaging.requirements import Requirement
 from packaging.version import Version
 
@@ -733,6 +737,425 @@ def test_container_docs_document_sqlite_upgrade(document: str, fact: str) -> Non
     source = (SCRIPTS.parents[2] / "docs" / document).read_text(encoding="utf-8")
     paragraphs = (" ".join(paragraph.split()) for paragraph in source.split("\n\n"))
     assert any(re.search(fact, paragraph) for paragraph in paragraphs)
+
+
+@pytest.fixture
+def int_copy_section() -> str:
+    runbook = SCRIPTS.parents[2] / "docs/runbooks/image-publishing.md"
+    source = runbook.read_text(encoding="utf-8")
+    return source.split("\n## One-time copy of the int tags\n", 1)[1].split("\n## ", 1)[0]
+
+
+@pytest.fixture
+def int_copy_commands(int_copy_section: str) -> list[str]:
+    return [
+        line.strip()
+        for token in MarkdownIt().parse(int_copy_section)
+        if token.type == "fence"
+        for line in token.content.splitlines()
+    ]
+
+
+COPY_COMMAND = "uv run --project code/tools {} python code/tools/scripts/copy_int_images.py"
+MIRROR_PREVIEW = COPY_COMMAND.format("--no-sync")
+PUBLIC_PREVIEW = COPY_COMMAND.format("--locked")
+
+
+def test_int_copy_prepares_mirror_before_no_sync_preview(int_copy_commands: list[str]) -> None:
+    version = (SCRIPTS.parent / ".python-version").read_text(encoding="utf-8").strip()
+    prepare = f"uv run --no-project --python {version} python code/tools/scripts/ci.py prepare"
+    assert MIRROR_PREVIEW in int_copy_commands
+    assert prepare in int_copy_commands[: int_copy_commands.index(MIRROR_PREVIEW)]
+    tools = {
+        line
+        for line in int_copy_commands
+        if line.startswith(("uv ", "pip ", "python -m pip ")) or "copy_int_images.py" in line
+    }
+    assert tools == {
+        prepare,
+        MIRROR_PREVIEW,
+        PUBLIC_PREVIEW,
+        f"{MIRROR_PREVIEW} --apply",
+        f"{PUBLIC_PREVIEW} --apply",
+    }
+    for preview in (MIRROR_PREVIEW, PUBLIC_PREVIEW):
+        assert int_copy_commands.index(preview) < int_copy_commands.index(f"{preview} --apply")
+
+
+def test_int_copy_qualifies_tools_environments(int_copy_section: str) -> None:
+    section = " ".join(int_copy_section.split())
+    before_prepare = section.split("ci.py prepare", 1)[0]
+    assert re.search(r"ignored.{0,40}code/\.local/feeds\.toml", before_prepare)
+    assert "../development-setup.md#public-and-local-feeds" in before_prepare
+    assert "UV_DEFAULT_INDEX" in before_prepare
+    assert re.search(r"CI.{0,20}public (?:index|registry).{0,80}`--locked`", section)
+    assert not re.search(r"--with\b|\b[\w.-]+==\d", section)
+
+
+@pytest.fixture(scope="module")
+def int_copy_usage() -> str:
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "copy_int_images.py"), "--help"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    return " ".join(result.stdout.split())
+
+
+def test_int_copy_help_matches_runbook(int_copy_usage: str) -> None:
+    usage = int_copy_usage
+    assert "docs/runbooks/image-publishing.md#one-time-copy-of-the-int-tags" in usage
+    assert "ci.py prepare" in usage
+    assert MIRROR_PREVIEW in usage
+    assert PUBLIC_PREVIEW in usage
+    assert "--apply" in usage
+
+
+def test_int_copy_checks_buildx_in_temporary_config_before_preview(
+    int_copy_commands: list[str],
+) -> None:
+    previews = [
+        i
+        for i, line in enumerate(int_copy_commands)
+        if line.endswith(" python code/tools/scripts/copy_int_images.py")
+    ]
+    assert previews
+    setup = int_copy_commands[: previews[0]]
+    for shell, switch in (
+        ("bash", "export DOCKER_CONFIG="),
+        ("powershell", "$env:DOCKER_CONFIG ="),
+    ):
+        probe = SIGNED_PROBE[shell].splitlines()[0]
+        assert probe in setup
+        assert any(line.startswith(switch) for line in setup[: setup.index(probe)])
+
+
+def int_copy_recipe(int_copy_section: str, shell: str) -> str:
+    before_preview = int_copy_section.split(MIRROR_PREVIEW, 1)[0].split(PUBLIC_PREVIEW, 1)[0]
+    recipes = [
+        token.content
+        for token in MarkdownIt().parse(before_preview)
+        if token.type == "fence" and token.info == shell and "docker login ghcr.io" in token.content
+    ]
+    assert len(recipes) == 1
+    return recipes[0]
+
+
+# Only these reviewed fixtures run, never commands extracted from the runbook.
+CHECKED_CLI = {
+    "bash": """\
+checked_docker() {
+    if ! FAKE_CLI "$@" 2>"$tmp/stderr" || [[ -s $tmp/stderr ]]; then
+        printf '%s\\n' 'Docker failed or wrote to stderr' >&2
+        return 1
+    fi
+}""",
+    "powershell": """\
+function Invoke-CheckedDocker {
+    $diagnostics = Join-Path $tmp 'stderr'
+    FAKE_CLI @args 2> $diagnostics
+    if ($LASTEXITCODE -or (Get-Item -LiteralPath $diagnostics).Length) {
+        throw 'Docker failed or wrote to stderr'
+    }
+}""",
+}
+
+SIGNED_PROBE = {
+    "bash": """\
+version=$(checked_docker buildx version) || exit 1
+[[ $version =~ [^[:space:]] ]] || { printf '%s\\n' 'Missing Buildx version' >&2; exit 1; }
+printf '%s\\n' "$version"
+""",
+    "powershell": """\
+$version = (Invoke-CheckedDocker buildx version) -join "`n"
+if ([string]::IsNullOrWhiteSpace($version)) { throw 'Missing Buildx version' }
+$version
+""",
+}
+
+
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_checks_stderr_before_each_context_lookup(
+    int_copy_section: str, shell: str
+) -> None:
+    recipe = int_copy_recipe(int_copy_section, shell)
+    guard = CHECKED_CLI[shell].replace("FAKE_CLI", "docker")
+    assert indent(guard, "    ") in recipe
+    check = "checked_docker" if shell == "bash" else "Invoke-CheckedDocker"
+    lookups = [line for line in recipe.splitlines() if f"{check} context " in line]
+    assert len(lookups) == 4
+    if shell == "bash":
+        assert all(line.endswith(") || exit 1") for line in lookups)
+    cleanup = "trap cleanup EXIT" if shell == "bash" else "try {"
+    assert recipe.index(cleanup) < recipe.index(f"{check} context show")
+
+
+def run_checked_cli_fixture(
+    shell: str, tmp_path: Path, warning: str = "", *, probe_case: str = ""
+) -> subprocess.CompletedProcess[str]:
+    (tmp_path / "fake.py").write_text(
+        "import os, sys\n"
+        "if sys.argv[1:] == ['buildx', 'version']:\n"
+        "    case = os.environ['PROBE_CASE']\n"
+        "    if case == 'warning': sys.stderr.write('synthetic warning')\n"
+        "    outputs = {'empty': '', 'whitespace': ' \\t\\n  \\n'}\n"
+        "    sys.stdout.write(outputs.get(case, 'Buildx v1\\n'))\n"
+        "    sys.exit(2 if case == 'nonzero' else 0)\n"
+        "step = sys.argv[-1]\n"
+        "checks = {'context': 'Default', 'endpoint': 'local'}\n"
+        "assert sys.argv[1:-1] == ([] if step in checks else ['pull', '--'])\n"
+        "print(checks.get(step, 'Digest: ' + step))\n"
+        "if step == os.environ['WARN_AT']: sys.stderr.write('synthetic warning')\n",
+        encoding="utf-8",
+    )
+    if shell == "bash":
+        bash = shutil.which("bash")
+        assert bash
+        launcher = [bash, "--noprofile", "--norc", "-c"]
+        setup = "set -eu\ntmp=.\n"
+        cli = '"$PYTHON_EXE" -I fake.py'
+        work = """
+context=$(checked_docker context) || exit 1
+endpoint=$(checked_docker endpoint) || exit 1
+[[ $context == Default && $endpoint == local ]] || exit 1
+echo work
+checked_docker pull -- runtime || exit 1
+checked_docker pull -- management || exit 1
+"""
+    else:
+        launcher = ["pwsh", "-NoProfile", "-NonInteractive", "-Command"]
+        setup = """
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$tmp = '.'
+"""
+        cli = "& $env:PYTHON_EXE -I fake.py"
+        work = """
+if ((Invoke-CheckedDocker context) -cne 'Default' -or
+    (Invoke-CheckedDocker endpoint) -cne 'local') { exit 1 }
+'work'
+Invoke-CheckedDocker pull '--' runtime
+Invoke-CheckedDocker pull '--' management
+"""
+    if probe_case:
+        work = f"\n{SIGNED_PROBE[shell]}echo prompt\necho login\n"
+    return subprocess.run(
+        [*launcher, setup + CHECKED_CLI[shell].replace("FAKE_CLI", cli) + work],
+        env={
+            **os.environ,
+            "PYTHON_EXE": sys.executable,
+            "WARN_AT": warning,
+            "PROBE_CASE": probe_case,
+            "BASH_ENV": "",
+        },
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+@pytest.mark.parametrize(
+    ("warning", "expected"),
+    [
+        ("context", []),
+        ("endpoint", []),
+        ("runtime", ["work", "Digest: runtime"]),
+        ("management", ["work", "Digest: runtime", "Digest: management"]),
+        ("", ["work", "Digest: runtime", "Digest: management"]),
+    ],
+)
+def test_int_copy_stops_on_zero_exit_warning(
+    tmp_path: Path, warning: str, expected: list[str]
+) -> None:
+    shell = "powershell" if sys.platform == "win32" else "bash"
+    result = run_checked_cli_fixture(shell, tmp_path, warning)
+    assert result.stdout.splitlines() == expected
+    assert result.returncode == (1 if warning else 0)
+    assert ("Docker failed or wrote to stderr" in result.stderr) == bool(warning)
+    assert "synthetic warning" not in result.stderr
+
+
+@pytest.mark.parametrize("case", ["nonzero", "warning", "empty", "whitespace", "valid"])
+def test_int_copy_requires_clean_buildx_version_before_prompt(tmp_path: Path, case: str) -> None:
+    shell = "powershell" if sys.platform == "win32" else "bash"
+    result = run_checked_cli_fixture(shell, tmp_path, probe_case=case)
+    assert "synthetic warning" not in result.stderr
+    if case == "valid":
+        assert result.returncode == 0
+        assert result.stdout.splitlines() == ["Buildx v1", "prompt", "login"]
+    else:
+        assert result.returncode != 0
+        assert result.stdout == ""
+        if case in ("empty", "whitespace"):
+            assert "Missing Buildx version" in result.stderr
+        elif case == "warning":
+            assert "Docker failed or wrote to stderr" in result.stderr
+
+
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_only_named_contexts_require_a_profile(int_copy_section: str, shell: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, shell)
+    capture = recipe.split("context show", 1)[0]
+    if shell == "powershell":
+        assert "GetUnresolvedProviderPathFromPSPath($base)" in capture
+        _, condition, body = recipe.partition("if ($context -cne 'default') {")
+        assert condition, "Only the exact built-in name 'default' may skip the context store"
+        named = body.split("\n        }", 1)[0]
+        guard, _ = named.split("New-Item -ItemType Junction", 1)
+        assert "if (!(Test-Path -LiteralPath $store -PathType Container))" in guard
+        assert "throw" in guard
+    else:
+        assert "cd " not in capture
+        assert 'original=${DOCKER_CONFIG:-"$HOME/.docker"}' in capture
+        assert 'if [[ $original != /* ]]; then original="$PWD/$original"; fi' in capture
+        named = recipe.split("if [[ $context != default ]]; then", 1)[1].split("\n    fi", 1)[0]
+        assert named.index("[[ -d $original/contexts ]] || exit 1") < named.index("ln -s")
+
+
+def test_int_copy_bash_matches_context_and_endpoint_exactly(int_copy_section: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, "bash").strip()
+    assert recipe.startswith("int_docker() (\n") and recipe.endswith("\n)")
+    setup, checks = recipe.split("[[", 1)
+    assert "shopt -u nocasematch" in {line.strip() for line in setup.splitlines()}, (
+        "A caller with nocasematch enabled must still link the named context 'Default'"
+    )
+    assert "nocasematch" not in checks
+    assert '[[ $actual == "$context" && $address == "$endpoint" ]] || exit 1' in checks
+
+
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_temporary_sign_in(int_copy_section: str, shell: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, shell)
+    switch = "export DOCKER_CONFIG=" if shell == "bash" else "$env:DOCKER_CONFIG ="
+    original, isolated = recipe.split(switch, 1)
+    checked, login = isolated.split("docker login ghcr.io", 1)
+    guard = "checked_docker" if shell == "bash" else "Invoke-CheckedDocker"
+    for command in (f"{guard} context show", f"{guard} context inspect", ".Endpoints.docker"):
+        assert command in original and command in checked
+    for setting in ("currentContext", "cliPluginsExtraDirs", "cli-plugins", "contexts"):
+        assert setting in recipe
+    for override in ("DOCKER_AUTH_CONFIG", "BUILDX_CONFIG", "BUILDX_BUILDER"):
+        assert override in original + checked
+    prompt = "Read-Host" if shell == "powershell" else "read -r -p"
+    assert checked.index(f"{guard} buildx version") < checked.index(prompt)
+    assert "--username" in login and "--password" not in login
+    assert "docker logout ghcr.io" in recipe
+    if shell == "powershell":
+        assert "docker-credential-wincred list" in original
+        assert re.search(r"""credsStore\s*=\s*['"]wincred['"]""", original)
+        assert "Junction" in original and "ConvertTo-Json" in original
+        assert "$LASTEXITCODE" in original and "$LASTEXITCODE" in login
+        cleanup = login.split("finally", 1)[1]
+        assert cleanup.index("docker logout") < cleanup.index("[IO.Directory]::Delete($link)")
+        assert cleanup.index("[IO.Directory]::Delete($link)") < cleanup.index("-Recurse")
+        assert "SetEnvironmentVariable" in cleanup
+    else:
+        assert "docker-credential-osxkeychain list" in original
+        assert '"credsStore": "osxkeychain"' in original
+        assert "tmpfs" in original and "mktemp -d /dev/shm/" in original
+        assert '"credHelpers"' in original and '"ghcr.io": ""' in original
+        assert "ln -s" in original and "umask 077" in original
+        assert "trap cleanup EXIT" in original and re.search(r"trap .*?\bINT\b", original)
+        assert original.index("docker logout") < original.index("unlink") < original.index("rm -rf")
+
+
+def test_int_copy_warns_before_shared_login_and_explains_recovery(int_copy_section: str) -> None:
+    warning = " ".join(int_copy_section.split("docker login ghcr.io", 1)[0].split())
+    assert re.search(r"shared.{0,80}replace.{0,80}usual `ghcr.io` sign-in.{0,60}remove", warning)
+    assert "revoke" in warning and "logout" in warning
+    assert re.search(r"(?i)stop.{0,100}plugin.{0,80}repeat.{0,60}check", warning)
+
+
+def test_int_copy_and_rollback_share_anonymous_pulls(int_copy_section: str) -> None:
+    runbook = SCRIPTS.parents[2] / "docs/runbooks/image-publishing.md"
+    source = runbook.read_text(encoding="utf-8")
+    rollback = source.split("\n## Roll back\n", 1)[1].split("\n## ", 1)[0]
+    preview = int_copy_section.split("### Preview and copy", 1)[1]
+    final = " ".join(preview.partition("### Anonymous pulls")[0].split())
+    for section in (final, rollback):
+        assert "(#anonymous-pulls)" in section
+        assert "both" in section and "digest" in section
+    assert "int.tfvars.json" in final and "no cached image layers" in final
+    assert "source digests" in final and "both match" in final
+    assert "buildx_unavailable" in final and "inspection_inconclusive" in final
+    assert "last known-good" in rollback and "independently" in rollback
+    assert "deployment record" in rollback and "Stop if a pull fails" in rollback
+
+
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+def test_int_copy_anonymous_mode_isolates_both_pulls(int_copy_section: str, shell: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, shell)
+    pulls = int_copy_section.partition("### Anonymous pulls\n")[2]
+    assert pulls, "Missing shared anonymous pull instructions"
+    commands = "\n".join(
+        token.content
+        for token in MarkdownIt().parse(pulls)
+        if token.type == "fence" and token.info == shell
+    )
+    assert "docker login" not in commands and "docker logout" not in commands
+    for app in ("runtime", "management"):
+        if shell == "powershell":
+            assert f"Invoke-CheckedDocker pull '--' \"${app}\"" in commands
+        else:
+            assert f'checked_docker pull -- "${app}" </dev/null || return 1' in commands
+    assert "buildx" not in commands.lower()
+    if shell == "powershell":
+        assert "Invoke-IntDocker -Anonymous" in commands
+        assert "$config.auths = @{}" in recipe
+        assert "$config.credHelpers = @{ 'ghcr.io' = '' }" in recipe
+        signed = "if (!$Anonymous) {"
+        end = "}"
+        comparisons = ("-cne $context", "-cne $endpoint")
+        run = "& $Work"
+        assert "if ($attempted) { docker logout" in recipe
+    else:
+        assert "int_docker --anonymous" in commands
+        assert '"auths": {}' in recipe and '"credHelpers": {"ghcr.io": ""}' in recipe
+        signed = "if [[ $mode == signed ]]; then"
+        end = "fi"
+        comparisons = ('== "$context"', '== "$endpoint"')
+        run = '"$@"'
+        assert "if [[ $attempted == yes ]]; then docker logout" in recipe
+    common, login = recipe.rsplit(signed, 1)
+    assert common.count("context show") == common.count("context inspect") == 2
+    assert all(comparison in common for comparison in comparisons)
+    login, work = re.split(rf"(?m)^\s*{end}\s*$", login, maxsplit=1)
+    assert "buildx version" not in (common + work).lower()
+    assert dedent(login).lstrip().startswith(SIGNED_PROBE[shell])
+    assert "docker login ghcr.io" in login
+    assert work.lstrip().startswith(run)
+
+
+def test_int_copy_only_signed_linux_needs_tmpfs(int_copy_section: str) -> None:
+    recipe = int_copy_recipe(int_copy_section, "bash")
+    linux = recipe.split("Linux)", 1)[1].split(";;", 1)[0].strip()
+    signed, anonymous = linux.split("else", 1)
+    assert signed.startswith("if [[ $mode == signed ]]; then")
+    assert (
+        signed.index("findmnt")
+        < signed.index("== tmpfs ]] || exit 1")
+        < signed.index("mktemp -d /dev/shm/")
+    )
+    assert "mktemp -d" in anonymous
+    for prerequisite in ("findmnt", "/dev/shm"):
+        assert recipe.count(prerequisite) == signed.count(prerequisite)
+
+
+def test_int_copy_delivery_row_matches_cli_guidance(int_copy_usage: str) -> None:
+    delivery = SCRIPTS.parents[2] / "docs/runbooks/terraform-delivery.md"
+    rows = delivery.read_text(encoding="utf-8").splitlines()
+    (row,) = [line for line in rows if line.startswith("|") and "`copy_int_images.py`" in line]
+    step, when, owner, link = row.strip("|").split("|")
+    assert "image-publishing.md#one-time-copy-of-the-int-tags" in link
+    assert "first successful public publication" in when and "before the next int deploy" in when
+    assert "Maintainer" in owner and "read access" in owner and "write access" in owner
+    assert "preview" in owner and "--apply" in owner
+    for term in ("ci.py prepare", "--no-sync", "--locked", "temporary Docker", "Buildx"):
+        assert term in step and term in int_copy_usage
 
 
 @pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
