@@ -54,6 +54,31 @@ def test_repository_int_environment_is_valid():
 
 
 @pytest.mark.parametrize(
+    "field,value",
+    [
+        ("public_access", True),
+        ("allow_real", True),
+        ("model", "unexpected"),
+        ("storage_account", "invalid-account"),
+        ("image_digest", "latest"),
+        ("bind_management", True),
+        ("catalogue.scenarios", "unexpected"),
+    ],
+)
+def test_evaluation_rejects_unreviewed_bindings(base, field, value):
+    mutate(base, "app_environment.evaluation." + field, value)
+    assert any(path.startswith("app_environment.evaluation") for path, _ in problems(base))
+
+
+def test_evaluation_requires_swedish_region_and_pinned_rollout(base):
+    mutate(base, "app_environment.evaluation.image_digest", "sha256:" + "a" * 64)
+    mutate(base, "app_environment.evaluation.bind_management", True)
+    assert not problems(base)
+    mutate(base, "environment.location", "eastus2")
+    assert ("environment.location", "invalid_format") in problems(base)
+
+
+@pytest.mark.parametrize(
     "image",
     [
         {"repository": "ghcr.io/perfectthymetech/allegro/runtime", "tag": "sha-" + "f" * 40},
@@ -349,6 +374,7 @@ def test_second_environment_with_only_names_changed_is_valid(base):
     data["environment"]["subscription_id"] = "00000000-0000-4000-8000-0000000000aa"
     data["state"]["storage_account_name"] = "callerdevstate0001"
     data["app_environment"]["data_store"]["name"] = "cosmos-caller-dev"
+    data["app_environment"]["evaluation"]["storage_account"] = "callerdevevaluation"
     data["app_environment"]["secret_store"]["name"] = "kv-caller-dev"
     data["app_environment"]["model"]["account_name"] = "aif-caller-dev"
     write(base, data, "dev")
@@ -365,12 +391,14 @@ def test_cross_environment_clashes_are_reported(base):
     found = problems(base, None)
     assert ("environment.subscription_id", "duplicate_across_environments") in found
     assert ("state.storage_account_name", "duplicate_across_environments") in found
+    assert ("app_environment.evaluation.storage_account", "duplicate_across_environments") in found
 
 
 def test_other_environment_problems_are_reported_only_for_itself(base):
     clone(base, "dev")
     data = read(base, "dev")
     data["environment"]["subscription_id"] = "00000000-0000-4000-8000-0000000000bb"
+    data["app_environment"]["evaluation"]["storage_account"] = "callerdevevaluation"
     data["app_environment"]["data_store"]["name"] = "cosmos-caller-dev"
     data["app_environment"]["secret_store"]["name"] = "kv-caller-dev"
     data["app_environment"]["model"]["account_name"] = "aif-caller-dev"

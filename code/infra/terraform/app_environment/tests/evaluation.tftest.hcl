@@ -44,6 +44,7 @@ run "internal_evaluation_without_provider_handoff" {
         storage_account = "testevalstorage"
         key_id          = "eval-1"
         image_digest    = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        bind_management = true
         catalogue       = { version = "v1", scenarios = ["hours"], agents = ["shop"], communities = [] }
       }
     })
@@ -65,15 +66,39 @@ run "internal_evaluation_without_provider_handoff" {
       azurerm_container_app_job.purge[0].template[0].container[0].args[0] == "purge" &&
       length(azurerm_container_app_job.purge[0].secret) == 0 &&
       toset(keys(azurerm_user_assigned_identity.evaluation)) == toset(["api", "purge"]) &&
-      toset(keys(azurerm_role_assignment.evaluation)) == toset(["api", "purge"])
+      toset(keys(azurerm_role_assignment.evaluation)) == toset(["api", "purge"]) &&
+      !contains(azurerm_role_definition.evaluation["purge"].permissions[0].data_actions, "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write")
     )
     error_message = "Independent cleanup must use a separate identity, no CI grants or secrets."
   }
   assert {
     condition = (
       toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.evaluation)) == toset(["purge", "heartbeat", "audit", "failures", "latency", "capacity"]) &&
+      length(azurerm_monitor_metric_alert.evaluation) == 4 &&
       length(module.evaluation_endpoint) == 1
     )
     error_message = "Private Blob endpoint and operational alerts are mandatory."
+  }
+}
+
+run "storage_before_image_publication" {
+  command = plan
+  variables {
+    environment              = jsondecode(file("../../environments/int/int.tfvars.json")).environment
+    state                    = jsondecode(file("../../environments/int/int.tfvars.json")).state
+    management_signin_secret = "mock-signin" # pragma: allowlist secret
+    app_environment = merge(jsondecode(file("../../environments/int/int.tfvars.json")).app_environment, {
+      evaluation = merge(jsondecode(file("../../environments/int/int.tfvars.json")).app_environment.evaluation, {
+        image_digest = null, bind_management = false
+      })
+    })
+  }
+  assert {
+    condition = (
+      length(module.evaluation_endpoint) == 1 && length(module.evaluation_app) == 0 &&
+      length(azurerm_role_assignment.evaluation) == 0 &&
+      !contains(keys(module.management_app.settings), "CALLER_EVALUATION_ENDPOINT")
+    )
+    error_message = "Do not fabricate a published image or change management's reviewed manifest."
   }
 }

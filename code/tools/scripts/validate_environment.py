@@ -155,6 +155,7 @@ def scan_secrets(value: Any, path: str, report: Report, file: str) -> None:
             GUID.fullmatch(value)
             or value.startswith("/subscriptions/")
             or (path == REVIEWED_FINGERPRINT and SHA256_HEX.fullmatch(value))
+            or (path == "app_environment.evaluation.image_digest" and DIGEST.fullmatch(value))
         ):
             report.error(file, path, "secret_like_value")
 
@@ -299,6 +300,49 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
         report.error(file, f"{prefix}.text.deployment", "must_differ")
 
 
+def check_evaluation(data: dict[str, Any], report: Report, file: str) -> None:
+    prefix = "app_environment.evaluation"
+    if "evaluation" not in data["app_environment"]:
+        return
+    node = get(data, prefix, report, file, kinds=(dict,))
+    if node is None:
+        return
+    if get(data, "environment.location", report, file) != "swedencentral":
+        report.error(file, "environment.location", "invalid_format")
+    for key in node.keys() - {
+        "name",
+        "storage_account",
+        "key_id",
+        "catalogue",
+        "image_digest",
+        "bind_management",
+    }:
+        report.error(file, f"{prefix}.{key}", "unknown_key")
+    for field, pattern in (
+        ("name", re.compile(r"[a-z0-9][a-z0-9-]{0,24}[a-z0-9]")),
+        ("storage_account", re.compile(r"[a-z0-9]{3,24}")),
+        ("key_id", KEY_ID),
+        ("catalogue.version", KEY_ID),
+    ):
+        value = get(data, f"{prefix}.{field}", report, file)
+        if value is not None and not pattern.fullmatch(value):
+            report.error(file, f"{prefix}.{field}", "invalid_format")
+    if node.get("storage_account") == get(data, "state.storage_account_name", report, file):
+        report.error(file, f"{prefix}.storage_account", "must_differ")
+    bind = node.get("bind_management", False)
+    if not isinstance(bind, bool) or (bind and "image_digest" not in node):
+        report.error(file, f"{prefix}.bind_management", "invalid_format")
+    if "image_digest" in node:
+        digest = get(data, f"{prefix}.image_digest", report, file)
+        if digest is not None and not DIGEST.fullmatch(digest):
+            report.error(file, f"{prefix}.image_digest", "invalid_format")
+    for field in ("scenarios", "agents", "communities"):
+        path = f"{prefix}.catalogue.{field}"
+        codes = get(data, path, report, file, kinds=(list,))
+        if codes and not all(isinstance(code, str) and KEY_ID.fullmatch(code) for code in codes):
+            report.error(file, path, "invalid_format")
+
+
 def check_app_environment(data: dict[str, Any], report: Report, file: str) -> None:
     get(data, "app_environment.resource_group_name", report, file)
     get(data, "app_environment.container_apps.environment_name", report, file)
@@ -325,6 +369,8 @@ def check_app_environment(data: dict[str, Any], report: Report, file: str) -> No
         if value is not None and not value.strip():
             report.error(file, f"app_environment.identity.roles.{role}", "missing")
     check_model(data, report, file)
+    if isinstance(data["app_environment"], dict):
+        check_evaluation(data, report, file)
     get(data, "app_environment.data_store.name", report, file)
     get(data, "app_environment.secret_store.name", report, file)
     key_id = get(data, "app_environment.signing_key.key_id", report, file)
@@ -416,6 +462,11 @@ def global_values(variables: dict[str, Any] | None) -> dict[str, str]:
         "environment.subscription_id": ("environment", "subscription_id"),
         "state.storage_account_name": ("state", "storage_account_name"),
         "app_environment.data_store.name": ("app_environment", "data_store", "name"),
+        "app_environment.evaluation.storage_account": (
+            "app_environment",
+            "evaluation",
+            "storage_account",
+        ),
         "app_environment.secret_store.name": ("app_environment", "secret_store", "name"),
         "app_environment.model.account_name": ("app_environment", "model", "account_name"),
     }

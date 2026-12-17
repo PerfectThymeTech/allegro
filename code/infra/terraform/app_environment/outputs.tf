@@ -33,11 +33,11 @@ output "environment_manifest" {
       model_account_id      = module.model_access.account_id
       container_environment = module.container_app_environment.id
     }
-    private_endpoints = [
+    private_endpoints = concat([
       module.data_store_endpoint.id,
       module.secret_store_endpoint.id,
       module.model_endpoint.id,
-    ]
+    ], module.evaluation_endpoint[*].id)
     identity = {
       tenant_id                = var.environment.tenant_id
       management_app_client_id = var.app_environment.identity.management_app_client_id
@@ -48,7 +48,7 @@ output "environment_manifest" {
       roles                    = var.app_environment.identity.roles
     }
     redirect_uri       = "${local.management_origin}/auth/callback"
-    vault_secret_names = ["management-signin-secret", "permit-private-key"]
+    vault_secret_names = concat(["management-signin-secret", "permit-private-key"], local.evaluation_active ? ["evaluation-private-key"] : [])
     network = {
       network_security_group_id = local.network.network_security_group_id
       route_table_id            = local.network.route_table_id
