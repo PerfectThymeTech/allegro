@@ -1,11 +1,32 @@
 ---
 feature: 269-browser-test-profiling
 gate: analyze
-round: 4
-status: answered
+round: 5
+status: open
 ---
 
-# Answered: analysis pass 4, independent increment tracking
+# Approval: analysis pass 5
+
+## Q1: Offline tools only
+
+**Question:** Do you approve the child spec, plan and T025 only, with implementation held until #235 has landed and its workspace behavior has been checked?
+
+| Option | Decision |
+| --- | --- |
+| A | Approve T025 only after the #235 prerequisite. Reopen the design if reconciliation changes it materially. |
+| B | Request changes or keep the draft paused. |
+
+T025 would make profiling explicit-local-only, keep T024 recognition, restore
+ordinary output defaults and prove those properties with offline regressions.
+Approval does not release parent tasks, reporting, qualification, activation
+or merge. Before landing, remove any separate Development link that still
+closes #223. The only closing association should be the tools child.
+
+Pass 5 resolved A2. No outstanding design findings, accepted risks or
+unchecked checklist items. The coverage below is unchanged: 23 active
+requirements and criteria, 18 inherited task ticks and one proposed push.
+
+## Answered: analysis pass 4, independent increment tracking
 
 ### Q1: Issue ownership for the offline increment
 
@@ -24,7 +45,7 @@ the child from the PR and retain a non-closing reference to #223. Preserve
 the parent design and task history; verify the transfer before proceeding.
 
 Why it matters: [Constitution XIII](../../.specify/memory/constitution.md#xiii-one-issue-one-feature-one-branch-one-pull-request)
-requires separately tracked increments. At preparation time #223 has no
+requires separately tracked increments. At preparation time #223 had no
 child issue. `tooling/ci/status_block.py:295-305,412-414` requires a closing
 reference to the ledger issue for automatic SDD refresh. Using `Refs #223`
 keeps the parent open but cannot provide that association. Do not reinstate

@@ -1,13 +1,13 @@
 ---
 feature: 269-browser-test-profiling
 issue: 269
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 4
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -99,3 +99,4 @@ on the human's behalf.
 - 2026-12-17 — Child re-scan: A2 ownership only. No altered functional scope or outstanding clarification. Original decisions and 16/16 checklist items preserved.
 - 2026-12-17 — Plan refreshed for child #269. Retained #223 parent register and original revision links, #235 ordering, T024 identity checks and T025 inactive defaults. Development closing links are a separate pre-merge check.
 - 2026-12-17 — Child task inventory confirmed: T025 only pending; unchanged 18 prior ticks and six outstanding parent IDs. No new implementation.
+- 2026-12-17 — Analysis passed after 5 passes: A2 resolved by child #269 on the same draft. All prior decisions, 18 checked tasks and deferred #223 register preserved. T025 awaits renewed approval and #235 landing. Check manual parent closing link before merge; no implementation or activation.
