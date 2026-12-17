@@ -200,6 +200,7 @@ class History:
         self.calls = []
         self.remaining = 1000
         self.saturated = False
+        self.workflows = response("workflow_by_commit")
 
     def __call__(self, path, params):
         self.calls.append(path)
@@ -227,7 +228,7 @@ class History:
                 path.split("/")[1], {"total_count": 0, "check_runs": []}
             ), self.remaining
         assert path == "contents/.github/workflows/ci.yml"
-        return response("workflow_by_commit")[params["ref"]], self.remaining
+        return self.workflows[params["ref"]], self.remaining
 
 
 def collect(delivery, history, **kwargs):
@@ -331,6 +332,14 @@ def test_partial_read_is_explicit_and_resumable(delivery):
     assert not collect(delivery, history, previous=[partial]).gaps
 
 
+def test_cached_signals_are_refreshed_independently(delivery):
+    history = History()
+    prior = collect(delivery, history)
+    history.checks["3" * 40]["check_runs"][0]["conclusion"] = "cancelled"
+    assert collect(delivery, history, previous=[prior]).runs[104].required_s is None
+    assert prior.runs[104].required_s == 180
+
+
 def test_slice_rejects_untrusted_expired_or_malformed_records(delivery):
     data = collect(delivery, History())
     saved = delivery.dump_slice(data)
@@ -357,7 +366,8 @@ def test_inventory_and_cohorts_are_revision_event_and_platform_specific(delivery
     history.jobs["102/1"]["jobs"].pop(1)
     history.jobs["102/1"]["total_count"] -= 1
     ubuntu = tuple(leg for leg in delivery.BASELINE if "windows" not in leg)
-    current = collect(delivery, history, inventories={("a" * 40, "push"): ubuntu})
+    history.workflows["1" * 40] = {"sha": "c" * 40}
+    current = collect(delivery, history, inventories={("c" * 40, "push"): ubuntu})
     assert current.runs[102].required == ubuntu and not current.runs[102].attempts[1].missing
     assert current.runs[101].required is None
     report = delivery.report(historical)

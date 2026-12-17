@@ -1,14 +1,27 @@
 """Normalize Foundation Actions history without retaining logs, arbitrary labels or URLs."""
 
+import io
+import json
+import os
 import re
+import time
+import zipfile
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import datetime
+from copy import deepcopy
+from dataclasses import asdict, dataclass, field, fields
+from datetime import datetime, timedelta
+from http.client import HTTPException, HTTPSConnection
+from urllib.parse import urlencode
 
-from ci_observe import JOBS, decode
+from ci_observe import ACTIONS, JOBS, PHASES, _unique, _valid_phase, decode
 
 BASELINE = ("native:ubuntu-24.04", "native:windows-2022", "images", "terraform", "e2e")
+# Historical ci.yml blob, not a default for future candidates.
+INVENTORIES = {
+    ("423992ae6682b2de818150d275a6af6ccdc5c008", event): BASELINE  # pragma: allowlist secret
+    for event in ("pull_request", "merge_group", "push")
+}
 STEPS = {
     "Set up uv": "uv",
     "Set up pinned frontend and documentation runtime": "runtime",
@@ -35,12 +48,14 @@ STEPS = {
     "Unit tests (gate ledger, SDD gates, action pins, agent rules)": "harness",
     "Review dependency changes": "dependency-review",
     "Require every application job to pass": "project",
+    "Summarize delivery": "summary",
 }
 EVENTS = {
     "pull_request": "pr",
     "merge_group": "queue",
     "push": "main",
     "workflow_dispatch": "manual",
+    "schedule": "scheduled",
 }
 OUTCOMES = (
     "success",
@@ -117,6 +132,13 @@ class Run:
     action: str | None = None
     draft: bool | None = None
     candidate_reason: str | None = None
+    project_s: float | None = None
+    required_s: float | None = None
+    exclusion: str | None = None
+    first_failure_s: float | None = None
+    failure_source: str | None = None
+    sdd_completed_at: str | None = None
+    sdd_conclusion: str | None = None
 
     @property
     def retries(self) -> int:
@@ -208,6 +230,8 @@ def _job(raw: dict, run_created: str | None) -> Job:
         reason = "interrupted" if _outcome(raw) else "unavailable"
     elif not created:
         reason = "unavailable"
+    steps = _steps(raw.get("steps") or [], start, end)
+    emitted = any(s.id == "summary" and s.outcome in ("success", "failure") for s in steps)
     return Job(
         raw["id"],
         name,
@@ -218,9 +242,9 @@ def _job(raw: dict, run_created: str | None) -> Job:
         _outcome(raw),
         queue,
         execution,
-        _steps(raw.get("steps") or [], start, end),
+        steps,
         reason,
-        reason or "unavailable",
+        "missing" if emitted else reason or "unavailable",
     )
 
 
@@ -307,14 +331,14 @@ def normalize_run(
     *,
     repository: str,
     workflow_sha: str | None = None,
-    inventories: Mapping[tuple[str, str], bool] | None = None,
+    inventories: Mapping[tuple[str, str], tuple[str, ...] | bool] | None = None,
     tested: str | None = None,
     earlier: Sequence[dict] = (),
     annotations: Mapping[int, list[dict]] | None = None,
 ) -> Run:
     """Read one run, including unavailable pages and partial retries.
 
-    The caller supplies the reviewed (workflow blob, event) → history-required map
+    The caller supplies the reviewed (workflow blob, event) → required legs map
     and the blob at the tested revision. An unknown inventory is not a baseline.
     """
     event = raw.get("event")
@@ -375,11 +399,6 @@ def normalize_run(
         attempts[row["run_attempt"]].jobs[job_id] = _job(row, run.created_at)
     if annotations:
         _join(run, rows, annotations)
-    if run.tested:
-        run.workflow_sha = _sha(workflow_sha)
-        history = (inventories or {}).get((run.workflow_sha, event))
-        if run.workflow_sha and type(history) is bool:
-            run.required = BASELINE + (("history",) if history else ())
     for n, attempt in attempts.items():
         legs = [job.leg for job in attempt.jobs.values() if job.name != "unknown"]
         if len(set(legs)) != len(legs):
@@ -388,9 +407,511 @@ def normalize_run(
             attempt.reason = attempt.reason or "unavailable"
         elif not attempt.jobs:
             attempt.reason = attempt.reason or "not-started"
-        for leg in run.required or ():
-            if leg not in legs:
-                attempt.missing[leg] = "unavailable" if n not in jobs else "not-started"
+    _inventory(run, workflow_sha, inventories)
     if not run.tested and not run.candidate_reason:
         run.candidate_reason = attempts[latest].reason or "unavailable"
     return run
+
+
+def _inventory(run, workflow_sha, inventories):
+    run.workflow_sha = _sha(workflow_sha) if run.tested else None
+    mapping = INVENTORIES if inventories is None else inventories
+    inventory = mapping.get((run.workflow_sha, run.event)) if run.workflow_sha else None
+    if type(inventory) is bool:
+        inventory = BASELINE + (("history",) if inventory else ())
+    run.required = inventory
+    for attempt in run.attempts.values():
+        legs = {job.leg for job in attempt.jobs.values()}
+        reason = "unavailable" if attempt.reason == "unavailable" else "not-started"
+        attempt.missing = {leg: reason for leg in inventory or () if leg not in legs}
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def previous_week(cutoff: str) -> tuple[str, str]:
+    now = datetime.fromisoformat(cutoff)
+    end = now.replace(hour=0, minute=0, second=0) - timedelta(days=now.weekday())
+    return _stamp(end - timedelta(days=7)), _stamp(end)
+
+
+class Incomplete(Exception):
+    """A bounded read could not complete. Never expose response or exception text."""
+
+
+MAX_RESPONSE = 8 * 1024 * 1024
+
+
+class Reader:
+    """One shared request/time budget for discovery, detail, retries and slice reads."""
+
+    def __init__(self, repository, fetch=None, *, limit=850, seconds=300, reserve=50):
+        if not re.fullmatch(r"[\w-]+/[\w.-]+", repository, re.ASCII) or repository.split("/")[
+            1
+        ] in (".", ".."):
+            raise ValueError("Invalid repository")
+        self.repository = repository
+        self.fetch = fetch or self._github
+        self.left = limit
+        self.reserve = reserve
+        self.deadline = time.monotonic() + seconds
+        self.reset = None
+        self.cache = {}
+
+    def _github(self, path, params):
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "allegro-ci-delivery"}
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        connection = HTTPSConnection(
+            "api.github.com", timeout=min(15, self.deadline - time.monotonic())
+        )
+        try:
+            connection.request(
+                "GET", f"/repos/{self.repository}/{path}?{urlencode(params)}", headers=headers
+            )
+            response = connection.getresponse()
+            self.reset = int(response.getheader("X-RateLimit-Reset", "0"))
+            if response.status != 200:
+                if response.status in (403, 429):
+                    self.left = 0
+                raise Incomplete
+            content = response.read(MAX_RESPONSE + 1)
+            if len(content) > MAX_RESPONSE:
+                raise Incomplete
+            return json.loads(content), int(response.getheader("X-RateLimit-Remaining", "0"))
+        finally:
+            connection.close()
+
+    def get(self, path, **params):
+        if self.left <= 0 or time.monotonic() >= self.deadline:
+            raise Incomplete
+        self.left -= 1
+        try:
+            value, remaining = self.fetch(path, params)
+            self.left = min(self.left, remaining - self.reserve)
+            return value
+        except ValueError, OSError, HTTPException, RecursionError:
+            raise Incomplete from None
+
+    def once(self, path, **params):
+        key = (path, tuple(params.items()))
+        if key not in self.cache:
+            self.cache[key] = self.get(path, **params)
+        return self.cache[key]
+
+    def pages(self, path, key=None, **params):
+        rows = []
+        for page in range(1, 11):
+            data = self.get(path, page=page, per_page=100, **params)
+            batch = data[key] if key else data
+            if not isinstance(batch, list) or len(batch) > 100:
+                raise Incomplete
+            rows.extend(batch)
+            if key and len(rows) == data["total_count"] or not key and len(batch) < 100:
+                return rows
+            if len(batch) < 100:
+                break
+        raise Incomplete
+
+    def discover(self, start, end):
+        """Split at the Actions search cap. REST date ranges include both endpoints."""
+        a, b = map(datetime.fromisoformat, (start, end))
+        path = "actions/workflows/ci.yml/runs"
+        created = f"{start}..{_stamp(b - timedelta(seconds=1))}"
+        first = self.get(path, created=created, page=1, per_page=100)
+        total = first["total_count"]
+        if total >= 1000:
+            half = int((b - a).total_seconds()) // 2
+            if not half:
+                raise Incomplete
+            mid = _stamp(a + timedelta(seconds=half))
+            return self.discover(start, mid) + self.discover(mid, end)
+        rows = list(first["workflow_runs"])
+        for page in range(2, (total + 99) // 100 + 1):
+            rows.extend(self.get(path, created=created, page=page, per_page=100)["workflow_runs"])
+        if len({r["id"] for r in rows}) != total:
+            raise Incomplete
+        return list({r["id"]: r for r in rows}.values())
+
+
+def _sdd(reader, run, until, cutoff):
+    run.sdd_completed_at = run.sdd_conclusion = None
+    if not run.head or (run.event == "pull_request" and not run.pr):
+        return
+    path = f"commits/{run.head}/check-runs"
+    if path not in reader.cache:
+        reader.cache[path] = reader.pages(path, "check_runs", check_name="SDD gates", filter="all")
+    matches = {}
+    for check in reader.cache[path]:
+        match = re.fullmatch(
+            rf"https://github.com/{re.escape(run.repository)}/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)",
+            check.get("details_url") or "",
+        )
+        if (
+            not match
+            or int(match[2]) != check.get("id")
+            or check.get("name") != "SDD gates"
+            or check.get("app", {}).get("slug") != "github-actions"
+            or check["head_sha"] != run.head
+            or (run.pr and [pr["number"] for pr in check["pull_requests"]] != [run.pr])
+        ):
+            continue
+        source = reader.once(f"actions/runs/{match[1]}")
+        created = _clock(source.get("created_at"))
+        completed = _clock(check.get("completed_at"))
+        if (
+            source["id"] != int(match[1])
+            or source["path"] != ".github/workflows/sdd-gates.yml"
+            or source["event"] != run.event
+            or source["head_sha"] != run.head
+            or not created
+            or not run.created_at <= created < until
+            or (run.pr and [pr["number"] for pr in source["pull_requests"]] != [run.pr])
+        ):
+            continue
+        matches[check["id"]] = (
+            (completed, _outcome(check))
+            if (completed and created <= completed <= cutoff and check["status"] == "completed")
+            else (None, None)
+        )
+    if len(matches) == 1:
+        run.sdd_completed_at, run.sdd_conclusion = next(iter(matches.values()))
+
+
+def _signals(run):
+    run.exclusion = run.required_s = run.project_s = None
+    jobs = [j for a in run.attempts.values() for j in a.jobs.values()]
+    failures = []
+    for job in jobs:
+        if job.conclusion not in ("failure", "timed_out"):
+            continue
+        ends = [
+            s.completed_at
+            for s in job.steps
+            if s.outcome in ("failure", "timed_out") and s.completed_at and not s.reason
+        ]
+        if ends:
+            failures.append((min(ends), "step"))
+        elif job.completed_at and job.reason != "invalid":
+            failures.append((job.completed_at, "job"))
+    if run.sdd_completed_at and run.sdd_conclusion in ("failure", "timed_out"):
+        failures.append((run.sdd_completed_at, "job"))
+    run.first_failure_s = run.failure_source = None
+    if failures:
+        earliest, run.failure_source = min(failures)
+        run.first_failure_s = _seconds(run.created_at, earliest)
+    if run.event in ("workflow_dispatch", "schedule"):
+        run.exclusion = "diagnostic"
+        return
+    if run.conclusion in (None, "cancelled", "skipped"):
+        run.exclusion = run.conclusion or "unfinished"
+        return
+    ends = []
+    for name in ("project", "harness", "dependency-review"):
+        results = [j for j in jobs if j.name == name]
+        if not results:
+            run.exclusion = name
+            return
+        job = results[-1]
+        if (
+            not job.completed_at
+            or job.reason == "invalid"
+            or job.conclusion not in ("failure", "timed_out", "success")
+        ):
+            run.exclusion = name
+            return
+        ends.append(job.completed_at)
+        if name == "project":
+            run.project_s = _seconds(run.created_at, job.completed_at)
+    if run.event in ("pull_request", "merge_group"):
+        if not run.sdd_completed_at or run.sdd_conclusion not in (
+            "failure",
+            "timed_out",
+            "success",
+        ):
+            run.exclusion = "sdd"
+            return
+        ends.append(run.sdd_completed_at)
+    run.required_s = _seconds(run.created_at, max(ends))
+
+
+def _read_run(reader, raw, result, inventories):
+    options = {"repository": reader.repository, "inventories": inventories}
+    run = normalize_run(raw, {}, **options)
+    pages, earlier, annotations = {}, [], {}
+    for n in run.attempts:
+        path = f"actions/runs/{run.id}/attempts/{n}"
+        if n < len(run.attempts):
+            earlier.append(reader.get(path))
+        pages[n] = reader.pages(path + "/jobs", "jobs")
+    result.runs[run.id] = normalize_run(raw, pages, earlier=earlier, **options)
+    for jobs in pages.values():
+        for job in jobs:
+            prefix = f"https://api.github.com/repos/{reader.repository}/check-runs/"
+            url = job.get("check_run_url") or ""
+            check = url.removeprefix(prefix)
+            if (
+                url.startswith(prefix)
+                and re.fullmatch("[1-9][0-9]{0,18}", check)
+                and int(check) not in annotations
+            ):
+                annotations[int(check)] = reader.pages(f"check-runs/{check}/annotations")
+    run = normalize_run(raw, pages, earlier=earlier, annotations=annotations, **options)
+    result.runs[run.id] = run
+    if run.tested:
+        blob = reader.once("contents/.github/workflows/ci.yml", ref=run.tested)
+        _inventory(run, blob["sha"], inventories)
+    return run
+
+
+@dataclass
+class Slice:
+    repository: str
+    start: str
+    end: str
+    cutoff: str
+    runs: dict[int, Run] = field(default_factory=dict)
+    gaps: list[str] = field(default_factory=list)
+    unfinished: list[int] = field(default_factory=list)
+    cursor: int | None = None
+    schema: int = 1
+
+
+def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
+    """Rediscover the full creation window, reusing only unchanged, settled observations."""
+    _require(
+        all(_clock(t) for t in (start, end, cutoff))
+        and start < end <= cutoff
+        and _seconds(start, end) <= 7 * 86400
+    )
+    result = Slice(reader.repository, start, end, cutoff)
+    cache = {}
+    for old in sorted(previous, key=lambda s: s.cutoff):
+        if (
+            old.repository == reader.repository
+            and old.cutoff <= cutoff
+            and _seconds(old.cutoff, cutoff) < 14 * 86400
+        ):
+            for key, run in old.runs.items():
+                if key in old.unfinished:
+                    cache.pop(key, None)
+                else:
+                    cache[key] = run
+    errors = (Incomplete, ValueError, TypeError, KeyError, AttributeError, IndexError)
+    try:
+        records = reader.discover(start, end)
+        records.sort(key=lambda r: (r["created_at"], r["id"]))
+    except errors:
+        result.gaps.append(f"{start}..{end}")
+        return result
+    following = {}
+    windows = {}
+    for raw in reversed(records):
+        key = raw.get("event"), raw.get("head_sha")
+        windows[raw["id"]] = following.get(key, cutoff)
+        following[key] = raw["created_at"]
+    for raw in sorted(records, key=lambda r: r["id"] in cache):
+        i = raw["id"]
+        try:
+            if not start <= raw["created_at"] < end or raw["path"] != ".github/workflows/ci.yml":
+                raise Incomplete
+            old = cache.get(i)
+            if (
+                old
+                and old.event == raw["event"]
+                and old.head == raw["head_sha"]
+                and old.workflow_id == raw["workflow_id"]
+                and old.created_at == raw["created_at"]
+                and len(old.attempts) == raw["run_attempt"]
+                and old.conclusion == raw["conclusion"]
+                and old.attempts[len(old.attempts)].updated_at == raw["updated_at"]
+            ):
+                run = deepcopy(old)
+                _inventory(run, run.workflow_sha, inventories)
+            elif raw["updated_at"] > cutoff:
+                raise Incomplete
+            else:
+                run = _read_run(reader, raw, result, inventories)
+            result.runs[i] = run
+            if run.event in ("pull_request", "merge_group") and run.conclusion != "cancelled":
+                _sdd(reader, run, windows[i], cutoff)
+            _signals(run)
+            if not run.conclusion or run.exclusion == "sdd":
+                result.unfinished.append(i)
+        except errors:
+            result.gaps.append(f"run:{i}" if _positive(i) else "invalid")
+            if _positive(i):
+                result.cursor = result.cursor or i
+                result.unfinished.append(i)
+    result.runs = dict(sorted(result.runs.items(), key=lambda item: (item[1].created_at, item[0])))
+    return result
+
+
+MAX_SLICE = 32 * 1024 * 1024
+
+
+def trusted_artifact(artifact, source, repository, cutoff):
+    """Source is independently retrieved Actions metadata, not part of the archive."""
+    created = _clock(artifact.get("created_at"))
+    return bool(
+        created
+        and _clock(cutoff)
+        and timedelta(0)
+        <= datetime.fromisoformat(cutoff) - datetime.fromisoformat(created)
+        < timedelta(days=14)
+        and artifact.get("expired") is False
+        and _positive(artifact.get("size_in_bytes"))
+        and artifact["size_in_bytes"] <= MAX_RESPONSE
+        and _positive(source.get("id"))
+        and source["id"] == artifact.get("workflow_run", {}).get("id")
+        and source.get("repository", {}).get("full_name") == repository
+        and source.get("event") == "schedule"
+        and source.get("head_branch") == "main"
+        and source.get("path") == ".github/workflows/ci-delivery.yml"
+        and source.get("status") == "completed"
+        and source.get("conclusion") == "success"
+    )
+
+
+def read_artifact(content, artifact, source, repository, cutoff):
+    if not trusted_artifact(artifact, source, repository, cutoff) or len(content) > MAX_RESPONSE:
+        raise ValueError("Rejected reporting archive")
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            (entry,) = archive.infolist()
+            if entry.filename != "delivery.json" or entry.file_size > MAX_SLICE:
+                raise ValueError("Invalid reporting archive")
+            with archive.open(entry) as stream:
+                return load_slice(stream.read(MAX_SLICE + 1), repository=repository, cutoff=cutoff)
+    except zipfile.BadZipFile, RuntimeError, OSError:
+        raise ValueError("Invalid reporting archive") from None
+
+
+def dump_slice(data: Slice) -> bytes:
+    content = json.dumps(asdict(data), allow_nan=False, separators=(",", ":")).encode()
+    if len(content) > MAX_SLICE:
+        raise ValueError("Oversized interval")
+    return content
+
+
+def _require(condition):
+    if not condition:
+        raise ValueError("Invalid reporting slice")
+
+
+def _record(cls, values):
+    _require(values.keys() == {f.name for f in fields(cls)})
+    for key, value in values.items():
+        if key.endswith("_at") and value is not None:
+            _require(_clock(value))
+        if key in ("conclusion", "sdd_conclusion", "outcome"):
+            _require(value in (*OUTCOMES, None, "unknown"))
+        if key.endswith("_s") or key == "elapsed_ms":
+            _require(value is None or type(value) in (int, float) and 0 <= value < 2**53)
+        if key.endswith("reason"):
+            _require(
+                value in (None, "invalid", "missing", "unavailable", "not-started", "interrupted")
+            )
+    return cls(**values)
+
+
+def _restore_run(values, repository):
+    run = _record(Run, values)
+    _require(run.repository == repository and _positive(run.id) and _positive(run.workflow_id))
+    _require(
+        run.event in EVENTS and (run.action is None or run.action in ACTIONS.get(run.event, ()))
+    )
+    _require(run.draft is None or type(run.draft) is bool)
+    _require(run.pr is None or _positive(run.pr))
+    _require(all(v is None or _sha(v) for v in (run.head, run.base, run.tested, run.workflow_sha)))
+    _require(run.failure_source in (None, "step", "job"))
+    _require(
+        run.exclusion
+        in (
+            None,
+            "project",
+            "harness",
+            "dependency-review",
+            "sdd",
+            "diagnostic",
+            "cancelled",
+            "skipped",
+            "unfinished",
+        )
+    )
+    legs = set(BASELINE) | {"history"}
+    if run.required is not None:
+        _require(isinstance(run.required, list) and set(run.required) <= legs)
+        run.required = tuple(run.required)
+    seen = set()
+    _require(0 < len(run.attempts) <= 1000)
+    attempts = {}
+    for n in range(1, len(run.attempts) + 1):
+        attempt = _record(Attempt, run.attempts[str(n)])
+        _require(_positive(attempt.number) and attempt.number == n)
+        _require(
+            attempt.missing.keys() <= legs
+            and all(reason in ("unavailable", "not-started") for reason in attempt.missing.values())
+        )
+        jobs = {}
+        for key, row in attempt.jobs.items():
+            job = _record(Job, row)
+            _require(_positive(job.id) and str(job.id) == key and job.id not in seen)
+            seen.add(job.id)
+            _require(
+                (job.name, job.os) in JOBS.values() or (job.name, job.os) == ("unknown", "unknown")
+            )
+            _require(job.cache in ("hit", "miss", "partial", "not-applicable", "unknown"))
+            _require(
+                isinstance(job.phases, list)
+                and len(job.phases) <= 32
+                and all(_valid_phase(p) and p["id"] in PHASES[job.name] for p in job.phases)
+            )
+            _require(isinstance(job.steps, list))
+            job.steps = [_record(Step, s) for s in job.steps]
+            _require(
+                all(
+                    _positive(s.ordinal) and (s.id == "unknown" or s.id in STEPS.values())
+                    for s in job.steps
+                )
+            )
+            jobs[job.id] = job
+        attempt.jobs = jobs
+        attempts[n] = attempt
+    run.attempts = attempts
+    return run
+
+
+def load_slice(content: bytes, *, repository: str, cutoff: str) -> Slice:
+    """Decode only the closed numeric and enumerated schema; never extract files."""
+    _require(len(content) <= MAX_SLICE)
+    try:
+        data = _record(Slice, json.loads(content, object_pairs_hook=_unique))
+        _require(data.repository == repository and type(data.schema) is int and data.schema == 1)
+        _require(all(_clock(t) for t in (data.start, data.end, data.cutoff, cutoff)))
+        _require(data.start < data.end <= data.cutoff <= cutoff)
+        _require(
+            datetime.fromisoformat(cutoff) - datetime.fromisoformat(data.cutoff)
+            < timedelta(days=14)
+        )
+        _require(data.cursor is None or _positive(data.cursor))
+        _require(isinstance(data.unfinished, list) and all(_positive(i) for i in data.unfinished))
+        _require(
+            isinstance(data.gaps, list)
+            and all(
+                gap in ("invalid", f"{data.start}..{data.end}")
+                or re.fullmatch(r"run:[0-9]{1,19}", gap)
+                for gap in data.gaps
+            )
+        )
+        runs = {}
+        for key, row in data.runs.items():
+            run = _restore_run(row, repository)
+            _require(str(run.id) == key and data.start <= run.created_at < data.end)
+            runs[run.id] = run
+        data.runs = runs
+        return data
+    except ValueError, TypeError, KeyError, AttributeError, RecursionError:
+        raise ValueError("Invalid reporting slice") from None
