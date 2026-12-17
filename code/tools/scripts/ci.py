@@ -533,7 +533,10 @@ def owned_process(
                     terminate_group(process, session=session)
             finally:
                 if process.poll() is None:
-                    process.kill()
+                    try:
+                        process.kill()
+                    except ProcessLookupError, psutil.NoSuchProcess:
+                        pass  # Job termination can finish between the poll and the kill.
                 process.wait(timeout=5)
                 if reader.ident is None:
                     process.stdout.close()
