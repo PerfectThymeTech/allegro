@@ -4,7 +4,7 @@ issue: 223
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 2
@@ -73,3 +73,4 @@ on the human's behalf.
 - 2026-12-16 — paused after T012: T013 blocked on paired organic unsplit profiles with verified restore patterns; no qualifying artifacts available. Keep setup unchanged pending Q1.
 - 2026-12-17 — implementation Q1 answered by @marvinbuss (#238 comment 7789665545): not proceed. T013-T015 and measured adoption blocked. Current phase excludes T016-T020; same-run contract needs revision. Reopen design through approval; preserve T001-T012.
 - 2026-12-17 — clarification rescan after #238 comment 7789665545: full Ubuntu PR and scheduled Windows samples remain separate. No unresolved clarification; pending design reapproval.
+- 2026-12-17 — plan refreshed: per-event comparisons, tested SHA parity and separate #236 reporting handoff; native-only producer gap recorded

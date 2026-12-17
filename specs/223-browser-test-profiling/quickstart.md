@@ -26,11 +26,13 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py profile
    uv run --directory code/management --locked python -m pytest tests/contract/test_profile_recorder.py
    ```
 
-3. With matching downloaded profiles and locally prepared observations under
-   ignored `test-results/`, run:
+3. After reapproval and implementation, use only downloaded evidence under
+   ignored `test-results/`. `pair.json` contains two [observations](contracts/profile.md#offline-tools)
+   with distinct source identities and the same actual checkout SHA, workload
+   and variant. `observations.json` contains the full population.
 
    ```text
-   uv run --project code/tools --locked python code/tools/scripts/management_profile.py compare test-results/windows.json test-results/ubuntu.json
+   uv run --project code/tools --locked python code/tools/scripts/management_profile.py compare test-results/pair.json
    uv run --project code/tools --locked python code/tools/scripts/management_profile.py benchmark test-results/observations.json
    ```
 
@@ -40,12 +42,13 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py profile
    samples, not ten eligible runs. With ten matching hits per variant and
    platform, expect that pattern to qualify. Add an unknown run: timing
    eligibility must not change, but a different test ID in that run must
-   fail parity. Verify
-   the benchmark boundaries against hand-calculated fixtures, then compare
-   only organic baseline and optimized runs. A synthetic pass is not evidence
-   of speedup or authorization to split.
-4. Check the normal `ci.py check` and full native paths on both platforms,
+   fail parity. Check that mismatched tested SHAs fail even for identical PR
+   heads, while different run IDs can witness parity for the same checkout.
+   Nine nightlies plus a manual run stay at nine. Keep Ubuntu PR and Windows
+   nightly samples and completion clocks separate. Missing data means no
+   claim of improvement or authorization to optimize.
+4. Check the normal `ci.py check` and existing full validation paths,
    existing WCAG journeys and unchanged assertion deadlines. Review artifact
-   retention, failure publication and parity blocking after the dedicated
-   wiring lands. If wiring, cache evidence or sample counts are insufficient,
+   retention, failure publication and offline parity after the dedicated
+   wiring lands. Confirm PR checks never wait for Windows. If wiring, cache evidence or sample counts are insufficient,
    report exactly what is missing. Never dispatch runs to fill the gap.

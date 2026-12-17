@@ -5,17 +5,25 @@
 
 ## Summary
 
-Measure the full management run once on each existing Foundation CI native
-runner. Use those measurements to remove redundant setup inside equivalent
-isolated hosts. Compare unsplit runs before considering a separate Windows
-pilot. This plan authorizes neither implementation nor a workflow change.
+Compare full Ubuntu PR runs with like Ubuntu PR runs, and scheduled Windows
+validation with like Windows nightlies. Compare manifests across platforms
+for parity, not elapsed time. At `5894e5cb` no qualifying profiles were
+available. The [maintainer decision](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7789665545)
+is not a T013 proceed signal. No performance result is established.
+
+T001-T012 remain completed. The approved comparator assumed one shared run;
+the revised inputs and dependency order require fresh approval. The next
+scope is offline comparison, not setup changes. Keep T013-T015 and adoption
+blocked until qualifying evidence and a separate explicit proceed decision.
 
 ## Technical context
 
 - Management tests: Python 3.15, locked pytest, pytest-playwright, Chromium and
   Reflex. Tools: Python 3.14, existing uv environment and standard library.
   No new package, platform, service, infrastructure or paid capacity.
-- Existing `windows-2022` and `ubuntu-24.04` native jobs, one serial suite each.
+- Target schedule (separate PR): Foundation CI `native` on `ubuntu-24.04`;
+  Windows validation `windows` on `windows-2022` nightly or manual. One serial
+  management suite per job. No Windows prerequisite for PRs.
   Local files under ignored `code/management/test-results/`; CI artifacts at
   default retention. No service storage or network requests by the profiler.
 - Target: reduce median Windows management time by 15-25% (minimum 15%),
@@ -45,6 +53,10 @@ telemetry reader. Verify those dependencies before claiming end-to-end success.
   subprocess, carry run identity, finalize the report and write the step summary.
   Keep lock restoration in `finally`. Add one local orchestration command
   `profile` composing existing frontend and full-test operations once, not a CI job.
+  Its current `_profile_key` accepts `native` only. A later approved integration
+  must recognize the scheduled Windows validation job, not just assume files
+  exist. Keep legacy native output readable but never count Windows PR timings
+  toward nightlies. Manual output is diagnostic only.
 - `code/management/tests/conftest.py` and `tests/profile_recorder.py`: enable
   only for the designated full run. Capture final collection, pytest phase
   outcomes and the existing browser fixture setup. Pass a narrow span callback
@@ -65,20 +77,20 @@ telemetry reader. Verify those dependencies before claiming end-to-end success.
 ```mermaid
 flowchart LR
   U[Ubuntu native] --> P[Project checks]
-  W[Windows native] --> P
+  W[Windows nightly or manual] --> V[Windows validation result]
   O[Images, Terraform, e2e] --> P
   U --> A[Ubuntu profile]
   W --> B[Windows profile]
   A --> C[Offline parity comparison]
   B --> C
-  C -. Dedicated wiring only .-> P
+  C --> E[Evidence or explicit gaps]
   A --> D[Optional delivery metrics]
   B --> D
 ```
 
 ```mermaid
 sequenceDiagram
-  participant CI as Existing native runner
+  participant CI as Existing validation job
   participant R as Profile writer
   participant T as Management pytest
   participant H as Owned host
@@ -98,31 +110,45 @@ sequenceDiagram
    setup. Record host cleanup through process stop, lock restoration and directory
    removal. Separate outer elapsed from nested spans. See the contract for failure
    precedence and cancellation limits.
-2. **Measure then optimize (US2).** Collect comparable instrumented unsplit
-   observations before modifying setup. Check every manifest before filtering
-   on cache evidence. For each timing decision compare the same verified
-   dependency and frontend restore pattern across variants, with at least ten
-   organic runs per variant and platform for that pattern. Separate the two
-   mixed patterns and exclude unknowns from timing decisions, not parity.
-   Rank by elapsed time, identify a repeated
-   operation and prove identity, state, origin, TLS and lifetime equivalence.
+2. **Offline comparison first (US3, US4).** Bind each profile to its own
+   workflow, job, event, run, attempt, OS and actual checkout SHA using trusted
+   metadata. Validate every manifest before timing selection. Allow distinct
+   workflow IDs and run numbers across platforms; never join by PR head alone.
+   Compare individual test and phase outcomes at the same tested revision
+   and workload. A matching Ubuntu main manifest may witness parity without
+   becoming an Ubuntu PR timing sample. Missing profiles cannot prove parity.
+   A failure blocks evidence, not a PR waiting for overnight Windows.
+3. **Measure then optimize (US2, blocked).** Require at least ten organic
+   first-attempt green observations per variant within each exact workflow,
+   event, job, platform, workload, full tier, image and verified cache pattern
+   used for timing. Retain unknowns and exclusions for parity and disclosure.
+   Verify both baselines before identifying a candidate. Rank by elapsed time,
+   identify a repeated operation and prove identity, state, origin, TLS
+   and lifetime equivalence.
    Prefer eliminating duplicate work inside one ownership interval; never extend
    that interval or reuse a compiled frontend across origins. Test a differing
    input for every reuse condition. If no safe candidate or a missed target,
    keep the original setup, report the gap and stop for a decision. Do not
    replace measured evidence with estimates or assume a guaranteed saving.
-3. **Compare and hand off (US3, US4).** Supply offline parity and benchmark
-   commands, not another scheduler. The dedicated reporting PR coordinated with
-   [#236](https://github.com/PerfectThymeTech/allegro/pull/236) owns any
-   `.github/workflows/ci.yml` attachment, paired cache signals and required comparison
-   wiring. Preserve existing job names, coverage, permissions and `Project checks`.
-   Verify the wiring on natural runs; never claim artifact delivery or parity
-   enforcement from a local test alone.
+   The [contract](contracts/profile.md) defines comparison keys, exclusions
+   and event-specific clocks. No synthetic, local or manual result qualifies.
 4. **Conditional future work only.** Above 35 minutes, present evidence for a
    separate decision. If authorized elsewhere, use two nonempty whole-module
-   Windows partitions and a whole Ubuntu lane. The [contract](contracts/profile.md)
-   specifies the handoff and rollback tests. Neither that split nor any workflow
-   edit is an implementation task here.
+   Windows partitions and a whole Ubuntu lane. The earlier PR latency criterion
+   cannot be established by the separate nightly clock. Keep unsplit absent
+   all required evidence and independent authorization.
+
+## Shared CI boundary
+
+The scheduling owner changes the Windows trigger, not artifact wiring.
+The dedicated reporting change coordinated with
+[#236](https://github.com/PerfectThymeTech/allegro/pull/236) owns publication,
+verified restore inputs and tested-revision metadata for `ci.yml` and
+`windows-validation.yml`. This feature owns the producer and offline reader
+outside YAML. Never add another test invocation or treat the optional delivery
+reader as enforcement. Verify on organic runs after integration. Preserve
+all existing test coverage, locks, timeouts and job permissions. Approval
+of this plan is not evidence that wiring exists.
 
 ## Alternatives and recovery
 

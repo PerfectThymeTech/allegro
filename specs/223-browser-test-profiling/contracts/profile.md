@@ -4,7 +4,7 @@
 
 `uv run --project code/tools --locked python code/tools/scripts/ci.py profile`
 is the proposed single local command after setup. It invokes the existing
-frontend and test operations once in sequence. On Foundation CI keep the
+frontend and test operations once in sequence. In each validation job keep the
 existing `frontend` and `test` commands; pass their common run ID, attempt
 and platform through the ignored checkpoint. Do not add `profile` as a CI
 step. Do not attach a stale export from a previous local run. Partial, quick
@@ -41,9 +41,10 @@ required evidence must fail validation independently.
 Proposed artifact `management-profile-v1-<platform>-<run_id>-<attempt>`,
 default retention. Agree name, version, cache signals and scope with #236
 before the dedicated wiring PR. That PR attaches only validated files even
-on test failure where available and runs the required parity comparison on
-the two complete profiles for the same run. It must preserve all existing
-required jobs. The separate optional delivery metrics reader may ignore an
+on test failure where available. Bind each to its own source job and actual
+checkout SHA from trusted run metadata. A PR head SHA alone is insufficient:
+the runner may test a merge commit. Preserve existing required jobs without
+requiring a Windows result on a PR. The optional delivery metrics reader may ignore an
 absent, duplicate or unsupported profile while retaining ordinary management
 timing; **it is not the parity gate**. Never execute artifact contents.
 
@@ -55,23 +56,33 @@ or rerun behavior. Invalid input or parity failure exits nonzero with safe
 categories and differing safe IDs. A complete valid comparison exits zero;
 insufficient evidence prints sample counts and exits nonzero as incomplete.
 
-- `compare WINDOWS_JSON UBUNTU_JSON`: compare one run and attempt, opposite
-  platforms, exactly one full manifest each. Reject duplicates before set
+- `compare OBSERVATIONS_JSON`: consume exactly two bound observations with
+  opposite platforms, one full manifest each. Verify each file against **its
+  own** run, attempt and platform. For cross-workflow parity require identical
+  repository, actual tested SHA, variant, full tier and workload. Refuse
+  mismatched or unverifiable identity even when the test IDs happen to agree.
+  Never require a common run number or infer identity from dates. Reject duplicates before set
   comparison, empty sets, skips, missing phases, incomplete or failed profiles
   and differences in IDs, counts or outcomes. Use the same comparisons within
   and across benchmark variants, allowing distinct run IDs there.
 - `benchmark OBSERVATIONS_JSON`: consume a local array of benchmark observations
   from the data model with corresponding profiles supplied by the operator.
-  Validate exact run/attempt/platform joins. Report historical baseline and
+  Validate each observation as above. Report historical baseline and
   instrumented pre/post cohorts separately if evidence differs. Include
   historical totals as context only where exact parity cannot be verified.
   Collect the instrumented unsplit baseline organically before optimization.
   No selection by timing or rerunning a failing revision to qualify it.
 
-Each observation supplies `run_id`, `attempt`, `revision`, `workload`,
+Each observation supplies `repository`, `workflow`, `event`, `job`, `run_id`,
+`attempt`, `revision` (full actual checkout SHA), `workload`,
 `tier`, `image`, `platform`, `variant` (`baseline`, `optimized`, or separately
 authorized `pilot`), `kind`, `outcome`, `suite_seconds`, `created_at`,
-`checks_completed_at`, `jobs`, `profile` and `new_flake`. Use UTC timestamps.
+`completed_at`, `checks_completed_at`, `jobs`, `profile` and `new_flake`.
+Use UTC timestamps, with `checks_completed_at` null for Windows validation.
+`workload` identifies the reviewed suite, invocation, dependencies and runner
+configuration apart from the candidate setup change. Never derive it from
+success or test count alone. Reject inconsistent provenance, profile values
+or duplicate `(repository, workflow, run_id, attempt, job, platform)` records.
 Each job has a unique `job_id`, runner class, creation, start and completion
 timestamps, billed minutes and unit rate. Reject inconsistent duplicates
 between platform rows. `profile` is a filename under the observation directory,
@@ -80,23 +91,40 @@ profile or unknown flake assessment cannot support a keep decision. Historical
 context without these fields is reported separately from qualifying rows.
 
 Compare manifests for every run before any timing selection. A missing
-manifest remains a parity failure. An `unknown` kind alone is neither a parity
+manifest remains a parity failure. Check all runs against the corresponding
+full inventory, including across variants. For each nightly require an
+unambiguous Ubuntu parity witness at the tested SHA; an organic Ubuntu main
+run at that SHA may serve even when a PR tested a different merge commit.
+Report unmatched revisions and ambiguous matches; never turn them into a
+parity pass. Keep Ubuntu-only results visible without implying Windows coverage.
+Cross-platform parity is an offline evidence check, not a PR dependency.
+An `unknown` kind alone is neither a parity
 failure nor an incomplete test run; include its count but never use it in
 timing decisions. Require the observation kind to match its profile.
 
-Group by workload, runner image, validation tier and exact verified `Run.kind`.
+| Source | Eligible timing cohort | Queue-inclusive endpoint |
+| --- | --- | --- |
+| `ci.yml`, `native`, Ubuntu, `pull_request` | Full Ubuntu PR only | `Project checks` completion |
+| `windows-validation.yml`, `windows`, Windows, `schedule` | Full nightly Windows only | Windows validation completion |
+| Ubuntu main, manual Windows, former Windows PR, rerun, local or unknown | No timing decision; retain provenance and parity where available | Never substitute for either endpoint |
+
+Group first-attempt green runs by repository, workflow, job, event, platform,
+workload, runner image, validation tier, variant and exact verified `Run.kind`.
+Compare baseline with optimized within the same group apart from variant.
 Never combine `mixed-dependency-only` with `mixed-frontend-only` or with
 `cold` or `warm`. For each pattern used in a decision require at least ten
-comparable organic PR runs per variant and platform. Report smaller samples
+distinct comparable organic runs per group. Report smaller samples
 separately as insufficient, without borrowing counts from other groups.
 Use only qualifying groups for speedup, pilot trigger and keep/revert timing.
 Report naturally cold observations separately with actual counts.
 Show unmatched, failed and cancelled counts separately and review all attempts
-for instability. Pair Windows and Ubuntu within runs. Use arithmetic median
+for instability. A manual validation cannot turn nine nightlies into ten.
+Use arithmetic median
 (mean of middle two for even samples) and nearest-rank p95 (rank rounded up).
 Measure suite elapsed around management pytest, job execution from start to
-completion, queue from job creation to start, and elapsed to `Project checks`
-from workflow creation to its completion, including queues exactly once.
+completion, queue from job creation to start, and event-specific elapsed
+from workflow creation to the endpoint above, including queues exactly once.
+Never add time between workflows or charge nightly validation to an Ubuntu PR.
 Count every billed job of a comparable green workflow once, not just native
 and not again per platform. Report runner-minutes by class and normalized
 cost using the same documented rates including the Windows multiplier.
@@ -107,7 +135,7 @@ balancing, module names and seconds.
 
 ## Separate pilot acceptance contract (not authorized here)
 
-At or below 35 minutes optimized Windows native p95, retain unsplit. Above
+At or below 35 minutes optimized nightly Windows job p95, retain unsplit. Above
 35 minutes, present a separate decision only. If authorized in its own PR,
 assign whole modules in descending measured duration to the lighter of two
 Windows lanes with stable tie-breaking. Flag unknown durations, assign each
@@ -115,10 +143,12 @@ new module once and report imbalance; use latest measurements and validate
 against the current unsplit inventory after renames or removals. Ubuntu stays
 whole. Reject missing, duplicate and empty partitions. Require the union to
 match the unsplit and Ubuntu manifests. In each lane demonstrate that startup,
-timeout, setup, test, teardown and skip failures block `Project checks`.
+timeout, setup, test, teardown and skip failures fail Windows validation.
 
 Keep only if the queue-inclusive median to `Project checks` improves by at
 least 180 seconds, p95 does not regress, total comparable green-run cost rises
 by at most 10%, and there are no new flaky failures. Compare with optimized
 unsplit. All four must hold; otherwise restore unsplit. Do not infer permission
-from an eligible result, buy capacity or make up missing samples.
+from an eligible result, buy capacity or make up missing samples. This
+historical PR endpoint is unavailable for nightlies: report it as not
+applicable and keep unsplit. A new pilot metric needs a separate decision.

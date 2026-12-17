@@ -46,22 +46,34 @@ but would not demonstrate a management improvement.
 
 ## Evidence and delivery
 
-**Decision:** Produce a versioned profile locally, expose it to the existing
-native job, and keep offline parity checks independent of telemetry collection.
-Use first-attempt organic PR observations with matching workloads. Report sample
+**Decision:** Produce a versioned profile locally and keep offline parity
+independent of telemetry collection. Compare full Ubuntu PR observations
+and Windows nightlies in distinct first-attempt cohorts. Report sample
 gaps instead of inferring cache state or parity from job success. The
 [maintainer's A1 decision](questions.md#q1-cache-evidence-for-comparable-runs)
 keeps verified partial restores usable without treating a dependency hit as
 equivalent to a frontend hit. Unverified restores do not support timing
 decisions; test parity still covers every run.
 
-**Evidence:** `.github/workflows/ci.yml:157-194,281-295` enables uv caching,
+**Evidence at 5894e5cb:** `.github/workflows/ci.yml:157-194,281-295` enables uv caching,
 disables setup-node package caching, and aggregates native, images, Terraform
 and e2e. It does not currently supply both cache restore results to pytest or
 attach a management profile. The proposed [#236 delivery contract](https://github.com/PerfectThymeTech/allegro/pull/236)
 places browser timing inside management execution; its optional telemetry
 consumer must not become a required test or a second source of job costs.
 Coordinate the artifact version, cache signals and name before wiring.
+
+**Schedule transition:** The [maintainer's evidence decision](https://github.com/PerfectThymeTech/allegro/pull/238#issuecomment-7789665545)
+replaces the paired-PR assumption. The scheduling owner identified
+`windows-validation.yml` / `windows` for scheduled and manual validation,
+distinct from `ci.yml` / `native`. At the checkpoint,
+`code/tools/scripts/ci.py:387-398` returns no profile key outside `native`;
+the existing full tests will not by themselves produce a scheduled profile.
+The [#236 handoff](https://github.com/PerfectThymeTech/allegro/blob/b990561b0f16d4e82b98e6c6b85d2bbc529bfefb/specs/226-ci-delivery-latency/contracts/delivery.md)
+already separates tested SHA from head. Retain that distinction for the
+two event sources. Do not infer a matching checkout from timestamps or
+attach a prior run's profile. These are proposed integration requirements,
+not evidence of deployed wiring or a speedup.
 
 **Rejected:** Treating every PR run as warm, treating absent timings as zero,
 comparing different validation tiers, or dropping failed attempts from the

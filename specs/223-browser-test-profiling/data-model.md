@@ -12,7 +12,7 @@ layers. Wall-clock job data stays in the offline benchmark input.
 | Test | `id`, `seconds`, `outcome`, `phases`. One entry per collected ID, with setup, call and teardown slots. Measure the outer test protocol once. Sort ties by ID for the slowest ten. |
 | Phase | `name`, `seconds`, `outcome`. Names: `setup`, `call`, `teardown`, `export`, `compile`, `readiness`, `browser_startup`, `cleanup`. Preserve multiple host spans in order; attribute a shared fixture once to the triggering module. |
 | Manifest | Derive ID to outcome and phase outcomes from tests, retaining multiplicities until duplicate checks finish. Counts, ID sets and outcomes must agree. Timings are not part of equality. |
-| Benchmark observation | Run/attempt key, revision and workload cohort, image, platform, variant, kind, suite time, native and job timestamps, run creation, `Project checks` completion, billed minutes by runner class, pricing basis, parity and failure evidence. Never add these extra fields to the per-run profile. |
+| Benchmark observation | Repository, workflow, event, job, run/attempt, actual checkout SHA, workload, tier, image, platform, variant, kind, suite time, job timestamps, run creation, event-specific completion, billed minutes by runner class, pricing basis, parity and failure evidence. Keep these extra fields outside the v1 profile in the [observation contract](contracts/profile.md). |
 | Decision | Cohort sample sizes, exclusions, medians, p95s, queues, billed minutes, relative cost, flake and parity results. Decisions: incomplete, retain unsplit, eligible for separate consideration, or (only with pilot evidence) keep/revert. |
 | Future partition plan | Module to one Windows partition, measured seconds and expected totals. No execution or workflow configuration in this PR. |
 
@@ -52,3 +52,18 @@ change the test or report outcome. Preserve every manifest for parity before
 selecting timing samples. Report actual counts for each kind, including zero
 naturally cold runs. Do not commit raw runs, identifiers, exceptions, manifests
 or job logs.
+
+## Comparison identities
+
+Bind each v1 file to exactly one observation. Different workflows have
+independent run IDs and attempts; neither identifies the tested revision.
+Parity uses the same repository, actual tested SHA, variant, workload and
+full tier, comparing the complete Windows and Ubuntu manifests, not timings.
+Report ambiguous or absent matches explicitly. Compare inventories and
+outcomes across baseline and optimized versions as a separate invariant.
+
+Timing samples are distinct first-attempt green runs within one repository,
+workflow, event, job, platform, image, workload, tier, variant and verified
+restore pattern. Contrast variants only with the other dimensions fixed.
+Nightly completion and PR `Project checks` completion are different clocks,
+not interchangeable fields. A missing required timestamp is not zero.
