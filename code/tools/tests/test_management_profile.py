@@ -792,3 +792,258 @@ def test_compare_rejects_links_and_duplicate_keys(profile, observations, tmp_pat
     text = json.dumps(observations).replace('"tier":', '"tier": "quick", "tier":', 1)
     source.write_text(text, encoding="utf-8")
     assert profile.main(["compare", str(source)]) != 0
+
+
+def _update_profile(directory, row, **changes):
+    path = directory / row["profile"]
+    run = json.loads(path.read_text(encoding="utf-8"))
+    run.update(changes)
+    path.write_text(json.dumps(run), encoding="utf-8")
+    row.update(changes)
+
+
+def _cohorts(directory, count=10):
+    rows = []
+    for variant in ("baseline", "optimized"):
+        for _ in range(count):
+            revision = f"{len(rows) + 1:040x}"
+            for platform in ("windows", "ubuntu"):
+                row = _observation(directory, platform, len(rows) + 1, variant=variant)
+                row["revision"] = revision
+                seconds = 85 if platform == "windows" and variant == "optimized" else 100
+                _update_profile(directory, row, suite_seconds=seconds)
+                rows.append(row)
+    return rows
+
+
+def _report(profile, tmp_path, rows, capsys, *, incomplete=False):
+    rc = _offline(profile, tmp_path, rows, "benchmark")
+    captured = capsys.readouterr()
+    assert (rc != 0) == incomplete, captured
+    result = json.loads(captured.out)
+    assert result["complete"] is not incomplete
+    return result
+
+
+def _group(report, platform, variant="optimized"):
+    return next(
+        row
+        for row in report["cohorts"]
+        if row["platform"] == platform and row["variant"] == variant
+    )
+
+
+def test_benchmark_separate_clocks_rates_and_boundaries(profile, tmp_path, capsys):
+    rows = _cohorts(tmp_path)
+    for row in rows:
+        if row["platform"] == "ubuntu":
+            row["jobs"].append(dict(row["jobs"][0], job_id="images", billed_minutes=2))
+    report = _report(profile, tmp_path, rows, capsys)
+    windows, ubuntu = (_group(report, platform) for platform in ("windows", "ubuntu"))
+    assert windows["count"] == ubuntu["count"] == 10
+    assert windows["job_seconds"] == {"median": 2100, "p95": 2100}
+    assert windows["queue_seconds"]["median"] == 120
+    assert windows["elapsed_seconds"]["median"] == 2400
+    assert ubuntu["elapsed_seconds"]["median"] == 2340
+    assert windows["runner_minutes"] == {"windows": 350}
+    assert windows["cost_per_run"] == 70 and ubuntu["cost_per_run"] == 37
+    assert windows["target_met"] and ubuntu["target_met"]
+    assert not windows["above_35_minutes"]
+    assert windows["aspirational_minutes"] == 20 and ubuntu["aspirational_minutes"] == 10
+    assert report["counts"]["cold"] == 0 and report["decision"] == "retain_unsplit"
+    for row in rows[20:]:
+        if row["platform"] == "windows":
+            row["jobs"][0]["completed_at"] = "2026-12-16T10:38:01Z"
+            _update_profile(tmp_path, row, suite_seconds=85.01)
+        else:
+            _update_profile(tmp_path, row, suite_seconds=100.01)
+    report = _report(profile, tmp_path, rows, capsys)
+    assert _group(report, "windows")["above_35_minutes"]
+    assert not _group(report, "windows")["target_met"]
+    assert not _group(report, "ubuntu")["target_met"]
+
+
+def test_benchmark_nearest_rank_and_even_median(profile, tmp_path, capsys):
+    rows = _cohorts(tmp_path, 20)
+    for i, row in enumerate(rows[40::2]):
+        _update_profile(tmp_path, row, suite_seconds=60 + i)
+    report = _report(profile, tmp_path, rows[::-1], capsys)
+    assert _group(report, "windows")["suite_seconds"] == {"median": 69.5, "p95": 78}
+
+
+@pytest.mark.parametrize(
+    "gap", ["manual", "former", "main", "image", "workload", "rerun", "unknown"]
+)
+def test_benchmark_no_borrowing_across_cohorts(profile, tmp_path, capsys, gap):
+    rows = _cohorts(tmp_path)
+    row = rows[-2]
+    if gap == "manual":
+        row["event"] = "workflow_dispatch"
+    elif gap == "former":
+        row.update(
+            workflow="ci.yml",
+            job="native",
+            event="pull_request",
+            checks_completed_at="2026-12-16T10:39:00Z",
+        )
+        row["jobs"][0]["job_id"] = "native"
+    elif gap == "main":
+        rows[-1]["event"] = "push"
+    elif gap == "image":
+        row["image"] = "another-image"
+    elif gap == "workload":
+        row["workload"] = rows[-1]["workload"] = "another-workload"
+    elif gap == "rerun":
+        _update_profile(tmp_path, row, attempt=2)
+    else:
+        _update_profile(tmp_path, row, kind="unknown")
+    report = _report(profile, tmp_path, rows, capsys, incomplete=True)
+    platform = "ubuntu" if gap == "main" else "windows"
+    assert (
+        max(
+            c["count"]
+            for c in report["cohorts"]
+            if c["variant"] == "optimized" and c["platform"] == platform
+        )
+        == 9
+    )
+    assert all("target_met" not in c for c in report["cohorts"] if c["count"] < 10)
+
+
+def test_benchmark_mixed_patterns_and_unknown_parity(profile, tmp_path, capsys):
+    rows = _cohorts(tmp_path)
+    for i, row in enumerate(rows[20::2]):
+        kind = "mixed-frontend-only" if i < 6 else "mixed-dependency-only"
+        _update_profile(tmp_path, row, kind=kind)
+    report = _report(profile, tmp_path, rows, capsys, incomplete=True)
+    assert sorted(c["count"] for c in report["cohorts"] if c["kind"].startswith("mixed")) == [4, 6]
+    unknown = _observation(tmp_path, "ubuntu", 400, kind="unknown")
+    report = _report(profile, tmp_path, [*rows, unknown], capsys, incomplete=True)
+    assert report["counts"]["unknown"] == 1
+    path = tmp_path / unknown["profile"]
+    path.write_text(path.read_text().replace("test_open", "test_different"))
+    assert _offline(profile, tmp_path, [*rows, unknown], "benchmark") != 0
+    assert "test_different" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("evidence", ["missing", "unmatched", "ambiguous", "failed", "cancelled"])
+def test_benchmark_reports_gaps_without_claims(profile, tmp_path, capsys, evidence):
+    rows = _cohorts(tmp_path)
+    if evidence == "unmatched":
+        rows[-1]["revision"] = "b" * 40
+    elif evidence == "ambiguous":
+        extra = _observation(tmp_path, "ubuntu", 500, variant="optimized")
+        extra.update(event="push", revision=rows[-1]["revision"])
+        rows.append(extra)
+    elif evidence == "missing":
+        (tmp_path / rows[0]["profile"]).unlink()
+    elif evidence == "failed":
+        _update_profile(tmp_path, rows[0], outcome="failed")
+    else:
+        _update_profile(tmp_path, rows[0], outcome="incomplete")
+        rows[0]["outcome"] = "cancelled"
+    report = _report(profile, tmp_path, rows, capsys, incomplete=True)
+    assert report["counts"][evidence] == 1
+    assert report["decision"] == "incomplete"
+    assert not any("target_met" in c for c in report["cohorts"])
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "duplicate",
+        "billing",
+        "negative",
+        "rate",
+        "timestamp",
+        "order",
+        "tier",
+        "historical",
+        "unsafe",
+        "nonfinite",
+        "endpoint",
+        "mismatch",
+    ],
+)
+def test_benchmark_rejects_invalid_inputs(profile, tmp_path, observations, capsys, problem):
+    row = observations[0]
+    job = row["jobs"][0]
+    if problem == "duplicate":
+        observations.append(row)
+    elif problem == "billing":
+        row["jobs"].append(deepcopy(job))
+    elif problem == "negative":
+        job["billed_minutes"] = -1
+    elif problem == "rate":
+        job["unit_rate"] = None
+    elif problem == "timestamp":
+        job["created_at"] = "private-value"
+    elif problem == "order":
+        job["started_at"] = row["completed_at"]
+    elif problem == "tier":
+        row["tier"] = "quick"
+    elif problem == "historical":
+        observations.append({"median": 100, "count": 38})
+    elif problem == "unsafe":
+        row["profile"] = "../private-value.json"
+    elif problem == "nonfinite":
+        job["unit_rate"] = float("inf")
+    elif problem == "endpoint":
+        row["checks_completed_at"] = row["completed_at"]
+    else:
+        row["suite_seconds"] += 1
+    assert _offline(profile, tmp_path, observations, "benchmark") != 0
+    captured = capsys.readouterr()
+    assert "private-value" not in captured.err + captured.out
+    assert "Traceback" not in captured.err
+
+
+def test_benchmark_nightly_cannot_prove_pr_latency(profile, tmp_path, capsys):
+    rows = _cohorts(tmp_path)
+    for i in range(10):
+        pair = [
+            _observation(tmp_path, p, 501 + 2 * i + n, variant="pilot")
+            for n, p in enumerate(("windows", "ubuntu"))
+        ]
+        for row in pair:
+            row["revision"] = f"{i + 501:040x}"
+            row["jobs"][0]["completed_at"] = "2026-12-16T10:33:00Z"
+        pair[1]["event"] = "push"
+        pair[0]["completed_at"] = "2026-12-16T10:37:00Z"
+        pair[0]["jobs"][0]["billed_minutes"] = 38.5
+        rows.extend(pair)
+    report = _report(profile, tmp_path, rows, capsys)
+    pilot = _group(report, "windows", "pilot")
+    assert pilot["within_cost_limit"] and pilot["no_new_flakes"]
+    assert pilot["pr_latency"] == "not_applicable"
+    assert report["decision"] == "retain_unsplit"
+    for row in rows[40::2]:
+        row["jobs"][0]["billed_minutes"] = 39
+        row["new_flake"] = True
+    report = _report(profile, tmp_path, rows, capsys)
+    pilot = _group(report, "windows", "pilot")
+    assert not pilot["within_cost_limit"] and not pilot["no_new_flakes"]
+    assert report["decision"] == "retain_unsplit"
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "outlier", "expected"),
+    [
+        ("10:36:00", "10:39:00", True),
+        ("10:36:01", "10:39:00", False),
+        ("10:36:00", "10:39:01", False),
+    ],
+)
+def test_benchmark_pr_latency_requires_both_thresholds(
+    profile, tmp_path, capsys, elapsed, outlier, expected
+):
+    rows = _cohorts(tmp_path)
+    for i in range(10):
+        row = _observation(tmp_path, "ubuntu", 501 + i, variant="pilot")
+        row["revision"] = f"{501 + i:040x}"
+        row["jobs"][0]["completed_at"] = "2026-12-16T10:35:00Z"
+        row["checks_completed_at"] = f"2026-12-16T{outlier if i == 9 else elapsed}Z"
+        rows.append(row)
+    report = _report(profile, tmp_path, rows, capsys)
+    assert _group(report, "ubuntu", "pilot")["pr_latency"] == expected
+    assert report["decision"] == "retain_unsplit"
