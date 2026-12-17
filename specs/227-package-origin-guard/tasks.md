@@ -70,5 +70,5 @@ US2 T009/T010, US3 T014/T015, US4 T019/T020 after T018.
 
 ## Phase 8: Convergence
 
-- [ ] T022 **CRITICAL** Verify a fresh hosted in-process journey and required `Project checks` result after the `WebSocketDisconnect` in run 49927559246. Record the tested SHA and sanitized results in `quickstart.md`. If it recurs, investigate whether #227 caused it and escalate unrelated failures rather than weakening mandatory checks or changing unrelated application behavior per Constitution IX, T021 (partial).
+- [X] T022 **CRITICAL** Verify a fresh hosted in-process journey and required `Project checks` result after the `WebSocketDisconnect` in run 49927559246. Record the tested SHA and sanitized results in `quickstart.md`. If it recurs, investigate whether #227 caused it and escalate unrelated failures rather than weakening mandatory checks or changing unrelated application behavior per Constitution IX, T021 (partial).
 - [ ] T023 Add failing disposable Git regressions in `code/tools/tests/test_publication.py` for an unrelated ref with an origin only in a merge resolution or binary blob and a clean final tree. Supplement `check --require-complete` in `code/tools/scripts/check_publication.py` to reject those histories without replacing the existing full guard, disclosing content or changing the isolated clean candidate verdict per FR-004, FR-010, SC-005 (partial).

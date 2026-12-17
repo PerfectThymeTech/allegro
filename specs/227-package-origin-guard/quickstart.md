@@ -84,3 +84,14 @@ subcommands in this checkout with Git as parent. During the actual
 `pre-commit` ran at `7233d50` and `pre-push` at `0e2c922`. The remote
 tracking tip matched the new commit. No hook was replaced for the trial,
 no remote argument was logged and no contaminated commit was sent.
+
+## Verification at `717c1cf` (2026-12-17)
+
+On [head `717c1cf`](https://github.com/PerfectThymeTech/allegro/commit/717c1cf0c752af83f41f9711c800e814789eca85),
+the [hosted journey](https://github.com/PerfectThymeTech/allegro/actions/runs/49936093562/job/153915647141)
+passed without the earlier disconnect. Only feature records changed since
+`7233d50`; this run does not establish the cause of the earlier failure.
+[Project checks](https://github.com/PerfectThymeTech/allegro/actions/runs/49936093562/job/153938856572)
+received five successes: native (Windows and Ubuntu), images, Terraform,
+the journey and candidate history. The separate dispatch-only repository
+scan did not run. Later heads need their own checks.

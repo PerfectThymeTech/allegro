@@ -16,7 +16,7 @@ converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
 review_rounds: 0
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 
 # Gate ledger: 227-package-origin-guard
@@ -90,3 +90,5 @@ on the human's behalf.
 - 2026-12-16 — implementation complete
 - 2026-12-16 — Convergence pass 1: 15 FR, 5 SC, 15 scenarios, 9 edge cases, 4 plan decisions and all 21 tasks checked. Appended T022 for the required hosted journey failure (Constitution IX) and T023 for all-ref merge-only and binary coverage (FR-010, SC-005). The complete-object preflight does not extend the text-diff search.
 - 2026-12-16 — paused in converge after pass 1: Phase 7 done; T022–T023 start in a fresh session
+- 2026-12-17 — resumed: T022–T023, Phase 8 after convergence pass 1
+- 2026-12-17 — T022: [Hosted verification](quickstart.md#verification-at-717c1cf-2026-12-17) passed the in-process journey and mandatory Project checks on 717c1cf (run 49936093562). No application or check changes. Maintainers still need fresh CI and independent review on the final head.
