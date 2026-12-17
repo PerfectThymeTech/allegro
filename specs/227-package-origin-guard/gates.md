@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-17
 ---
 
@@ -97,3 +97,5 @@ on the human's behalf.
 - 2026-12-17 — implementation complete
 - 2026-12-17 — Convergence pass 2: 15 FR, 5 SC, 15 scenarios, 9 edge cases, 4 plan decisions, 17 active principles and 23 tasks checked. No gaps. At c6fad86 the Linux locked checks, quick suites, in-process journey, complete history and lock comparison passed. [Hosted evidence](quickstart.md#verification-at-717c1cf-2026-12-17) covers the earlier head only. Maintainers must confirm final CI and independent reviews before merge; no hosted dispatch was requested.
 - 2026-12-17 — converged after 2 pass(es); tests green
+- 2026-12-17 — review round 1: 2 applied, 0 rejected, 4 escalated
+- 2026-12-17 — Review evidence: staged binary and two candidate-base fixtures failed before their fixes. Afterward, 68 publication tests and 9 focused static tests passed; Ruff and edited-document link checks passed. Workflow and native jobs remain for hosted CI.
