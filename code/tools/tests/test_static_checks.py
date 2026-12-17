@@ -1359,6 +1359,67 @@ def test_native_documentation_steps_are_full_and_sequential() -> None:
         assert "if" not in steps[i] and "continue-on-error" not in steps[i]
 
 
+def test_mermaid_benchmark_is_disabled_bounded_and_not_required() -> None:
+    source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    workflow = yaml.load(source, Loader=yaml.BaseLoader)
+    opt_in = workflow["on"]["workflow_dispatch"]["inputs"]["benchmark_mermaid"]
+    assert opt_in["type"] == "boolean" and opt_in["default"] == "false"
+    jobs = workflow["jobs"]
+    native = jobs["native"]
+    job = jobs["benchmark-mermaid"]
+    assert (
+        job["if"] == "github.event_name == 'workflow_dispatch' && inputs.benchmark_mermaid && false"
+    )
+    assert set(job["needs"]) == {"dependency-review", "native"}
+    assert job["permissions"] == {"contents": "read"}
+    assert job["runs-on"] == native["runs-on"]
+    assert job["timeout-minutes"] == native["timeout-minutes"]
+    assert job["strategy"] == {
+        "fail-fast": "false",
+        "max-parallel": "2",
+        "matrix": {"os": native["strategy"]["matrix"]["os"], "slot": ["1", "2"]},
+    }
+    for name, other in jobs.items():
+        if name != "benchmark-mermaid":
+            assert "benchmark-mermaid" not in other.get("needs", [])
+            assert "benchmark_mermaid" not in str(other)
+    checkout, uv, node = job["steps"][:3]
+    assert checkout["with"] == {"ref": "${{ github.sha }}", "persist-credentials": "false"}
+    assert uv["with"] == {"version": native["steps"][1]["with"]["version"], "enable-cache": "false"}
+    assert node["with"] == native["steps"][2]["with"]
+    assert node["with"]["package-manager-cache"] == "false"
+
+
+def test_mermaid_benchmark_transfers_only_exact_isolated_downloads() -> None:
+    source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    steps = yaml.load(source, Loader=yaml.BaseLoader)["jobs"]["benchmark-mermaid"]["steps"]
+    identity = next(step for step in steps if step.get("id") == "identity")
+    assert identity["env"]["PREFIX"] == (
+        "benchmark-mermaid-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.slot }}-"
+    )
+    assert "node_runtime(" in identity["run"] and "download_key(" in identity["run"]
+    assert "package-lock.json" in identity["run"]
+    transfers = [s for s in steps if s.get("uses", "").startswith("actions/cache")]
+    assert [s["uses"].split("@")[0] for s in transfers] == [
+        "actions/cache/restore",
+        "actions/cache/save",
+        "actions/cache/restore",
+    ]
+    for step in transfers:
+        assert step["with"] == {
+            "path": "${{ runner.temp }}/mermaid-downloads",
+            "key": "${{ steps.identity.outputs.key }}",
+        }
+    cold, save, warm = transfers
+    assert "steps.cold.outputs.cache-matched-key == ''" in save["if"]
+    assert steps.index(cold) < steps.index(save) < steps.index(warm)
+    assert any(
+        "mermaid-downloads" in s.get("run", "")
+        for s in steps[steps.index(save) + 1 : steps.index(warm)]
+    )
+    assert "steps.warm.outputs.cache-matched-key != steps.identity.outputs.key" in str(steps)
+
+
 def test_default_ci_no_longer_uploads_temporary_compiler_diagnostic() -> None:
     root = SCRIPTS.parents[2]
     workflow = yaml.load((root / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
