@@ -1,13 +1,13 @@
 ---
 feature: 122-test-voice-recordings
 issue: 122
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 2
+analyze: in-progress
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -126,3 +126,5 @@ on the human's behalf.
 - 2026-12-17 — Clarify rescan: @marvinbuss explicitly replaces the rollout answer in 7737169955 via decision 7804567314. The original disclosure layout, scope of eligible sources, per-session opt-in, ownership, erasure and qualification thresholds stand. No unresolved clarification after the two prior rounds and this scope answer; 16/16 checklist items remain satisfied. This is not implementation approval.
 - 2026-12-17 — Revised plan: enhanced track for sensitive media, erasure and infrastructure. Preserve main unbound inputs with no new resources or activation. Require independent affected-domain review before replacement implementation approval. Corrected images, binding, live checks and activation belong to #267 after #196 clearance.
 - 2026-12-17 — Revised T046 for the disabled upgrade, main parity, tests and operator docs; reopened T047 for fresh verification. Prior checked tasks describe retained capabilities, not approval of the new scope. The deployment input is still bound on the draft until renewed approval permits T046.
+- 2026-12-17 — Analysis pass 3 at b06c7a2: 26 FRs, 7 success criteria, 47 tasks. FR-002/SC-001 map to T003/T033/T046/T047; live SC-003/004 evidence stays with #267. One unresolved A1 (Constitution X/XI): independent affected-domain reviews of the revised enhanced scope are not yet evidenced. Await reviewers and decisions, then reanalyze and require fresh explicit implementation approval. No accepted risk. Existing draft still differs from main in int binding, image tags and fingerprint; T046/T047 not executed.
+- 2026-12-17 — Pre-approval evidence only: existing synthetic startup, unbound fingerprint, availability, invalid configuration and source matrix checks passed (24 backend, 10 management); 233 documents link-checked. Baseline comparison at main 97e3014 confirms the current draft still changes the binding, both image tags and reviewed fingerprint. This is not T046 upgrade proof or T047 sign-off.

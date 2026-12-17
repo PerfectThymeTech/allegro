@@ -1,11 +1,42 @@
 ---
 feature: 122-test-voice-recordings
-gate: implement
-round: 2
-status: answered
+gate: analyze
+round: 3
+status: open
 ---
 
-# Implementation questions
+# Disabled increment: design review
+
+The [maintainer direction](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7804567314)
+supersedes the original rollout, not the consent or production restrictions.
+Review [the revised artifacts at b06c7a2](https://github.com/PerfectThymeTech/allegro/tree/b06c7a2cad28e2452321c51fc284b9069d453a95/specs/122-test-voice-recordings).
+The draft still contains the earlier enabled inputs. Do not merge or deploy it.
+
+## Q1: Independent review of the disabled increment
+
+**Question:** Which independent domain-owner reviews cover the revised disabled rollout at `b06c7a2`? (A1, CRITICAL)
+
+Why it matters: [Constitution X–XIII](../../.specify/memory/constitution.md#x-specification-before-code)
+requires enhanced review before approving a changed design. The earlier
+approval covered a different rollout. No review of this revision is recorded yet.
+
+**Recommended:** Supply reviewer names, domains, decisions and links to their independent reviews on #194 before renewed implementation approval.
+
+| Option | Description |
+| --- | --- |
+| A | Provide evidence covering application compatibility and unbound upgrades, privacy/security and fresh consent, and infrastructure/operations including zero `int` configuration, permission, storage or alert drift. |
+| B | Identify required changes to the revised spec, plan or tasks before approval. |
+
+Reply in the existing session with the evidence or requested changes.
+After resolving findings, rerun analysis and require explicit maintainer
+approval of the revised design and T046–T047 before implementation. This
+does not authorize publication or activation. [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+owns that work, subject to [#196](https://github.com/PerfectThymeTech/allegro/pull/196).
+
+## Historical answers — superseded for rollout
+
+The answers below are evidence for the earlier revision only. Do not reuse
+the bound fingerprint, image pair or approval for this increment or #267.
 
 ## Answered Q3: Publication history (T047)
 
@@ -15,14 +46,14 @@ publication guard passes with full history?
 **Answer:** @marvinbuss confirmed cleanup at `46f711b` in
 [PR comment 7767326035](https://github.com/PerfectThymeTech/allegro/pull/194#issuecomment-7767326035).
 The unchanged publication guard passed on files, index and full history.
-The `dev` fixture fix remains in `e566c0c`, and both application trees match
-the published ancestor `83a3b84`. Resume T047 and convergence under the
-existing approval, without publication, deployment, live recording or merge.
+The `dev` fixture fix remains in `e566c0c`. At cleanup, both application
+trees matched the published ancestor `83a3b84`; later review fixes changed
+management. That publication does not qualify the corrected implementation.
 
 ## T046 inputs (round 1)
 
-These inputs authorize configuration and local verification only, not
-provisioning, deployment, live recording or merge.
+These inputs previously covered configuration and local verification only,
+not provisioning, deployment, live recording or merge.
 
 ## Answered Q1: Reviewed management fingerprint
 
