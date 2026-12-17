@@ -9,7 +9,9 @@ status: open
 
 ## Q1: Approve the compact restoration
 
-**Question:** Do you approve the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) for implementation?
+**Question:** Do you approve the spec, plan and tasks for implementation?
+
+Review the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md).
 
 Why it matters: approval starts the deterministic failing regression before
 the fallback-only correction and Windows verification. It does not authorize
