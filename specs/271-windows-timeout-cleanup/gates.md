@@ -4,7 +4,7 @@ issue: 271
 awaiting: agent
 clarify: passed
 clarify_rounds: 0
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-17 — Compact restoration of #227 FR-007 and the existing nested timeout regression at 04be7209. No new boundary, data handling or commitment. Human approval required before tests or code.
 - 2026-12-17 — Clarify passed after 0 question rounds: #271 explicitly requires original timeout, bounded reaping, output/privacy checks, handle closure, genuine errors and descendant isolation. Fresh scan: no ambiguities or new visuals, 8/8 checklist items clear.
+- 2026-12-17 — Plan created: limit disappearance handling to the fallback kill. No changes to ownership, cleanup sequence or privacy policy.
