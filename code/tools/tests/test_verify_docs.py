@@ -547,6 +547,15 @@ def test_cleanup_failure_alone_fails_without_publishing_private_details(
     }
 
 
+def test_default_failed_render_keeps_the_renderer_log(verify_docs, renderer, tmp_path):
+    renderer.fail = True
+    with pytest.raises(verify_docs.RendererError, match="diagram_syntax_invalid"):
+        verify_docs.main()
+    log = tmp_path / "code/tools/test-results/diagrams/renderer-0.log"
+    assert "parse error on line 1" in log.read_text(encoding="utf-8")
+    assert not renderer.running and not renderer.profiles[0].parent.exists()
+
+
 @pytest.mark.parametrize(
     "svg",
     [

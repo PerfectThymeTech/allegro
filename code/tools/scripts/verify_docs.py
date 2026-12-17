@@ -617,7 +617,7 @@ def render(
                     str(configuration),
                 ],
                 values,
-                directory / "renderer.log",
+                output / f"renderer-{index}.log",
                 BrowserObservation(timings, item.location, profile) if timings.enabled else None,
             )
             with timings.phase("svg", item.location):
