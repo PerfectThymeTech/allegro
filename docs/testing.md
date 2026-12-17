@@ -37,6 +37,8 @@ A prior test pass, reused build or clean final lock cannot replace the
 An introduction followed by a revert still fails: use the reported commit SHA for
 [package origin recovery](security.md#package-origin-recovery), not the matching text.
 Missing ancestry or a test merge with the wrong parents also blocks the candidate.
+After the range check, the guard scans reachable blobs in the isolated candidate's full
+ancestry, including binary or merge-only content in the base history.
 
 The same job checks the merge group's changes from its base, or the full tested history
 on a push to `main`. Manual dispatch must resolve the selected head to one open PR and

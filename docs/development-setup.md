@@ -410,7 +410,7 @@ uv run --project code/tools --no-sync python code/tools/scripts/check_publicatio
 | Same command in a shallow checkout | `check` sees only available history | A clean tip says nothing about missing ancestors |
 | Contributor or agent commit hook | `index`: the active staged snapshot after earlier listeners, including binary blobs and files absent on disk | Not unstaged changes or prior commits |
 | Contributor or agent push hook | `outbound`: each proposed tip minus its advertised destination history. A new ref needs every reachable commit; deletions send none | Stale tracking refs and other remotes cannot establish a baseline. Running without Git's update stream tests no updates |
-| CI **Candidate package history** | `candidate`: PR commits outside the base, including side branches and the merge resolution, then `check` on the exact test merge with complete base and head ancestry | Not unrelated branches or tags |
+| CI **Candidate package history** | `candidate`: PR commits outside the base first, then `check` on the exact test merge and a blob scan of its full ancestry, including the base | Not unrelated branches or tags |
 | CI **Repository package history** (manual dispatch) | `check --require-complete` in a separate full checkout of all branches and tags | The flag proves completeness of fetched history, not that an arbitrary local checkout fetched every ref |
 
 For `publication_history_incomplete`, run `git fetch --unshallow origin` for a shallow

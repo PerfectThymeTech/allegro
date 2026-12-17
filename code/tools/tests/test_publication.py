@@ -460,12 +460,7 @@ def test_candidate_names_introduction_and_still_runs_full_guard(repository, case
         assert "extra: private_package_origin" in candidate(work, event, 1)
 
 
-@pytest.mark.parametrize("case", ["revert", "merge", "binary"])
-def test_candidate_isolated_from_unrelated_history_but_report_fails(repository, case):
-    base = oid(repository)
-    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
-    head = oid(repository)
-    run(repository, "git", "checkout", "-b", "other")
+def clean_tip_with_contaminated_history(repository, case):
     if case == "revert":
         reverted(repository)
     else:
@@ -474,6 +469,15 @@ def test_candidate_isolated_from_unrelated_history_but_report_fails(repository, 
         merge, _ = merge_history(repository, side_change=binary, binary=binary)
         run(repository, "git", "restore", "--staged", "--worktree", str(LOCK))
         run(repository, "git", "merge", "--no-ff", "-s", "ours", "-m", "Clean tree", merge)
+
+
+@pytest.mark.parametrize("case", ["revert", "merge", "binary"])
+def test_candidate_isolated_from_unrelated_history_but_report_fails(repository, case):
+    base = oid(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    head = oid(repository)
+    run(repository, "git", "checkout", "-b", "other")
+    clean_tip_with_contaminated_history(repository, case)
     assert oid(repository, "HEAD^{tree}") == oid(repository, f"{head}^{{tree}}")
     run(repository, "git", "tag", "unrelated")
     run(repository, "git", "checkout", "main")
@@ -485,9 +489,12 @@ def test_candidate_isolated_from_unrelated_history_but_report_fails(repository, 
     assert "publication_input_invalid" in candidate(work, event, 1)
 
 
-def test_candidate_checks_base_history_outside_pr_range(repository):
-    reverted(repository)
+@pytest.mark.parametrize("case", ["revert", "merge", "binary"])
+def test_candidate_checks_base_history_outside_pr_range(repository, case):
+    clean_tree = oid(repository, "HEAD^{tree}")
+    clean_tip_with_contaminated_history(repository, case)
     base = oid(repository)
+    assert oid(repository, "HEAD^{tree}") == clean_tree
     run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
     work, event = candidate_checkout(repository, base, oid(repository))
     assert candidate(work, event, 1).strip() == "publication_history_contains_private_origin"

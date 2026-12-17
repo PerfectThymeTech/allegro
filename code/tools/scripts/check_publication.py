@@ -2,7 +2,7 @@
 
 `index` checks the active staged snapshot. `outbound` reads Git pre-push updates from stdin
 and checks the complete history to be published, without consulting remote-tracking refs.
-`candidate` verifies the event checkout, checks the introduced range and runs `check`.
+`candidate` verifies the event checkout, checks the introduced range and scans its full ancestry.
 `check --require-complete` also requires complete ancestry and scans every reachable blob.
 `check` (the default) scans the working files, Git index and locally available history for
 private feed URLs. It reports fixed diagnostics, never matching values. `relocate` rewrites the
@@ -517,7 +517,7 @@ def execute() -> int:
         match = candidate_introduction(ROOT)
         if match:
             print(history_diagnostic(match), file=sys.stderr)
-        return max(int(match is not None), check(ROOT))
+        return max(int(match is not None), check_complete_contents(ROOT))
     if options.command == "index":
         check_index(ROOT)
         return 0
@@ -565,6 +565,10 @@ def check(root: Path) -> int:
 
 def check_repository(root: Path) -> int:
     require_complete(root)
+    return check_complete_contents(root)
+
+
+def check_complete_contents(root: Path) -> int:
     if check(root):
         return 1
     # The existing -G search can miss binary changes and merge resolutions.
