@@ -3,16 +3,16 @@ feature: 102-fix-release-image-tags
 issue: 102
 awaiting: agent
 clarify: passed
-clarify_rounds: 2
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 3
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 10
 converge_gap_passes: 0
 review_rounds: 12
@@ -129,3 +129,5 @@ on the human's behalf.
 - 2026-12-17 — T037 (4954290881, applied): selected a single linux/amd64 Docker export and platform push. Per maintainer decision, retain minimal Buildx evidence as a separate Actions artifact per image with default retention. Check commit, run, attempt, local image and verified public digest/configuration, reject mismatches and retain index verification only for historical int copies. 27 focused offline cases passed using synthetic Docker and registry evidence; no live image build or push.
 - 2026-12-17 — Pass 10: converged after T035–T037 for the three release review findings. No gaps across 13 requirements, 4 success criteria, 12 scenarios and 37 tasks. All 454 offline tests passed, including the launcher, both package paths, provenance and historical int-copy coverage. Windows/Linux script types, action pins, documentation links and applicable hooks on a full-depth clone passed. Export and registry evidence were synthetic; Docker daemon unavailable. No publication. Independent re-review and hosted CI remain separate gates.
 - 2026-12-17 — review round 12: 1 applied, 0 rejected, 4 escalated; enforced string-only optional MANIFEST_UNKNOWN detail for both images (4954916175). All 36 focused offline cases passed, including 10 that failed before the fix. The broader suite passed 445 cases; 23 workflow assertions read the base workflow restored by triage. No publication.
+- 2026-12-17 — Reopened design after round 12: @marvinbuss confirmed direction only in PR #196 discussions 4955821846, 4955821860, 4955821848 and 4955821865. Enhanced track (irreversible writes, durable state and access boundary; constitution 4.0.0). Earlier approval does not cover this scope. Affected retries and releases on hold. No implementation, infrastructure, shared workflow or permission changes authorized.
+- 2026-12-17 — Clarify round 3: four design-only answers by @marvinbuss (linked under Session 2026-12-17 in spec.md), zero deferrals. Fresh requirements scan: no unresolved product intent or markers; checklist remains 16/16. Owner review, storage access model, CI coordination and fresh implementation approval are outstanding design gates, not granted by these answers.

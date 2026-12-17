@@ -6,7 +6,9 @@
 
 **Issue**: #102
 
-**Status**: Clarified
+**Status**: Revised design for human review, 2026-12-17. **Enhanced**:
+irreversible tag writes and a new cross-run trust boundary. The original
+approval does not cover this revision. Hold affected retries and releases.
 
 **Restores**: FR-036 of `specs/004-int-environment-setup` (published versions MUST NOT be overwritten) and FR-002 of `specs/098-fix-image-publish-path` (published tags stay immutable), which today hold only while operators prevent overlapping publishers. It also makes the release path of User Story 1, scenario 2 of `specs/098-fix-image-publish-path` work for the normal case, a release of a commit that `main` already published.
 
@@ -25,6 +27,15 @@
 - Q: What proves a destination tag is free? → A: Require conclusive absence on both paths for both images. Denial or ambiguity stops publication; unreadable new packages need separate maintainer setup (FR-005, FR-009, FR-012; analysis I1, @marvinbuss, [PR #196](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7742596503)).
 - Q: Which findings block publication? → A: On both paths block every secret regardless of severity and HIGH or CRITICAL vulnerabilities. Redact reports and test with synthetic cases (FR-005, FR-008, FR-011; analysis I2, @marvinbuss, PR #196 comment 7742596503).
 - Q: May tests adapt to the job layout? → A: Yes, only to check exact permissions per role for the read-only classifier and guarded publishers. Retain repository ID, path, no-deletion and unrelated checks (FR-010, SC-004; analysis I3, @marvinbuss, PR #196 comment 7742596503).
+
+### Session 2026-12-17
+
+Maintainer decisions on PR #196 are **design direction only**, not permission to implement, activate or close the findings:
+
+- Q: What if a signal ends the copy launcher but a child survives? → A: [Stop and wait for its owned group](https://github.com/PerfectThymeTech/allegro/pull/196#discussion_r4955821846). Unless authoritative readback proves the expected write, keep the outcome unknown, including after a 404 (FR-014).
+- Q: What demonstrates pullability beyond matching downloaded bytes? → A: [Validate the configuration, declared layer encoding and ordered digests of the uncompressed layers](https://github.com/PerfectThymeTech/allegro/pull/196#discussion_r4955821860) within existing bounds. Test valid images and invalid contents whose stored hashes match (FR-015).
+- Q: Where should real export-to-release compatibility be proven? → A: [Extend the existing Linux image smoke job](https://github.com/PerfectThymeTech/allegro/pull/196#discussion_r4955821848). Exercise both real builds, provenance and unchanged-digest promotion in an isolated local registry, not a new lane or public publication (FR-016).
+- Q: What protects a destination after its run ends? → A: [Durable per-destination uncertainty](https://github.com/PerfectThymeTech/allegro/pull/196#discussion_r4955821865) blocks later writers until authoritative reconciliation or audited maintainer clearance. Neither elapsed time nor another missing-tag response suffices (FR-017–018).
 
 ## Background
 
@@ -47,11 +58,14 @@ A maintainer pushes a release tag `vX.Y.Z` on a commit that **Publish Images** a
 
 **Acceptance Scenarios**:
 
-1. **Given** `sha-<commit>` exists for both images, `vX.Y.Z` does not, and the published images have no secret and no HIGH or CRITICAL finding, **When** **Publish Images** runs for the release tag, **Then** the release succeeds, and for each image it publishes only `vX.Y.Z` with the same digest as that image's `sha-<commit>`, proves `vX.Y.Z` can be pulled without credentials, and reports the digest.
+1. **Given** both commit images exist, both version destinations are free of tags and unresolved attempts, and both scans pass, **When** the approved publication path runs, **Then** it adds only `vX.Y.Z` to each image at the scanned digest, proves anonymous pullability and reports both digests.
 2. **Given** `vX.Y.Z` already exists for either image, **When** **Publish Images** runs for the release tag, **Then** the release fails before any push for both images, its job summary names the image whose version tag exists, and every existing tag is left unchanged.
 3. **Given** a release run, **When** it publishes, **Then** it never builds an image and never writes `sha-<commit>`.
 4. **Given** the scan of either published image by its digest finds a secret of any severity or a HIGH or CRITICAL vulnerability, **When** **Publish Images** runs for the release tag, **Then** neither image gets `vX.Y.Z`, the summary identifies the image and finding category without exposing the match, and `sha-<commit>` is unchanged.
-5. **Given** both images passed the preflight and `vX.Y.Z` was pushed for one image, **When** the registry fails before the other image's version tag is written, **Then** the run fails, its job summary reports a partial publication (distinct from a preflight failure) that names the image that has `vX.Y.Z` and the image that does not, and the runbook's recovery publishes the missing version tag at the digest the preflight checked without rewriting any existing tag.
+5. **Given** a confirmed first write, **When** the second write or either verification fails, **Then** report partial publication and each known or uncertain outcome. Repair only a proven gap after resolving any hold, at the original digest and without rewriting a tag.
+6. **Given** a signalled launcher with a surviving child, **When** cleanup ends or its budget expires, **Then** no successor copy starts, no readback precedes proven group shutdown, and a 404 never clears the hold.
+7. **Given** matching stored hashes but malformed configuration, wrong compression, invalid archive or wrong uncompressed digest, **When** either package is verified, **Then** the commit check fails or the release reports partial, records validated evidence only and stops all later writes.
+8. **Given** the two actual commit exports, **When** the existing isolated Linux check promotes them, **Then** both provenance bindings hold and both promoted digests equal the scanned sources. A mismatch, skipped image or cleanup failure fails the check.
 
 ---
 
@@ -85,6 +99,8 @@ A maintainer pushes a release tag while the `main` run for the same commit is st
 3. **Given** runs for different commits that do not publish the same version tag, **When** they start together, **Then** they are not delayed by each other.
 4. **Given** a release run is waiting for its turn, **When** another run for the same commit or version tag is queued and the waiting release run is displaced without running, **Then** no tag was written by the displaced run and the runbook tells the maintainer how to rerun it.
 5. **Given** a release run for `vX.Y.Z` on one commit is in progress, **When** a release run for `vX.Y.Z` on a different commit starts (the release Git tag was moved), **Then** it does not check, scan or write any tag until the first run has finished, and then fails before any push if the first run published `vX.Y.Z` for either image.
+6. **Given** a write that may still complete, **When** a new run sees a missing tag and the first write settles afterwards, **Then** the second run writes nothing, even on a different commit. A matching settled tag stays taken; a conflict stays blocked.
+7. **Given** a stale, unauthorised or incomplete clearance, **When** a retry or repair starts, **Then** the hold remains. Only a decision for that exact attempt, supported by proof that it cannot settle, permits fresh checks; it never authorizes a write by itself.
 
 ---
 
@@ -94,7 +110,7 @@ A maintainer pushes a release tag while the `main` run for the same commit is st
 - A rerun of a successful release run fails before any push, because the version tag exists.
 - Two release tags on the same commit (for example `v1.0.0` and `v1.0.1`) each rescan the published image and add only their own version tag, both pointing at the `sha-<commit>` digest.
 - `sha-<commit>` exists for one image but not the other (for example a `main` run where one job failed). A `main` run still decides per image, from its own tags. A release of that commit fails before any push for both images and names the image without a commit image; once `main` has published that image, the release run can be rerun.
-- A release Git tag is deleted and pushed again on another commit while the first run for it is in progress. The second run waits for the first; it then fails before any push if the first run published the version tag for either image, and otherwise publishes the version tag for its own commit.
+- A moved release waits for its predecessor. A taken or unresolved destination blocks the pair. Otherwise repeat the entire preflight for the new commit.
 - After a partial publication, the version tag exists for one image only. A new release run for that version, on any commit, fails before any push because a version tag exists (FR-002); the documented recovery (FR-013) completes the pair.
 - The release tag is pushed before the `main` run for the same commit has started (for example together with the commit). The release run goes first, finds no commit image and fails (User Story 2); after the `main` run has published the commit, the maintainer reruns the release run.
 - Denial, an unreadable package, an ambiguous missing-tag response or a network failure cannot prove absence. On `main` the affected image stops before build; on release neither image is published. An unreadable new package requires separate maintainer setup, not a bypass.
@@ -122,13 +138,19 @@ A maintainer pushes a release tag while the `main` run for the same commit is st
 - **FR-011**: Before adding a version tag, a release MUST scan each published commit image by its exact digest with the same pinned scanner, thresholds and redaction as FR-005. Any secret regardless of severity, HIGH or CRITICAL vulnerability, failed or incomplete scan on either image MUST block both version tags.
 - **FR-012**: Before either push, a release MUST confirm for both images that `sha-<commit>` exists (FR-003), the version tag is conclusively absent in the readable package (FR-002) and the FR-011 rescan passed. Any failed or inconclusive check, including denial or ambiguous absence, MUST block both pushes. Name the blocking images and reasons in the redacted job summary.
 - **FR-013**: When the preflight has passed but the publication fails after a version tag was pushed (for example a registry error between the two pushes, or a failed anonymous-pull or digest check afterwards), the run MUST fail and its job summary MUST report a partial publication, distinct from a preflight failure, that says for each image whether its version tag was written and verified. The runbook MUST document a recovery that completes the missing or unverified publication at the digest the preflight checked and never rewrites or deletes an existing tag.
+- **FR-014**: On timeout or signal termination of the copy launcher, stop and wait for the owned group within the copy budget before readback. Unconfirmed shutdown skips readback. Unless the expected write is confirmed, preserve `unknown`, stop writing and retain the reporting reserve.
+- **FR-015**: For both images and publication paths, check the configuration, platform, declared layer encoding, archive integrity and one ordered uncompressed digest (DiffID) per layer as well as the existing transfer hashes and limits. Fail closed on malformed, unsupported, excessive or incomplete content. Do not extract, execute, persist or log image content.
+- **FR-016**: The existing Linux smoke job MUST exercise both real commit exports, scan and provenance binding, single-manifest promotion and verified digest equality in an isolated registry without public writes, publication credentials or relaxed health, browser, audit or cleanup checks.
+- **FR-017**: Record an exclusive durable intent for each exact package and destination tag **before** dispatching a write. Include commit publication, releases and missing-only repair. Check both release destinations before either write. State loss, denied access, conflicts, ambiguous acknowledgements, cancellation and unresolved prior attempts block the affected commit job or release pair. Keep unrelated destinations independent. Never infer settlement from time, job completion, artifact retention or a 404.
+- **FR-018**: The release maintainer owns recovery. A proven expected publication permanently consumes the destination; never republish it. Otherwise require authoritative proof of non-commit or an audited, authorized maintainer decision for the exact attempt that excludes a future write. Keep conflicts or missing proof on hold. Record owner, action, evidence, time and outcome without credentials, raw errors or caller data. Document cutover, recovery and rollback before activation.
 
 ### Key Entities
 
 - **Published image**: an application image (runtime or management) in the container registry, identified by its path and an immutable tag, with a digest. Public.
 - **Commit tag** (`sha-<40 hex>`): the tag a `main` publication writes for the commit it built. Written at most once, only by a non-release publication that built the commit.
 - **Version tag** (`v<major>.<minor>.<patch>`): the tag a release publication writes. Written at most once per image, for both images or neither (until the recovery of a partial publication completes the pair), and names the same digest as the commit tag of the release commit.
-- **Release preflight**: the checks a release run makes for both images before writing any version tag: commit image present, version tag free, rescan clean.
+- **Release preflight**: both sources valid, destinations absent and unheld, rescans clean and both write intents exclusively reserved before the first copy.
+- **Destination hold**: durable claim on one registry, package and tag independent of the initiating commit. An unresolved claim outlives the run. Authoritative settlement or audited clearance is tied to that exact claim.
 - **Publication run**: one **Publish Images** run for one Git ref (`main`, a release tag, or a manual start) and one commit. Runs for the same commit take turns, and so do release runs for the same version tag.
 
 ## Success Criteria *(mandatory)*
@@ -140,11 +162,16 @@ A maintainer pushes a release tag while the `main` run for the same commit is st
 - **SC-003**: Two runs for the same commit, or two release runs for the same version tag, started within the same minute never run their tag check, scan and push steps at the same time, and each tag of each image is written at most once; runs that share neither the commit nor the version tag are never delayed by each other.
 - **SC-004**: For both images, automated tests prove that both paths require conclusive absence, reject denied and ambiguous lookups, block synthetic secrets at every severity and HIGH/CRITICAL vulnerabilities, allow a lower-severity vulnerability alone, and redact reports. Preserve the independent `main` flow. Adapt existing assertions only for these policies, release tag selection, grouping and job layout: check exact FR-010 permissions per role instead of assuming one guarded job or write access everywhere. Retain repository ID and path guards, no deletion and all unrelated tests and project checks.
 
-## Assumptions
+- **SC-005**: For each image, all signal, cancellation and late-settlement replays leave zero successor writes and zero retries. Wrong-attempt clearance never reopens the destination. A cleared, proven non-write permits only a new preflight.
+- **SC-006**: For each image on each path, valid fixtures pass and every matching-hash invalid-content case fails within the existing time and transfer ceilings. The existing Linux lane proves two real, unchanged digests and two matching provenance records with zero public writes.
+
+## Scope and assumptions
+
+- These changes concern publication only. No change to call handling, package visibility, tag deletion, deployment, or historical migration policy. No new permission is approved. Shared workflow and infrastructure changes, if required, need dedicated review and separate authorization. The four design choices are not a restart instruction.
 
 - Release tags are normally cut on commits that `main` already published, so User Story 1 is the main path.
 - A release names one version of the whole application, and environments pin both images together, so a version tag belongs on both images or neither. Pushes to two packages cannot be atomic: the pair preflight makes a release all-or-nothing up to the first push, and FR-013 covers a failure after it.
-- The registry (GitHub Container Registry) offers no write that refuses to replace an existing tag. Preventing double writes relies on serialization by commit and release version plus conclusive absence checks (see the one-time copy section of `docs/runbooks/image-publishing.md`).
+- Registry lookup alone cannot exclude an in-flight write. Immutability requires serialization, conclusive checks and durable destination holds across every participating writer. Uncoordinated external writers must be excluded before activation.
 - Adding a version tag to an existing image does not need the image's build inputs again; it reuses the registry content of `sha-<commit>`.
 - The published-image checks keep accepting only the organization path and the `sha-<40 hex>` and `v<major>.<minor>.<patch>` tag forms (feature 098).
 - Deleting or moving a published tag stays a manual maintainer decision outside this workflow.
