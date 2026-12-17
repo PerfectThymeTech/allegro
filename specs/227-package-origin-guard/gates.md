@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -92,3 +92,6 @@ on the human's behalf.
 - 2026-12-16 — paused in converge after pass 1: Phase 7 done; T022–T023 start in a fresh session
 - 2026-12-17 — resumed: T022–T023, Phase 8 after convergence pass 1
 - 2026-12-17 — T022: [Hosted verification](quickstart.md#verification-at-717c1cf-2026-12-17) passed the in-process journey and mandatory Project checks on 717c1cf (run 49936093562). No application or check changes. Maintainers still need fresh CI and independent review on the final head.
+- 2026-12-17 — implement session: T022–T023 (Phase 8: Convergence)
+- 2026-12-17 — T023 (FR-004, FR-010, SC-005): both new fixtures erroneously returned success before the fix. The complete report now fails on merge-only text and binary side history with clean tips; the isolated candidate passes. Linux: 276 focused tests passed; ci.py check passed (760 passed, 4 skipped). Local complete scan passed with all 20 advertised refs matching before and after. No dispatch; reviewed locks unchanged.
+- 2026-12-17 — implementation complete

@@ -171,14 +171,15 @@ def test_clean_range_does_not_narrow_local_all_ref_check(repository, guard):
     assert result.stderr.strip() == "publication_history_contains_private_origin"
 
 
-def merge_history(repository, side_change):
+def merge_history(repository, side_change, *, binary=True):
     def commit(message, tree, *parents):
         args = [arg for parent in parents for arg in ("-p", parent)]
         return run(repository, "git", "commit-tree", tree, *args, "-m", message).stdout.strip()
 
     base = oid(repository)
     clean = oid(repository, "HEAD^{tree}")
-    (repository / LOCK).write_bytes(PUBLIC.strip().encode() + b"\0" + PRIVATE.encode())
+    prefix = PUBLIC.strip().encode() + b"\0" if binary else b""
+    (repository / LOCK).write_bytes(prefix + PRIVATE.encode())
     run(repository, "git", "add", str(LOCK))
     changed = run(repository, "git", "write-tree").stdout.strip()
     left = commit("Main", clean, base)
@@ -451,13 +452,23 @@ def test_candidate_names_introduction_and_still_runs_full_guard(repository, case
         assert "extra: private_package_origin" in candidate(work, event, 1)
 
 
-def test_candidate_isolated_from_unrelated_history_but_report_fails(repository):
+@pytest.mark.parametrize("case", ["revert", "merge", "binary"])
+def test_candidate_isolated_from_unrelated_history_but_report_fails(repository, case):
     base = oid(repository)
     run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
     head = oid(repository)
     run(repository, "git", "checkout", "-b", "other")
-    reverted(repository)
+    if case == "revert":
+        reverted(repository)
+    else:
+        # Keep the text introduction and its removal on merges, invisible to ordinary -G.
+        binary = case == "binary"
+        merge, _ = merge_history(repository, side_change=binary, binary=binary)
+        run(repository, "git", "restore", "--staged", "--worktree", str(LOCK))
+        run(repository, "git", "merge", "--no-ff", "-s", "ours", "-m", "Clean tree", merge)
+    assert oid(repository, "HEAD^{tree}") == oid(repository, f"{head}^{{tree}}")
     run(repository, "git", "tag", "unrelated")
+    run(repository, "git", "checkout", "main")
     work, event = candidate_checkout(repository, base, head)
     candidate(work, event)
     result = run(repository, sys.executable, str(GUARD), "check", "--require-complete", expected=1)

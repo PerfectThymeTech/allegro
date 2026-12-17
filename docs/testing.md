@@ -41,8 +41,10 @@ Missing ancestry or a test merge with the wrong parents also blocks the candidat
 The same job checks the merge group's changes from its base, or the full tested history
 on a push to `main`. Manual dispatch must resolve the selected head to one open PR and
 its current test merge. It also runs **Repository package history** separately across
-all branches and tags. An unrelated contaminated branch fails that report even when
-the candidate passes. The report is not a `Project checks` dependency; `Harness checks`,
+all branches and tags. In addition to the local guard, `check --require-complete`
+inspects reachable blobs, including binary files and merge resolutions that a text
+diff can miss. An unrelated contaminated branch fails that report even when the
+candidate passes. The report is not a `Project checks` dependency; `Harness checks`,
 `SDD gates` and `Dependency review` remain independent required checks.
 
 ## Management browser suites

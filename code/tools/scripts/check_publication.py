@@ -3,7 +3,7 @@
 `index` checks the active staged snapshot. `outbound` reads Git pre-push updates from stdin
 and checks the complete history to be published, without consulting remote-tracking refs.
 `candidate` verifies the event checkout, checks the introduced range and runs `check`.
-`check --require-complete` also requires complete ancestry for all fetched refs.
+`check --require-complete` also requires complete ancestry and scans every reachable blob.
 `check` (the default) scans the working files, Git index and locally available history for
 private feed URLs. It reports fixed diagnostics, never matching values. `relocate` rewrites the
 Python and frontend lock files that were resolved through a private mirror so they point at the
@@ -512,7 +512,7 @@ def execute() -> int:
     if options.require_complete:
         if options.command != "check":
             raise PublicationError(INVALID)
-        require_complete(ROOT)
+        return check_repository(ROOT)
     if options.command == "candidate":
         match = candidate_introduction(ROOT)
         if match:
@@ -557,6 +557,27 @@ def check(root: Path) -> int:
     if not paths:
         raise PublicationError(INVALID)
     return max(check_paths(paths, root), check_git(root))
+
+
+def check_repository(root: Path) -> int:
+    require_complete(root)
+    if check(root):
+        return 1
+    # The existing -G search can miss binary changes and merge resolutions.
+    blobs = git(
+        root,
+        "rev-list",
+        "--all",
+        "--objects",
+        "--no-object-names",
+        "--filter=object:type=blob",
+        "--filter-provided-objects",
+        "--missing=error",
+        failure=INCOMPLETE,
+    )
+    if first_private_blob(root, blobs.splitlines()) is not None:
+        raise PublicationError("publication_history_contains_private_origin")
+    return 0
 
 
 if __name__ == "__main__":
