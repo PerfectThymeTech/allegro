@@ -15,7 +15,7 @@ implement: in-progress
 converge: in-progress
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 24
+review_rounds: 25
 updated: 2026-12-17
 ---
 
@@ -160,3 +160,5 @@ on the human's behalf.
 - 2026-12-17 — review round 23: 1 applied, 0 rejected, 0 escalated (r4954753005: maintainer-approved provider hangup fix already at head in 8bea105f)
 - 2026-12-17 — Review 6384126250 (FR-007, T015/T021): reproduced one instead of two interruptions when ACK A arrived after audible reply B. Re-arm on the first audible output after a nonduplicate accepted delegation, not on silence, duplicate input or the prior tail. Both ACK orders now retain both offsets. 281 focused tests and 13 pressure/boundary cases passed. All 25 caller pairs matched parity, exact loss and frame limits. The existing T065 turn limits still failed in all five Windows modes; no threshold, format or storage change.
 - 2026-12-17 — review round 24: 0 applied, 0 rejected, 1 escalated (r4960710422: triage round limit reached; gateway HTTP 504 tool timeout classification awaits a maintainer decision)
+- 2026-12-17 — Review r4960710422, applied per r4961421905 (FR-006, T015/T021): a management gateway HTTP 504 now raises CapabilityTimeout(capability_unavailable) and records a timeout. The attempt stays unsettled with one request and no replay; other non-200 handling unchanged. The new gateway-timeout case failed before the fix; 1740 backend unit, contract and integration tests, Ruff and strict mypy passed. Latency limits unchanged.
+- 2026-12-17 — review round 25: 1 applied, 0 rejected, 0 escalated (r4960710422: maintainer-approved gateway 504 timeout classification)
