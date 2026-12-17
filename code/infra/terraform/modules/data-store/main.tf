@@ -6,6 +6,9 @@ locals {
     "call-audit"          = { partition_key = "/dayBucket", ttl = var.call_audit_ttl }
     # -1 turns item-level time to live on without a default expiry.
     "text-conversations" = { partition_key = "/ownerKey", ttl = -1 }
+    "evaluation-control" = { partition_key = "/organizationId", ttl = -1 }
+    "evaluation-records" = { partition_key = "/bucket", ttl = -1 }
+    "evaluation-audit"   = { partition_key = "/dayBucket", ttl = -1 }
   }
 
   role_assignments = merge([
@@ -13,6 +16,7 @@ locals {
       for container in role.containers : "${role_name}/${container}" => {
         principal_id = role.principal_id
         container    = container
+        access       = container == "evaluation-audit" ? "append" : role_name == "purge" && container == "evaluation-records" ? "erase" : "contributor"
       }
     }
   ]...)
@@ -67,14 +71,31 @@ resource "azurerm_cosmosdb_sql_container" "this" {
   default_ttl           = each.value.ttl
 }
 
+resource "azurerm_cosmosdb_sql_role_definition" "evaluation" {
+  for_each = {
+    append = ["items/create"]
+    erase  = ["items/read", "items/delete", "executeQuery", "readChangeFeed"]
+  }
+
+  name                = "evaluation-${each.key}"
+  resource_group_name = var.resource_group_name
+  account_name        = azurerm_cosmosdb_account.this.name
+  assignable_scopes   = [azurerm_cosmosdb_account.this.id]
+
+  permissions {
+    data_actions = concat(["Microsoft.DocumentDB/databaseAccounts/readMetadata"], [
+      for action in each.value : "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/${action}"
+    ])
+  }
+}
+
 resource "azurerm_cosmosdb_sql_role_assignment" "this" {
   for_each = local.role_assignments
 
   name                = uuidv5("dns", "${azurerm_cosmosdb_account.this.name}/${each.key}")
   resource_group_name = var.resource_group_name
   account_name        = azurerm_cosmosdb_account.this.name
-  # Built-in Cosmos DB Built-in Data Contributor, scoped to one container.
-  role_definition_id = "${azurerm_cosmosdb_account.this.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002"
-  principal_id       = each.value.principal_id
-  scope              = "${azurerm_cosmosdb_account.this.id}/dbs/${azurerm_cosmosdb_sql_database.this.name}/colls/${each.value.container}"
+  role_definition_id  = each.value.access == "contributor" ? "${azurerm_cosmosdb_account.this.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002" : azurerm_cosmosdb_sql_role_definition.evaluation[each.value.access].id
+  principal_id        = each.value.principal_id
+  scope               = "${azurerm_cosmosdb_account.this.id}/dbs/${azurerm_cosmosdb_sql_database.this.name}/colls/${azurerm_cosmosdb_sql_container.this[each.value.container].name}"
 }

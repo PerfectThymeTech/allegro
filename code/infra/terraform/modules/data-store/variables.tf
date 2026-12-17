@@ -56,7 +56,7 @@ variable "data_roles" {
   validation {
     condition = alltrue([
       for role in values(var.data_roles) : alltrue([
-        for c in role.containers : contains(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"], c)
+        for c in role.containers : contains(keys(local.containers), c)
       ])
     ])
     error_message = "A data role may name only the containers that the module creates."

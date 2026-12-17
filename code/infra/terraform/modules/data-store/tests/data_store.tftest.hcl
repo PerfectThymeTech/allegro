@@ -34,7 +34,6 @@ run "containers_and_partition_keys_match_the_repositories" {
     condition     = toset(keys(azurerm_cosmosdb_sql_container.this)) == toset(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations", "evaluation-control", "evaluation-records", "evaluation-audit"])
     error_message = "The container list must match the repositories exactly."
   }
-
 }
 
 run "evaluation_metadata_has_separate_partitions_and_grants" {
@@ -56,7 +55,13 @@ run "evaluation_metadata_has_separate_partitions_and_grants" {
     error_message = "Evaluation TTL is item-specific, not a substitute for deletion."
   }
   assert {
-    condition     = length(azurerm_cosmosdb_sql_role_assignment.this) == 6 && length(azurerm_cosmosdb_account.this.geo_location) == 1
+    condition = (
+      length(azurerm_cosmosdb_sql_role_assignment.this) == 6 &&
+      length(azurerm_cosmosdb_account.this.geo_location) == 1 &&
+      local.role_assignments["purge/evaluation-records"].access == "erase" &&
+      local.role_assignments["purge/evaluation-audit"].access == "append" &&
+      local.role_assignments["evaluation/evaluation-audit"].access == "append"
+    )
     error_message = "Evaluation grants must be container scoped and storage regional."
   }
 }

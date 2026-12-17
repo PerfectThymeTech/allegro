@@ -11,7 +11,7 @@ module "data_store" {
   tags                    = local.tags
 
   # Each application reaches only its own containers.
-  data_roles = {
+  data_roles = merge({
     runtime = {
       principal_id = data.azurerm_user_assigned_identity.runtime.principal_id
       containers   = ["call-sessions", "text-conversations"]
@@ -20,7 +20,12 @@ module "data_store" {
       principal_id = module.management_identity.principal_id
       containers   = ["configuration", "configuration-audit", "call-audit"]
     }
-  }
+    }, {
+    for role, identity in azurerm_user_assigned_identity.evaluation : role => {
+      principal_id = identity.principal_id
+      containers   = ["evaluation-control", "evaluation-records", "evaluation-audit"]
+    }
+  })
 }
 
 module "data_store_endpoint" {
