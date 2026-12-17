@@ -1,12 +1,12 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
-clarify: passed
+awaiting: agent
+clarify: in-progress
 clarify_rounds: 3
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 7
 accepted_risks: 0
 approval: pending
@@ -94,3 +94,4 @@ on the human's behalf.
 - 2026-12-17 — Reopened tasks and analysis for pass 6 Q3:A (PR #236 comment 7801354524): replace proposed handoffs with dedicated issues and confirmed roles. No change to requirements or implementation authority.
 - 2026-12-17 — Pass 6 Q3:A — linked and verified W1 #263, W2 #266, W3 #262, W4 #264 and W5 #265 in plan and task handoffs. Accountable roles only, not assignments or independent reviews. Serialize W1/W3/W5. #236 remains tools-only; renewed approval pending.
 - 2026-12-17 — Analyze passed after 7 passes at 28f2ea0. Q3:A resolves U2: five linked SDD issues match roles, dependencies and evidence. 20/20 FRs, 5/5 buildable SCs and 6/6 constrained field groups covered; SC-004/005 are rollout targets. 30 tasks, 0 unmapped, 0 unresolved findings or accepted risks. Checklist 16/16. Awaiting independent CI/check policy, Actions security, runner/API cost and affected producer reviews before explicit tools-only approval. T013 not started.
+- 2026-12-17 — Reopened clarification through convergence for an unapproved v5 X/XI proposal after merging main 04be7209 in 31070456. Retain earlier decisions, evidence deadlines and T001–T012 history. Prior Q4 has no answer; no implementation, activation or deferral authorized.
