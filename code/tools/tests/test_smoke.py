@@ -1,10 +1,17 @@
 """Owned-process and readiness-identity regressions for the local smoke harness."""
 
 import importlib.util
+import json
 import os
+import shutil
 import socket
+import subprocess
 import sys
+from contextlib import contextmanager, suppress
+from io import StringIO
 from pathlib import Path
+from threading import Event
+from time import monotonic
 from types import SimpleNamespace
 
 import httpx
@@ -119,6 +126,105 @@ def test_process_tree_is_cleaned(tmp_path: Path) -> None:
         SMOKE.stop([process])
 
 
+@pytest.mark.parametrize("outcome", ["success", "failure", "interrupt", "timeout"])
+def test_owned_command_reaps_workers_before_disposal(checkout, outcome):
+    tools = SMOKE.build_tools()
+    marker = SMOKE.ROOT / "worker"
+    worker = (
+        "import socket,time,sys,pathlib,os; s=socket.socket(); s.bind(('127.0.0.1',0)); "
+        "s.listen(); pathlib.Path(sys.argv[1]).write_text(f'{os.getpid()} {s.getsockname()[1]}'); "
+        "time.sleep(60)"
+    )
+    source = (
+        "import subprocess,sys,time,pathlib; "
+        f"subprocess.Popen([sys.executable,'-c',{worker!r},sys.argv[1]]); "
+        "print('registry=synthetic-setting',flush=True); "
+        "p=pathlib.Path(sys.argv[1]);\nwhile not p.exists(): time.sleep(.01)\n"
+        + {"success": "sys.exit(0)", "failure": "sys.exit(1)"}.get(outcome, "time.sleep(60)")
+    )
+    with socket.socket() as unrelated, tools.management_workspace() as work:
+        unrelated.bind(("127.0.0.1", 0))
+        unrelated.listen()
+        try:
+            with tools.owned_process(
+                [sys.executable, "-c", source, str(marker)], cwd=work, env=dict(os.environ)
+            ) as (process, output):
+                deadline = monotonic() + 10
+                while (not marker.exists() or not marker.stat().st_size) and monotonic() < deadline:
+                    Event().wait(0.02)
+                pid, port = map(int, marker.read_text().split())
+                child = psutil.Process(pid)
+                assert not list(work.rglob("*.log"))
+                if outcome == "interrupt":
+                    raise KeyboardInterrupt
+                assert process.wait(timeout=0.1 if outcome == "timeout" else 5) == (
+                    1 if outcome == "failure" else 0
+                )
+        except KeyboardInterrupt:
+            assert outcome == "interrupt"
+        except psutil.TimeoutExpired, subprocess.TimeoutExpired:
+            assert outcome == "timeout"
+        assert work.is_dir() and not process.is_running()
+        with suppress(psutil.NoSuchProcess):
+            assert child.status() == psutil.STATUS_ZOMBIE
+        assert unrelated.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", port))
+        assert output.size and not list(work.rglob("*.log"))
+    assert not work.exists()
+
+
+def test_stream_filters_split_and_oversized_records_without_losing_privacy_signal():
+    output = SMOKE.build_tools().ChildOutput(b"private-marker")
+    output.feed(b"raw=private-")
+    output.feed(b'marker\n{"event":"test.re')
+    output.feed(b'lay","outcome":"failure","reason_code":"raw-setting","secret":"x"}\n')
+    output.feed(b'{"event":"test.relay","outcome":"failure","value":"')
+    for _ in range(100):
+        output.feed(b"x" * 8192)
+    output.feed(b'"}\n{"event":"test.fake","outcome":"failure"}\n')
+    assert output.events() == [{"event": "test.relay", "outcome": "failure"}]
+    assert len(output.tail) == 65536
+    with pytest.raises(RuntimeError, match="editor_private_marker_detected"):
+        output.check_privacy()
+
+
+@pytest.mark.parametrize("host", ["management", "smoke"])
+def test_real_child_settings_never_reach_workspace_or_terminal(checkout, monkeypatch, capsys, host):
+    tools = SMOKE.build_tools()
+    monkeypatch.setattr(SMOKE, "build_tools", lambda: tools)
+    monkeypatch.setattr(tools, "project_python", lambda project: Path(sys.executable))
+    monkeypatch.setattr(tools, "run", lambda *args: None)
+    monkeypatch.setenv("FIXTURE_SETTING", "https://" + "feedproxy" + ".example.invalid/")
+    source = (
+        "import os,sys,time,pathlib; "
+        "print('registry=' + os.environ['FIXTURE_SETTING'],file=sys.stderr,flush=True); "
+        "pathlib.Path('started').touch(); "
+    )
+    if host == "management":
+        command = source + "sys.exit(1 if not pathlib.Path('../../process.log').exists() else 0)"
+        with pytest.raises(RuntimeError, match="management_initialization_failed:unclassified"):
+            tools.management(("-c", command))
+    else:
+        for project, module in (("backend/src", "uvicorn"), ("management", "reflex")):
+            path = SMOKE.ROOT / "code" / project / (module + ".py")
+            path.write_text(source + "time.sleep(30)")
+
+        def ready(urls, instance, processes):
+            deadline = monotonic() + 10
+            while len(list(SMOKE.ROOT.rglob("started"))) < 2:
+                assert all(process.poll() is None for process in processes)
+                assert monotonic() < deadline
+                Event().wait(0.02)
+
+        monkeypatch.setattr(SMOKE, "wait_ready", ready)
+        with SMOKE.running_apps():
+            assert not list(SMOKE.ROOT.rglob("*.log"))
+    assert not list(SMOKE.ROOT.rglob("*.log"))
+    if any("feedproxy" in stream or "registry=" in stream for stream in capsys.readouterr()):
+        pytest.fail("child_output_disclosed", pytrace=False)
+
+
 @pytest.fixture
 def images(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -154,7 +260,7 @@ def checkout(monkeypatch, tmp_path):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    SMOKE.subprocess.run(["git", "init", "-q", "--template="], cwd=tmp_path, check=True)
+    subprocess.run(["git", "init", "-q", "--template="], cwd=tmp_path, check=True)
     (tmp_path / ".gitignore").write_text(".local/\n")
     lock = tmp_path / "code/management/reflex.lock/bun.lock"
     lock.parent.mkdir(parents=True)
@@ -164,6 +270,31 @@ def checkout(monkeypatch, tmp_path):
     (backend / "input.py").touch()
     monkeypatch.setattr(SMOKE, "ROOT", tmp_path)
     return lock
+
+
+def fake_commands(monkeypatch, spawn, stopped=None):
+    original = SMOKE.build_tools
+
+    def tools():
+        module = original()
+
+        @contextmanager
+        def command(*args, **kwargs):
+            stream = StringIO()
+            process = spawn(*args, **kwargs, stdout=stream, stdin=subprocess.DEVNULL)
+            output = module.ChildOutput()
+            output.feed(stream.getvalue().encode())
+            try:
+                yield process, output
+            finally:
+                if stopped is not None:
+                    assert kwargs["cwd"].is_dir()
+                    stopped.append(process)
+
+        module.owned_process = command
+        return module
+
+    monkeypatch.setattr(SMOKE, "build_tools", tools)
 
 
 @pytest.mark.parametrize("nested", [False, True])
@@ -182,13 +313,8 @@ def test_smoke_host_owns_copy_until_children_stop(checkout, monkeypatch, nested)
         started.append(cwd)
         return cwd
 
-    def stop(processes):
-        assert all(path.is_dir() for path in processes)
-        stopped.extend(processes)
-
-    monkeypatch.setattr(SMOKE, "stop", stop)
     monkeypatch.setattr(SMOKE, "wait_ready", lambda *args: None)
-    monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
+    fake_commands(monkeypatch, spawn, stopped)
     with tools.management_workspace() if nested else nullcontext(root) as parent:
         monkeypatch.setattr(SMOKE, "ROOT", parent)
         with SMOKE.running_apps():
@@ -197,15 +323,14 @@ def test_smoke_host_owns_copy_until_children_stop(checkout, monkeypatch, nested)
             (project / "reflex.lock/bun.lock").write_bytes(b"generated")
             assert checkout.read_bytes() == b"reviewed"
             assert (parent / "code/management/reflex.lock/bun.lock").read_bytes() == b"reviewed"
-        assert len(started) == 2 and stopped == started
+        assert len(started) == 2 and stopped == started[::-1]
         assert not project.exists()
 
 
 def test_smoke_shutdown_keeps_concurrent_edit(checkout, monkeypatch):
     stopped = []
-    monkeypatch.setattr(SMOKE.psutil, "Popen", lambda *args, **kwargs: object())
+    fake_commands(monkeypatch, lambda *args, **kwargs: object(), stopped)
     monkeypatch.setattr(SMOKE, "wait_ready", lambda *args: None)
-    monkeypatch.setattr(SMOKE, "stop", lambda children: stopped.extend(children))
     with pytest.raises(RuntimeError, match="^frontend_lock_conflict$"):
         with SMOKE.running_apps():
             checkout.write_bytes(b"edited")
@@ -218,7 +343,6 @@ def test_editor_build_module_override_survives_frontend_reinitialization(monkeyp
 
     def spawn(command, **options):
         commands.append(options["env"])
-        assert options["stdin"] == SMOKE.subprocess.DEVNULL
         assert options["cwd"].is_relative_to(SMOKE.ROOT / "code/.local")
         assert Path(command[0]).is_relative_to(checkout.parent.parent / ".venv")
         backend = Path(options["env"]["CALLER_EDITOR_BACKEND_PYTHON"])
@@ -227,8 +351,7 @@ def test_editor_build_module_override_survives_frontend_reinitialization(monkeyp
         return child
 
     monkeypatch.setattr(SMOKE, "free_ports", lambda count: [12345, 12346])
-    monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
-    monkeypatch.setattr(SMOKE, "stop", lambda processes: None)
+    fake_commands(monkeypatch, spawn)
     with pytest.raises(RuntimeError, match="editor_frontend_build_failed"):
         with SMOKE.running_configuration_editor(
             graph={}, identities=("manager-one",), mode="local"
@@ -238,10 +361,10 @@ def test_editor_build_module_override_survives_frontend_reinitialization(monkeyp
     assert commands[0]["APP_MODULE_IMPORT"] == "tests.editor_app"
     assert commands[0]["PYTHONUTF8"] == "1"
     assert commands[0]["PYTHONIOENCODING"] == "utf-8"
-    encoded = SMOKE.subprocess.run(
+    encoded = subprocess.run(
         [sys.executable, "-c", "import sys; sys.stdout.write(chr(10003))"],
         env=commands[0],
-        stdin=SMOKE.subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         check=True,
         timeout=10,
@@ -260,8 +383,7 @@ def test_editor_build_failure_reports_only_safe_category(monkeypatch, checkout):
         return child
 
     monkeypatch.setattr(SMOKE, "free_ports", lambda count: [12345, 12346])
-    monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
-    monkeypatch.setattr(SMOKE, "stop", lambda processes: None)
+    fake_commands(monkeypatch, spawn)
     with pytest.raises(
         RuntimeError, match="editor_frontend_build_failed:frontend_prerender_failed"
     ) as rejected:
@@ -273,6 +395,78 @@ def test_editor_build_failure_reports_only_safe_category(monkeypatch, checkout):
     assert '"phase":"prerender"' in str(rejected.value)
     assert '"log_bytes":' in str(rejected.value)
     assert '"node_error":"none"' in str(rejected.value)
+
+
+@pytest.mark.parametrize("authorized", [True, False])
+def test_nested_editor_failure_to_diagnostics_command(checkout, monkeypatch, authorized):
+    from concurrent.futures import ThreadPoolExecutor
+
+    root = SMOKE.ROOT
+    scripts = root / "code/tools/scripts"
+    scripts.mkdir(parents=True)
+    for name in ("ci.py", "check_publication.py", "check_secrets.py"):
+        shutil.copyfile(Path(SMOKE.__file__).with_name(name), scripts / name)
+    tests = checkout.parents[1] / "tests"
+    tests.mkdir()
+    (tests / "__init__.py").touch()
+    (tests / "editor_app.py").write_text(
+        "import os, sys, time, pathlib\n"
+        "def compile_frontend():\n"
+        "    print('registry=' + os.environ['FIXTURE_SETTING'], flush=True)\n"
+        "    print('Creating Production ', end='', flush=True)\n"
+        "    gate = pathlib.Path(os.environ['FIXTURE_GATE'])\n"
+        "    gate.touch()\n"
+        "    deadline = time.monotonic() + 15\n"
+        "    while gate.exists() and time.monotonic() < deadline: time.sleep(.01)\n"
+        "    print('Build failed: ERR_MODULE_NOT_FOUND', file=sys.stderr)\n"
+        "    sys.exit(1)\n"
+    )
+    gate = root / "ready"
+    monkeypatch.setenv("FIXTURE_GATE", str(gate))
+    monkeypatch.setenv("FIXTURE_SETTING", "https://" + "feedproxy" + ".example.invalid/")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("RUNNER_OS", "Windows" if authorized else "Linux")
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    tools = SMOKE.build_tools()
+    source, target = tools.editor_paths()
+
+    def fail_build():
+        with SMOKE.running_configuration_editor(graph={}, identities=("test",), mode="local"):
+            pytest.fail("failed build was accepted")
+
+    with SMOKE.build_tools().management_workspace() as outer, ThreadPoolExecutor(1) as executor:
+        tools.ROOT = outer
+        monkeypatch.setattr(tools, "project_python", lambda project: Path(sys.executable))
+        monkeypatch.setattr(SMOKE, "build_tools", lambda: tools)
+        future = executor.submit(fail_build)
+        try:
+            deadline = monotonic() + 10
+            while not gate.exists() and not future.done() and monotonic() < deadline:
+                Event().wait(0.02)
+            assert gate.exists()
+            assert not list(root.rglob("*.log")) and not source.exists()
+        finally:
+            gate.unlink(missing_ok=True)
+        with pytest.raises(RuntimeError, match="editor_frontend_build_failed") as failure:
+            future.result(timeout=10)
+        assert "registry=" not in str(failure.value) and "feedproxy" not in str(failure.value)
+    assert source.exists() == authorized and not target.exists()
+    result = subprocess.run(
+        [sys.executable, str(scripts / "ci.py"), "diagnostics"],
+        cwd=root,
+        capture_output=True,
+        timeout=30,
+    )
+    if authorized:
+        assert result.returncode == 0 and not source.exists()
+        assert json.loads(target.read_bytes())["node_error"] == "ERR_MODULE_NOT_FOUND"
+        assert result.stdout.strip() == b"compiler_only_diagnostic_retained"
+    else:
+        assert result.returncode and not target.exists()
+    for data in (result.stdout, result.stderr, *(p.read_bytes() for p in root.rglob("*.log"))):
+        if b"feedproxy" in data or b"registry=" in data:
+            pytest.fail("editor_output_disclosed", pytrace=False)
 
 
 def test_editor_server_exit_reports_safe_metadata_without_retry(monkeypatch, checkout):
@@ -290,8 +484,7 @@ def test_editor_server_exit_reports_safe_metadata_without_retry(monkeypatch, che
         return child
 
     monkeypatch.setattr(SMOKE, "free_ports", lambda count: [12345, 12346])
-    monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
-    monkeypatch.setattr(SMOKE, "stop", lambda processes: cleaned.extend(processes))
+    fake_commands(monkeypatch, spawn, cleaned)
     monkeypatch.setattr(SMOKE.ssl, "create_default_context", lambda **keywords: object())
     monkeypatch.setattr(SMOKE.httpx, "Client", lambda **keywords: nullcontext())
     with pytest.raises(
@@ -316,9 +509,8 @@ def test_editor_uses_canonical_absolute_temporary_paths(monkeypatch, tmp_path, c
         environments.append(options["env"])
         return child
 
-    monkeypatch.setattr(SMOKE.psutil, "Popen", spawn)
+    fake_commands(monkeypatch, spawn)
     monkeypatch.setattr(SMOKE, "free_ports", lambda count: [12345, 12346])
-    monkeypatch.setattr(SMOKE, "stop", lambda processes: None)
     with pytest.raises(RuntimeError, match="editor_frontend_build_failed"):
         with SMOKE.running_configuration_editor(
             graph={}, identities=("manager-one",), mode="local"

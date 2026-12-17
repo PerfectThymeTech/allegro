@@ -460,7 +460,7 @@ still let a concurrent commit capture an intermediate lock.
 
 Each invocation copies current tracked and nonignored untracked inputs under ignored
 `code/.local/`, without copying virtual environments, build caches or local settings.
-It uses the prepared project interpreters. Generated locks, web assets and logs are
+It uses the prepared project interpreters. Generated locks and web assets are
 discarded, never copied back. A subsequent [test run](testing.md) prepares its own
 project; it does not rely on a `.web/` left by an earlier command.
 
@@ -544,9 +544,16 @@ starts both real applications, and allows at most 120 seconds for readiness afte
 preparation. A generated `CALLER_INSTANCE_ID` is returned as `X-Caller-Instance` so an unrelated
 existing server cannot satisfy its probes. Post-ready health requests have a one-second budget.
 The UI's listening port must also belong to an owned child process, not merely return HTML.
-Browser mode exercises the actual Reflex shell at 360/768/1440 widths. Screenshots and
-process logs stay in the disposable project. Each host builds for its own ports and stops
-its child process trees before disposal, including on failure.
+Browser mode exercises the actual Reflex shell at 360/768/1440 widths. Screenshots stay
+in the disposable project. Management, smoke and editor commands start in dedicated
+POSIX process groups or suspended in Windows until assigned to a Job Object. Cleanup
+terminates the group or job and waits for exit before disposal, even when the parent
+exits first, fails, times out or is interrupted.
+
+Combined child output is drained in memory, never spooled to a raw log. Classification
+uses a 64 KiB tail. Browser diagnostics keep at most 64 events with fixed event, outcome
+and reason values; the field privacy test checks the unfiltered stream across read
+boundaries and again at shutdown, not just these summaries.
 
 Management's compiled frontend requires an absolute API URL: an empty value failed Node
 prerendering when checked with Reflex 0.10.0. Image builds accept `PUBLIC_API_URL`, defaulting to

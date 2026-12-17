@@ -9,58 +9,156 @@ public indexes.
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
+from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Thread
+from typing import TYPE_CHECKING, BinaryIO
 from urllib.parse import urlsplit
 
+if TYPE_CHECKING:
+    import psutil
+
 ROOT = Path(__file__).resolve().parents[3]
+BUILD_FAILED = b"Creating Production Build failed"
+PHASES = {
+    "initialization": "initializing",
+    "compilation": "compiling",
+    "client_bundle": "building client environment",
+    "server_bundle": "building ssr environment",
+    "prerender": "prerender",
+}
+NODE_ERRORS = (
+    "ERR_UNSUPPORTED_ESM_URL_SCHEME",
+    "ERR_MODULE_NOT_FOUND",
+    "ERR_REQUIRE_ESM",
+    "ERR_UNKNOWN_FILE_EXTENSION",
+    "ERR_UNSUPPORTED_DIR_IMPORT",
+    "EACCES",
+    "ENOENT",
+    "EADDRINUSE",
+    "ECONNREFUSED",
+    "SYNTAXERROR",
+    "REFERENCEERROR",
+    "TYPEERROR",
+    "RANGEERROR",
+    "ROLLUPERROR",
+)
 
 
-def build_failure_metadata(log: Path) -> dict[str, int | str | bool]:
+class ChildOutput:
+    """Drain pipes without spooling. Only fixed classifications leave the reader."""
+
+    def __init__(self, marker: bytes = b""):
+        self.marker = marker
+        self.marker_seen = self.failed_build = self.complete = False
+        self.tail = self.pending = b""
+        self.oversized = False
+        self.size = 0
+        self.rows: deque[dict[str, str]] = deque(maxlen=64)
+
+    def drain(self, stream: BinaryIO) -> None:
+        with stream:
+            while chunk := stream.read1(8192):
+                self.feed(chunk)
+        self.complete = True
+
+    def feed(self, chunk: bytes) -> None:
+        self.size += len(chunk)
+        window = self.tail[-max(len(self.marker), len(BUILD_FAILED)) :] + chunk
+        self.failed_build |= BUILD_FAILED in window
+        self.marker_seen |= bool(self.marker) and self.marker in window
+        self.tail = (self.tail + chunk)[-65536:]
+        while chunk:
+            part, newline, chunk = chunk.partition(b"\n")
+            self.oversized |= len(self.pending) + len(part) > 8192
+            if not self.oversized:
+                self.pending += part
+            if newline:
+                if not self.oversized and self.pending.startswith(b"{"):
+                    self.record(self.pending)
+                self.pending = b""
+                self.oversized = False
+
+    def record(self, line: bytes) -> None:
+        try:
+            row = json.loads(line)
+        except ValueError, RecursionError:
+            return
+        if not isinstance(row, dict) or row.get("outcome") not in ("success", "failure"):
+            return
+        if row.get("event") not in (
+            "test.admission",
+            "test.relay",
+            "test.work",
+            "test.session",
+            "test.cleanup",
+            "test.alert",
+            "test.latency",
+            "test.admission.failure",
+            "test.live.failure",
+            "test.model.failure",
+            "test.work.failure",
+            "test.session.failure",
+        ):
+            return
+        safe = {"event": row["event"], "outcome": row["outcome"]}
+        if row.get("reason_code") in (
+            "denied",
+            "unavailable",
+            "deadline",
+            "cleanup_pending",
+            "protocol_error",
+            "invalid_input",
+            "quota",
+            "stopped",
+            "completed",
+            "failed",
+            "revoked",
+        ):
+            safe["reason_code"] = row["reason_code"]
+        self.rows.append(safe)
+
+    def events(self) -> list[dict[str, str]]:
+        return list(self.rows.copy())
+
+    def check_privacy(self) -> None:
+        if self.marker_seen:
+            raise RuntimeError("editor_private_marker_detected")
+
+
+def log_tail(log: Path | ChildOutput) -> tuple[int, bytes]:
+    if isinstance(log, ChildOutput):
+        return log.size, log.tail
     with log.open("rb") as source:
-        source.seek(0, os.SEEK_END)
-        size = source.tell()
+        size = source.seek(0, os.SEEK_END)
         source.seek(max(0, size - 65536))
-        data = source.read(65536)
+        return size, source.read(65536)
+
+
+def build_failure_metadata(log: Path | ChildOutput) -> dict[str, int | str | bool]:
+    size, data = log_tail(log)
     diagnostic = re.sub(
         r"\x1b\[[0-?]*[ -/]*[@-~]", "", data.decode("utf-8", errors="replace").lower()
     )
     phase = "before_initialization"
-    for label, marker in (
-        ("initialization", "initializing"),
-        ("compilation", "compiling"),
-        ("client_bundle", "building client environment"),
-        ("server_bundle", "building ssr environment"),
-        ("prerender", "prerender"),
-    ):
+    for label, marker in PHASES.items():
         if marker in diagnostic:
             phase = label
     node_error = "none"
-    for code in (
-        "ERR_UNSUPPORTED_ESM_URL_SCHEME",
-        "ERR_MODULE_NOT_FOUND",
-        "ERR_REQUIRE_ESM",
-        "ERR_UNKNOWN_FILE_EXTENSION",
-        "ERR_UNSUPPORTED_DIR_IMPORT",
-        "EACCES",
-        "ENOENT",
-        "EADDRINUSE",
-        "ECONNREFUSED",
-        "SYNTAXERROR",
-        "REFERENCEERROR",
-        "TYPEERROR",
-        "RANGEERROR",
-        "ROLLUPERROR",
-    ):
+    for code in NODE_ERRORS:
         if code.lower() in diagnostic:
             node_error = code
             break
@@ -74,12 +172,9 @@ def build_failure_metadata(log: Path) -> dict[str, int | str | bool]:
     }
 
 
-def build_failure_category(log: Path) -> str:
+def build_failure_category(log: Path | ChildOutput) -> str:
     try:
-        with log.open("rb") as source:
-            source.seek(0, os.SEEK_END)
-            source.seek(max(0, source.tell() - 65536))
-            diagnostic = source.read(65536).decode("utf-8", errors="replace").lower()
+        diagnostic = log_tail(log)[1].decode("utf-8", errors="replace").lower()
     except OSError:
         return "diagnostic_unavailable"
     diagnostic = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", diagnostic)
@@ -296,32 +391,158 @@ def management_workspace() -> Iterator[Path]:
             raise RuntimeError("frontend_lock_conflict") from None
 
 
-def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: int = 1800) -> None:
-    import psutil
-    from smoke import stop
+class WindowsJob:
+    """Assign the suspended primary thread's process before any child code runs."""
 
+    def __init__(self):
+        import ctypes
+        from ctypes.wintypes import HANDLE
+
+        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        for function in ("CreateJobObjectW", "OpenProcess", "OpenThread"):
+            getattr(self.kernel, function).restype = HANDLE
+        self.handle = HANDLE(self.kernel.CreateJobObjectW(None, None))
+        if not self.handle:
+            raise RuntimeError("process_ownership_failed")
+
+    def attach(self, process: psutil.Popen) -> None:
+        from ctypes.wintypes import HANDLE
+
+        # PROCESS_SET_QUOTA | PROCESS_TERMINATE, then THREAD_SUSPEND_RESUME.
+        target = HANDLE(self.kernel.OpenProcess(0x0101, False, process.pid))
+        try:
+            if not target or not self.kernel.AssignProcessToJobObject(self.handle, target):
+                raise RuntimeError("process_ownership_failed")
+            (primary,) = process.threads()
+            thread = HANDLE(self.kernel.OpenThread(0x0002, False, primary.id))
+            try:
+                if not thread or self.kernel.ResumeThread(thread) != 1:
+                    raise RuntimeError("process_ownership_failed")
+            finally:
+                if thread:
+                    self.kernel.CloseHandle(thread)
+        finally:
+            if target:
+                self.kernel.CloseHandle(target)
+
+    def terminate(self) -> None:
+        import ctypes
+        from ctypes.wintypes import DWORD
+
+        class Accounting(ctypes.Structure):
+            _fields_ = [
+                ("times", ctypes.c_int64 * 4),
+                ("page_faults", DWORD),
+                ("total", DWORD),
+                ("active", DWORD),
+                ("terminated", DWORD),
+            ]
+
+        info = Accounting()
+        deadline = time.monotonic() + 5
+        if not self.kernel.TerminateJobObject(self.handle, 1):
+            raise RuntimeError("process_cleanup_failed")
+        while self.kernel.QueryInformationJobObject(
+            self.handle, 1, ctypes.byref(info), ctypes.sizeof(info), None
+        ):
+            if not info.active:
+                return
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.02)
+        raise RuntimeError("process_cleanup_failed")
+
+
+def terminate_group(process: psutil.Popen) -> None:
+    import psutil
+
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    process.wait(timeout=5)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            return
+        # Orphan zombies can remain until init reaps them; they own no resources.
+        for member in psutil.process_iter():
+            try:
+                if (
+                    os.getpgid(member.pid) == process.pid
+                    and member.status() != psutil.STATUS_ZOMBIE
+                ):
+                    break
+            except ProcessLookupError, psutil.NoSuchProcess:
+                continue
+        else:
+            return
+        time.sleep(0.02)
+    raise RuntimeError("process_cleanup_failed")
+
+
+@contextmanager
+def owned_process(
+    command: list[str], *, cwd: Path, env: dict[str, str], marker: bytes = b""
+) -> Iterator[tuple[psutil.Popen, ChildOutput]]:
+    import psutil
+
+    output = ChildOutput(marker)
+    job = WindowsJob() if os.name == "nt" else None
+    try:
+        process = psutil.Popen(
+            command,
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=job is None,
+            creationflags=0x00000004 if job else 0,  # CREATE_SUSPENDED
+        )
+        reader = Thread(target=output.drain, args=(process.stdout,), daemon=True)
+        try:
+            if job:
+                job.attach(process)
+            reader.start()
+            yield process, output
+        finally:
+            try:
+                if job:
+                    job.terminate()
+                else:
+                    terminate_group(process)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.wait(timeout=5)
+                if reader.ident is None:
+                    process.stdout.close()
+                else:
+                    reader.join(timeout=5)
+                    if not output.complete:
+                        raise RuntimeError("process_output_incomplete")
+                    output.check_privacy()
+    finally:
+        if job:
+            job.kernel.CloseHandle(job.handle)
+
+
+def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: int = 1800) -> None:
     run("uv", "lock", "--check", "--offline", "--project", "code/management")
     with management_workspace() as work:
         values = project_environment(work, "management")
         if ui_url is not None:
             values["CALLER_UI_URL"] = ui_url
         for command in commands:
-            log = work / "process.log"
-            with log.open("w", encoding="utf-8") as output:
-                process = psutil.Popen(
-                    [str(project_python("management")), *command],
-                    cwd=work / "code/management",
-                    env=values,
-                    stdin=subprocess.DEVNULL,
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                )
-                try:
-                    # The management suite alone takes about 15 minutes on the Windows runner.
-                    result = process.wait(timeout=timeout)
-                except BaseException:
-                    stop([process])
-                    raise
+            with owned_process(
+                [str(project_python("management")), *command],
+                cwd=work / "code/management",
+                env=values,
+            ) as (process, log):
+                result = process.wait(timeout=timeout)
             if result:
                 phase = command[1] if command[0] == "-m" else "initialization"
                 raise RuntimeError(f"management_{phase}_failed:{build_failure_category(log)}")
@@ -388,33 +609,92 @@ def prepare() -> None:
     )
 
 
+def editor_profile() -> str | None:
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_OS") != "Windows":
+        return None
+    run_id = os.environ.get("GITHUB_RUN_ID", "")
+    attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    if not all(re.fullmatch(r"[1-9][0-9]{0,19}", part) for part in (run_id, attempt)):
+        return None
+    return f"{run_id}-{attempt}"
+
+
+def editor_paths() -> tuple[Path, Path]:
+    directory = checkout_root()
+    for part in ("code", "tools", "test-results", "diagnostics"):
+        directory /= part
+        directory.mkdir(exist_ok=True)
+        check_entry(directory)
+    return directory.parent / "editor-build.json", directory / "editor-build.log"
+
+
+def clear_editor_diagnostic() -> None:
+    if editor_profile():
+        for path in editor_paths():
+            path.unlink(missing_ok=True)
+
+
+def save_editor_diagnostic(output: ChildOutput) -> None:
+    profile = editor_profile()
+    if profile and output.failed_build:
+        source, _ = editor_paths()
+        record = {
+            "run": profile,
+            "marker": BUILD_FAILED.decode(),
+            **build_failure_metadata(output),
+        }
+        with tempfile.TemporaryDirectory(dir=source.parent) as directory:
+            temporary = Path(directory) / "record"
+            temporary.write_bytes(json.dumps(record).encode())
+            os.replace(temporary, source)
+
+
 def collect_editor_diagnostic() -> None:
     from check_publication import check_paths
 
-    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_OS") != "Windows":
+    profile = editor_profile()
+    if not profile:
         raise RuntimeError("compiler_diagnostic_profile_not_authorized")
-    source = ROOT / "code/management/test-results/editor-host.log"
-    target = ROOT / "code/tools/test-results/diagnostics/editor-build.log"
-    target.unlink(missing_ok=True)
-    if source.is_symlink() or not source.is_file() or source.stat().st_size > 262144:
-        raise RuntimeError("compiler_diagnostic_source_invalid")
-    content = source.read_bytes()
-    if b"Creating Production Build failed" not in content:
+    try:
+        source, target = editor_paths()
+        target.unlink(missing_ok=True)
+        check_entry(source)
+        if not source.is_file() or source.stat().st_size > 262144:
+            raise ValueError
+        with source.open("rb") as stream:
+            content = stream.read(262145)
+        if len(content) > 262144:
+            raise ValueError
+        record = json.loads(content)
+        if not isinstance(record, dict) or record.get("run") != profile:
+            raise ValueError
+    except OSError, ValueError, RecursionError:
+        raise RuntimeError("compiler_diagnostic_source_invalid") from None
+    if record.get("marker") != BUILD_FAILED.decode():
         raise RuntimeError("compiler_diagnostic_not_failed_build")
     if check_paths([source], ROOT) != 0:
         raise RuntimeError("compiler_diagnostic_private_origin_rejected")
+    flags = ("utf16_marker", "python_traceback", "replacement_characters")
+    if (
+        set(record) != {"run", "marker", "phase", "node_error", "log_bytes", *flags}
+        or record["phase"] not in ("before_initialization", *PHASES)
+        or record["node_error"] not in ("none", *NODE_ERRORS)
+        or type(record["log_bytes"]) is not int
+        or not 0 < record["log_bytes"] <= 16777216
+        or not all(type(record[key]) is bool for key in flags)
+        or json.dumps(record).encode() != content
+    ):
+        raise RuntimeError("compiler_diagnostic_source_invalid")
     run(
-        "uv",
-        "run",
-        "--project",
-        str(ROOT / "code/tools"),
-        "--no-sync",
-        "python",
+        sys.executable,
         str(ROOT / "code/tools/scripts/check_secrets.py"),
         str(source),
     )
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(content)
+    if source.read_bytes() != content:
+        raise RuntimeError("compiler_diagnostic_source_invalid")
+    with target.open("xb") as stream:
+        stream.write(content)
+    source.unlink()
     print("compiler_only_diagnostic_retained")
 
 
@@ -502,6 +782,7 @@ def main() -> None:
     if arguments.command == "prepare":
         prepare()
     elif arguments.command in ("quick", "test"):
+        clear_editor_diagnostic()
         # Fast tier only: unit and contract tests; the full tier (`test`) stays the required gate.
         quick = arguments.command == "quick"
         options = ("-m", "quick") if quick else ("--tb=short",)

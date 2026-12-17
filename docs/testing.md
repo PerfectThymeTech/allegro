@@ -110,6 +110,15 @@ before relying on the restored gate. No ruleset change is needed.
 
 ## Management browser suites
 
+Only a failed synthetic local editor compile with the production-build failure marker
+on a Windows Actions runner produces a handoff. In that same run and attempt, the
+prepared tools command `uv run --project code/tools --no-sync python code/tools/scripts/ci.py diagnostics`
+can consume it once. It rejects missing, stale, oversized (over 256 KiB), linked or
+unexpected records and runs both origin and secret checks. It retains only the run and
+attempt, fixed marker, phase, bounded byte count, encoding and traceback flags and
+allowlisted Node error in `code/tools/test-results/diagnostics/editor-build.log`.
+There is no upload step. Never substitute an old host log or upload raw output.
+
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.
 The host signs in fixture users with any role mix (`/_test/login/<name>?roles=editor+tester`, with
 optional short session and token lifetimes), answers the sign-in redirect itself, serves a runtime

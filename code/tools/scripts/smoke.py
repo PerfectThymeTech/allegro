@@ -13,10 +13,9 @@ import importlib.util
 import json
 import socket
 import ssl
-import subprocess
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from threading import Event
 from types import ModuleType
@@ -144,63 +143,59 @@ def running_apps() -> Iterator[dict[str, str]]:
     tools = build_tools()
     instance = uuid4().hex
     processes: list[psutil.Popen] = []
-    with tools.management_workspace() as work:
-        with (work / "process.log").open("w+", encoding="utf-8") as output:
-            try:
-                commands = {
-                    "backend": [
-                        "uvicorn",
-                        "caller_runtime.main:app",
-                        "--host",
-                        "127.0.0.1",
-                        "--port",
-                        str(runtime),
-                        "--loop",
-                        "asyncio",
-                        "--ws-max-size",
-                        "65536",
-                    ],
-                    "management": [
-                        "reflex",
-                        "run",
-                        "--env",
-                        "dev",
-                        "--frontend-port",
-                        str(ui),
-                        "--backend-port",
-                        str(management),
-                        "--backend-host",
-                        "127.0.0.1",
-                    ],
-                }
-                for project, command in commands.items():
-                    environment = host_environment(tools, work, project)
-                    environment.update(CALLER_MODE="local", CALLER_INSTANCE_ID=instance)
-                    processes.append(
-                        psutil.Popen(
-                            [str(tools.project_python(project)), "-m", *command],
-                            cwd=work / "code" / project,
-                            env=environment,
-                            stdout=output,
-                            stderr=subprocess.STDOUT,
-                        )
-                    )
-                wait_ready(urls, instance, processes)
-                yield urls
-            finally:
-                stop(processes)
+    with tools.management_workspace() as work, ExitStack() as stack:
+        commands = {
+            "backend": [
+                "uvicorn",
+                "caller_runtime.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(runtime),
+                "--loop",
+                "asyncio",
+                "--ws-max-size",
+                "65536",
+            ],
+            "management": [
+                "reflex",
+                "run",
+                "--env",
+                "dev",
+                "--frontend-port",
+                str(ui),
+                "--backend-port",
+                str(management),
+                "--backend-host",
+                "127.0.0.1",
+            ],
+        }
+        for project, command in commands.items():
+            environment = host_environment(tools, work, project)
+            environment.update(CALLER_MODE="local", CALLER_INSTANCE_ID=instance)
+            process, _ = stack.enter_context(
+                tools.owned_process(
+                    [str(tools.project_python(project)), "-m", *command],
+                    cwd=work / "code" / project,
+                    env=environment,
+                )
+            )
+            processes.append(process)
+        wait_ready(urls, instance, processes)
+        yield urls
 
 
 @contextmanager
 def running_configuration_editor(
-    *, graph: dict, identities: tuple[str, ...], mode: str
+    *, graph: dict, identities: tuple[str, ...], mode: str, privacy_marker: str = ""
 ) -> Iterator[dict]:
     if mode != "local":
         raise ValueError("test_identity_live_mode_prohibited")
     port, runtime_port = free_ports(2)
     origin = f"https://127.0.0.1:{port}"
     tools = build_tools()
-    processes: list[psutil.Popen] = []
+    if tools.checkout_root() == tools.ROOT:
+        tools.clear_editor_diagnostic()
     with tools.management_workspace() as directory:
         project = directory / "code/management"
         python = str(tools.project_python("management"))
@@ -230,93 +225,72 @@ def running_configuration_editor(
         )
         environment["CALLER_EDITOR_TEST_FIXTURE"] = str(fixture)
         environment["REFLEX_WEB_WORKDIR"] = str(directory / "web")
-        with (directory / "process.log").open("w+", encoding="utf-8") as output:
-            try:
-                build = psutil.Popen(
-                    [
-                        python,
-                        "-c",
-                        "from tests.editor_app import compile_frontend; compile_frontend()",
-                    ],
-                    cwd=project,
-                    env=environment,
-                    stdin=subprocess.DEVNULL,
-                    stdout=output,
-                    stderr=output,
-                )
-                processes.append(build)
-                if build.wait(timeout=300) != 0:
-                    output.flush()
-                    category = tools.build_failure_category(directory / "process.log")
-                    metadata = tools.build_failure_metadata(directory / "process.log")
-                    raise RuntimeError(
-                        "editor_frontend_build_failed:"
-                        + category
-                        + ":"
-                        + json.dumps(metadata, separators=(",", ":"))
-                    )
-                environment.update(
-                    {
-                        "__REFLEX_SKIP_COMPILE": "true",
-                        "__REFLEX_MOUNT_FRONTEND_COMPILED_APP": "true",
-                        "REFLEX_ENV_MODE": "prod",
-                        "UV_OFFLINE": "1",
-                    }
-                )
-                deadline = time.monotonic() + 120
-                fixture_document = json.loads(fixture.read_text())
-                fixture_document["readiness_deadline"] = deadline
-                fixture.write_text(json.dumps(fixture_document))
-                server = psutil.Popen(
-                    [
-                        python,
-                        "-c",
-                        "from tests.editor_app import run_server; run_server()",
-                    ],
-                    cwd=project,
-                    env=environment,
-                    stdout=output,
-                    stderr=output,
-                )
-                processes.append(server)
-                context = ssl.create_default_context(cafile=str(directory / "certificate.pem"))
-                with httpx.Client(verify=context, timeout=1, trust_env=False) as client:
-                    while time.monotonic() < deadline:
-                        if server.poll() is not None:
-                            output.flush()
-                            category = tools.build_failure_category(directory / "process.log")
-                            metadata = tools.build_failure_metadata(directory / "process.log")
-                            raise RuntimeError(
-                                "editor_process_exited_before_ready:"
-                                + category
-                                + ":"
-                                + json.dumps(metadata, separators=(",", ":"))
-                            )
-                        try:
-                            response = client.get(origin + "/readyz")
-                            response.raise_for_status()
-                            if (
-                                response.headers.get("X-Caller-Instance")
-                                != environment["CALLER_INSTANCE_ID"]
-                            ):
-                                raise RuntimeError("editor_response_from_unowned_process")
-                            if owns_port(processes, port):
-                                break
-                        except httpx.HTTPError:
-                            Event().wait(0.1)
-                    else:
-                        raise RuntimeError("editor_readiness_deadline_exceeded")
+        with tools.owned_process(
+            [python, "-c", "from tests.editor_app import compile_frontend; compile_frontend()"],
+            cwd=project,
+            env=environment,
+            marker=privacy_marker.encode(),
+        ) as (build, output):
+            result = build.wait(timeout=300)
+        if result:
+            tools.save_editor_diagnostic(output)
+            raise editor_failure(tools, "editor_frontend_build_failed", output)
+        environment.update(
+            __REFLEX_SKIP_COMPILE="true",
+            __REFLEX_MOUNT_FRONTEND_COMPILED_APP="true",
+            REFLEX_ENV_MODE="prod",
+            UV_OFFLINE="1",
+        )
+        deadline = time.monotonic() + 120
+        fixture_document = json.loads(fixture.read_text())
+        fixture_document["readiness_deadline"] = deadline
+        fixture.write_text(json.dumps(fixture_document))
+        with tools.owned_process(
+            [python, "-c", "from tests.editor_app import run_server; run_server()"],
+            cwd=project,
+            env=environment,
+            marker=privacy_marker.encode(),
+        ) as (server, output):
+            context = ssl.create_default_context(cafile=str(directory / "certificate.pem"))
+            ready = False
+            with httpx.Client(verify=context, timeout=1, trust_env=False) as client:
+                while time.monotonic() < deadline:
+                    if server.poll() is not None:
+                        break
+                    try:
+                        response = client.get(origin + "/readyz")
+                        response.raise_for_status()
+                        if (
+                            response.headers.get("X-Caller-Instance")
+                            != environment["CALLER_INSTANCE_ID"]
+                        ):
+                            raise RuntimeError("editor_response_from_unowned_process")
+                        if owns_port([server], port):
+                            ready = True
+                            break
+                    except httpx.HTTPError:
+                        Event().wait(0.1)
+                else:
+                    raise RuntimeError("editor_readiness_deadline_exceeded")
+            if ready:
                 yield {
                     "ui": origin,
                     "management": origin,
                     "runtime": f"https://127.0.0.1:{runtime_port}",
                     "certificate": str(directory / "certificate.pem"),
-                    "log": str(directory / "process.log"),
-                    "processes": processes,
+                    "events": output.events,
+                    "check_privacy": output.check_privacy,
+                    "processes": [server],
                     "sessions": json.loads((directory / "sessions.json").read_text()),
                 }
-            finally:
-                stop(processes)
+                return
+        raise editor_failure(tools, "editor_process_exited_before_ready", output)
+
+
+def editor_failure(tools: ModuleType, name: str, output) -> RuntimeError:
+    category = tools.build_failure_category(output)
+    metadata = json.dumps(tools.build_failure_metadata(output), separators=(",", ":"))
+    return RuntimeError(f"{name}:{category}:{metadata}")
 
 
 def main() -> None:
@@ -327,7 +301,7 @@ def main() -> None:
     if arguments.editor:
         tools = build_tools()
         with tools.management_workspace() as work:
-            prepared = subprocess.run(
+            with tools.owned_process(
                 [
                     str(tools.project_python("management")),
                     "-c",
@@ -336,13 +310,18 @@ def main() -> None:
                 ],
                 cwd=work / "code/management",
                 env=host_environment(tools, work, "management"),
-                capture_output=True,
-                text=True,
-                check=True,
-                timeout=30,
-            )
+            ) as (process, output):
+                result = process.wait(timeout=30)
+            if result or output.size > len(output.tail):
+                raise RuntimeError("editor_fixture_preparation_failed")
+            try:
+                graph = json.loads(output.tail.splitlines()[-1])
+            except ValueError, IndexError, RecursionError:
+                raise RuntimeError("editor_fixture_preparation_failed") from None
+            if not isinstance(graph, dict):
+                raise RuntimeError("editor_fixture_preparation_failed")
         with running_configuration_editor(
-            graph=json.loads(prepared.stdout),
+            graph=graph,
             identities=("manager-one", "manager-two"),
             mode="local",
         ) as host:

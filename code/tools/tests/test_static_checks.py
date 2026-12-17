@@ -10,6 +10,7 @@ import string
 import subprocess
 import sys
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path
 from textwrap import dedent, indent
 
@@ -536,15 +537,15 @@ def test_generation_keeps_worktree_and_index_portable_during_writes(
     from threading import Event, Thread
     from types import SimpleNamespace
 
-    import psutil
-
     ci, lock = generation
     roots = set()
     commands = []
     writing, resume = Event(), Event()
     errors = []
 
-    def spawn(command, *, cwd, env, stdout, **options):
+    @contextmanager
+    def spawn(command, *, cwd, env):
+        output = ci.ChildOutput()
         roots.add(cwd)
         commands.append(command)
         assert cwd.is_relative_to(ci.ROOT / "code/.local")
@@ -564,10 +565,10 @@ def test_generation_keeps_worktree_and_index_portable_during_writes(
             (copy / "package.json").write_text('{"devDependencies":{"vite":"^8.3.4"}}')
             private = "https://" + "feedproxy" + ".example.invalid"
             (copy / "package-lock.json").write_text(private)
-            stdout.write("registry=" + private)
+            output.feed(("registry=" + private).encode())
             writing.set()
             assert resume.wait(10)
-        return SimpleNamespace(wait=lambda **options: 0)
+        yield SimpleNamespace(wait=lambda **options: 0), output
 
     def generate():
         try:
@@ -579,7 +580,7 @@ def test_generation_keeps_worktree_and_index_portable_during_writes(
 
     monkeypatch.setattr(sys, "argv", ["ci.py", action])
     monkeypatch.setattr(ci, "run", lambda *args: None)
-    monkeypatch.setattr(psutil, "Popen", spawn)
+    monkeypatch.setattr(ci, "owned_process", spawn)
     thread = Thread(target=generate)
     thread.start()
     try:
@@ -647,13 +648,9 @@ def test_generation_disposes_only_owned_writes(generation, exception):
 def test_generation_failure_never_prints_child_settings(
     generation, monkeypatch, capsys, interrupted
 ):
-    import psutil
-    import smoke
-
     ci, lock = generation
     stopped = []
     monkeypatch.setattr(ci, "run", lambda *args: None)
-    monkeypatch.setattr(smoke, "stop", lambda children: stopped.extend(children))
 
     class Child:
         def wait(self, **options):
@@ -661,18 +658,23 @@ def test_generation_failure_never_prints_child_settings(
                 raise KeyboardInterrupt
             return 1
 
-    def spawn(*args, cwd, stdout, **options):
+    @contextmanager
+    def spawn(*args, cwd, **options):
         (cwd / "reflex.lock/bun.lock").unlink()
-        stdout.write("registry=" + "https://" + "feedproxy" + ".example.invalid\n")
-        return Child()
+        output = ci.ChildOutput()
+        output.feed(b"registry=https://" + b"feedproxy" + b".example.invalid\n")
+        try:
+            yield Child(), output
+        finally:
+            stopped.append(cwd)
 
-    monkeypatch.setattr(psutil, "Popen", spawn)
+    monkeypatch.setattr(ci, "owned_process", spawn)
     with pytest.raises(KeyboardInterrupt if interrupted else RuntimeError) as failure:
         ci.management(("-m", "reflex", "export"))
     output = str(failure.value) + "".join(capsys.readouterr())
     if "feedproxy" in output or "registry=" in output:
         pytest.fail("generation_output_disclosed", pytrace=False)
-    assert bool(stopped) == interrupted
+    assert len(stopped) == 1 and not stopped[0].exists()
     assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
 
 
@@ -1635,11 +1637,13 @@ def test_compiler_artifact_requires_scanners_and_contains_only_compiler_output(
     monkeypatch.setattr(ci, "ROOT", tmp_path)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("RUNNER_OS", "Windows")
-    source = tmp_path / "code/management/test-results/editor-host.log"
-    source.parent.mkdir(parents=True)
-    source.write_text(
-        "Creating Production Build failed with exit code 1\nsynthetic compiler diagnostic\n"
-    )
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    output = ci.ChildOutput()
+    output.feed(b"Creating Production Build failed with exit code 1\nsynthetic diagnostic\n")
+    ci.save_editor_diagnostic(output)
+    source, target = ci.editor_paths()
+    expected = source.read_bytes()
     calls = []
 
     def scan(*arguments):
@@ -1648,18 +1652,32 @@ def test_compiler_artifact_requires_scanners_and_contains_only_compiler_output(
             raise subprocess.CalledProcessError(1, arguments)
 
     monkeypatch.setattr(ci, "run", scan)
-    target = tmp_path / "code/tools/test-results/diagnostics/editor-build.log"
     if scanner_fails:
         with pytest.raises(subprocess.CalledProcessError):
             ci.collect_editor_diagnostic()
         assert not target.exists()
     else:
         ci.collect_editor_diagnostic()
-        assert target.read_text() == source.read_text()
+        assert target.read_bytes() == expected and not source.exists()
     assert len(calls) == 1 and "check_secrets.py" in str(calls[0])
 
 
-@pytest.mark.parametrize("rejection", ["profile", "oversized", "runtime_log", "private_origin"])
+@pytest.mark.parametrize(
+    "rejection",
+    [
+        "profile",
+        "oversized",
+        "runtime_log",
+        "private_origin",
+        "stale_run",
+        "stale_attempt",
+        "raw_setting",
+        "wrong_marker",
+        "no_run",
+        "extra_field",
+        "legacy",
+    ],
+)
 def test_compiler_artifact_rejects_unapproved_inputs(monkeypatch, tmp_path, rejection):
     monkeypatch.syspath_prepend(str(SCRIPTS))
     import ci
@@ -1667,21 +1685,42 @@ def test_compiler_artifact_rejects_unapproved_inputs(monkeypatch, tmp_path, reje
     monkeypatch.setattr(ci, "ROOT", tmp_path)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("RUNNER_OS", "Windows")
-    source = tmp_path / "code/management/test-results/editor-host.log"
-    source.parent.mkdir(parents=True)
-    content = "Creating Production Build failed with exit code 1\n"
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    source, target = ci.editor_paths()
+    output = ci.ChildOutput()
+    output.feed(b"Creating Production Build failed with exit code 1\n")
+    ci.save_editor_diagnostic(output)
+    record = json.loads(source.read_bytes())
     if rejection == "profile":
         monkeypatch.delenv("GITHUB_ACTIONS")
+    elif rejection == "no_run":
+        monkeypatch.delenv("GITHUB_RUN_ID")
     elif rejection == "oversized":
-        content += "x" * 262145
+        record["phase"] = "x" * 262145
     elif rejection == "runtime_log":
-        content = "Application runtime output is not approved\n"
+        record = {"event": "test.session", "outcome": "failure"}
+    elif rejection == "stale_run":
+        monkeypatch.setenv("GITHUB_RUN_ID", "124")
+    elif rejection == "stale_attempt":
+        monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "3")
+    elif rejection == "raw_setting":
+        record["phase"] = "registry=synthetic-value"
+    elif rejection == "extra_field":
+        record["extra"] = "unapproved"
+    elif rejection == "wrong_marker":
+        record["marker"] = "success"
+    elif rejection == "legacy":
+        source.unlink()
+        source = tmp_path / "code/management/test-results/editor-host.log"
+        source.parent.mkdir(parents=True)
     else:
-        content += "https://" + "feedproxy" + ".example.invalid/npm/"
-    source.write_text(content)
-    with pytest.raises(RuntimeError, match="compiler_diagnostic_"):
+        record["phase"] = "https://" + "feedproxy" + ".example.invalid/npm/"
+    source.write_bytes(json.dumps(record).encode())
+    error = "private_origin_rejected" if rejection == "private_origin" else ""
+    with pytest.raises(RuntimeError, match="compiler_diagnostic_" + error):
         ci.collect_editor_diagnostic()
-    assert not (tmp_path / "code/tools/test-results/diagnostics/editor-build.log").exists()
+    assert not target.exists()
 
 
 def test_publication_full_guard_remains_unconditional():
@@ -2014,17 +2053,16 @@ def test_the_repository_holds_the_old_product_name_only_in_historical_records(pr
 def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch, generation):
     from types import SimpleNamespace
 
-    import psutil
-
     ci, lock = generation
     commands = []
     monkeypatch.setattr(ci, "run", lambda *arguments: commands.append(arguments))
 
+    @contextmanager
     def spawn(command, **options):
         commands.append(tuple(command))
-        return SimpleNamespace(wait=lambda **kwargs: 0)
+        yield SimpleNamespace(wait=lambda **kwargs: 0), ci.ChildOutput()
 
-    monkeypatch.setattr(psutil, "Popen", spawn)
+    monkeypatch.setattr(ci, "owned_process", spawn)
     monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
     ci.main()
     backend, locked, init, management = commands
