@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 4
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 7
 accepted_risks: 0
@@ -134,3 +134,4 @@ claimed by this proposal.
 - 2026-12-17 — Merge 31070456: preserved #235 package history and isolated management supervision with opt-in counts, sanitized failure and cleanup. Local Windows checks: 153 producer/policy tests and 42 selected static checks passed including scanner retry; Docker scan and two symlink cases unavailable. No workflow diff or live qualification. Not full-suite, inactivity or overhead proof.
 - 2026-12-17 — Clarify round 4: Q5:A by @marvinbuss, PR #236 comment 7810292458 on 66a9afdf. One answered, none deferred as clarification. Explicitly conditional on unchanged clean revalidation, including all four proposed design-review deferrals. No approval recorded yet. Fresh scope, failure, visual, privacy, cost, evidence and rollback scan: no remaining requirement questions, checklist 16/16 unchanged.
 - 2026-12-17 — Plan rerun for Q5:A: preserved 66a9afdf plan, data model, research, contract and quickstart. Checked the disabled boundary, retained evidence and W1–W5 responsibilities against v5 and main 04be7209. Carry the research description of the reducer into analysis against the actual #235 length guard. No implementation approval.
+- 2026-12-17 — Task review rerun for Q5:A: unchanged 66a9afdf list, 31 IDs (7 shared, 11/5/3/5 by story), 12 completed. T031 first. Review test-only push dependencies in analysis; no task or scope edits and no implementation approval.
