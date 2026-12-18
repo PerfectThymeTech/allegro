@@ -285,6 +285,7 @@ class Controller:
             and type(binding["attempt"]) is int
             and binding["attempt"] == 1
             and re.fullmatch("[0-9a-f]{40}", binding["control_sha"])
+            and binding["control_sha"] == self.record["release"]["control_sha"]
             and REF.fullmatch(binding["nonce"])
             and REF.fullmatch(binding["execution_ref"])
             and encoded(binding["release"]) == encoded(self.record["release"])

@@ -74,7 +74,7 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
     owner = {"type": "User", "id": 103, "login": "owner"}
     actor = github["pull"]["user"]
     dispatch = github["dispatch"]
-    dispatch.update(head_sha=main, actor=actor, created_at=datetime.now(UTC).isoformat())
+    dispatch.update(actor=actor, created_at=datetime.now(UTC).isoformat())
     today = datetime.now(UTC).date().isoformat()
     for item in record["evidence"]:
         item["observed"] = today
@@ -172,6 +172,23 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
         },
     }
     origin = "https://fixture-control.test.swedencentral.azurecontainerapps.io"
+    domain = "test.swedencentral.azurecontainerapps.io"
+    manifest = {
+        "environment": "int",
+        "resource_group_name": app["resource_group_name"],
+        "services": {
+            "container_environment": (
+                f"/subscriptions/{inputs.variables['environment']['subscription_id']}"
+                f"/resourceGroups/{app['resource_group_name']}/providers/Microsoft.App"
+                f"/managedEnvironments/{app['container_apps']['environment_name']}"
+            )
+        },
+        "container_apps": {
+            name: {"name": value["app_name"], "host": value["app_name"] + "." + domain}
+            for name, value in app["container_apps"].items()
+            if name in ("runtime", "management")
+        },
+    }
     fault = getattr(request, "param", "")
     oversized = fault.startswith("oversize:")
     host = fault.removeprefix("oversize:")
@@ -255,14 +272,38 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
         api["actions/runs/123/approvals"].append(approval(f"synthetic-apply {config} {plan}"))
         return deliver("apply", plan)
 
-    def run():
+    def run(*, destination=origin, deployed=manifest):
         target = {"operation": "run", "pr": release["pr"], "sha": release["source_sha"]}
-        result = caller.dispatch(inputs.variables, target, origin, "dispatch-client")
+        api["branches/main"]["commit"]["sha"] = dispatch["head_sha"]
+        monkeypatch.setenv("GITHUB_SHA", dispatch["head_sha"])
+        result = caller.dispatch(
+            inputs.variables, target, destination, "dispatch-client", deployed_manifest=deployed
+        )
         if oversized:
             assert stream.events == ["limit", "overflow", "closed"]
         return result
 
     return api, images, deliver, apply, run, routes, commands
+
+
+@pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
+@pytest.mark.parametrize("fault", ["other_domain", "path", "missing", "control_sha"])
+def test_dispatch_rejects_unbound_destination_before_token(hosted, caller, monkeypatch, fault):
+    api, _, _, _, run, routes, _ = hosted
+    monkeypatch.setattr(caller, "oidc", lambda *_: pytest.fail("credential requested"))
+    options = {}
+    if fault == "missing":
+        options["deployed"] = None
+    elif fault == "control_sha":
+        api["actions/runs/105"]["head_sha"] = "e" * 40
+    else:
+        domain = "other" if fault == "other_domain" else "test"
+        suffix = "/extra" if fault == "path" else ""
+        options["destination"] = (
+            f"https://fixture-control.{domain}.swedencentral.azurecontainerapps.io{suffix}"
+        )
+    assert run(**options)["status"] == "fail"
+    assert not routes
 
 
 @pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
@@ -413,7 +454,18 @@ def test_hosted_adapters(hosted, fault):
 
 @pytest.mark.parametrize(
     "fault",
-    ["attempt", "branch", "event", "workflow", "sha", "override", "review", "queue", "none"],
+    [
+        "attempt",
+        "branch",
+        "event",
+        "workflow",
+        "sha",
+        "control_sha",
+        "override",
+        "review",
+        "queue",
+        "none",
+    ],
 )
 def test_only_original_approved_dispatch(caller, fault):
     record = synthetic_environment()
@@ -430,6 +482,9 @@ def test_only_original_approved_dispatch(caller, fault):
         run["path"] = ".github/workflows/images.yml"
     elif fault == "sha":
         inputs["sha"] = "0" * 40
+    elif fault == "control_sha":
+        run["head_sha"] = "e" * 40
+        approval = caller.approval_key(run, record)
     elif fault == "override":
         inputs["command"] = "override"
     elif fault == "review":

@@ -297,6 +297,7 @@ class Tokens:
         authorize(path, claims, ENV)
 
     def dispatch(self, token: str, method: str, path: str, binding: Record, body: Record) -> None:
+        require(binding["control_sha"] == binding["release"]["control_sha"])
         target = audience(ENV["CONTROL_AUDIENCE"], method, path, binding, body)
         claims = self.decode(token, GITHUB, target)
         owner = ENV["REPOSITORY_OWNER"]

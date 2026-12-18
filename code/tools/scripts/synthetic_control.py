@@ -59,6 +59,7 @@ def grant(run: Record, inputs: Record, record: Record, approval: str, now: float
         and run["repository"]["full_name"] == REPO
         and run["repository"]["id"] == release["repository_id"]
         and COMMIT.fullmatch(run["head_sha"])
+        and run["head_sha"] == release["control_sha"]
         and positive_int(run["id"])
         and type(run["run_attempt"]) is int
         and run["run_attempt"] == 1
@@ -180,8 +181,41 @@ def oidc(client: httpx.Client, target: str) -> str:
     return str(decoded(body)["value"])
 
 
-def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: str) -> Record:
-    """All settings except the three closed inputs are from trusted promoted configuration."""
+def deployed_origin(variables: Record, manifest: Record) -> str:
+    """Derive the controller's exact ACA domain from protected deployment output."""
+    app = variables["app_environment"]
+    env = variables["environment"]
+    environment_id = (
+        f"/subscriptions/{env['subscription_id']}/resourceGroups/{app['resource_group_name']}"
+        f"/providers/Microsoft.App/managedEnvironments/{app['container_apps']['environment_name']}"
+    )
+    require(
+        manifest["environment"] == env["name"] == "int"
+        and manifest["resource_group_name"] == app["resource_group_name"]
+        and manifest["services"]["container_environment"].lower() == environment_id.lower()
+    )
+    domains = set()
+    for key in ("runtime", "management"):
+        deployed = manifest["container_apps"][key]
+        name, _, domain = deployed["host"].partition(".")
+        require(
+            name == deployed["name"] == app["container_apps"][key]["app_name"]
+            and re.fullmatch(r"[a-z0-9-]+\.swedencentral\.azurecontainerapps\.io", domain)
+        )
+        domains.add(domain)
+    require(len(domains) == 1)
+    return f"https://{app['synthetic_evaluation']['names']['controller']}.{domains.pop()}"
+
+
+def dispatch(
+    variables: Record,
+    inputs: Record,
+    origin: str,
+    dispatch_client: str,
+    *,
+    deployed_manifest: Record | None = None,
+) -> Record:
+    """The manifest must come from protected deployment, never the dispatch inputs."""
     try:
         app = variables["app_environment"]
         record, control = app["synthetic_evaluation"], app["synthetic_controller"]
@@ -190,12 +224,9 @@ def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: st
         require(
             record["mode"] == "enabled"
             and not evidence_errors(record, variables["environment"]["subscription_id"])
-            and re.fullmatch(
-                "https://"
-                + re.escape(record["names"]["controller"])
-                + r"\.[a-z0-9-]+\.swedencentral\.azurecontainerapps\.io",
-                origin,
-            )
+            and deployed_manifest is not None
+            and origin == deployed_origin(variables, deployed_manifest)
+            and os.environ["GITHUB_SHA"] == record["release"]["control_sha"]
             and re.fullmatch("[a-f0-9-]{36}", tenant)
             and os.environ["RUNNER_ENVIRONMENT"] == "github-hosted"
             and os.environ["GITHUB_RUN_ATTEMPT"] == "1"
@@ -204,7 +235,7 @@ def dispatch(variables: Record, inputs: Record, origin: str, dispatch_client: st
             and os.environ["GITHUB_WORKFLOW_REF"]
             == f"{REPO}/{record['release']['workflow']}@refs/heads/main"
         )
-        with httpx.Client(timeout=10, trust_env=False) as client:
+        with httpx.Client(timeout=10, trust_env=False, follow_redirects=False) as client:
             fetch = github(client, os.environ["GITHUB_TOKEN"])
             run_id = int(os.environ["GITHUB_RUN_ID"])
             run = fetch(f"actions/runs/{run_id}")

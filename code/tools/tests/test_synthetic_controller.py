@@ -325,6 +325,9 @@ def test_expired_or_mismatched_cancellation_cannot_revoke(control):
 def test_no_launch_overrides_or_replay(control):
     with pytest.raises(ValueError):
         control.start({**control.binding, "override": "other"})
+    with pytest.raises(ValueError):
+        control.start({**control.binding, "control_sha": "e" * 40})
+    assert not control.calls
     control.start(control.binding)
     assert [item for item in control.calls if item[0] == "POST"] == [
         ("POST", control.job + "/start", None)

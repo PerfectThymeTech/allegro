@@ -161,6 +161,14 @@ protected delivery checks still bind the full reviewed record and fingerprint.
 For preservation, only fully known, unchanged bootstrap and runtime identity
 reads can sit outside managed inventory; their values must match again at apply.
 
+For dispatch, supply the existing `environment_manifest` only from the
+protected, verified deployment. Both deployed app hosts must identify the same
+Container Apps environment domain. The controller name from the promoted
+record and that domain determine the only permitted HTTPS origin. A missing
+manifest, a different origin or a workflow SHA other than the promoted
+`release.control_sha` blocks dispatch before token exchange. The reviewed
+evaluation `source_sha` is separate. Never take a manifest from dispatch inputs.
+
 **Stop before activation.** This revision refuses unfreeze and new admissions,
 even with a previously open slot. Freeze, cancellation and reconciliation remain
 available. Removing the holds requires reviewed code and evidence for both
