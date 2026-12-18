@@ -15,8 +15,9 @@ Consumer T033 and T046 refer to historical model work, not this list's
 telemetry and scanner tasks. Completed tasks record prior work only; the
 new offline phases require fresh approval and are mandatory before merge.
 
-**Enhanced, Constitution v5:** approval must explicitly cover the revised
-design, T060–T071 and [all three proposed review deferrals](gates.md#proposed-review-deferral)
+**Enhanced, Constitution v6:** prior approval covered T060–T071 only.
+Fresh approval must cover the revised design, T072–T077 and
+[all three proposed review deferrals](gates.md#proposed-review-deferral)
 or follow completed independent reviews. The proposal does not lift #250
 or #251, change prior approvals, or authorize publication or live operations.
 T069 must establish [the full inactivity proof](quickstart.md#disabled-increment-proof)
@@ -201,3 +202,26 @@ results permit only named cleanup, and unknown starts cannot release the slot.
 T060/T061/T070 and T064/T065 are parallel test groups within their phases. T068
 can be verified with document fixtures alone. Complete one phase per session.
 Do not implement any of T060–T071 before the revised design is approved.
+
+## Phase 16: US1 – Verify first deployment and joint exposure (P1)
+
+After renewed approval only. Execute T072–T077 in order, one green commit
+per task, tests first within each task. No parallel pushes: the checks use
+shared fixtures and integrated state. For each task run the applicable
+[offline commands](quickstart.md#offline-after-implementation) named below;
+record observed results in ledger history with `gates.py log`. No live
+initialization, service call, build-record implementation, new permission,
+workflow, publication or activation.
+
+- [ ] T072 [US1] Model the deployment-only conditional creation, infinite lease and readback in `code/backend/tests/contract/test_synthetic_azure.py` using the existing `code/tools/synthetic_control/azure.py` Blob adapter and a fake store. Verify [data-model.md: Execution.fence](data-model.md#execution-and-result) and the [deployment contract](contracts/evaluation.md#request-admission-and-observation). Update `docs/runbooks/terraform-delivery.md`. Run the quickstart backend pytest command: one fresh leased record works through rotation; absent lease, stale ETag, lost replies, restore and restart fail closed without boot creation, repair or reacquisition (FR-019, SC-004).
+- [ ] T073 [US1] Price [data-model.md: Sizing.k, Sizing.maxima, Sizing.schedule, Sizing.prices, Sizing.cost_controls, Sizing.fingerprint](data-model.md#capacity-and-cost) for both workloads in `code/tools/scripts/synthetic_evidence.py` and `code/infra/terraform/app_environment/variables.tf`. Pair `code/tools/tests/test_synthetic_evidence.py`, `synthetic_fixtures.py`, `test_terraform_delivery.py`, the root `tests/synthetic_evaluation.tftest.hcl` and `docs/runbooks/synthetic-evaluation.md`. Run the quickstart tools pytest and Terraform tests: asymmetric rates and maxima, abandoned calls and backlog count; exact joint floor passes, underpricing fails at both gates, residual cost remains separate, off stays unchanged (FR-004/005, SC-001/002).
+
+## Phase 17: US2 – Authenticate promotion and prove success (P1)
+
+- [ ] T074 [US2] Keep [data-model.md: Release.control_sha](data-model.md#reviewed-revision) publisher-only. Bind [data-model.md: Promotion.run_control_sha](data-model.md#protected-promotion) via the protected promotion fixture in `code/tools/scripts/synthetic_control.py`, `synthetic_publication.py`, `synthetic_evidence.py`, `terraform_delivery.py`, `code/tools/synthetic_control/azure.py`, `code/tools/synthetic_protocol.py` and `code/infra/terraform/app_environment/{variables,synthetic_control}.tf`. Update `code/tools/tests/{synthetic_fixtures,test_synthetic_control,test_synthetic_publication,test_terraform_delivery}.py`, `code/backend/tests/contract/test_synthetic_azure.py`, root `tests/synthetic_evaluation.tftest.hcl` and `docs/runbooks/synthetic-evaluation.md` together. Run both quickstart pytest commands and Terraform tests: different explicitly approved revisions work, unapproved main drift, swaps, omission, zero and replay fail before credentials or work; no self-referential commit, provenance fallback or live wiring (FR-014–018, SC-003).
+- [ ] T075 [US2] In `code/tools/scripts/synthetic_control.py` verify [data-model.md: Promotion.manifest_sha256](data-model.md#protected-promotion) from independent protected deployment evidence before parsing supplied bytes or choosing an origin. Use only injected offline evidence, refusing absent authority. Pair `code/tools/tests/test_synthetic_control.py`, `synthetic_fixtures.py` and `docs/runbooks/terraform-delivery.md`. Run quickstart tools pytest: accept the exact approved manifest and origin, refuse swapped manifest plus matching caller hash, malformed, stale or cross-environment evidence with zero token requests or outbound control calls (FR-014/018, SC-003).
+- [ ] T076 [US2] In `code/tools/synthetic_control/{execution,admission}.py` require timely named success and consistent exit proof before projection and confirmation, preserving signed receipt, fence, commit timestamp and separate cleanup under [data-model.md: Execution.host_id, Execution.status, Execution.terminated_at, Execution.decided_at, Execution.pending_calls](data-model.md#execution-and-result). Pair `code/tools/tests/{test_synthetic_controller,test_synthetic_control,synthetic_fixtures}.py`, `code/backend/tests/contract/test_synthetic_azure.py` and `docs/runbooks/synthetic-evaluation.md` including the run sequence. Run both quickstart pytest commands: running then failed, missing receipt, nonzero, stale, contradictory, lost or late proof never pass; verified timely direct and async success passes exactly once, no early reuse or extra work after restart (FR-016/019/020, SC-003/004).
+
+## Phase 18: US3 – Recheck the disabled handoff (P2)
+
+- [ ] T077 [US3] Repeat T068/T069 in `code/tools/tests/{test_static_checks,test_terraform_delivery,test_synthetic_control}.py` and the root `tests/synthetic_evaluation.tftest.hcl` for the final revision. Run all [quickstart offline commands](quickstart.md#offline-after-implementation) and compare the [disabled matrix](quickstart.md#disabled-increment-proof) to current main. Require unchanged ordinary behavior, no new live effects, independent #183, both holds and #252 exact-revision T033 intact. Link head, base, owner and results in `specs/192-azure-synthetic-evaluation/gates.md` via `gates.py log`; reconverge before independent review (FR-001/023/024, SC-001–008).
