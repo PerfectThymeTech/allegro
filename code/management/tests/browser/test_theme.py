@@ -952,6 +952,19 @@ def stack(page: Page, background: str, under: tuple[str, ...]) -> list[float]:
     return result
 
 
+def expect_shell_contrast(page: Page) -> None:
+    for selector, background in (
+        (".caller-roles", "nav-bg"),
+        (".caller-nav-group", "nav-bg"),
+        (".caller-nav-link:not([aria-current])", "nav-bg"),
+        (".caller-nav-link[aria-current]", "active-bg"),
+        (".caller-environment-tag", "warn-soft"),
+    ):
+        colour = page.locator(selector).first.evaluate("el => getComputedStyle(el).color")
+        channels = list(map(float, re.findall(r"[\d.]+", colour)))
+        assert contrast(channels, stack(page, background, ("nav-bg",))) >= 4.5, selector
+
+
 def same_colour(first: list[float], second: list[float]) -> bool:
     return all(abs(a - b) <= 1 for a, b in zip(first, second, strict=True))
 

@@ -12,6 +12,7 @@ the page background, text colour and font come from the token stylesheet's body 
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from itertools import groupby
 from typing import Any, cast, get_args
 
@@ -27,7 +28,7 @@ from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
 from management_app.page_registry import RELEASE, BadgeVariant, Page, Registry
 from management_app.security import PAGE_ROUTES
-from management_app.theme import NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
+from management_app.theme import BREAKPOINT_RAIL_PX, NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
 SIDEBAR = tuple((page.id, page.label, page.icon) for page in RELEASE.pages)
 REDIRECTS = RELEASE.redirects
@@ -183,6 +184,83 @@ function CallerDelayed({active, delay = 1000, children}) {
 }
 """
 
+SHELL_MENU_CODE = """
+function CallerShellMenu({children, page, narrow}) {
+    const [open, setOpen] = useState(false);
+    const button = useRef(null);
+    const nav = useRef(null);
+    const portal = useRef(null);
+    const focusContent = () => document.getElementById("caller-content")?.focus();
+    useEffect(() => {
+        if (open) {
+            nav.current.scrollTop = 0;
+            nav.current.scrollIntoView({block: "start"});
+        }
+    }, [open]);
+    useEffect(() => {
+        // The destination mounts after the old page (including its links) unmounts.
+        if (window.__callerFocusContent) {
+            delete window.__callerFocusContent;
+            focusContent();
+        }
+    }, [page]);
+    useEffect(() => {
+        const mobile = window.matchMedia(narrow);
+        let last = document.activeElement;
+        const remember = event => { last = event.target; };
+        const resize = () => {
+            if (mobile.matches && last === portal.current) {
+                // Keep the account trigger available for the portal's focus return.
+                setOpen(true);
+                return;
+            }
+            setOpen(false);
+            if (mobile.matches && nav.current.contains(last)) button.current.focus();
+            else if (!mobile.matches && last === button.current)
+                nav.current.querySelector("a").focus();
+        };
+        document.addEventListener("focusin", remember);
+        mobile.addEventListener("change", resize);
+        return () => {
+            document.removeEventListener("focusin", remember);
+            mobile.removeEventListener("change", resize);
+        };
+    }, [narrow]);
+    const dismiss = event => {
+        if (open && event.key === "Escape" && event.currentTarget.contains(event.target)) {
+            setOpen(false);
+            button.current.focus();
+        }
+    };
+    const select = event => {
+        const link = event.target.closest("a");
+        if (!open || !link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+            return;
+        setOpen(false);
+        if (link.pathname.replace(/\\/$/, "") === location.pathname.replace(/\\/$/, ""))
+            focusContent();
+        else window.__callerFocusContent = true;
+    };
+    return createElement(Fragment, null,
+        createElement("a", {className: "caller-skip", href: "#caller-content",
+            onClick: event => { event.preventDefault(); setOpen(false); focusContent(); }
+        }, "Skip to content"),
+        createElement("button", {
+            ref: button, type: "button", className: "caller-menu-button", "aria-expanded": open,
+            "aria-controls": "caller-sidebar", "aria-label": "Menu", onKeyDown: dismiss,
+            onClick: () => setOpen(!open)
+        }, createElement("span", {"aria-hidden": true}, "\\u2630")),
+        createElement("nav", {
+            ref: nav, id: "caller-sidebar", className: "caller-sidebar", "data-open": open,
+            "aria-label": "Main", onKeyDown: dismiss, onClick: select,
+            // React focus events bubble through the menu and dialog portals.
+            onFocus: event => {
+                portal.current = nav.current.contains(event.target) ? null : event.target;
+            }
+        }, children));
+}
+"""
+
 ENVIRONMENT_CODE = """
 function CallerEnvironment({card, children}) {
     const session = useCallerSession();
@@ -191,7 +269,8 @@ function CallerEnvironment({card, children}) {
     return createElement(ShellTooltip, {content: explanation},
         createElement("span", {
             className: card ? "caller-environment-card" : "caller-environment-pill",
-            tabIndex: 0, role: "group", "aria-label": `Environment: ${session.environmentCode}`
+            tabIndex: 0, role: "group",
+            "aria-label": `Environment: ${session.environmentCode}, ${explanation}`
         }, children));
 }
 """
@@ -261,6 +340,13 @@ SHELL_CSS = f"""
 .caller-shell {{ grid-template-columns: {var("nav-w")} minmax(0, 1fr); }}
 .caller-shell::before {{ content: ""; position: fixed; inset: 0 0 auto; height: 2px;
   background: {var("tempo")}; z-index: 10; pointer-events: none; }}
+.caller-skip {{ position: fixed; top: 8px; left: 8px; z-index: 11; padding: 8px 12px;
+  color: {var("fg")}; background: {var("surface")}; transform: translateY(-150%); }}
+.caller-skip:focus {{ transform: none; }}
+.caller-shell main {{ padding: 18px 24px 20px; }}
+.caller-shell .caller-content-flush {{ padding: 0; }}
+.caller-shell main, .caller-shell main :focus {{ scroll-margin-top: calc({var("top-h")} + 8px); }}
+.caller-shell main:focus-visible {{ outline-offset: -4px; }}
 .caller-shell .caller-sidebar {{ grid-area: 1 / 1 / 3 / 2; position: sticky; top: 0;
   height: 100vh; overflow-y: auto; padding: 14px 12px 12px;
   display: flex; flex-direction: column; }}
@@ -281,15 +367,17 @@ SHELL_CSS = f"""
 .caller-shell .caller-sidebar .caller-nav-link {{ position: relative; min-height: 36px;
   padding: 6px 12px; border-radius: {var("r-9")}; color: {var("fg-2")};
   font-size: {var("fs-13-5")}; }}
-.caller-shell .caller-nav-link:hover {{ background: {var("hover")}; }}
+.caller-shell .caller-sidebar .caller-nav-link:hover {{ background: {var("hover")}; }}
 .caller-shell .caller-sidebar .caller-nav-link[aria-current] {{
   color: {var("fg")}; background: {var("active-bg")}; }}
 .caller-shell .caller-nav-link[aria-current]::before {{ content: ""; position: absolute;
   inset: 8px auto 8px 0; width: 3px; background: {var("tempo")}; }}
 .caller-nav-link .allegro-badge {{ margin-inline-start: auto; }}
-.caller-shell .caller-topbar {{ grid-column: 2; display: flex; align-items: center; gap: 12px;
-  position: sticky; top: 0; z-index: 2; min-height: {var("top-h")}; padding: 0 24px;
-  background: {var("surface")}; border-bottom: 1px solid {var("line")}; }}
+.caller-shell .caller-topbar {{ grid-area: 1 / 2 / 2 / -1; display: flex; align-items: center;
+  gap: 12px; position: sticky; top: 0; z-index: 2; min-height: {var("top-h")}; padding: 0 20px;
+  background: {var("top-bg")}; backdrop-filter: blur(12px);
+  border-bottom: 1px solid {var("line")}; }}
+.caller-separator {{ width: 1px; height: 22px; background: {var("line")}; }}
 .caller-environment-card, .caller-environment-pill, .caller-environment-tag {{
   display: flex; align-items: center; gap: 8px; }}
 .caller-environment-card {{ padding: 8px 10px; margin: 12px 0; overflow-wrap: anywhere;
@@ -301,18 +389,35 @@ SHELL_CSS = f"""
 .caller-environment-pill .caller-environment-tag {{ border-radius: {var("r-pill")}; }}
 .caller-environment-tag::before {{ content: ""; width: 6px; height: 6px;
   border-radius: {var("r-pill")}; background: {var("warn")}; }}
-.caller-breadcrumb {{ display: flex; align-items: center; gap: 8px; min-width: 0; }}
+.caller-breadcrumb {{ display: flex; align-items: center; gap: 8px; min-width: 0;
+  font-size: {var("fs-13")}; color: {var("fg-subtle")}; }}
+.caller-breadcrumb svg {{ flex: none; }}
 .caller-tenant {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-.caller-breadcrumb [aria-current] {{ flex: none; font-weight: {var("fw-600")}; }}
-@media (max-width: 768px) {{
+.caller-breadcrumb [aria-current] {{ flex: none; font-weight: {var("fw-600")};
+  color: {var("fg")}; }}
+@media (min-width: {NARROW_BREAKPOINT_PX}px) and (max-width: {BREAKPOINT_RAIL_PX}px) {{
+  .caller-shell {{ grid-template-columns: {var("nav-w-rail")} minmax(0, 1fr); }}
+  .caller-shell .caller-sidebar {{ padding-inline: 6px; }}
+  .caller-shell .caller-sidebar a, .caller-shell .caller-sidebar .caller-nav-link,
+  .caller-account, .caller-environment-card {{ justify-content: center; padding-inline: 0; }}
+  .caller-environment-card {{ padding-block: 6px; }}
+  .caller-environment-card .caller-environment-tag {{ padding-inline: 4px; gap: 4px; }}
+  .caller-brand-text, .caller-environment-details, .caller-nav-label,
+  .caller-nav-link .allegro-badge, #caller-user, .caller-account .allegro-icon-button {{
+    display: none; }}
+  .caller-shell .caller-nav-group {{ visibility: hidden; height: 0; margin: 10px 0 0;
+    overflow: hidden; }}
+}}
+@media (width < {NARROW_BREAKPOINT_PX}px) {{
+  .caller-shell {{ grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; }}
   .caller-breadcrumb > :not([aria-current]) {{ display: none; }}
   .caller-shell .caller-topbar {{ gap: 8px; padding: 0 12px; }}
-}}
-@media (max-width: {NARROW_BREAKPOINT_PX - 1}px) {{
-  .caller-shell {{ grid-template-columns: auto minmax(0, 1fr); }}
-  .caller-shell .caller-sidebar {{ grid-area: 2 / 1 / 3 / -1; height: auto; }}
+  .caller-shell .caller-menu-button {{ display: inline-flex; position: sticky; top: 8px;
+    margin: 8px 0 8px 8px; z-index: 2; }}
+  .caller-shell .caller-sidebar {{ grid-area: 2 / 1 / 3 / -1; height: auto; position: static;
+    scroll-margin-top: {var("top-h")}; max-height: calc(100dvh - {var("top-h")}); }}
   .caller-shell .caller-sidebar[data-open="false"] {{ display: none; }}
-  .caller-shell main {{ grid-column: 1 / -1; }}
+  .caller-shell main {{ grid-area: 3 / 1 / 4 / -1; }}
 }}
 """
 
@@ -405,6 +510,18 @@ class Menu(_FrameComponent):
     label: rx.Var[str]
 
 
+class ShellMenu(_FrameComponent):
+    tag = "CallerShellMenu"
+    page: rx.Var[str]
+    narrow: rx.Var[str]
+
+    def add_imports(self) -> ImportDict:
+        return {"react": [ImportVar(tag="useRef")]}
+
+    def add_custom_code(self) -> list[str]:
+        return [SHELL_MENU_CODE]
+
+
 class Delayed(_FrameComponent):
     tag = "CallerDelayed"
     active: rx.Var[bool]
@@ -488,6 +605,7 @@ def _environment(*, card: bool) -> rx.Component:
                 font_size=var("fs-11-5"),
                 color=var("fg-subtle"),
             ),
+            class_name="caller-environment-details",
         )
         if card
         else None,
@@ -520,7 +638,7 @@ def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
             )
             for page in pages
         )
-    return Menu.create(
+    return ShellMenu.create(
         rx.link(
             brand_mark("34px", var("r-10")),
             rx.el.span(
@@ -531,6 +649,7 @@ def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
                     font_size=var("fs-11-5"),
                     color=var("fg-subtle"),
                 ),
+                class_name="caller-brand-text",
             ),
             href=home.route,
             aria_label=f"Allegro — {home.label}",
@@ -538,11 +657,22 @@ def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
         _environment(card=True),
         *links,
         account_card(),
-        label="Menu",
+        page=current,
+        narrow=f"(width < {NARROW_BREAKPOINT_PX}px)",
     )
 
 
-def _shell_header(page: Page) -> rx.Component:
+@dataclass(frozen=True)
+class HeaderSlots:
+    search: rx.Component | None = None
+    draft: rx.Component | None = None
+    publish: rx.Component | None = None
+    help: rx.Component | None = None
+    notifications: rx.Component | None = None
+
+
+def _shell_header(page: Page, slots: HeaderSlots) -> rx.Component:
+    before = [item for item in (slots.search, slots.draft, slots.publish) if item is not None]
     return cast(
         rx.Component,
         rx.el.header(
@@ -551,13 +681,17 @@ def _shell_header(page: Page) -> rx.Component:
                 rx.el.span(
                     SessionText.create(field="tenantDisplayName"), class_name="caller-tenant"
                 ),
-                rx.icon("chevron-right", size=14, aria_hidden="true"),
+                design_icon("i-chev-r", size=14),
                 rx.el.span(page.breadcrumb, aria_current="page"),
                 aria_label="Breadcrumb",
                 class_name="caller-breadcrumb",
             ),
             rx.spacer(),
+            *before,
+            rx.el.span(class_name="caller-separator", aria_hidden="true") if before else None,
             theme_toggle(),
+            slots.help,
+            slots.notifications,
             class_name="caller-topbar",
         ),
     )
@@ -591,7 +725,12 @@ def _loading() -> rx.Component:
 
 
 def frame(
-    page: str, content: Callable[[], rx.Component], *, registry: Registry = RELEASE
+    page: str,
+    content: Callable[[], rx.Component],
+    *,
+    registry: Registry = RELEASE,
+    slots: HeaderSlots = HeaderSlots(),
+    flush: bool = False,
 ) -> rx.Component:
     """The whole page for `page`: gate, login, no access, role required or the frame."""
     from management_app.components.session_warning import session_warning
@@ -601,7 +740,7 @@ def frame(
     if current is None:
         raise ValueError("unknown_page")
     chrome = (
-        (_shell_sidebar(registry, page), _shell_header(current))
+        (_shell_sidebar(registry, page), _shell_header(current, slots))
         if registry.v2
         else (_top_bar(page), _sidebar(page))
     )
@@ -644,7 +783,10 @@ def frame(
                             page=page,
                         ),
                         gate("allowed", content(), page=page),
-                        padding=["20px 16px", "28px 32px"],
+                        id="caller-content" if registry.v2 else None,
+                        tab_index=-1 if registry.v2 else None,
+                        class_name="caller-content-flush" if registry.v2 and flush else None,
+                        padding=None if registry.v2 else ["20px 16px", "28px 32px"],
                         min_width="0",
                         role="main",
                     ),

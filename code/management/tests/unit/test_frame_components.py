@@ -327,6 +327,39 @@ def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     assert "innerHTML" not in code
 
 
+def test_candidate_header_slots_and_flush_content():
+    import reflex as rx
+
+    from management_app.components.frame import HeaderSlots, _shell_header, frame
+    from management_app.page_registry import V2
+
+    slots = HeaderSlots(
+        search=rx.text("Search slot"),
+        draft=rx.text("Draft slot"),
+        publish=rx.text("Publish slot"),
+        help=rx.text("Help slot"),
+        notifications=rx.text("Notifications slot"),
+    )
+    rendered = str(_shell_header(V2.pages[0], slots).render())
+    positions = [
+        rendered.index(name)
+        for name in (
+            "Search slot",
+            "Draft slot",
+            "Publish slot",
+            "caller-separator",
+            "theme-toggle",
+            "Help slot",
+            "Notifications slot",
+        )
+    ]
+    assert positions == sorted(positions)
+    assert "caller-separator" not in str(_shell_header(V2.pages[0], HeaderSlots()).render())
+    flush = str(frame("studio", lambda: rx.text("Body"), registry=V2, flush=True).render())
+    default = str(frame("overview", lambda: rx.text("Body"), registry=V2).render())
+    assert flush.count("caller-content-flush") == default.count("caller-content-flush") + 1
+
+
 def test_the_management_api_is_titled_allegro_management():
     from management_app.health import create_health_api
     from management_app.settings import Settings

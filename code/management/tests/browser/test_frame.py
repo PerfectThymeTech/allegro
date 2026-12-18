@@ -34,7 +34,7 @@ DISPLAY = {
     "code": "TST",
     "name": "Synthetic test",
     "description": "Isolated browser fixture",
-    "tenant": "Fixture <North>",
+    "tenant": "Fixture <North> " + "Organisation" * 12,
 }
 ROUTE_PAGES = {
     "/": "dashboard",
@@ -352,6 +352,153 @@ def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, 
         expect(draft_outline(page, "Studio draft")).to_be_visible()
         expect(page.get_by_test_id("session-warning")).to_have_count(0)
         assert urlsplit(page.url).path.rstrip("/") == "/studio"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host, theme):
+    from tests.browser.test_theme import (
+        OTHER,
+        expect_button,
+        expect_ring,
+        expect_shell_contrast,
+        expect_theme,
+        tab_to,
+    )
+
+    context, page = signed_in(browser, candidate_host)
+    try:
+        page.set_viewport_size({"width": 1440, "height": 800})
+        if theme == "dark":
+            page.get_by_test_id("theme-toggle").click()
+            page.reload(wait_until="networkidle")
+        expect_theme(page, theme)
+        nav = page.get_by_role("navigation", name="Main")
+        banner = page.get_by_role("banner")
+        main = page.get_by_role("main")
+        menu = page.get_by_role("button", name="Menu", exact=True)
+        account = page.get_by_role("button", name="Account menu")
+        overview = page.get_by_test_id("nav-overview")
+        skip = page.get_by_role("link", name="Skip to content")
+        expect(nav).to_have_css("width", "236px")
+        expect(nav).to_have_css("position", "sticky")
+        expect(banner).to_have_css("position", "sticky")
+        expect(main).to_have_css("padding", "18px 24px 20px")
+        page.keyboard.press("Tab")
+        expect(skip).to_be_focused()
+        expect(skip).to_be_in_viewport()
+        expect_ring(page)
+        page.keyboard.press("Enter")
+        expect(main).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(page.get_by_test_id("dashboard-studio")).to_be_focused()
+        page.reload(wait_until="networkidle")
+        for target in (
+            skip,
+            nav.get_by_role("link", name="Allegro — Overview"),
+            page.locator(".caller-environment-card"),
+            overview,
+        ):
+            page.keyboard.press("Tab")
+            expect(target).to_be_focused()
+            expect_ring(page)
+        expect_shell_contrast(page)
+        page.set_viewport_size({"width": 1181, "height": 760})
+        expect(nav).to_have_css("width", "236px")
+        for width in (1180, 1100, 768):
+            page.set_viewport_size({"width": width, "height": 760})
+            expect(nav).to_have_css("width", "64px")
+            expect(overview).to_be_focused()
+            expect(overview).to_have_accessible_name("Overview, 2 warnings")
+            expect(overview.locator(".allegro-badge")).to_be_hidden()
+            expect(page.locator(".caller-name")).to_be_hidden()
+            expect(page.locator(".caller-avatar")).to_be_visible()
+            expect(nav.locator(".caller-nav-group").first).to_be_hidden()
+            expect(menu).to_be_hidden()
+        expect(page.get_by_role("tooltip")).to_have_text("Overview, 2 warnings")
+        page.get_by_test_id("nav-studio").hover()
+        expect(page.get_by_role("tooltip")).to_have_text("Agent Studio")
+        page.mouse.move(400, 300)
+        tab_to(page, account)
+        expect_ring(page)
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("menuitem", name="Profile")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(account).to_be_focused()
+        page.keyboard.press("Tab")
+        pill = page.locator(".caller-environment-pill")
+        expect(pill).to_be_focused()
+        expect(page.get_by_role("tooltip")).to_contain_text(DISPLAY["description"])
+        page.keyboard.press("Tab")
+        expect(page.get_by_test_id("theme-toggle")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect_button(page, OTHER[theme])
+        expect_theme(page, OTHER[theme])
+        pill.hover()
+        expect(page.get_by_role("tooltip")).to_contain_text(DISPLAY["name"])
+        page.mouse.move(400, 300)
+        page.set_viewport_size({"width": 767, "height": 760})
+        expect(nav).to_be_hidden()
+        expect(menu).to_be_visible()
+        page.set_viewport_size({"width": 360, "height": 500})
+        page.reload(wait_until="networkidle")
+        for target in (skip, menu, pill):
+            page.keyboard.press("Tab")
+            expect(target).to_be_focused()
+            expect_ring(page)
+        expect(page.locator(".caller-tenant")).to_be_hidden()
+        expect(banner.locator("[aria-current]")).to_have_text("Overview")
+        expect(pill).to_have_text("TST")
+        for target in (
+            menu,
+            pill,
+            banner.locator("[aria-current]"),
+            page.get_by_test_id("theme-toggle"),
+        ):
+            expect(target).to_be_in_viewport(ratio=1)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("Enter")
+        expect(menu).to_have_attribute("aria-expanded", "true")
+        expect(nav).to_be_visible()
+        expect(page.locator(".caller-name")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        tab_to(page, account)
+        page.keyboard.press("Space")
+        expect(page.get_by_role("menuitem", name="Profile")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(account).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(nav).to_be_hidden()
+        expect(menu).to_be_focused()
+        page.set_viewport_size({"width": 768, "height": 300})
+        expect(nav.get_by_role("link", name="Allegro — Overview")).to_be_focused()
+        assert nav.evaluate("el => el.scrollHeight > el.clientHeight")
+        page.set_viewport_size({"width": 360, "height": 640})
+        expect(menu).to_be_focused()
+        page.keyboard.press("Space")
+        tab_to(page, page.get_by_test_id("nav-status"))
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
+        expect(nav).to_be_hidden()
+        expect(main).to_be_focused()
+        expect(banner.locator("[aria-current]")).to_have_text("Status")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.set_viewport_size({"width": 360, "height": 300})
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        expect(menu).to_be_in_viewport()
+        menu.click()
+        expect(nav.get_by_role("link", name="Allegro — Overview")).to_be_in_viewport()
+        page.set_viewport_size({"width": 1100, "height": 760})
+        account.click()
+        page.get_by_role("menuitem", name="Profile").click()
+        dialog = page.get_by_role("dialog", name="Profile")
+        expect(dialog.get_by_role("button", name="Close")).to_be_focused()
+        page.set_viewport_size({"width": 360, "height": 640})
+        page.keyboard.press("Escape")
+        expect(account).to_be_focused()
+        expect(account).to_be_in_viewport()
     finally:
         context.close()
 
