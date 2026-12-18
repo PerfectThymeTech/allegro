@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -78,3 +78,6 @@ on the human's behalf.
 - 2026-12-18 — resumed: T011
 - 2026-12-18 — implement session: T011–T012 (Phase 6: Cross-cutting verification)
 - 2026-12-18 — T011: Documented shipped and isolated routes, role checks, session and keyboard behavior, page IDs, rollback and the fixture tests. Configuration, endpoint and community procedures still use the active routes. verify_docs.py passed: 283 documents, 111 Mermaid diagrams rendered.
+- 2026-12-18 — T012: Verified 40792d6 plus the T012 tests against T001. Legacy ignores absent, incomplete, invalid or complete labels. The candidate review cannot authorize a legacy rollback. Export routes and titles match again after restoration; the same tab returned from Channels to Settings with legacy page probe, profile fields, navigation and tester denial (403). The image export defaults to LEGACY and no checked-in environment binds shell_v2.
+- 2026-12-18 — T012 checks passed: entrypoint and browser rollback, ci.py quick, check (1,242 tools passed, 5 skipped), frontend, test (1,154 backend with the existing socket warning; management passed), e2e (6 passed), verify_terraform.py check (81 native tests plus scan) and test_images.py (both Linux images, offline startup, login at 360/768/1440 and start address). Fresh head CI, publication safeguards and independent code and spec reviews remain required. No deployment, activation or live checks.
+- 2026-12-18 — implementation complete

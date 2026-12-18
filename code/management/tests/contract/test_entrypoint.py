@@ -13,7 +13,8 @@ from management_app.live import (
     build_live_management,
     reviewed_fingerprint,
 )
-from management_app.management_app import create_app_from_environment
+from management_app.management_app import create_app_from_environment, export_app
+from management_app.page_registry import V2
 from management_app.settings import Settings, StartupError
 from tests.unit.test_live_settings import DISPLAY, complete, load
 
@@ -114,7 +115,15 @@ def test_local_mode_keeps_the_existing_shell(monkeypatch: pytest.MonkeyPatch) ->
     assert not isinstance(create_app_from_environment(), LiveManagementApplication)
 
 
-@pytest.mark.parametrize("labels", [{}, DISPLAY, {"CALLER_TENANT_DISPLAY_NAME": "bad\nlabel"}])
+@pytest.mark.parametrize(
+    "labels",
+    [
+        {},
+        DISPLAY,
+        {"CALLER_TENANT_DISPLAY_NAME": "bad\nlabel"},
+        DISPLAY | {"CALLER_ENVIRONMENT_CODE": " "},
+    ],
+)
 def test_legacy_release_ignores_shell_settings_on_upgrade_and_rollback(monkeypatch, labels):
     for name in ("CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"):
         monkeypatch.delenv(name, raising=False)
@@ -123,6 +132,30 @@ def test_legacy_release_ignores_shell_settings_on_upgrade_and_rollback(monkeypat
     assert settings.live().display is None
     assert fingerprint_of(values) == UNBOUND_FINGERPRINT
     settings.require_fingerprint(reviewed_fingerprint(settings.live()))
+
+
+def test_rollback_restores_the_export_and_requires_the_legacy_review(monkeypatch):
+    for name in ("CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"):
+        monkeypatch.delenv(name, raising=False)
+    legacy = complete() | {"CALLER_REVIEWED_FINGERPRINT": UNBOUND_FINGERPRINT}
+    load(monkeypatch, legacy)
+    baseline = export_app()._unevaluated_pages
+
+    candidate = legacy | DISPLAY
+    candidate["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(candidate, registry=V2)
+    settings = load(monkeypatch, candidate)
+    settings.require_fingerprint(reviewed_fingerprint(settings.live(registry=V2)))
+    assert "channels" in export_app(registry=V2)._unevaluated_pages
+    with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
+        settings.require_fingerprint(reviewed_fingerprint(settings.live()))
+
+    restored = load(monkeypatch, legacy)
+    restored.require_fingerprint(reviewed_fingerprint(restored.live()))
+    pages = export_app()._unevaluated_pages
+    assert [(path, page.title) for path, page in pages.items()] == [
+        (path, page.title) for path, page in baseline.items()
+    ]
+    assert "settings" in pages and "channels" not in pages
 
 
 def test_only_a_bound_recording_store_changes_the_reviewed_manifest(monkeypatch) -> None:

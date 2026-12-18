@@ -45,7 +45,7 @@ sidebar, rail and mobile Menu without losing focus or hiding page context.
 ## Phase 6: Cross-cutting verification
 
 - [X] T011 Document both modes, roles, Mermaid route flow, session, events and operational boundaries in `docs/management-frontend.md` and `docs/runbooks/monitoring.md`. Check `docs/{configuration-guide,conversation-endpoints,testing}.md` and `docs/runbooks/communities.md` for affected steps only. Verify with `verify_docs.py` (Project checks): links resolve and diagrams render; legacy instructions remain accurate until separate activation.
-- [ ] T012 Prove upgrade and rollback in `tests/contract/test_entrypoint.py` and `tests/browser/test_frame.py` against T001 (FR-013, SC-005). Follow `specs/127-app-shell-v2/quickstart.md`; run `ci.py check`, `ci.py frontend`, `ci.py test`, `ci.py e2e` and `test_images.py` (Project checks). Confirm the shipped image still serves legacy and no checked-in environment enables v2. Record results and outstanding independent CI/review evidence in `specs/127-app-shell-v2/gates.md`; no live operations.
+- [X] T012 Prove upgrade and rollback in `tests/contract/test_entrypoint.py` and `tests/browser/test_frame.py` against T001 (FR-013, SC-005). Follow `specs/127-app-shell-v2/quickstart.md`; run `ci.py check`, `ci.py frontend`, `ci.py test`, `ci.py e2e` and `test_images.py` (Project checks). Confirm the shipped image still serves legacy and no checked-in environment enables v2. Record results and outstanding independent CI/review evidence in `specs/127-app-shell-v2/gates.md`; no live operations.
 
 ## Dependencies and implementation strategy
 

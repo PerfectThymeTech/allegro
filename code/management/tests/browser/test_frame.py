@@ -503,6 +503,42 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         context.close()
 
 
+def test_rollback_restores_the_legacy_bookmark_and_permissions(
+    browser: Browser, frame_host, candidate_host
+):
+    from tests.unit.test_session_profile import LEGACY_PROFILE_FIELDS
+
+    with browser.new_context(ignore_https_errors=True) as context:
+        page = context.new_page()
+        for host, page_id, title in (
+            (frame_host, "settings", "Settings | Allegro"),
+            (candidate_host, "channels", "Channels · TST · Allegro Console"),
+            (frame_host, "settings", "Settings | Allegro"),
+        ):
+            origin = host["ui"]
+            assert context.request.get(origin + "/_test/login/frame-one").ok
+            with page.expect_response(origin + "/auth/session?page=" + page_id) as probe:
+                page.goto(origin + "/settings")
+            expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+            expect(page).to_have_title(title)
+            assert page.url.rstrip("/") == origin + "/" + page_id
+            profile = probe.value.json()
+            if host is candidate_host:
+                assert profile["tenantDisplayName"] == DISPLAY["tenant"]
+                assert "channels" in profile["pages"]
+            else:
+                assert_no_display_labels(page)
+                assert profile["pages"] == list(NAV)
+                assert visible_nav(page) == list(NAV.values())
+                assert set(profile) == LEGACY_PROFILE_FIELDS
+
+        assert context.request.get(frame_host["ui"] + "/_test/login/frame-two?roles=tester").ok
+        page.reload()
+        expect(page.get_by_role("heading", name="Role required")).to_be_visible()
+        assert visible_nav(page) == ["Dashboard", "Status"]
+        assert context.request.get(frame_host["ui"] + "/v2/configuration").status == 403
+
+
 def test_sign_in_reaches_the_first_page_quickly(browser: Browser, frame_host):
     durations = []
     for _ in range(20):
