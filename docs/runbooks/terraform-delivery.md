@@ -68,6 +68,10 @@ variable through the environment, and is never printed.
 
 ## Repeat and drift checks
 
+For `int` also verify the [empty evaluation storage boundary](evaluation.md).
+No new rights, data, deletion or workload changes are part of that selection.
+Stop on any unexpected effect or missing isolation and cost evidence.
+
 `expect_no_changes: true` fails the plan when it contains any change. Run it after an apply to prove that a second
 run changes nothing, and periodically to find drift.
 

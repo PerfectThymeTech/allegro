@@ -12,6 +12,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import validate_environment as validator  # noqa: E402
+import verify_terraform as terraform  # noqa: E402
 
 INT = validator.ENVIRONMENTS / "int"
 
@@ -81,6 +82,163 @@ def test_recordings_require_a_dedicated_account_and_explicit_int_only_enablement
     ):
         mutate(base, setting, invalid)
         assert any(key.startswith(setting) for key, _ in problems(base))
+
+
+def test_evaluation_selects_empty_storage_only(base):
+    app = read(base)["app_environment"]
+    assert app["evaluation"] == {"storage_account": "callerintevaluation"}
+    assert "recordings" not in app
+    mutate(base, "environment.location", "eastus2")
+    assert ("environment.location", "invalid_format") in problems(base)
+
+
+@pytest.mark.parametrize("off", [KeyError, None], ids=["omitted", "null"])
+def test_evaluation_upgrade_repeat_and_unapplied_rollback(base, off):
+    selected = read(base)
+    mutate(base, "app_environment.evaluation", off)
+    original = read(base)
+    for fixture in (original, selected, selected, original):
+        write(base, fixture)
+        assert not problems(base)
+        assert read(base) == fixture
+
+
+@pytest.mark.parametrize(
+    ("invalid", "suffix", "problem"),
+    [
+        ({}, ".storage_account", "missing"),
+        (False, "", "invalid_format"),
+        ([], "", "invalid_format"),
+        ("obsolete-input", "", "invalid_format"),
+    ],
+)
+def test_malformed_evaluation_fails_without_echoing_values(base, invalid, suffix, problem):
+    setting = "app_environment.evaluation"
+    mutate(base, setting, invalid)
+    report = validator.validate("int", base=base)
+    assert [(e["setting"], e["problem"]) for e in report.errors] == [(setting + suffix, problem)]
+    assert "obsolete-input" not in json.dumps(report.errors)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"name": "ca-test"},
+        {"key_id": "eval-1"},
+        {"catalogue": {}},
+        {"image_digest": "sha256:" + "a" * 64},
+        {"bind_management": False},
+        {"bind_management": True},
+        {"allow_real": True},
+        {"public_access": True},
+        {"model": "unexpected"},
+    ],
+)
+def test_evaluation_rejects_non_storage_settings(base, extra):
+    setting = "app_environment.evaluation"
+    mutate(base, setting, {"storage_account": "callerintevaluation"} | extra)
+    assert (setting, "unknown_key") in problems(base)
+
+
+@pytest.mark.parametrize("account", [123, None, "not-an-account", "ab", "a" * 25])
+def test_evaluation_requires_a_storage_name(base, account):
+    mutate(base, "app_environment.evaluation", {"storage_account": account})
+    assert ("app_environment.evaluation.storage_account", "invalid_format") in problems(base)
+
+
+def test_evaluation_cannot_reuse_recording_or_state_storage(base):
+    setting = "app_environment.evaluation.storage_account"
+    mutate(base, "app_environment.recordings", {"account_name": "callerintrecordings"})
+    for name in ("callerintrecordings", read(base)["state"]["storage_account_name"]):
+        mutate(base, setting, name)
+        assert (setting, "must_differ") in problems(base)
+
+
+@pytest.fixture(scope="module")
+def evaluation_plans(tmp_path_factory):
+    # Use only independent provider-mocked plans. Never persist or print their contents.
+    result = terraform.execute(
+        terraform.require_toolchain(),
+        ["test", "-json", "-verbose", f"-filter={Path('tests/evaluation.tftest.hcl')}"],
+        directory=terraform.BASE / "app_environment",
+        values=terraform.verification_environment(tmp_path_factory.mktemp("evaluation")),
+    )
+    terraform.native_test_count(result.stdout)
+    graphs = {}
+    outputs = {}
+    for event in map(json.loads, result.stdout.splitlines()):
+        if event["type"] != "test_plan" or "resource_changes" not in event["test_plan"]:
+            continue
+        name = event["@testrun"]
+        plan = event["test_plan"]
+        graphs[name] = {item["address"]: item["change"] for item in plan["resource_changes"]}
+        outputs[name] = plan["output_changes"]
+    return graphs, outputs
+
+
+def test_evaluation_mock_upgrade_adds_only_private_storage(evaluation_plans):
+    graphs, outputs = evaluation_plans
+    original = graphs["evaluation_omitted"]
+    selected = graphs["int_only_adds_empty_storage"]
+    containers = "module.data_store.azurerm_cosmosdb_sql_container.this"
+    storage = "module.evaluation_storage[0]"
+    endpoint = "module.evaluation_endpoint[0].azurerm_private_endpoint.this"
+    additions = {
+        f"{storage}.azapi_resource.account",
+        f"{storage}.azapi_update_resource.blobs",
+        f"{storage}.azapi_resource.container",
+        endpoint,
+        f'{containers}["evaluation-control"]',
+        f'{containers}["evaluation-records"]',
+        f'{containers}["evaluation-audit"]',
+    }
+    assert not any("evaluation" in address for address in original)
+    store = read(validator.ENVIRONMENTS)["app_environment"]["data_store"]
+    assert {
+        change["after"]["name"]: change["after"]["default_ttl"]
+        for address, change in original.items()
+        if address.startswith(containers)
+    } == {
+        "configuration": -1,
+        "configuration-audit": store["configuration_audit_ttl"],
+        "call-sessions": store["call_session_ttl"],
+        "call-audit": store["call_audit_ttl"],
+        "text-conversations": -1,
+    }
+    assert selected.keys() - original.keys() == additions
+    assert all(selected[key]["actions"] == ["create"] for key in additions)
+    assert not {key for key in original if original[key] != selected.get(key)}
+
+    # The ordered IDs are checked separately with deterministic overrides in HCL.
+    upgraded = copy.deepcopy(outputs["int_only_adds_empty_storage"])
+    for key in ("after", "after_unknown"):
+        upgraded["environment_manifest"][key]["private_endpoints"].pop()
+    baseline = outputs["evaluation_omitted"]
+    assert upgraded.keys() == baseline.keys()
+    assert not {key for key in baseline if upgraded[key] != baseline[key]}
+
+    service = selected[endpoint]["after"]
+    assert service["location"] == "swedencentral"
+    assert service["subnet_id"].endswith("/virtualNetworks/vnet/subnets/private")
+    (connection,) = service["private_service_connection"]
+    assert connection["subresource_names"] == ["blob"]
+    (zone_group,) = service["private_dns_zone_group"]
+    (zone,) = zone_group["private_dns_zone_ids"]
+    assert zone.endswith("/privateDnsZones/privatelink.blob.core.windows.net")
+
+
+@pytest.mark.parametrize(
+    ("run", "reference"),
+    [
+        ("repeat_selection", "int_only_adds_empty_storage"),
+        ("rollback_unapplied_selection", "evaluation_omitted"),
+    ],
+)
+def test_evaluation_mock_resources_and_outputs_do_not_drift(evaluation_plans, run, reference):
+    for snapshots in evaluation_plans:
+        before, after = snapshots[reference], snapshots[run]
+        assert before.keys() == after.keys()
+        assert not {key for key in before if before[key] != after[key]}
 
 
 @pytest.mark.parametrize(
@@ -373,13 +531,15 @@ def clone(base: Path, name: str) -> None:
         path.write_text(json.dumps(backend))
 
 
-def test_second_environment_with_distinct_names_and_capture_off_is_valid(base):
+@pytest.fixture
+def distinct_dev(base):
     clone(base, "dev")
     data = read(base, "dev")
     data["environment"]["subscription_id"] = "00000000-0000-4000-8000-0000000000aa"
     data["state"]["storage_account_name"] = "callerdevstate0001"
     data["app_environment"]["recordings"] = {"account_name": "callerdevrecordings"}
     data["app_environment"]["data_store"]["name"] = "cosmos-caller-dev"
+    data["app_environment"].pop("evaluation")
     data["app_environment"]["secret_store"]["name"] = "kv-caller-dev"
     data["app_environment"]["model"]["account_name"] = "aif-caller-dev"
     write(base, data, "dev")
@@ -388,7 +548,25 @@ def test_second_environment_with_distinct_names_and_capture_off_is_valid(base):
         backend = json.loads(path.read_text())
         backend["storage_account_name"] = "callerdevstate0001"
         path.write_text(json.dumps(backend))
+    return data
+
+
+def test_second_environment_with_distinct_names_and_capture_off_is_valid(base, distinct_dev):
     assert validator.validate(None, base=base).errors == []
+
+
+def test_evaluation_rejects_non_int_selection(base, distinct_dev):
+    data = distinct_dev
+    data["app_environment"]["evaluation"] = {"storage_account": "callerdevtest"}
+    write(base, data, "dev")
+    assert problems(base, "dev") == {("app_environment.evaluation", "invalid_format")}
+
+
+@pytest.mark.parametrize("account", ["callerdevstate0001", "callerdevrecordings"])
+def test_evaluation_cannot_reuse_another_environments_storage(base, distinct_dev, account):
+    setting = "app_environment.evaluation.storage_account"
+    mutate(base, setting, account)
+    assert problems(base) == {(setting, "duplicate_across_environments")}
 
 
 def test_cross_environment_clashes_are_reported(base):
@@ -399,6 +577,7 @@ def test_cross_environment_clashes_are_reported(base):
     found = problems(base, None)
     assert ("environment.subscription_id", "duplicate_across_environments") in found
     assert ("state.storage_account_name", "duplicate_across_environments") in found
+    assert ("app_environment.evaluation.storage_account", "duplicate_across_environments") in found
     assert ("app_environment.recordings.account_name", "duplicate_across_environments") in found
     assert ("app_environment.recordings.enabled", "invalid_format") in found
 
@@ -407,6 +586,7 @@ def test_other_environment_problems_are_reported_only_for_itself(base):
     clone(base, "dev")
     data = read(base, "dev")
     data["environment"]["subscription_id"] = "00000000-0000-4000-8000-0000000000bb"
+    data["app_environment"].pop("evaluation")
     data["app_environment"].pop("recordings", None)
     data["app_environment"]["data_store"]["name"] = "cosmos-caller-dev"
     data["app_environment"]["secret_store"]["name"] = "kv-caller-dev"

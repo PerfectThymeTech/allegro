@@ -121,6 +121,9 @@ variable "app_environment" {
       })
     })
 
+    # Preserve unknown keys and raw types for validation before object conversion.
+    evaluation = optional(any)
+
     data_store = object({
       name                    = string
       backup_tier             = optional(string, "Continuous7Days")
@@ -176,6 +179,20 @@ variable "app_environment" {
       })
     })
   })
+
+  validation {
+    condition = var.app_environment.evaluation == null ? true : try(
+      length(keys(var.app_environment.evaluation)) == 1 &&
+      jsonencode(var.app_environment.evaluation.storage_account) == jsonencode(tostring(var.app_environment.evaluation.storage_account)) &&
+      can(regex("^[a-z0-9]{3,24}$", var.app_environment.evaluation.storage_account)) &&
+      var.app_environment.evaluation.storage_account != var.state.storage_account_name &&
+      var.app_environment.evaluation.storage_account != try(var.app_environment.recordings.account_name, null) &&
+      var.environment.name == "int" &&
+      var.environment.location == "swedencentral",
+      false
+    )
+    error_message = "app_environment.evaluation accepts only a distinct storage_account string of 3-24 lowercase letters or digits in the int environment in Sweden Central."
+  }
 
   validation {
     condition = var.app_environment.recordings == null ? true : (
