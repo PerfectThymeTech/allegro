@@ -20,6 +20,7 @@ from management_app.components.brand import brand_mark
 from management_app.components.control_styles import control_styles
 from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
+from management_app.page_registry import RELEASE, Page, Registry
 from management_app.security import PAGE_ROUTES
 from management_app.theme import NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
@@ -77,8 +78,15 @@ function callerSessionStatus(session, page) {
     if (page && !session.pages.includes(page)) return "role_required";
     return "allowed";
 }
-function CallerSessionProbe({page}) {
+function CallerSessionProbe({page, titleStem}) {
+    const session = useCallerSession();
     useEffect(() => { callerLoadSession(page); }, [page]);
+    useEffect(() => {
+        if (!titleStem) return;
+        const code = session?.environmentCode;
+        document.title = code ? `${titleStem} · ${code} · Allegro Console` : "Allegro Console";
+        return () => { document.title = "Allegro Console"; };
+    }, [titleStem, session]);
     return null;
 }
 function CallerSessionGate({when, page, children}) {
@@ -126,6 +134,7 @@ function callerSignOut() {
     const session = callerSessionStore.value;
     const done = () => {
         try { window.sessionStorage.clear(); } catch (error) {}
+        ++callerSessionStore.sequence;
         callerPublishSession(null);
         window.location.assign("%(login)s");
     };
@@ -187,6 +196,19 @@ function CallerDelayed({active, delay = 1000, children}) {
 }
 """
 
+ENVIRONMENT_CODE = """
+function CallerEnvironment({card, children}) {
+    const session = useCallerSession();
+    if (!session?.environmentCode) return null;
+    const explanation = `${session.environmentName} · ${session.environmentDescription}`;
+    return createElement(EnvironmentTooltip, {content: explanation},
+        createElement("span", {
+            className: card ? "caller-environment-card" : "caller-environment-pill",
+            tabIndex: 0, role: "group", "aria-label": `Environment: ${session.environmentCode}`
+        }, children));
+}
+"""
+
 FRAME_CSS = f"""
 .caller-frame {{ display: grid; grid-template-columns: {SIDEBAR_WIDTH} minmax(0, 1fr);
   grid-template-rows: auto 1fr; min-height: 100vh; }}
@@ -226,6 +248,40 @@ FRAME_CSS = f"""
 }}
 """
 
+SHELL_CSS = f"""
+.caller-shell {{ grid-template-columns: {var("nav-w")} minmax(0, 1fr); }}
+.caller-shell::before {{ content: ""; position: fixed; inset: 0 0 auto; height: 2px;
+  background: {var("tempo")}; z-index: 10; pointer-events: none; }}
+.caller-shell .caller-sidebar {{ grid-area: 1 / 1 / 3 / 2; position: sticky; top: 0;
+  height: 100vh; overflow-y: auto; padding: 14px 12px 12px; }}
+.caller-shell .caller-topbar {{ grid-column: 2; display: flex; align-items: center; gap: 12px;
+  position: sticky; top: 0; z-index: 2; min-height: {var("top-h")}; padding: 0 24px;
+  background: {var("surface")}; border-bottom: 1px solid {var("line")}; }}
+.caller-environment-card, .caller-environment-pill, .caller-environment-tag {{
+  display: flex; align-items: center; gap: 8px; }}
+.caller-environment-card {{ padding: 8px 10px; margin: 12px 0; overflow-wrap: anywhere;
+  border: 1px solid {var("warn-line")}; border-radius: {var("r-10")};
+  background: {var("warn-ghost")}; }}
+.caller-environment-tag {{ flex: none; gap: 6px; min-height: 22px; padding: 0 7px;
+  color: {var("warn-ink")}; background: {var("warn-soft")}; border-radius: {var("r-6")};
+  font-weight: {var("fw-700")}; font-size: {var("fs-11")}; font-family: {var("mono")}; }}
+.caller-environment-pill .caller-environment-tag {{ border-radius: {var("r-pill")}; }}
+.caller-environment-tag::before {{ content: ""; width: 6px; height: 6px;
+  border-radius: {var("r-pill")}; background: {var("warn")}; }}
+.caller-breadcrumb {{ display: flex; align-items: center; gap: 8px; min-width: 0; }}
+.caller-tenant {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.caller-breadcrumb [aria-current] {{ flex: none; font-weight: {var("fw-600")}; }}
+@media (max-width: 768px) {{
+  .caller-breadcrumb > :not([aria-current]) {{ display: none; }}
+  .caller-shell .caller-topbar {{ gap: 8px; padding: 0 12px; }}
+}}
+@media (max-width: {NARROW_BREAKPOINT_PX - 1}px) {{
+  .caller-shell {{ grid-template-columns: auto minmax(0, 1fr); }}
+  .caller-shell .caller-sidebar {{ grid-area: 2 / 1 / 3 / -1; height: auto; }}
+  .caller-shell main {{ grid-column: 1 / -1; }}
+}}
+"""
+
 
 def _frame_code() -> str:
     routes = "[" + ", ".join(f'"{route}"' for route in PAGE_ROUTES.values()) + "]"
@@ -248,6 +304,22 @@ class _FrameComponent(rx.Component):
 class SessionProbe(_FrameComponent):
     tag = "CallerSessionProbe"
     page: rx.Var[str]
+    title_stem: rx.Var[str]
+
+
+class Environment(_FrameComponent):
+    tag = "CallerEnvironment"
+    card: rx.Var[bool]
+
+    def add_imports(self) -> ImportDict:
+        return {
+            "@radix-ui/themes": [
+                ImportVar(tag="Tooltip", alias="EnvironmentTooltip", install=False)
+            ]
+        }
+
+    def add_custom_code(self) -> list[str]:
+        return [ENVIRONMENT_CODE]
 
 
 class SessionGate(_FrameComponent):
@@ -355,6 +427,68 @@ def _top_bar(page: str) -> rx.Component:
     )
 
 
+def _environment(*, card: bool) -> rx.Component:
+    return Environment.create(
+        rx.el.span(
+            SessionText.create(field="environmentCode"), class_name="caller-environment-tag"
+        ),
+        rx.el.span(
+            rx.el.strong(SessionText.create(field="environmentName")),
+            rx.el.span(
+                SessionText.create(field="environmentDescription"),
+                display="block",
+                font_size=var("fs-11-5"),
+                color=var("fg-subtle"),
+            ),
+        )
+        if card
+        else None,
+        card=card,
+    )
+
+
+def _shell_sidebar(home: Page) -> rx.Component:
+    return Menu.create(
+        rx.link(
+            brand_mark("34px", var("r-10")),
+            rx.el.span(
+                rx.el.strong("Allegro", font_family=var("font-d"), font_size=var("fs-17")),
+                rx.el.span(
+                    "Voice and text agents",
+                    display="block",
+                    font_size=var("fs-11-5"),
+                    color=var("fg-subtle"),
+                ),
+            ),
+            href=home.route,
+            aria_label=f"Allegro — {home.label}",
+        ),
+        _environment(card=True),
+        label="Menu",
+    )
+
+
+def _shell_header(page: Page) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.header(
+            _environment(card=False),
+            rx.el.nav(
+                rx.el.span(
+                    SessionText.create(field="tenantDisplayName"), class_name="caller-tenant"
+                ),
+                rx.icon("chevron-right", size=14, aria_hidden="true"),
+                rx.el.span(page.breadcrumb, aria_current="page"),
+                aria_label="Breadcrumb",
+                class_name="caller-breadcrumb",
+            ),
+            rx.spacer(),
+            theme_toggle(),
+            class_name="caller-topbar",
+        ),
+    )
+
+
 def message_page(heading: str, text: str, *extra: rx.Component) -> rx.Component:
     return cast(
         rx.Component,
@@ -382,19 +516,29 @@ def _loading() -> rx.Component:
     )
 
 
-def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
+def frame(
+    page: str, content: Callable[[], rx.Component], *, registry: Registry = RELEASE
+) -> rx.Component:
     """The whole page for `page`: gate, login, no access, role required or the frame."""
     from management_app.components.session_warning import session_warning
     from management_app.pages.login import login_view
 
-    if page not in PAGE_ROUTES:
+    current = next((entry for entry in registry.pages if entry.id == page), None)
+    if current is None:
         raise ValueError("unknown_page")
+    chrome = (
+        (_shell_sidebar(registry.pages[0]), _shell_header(current))
+        if registry.v2
+        else (_top_bar(page), _sidebar(page))
+    )
     return cast(
         rx.Component,
         rx.box(
-            rx.el.style(FRAME_CSS),
-            control_styles() if page in {"communities", "settings", "status"} else None,
-            SessionProbe.create(page=page),
+            rx.el.style(FRAME_CSS + (SHELL_CSS if registry.v2 else "")),
+            control_styles()
+            if page in {"communities", "settings", "studio", "channels", "status"}
+            else None,
+            SessionProbe.create(page=page, title_stem=current.title if registry.v2 else ""),
             gate("loading", _loading()),
             gate("anonymous", login_view()),
             gate(
@@ -414,8 +558,7 @@ def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
             gate(
                 "signed_in",
                 rx.box(
-                    _top_bar(page),
-                    _sidebar(page),
+                    *chrome,
                     rx.el.main(
                         LeaveNotice.create(),
                         gate(
@@ -432,7 +575,7 @@ def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
                         role="main",
                     ),
                     session_warning(),
-                    class_name="caller-frame",
+                    class_name="caller-frame caller-shell" if registry.v2 else "caller-frame",
                 ),
                 page=page,
             ),

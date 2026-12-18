@@ -235,6 +235,54 @@ def test_default_export_keeps_legacy_routes_and_titles_in_order():
     ]
 
 
+def test_candidate_home_is_neutral_and_contains_no_configured_labels(monkeypatch):
+    from management_app.management_app import create_app, export_app
+    from management_app.page_registry import V2
+    from tests.unit.test_live_settings import DISPLAY
+
+    for key, value in DISPLAY.items():
+        monkeypatch.setenv(key, value)
+    pages = export_app(registry=V2)._unevaluated_pages
+    assert pages["index"].title == "Allegro Console"
+    assert pages["login"].title == "Sign in | Allegro"
+    home = pages["index"].component()
+    exported = str(home.render()) + str(home._get_all_custom_code())
+    assert "environmentCode" in exported and "tenantDisplayName" in exported
+    assert not any(value in exported for value in DISPLAY.values())
+    assert "tenantDisplayName" not in str(pages["login"].component().render())
+    health = create_app(registry=V2)._unevaluated_pages
+    assert list(health) == ["index", "login"]
+    assert health["index"].title == "Dashboard | Allegro"
+
+
+@pytest.mark.parametrize("page_id", ["overview", "studio", "channels", "test", "status"])
+def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
+    import reflex as rx
+
+    from management_app.components.frame import frame
+    from management_app.page_registry import V2
+
+    page = next(item for item in V2.pages if item.id == page_id)
+    component = frame(page.id, lambda: rx.text("content"), registry=V2)
+    rendered = str(component.render())
+    assert "CallerSessionProbe" in rendered and f'titleStem:"{page.title}"' in rendered
+    assert "Breadcrumb" in rendered and "aria-current" in rendered and '"page"' in rendered
+    assert f'"{page.breadcrumb}"' in rendered
+    assert "Voice and text agents" in rendered and "var(--tempo)" in rendered
+    assert rendered.count("CallerEnvironment") == 2
+    assert "Switch to" in rendered
+    for field in (
+        "environmentCode",
+        "environmentName",
+        "environmentDescription",
+        "tenantDisplayName",
+    ):
+        assert field in rendered
+    code = "\n".join(component._get_all_custom_code())
+    assert "document.title" in code and "· Allegro Console" in code
+    assert "innerHTML" not in code
+
+
 def test_the_management_api_is_titled_allegro_management():
     from management_app.health import create_health_api
     from management_app.settings import Settings

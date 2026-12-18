@@ -33,11 +33,11 @@ if TYPE_CHECKING:
     from management_app.state.editor_draft import EditorServices
 
 
-def index() -> rx.Component:
+def index(registry: Registry = RELEASE) -> rx.Component:
     from management_app.components.frame import frame
     from management_app.pages.dashboard import dashboard_content
 
-    return frame("dashboard", dashboard_content)
+    return frame(registry.pages[0].id, dashboard_content, registry=registry)
 
 
 def create_app(
@@ -80,13 +80,12 @@ def create_app(
         )
         application.app_wraps[(5, "Overlay")] = _signed_in_overlay
         application.register_lifespan_task(lifecycle, api=api, settings=configuration)
-        home = (registry if editor is not None else RELEASE).pages[0]
+        selected = registry if editor is not None else RELEASE
+        home = selected.pages[0]
         application.add_page(
-            index,
+            lambda: index(selected),
             route=home.route,
-            title="Allegro Console"
-            if editor is not None and registry.v2
-            else f"{home.title} | Allegro",
+            title="Allegro Console" if selected.v2 else f"{home.title} | Allegro",
         )
         application.add_page(login_page, route="/login", title="Sign in | Allegro")
         if editor is not None:
