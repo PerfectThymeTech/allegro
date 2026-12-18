@@ -6,6 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACT = ROOT / "specs/004-int-environment-setup/contracts/application-settings.md"
 TERRAFORM = ROOT / "code/infra/terraform/app_environment/container_apps.tf"
+RECORDING_STORE = {"CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"}
+RECORDING_FLAG = "CALLER_TEST_RECORDING_ENABLED"
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -31,12 +33,18 @@ def terraform_names(module: str) -> set[str]:
     text = TERRAFORM.read_text(encoding="utf-8")
     block = re.search(rf'module "{module}" \{{(.*?)\n\}}\n', text, re.DOTALL)
     assert block is not None
-    names: set[str] = set()
-    for key in ("settings", "secret_references"):
-        part = re.search(rf"{key}\s*=\s*\{{(.*?)\n  \}}", block.group(1), re.DOTALL)
-        if part:
-            names.update(re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=", part.group(1), re.MULTILINE))
-    return names
+    bodies = [block.group(1)]
+    merged = re.search(r"settings\s*=\s*merge\((.*?)\{", block.group(1), re.DOTALL)
+    assert merged is not None
+    for local in re.findall(r"local\.(\w+)", merged.group(1)):
+        optional = re.search(
+            rf"^  {local}\s*= local\.recordings == null \? \{{\}} : \{{(.*?)\n  \}}",
+            text,
+            re.MULTILINE | re.DOTALL,
+        )
+        assert optional is not None
+        bodies.append(optional.group(1))
+    return set(re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=", "\n".join(bodies), re.MULTILINE))
 
 
 def application_names(path: Path) -> set[str]:
@@ -52,15 +60,18 @@ def application_names(path: Path) -> set[str]:
 def test_runtime_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Runtime")
     assert expected, "the contract table was not found"
-    assert terraform_names("runtime_app") == expected
-    assert application_names(ROOT / "code/backend/src/caller_runtime/settings.py") == expected
+    assert terraform_names("runtime_app") == expected | RECORDING_STORE | {RECORDING_FLAG}
+    runtime = application_names(ROOT / "code/backend/src/caller_runtime/settings.py")
+    assert runtime == expected | RECORDING_STORE | {RECORDING_FLAG}
 
 
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Management")
     assert expected, "the contract table was not found"
-    assert terraform_names("management_app") == expected
-    assert application_names(ROOT / "code/management/management_app/settings.py") == expected
+    assert terraform_names("management_app") == expected | RECORDING_STORE
+    management = application_names(ROOT / "code/management/management_app/settings.py")
+    assert management == expected | RECORDING_STORE
+    assert RECORDING_FLAG not in management
 
 
 def test_the_two_secret_settings_are_only_key_vault_references_in_terraform() -> None:

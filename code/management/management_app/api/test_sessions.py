@@ -13,19 +13,22 @@ import json
 import math
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Any, Protocol
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket
 from starlette.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
+from management_app.adapters.runtime_status_client import STATUS_SECONDS
 from management_app.api.configuration import unique_object
 from management_app.api.problems import problem_response
+from management_app.api.status import CACHE_SECONDS
 from management_app.models.test_session import (
     Authenticate,
+    RecordingRequest,
     StartPermit,
     TicketRequest,
     TicketResponse,
@@ -80,6 +83,7 @@ def create_router(
     monotonic: Callable[[], float],
     max_clock_skew_seconds: float,
     relay: RelayPort | None = None,
+    fetch_status: Callable[[], Awaitable[dict[str, Any]]] | None = None,
 ) -> APIRouter:
     if (
         any(port is None for port in (identity, signer, telemetry, utc_now, monotonic))
@@ -131,6 +135,47 @@ def create_router(
             elif now.timestamp() >= record.claims.expires_epoch:
                 record.response = None
 
+    @router.get("/v1/console/recording-availability")
+    async def availability(request: Request) -> JSONResponse:
+        headers = {"Cache-Control": "no-store"}
+        try:
+            if request.url.scheme != "https" or request.query_params:
+                raise HTTPException(403, "test_permission_denied")
+            if request.headers.getlist("authorization"):
+                await identity.require_test_principal(request, mutation=False, test_role=test_role)
+            else:
+                # Same-origin browser GETs can omit Origin, unlike ticket mutations.
+                origins = request.headers.getlist("origin")
+                sites = request.headers.getlist("sec-fetch-site")
+                if (
+                    origins not in ([], [identity.policy.origin])
+                    or sites not in ([], ["same-origin"])
+                    or not (origins or sites)
+                    or len(request.headers.getlist("cookie")) != 1
+                ):
+                    raise HTTPException(403, "test_permission_denied")
+                session = identity.browser_session(request, mutation=False)
+                if test_role not in session.principal.roles:
+                    raise HTTPException(403, "test_permission_denied")
+        except HTTPException as error:
+            return JSONResponse(
+                {"available": False}, status_code=error.status_code, headers=headers
+            )
+        available = False
+        if fetch_status is not None:
+            try:
+                async with asyncio.timeout(STATUS_SECONDS):
+                    voice = (await fetch_status())["voice"]
+                checked_at = utc(datetime.fromisoformat(voice["checkedAt"]))
+                age = (utc(utc_now()) - checked_at).total_seconds()
+                available = (
+                    voice.get("testRecordingAvailable") is True
+                    and -max_clock_skew_seconds <= age < CACHE_SECONDS
+                )
+            except Exception:
+                available = False
+        return JSONResponse({"available": available}, headers=headers)
+
     @router.post("/v1/console/tickets")
     async def ticket(request: Request) -> JSONResponse:
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
@@ -176,6 +221,7 @@ def create_router(
                     if (
                         previous.claims.management_session_digest != session_digest
                         or previous.claims.mode != mode
+                        or (previous.claims.recording is not None) != control.record
                         or previous.consumed
                     ):
                         raise HTTPException(409, "test_request_conflict")
@@ -189,6 +235,11 @@ def create_router(
                 if len(issued) >= 100:
                     raise HTTPException(503, "test_ticket_capacity")
                 expiry = datetime.fromtimestamp(min(session.expires_at, principal.expires_at), UTC)
+                extension = (
+                    {"recording": RecordingRequest(v=1, requested=True, source="test_lab")}
+                    if control.record
+                    else {}
+                )
                 claims = StartPermit(
                     iss=signer.issuer,
                     aud=signer.audience,
@@ -204,6 +255,7 @@ def create_router(
                     requestId=control.request_id,
                     nonce=secrets.token_hex(32),
                     authExpiresAt=expiry,
+                    **extension,
                 )
                 raw = signer.sign(claims)
                 remaining(started, started_tick)

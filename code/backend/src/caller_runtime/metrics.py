@@ -33,10 +33,18 @@ ROUTE_PATHS = {
 }
 ROUTES = frozenset({"health", "readiness", "text", "voice", "status", "unmatched"})
 DEPENDENCIES = frozenset(
-    {"readiness", "session_store", "history_store", "model", "configuration", "capability_gateway"}
+    {
+        "readiness",
+        "session_store",
+        "history_store",
+        "model",
+        "configuration",
+        "capability_gateway",
+        "recording_store",
+    }
 )
 REASONS = frozenset({"unavailable", "deadline", "quota", "rejected"})
-RESOURCES = frozenset({"session_slots", "model_sessions", "admission_queue"})
+RESOURCES = frozenset({"session_slots", "model_sessions", "admission_queue", "recording_queue"})
 ADMISSIONS = frozenset({"admitted", "duplicate", "unavailable"})
 
 
@@ -161,6 +169,9 @@ class RuntimeMetrics:
             explicit_bucket_boundaries_advisory=(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30),
         )
         self._admissions = meter.create_counter("caller.admissions", unit="{admission}")
+        self._recordings = meter.create_counter("caller.recordings", unit="{event}")
+        self._workers = meter.create_gauge("caller.recording.workers", unit="{worker}")
+        self._store_duration = meter.create_histogram("caller.recording.store.duration", unit="s")
         self._dependencies = meter.create_counter("caller.dependency.failures", unit="{failure}")
         self._saturation = meter.create_gauge("caller.saturation", unit="1")
         self._closed = False
@@ -194,6 +205,22 @@ class RuntimeMetrics:
         if outcome not in ADMISSIONS:
             raise ValueError("invalid_admission_metric_label")
         self._admissions.add(1, {"outcome": outcome})
+
+    def recording(self, outcome: str) -> None:
+        self._open()
+        if outcome not in {"started", "refused", "finished", "failed"}:
+            raise ValueError("invalid_recording_outcome")
+        self._recordings.add(1, {"outcome": outcome})
+
+    def recording_workers(self, count: int) -> None:
+        self._open()
+        if type(count) is not int or not 0 <= count <= 5:
+            raise ValueError("invalid_recording_workers")
+        self._workers.set(count)
+
+    def recording_store_duration(self, seconds: float) -> None:
+        self._open()
+        self._store_duration.record(finite(seconds, maximum=3600))
 
     def dependency_failure(self, dependency: str, reason: str) -> None:
         self._open()

@@ -479,6 +479,9 @@ class TestPermitSigner:
 
     def sign(self, permit: StartPermit) -> str:
         try:
+            # Revalidate even a model copy before signing a recording request.
+            if permit.recording is not None:
+                permit = StartPermit.model_validate_json(permit.model_dump_json(by_alias=True))
             self._current(permit)
             raw = jwt.encode(
                 permit.model_dump(mode="json", by_alias=True),

@@ -38,11 +38,17 @@ output "environment_manifest" {
       model_account_id      = module.model_access.account_id
       container_environment = module.container_app_environment.id
     }
-    private_endpoints = [
+    recordings = local.recordings == null ? null : {
+      id           = azapi_resource.recordings[0].id
+      account_name = local.recording_name
+      endpoint_id  = module.recording_endpoint[0].id
+      enabled      = local.recordings.enabled
+    }
+    private_endpoints = concat([
       module.data_store_endpoint.id,
       module.secret_store_endpoint.id,
       module.model_endpoint.id,
-    ]
+    ], module.recording_endpoint[*].id)
     identity = {
       tenant_id                = var.environment.tenant_id
       management_app_client_id = var.app_environment.identity.management_app_client_id

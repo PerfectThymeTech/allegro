@@ -43,6 +43,8 @@ from management_app.adapters.test_session_client import TestSessionClient, Workl
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
+from management_app.api.recordings import RecordingAccess
+from management_app.api.recordings import create_router as recording_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.health import create_health_api
@@ -67,6 +69,8 @@ from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.ports import ReadinessPort
+from management_app.services.recording_expiry import Expiry
+from management_app.services.recordings import Recordings
 from management_app.settings import Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.test_console import ConsoleServices
@@ -183,6 +187,7 @@ class ManagementResources:
     network: httpx2.AsyncBaseTransport | None = None
     tests: ManagementTestResources | None = field(default=None, repr=False)
     test_alert_sink: Callable[[dict[str, str]], None] | None = field(default=None, repr=False)
+    recordings: Recordings | None = field(default=None, repr=False)
 
 
 class ManagementResourcesFactory(Protocol):
@@ -249,6 +254,8 @@ class ManagedStartup:
         self.fingerprint = settings.composition_fingerprint(request.model_dump(mode="json"))
         self.closed = False
         self.test_relay: TestSessionClient | None = None
+        self.expiry: Expiry | None = None
+        self.sweep: asyncio.Task[None] | None = None
 
     async def require(self, settings: Settings, *, deadline: float | None = None) -> None:
         if (
@@ -259,12 +266,17 @@ class ManagedStartup:
             raise PermissionError("management_composition_binding_invalid")
         limit = deadline if deadline is not None else asyncio.get_running_loop().time() + 10
         await require_grant(self.request, self.authority, self.fingerprint, limit)
+        if deadline is None and self.expiry and self.sweep is None:
+            self.sweep = asyncio.create_task(self.expiry.run(), name="recording-expiry")
 
     async def shutdown(self) -> None:
         if not self.closed:
             self.closed = True
             try:
                 async with asyncio.timeout(10):
+                    if self.sweep:
+                        self.sweep.cancel()
+                        await asyncio.gather(self.sweep, return_exceptions=True)
                     if self.test_relay is None:
                         await self.resources.close()
                     else:
@@ -502,10 +514,23 @@ async def compose_management(
                         monotonic=time.monotonic,
                         max_clock_skew_seconds=request.tests.max_clock_skew_seconds,
                         relay=startup.test_relay,
+                        fetch_status=(
+                            status_client.fetch
+                            if resolved.recordings is not None and status_client is not None
+                            else None
+                        ),
                     )
                 )
             api.state.management_identity = identity
             api.state.management_repository = repository
+            if resolved.recordings is not None:
+                resolved.recordings.metrics = metrics
+                startup.expiry = Expiry(resolved.recordings, telemetry)
+            if resolved.recordings is not None and request.tests is not None:
+                api.state.recording_access = RecordingAccess(
+                    identity, request.tests.test_role, resolved.recordings, telemetry
+                )
+                api.include_router(recording_router(api.state.recording_access))
             application = create_app(settings, editor=editor)
             asgi = editor_asgi(
                 application,
@@ -515,8 +540,11 @@ async def compose_management(
                         "/v1/security/revocations",
                     }
                 )
+                | (frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset())
                 | (
-                    frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset()
+                    frozenset({"/v1/recordings"})
+                    if resolved.recordings is not None and request.tests is not None
+                    else frozenset()
                 ),
             )
             return ManagedApplication(application, api, asgi)

@@ -310,6 +310,24 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
 
 def check_app_environment(data: dict[str, Any], report: Report, file: str) -> None:
     get(data, "app_environment.resource_group_name", report, file)
+    app = data["app_environment"]
+    if isinstance(app, dict) and "recordings" in app:
+        setting = "app_environment.recordings"
+        binding = get(data, setting, report, file, kinds=(dict,))
+        if binding is not None:
+            if binding.keys() - {"account_name", "enabled"}:
+                report.error(file, setting, "unknown_key")
+            account = get(data, setting + ".account_name", report, file)
+            if account is not None:
+                if not STORAGE_NAME.fullmatch(account):
+                    report.error(file, setting + ".account_name", "invalid_format")
+                elif account == get(data, "state.storage_account_name", report, file):
+                    report.error(file, setting + ".account_name", "must_differ")
+            enabled = binding.get("enabled", False)
+            if type(enabled) is not bool or (
+                enabled and get(data, "environment.name", report, file) != "int"
+            ):
+                report.error(file, setting + ".enabled", "invalid_format")
     get(data, "app_environment.container_apps.environment_name", report, file)
     for application in ("runtime", "management"):
         prefix = f"app_environment.container_apps.{application}"
@@ -450,6 +468,11 @@ def global_values(variables: dict[str, Any] | None) -> dict[str, str]:
     sources = {
         "environment.subscription_id": ("environment", "subscription_id"),
         "state.storage_account_name": ("state", "storage_account_name"),
+        "app_environment.recordings.account_name": (
+            "app_environment",
+            "recordings",
+            "account_name",
+        ),
         "app_environment.data_store.name": ("app_environment", "data_store", "name"),
         "app_environment.secret_store.name": ("app_environment", "secret_store", "name"),
         "app_environment.model.account_name": ("app_environment", "model", "account_name"),
@@ -467,11 +490,14 @@ def check_uniqueness(
     results: dict[str, dict[str, Any]], selected: list[str], report: Report
 ) -> None:
     seen: dict[tuple[str, str], str] = {}
-    for env in sorted(results):
+    for env in sorted(results, key=lambda name: name in selected):
         entries = global_values(results[env]["variables"])
         entries.update({f"state_key.{k}": v for k, v in results[env]["keys"].items()})
         for setting, value in entries.items():
-            marker = (setting.split(".")[0] if setting.startswith("state_key") else setting, value)
+            namespace = setting.split(".")[0] if setting.startswith("state_key") else setting
+            if setting == "app_environment.recordings.account_name":
+                namespace = "state.storage_account_name"
+            marker = (namespace, value)
             owner = seen.get(marker)
             if owner is not None and owner != env and env in selected:
                 file = relative(ENVIRONMENTS / env / f"{env}.tfvars.json")

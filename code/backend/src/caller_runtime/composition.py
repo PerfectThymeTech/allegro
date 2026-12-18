@@ -11,7 +11,7 @@ serves only health.
 import asyncio
 import math
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from typing import Final, Literal, Self
 from urllib.parse import urlsplit
@@ -31,6 +31,7 @@ from caller_runtime.adapters.configuration_client import ConfigurationClient
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
 from caller_runtime.adapters.gpt_live import GptLiveAdapter, LiveSocket, sdk_socket
 from caller_runtime.adapters.identity import TestPermitVerifier
+from caller_runtime.adapters.recording_store import RecordingStore
 from caller_runtime.adapters.status_probe import StatusProbe
 from caller_runtime.adapters.text_history_repository import TextHistoryRepository
 from caller_runtime.api.connection import WorkloadIdentity
@@ -58,6 +59,7 @@ from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanup
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
 from caller_runtime.services.delegation_update import static_delegation_block
+from caller_runtime.services.recording import DISABLED, RecordingPolicy, RecordingPool
 from caller_runtime.services.text_conversation import TextConversationService
 from caller_runtime.settings import (
     REASONING_EFFORT,
@@ -214,6 +216,7 @@ class ConversationRuntime:
         capability_transport: httpx.AsyncBaseTransport | None = None,
         text_transport: httpx2.AsyncBaseTransport | None = None,
         live_socket_factory: Callable[..., Awaitable[LiveSocket]] = sdk_socket,
+        recording: RecordingPolicy = DISABLED,
     ) -> None:
         if (
             not isinstance(options, RuntimeOptions)
@@ -234,6 +237,7 @@ class ConversationRuntime:
         ):
             raise ValueError("explicit_reviewed_test_runtime_required")
         self.options, self.owner_id = options, owner_id
+        self.recording = recording
         self._container_factory, self._credential_factory = container_factory, credential_factory
         self._workload_identity, self._utc_now, self._monotonic = (
             workload_identity,
@@ -293,6 +297,7 @@ class ConversationRuntime:
         router.include_router(
             create_voice_router(
                 service=self,
+                recording=self.recording,
                 workload_identity=self._workload_identity,
                 permits=self._permits,
                 telemetry=telemetry,
@@ -316,6 +321,11 @@ class ConversationRuntime:
                     text_deployment=self.options.text_deployment,
                     live_host=urlsplit(self.options.live_endpoint).hostname or "",
                     live_region=self.options.live_region,
+                    test_recording_available=(
+                        self.recording.refusal() is None
+                        if self.recording.environment is not None
+                        else None
+                    ),
                     max_output_tokens=self.options.max_output_tokens,
                     voice=self.options.voice,
                 ),
@@ -663,6 +673,7 @@ class ConversationRuntime:
         deadline = asyncio.get_running_loop().time() + 10
         stop = asyncio.Event()
         refresh: asyncio.Task[None] | None = None
+        recorder = self.recording.recorder
         try:
             async with asyncio.timeout_at(deadline):
                 container = await self._container_factory(AUTHORITY_CONTAINER)
@@ -719,6 +730,12 @@ class ConversationRuntime:
                 self._history_probe = asyncio.create_task(self._probe_history(stop))
                 self._release_sweep = asyncio.create_task(self._sweep_slots(stop))
                 self._heartbeat = asyncio.create_task(self._heartbeats(stop))
+                if isinstance(recorder, RecordingPool) and self.recording.refusal() is None:
+                    # Optional capture must not make the conversation runtime unavailable.
+                    with suppress(Exception):
+                        recorder.open(
+                            RecordingStore(recorder.endpoint, self._credential), telemetry
+                        )
                 self._running = True
                 refresh = asyncio.create_task(self._configuration.run(stop))
         except Exception:
@@ -737,6 +754,8 @@ class ConversationRuntime:
             self._running = False
             self._stop.set()
             stop.set()
+            if isinstance(recorder, RecordingPool):
+                recorder.drain()
             if refresh is not None:
                 refresh.cancel()
                 await asyncio.gather(refresh, return_exceptions=True)
@@ -765,6 +784,9 @@ class ConversationRuntime:
                         await asyncio.gather(*tuple(self._cleanup_tasks), return_exceptions=True)
             finally:
                 self._sessions.clear()
+                if isinstance(recorder, RecordingPool):
+                    with suppress(Exception):
+                        await recorder.close()
             if self._credential is not None:
                 close = getattr(self._credential, "close", None)
                 if callable(close):

@@ -595,6 +595,42 @@ unsaved draft are not routing authority: every new test refreshes the current pu
 starts its global Welcome/Routing flow and displays the runtime's pinned revision and agent.
 Use Text or Speech explicitly. Text shares the configured backend without microphone or Live.
 
+### Optional test recording
+
+All checked-in environments, including `int`, are unbound. Speech works without a
+recording notice or switch. [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+tracks separate activation; it does not replace each tester's choice.
+
+In **Speech**, when available, the line above Start and mute says:
+
+> Turn on Record this session to keep this voice session for playback. Only you can play it.
+> It is deleted 30 days after recording.
+
+**Record this session** starts off. Choose before Start asks for the microphone. The switch
+locks during startup and the call. “This session is recorded.” means the backend accepted
+the request at start, not that storage succeeded. Otherwise the line says “This session is
+not recorded.” Permission failure, stopping, disconnecting or changing modes clears the
+choice. Reloads and other tabs never inherit it. If availability cannot be verified, the
+control stays hidden and you can still make an unrecorded call. Test Lab (#132) should keep
+this pattern; its live meters do not require recording.
+
+The central voice backend, not the browser, enforces availability for **all** authorized test
+clients. Terraform's `app_environment.recordings` binds `account_name` and `enabled` (default
+false). Only `int` may set `enabled: true`. The binding supplies `CALLER_RECORDING_ACCOUNT`
+and `CALLER_RECORDING_ENVIRONMENT` to both apps and `CALLER_TEST_RECORDING_ENABLED` only to
+the runtime. Absence disables recording. These are deployment settings, not editable agent
+settings. Keep the binding with `enabled: false` to stop new capture without losing playback,
+deletion or expiry. Never enable production, customer or telephony recording.
+
+**Mute input** leaves silence in the caller track. **Mute output** does not remove sent
+assistant audio. Playback is streamed through the [management API](conversation-endpoints.md#test-recordings-v1);
+there is no file download. Simulated and quality runs have [different access rules](security.md#test-voice-recordings).
+Saving to a dataset is separate work (#158): require playback authorization and destination
+permission, and disclose the dataset's access and retention at save time. A copy cannot
+change the original recording's permissions or 30-day deadline.
+
+### Speech device and buffer behavior
+
 Speech requests microphone access and resumes a native AudioContext only from Start. Permission
 is acquired before the ticket POST; denied or unanswered permission creates no runtime session.
 The browser requests and verifies 24 kHz, uses native browser conversion into mono PCM16LE and

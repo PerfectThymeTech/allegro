@@ -13,10 +13,11 @@ from contextlib import asynccontextmanager
 from typing import Protocol
 
 from fastapi import FastAPI, Request
-from starlette.middleware.base import RequestResponseEndpoint
-from starlette.responses import JSONResponse, Response
+from starlette.datastructures import MutableHeaders
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from management_app.metrics import METHODS, ManagementMetrics
+from management_app.metrics import METHODS, RECORDING_ROUTES, ManagementMetrics
 from management_app.observability import Telemetry, sanitize_correlation_id
 from management_app.services.ports import LocalDependencies, ReadinessPort
 from management_app.settings import Settings
@@ -88,36 +89,62 @@ def create_health_api(
             status_code=200 if ready else 503,
         )
 
-    @api.middleware("http")
-    async def metadata(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    api.add_middleware(_Metadata, instance=settings.instance_id)
+    return api
+
+
+class _Metadata:
+    """Pass ASGI sends straight through so playback deadlines cover the client write."""
+
+    def __init__(self, app: ASGIApp, instance: str) -> None:
+        self.app, self.instance = app, instance
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope)
         started = time.perf_counter()
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
         path = request.url.path
+        category = ManagementMetrics.route_for(path)
         route = path if path in {"/healthz", "/readyz"} else "unmatched"
-        telemetry: Telemetry = api.state.telemetry
+        if category in RECORDING_ROUTES:
+            route = category
+        telemetry: Telemetry = request.app.state.telemetry
+        metrics: ManagementMetrics | None = request.app.state.metrics
+        sent = False
+
+        async def forward(message: Message) -> None:
+            nonlocal sent
+            if message["type"] == "http.response.start":
+                sent = True
+                if not path.startswith("/v1/recordings/"):
+                    headers = MutableHeaders(scope=message)
+                    headers["X-Correlation-ID"] = correlation
+                    headers["X-Caller-Instance"] = self.instance
+                telemetry.event(
+                    "request",
+                    "failure" if message["status"] >= 500 else "success",
+                    correlation_id=correlation,
+                )
+                if metrics is not None:
+                    metrics.request(
+                        route=category,
+                        method=request.method if request.method in METHODS else "OTHER",
+                        status=message["status"],
+                        seconds=min(3600, time.perf_counter() - started),
+                    )
+            await send(message)
+
         with telemetry.span("http.request", {"http.route": route}, headers=request.headers):
             try:
-                response = await call_next(request)
+                await self.app(scope, receive, forward)
             except Exception:
+                if sent:
+                    raise
                 response = JSONResponse({"error": "internal_error"}, status_code=500)
-            telemetry.event(
-                "request",
-                "failure" if response.status_code >= 500 else "success",
-                correlation_id=correlation,
-            )
-        response.headers["X-Correlation-ID"] = correlation
-        response.headers["X-Caller-Instance"] = settings.instance_id
-        metrics_port: ManagementMetrics | None = api.state.metrics
-        if metrics_port is not None:
-            metrics_port.request(
-                route=metrics_port.route_for(path),
-                method=request.method if request.method in METHODS else "OTHER",
-                status=response.status_code,
-                seconds=min(3600, time.perf_counter() - started),
-            )
-        return response
-
-    return api
+                await response(scope, receive, forward)
 
 
 @asynccontextmanager
