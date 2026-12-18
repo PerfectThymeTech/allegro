@@ -424,9 +424,10 @@ def test_full_invocations_are_unchanged_and_observation_survives_failure(
 
     management = ci.management
 
-    def observed_management(*commands):
+    def observed_management(*commands, snapshot=None):
+        assert snapshot is None
         with observe.local_phase("management", tmp_path):
-            management(*commands)
+            management(*commands, snapshot=snapshot)
 
     monkeypatch.setattr(ci, "management", observed_management)
     monkeypatch.setattr(ci.subprocess, "run", run)
