@@ -10,7 +10,8 @@ import re
 import secrets
 import socket
 import ssl
-from collections.abc import Callable
+import time
+from collections.abc import Buffer, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,10 @@ class PreconditionFailed(ValueError):
 
 class Throttled(Exception):
     """A dependency refused the request. Never retry or log the response."""
+
+
+class PayloadNotSent(TimeoutError):
+    """The private exchange expired before the first payload write."""
 
 
 def emit(service: str, event: str, ref: str, **metrics: float) -> None:
@@ -207,12 +212,37 @@ def private_request(
     *,
     metadata: dict[str, str] | None = None,
 ) -> tuple[bytes, str]:
+    deadline = time.monotonic() + 5
+
+    def remaining() -> float:
+        seconds = deadline - time.monotonic()
+        if seconds <= 0:
+            raise TimeoutError("synthetic_exchange_timeout")
+        return min(5, seconds)
+
+    # HTTPResponse buffers status lines, headers and bodies. Bound each raw TLS
+    # read beneath that buffer and each partial write inside SSLSocket.sendall.
+    class DeadlineTLS(ssl.SSLSocket):
+        def recv_into(self, buffer: Buffer, nbytes: int | None = None, flags: int = 0) -> int:
+            self.settimeout(remaining())
+            count = super().recv_into(buffer, nbytes, flags)
+            remaining()
+            return count
+
+        def send(self, data: Buffer, flags: int = 0) -> int:
+            self.settimeout(remaining())
+            count = super().send(data, flags)
+            remaining()
+            return count
+
     # Connect to the reviewed IP, not a second DNS answer; preserve SNI and hostname checks.
     context = ssl.create_default_context()
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    with socket.create_connection((ip, 443), timeout=5) as raw:
+    context.sslsocket_class = DeadlineTLS
+    with socket.create_connection((ip, 443), timeout=remaining()) as raw:
+        raw.settimeout(remaining())
         with context.wrap_socket(raw, server_hostname=host) as tls:
-            connection = http.client.HTTPSConnection(host, timeout=5)
+            connection = http.client.HTTPSConnection(host, timeout=remaining())
             connection.sock = tls
             connection.auto_open = 0
             try:
@@ -225,15 +255,20 @@ def private_request(
                 connection.endheaders()
                 if body:
                     # Header transmission can block. Consume the fence only at the payload write.
+                    remaining()
                     before_send()
+                    if time.monotonic() >= deadline:
+                        raise PayloadNotSent("synthetic_exchange_timeout")
                     connection.send(body)
                 with connection.getresponse() as response:
+                    remaining()
                     if response.status == 412 and "If-Match" in headers:
                         raise PreconditionFailed()
                     if response.status == 429:
                         raise Throttled()
                     require(response.status in (200, 201))
                     data = private_body(response, method)
+                    remaining()
                     if metadata is not None:
                         metadata["modified"] = response.getheader("Last-Modified") or ""
                     return data, response.getheader("ETag") or ""

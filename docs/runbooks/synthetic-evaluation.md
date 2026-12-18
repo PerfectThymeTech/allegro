@@ -318,6 +318,10 @@ If the final send check refused the payload, the original signer can settle
 cleanup only. The supervisor allows one signed cleanup attempt of at most
 five seconds, without refunding quota or returning a result. A lost response
 after the payload was authorized remains pending; socket closure proves nothing.
+Each private provider or Blob exchange has one five-second monotonic budget
+from connection setup through the last response byte. TLS negotiation, partial
+writes, headers, chunk framing and body reads all consume it. Progress never
+resets the budget or extends the original work deadline.
 Private provider and Blob replies must fit within 64 KiB and match a single
 declared length or a complete chunked response. HEAD returns metadata only.
 Truncated or ambiguous replies cannot settle a call or establish a decision,

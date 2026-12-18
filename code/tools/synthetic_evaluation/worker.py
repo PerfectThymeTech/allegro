@@ -9,6 +9,7 @@ from typing import Any
 from synthetic_protocol import (
     REF,
     Message,
+    PayloadNotSent,
     Record,
     decoded,
     encoded,
@@ -171,6 +172,9 @@ class Client:
             outcome = "completed"
             self.check()
             settle = self.message
+        except PayloadNotSent:
+            outcome = "unsent"
+            raise
         finally:
             if outcome is not None:
                 require(settle("settle", {**operation, "outcome": outcome}) == {"ok": True})

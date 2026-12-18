@@ -236,7 +236,7 @@ def timer(request, supervisor, monkeypatch):
             signal.signal(sig, handler)
 
 
-@pytest.mark.parametrize("pause", ["expiry", "revoked", "alarm", "lost_response"])
+@pytest.mark.parametrize("pause", ["expiry", "revoked", "alarm", "lost_response", "slow_check"])
 def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pause, timer):
     from unittest.mock import MagicMock
 
@@ -253,6 +253,7 @@ def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pa
     monkeypatch.setattr(worker, "identity", lambda *_: "fixture")
     monkeypatch.setattr(supervisor, "time", MagicMock())
     supervisor.time.time.side_effect = supervisor.time.monotonic.side_effect = lambda: clock[0]
+    monkeypatch.setattr(protocol, "time", SimpleNamespace(monotonic=lambda: clock[0]))
 
     def write(data):
         if data.startswith(b"POST "):
@@ -278,6 +279,8 @@ def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pa
         events.append(operation)
         if operation == "reserve":
             return {"operation_id": "a" * 32, "ordinal": 1}
+        if operation == "check" and pause == "slow_check":
+            clock[0] += 5
         if operation == "settle":
             assert body == {"operation_id": "a" * 32, "outcome": "unsent"}
             if timer is signal:
@@ -290,7 +293,7 @@ def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pa
     with pytest.raises((ValueError, TimeoutError)):
         supervisor.smoke({"deadline": 200, "release": {}, "execution_ref": "a" * 32}, message)
     expected = ["reserve", "headers"]
-    if pause in ("revoked", "lost_response"):
+    if pause in ("revoked", "lost_response", "slow_check"):
         expected.append("check")
     if pause == "lost_response":
         expected.append("payload")
@@ -441,6 +444,101 @@ def test_short_blob_never_returns_decision_metadata(worker, private_reply):
             "fixture.invalid", "10.0.0.1", "GET", "/", {}, b"", lambda: None, metadata=metadata
         )
     assert not metadata
+
+
+@pytest.mark.parametrize("slow", ["connect", "handshake", "write", "header", "body", "chunk", None])
+def test_private_exchange_has_one_absolute_deadline(worker, monkeypatch, slow):
+    from contextlib import nullcontext
+    from io import BufferedReader, RawIOBase
+    from unittest.mock import Mock
+
+    import synthetic_protocol as protocol
+
+    clock = [10.0]
+    timeouts = []
+    writes = []
+    chunks = [b"HTTP/1.1 200 OK\r\n", b'ETag: "1"\r\n']
+    if slow == "chunk":
+        chunks += [b"Transfer-Encoding: chunked\r\n\r\n", b"2\r\n", b"{}", b"\r\n0\r\n\r\n"]
+    else:
+        chunks += [b"Content-Length: 2\r\n\r\n", b"{", b"}"]
+
+    class TLS(RawIOBase):
+        def readable(self):
+            return True
+
+        def makefile(self, mode):
+            return BufferedReader(self)
+
+        def settimeout(self, seconds):
+            timeouts.append(seconds)
+
+        def sendall(self, data):
+            while data:
+                data = data[self.send(data) :]
+
+        def send(self, data, flags=0):
+            writes.append(len(data))
+            if slow == "write":
+                clock[0] += 2
+                return 1
+            return len(data)
+
+        def readinto(self, buffer):
+            return self.recv_into(buffer)
+
+        def recv_into(self, buffer, nbytes=None, flags=0):
+            if not chunks:
+                return 0
+            chunk = chunks.pop(0)
+            if slow == "header" or (
+                slow in ("body", "chunk")
+                and not chunk.startswith((b"HTTP", b"ETag", b"Content", b"Transfer"))
+            ):
+                clock[0] += 2
+            buffer[: len(chunk)] = chunk
+            return len(chunk)
+
+    class Context:
+        sslsocket_class = TLS
+
+        def wrap_socket(self, raw, server_hostname):
+            clock[0] += 4 if slow == "handshake" else 0.5
+            return self.sslsocket_class()
+
+    def connect(address, timeout):
+        timeouts.append(timeout)
+        clock[0] += 5 if slow == "connect" else 1
+        return nullcontext(Mock())
+
+    monkeypatch.setattr(protocol, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(protocol.socket, "create_connection", connect)
+    monkeypatch.setattr(protocol.ssl, "create_default_context", Context)
+    monkeypatch.setattr(protocol.ssl, "SSLSocket", TLS)
+    metadata = {}
+
+    def read():
+        return worker.private_request(
+            "fixture.invalid", "10.0.0.1", "GET", "/", {}, b"", lambda: None, metadata=metadata
+        )
+
+    if not slow:
+        assert read() == (b"{}", '"1"')
+        assert metadata == {"modified": ""}
+    else:
+        with pytest.raises(TimeoutError):
+            read()
+        assert not metadata
+        if slow in ("connect", "handshake"):
+            assert not writes
+        elif slow == "write":
+            assert len(writes) == 2
+        else:
+            assert chunks or slow == "body"
+        if slow in ("write", "header", "body", "chunk"):
+            assert timeouts[-1] == 1.5
+    assert all(0 < seconds <= 5 for seconds in timeouts)
+    assert timeouts == sorted(timeouts, reverse=True)
 
 
 def test_refuse_501_before_transport(worker):
