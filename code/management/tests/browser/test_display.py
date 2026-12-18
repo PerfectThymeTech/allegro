@@ -126,6 +126,45 @@ def _check_count_tables(section: Locator):
         expect(matrix.get_by_role("cell", name=name, exact=True)).to_be_visible()
 
 
+def _check_audio(section: Locator, *, reduced: bool):
+    for text, count, height, animated in (
+        ("1:20", 66, "22px", False),
+        ("3.1 s", 32, "16px", False),
+        ("Agent speaking", 12, "20px", True),
+        ("Agent typing", 3, "6px", True),
+    ):
+        label = section.get_by_text(text, exact=True)
+        expect(label).to_be_visible()
+        if not animated:
+            assert label.evaluate("""el => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return range.getClientRects().length === 1
+                    && el.getBoundingClientRect().right <= innerWidth;
+            }""")
+        decoration = label.locator("..").locator(':scope > [aria-hidden="true"]')
+        expect(decoration).to_have_css("height", height)
+        shapes = decoration.locator(":scope > span")
+        expect(shapes).to_have_count(count)
+        assert shapes.evaluate_all("""els => els.every(el => {
+            const box = el.getBoundingClientRect();
+            return box.width > 0 && box.height > 0;
+        })""")
+        if reduced or not animated:
+            assert shapes.evaluate_all("""els => els.every(el => {
+                const style = getComputedStyle(el);
+                return style.animationName === 'none' && style.opacity === '1';
+            })""")
+        else:
+            assert shapes.evaluate_all("""els => {
+                const styles = els.map(el => getComputedStyle(el));
+                return new Set(styles.map(s => s.animationDelay)).size === els.length
+                    && styles.every(s => s.animationName !== 'none'
+                        && parseFloat(s.animationDuration) * Number(s.animationIterationCount)
+                            + parseFloat(s.animationDelay) <= 5);
+            }""")
+
+
 def test_traffic_gallery(browser: Browser, gallery_host):
     with browser.new_context(ignore_https_errors=True, color_scheme="light") as context:
         context.add_cookies(gallery_host["sessions"]["gallery-user"])
@@ -149,6 +188,9 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         _check_trends(section)
         _check_latency(section)
         _check_count_tables(section)
+        _check_audio(section, reduced=False)
+        page.emulate_media(reduced_motion="reduce")
+        _check_audio(section, reduced=True)
         header = section.get_by_role("heading", name="Voice and text").locator("../..")
         keys = header.get_by_role("list", name="Series").get_by_role("listitem")
         expect(keys).to_have_text(["Voice", "Text"])
@@ -174,6 +216,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         _check_trends(section)
         _check_latency(section)
         _check_count_tables(section)
+        _check_audio(section, reduced=True)
 
         disclosure = section.locator("summary", has_text="Show data")
         table = section.get_by_role("table", name="Voice and text")
@@ -191,6 +234,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
 
         page.set_viewport_size({"width": 320, "height": 720})
         expect(image.get_by_text("12:00")).to_be_hidden()
+        _check_audio(section, reduced=True)
         coverage = section.get_by_role("table", name="Cases per scenario and source")
         assert coverage.evaluate("""table => {
             const wrapper = table.parentElement;

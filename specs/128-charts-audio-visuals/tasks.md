@@ -82,7 +82,7 @@ Goal: identify every count by row and column without colour.
 
 Goal: recognise a clip and identify voice and typing without motion.
 
-- [ ] T005 [US4] Test in `code/management/tests/unit/test_audio_visuals.py`
+- [X] T005 [US4] Test in `code/management/tests/unit/test_audio_visuals.py`
   before implementing clip waveform, live wave and typing dots in
   `code/management/management_app/components/audio_visuals.py` (FR-008–009).
   Cover [data-model.md](data-model.md) `Clip.peaks`, `Clip.duration` and

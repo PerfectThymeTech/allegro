@@ -8,20 +8,24 @@ from management_app.components import (
     WaterfallStep,
     card,
     card_grid,
+    clip_waveform,
     confusion_matrix,
     heatmap,
     kpi_card,
+    live_wave,
     percentage_bars,
     percentile_meters,
     sequence_bar,
     sparkline,
     stacked_area,
+    typing_dots,
     waterfall,
 )
 from management_app.theme import var
 
 
 def visuals_section() -> rx.Component:
+    peaks = [((index * 17) % 23) / 22 for index in range(66)]
     voice = [
         9,
         7,
@@ -149,6 +153,27 @@ def visuals_section() -> rx.Component:
                 name="Judge and people agreement",
             ),
             title="Judge agreement",
+        ),
+        card_grid(
+            card(
+                rx.el.div(
+                    clip_waveform(peaks, "1:20"),
+                    clip_waveform(peaks[:32], "3.1 s", tone="text", compact=True),
+                    display="grid",
+                    gap=var("sp-12"),
+                ),
+                title="Recorded clips",
+            ),
+            card(
+                rx.el.div(
+                    live_wave("Agent speaking"),
+                    typing_dots("Agent typing"),
+                    display="grid",
+                    gap=var("sp-12"),
+                ),
+                title="Live activity",
+            ),
+            columns=2,
         ),
         aria_labelledby="visuals-title",
         display="grid",

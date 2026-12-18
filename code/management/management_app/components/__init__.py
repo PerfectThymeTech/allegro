@@ -1,5 +1,6 @@
 """Shared Console component factories for use by page owners."""
 
+from management_app.components.audio_visuals import clip_waveform, live_wave, typing_dots
 from management_app.components.charts import (
     Share,
     WaterfallStep,
@@ -80,6 +81,7 @@ __all__ = [
     "card_grid",
     "check_row",
     "chip",
+    "clip_waveform",
     "confusion_matrix",
     "count_badge",
     "data_table",
@@ -98,6 +100,7 @@ __all__ = [
     "large_number",
     "legend",
     "list_row",
+    "live_wave",
     "loading_state",
     "meter",
     "metric_value",
@@ -128,5 +131,6 @@ __all__ = [
     "timeline",
     "timeline_event",
     "toast_region",
+    "typing_dots",
     "waterfall",
 ]

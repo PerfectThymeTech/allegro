@@ -63,3 +63,6 @@ on the human's behalf.
 - 2026-12-18 — implement session: T004 (Phase 5: US3 — Coverage and agreement)
 - 2026-12-18 — T004: reproduced missing confusion_matrix import first. Frontend prepared. Quick caught a literal-colour policy violation; replaced the mix with an independent token tint layer. All 128 focused chart, theme CSS and Chromium checks passed, including malformed and all-zero grids, both themes, gap tooltips and accessible labels, all four agreement positions and local scrolling at 320 px. Quick, full Test, Ruff and strict management types passed.
 - 2026-12-18 — paused after T004: Phase 5 done; T005 (clip and activity) next. Draft SDD gates passed and main is current.
+- 2026-12-18 — resumed: T005 (clip and activity) from PR #283, issuecomment-7852438726
+- 2026-12-18 — implement session: T005 (Phase 6: US4 — Clip and activity)
+- 2026-12-18 — T005: first reproduced the missing clip_waveform import. Unit checks caught an extra null child for empty clips; the empty case now renders duration only. Focused audio, chart, theme and Chromium checks passed: deterministic 32/66/120-bar clips, invalid and excessive inputs, no peak disclosure or retention, decorative shapes, finite CSS motion, static reduced motion, both themes and 320 px reflow. Frontend, Quick, full Test, Ruff and strict management types passed. Synthetic gallery only.
