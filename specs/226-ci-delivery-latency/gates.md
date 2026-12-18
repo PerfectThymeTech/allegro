@@ -11,7 +11,7 @@ analyze_passes: 11
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -266,3 +266,5 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-18 — Q11 tasks revised: only T015 and T029 wording and their dependency note changed. All 31 IDs, order and states preserved (29 checked). Both #232 proofs remain outstanding before activation. No permission to resume until renewed approval.
 - 2026-12-18 — Analyze pass 11 at fe7ff54beb811ec414f7f29de9aa2fdb07374ebe passed. Q11 assigns only the independent real-history comparison and timed maintainer diagnosis to #232 before activation, both pending. No unresolved findings or accepted risks. All 20 FRs, five buildable SCs and six constrained groups mapped; SC-004/005 remain targets. All 31 tasks mapped, no parallel conflict, checklist 16/16. Q12 requests renewed explicit authorization for the revised offline scope, T015 then T029 and four review deferrals. 29/31 unchanged.
 - 2026-12-18 — Q12:A approved for implementation by @marvinbuss on 2026-12-18 in the live decision form: offline-only spec, plan and tasks at fe7ff54beb811ec414f7f29de9aa2fdb07374ebe, T015 then T029. Explicitly defer CI/check policy, Actions security, runner/API cost and affected producer design reviews until before first activation or any affected live operation, whichever comes first. Keep both #232 proofs mandatory before first activation and all other controls. No live collection, activation, merge or waiver authorized.
+- 2026-12-18 — Implementation resumed under Q12 at 4dbd3a7: Phase 7 T015 then T029. All 16 checklist items checked. Revalidate the exact tools and inactive behavior; neither pending #232 proof is a fixture pass.
+- 2026-12-18 — T015, Q12 at 4dbd3a7 on Windows: 194 offline delivery/observer tests passed including cross-digest quota parity, interrupted and unavailable results, diagnostic Windows and retention. Verified workflow identities and named legs at e0cac8a, 4d5b5a9, 255fbb9c and candidate against the contract. Checked queue-first Markdown and JSON fields, rollback instructions, rendered the timing sequence and design diagram offline with CLI 12.0.0. Revalidated the 18 measured samples above: every supported profile and phase, success and failure maxima 3148.30/2839.79 ms including payload. Observer, reader, classifier and tools dependencies byte-identical to measured cf3377d (observer blob 3a48b6aff3ffc18023068dded9a26edd4ad5268c). Fixture results are not measurements. Both pre-activation proofs on #232 comment 7847005214 verified pending; no live qualification.
