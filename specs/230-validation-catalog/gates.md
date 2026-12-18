@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-18 — clarify passed after 0 rounds; fresh scan found no remaining questions. Issue #230 specifies the three coverage categories, reuse boundary and non-goals. No human answers or deferrals needed.
 - 2026-12-18 — plan created or updated: Compact, guide only. See research.md for selector verification and limits at beb09e4.
+- 2026-12-18 — tasks created or updated: T001 selection, T002 handoff; each includes verification.
