@@ -54,6 +54,8 @@ Next: PR author to link the Linux image health and browser smoke job for this co
 **Failed** means the check ran and found a problem, such as an assertion mismatch.
 **Skipped** means the suite omitted a case. **Unavailable** means a prerequisite was
 missing (for example, Chromium). **Denied** means policy refused execution. None is a pass.
+A claimed result without its evidence link is not a pass either: keep a required check
+open until its result is linked or rerun on this revision.
 
 For a blocked check, use an approved local environment on the exact revision or ask
 an authorized operator to run it in the protected environment. Never expand PR access.
