@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 0
-review_rounds: 11
+review_rounds: 12
 updated: 2026-12-18
 ---
 
@@ -187,3 +187,4 @@ and human merge are not deferred. Live SC-003/004 remain pending on #267.
 - 2026-12-17 — Converged after 2 passes: no buildable gaps across 26 FRs, 37 scenarios, seven SCs (SC-003/004 live qualification stays on #267), five operational decisions, delivery/rollback boundaries, 17 active principles and 47 tasks. Linux Project checks green on the unchanged application and infrastructure tree at e95b070; changed Python lint, formatting, runtime contracts, documentation links and history guard rechecked. Final-head CI, independent reviews, triage, parent unlink and the main-push publication hold are separate pre-merge gates.
 - 2026-12-17 — review round 10: 6 applied, 0 rejected, 0 escalated; per maintainer triage: apply decisions, verified at 14f3c8d without code edits: disabled T046 (int environment files identical to main 04be720, no stale image pin or recording binding, unbound composition adds no recording resources, grants, alerts or settings), T037 durable run_check stall signal (dc0f587) and confirmed BlobNotFound audited 404 (2a31575). Local: 195 recording tests, 73 unbound entrypoint/status tests, 59 environment-validation tests and 79 Terraform native tests passed; Trivy config scan not run (no Docker). Does not qualify any image or lift the publication or deployment hold; #267 retains release requirements.
 - 2026-12-18 — review round 11: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
+- 2026-12-18 — review round 12: 0 applied, 2 rejected, 0 escalated (maintainer rejections carried out)
