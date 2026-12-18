@@ -6,8 +6,8 @@
 
 Production hosting, identity, networking, storage, observability, and delivery tooling MUST use
 Azure services and Azure-compatible tools by default. OpenAI realtime model integrations MUST
-be designed for Azure-hosted operation. Before design approval, verify documented model and
-region support and compare required capacity with published limits. Verify actual quota and
+be designed for Azure-hosted operation. For changed model, region or capacity needs, verify
+documented support and published limits before intent approval. Verify actual quota and
 connectivity in the target environment before use. A non-Azure platform dependency MUST have a
 documented capability gap, security and operational assessment, and maintainer approval before
 adoption. This keeps platform operations and trust boundaries consistent.
@@ -44,12 +44,11 @@ of these hold:
 
 ### III. Documentation as a Deliverable
 
-Document affected behavior, configuration, use, recovery and architectural decisions in the
-same change. Markdown designs MUST include Mermaid diagrams for changed boundaries, flows
-or sequences; contracts for changed interfaces (purpose, inputs, outputs, failures and security);
-research for unresolved feasibility or risk; and runbooks for changed setup, dependencies,
-deployment, operations or rollback.
-Link unchanged material and explain omissions, regardless of track.
+Document changed behavior, configuration, use, recovery and consequential decisions in the
+same change. Update contracts for changed interfaces (purpose, inputs, outputs, failures and
+security) and runbooks for changed setup, deployment, operations or rollback. Use Mermaid for
+material changes to boundaries or flows and research unresolved feasibility or risk. Link
+existing guidance instead of duplicating it. Omit irrelevant sections.
 
 ### IV. Bounded Services
 
@@ -69,11 +68,11 @@ on realtime asynchronous paths.
 
 ### VI. Scalable Real-Time Call Handling
 
-Call processing MUST scale horizontally with explicit session state. Each call-handling feature
-MUST set measurable capacity, latency, availability, and recovery targets before implementation,
-covering telephony, realtime model sessions, quotas, and cost per call. Autoscaling MUST follow
-active sessions or load, not CPU alone. Queues, timeouts, and retries MUST be bounded, overload
-MUST trigger backpressure, retried side effects MUST be idempotent, and session routing,
+Call processing MUST scale horizontally with explicit session state. Before implementation,
+reuse or update measurable capacity, latency, availability and recovery targets for affected
+paths, covering telephony, realtime model sessions, quotas and cost per call. Autoscaling MUST
+follow active sessions or load, not CPU alone. Queues, timeouts and retries MUST be bounded.
+Overload MUST trigger backpressure, retried side effects MUST be idempotent, and session routing,
 draining, and recovery MUST be documented. Before a call path is released to production, load
 and failure tests MUST demonstrate its targets.
 
@@ -125,10 +124,11 @@ before or with the implementation that fail without it. New or changed executabl
 have automated tests in the same change, with meaningful assertions on normal, boundary, and
 failure paths in proportion to risk, and contract, integration, or end-to-end tests where
 interactions or critical journeys change. Every bug fix MUST include a regression test that fails
-without the fix. Every track MUST run correctness and regression tests in CI before merge.
-Missing, failing, skipped or weakened required tests block merge and release. Live qualification
-is additional evidence, not a substitute. `Converged` from `/speckit-converge`, completed tasks
-and green CI establish implementation completion, not permission to activate or release.
+without the fix; write that test first. Before merge, CI MUST prove intended behavior and
+run relevant regressions, including any integration or failure cases needed to prove safety
+or correctness. Missing, failing, skipped or weakened required tests block the action they
+protect. Broader qualification follows the evidence matrix; it cannot replace merge tests.
+`Converged`, completed tasks and green CI do not authorize activation or release.
 
 ### X. Specification Before Code
 
@@ -138,29 +138,25 @@ Only a demonstrated absence of behavior change permits skipping the spec, with `
 a recorded reason. File names, tooling (including the harness), CI and dependency changes
 confer no automatic exemption.
 
-Record the highest applicable track and rationale before implementation:
+Before implementation, record the track and why it fits. Keep the plan and tasks as short as
+the change allows; link requirements to tests. For bugs, cite the expected behavior and
+reproduction.
 
-- **Enhanced** for changes to trust boundaries, sensitive data handling, infrastructure,
-  irreversible writes or material cost. Add threat, failure, cost and recovery analysis.
-  Each affected domain owner MUST independently review the design before approval, subject
-  to the routine infrastructure and disabled increment rules below.
-- **Compact** only for a localized restoration of an existing requirement without enhanced
-  risk or a new commitment. A short `spec.md` MAY include the plan and tasks inline. Cite the
-  requirement, reproduction, expected result and bounded fix. Write the failing regression first.
-- **Standard** otherwise. Standard and enhanced changes require `spec.md`, `plan.md` (**how**)
-  and `tasks.md` with requirement-to-test traceability.
+- **Compact** is the default for small, reversible pre-production changes without Enhanced
+  risks. A short `spec.md` covers the outcome, scope limits, acceptance examples, risks,
+  tests and rollback. Include the approach and tasks inline where the harness permits.
+- **Standard** covers other changes without Enhanced risks. Use `spec.md`, `plan.md` and
+  `tasks.md` to explain the design, dependencies and delivery steps.
+- **Enhanced** takes precedence for changed trust or permissions, sensitive data handling,
+  irreversible effects, material cost or infrastructure outside VIII's routine limits. Add
+  threat, failure, cost and recovery analysis to Standard. Each affected domain owner MUST
+  independently review the design before intent approval, except as below. Routine VIII
+  infrastructure alone needs no domain sign-off; other risks still apply.
 
-**Routine infrastructure.** Ordinary maintainer approval of scope, design and tasks (XI)
-covers infrastructure within VIII's development limits; infrastructure alone requires no
-independent domain sign-off. Other Enhanced risks still require their own reviews. Publishing
-a proposal or artifact (XV) neither requires these reviews nor authorizes implementation.
-
-**Disabled increment exception.** For a reversible pre-production increment, a human MAY
-defer only the Enhanced domain design reviews until after implementation and merge. Before
-approval, the design MUST explain how the increment stays inactive in every environment and
-how to undo it. Record in `gates.md` the rationale, planned proof, each deferred review, its
-accountable owner and a linked activation issue. A human MUST explicitly approve the deferral
-with the design and tasks (XI).
+**Disabled increment exception.** Only for a reversible pre-production increment, a human MAY
+explicitly defer Enhanced domain design reviews with intent approval (XI). Explain how it
+stays inactive everywhere and how to undo it. Record the rationale, planned proof, deferred
+reviews, owners and linked activation issue in `gates.md`. This never defers PR reviews.
 
 Before merge, tests and configuration comparisons MUST prove the feature is off by default
 and in every environment, that absent or invalid settings, upgrades and rollback preserve
@@ -171,27 +167,26 @@ leave it off and demonstrate cleanup before claiming inactivity. Each affected o
 complete any deferred independent review of the resulting design and record the decision
 against the revision before first activation or any affected live operation, whichever comes first.
 
-Reassess on new evidence or changed scope. If uncertain, use the higher track. Active effects
-of the deferred capability or uncertainty about isolation or reversibility rule out deferral.
-Stop affected work until the required reviews, evidence and renewed human approval cover
-any escalation.
+Reassess on new evidence. If uncertain, use the higher track. Active effects of the deferred
+capability or uncertain isolation or reversibility rule out deferral. Stop affected work on
+escalation until required reviews, evidence and renewed approval cover the change.
 
 ### XI. Humans Own Intent and Decisions
 
-Implementation MUST wait for explicit human approval of the design and tasks recorded with
-scope, decisions and approver in `gates.md`. A human MAY resolve related clarification and
-analysis questions and approve the resulting proposal in one response. Repeat both checks
-until nothing remains open. Agents MUST NOT approve, answer for people or infer consent
-from silence.
+Before implementation, obtain **one explicit human intent approval per bounded feature**:
+outcome, scope and exclusions, acceptance criteria, material design constraints, risks and
+planned deferrals. Record the approved revision, decisions and approver in `gates.md`. Batch
+material clarification and analysis questions with recommendations; a person MAY answer and
+approve the resulting intent in one response. Agents MUST NOT answer for people, approve or
+infer consent. Before approval, resolve blocking ambiguity and fix CRITICAL and HIGH analysis
+findings. Apply XIV to nonblocking findings.
 
-Implementers MAY fix a technical defect within approved scope without renewed approval or
-acknowledgment. Cite the decision and regression evidence. Ambiguity, risk acceptance or changes
-to scope, acceptance criteria, design decisions, privacy, security, safety, cost or external
-commitments MUST return to a human. Reopen affected gates and dependent decisions and obtain
-fresh approval before proceeding. CRITICAL and HIGH analysis findings MUST be fixed, never
-accepted. Only a human may accept an assessment verdict or merge a PR. Design approval is
-not a deployment instruction; a development invocation (VIII) does not approve a merge or
-authorize activation.
+Reuse approval for implementation details, technical corrections, task sequencing and
+editorial fixes within those bounds. Cite the decision and relevant evidence, not another
+sign-off. Changes to approved intent, risk acceptance, privacy, privileges, safety, material
+cost or external commitments MUST return to a human before affected work proceeds. Reopen
+only those decisions and their dependencies. Only a human may accept an assessment verdict
+or merge a PR. Intent approval does not authorize deployment, activation or release.
 
 ### XII. Retired (merged into IX)
 
@@ -206,10 +201,11 @@ Since 3.0.0, test-first acceptance is part of Principle IX. The number stays res
 - Shared assets (this constitution, `.specify/`, `tooling/`, `.github/`) change only in their own
   pull requests.
 - Split large features into independently testable and mergeable sub-issues, each with its own
-  branch, PR and ledger. Cite the approved parent design revision and name the increment owner,
-  acceptance criteria, dependencies, remaining work and activation owner. Reuse unchanged design
-  evidence, not blanket approval. Each increment MUST work independently with its new capability
-  off by default. Prove absent or invalid configuration and upgrades preserve existing behavior
+  branch, PR and ledger. Cite the parent revision, owner, acceptance criteria, dependencies,
+  remaining work and activation owner. Reuse applicable evidence. Reuse the parent decision
+  only for increments explicitly covered by the same bounded approval (XI).
+  Each increment MUST work independently with its new capability off by default.
+  Prove absent or invalid configuration and upgrades preserve existing behavior
   without new side effects. An isolated development test (VIII) does not replace this proof.
   Block merge without it. Activation is a separate human decision; merging a part does not
   complete the parent.
@@ -218,12 +214,15 @@ Since 3.0.0, test-first acceptance is part of Principle IX. The number stays res
 
 Implementers MUST NOT review their own work. Every PR requires independent Copilot code and
 spec-conformance reviews against this constitution and the applicable artifacts, and CI including
-`SDD gates`. Record each disposition with a fix and test evidence, proof a finding is inapplicable,
-or an explicit human rationale for a permitted dismissal. Escalate disputes to a human.
-Unresolved findings block merge. No disposition may waive a mandatory control.
+`SDD gates`. Block merge for incorrect behavior, failed required checks, missing merge evidence,
+unresolved material risk or critical security or safety issues. Fix blockers with evidence or
+demonstrate why they do not apply. Escalate disputes and risk decisions to a human.
 
-Independent reviewers MUST recheck changed behavior, affected dependencies and related findings.
-Reuse unaffected evidence; repeat full review if impact is uncertain. Required CI still runs.
+For nonblocking analysis or review findings, record the reason and either the resolution
+or a linked follow-up with owner and checkpoint. Do not repeat approval or review just to
+revisit a disposition. No disposition waives a control. Independent reviewers MUST recheck
+material changes, affected dependencies and related findings; reuse unaffected evidence.
+Repeat full review if impact is uncertain. Required CI still runs.
 Invoking a routine development run (VIII) is authorization, not self-review; neither that
 run nor routine publication (XV) replaces or relaxes PR review.
 
@@ -248,14 +247,17 @@ deployment, activation, release or an affected live operation. Trusted publisher
 required scans, verify integrity and source provenance, prevent artifact overwrites and
 conflicting writes, and respect incident and operational holds. Stop if controls are unverified.
 Promotion, release tags, registry repairs and automatic deployment are not authorized by this
-rule. Any accompanying operational effect requires its own authorization **before** the trigger.
+rule. If merging to `main` triggers publication, verify the publisher's controls and holds
+**before merge**; enforce artifact checks before the write. Block the trigger unless unsafe
+writes are prevented. Any accompanying operational effect requires its own evidence and
+authorization before the trigger, even for a documentation-only change.
 
 ### XVI. Simplicity and Traceability
 
 Choose the simplest design that meets the spec. Prefer existing facilities. A new service,
 store, abstraction or orchestration layer MUST trace to a concrete requirement or measured need
-that existing facilities cannot meet. Record rejected alternatives and reasons in the plan;
-track speculative improvements separately.
+that existing facilities cannot meet. Explain material trade-offs once; track speculative
+improvements separately.
 
 The commit that lands on the default branch MUST be a Conventional Commit ending with
 `Refs #<issue>`. With squash merges, that is the pull request's title and body; branch commits
@@ -271,8 +273,8 @@ before release.
 A change to model or agent behavior (prompts, instructions, tools, or routing) MUST pass an
 evaluation before release: versioned representative conversations with pass criteria, run against
 the change, with recorded results. A regression blocks release. Until that evaluation suite exists
-(#119, #126), such a change MUST instead record a manual Test Lab (today's Test page) check in its
-pull request: the scenarios tried and their results.
+(#119, #126), record a manual Test Lab check instead: link scenarios and results from the PR
+or release record before release, or earlier if needed for safe activation.
 
 ## Architecture and Operational Constraints
 
@@ -286,16 +288,28 @@ retention controls.
 
 ## Development Workflow and Quality Gates
 
-Follow [`docs/process.md`](../../docs/process.md). Link evidence, owner, revision and target
-environment where applicable from `specs/<feature>/gates.md`. Missing evidence blocks the
-corresponding action. Record outstanding live checks and their owners as pending, never passed
-from simulations. If one action crosses several boundaries, meet **all** of them first.
+Follow [`docs/process.md`](../../docs/process.md). Link evidence once from `gates.md` or the
+PR, with owner, revision and target where applicable. Missing evidence blocks the action it
+protects. Meet **all** applicable conditions before the earliest trigger, including merge.
+
+Run full integration suites and historical analysis on `main` or `int` when not needed for
+merge. Complete performance qualification and live checks before the activation or release
+they protect. Track optional polish separately. Defer only if correctness is proven and delay
+cannot expose sensitive data, expand live access or cause an unsafe or irreversible effect.
+If safety is uncertain, block merge until verified. Prove any claimed inactivity (X).
+Record pending work, owner and due checkpoint; never count simulations as live results.
+On failure, stop affected promotion, fix or roll back and reverify. Live work requires its
+own authorization.
+
+Target **under 15 minutes** for ordinary required PR CI, not a timeout or merge condition.
+Do not pause solely for a phase boundary or repeat unchanged paperwork. Mandatory checks,
+human decisions and execution limits still apply.
 
 | Before | Required evidence and decision |
 | --- | --- |
-| Design approval | Spec: behavior, sensitivity, failures, measurable acceptance and documentation. Plan: track, Azure feasibility (I), call targets (VI), affected contracts, Terraform, threats, controls, tests and rollback. Apply X's routine infrastructure rule, complete remaining domain reviews or document the permitted deferral for human approval (XI). |
+| Implementation | Approve bounded intent once (XI). Cover applicable feasibility, call targets, contracts, risks, tests and recovery at the depth required by X. Complete domain reviews or explicitly approve X's limited deferral. |
 | Routine publication | Enforce XV's scans, provenance, integrity, immutable artifact writes and holds. No additional approval, including for a disabled increment. |
-| Merge | Prove correctness, regression coverage, safe defaults and any claimed inactivity (IX, X, XIII). Pass CI, secret and dependency scans (XV), applicable policy and Terraform checks, independent code and spec reviews (XIV) and `SDD gates`. Human merge MUST NOT activate unqualified behavior. |
+| Merge | Prove correctness, regression coverage, safe defaults and any claimed inactivity (IX, X, XIII). Pass affected builds, type checks and lint, security, secret and dependency scans, applicable policy and Terraform checks, all required CI including `SDD gates`, and independent code and spec reviews (XIV). Clear blockers and check publication triggers (XV). Human merge MUST NOT activate unqualified behavior. |
 | Routine development plan / apply | One authorized maintainer invocation under VIII covers both steps, including isolated pre-merge PR testing. Bind the plan to the target and revision; record the result and any recovery or cleanup afterward. |
 | All other Terraform plan / apply | An environment reviewer other than the run author approves planning, then reviews the exact plan, impact, cost and recovery before separately approving apply. Apply only that verified plan; changes require fresh review. Verify deployed state afterward. |
 | First activation or affected live operation, whichever comes first | For a deferral (X), complete all deferred reviews and resolve findings before activating or undertaking affected live planning, provisioning, deployment or qualification. Obtain separate human authorization for the action. Neither distribution alone (XV) nor an isolated test outside the deferred capability (X) triggers this gate. |
@@ -304,9 +318,8 @@ from simulations. If one action crosses several boundaries, meet **all** of them
 
 ## Governance
 
-This constitution takes precedence over conflicting practices, templates, and plans. Reviews in
-specification, planning, code review, and release MUST record compliance evidence or a blocking
-gap.
+This constitution takes precedence over conflicting practices, templates and plans. At each
+review, record evidence or gaps for the current decision and identify pending later checks.
 
 Amendments MUST use a dedicated pull request that runs `/speckit-constitution`, carries the
 `constitution` label, states rationale, impact, and migration actions with owners, and has
@@ -315,12 +328,14 @@ MINOR for new or expanded guidance, PATCH for clarifications) and the last-amend
 ratification date. Follow-ups to dependent guidance go in separate pull requests; retired numbers
 aren't reused. Deviations outside a principle's own exception path require an amendment.
 
-Approved work retains its criteria, deadlines and controls until reconciled. After adoption,
-new and in-flight work MAY use VIII, X and XV. For changed commitments, update the affected
-artifacts, reopen dependent gates, repeat clarification and analysis, and obtain fresh human
-approval of the revised design and tasks before resuming (XI). Explicit holds remain until
-their owners lift them. No retroactive waiver, gate bypass or operational authorization
-follows. Keep existing gates, artifacts, workflow and environment protections until separately
-adopted procedures enforce the applicable rules.
+After adoption, feature owners MUST retain existing commitments until reconciled. Reuse valid
+approvals and evidence; do not rewrite plans just to change format. For a changed commitment
+(including moving a promised merge check), present one delta: what moves, why it is safe,
+who owns it and when it is due. Update affected artifacts and the ledger, and obtain human
+approval of the delta and dependent decisions (XI). Deferral is not completion.
 
-**Version**: 6.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-18
+This amendment grants no retroactive waiver or operational permission. Hold owners alone
+may lift explicit holds. Until separately changed, comply with all existing harness, artifact,
+gate reset, review, CI, GitHub and environment requirements, even where stricter.
+
+**Version**: 7.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-18
