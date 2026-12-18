@@ -1,5 +1,6 @@
 """In-memory examples only. Never load environment settings, evidence or live API responses."""
 
+import hashlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import Mock
@@ -7,6 +8,33 @@ from unittest.mock import Mock
 import httpx
 
 RUN_CONTROL_SHA = "9" * 40
+
+
+def protected_promotion(variables, manifest_bytes):
+    """A snapshot from protected deployment, separate from the dispatch transport."""
+    app = variables["app_environment"]
+    control = app["synthetic_controller"]
+    record = app["synthetic_evaluation"]
+    release = record["release"]
+    return {
+        "repository_id": release["repository_id"],
+        "owner_id": control["owner_id"],
+        "environment": "int",
+        "subscription_id": variables["environment"]["subscription_id"],
+        "tenant_id": variables["environment"]["tenant_id"],
+        "resource_group": app["resource_group_name"],
+        "deployment": app["container_apps"]["environment_name"],
+        "version": 7,
+        "controller": record["names"]["controller"],
+        "api_client_id": control["api_client_id"],
+        "controller_digest": control["digest"],
+        "dispatch_client": "dispatch-client",
+        "workflow": release["workflow"],
+        "release_digest": release["digest"],
+        "fingerprint": record["sizing"]["fingerprint"],
+        "run_control_sha": RUN_CONTROL_SHA,
+        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+    }
 
 
 def portable_timer(supervisor, monkeypatch):

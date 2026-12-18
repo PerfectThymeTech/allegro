@@ -14,6 +14,7 @@ from synthetic_fixtures import (
     OversizedResponse,
     fixed_clock,
     github_responses,
+    protected_promotion,
     redaction_sentinels,
     synthetic_environment,
 )
@@ -276,8 +277,16 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
         )
         return deliver("apply", plan)
 
-    def run(*, destination=origin, deployed=manifest, promoted=RUN_CONTROL_SHA):
+    raw = caller.encoded(manifest)
+    approval_record = protected_promotion(inputs.variables, raw)
+
+    def current():
+        return 7, approval_record.copy()
+
+    def run(*, destination=origin, deployed=raw, authority=current, extra=None):
         target = {"operation": "run", "pr": release["pr"], "sha": release["source_sha"]}
+        if extra:
+            target.update(extra)
         api["branches/main"]["commit"]["sha"] = dispatch["head_sha"]
         monkeypatch.setenv("GITHUB_SHA", dispatch["head_sha"])
         result = caller.dispatch(
@@ -286,12 +295,14 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
             destination,
             "dispatch-client",
             deployed_manifest=deployed,
-            run_control_sha=promoted,
+            read_promotion=authority,
         )
         if oversized:
             assert stream.events == ["limit", "overflow", "closed"]
         return result
 
+    run.raw = raw
+    run.promotion = approval_record
     return api, images, deliver, apply, run, routes, commands
 
 
@@ -325,8 +336,88 @@ def test_dispatch_rejects_unbound_destination_before_token(hosted, caller, monke
 def test_dispatch_never_defaults_to_publisher(hosted, caller, monkeypatch, promoted):
     _, _, _, _, run, routes, _ = hosted
     monkeypatch.setattr(caller, "oidc", lambda *_: pytest.fail("credential requested"))
-    assert run(promoted=promoted)["status"] == "fail"
+    run.promotion["run_control_sha"] = promoted
+    assert run()["status"] == "fail"
     assert not routes
+
+
+@pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "absent",
+        "unavailable",
+        "stale",
+        "environment",
+        "deployment",
+        "controller",
+        "workflow",
+        "release_digest",
+        "fingerprint",
+        "api_client_id",
+        "repository_id",
+        "malformed_hash",
+        "oversized",
+        "whitespace",
+        "replacement",
+        "matching_input",
+        "ambiguous",
+    ],
+)
+def test_authenticate_original_manifest_before_parsing_or_io(hosted, caller, monkeypatch, fault):
+    _, _, _, _, run, routes, _ = hosted
+    monkeypatch.setattr(httpx, "Client", lambda **_: pytest.fail("outbound request"))
+    if fault != "ambiguous":
+        monkeypatch.setattr(caller, "decoded", lambda _: pytest.fail("unverified parse"))
+    options = {}
+    if fault == "absent":
+        options["authority"] = None
+    elif fault == "unavailable":
+
+        def unavailable():
+            raise OSError("unavailable")
+
+        options["authority"] = unavailable
+    elif fault == "stale":
+        run.promotion["version"] -= 1
+    elif fault == "malformed_hash":
+        run.promotion["manifest_sha256"] = "x" * 64
+    elif fault in ("replacement", "matching_input"):
+        raw = run.raw.replace(b".test.swedencentral", b".other.swedencentral")
+        options.update(
+            deployed=raw,
+            destination="https://fixture-control.other.swedencentral.azurecontainerapps.io",
+        )
+        if fault == "matching_input":
+            options["extra"] = {"manifest_sha256": hashlib.sha256(raw).hexdigest()}
+    elif fault == "whitespace":
+        options["deployed"] = run.raw + b"\n"
+    elif fault in ("oversized", "ambiguous"):
+        raw = (
+            b" " * 65536 + run.raw
+            if fault == "oversized"
+            else b'{"environment":"int",' + run.raw[1:]
+        )
+        run.promotion["manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+        options["deployed"] = raw
+    else:
+        run.promotion[fault] = "other"
+    assert run(**options)["status"] == "fail"
+    assert not routes
+
+
+@pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
+def test_superseded_promotion_during_review_cannot_request_tokens(hosted, caller, monkeypatch):
+    _, _, _, _, run, routes, _ = hosted
+    monkeypatch.setattr(caller, "oidc", lambda *_: pytest.fail("credential requested"))
+    versions = iter([7, 8])
+
+    def current():
+        version = next(versions)
+        return version, {**run.promotion, "version": version}
+
+    assert run(authority=current)["status"] == "fail"
+    assert not routes and not list(versions)
 
 
 @pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)

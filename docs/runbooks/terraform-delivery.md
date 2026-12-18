@@ -162,6 +162,17 @@ is verified by the offline tests.
    actual admission state, freeze through protected delivery and restart review;
    never delete a marker or retry an ambiguous activation.
 
+   **Dispatch evidence (offline only).** Independently authenticate the current
+   protected deployment version and promotion. Bind the SHA-256 of the original
+   `environment_manifest` bytes (1 to 65,536 bytes) and the exact run-control
+   SHA to the repository, workflow, tenant, `int` subscription, resource group,
+   Container Apps environment, controller name, image and API identity, dispatch
+   client, release digest and sizing fingerprint. This is not the plan manifest.
+   Verify before parsing or choosing the controller origin. Recheck the same
+   promotion after review, before requesting tokens. No trusted reader is wired:
+   absent, stale or changed proof blocks dispatch. A hash sent alongside a
+   replacement manifest cannot authorize it. Do not repair it from caller input.
+
    **Application-only preservation is offline only (#251).** A frozen,
    idle allocation must match the reviewed inventory, service outputs, state
    lineage and serial, network, DNS, monitoring and effective access including

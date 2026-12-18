@@ -1,5 +1,6 @@
 """Trusted main dispatch helper, imported by the separately reviewed hosted workflow."""
 
+import hashlib
 import os
 import re
 import time
@@ -24,6 +25,7 @@ from synthetic_protocol import (
 )
 
 type Request = Callable[[str, str, Record], Record]
+type PromotionReader = Callable[[], tuple[int, Record]]
 ENVIRONMENT = "int-evaluation"
 ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
@@ -210,28 +212,64 @@ def deployed_origin(variables: Record, manifest: Record) -> str:
     return f"https://{app['synthetic_evaluation']['names']['controller']}.{domains.pop()}"
 
 
+def verified_promotion(
+    variables: Record, dispatch_client: str, raw: bytes, read_promotion: PromotionReader
+) -> bytes:
+    """The injected protected reader authenticates the current version and promotion."""
+    require(type(raw) is bytes and 0 < len(raw) <= 65536)
+    version, promotion = read_promotion()
+    app, env = variables["app_environment"], variables["environment"]
+    record, control = app["synthetic_evaluation"], app["synthetic_controller"]
+    release = record["release"]
+    require(positive_int(version) and env["name"] == "int")
+    expected = encoded(
+        {
+            "repository_id": release["repository_id"],
+            "owner_id": control["owner_id"],
+            "environment": "int",
+            "subscription_id": env["subscription_id"],
+            "tenant_id": env["tenant_id"],
+            "resource_group": app["resource_group_name"],
+            "deployment": app["container_apps"]["environment_name"],
+            "version": version,
+            "controller": record["names"]["controller"],
+            "api_client_id": control["api_client_id"],
+            "controller_digest": control["digest"],
+            "dispatch_client": dispatch_client,
+            "workflow": release["workflow"],
+            "release_digest": release["digest"],
+            "fingerprint": record["sizing"]["fingerprint"],
+            "run_control_sha": os.environ["GITHUB_SHA"],
+            "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+        }
+    )
+    require(encoded(promotion) == expected)
+    return expected
+
+
 def dispatch(
     variables: Record,
     inputs: Record,
     origin: str,
     dispatch_client: str,
     *,
-    deployed_manifest: Record | None = None,
-    run_control_sha: str | None = None,
+    deployed_manifest: bytes | None = None,
+    read_promotion: PromotionReader | None = None,
 ) -> Record:
-    """The manifest must come from protected deployment, never the dispatch inputs."""
+    """No live promotion reader is wired. Neither dispatch nor transport can assert trust."""
     try:
+        if deployed_manifest is None or read_promotion is None:
+            raise ValueError("synthetic_promotion_unavailable")
         app = variables["app_environment"]
         record, control = app["synthetic_evaluation"], app["synthetic_controller"]
         tenant = variables["environment"]["tenant_id"]
         api = control["api_client_id"]
+        run_control_sha = os.environ["GITHUB_SHA"]
         require(
             record["mode"] == "enabled"
             and not evidence_errors(record, variables["environment"]["subscription_id"])
-            and deployed_manifest is not None
-            and origin == deployed_origin(variables, deployed_manifest)
             and valid_run_control(run_control_sha, record["release"])
-            and os.environ["GITHUB_SHA"] == os.environ["GITHUB_WORKFLOW_SHA"] == run_control_sha
+            and os.environ["GITHUB_WORKFLOW_SHA"] == run_control_sha
             and re.fullmatch("[a-f0-9-]{36}", tenant)
             and os.environ["RUNNER_ENVIRONMENT"] == "github-hosted"
             and os.environ["GITHUB_RUN_ATTEMPT"] == "1"
@@ -240,6 +278,10 @@ def dispatch(
             and os.environ["GITHUB_WORKFLOW_REF"]
             == f"{REPO}/{record['release']['workflow']}@refs/heads/main"
         )
+        promotion = verified_promotion(
+            variables, dispatch_client, deployed_manifest, read_promotion
+        )
+        require(origin == deployed_origin(variables, decoded(deployed_manifest)))
         with httpx.Client(timeout=10, trust_env=False, follow_redirects=False) as client:
             fetch = github(client, os.environ["GITHUB_TOKEN"])
             run_id = int(os.environ["GITHUB_RUN_ID"])
@@ -247,7 +289,11 @@ def dispatch(
             require(run["id"] == run_id and run["head_sha"] == os.environ["GITHUB_SHA"])
             review = protected_review(fetch, run, control["reviewers"])
             recheck(fetch, record["release"])
-            binding = grant(run, inputs, record, review, time.time(), os.environ["GITHUB_SHA"])
+            binding = grant(run, inputs, record, review, time.time(), run_control_sha)
+            require(
+                verified_promotion(variables, dispatch_client, deployed_manifest, read_promotion)
+                == promotion
+            )
             exchange_request = client.build_request(
                 "POST",
                 f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
