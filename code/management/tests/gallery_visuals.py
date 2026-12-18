@@ -2,7 +2,16 @@
 
 import reflex as rx
 
-from management_app.components import stacked_area
+from management_app.components import (
+    KpiDelta,
+    Share,
+    card,
+    card_grid,
+    kpi_card,
+    percentage_bars,
+    sparkline,
+    stacked_area,
+)
 from management_app.theme import var
 
 
@@ -36,12 +45,42 @@ def visuals_section() -> rx.Component:
     text = [5, 4, 3, 3, 5, 6, 10, 14, 18, 23, 28, 26, 24, 27, 30, 35, 38, 33, 29, 22, 17, 14, 12, 8]
     return rx.el.section(
         rx.heading("Charts and audio visuals", as_="h2", id="visuals-title", size="4"),
+        card_grid(
+            kpi_card(
+                "Conversations today",
+                "1,284",
+                "i-conv",
+                delta=KpiDelta("up", "8%", "better", "vs. yesterday"),
+                sparkline=sparkline([18, 26, 22, 40, 31, 57, 63], tone="voice", decorative=True),
+            ),
+            kpi_card(
+                "Resolved by agents",
+                "78%",
+                "i-check",
+                sparkline=sparkline(
+                    [78, 78, 78, 78], tone="agent", summary="Resolution held steady at 78%"
+                ),
+            ),
+            columns=2,
+        ),
         stacked_area(
             [f"{hour:02}:00" for hour in range(24)],
             [("Voice", "voice", voice), ("Text", "text", text)],
             title="Voice and text",
             subtitle="Conversations per hour, today",
             summary="Hourly conversations by voice and text, peaking at 101 at 16:00",
+        ),
+        card(
+            percentage_bars(
+                [
+                    Share("Billing", 46, "voice"),
+                    Share("Technical support", 32, "agent"),
+                    Share("General enquiries", 15, "text"),
+                    Share("Advisor handover", 7, "warn", "Above budget"),
+                ],
+                name="Routing shares",
+            ),
+            title="Routing",
         ),
         aria_labelledby="visuals-title",
         display="grid",

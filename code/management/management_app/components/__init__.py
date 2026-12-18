@@ -1,6 +1,6 @@
 """Shared Console component factories for use by page owners."""
 
-from management_app.components.charts import legend, stacked_area
+from management_app.components.charts import Share, legend, percentage_bars, sparkline, stacked_area
 from management_app.components.control_fields import byte_counter, field, text_input, textarea
 from management_app.components.control_selection import (
     Choice,
@@ -56,6 +56,7 @@ __all__ = [
     "IconName",
     "KpiDelta",
     "MeterSegment",
+    "Share",
     "TableColumn",
     "TableRow",
     "audit_log",
@@ -88,6 +89,7 @@ __all__ = [
     "new_row",
     "page_container",
     "page_header",
+    "percentage_bars",
     "row_group",
     "section_label",
     "segmented",
@@ -96,6 +98,7 @@ __all__ = [
     "separator",
     "shared_control_styles",
     "slider",
+    "sparkline",
     "stacked_area",
     "status_dot",
     "stepper",

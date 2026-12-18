@@ -1,15 +1,18 @@
 """Data-driven Console charts with native text and table equivalents."""
 
 from collections.abc import Sequence
-from typing import cast
+from dataclasses import dataclass
+from sys import float_info
+from typing import Literal, cast
 
 import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
-from management_app.components.display import card
+from management_app.components.display import MeterSegment, card, meter
 from management_app.theme import var
 
 type Series = tuple[str, str, Sequence[int]]
+type Tone = Literal["voice", "text", "agent", "tool", "muted", "warn"]
 
 
 def _label(value: str) -> str:
@@ -19,7 +22,9 @@ def _label(value: str) -> str:
 
 
 def _ink(tone: str) -> str:
-    if tone not in ("voice", "text", "agent"):
+    if tone == "muted":
+        return var("fg-muted")
+    if tone not in ("voice", "text", "agent", "tool", "warn"):
         raise ValueError("Unsupported chart tone")
     return var(f"{tone}-ink")
 
@@ -128,9 +133,98 @@ def _line(points: str, tone: str, *, dashed: bool = False) -> rx.Component:
 
 
 def _band(points: str, tone: str) -> rx.Component:
+    fill = var("fg-muted" if tone == "muted" else tone)
     return cast(
         rx.Component,
-        rx.el.svg.path(d=f"M{points}Z", fill=var(tone), style={"fill_opacity": 0.18}),
+        rx.el.svg.path(d=f"M{points}Z", fill=fill, style={"fill_opacity": 0.18}),
+    )
+
+
+def sparkline(
+    values: Sequence[float], *, tone: Tone, summary: str | None = None, decorative: bool = False
+) -> rx.Component:
+    """Fit a trend to its range; hide it only when adjacent text conveys the change."""
+    if not values or any(
+        type(v) not in (int, float) or not -float_info.max <= v <= float_info.max for v in values
+    ):
+        raise ValueError("Expected finite trend observations")
+    ink = _ink(tone)
+    if len(values) == 1:
+        shapes = [rx.el.svg.circle(cx="50", cy="50", r="9", fill=ink)]
+    else:
+        low, high = min(values), max(values)
+        span = high - low
+        if span > float_info.max:
+            raise ValueError("Trend range exceeds the drawing scale")
+        points = " ".join(
+            f"{100 * i / (len(values) - 1):g},{50 if not span else (high - v) / span * 100:g}"
+            for i, v in enumerate(values)
+        )
+        shapes = [_band(f"0,100 {points} 100,100", tone), _line(points, tone)]
+    return cast(
+        rx.Component,
+        rx.el.svg(
+            *shapes,
+            view_box="0 0 100 100",
+            preserve_aspect_ratio="xMidYMid meet" if len(values) == 1 else "none",
+            width="108px",
+            height="32px",
+            style={"max_width": "100%", "overflow": "visible", "display": "block"},
+            role=None if decorative else "img",
+            aria_hidden="true" if decorative else None,
+            aria_label=None if decorative else _label(summary or ""),
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class Share:
+    """One independent routing percentage and an optional visible warning."""
+
+    label: str
+    percent: float
+    tone: Tone = "agent"
+    warning: str | None = None
+
+
+def percentage_bars(rows: Sequence[Share], *, name: str) -> rx.Component:
+    """Show the owner's percentages without normalising or silently clamping them."""
+    if not rows:
+        raise ValueError("Expected at least one percentage")
+    items = []
+    for row in rows:
+        if type(row.percent) not in (int, float) or not 0 <= row.percent <= 100:
+            raise ValueError("Expected a percentage between zero and one hundred")
+        _ink(row.tone)
+        if row.tone == "warn" and row.warning is None:
+            raise ValueError("Expected warning text")
+        warning = (
+            rx.el.span(_label(row.warning), color=var("warn-ink"))
+            if row.warning is not None
+            else None
+        )
+        items.append(
+            rx.el.li(
+                meter(
+                    f"{_label(row.label)} {row.percent}%",
+                    [MeterSegment(row.percent, row.tone)],
+                    height=7,
+                ),
+                warning,
+            )
+        )
+    return cast(
+        rx.Component,
+        rx.el.ul(
+            *items,
+            aria_label=_label(name),
+            display="grid",
+            gap=var("sp-10"),
+            margin="0",
+            padding="0",
+            list_style="none",
+            font_size=var("fs-13"),
+        ),
     )
 
 
@@ -160,6 +254,7 @@ def _plot(
         _band(f"{top} {' '.join(reversed(base))}", tones[1]),
         _line(boundary, tones[0]),
         _line(top, tones[1], dashed=True),
+        aria_hidden="true",
         view_box="0 0 100 100",
         preserve_aspect_ratio="none",
         width="100%",

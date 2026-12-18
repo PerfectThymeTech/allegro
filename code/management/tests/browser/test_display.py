@@ -21,6 +21,23 @@ def gallery_host(editor_host_factory):
         yield host
 
 
+def _check_trends(section: Locator):
+    trend = section.get_by_role("img", name="Resolution held steady at 78%")
+    expect(trend).to_be_visible()
+    assert trend.locator("path[vector-effect]").evaluate("el => el.getBBox().height === 0")
+    expect(section.get_by_text("Conversations today")).to_be_visible()
+    expect(section.get_by_role("img")).to_have_count(2)
+    shares = section.get_by_role("list", name="Routing shares").get_by_role("listitem")
+    expect(shares.first).to_have_text("Billing 46%")
+    expect(shares.last).to_contain_text("Advisor handover 7%")
+    expect(shares.last.get_by_text("Above budget")).to_be_visible()
+    for row, percent in ((shares.first, 46), (shares.last, 7)):
+        track = row.locator('[aria-hidden="true"] > span')
+        width = track.evaluate("""el => 100 * el.firstElementChild.getBoundingClientRect().width
+            / el.getBoundingClientRect().width""")
+        assert width == pytest.approx(percent, abs=0.1)
+
+
 def test_traffic_gallery(browser: Browser, gallery_host):
     with browser.new_context(ignore_https_errors=True, color_scheme="light") as context:
         context.add_cookies(gallery_host["sessions"]["gallery-user"])
@@ -41,6 +58,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         }""")
         page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
         section = page.get_by_role("region", name="Charts and audio visuals")
+        _check_trends(section)
         header = section.get_by_role("heading", name="Voice and text").locator("../..")
         keys = header.get_by_role("list", name="Series").get_by_role("listitem")
         expect(keys).to_have_text(["Voice", "Text"])
@@ -63,6 +81,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         page.get_by_test_id("theme-toggle").click()
         expect(page.locator("html")).to_contain_class("dark")
         expect(lines.first).not_to_have_css("stroke", light)
+        _check_trends(section)
 
         disclosure = section.locator("summary", has_text="Show data")
         table = section.get_by_role("table", name="Voice and text")

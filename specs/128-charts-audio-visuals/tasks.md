@@ -43,7 +43,7 @@ Goal: read the peak and inspect the same values by keyboard.
   resizing and cleanup (FR-001, FR-003–004, FR-010).
   Check: Quick and Test (quickstart) pass; 24 paired rows match, 101 at
   16:00 is labelled, and resizing preserves focus, state and final bounds.
-- [ ] T002 [US1] In `code/management/tests/unit/test_charts.py` test
+- [X] T002 [US1] In `code/management/tests/unit/test_charts.py` test
   [data-model.md](data-model.md) `Sparkline.values` and `Share.percent`
   before adding sparklines and percentage bars to
   `code/management/management_app/components/charts.py` (FR-002, FR-005).
