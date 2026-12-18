@@ -53,3 +53,4 @@ on the human's behalf.
 - 2026-12-18 — approved for implementation by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/282#issuecomment-7850345907): spec, plan and T001–T012 at 4a5ef873c3d22fed92c85704170a33babff69668. Isolated build and tests only; preserve permissions, session privacy, accessible responsive navigation and rollback. Keep legacy active and int tenant label unset. No deployment, activation or merge.
 - 2026-12-18 — implement session: T001 (Phase 1: Setup)
 - 2026-12-18 — T001: against unchanged application caef744, all three targeted management modules, Ruff check and format, and ci.py quick passed offline. Pinned legacy export order and titles, exact non-cacheable session fields on read and extension, return filtering, page events and startup acceptance of the unbound fingerprint. No production or environment changes.
+- 2026-12-18 — paused after T001: Phase 1: Setup done
