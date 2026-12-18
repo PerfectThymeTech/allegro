@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 10
 converge_gap_passes: 0
-review_rounds: 27
+review_rounds: 28
 updated: 2026-12-18
 ---
 
@@ -240,3 +240,4 @@ live authorization or waiver is recorded here.
 - 2026-12-18 — review round 25: 0 applied, 0 rejected, 1 escalated
 - 2026-12-18 — review round 26: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
 - 2026-12-18 — review round 27: 0 applied, 0 rejected, 2 escalated
+- 2026-12-18 — review round 28: 0 applied, 0 rejected, 1 escalated
