@@ -49,9 +49,9 @@ def allowed_pages(*, editor: bool, tester: bool, tester_only_tests: bool) -> lis
     return RELEASE.allowed_pages(editor=editor, tester=tester, tester_only_tests=tester_only_tests)
 
 
-def return_path(value: str | None) -> str | None:
+def return_path(value: str | None, *, registry: Registry = RELEASE) -> str | None:
     """An exact page route, or nothing: no scheme, host, `//`, `\\`, query or fragment."""
-    return RELEASE.return_path(value)
+    return registry.return_path(value)
 
 
 if TYPE_CHECKING:
@@ -754,7 +754,7 @@ def create_auth_router(
         pending[identity.sessions.digest(cookie)] = (
             time.monotonic() + 300,
             flow,
-            return_path(returnTo) or "/",
+            return_path(returnTo, registry=registry) or "/",
         )
         response = RedirectResponse(flow.url, status_code=303)
         response.set_cookie(
@@ -870,7 +870,7 @@ def create_auth_router(
 
     @router.get("/auth/session")
     async def session(request: Request, page: str | None = None) -> Response:
-        viewed = page if page in PAGE_ROUTES or page == "login" else None
+        viewed = page if page in registry.routes or page == "login" else None
         try:
             stored = identity.browser_session(request, mutation=False)
         except HTTPException:

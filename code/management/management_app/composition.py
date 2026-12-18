@@ -376,7 +376,12 @@ async def compose_management(
                 ),
             )
             telemetry, metrics = (
-                Telemetry("management", settings.mode, alert_sink=resolved.test_alert_sink),
+                Telemetry(
+                    "management",
+                    settings.mode,
+                    alert_sink=resolved.test_alert_sink,
+                    registry=registry,
+                ),
                 ManagementMetrics(mode=settings.mode),
             )
             signer: TestPermitSigner | None = None

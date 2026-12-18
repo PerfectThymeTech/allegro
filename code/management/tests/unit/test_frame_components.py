@@ -255,6 +255,25 @@ def test_candidate_home_is_neutral_and_contains_no_configured_labels(monkeypatch
     assert health["index"].title == "Dashboard | Allegro"
 
 
+def test_candidate_export_binds_canonical_pages_and_redirects_without_probes():
+    from management_app.management_app import export_app
+    from management_app.page_registry import V2
+
+    pages = export_app(registry=V2)._unevaluated_pages
+    assert len(pages) == len(V2.pages) + len(V2.redirects) + 1
+    for entry in V2.pages:
+        route = pages[entry.route.lstrip("/") or "index"]
+        assert route.title == "Allegro Console"
+        assert (route.on_load is not None) == (entry.route != "/")
+        rendered = str(route.component().render())
+        assert f'titleStem:"{entry.title}"' in rendered
+        assert f'route:"{entry.route}"' in rendered
+    for alias, target in V2.redirects.items():
+        rendered = str(pages[alias.lstrip("/")].component().render())
+        assert "CallerRedirect" in rendered and f'to:"{target}"' in rendered
+        assert "CallerSessionProbe" not in rendered
+
+
 @pytest.mark.parametrize("page_id", ["overview", "studio", "channels", "test", "status"])
 def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     import reflex as rx

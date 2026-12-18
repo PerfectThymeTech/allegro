@@ -24,19 +24,8 @@ from management_app.page_registry import RELEASE, Page, Registry
 from management_app.security import PAGE_ROUTES
 from management_app.theme import NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
-# Sidebar order and labels (contract ui-shell.md).
-SIDEBAR: tuple[tuple[str, str, str], ...] = (
-    ("dashboard", "Dashboard", "layout-dashboard"),
-    ("communities", "Community and Agent", "network"),
-    ("test", "Test", "messages-square"),
-    ("status", "Status", "activity"),
-    ("settings", "Settings", "settings"),
-)
-REDIRECTS: dict[str, str] = {
-    "/configuration": "/communities",
-    "/configuration/communities/[community_id]": "/communities",
-    "/configuration/test": "/test",
-}
+SIDEBAR = tuple((page.id, page.label, page.icon) for page in RELEASE.pages)
+REDIRECTS = RELEASE.redirects
 LOGIN_ROUTE = "/login"
 
 FRAME_CODE = """
@@ -103,16 +92,8 @@ function CallerSessionText({field}) {
     const value = session[field];
     return Array.isArray(value) ? value.join(", ") : (typeof value === "string" ? value : "");
 }
-function callerReturnPath() {
-    const allowed = new Set(%(routes)s);
-    const path = window.location.pathname.replace(/\\/+$/, "") || "/";
-    return allowed.has(path) ? path : "/";
-}
-function CallerSignIn({label}) {
-    const [href, setHref] = useState("/auth/login");
-    useEffect(() => {
-        setHref("/auth/login?returnTo=" + encodeURIComponent(callerReturnPath()));
-    }, []);
+function CallerSignIn({label, route = "/"}) {
+    const href = "/auth/login?returnTo=" + encodeURIComponent(route);
     return createElement("a", {
         href, className: "caller-button caller-button-primary", "data-testid": "sign-in"
     }, label);
@@ -284,8 +265,7 @@ SHELL_CSS = f"""
 
 
 def _frame_code() -> str:
-    routes = "[" + ", ".join(f'"{route}"' for route in PAGE_ROUTES.values()) + "]"
-    return FRAME_CODE % {"routes": routes, "login": LOGIN_ROUTE}
+    return FRAME_CODE % {"login": LOGIN_ROUTE}
 
 
 class _FrameComponent(rx.Component):
@@ -336,6 +316,7 @@ class SessionText(_FrameComponent):
 class SignIn(_FrameComponent):
     tag = "CallerSignIn"
     label: rx.Var[str]
+    route: rx.Var[str]
 
 
 class LoginNotice(_FrameComponent):
@@ -540,7 +521,7 @@ def frame(
             else None,
             SessionProbe.create(page=page, title_stem=current.title if registry.v2 else ""),
             gate("loading", _loading()),
-            gate("anonymous", login_view()),
+            gate("anonymous", login_view(current.route)),
             gate(
                 "no_access",
                 rx.center(
@@ -574,7 +555,7 @@ def frame(
                         min_width="0",
                         role="main",
                     ),
-                    session_warning(),
+                    session_warning(current.route),
                     class_name="caller-frame caller-shell" if registry.v2 else "caller-frame",
                 ),
                 page=page,

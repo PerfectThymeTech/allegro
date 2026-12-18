@@ -1,13 +1,18 @@
 """Page metadata shared by the frontend export, server policy and session.
 
-Content and load bindings are relative to management_app. Resolve them only
+Resolve the lazy content and load bindings only
 when building the app, before Reflex forks its registration context.
 """
 
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    import reflex as rx
+
+Binding = tuple[Callable[[], "rx.Component"], Any]
 
 COMMUNITY_BOOKMARK = "/configuration/communities/[community_id]"
 
@@ -29,8 +34,7 @@ class Page:
     group: str | None
     icon: str
     access: Literal["either", "editor", "test"]
-    content: str
-    on_load: str | None = None
+    bind: Callable[[Registry], Binding]
     description: str = ""
     aliases: tuple[str, ...] = ()
     badge_provider: Callable[..., object] | None = None
@@ -99,6 +103,40 @@ class Registry:
         ]
 
 
+def _overview(registry: Registry) -> Binding:
+    from management_app.pages.dashboard import dashboard_content
+
+    return lambda: dashboard_content(registry), None
+
+
+def _studio(registry: Registry) -> Binding:
+    from management_app.pages.community_agent import community_agent_content
+    from management_app.state.configuration_editor import ConfigurationEditorState
+
+    return community_agent_content, ConfigurationEditorState.enter_view
+
+
+def _channels(registry: Registry) -> Binding:
+    from management_app.pages.settings import settings_content
+    from management_app.state.settings import SettingsState
+
+    return settings_content, SettingsState.load
+
+
+def _test(registry: Registry) -> Binding:
+    from management_app.pages.test_console import test_console_content
+    from management_app.state.test_console import TestConsoleState
+
+    return test_console_content, TestConsoleState.enter_view
+
+
+def _status(registry: Registry) -> Binding:
+    from management_app.pages.status import status_content
+    from management_app.state.status import StatusState
+
+    return status_content, StatusState.load
+
+
 V2 = Registry(
     v2=True,
     pages=(
@@ -109,7 +147,7 @@ V2 = Registry(
             None,
             "i-overview",
             "either",
-            content="pages.dashboard.dashboard_content",
+            bind=_overview,
             legacy=Legacy(0, "dashboard", "/", "Dashboard", "layout-dashboard"),
         ),
         Page(
@@ -119,8 +157,7 @@ V2 = Registry(
             "BUILD",
             "i-studio",
             "editor",
-            content="pages.community_agent.community_agent_content",
-            on_load="state.configuration_editor.ConfigurationEditorState.enter_view",
+            bind=_studio,
             description="Shape communities, agents, handovers and tools, then publish.",
             aliases=("/communities", "/configuration", COMMUNITY_BOOKMARK),
             legacy=Legacy(1, "communities", "/communities", "Community and Agent", "network"),
@@ -132,8 +169,7 @@ V2 = Registry(
             "BUILD",
             "i-channels",
             "editor",
-            content="pages.settings.settings_content",
-            on_load="state.settings.SettingsState.load",
+            bind=_channels,
             description="Choose the voice, reply length limit and idle timeout.",
             aliases=("/settings",),
             legacy=Legacy(4, "settings", "/settings", "Settings", "settings"),
@@ -145,8 +181,7 @@ V2 = Registry(
             "TEST",
             "i-test",
             "test",
-            content="pages.test_console.test_console_content",
-            on_load="state.test_console.TestConsoleState.enter_view",
+            bind=_test,
             description="Run text and voice tests against the published configuration.",
             aliases=("/configuration/test",),
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
@@ -158,8 +193,7 @@ V2 = Registry(
             "OPERATE",
             "i-status",
             "either",
-            content="pages.status.status_content",
-            on_load="state.status.StatusState.load",
+            bind=_status,
             description="See the connected Foundry service and the model deployments.",
             legacy=Legacy(3, "status", "/status", "Status", "activity"),
         ),

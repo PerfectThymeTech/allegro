@@ -58,7 +58,7 @@ def sign_in_app(identity, signing_key, *, roles, telemetry=None, shell=None, **c
     return app
 
 
-def complete(client, return_to=None):
+def complete(client, return_to=None, **callback):
     started = client.get(
         "/auth/login",
         params={"returnTo": return_to} if return_to is not None else None,
@@ -66,7 +66,9 @@ def complete(client, return_to=None):
     )
     state = parse_qs(urlsplit(started.headers["Location"]).query)["state"][0]
     return client.post(
-        "/auth/callback", data={"state": state, "code": str(uuid4())}, follow_redirects=False
+        "/auth/callback",
+        data={"state": state, "code": str(uuid4()), **callback},
+        follow_redirects=False,
     )
 
 
@@ -95,6 +97,36 @@ def test_callback_returns_only_to_an_allowed_page(security, signing_key, return_
     with TestClient(app, base_url=ORIGIN) as client:
         response = complete(client, return_to)
     assert response.status_code == 303 and response.headers["Location"] == location
+
+
+def test_candidate_callback_and_page_views_use_only_selected_pages(security, signing_key):
+    from management_app.observability import Telemetry
+    from management_app.page_registry import V2
+    from management_app.settings import Display
+
+    telemetry = Telemetry("management", "local", registry=V2)
+    shell = {"registry": V2, "display": Display("DEV", "Development", "Local", "Fixture")}
+    app = sign_in_app(security[0], signing_key, roles=[TESTER], telemetry=telemetry, shell=shell)
+    try:
+        with TestClient(app, base_url=ORIGIN) as client:
+            assert client.get("/auth/session?page=studio").status_code == 401
+            for path in [*V2.routes.values(), *V2.redirects, "/studio?x=1", "//other.invalid"]:
+                response = complete(client, path, returnTo="/status")
+                assert response.status_code == 303
+                assert response.headers["Location"] == (path if path in V2.routes.values() else "/")
+            for page in [*V2.routes, "dashboard", "communities", "settings", "unknown", "login"]:
+                assert client.get("/auth/session", params={"page": page}).status_code == 200
+        views = [event for event in telemetry.events if event["event"] == "ui.page_view"]
+        assert [(event["page"], event["outcome"]) for event in views] == [
+            ("studio", "login"),
+            ("overview", "shown"),
+            ("studio", "role_required"),
+            ("channels", "role_required"),
+            ("test", "role_required"),
+            ("status", "shown"),
+        ]
+    finally:
+        telemetry.close()
 
 
 @pytest.mark.parametrize(
