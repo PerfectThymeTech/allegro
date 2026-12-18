@@ -341,6 +341,9 @@ Each private provider or Blob exchange has one five-second monotonic budget
 from connection setup through the last response byte. TLS negotiation, partial
 writes, headers, chunk framing and body reads all consume it. Progress never
 resets the budget or extends the original work deadline.
+For ARM and Blob requests the same budget starts before managed identity
+acquisition. It includes the final-send fence, response headers and every
+body chunk. A timeout is not evidence of remote completion or cancellation.
 Private provider and Blob replies must fit within 64 KiB and match a single
 declared length or a complete chunked response. HEAD returns metadata only.
 Truncated or ambiguous replies cannot settle a call or establish a decision,

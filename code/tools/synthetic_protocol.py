@@ -1,5 +1,6 @@
 """Shared, content-free messages and transport for the protected synthetic run."""
 
+import asyncio
 import hashlib
 import http.client
 import ipaddress
@@ -11,7 +12,9 @@ import secrets
 import socket
 import ssl
 import time
-from collections.abc import Buffer, Callable
+from collections.abc import Buffer, Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -22,6 +25,7 @@ import httpx
 type Record = dict[str, Any]
 type Message = Callable[[str, Record], Record]
 REF = re.compile("[0-9a-f]{32}")
+_azure_deadline = ContextVar[float | None]("azure_deadline", default=None)
 
 # Remove each hold only with its reviewed implementation and evidence (#250, #251).
 ACTIVATION_BLOCKERS: tuple[str, ...] = ("async_start_binding", "preservation_plan")
@@ -201,6 +205,19 @@ def private_body(response: http.client.HTTPResponse, method: str) -> bytes:
         require(line.split(b":", 1)[0].lower() not in (b"content-length", b"transfer-encoding"))
 
 
+def exchange_deadline() -> float:
+    cutoff = time.monotonic() + 5
+    inherited = _azure_deadline.get()
+    return cutoff if inherited is None else min(cutoff, inherited)
+
+
+@contextmanager
+def azure_budget() -> Iterator[None]:
+    """Nested identity and final-send fence requests share the ARM cutoff."""
+    with _azure_deadline.set(exchange_deadline()):
+        yield
+
+
 def private_request(
     host: str,
     ip: str,
@@ -212,7 +229,7 @@ def private_request(
     *,
     metadata: dict[str, str] | None = None,
 ) -> tuple[bytes, str]:
-    deadline = time.monotonic() + 5
+    deadline = exchange_deadline()
 
     def remaining() -> float:
         seconds = deadline - time.monotonic()
@@ -292,6 +309,59 @@ def bounded_response(
         response.close()
 
 
+def azure_response(
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    limit: int,
+    *,
+    before_send: Callable[[], None] | None = None,
+) -> tuple[int, bytearray]:
+    """Cancel stalled headers as well as slow streams, including on the monitor thread."""
+    deadline = exchange_deadline()
+
+    def remaining() -> float:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("synthetic_exchange_timeout")
+        return left
+
+    async def trace(event: str, _: Record) -> None:
+        if event == "http11.send_request_headers.started" and before_send is not None:
+            remaining()
+            # The synchronous fence may itself need managed identity and Blob I/O.
+            await asyncio.to_thread(before_send)
+            remaining()
+
+    async def exchange() -> tuple[int, bytearray]:
+        async with (
+            asyncio.timeout(remaining()),
+            httpx.AsyncClient(
+                timeout=min(5, remaining()), trust_env=False, follow_redirects=False
+            ) as client,
+        ):
+            async with client.stream(
+                method,
+                url,
+                headers={**headers, "Accept-Encoding": "identity"},
+                extensions={"trace": trace},
+            ) as response:
+                remaining()
+                require(response.headers.get("Content-Encoding", "identity").lower() == "identity")
+                data = bytearray()
+                async for chunk in response.aiter_bytes():
+                    remaining()
+                    require(len(data) + len(chunk) <= limit)
+                    data.extend(chunk)
+                remaining()
+                return response.status_code, data
+
+    result = asyncio.run(exchange())
+    remaining()
+    return result
+
+
+@azure_budget()
 def identity(resource: str) -> str:
     endpoint = os.environ["IDENTITY_ENDPOINT"]
     url = urlsplit(endpoint)
@@ -308,21 +378,17 @@ def identity(resource: str) -> str:
             "api-version": "2019-08-01",
         }
     )
-    with httpx.Client(trust_env=False, timeout=5) as client:
-        request = client.build_request(
-            "GET",
-            endpoint + "?" + query,
-            headers={"X-IDENTITY-HEADER": os.environ["IDENTITY_HEADER"]},
-        )
-        response, body = bounded_response(client, request)
-        require(response.status_code == 200)
-        result = decoded(body)
-        require(
-            result["client_id"].lower() == os.environ["AZURE_CLIENT_ID"].lower()
-            and result["resource"].rstrip("/") == resource.rstrip("/")
-            and result["access_token"]
-        )
-        return "Bearer " + str(result["access_token"])
+    status, body = azure_response(
+        "GET", endpoint + "?" + query, {"X-IDENTITY-HEADER": os.environ["IDENTITY_HEADER"]}, 16384
+    )
+    require(status == 200)
+    result = decoded(body)
+    require(
+        result["client_id"].lower() == os.environ["AZURE_CLIENT_ID"].lower()
+        and result["resource"].rstrip("/") == resource.rstrip("/")
+        and result["access_token"]
+    )
+    return "Bearer " + str(result["access_token"])
 
 
 def new_key() -> Any:

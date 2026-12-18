@@ -217,9 +217,10 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
 
     monkeypatch.setattr(azure, "private_request", private)
     monkeypatch.setattr(worker, "private_request", private)
+    async_client = httpx.AsyncClient
 
     async def service(request):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as client:
+        async with async_client(transport=httpx.ASGITransport(app=app)) as client:
             return await client.send(request)
 
     def transport(request):
@@ -258,7 +259,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
             if request.method == "POST":
                 if url.path == job + "/start" and fault == "connect":
                     ctl.now = lambda: binding["deadline"]
-                request.extensions["trace"]("http11.send_request_headers.started", {})
+                if trace := request.extensions.get("trace"):
+                    trace("http11.send_request_headers.started", {})
                 if url.path.endswith("/stop"):
                     assert state["run"]["stop_intent"] and state["run"]["stop_requested"]
                 posts.append(url.path)
@@ -334,6 +336,27 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
             response.status_code, headers=response.headers, content=response.content
         )
 
+    class AsyncOversized(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for chunk in oversized:
+                yield chunk
+
+        async def aclose(self):
+            oversized.close()
+
+    async def azure_transport(request):
+        if trace := request.extensions.pop("trace", None):
+            if request.url.path == job + "/start" and fault == "connect":
+                ctl.now = lambda: binding["deadline"]
+            await trace("http11.send_request_headers.started", {})
+        response = await asyncio.to_thread(transport, request)
+        if response.stream is oversized:
+            return httpx.Response(response.status_code, stream=AsyncOversized())
+        return response
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(async_client, transport=httpx.MockTransport(azure_transport))
+    )
     monkeypatch.setattr(
         httpx, "Client", partial(httpx.Client, transport=httpx.MockTransport(transport))
     )
@@ -500,6 +523,108 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         assert version == before + 1
         with pytest.raises(ValueError, match="lease mismatch"):
             azure.configure().read()
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize(
+    "phase", ["identity_headers", "identity_body", "arm_headers", "arm_body", "ok"]
+)
+def test_azure_requests_share_one_deadline(monkeypatch, phase):
+    tools = Path(__file__).resolve().parents[3] / "tools"
+    monkeypatch.syspath_prepend(str(tools))
+    import synthetic_protocol as protocol
+    from synthetic_control import azure
+
+    clock = [100.0]
+    monkeypatch.setattr(protocol, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setenv("IDENTITY_ENDPOINT", "http://localhost/identity")
+    monkeypatch.setenv("IDENTITY_HEADER", "fixture")
+    monkeypatch.setenv("AZURE_CLIENT_ID", "client")
+    monkeypatch.setattr(azure, "ENV", {"JOB_ID": "/jobs/fixture"})
+    calls, closed = [], []
+
+    class Trickle(httpx.SyncByteStream, httpx.AsyncByteStream):
+        def __init__(self, service, body):
+            self.service, self.body = service, body
+
+        def __iter__(self):
+            for i in range(4):
+                if phase == self.service + "_body":
+                    clock[0] += 1
+                yield b" " if i < 3 else self.body
+
+        async def __aiter__(self):
+            for chunk in self:
+                yield chunk
+
+        def close(self):
+            closed.append(self.service)
+
+        async def aclose(self):
+            self.close()
+
+    def respond(request):
+        service = "identity" if request.url.host == "localhost" else "arm"
+        calls.append(service)
+        clock[0] += 2 if service == "identity" else 0.5
+        if phase == service + "_headers":
+            clock[0] += 3
+        body = (
+            {"resource": azure.ARM, "client_id": "client", "access_token": "fixture"}
+            if service == "identity"
+            else {"id": "/jobs/fixture"}
+        )
+        return httpx.Response(200, stream=Trickle(service, protocol.encoded(body)))
+
+    for name in ("Client", "AsyncClient"):
+        monkeypatch.setattr(
+            httpx, name, partial(getattr(httpx, name), transport=httpx.MockTransport(respond))
+        )
+    if phase == "ok":
+        assert azure.arm("GET", "/jobs/fixture") == {"id": "/jobs/fixture"}
+    else:
+        with pytest.raises(TimeoutError):
+            azure.arm("GET", "/jobs/fixture")
+    assert calls == (["identity"] if phase.startswith("identity") else ["identity", "arm"])
+    assert closed == calls
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize("phase", ["headers", "body"])
+def test_azure_deadline_cancels_blocked_io(monkeypatch, phase):
+    tools = Path(__file__).resolve().parents[3] / "tools"
+    monkeypatch.syspath_prepend(str(tools))
+    import synthetic_protocol as protocol
+
+    events = []
+
+    async def stall():
+        try:
+            await asyncio.sleep(2)
+        except asyncio.CancelledError:
+            events.append("cancelled")
+            raise
+        pytest.fail("the blocked operation was not interrupted")
+
+    class Blocked(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"{"
+            await stall()
+
+        async def aclose(self):
+            events.append("closed")
+
+    async def respond(request):
+        if phase == "headers":
+            await stall()
+        return httpx.Response(200, stream=Blocked())
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond))
+    )
+    with protocol._azure_deadline.set(time.monotonic() + 0.25), pytest.raises(TimeoutError):
+        protocol.azure_response("GET", "https://fixture.invalid", {}, 100)
+    assert events == (["cancelled"] if phase == "headers" else ["cancelled", "closed"])
 
 
 @pytest.mark.quick

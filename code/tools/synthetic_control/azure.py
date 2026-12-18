@@ -20,6 +20,8 @@ from synthetic_protocol import (
     Record,
     Throttled,
     audience,
+    azure_budget,
+    azure_response,
     bounded_response,
     decoded,
     encoded,
@@ -116,6 +118,7 @@ class Blob:
         require(re.fullmatch(r'"[a-zA-Z0-9-]+"', tag))
         return str(uuid5(NAMESPACE_URL, ENV["CONTROL_STATE"] + "/slot.json#" + tag))
 
+    @azure_budget()
     def request(
         self,
         method: str,
@@ -184,6 +187,7 @@ class Blob:
             require(confirmed == current)
 
 
+@azure_budget()
 def arm(
     method: str,
     path: str,
@@ -199,32 +203,25 @@ def arm(
     )
     require((before_start is not None) == (path == ENV["JOB_ID"] + "/start"))
     require((before_stop is not None) == path.endswith("/stop"))
-    with httpx.Client(timeout=5, trust_env=False) as client:
-        request = client.build_request(
-            method,
-            ARM + path + "?api-version=2026-07-01",
-            headers={"Authorization": identity(ARM + "/")},
-        )
-        if before_start is not None:
-            before_start()
-        before_send = before_start or before_stop
-        if before_send is not None:
-            # Connection setup can block after dispatch. Fence the actual HTTP/1.1 header write.
-            def trace(event: str, _: Record) -> None:
-                if event == "http11.send_request_headers.started":
-                    before_send()
-
-            request.extensions["trace"] = trace
-        response, body = bounded_response(client, request, 65536)
-        if response.status_code == 429:
-            raise Throttled()
-        if path.endswith("/stop"):
-            require(response.status_code in (200, 202, 204))
-            return {}
-        if response.status_code == 202:
-            return {"status": 202}
-        require(response.status_code == 200)
-        return decoded(body)
+    authorization = identity(ARM + "/")
+    if before_start is not None:
+        before_start()
+    status, body = azure_response(
+        method,
+        ARM + path + "?api-version=2026-07-01",
+        {"Authorization": authorization},
+        65536,
+        before_send=before_start or before_stop,
+    )
+    if status == 429:
+        raise Throttled()
+    if path.endswith("/stop"):
+        require(status in (200, 202, 204))
+        return {}
+    if status == 202:
+        return {"status": 202}
+    require(status == 200)
+    return decoded(body)
 
 
 def configure() -> Controller:
