@@ -181,12 +181,12 @@ def test_evaluation_mock_upgrade_adds_only_private_storage(evaluation_plans):
     original = graphs["evaluation_omitted"]
     selected = graphs["int_only_adds_empty_storage"]
     containers = "module.data_store.azurerm_cosmosdb_sql_container.this"
-    storage = "module.evaluation_storage[0].azapi_resource"
+    storage = "module.evaluation_storage[0]"
     endpoint = "module.evaluation_endpoint[0].azurerm_private_endpoint.this"
     additions = {
-        f"{storage}.account",
-        f"{storage}.blobs",
-        f"{storage}.container",
+        f"{storage}.azapi_resource.account",
+        f"{storage}.azapi_update_resource.blobs",
+        f"{storage}.azapi_resource.container",
         endpoint,
         f'{containers}["evaluation-control"]',
         f'{containers}["evaluation-records"]',

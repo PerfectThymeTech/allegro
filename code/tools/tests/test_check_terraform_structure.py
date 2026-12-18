@@ -157,7 +157,7 @@ def test_evaluation_storage_has_no_workload_grants_or_expiry():
     ]
     assert re.findall(r'^resource "([^"]+)" "([^"]+)"', storage, re.MULTILINE) == [
         ("azapi_resource", "account"),
-        ("azapi_resource", "blobs"),
+        ("azapi_update_resource", "blobs"),
         ("azapi_resource", "container"),
     ]
     assert "managementPolicies" not in storage
