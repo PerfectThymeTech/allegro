@@ -269,6 +269,20 @@ run "settings_match_the_application_contract" {
   command = plan
 
   assert {
+    condition     = contains(module.monitoring.alert_names, "alert-record-drops")
+    error_message = "The environment must include the sustained conversation record drop alert."
+  }
+
+  assert {
+    condition = (
+      module.runtime_app.settings["CALLER_RECORD_PRODUCTION_TTL_SECONDS"] == "7776000" &&
+      module.runtime_app.settings["CALLER_RECORD_TEST_TTL_SECONDS"] == "2592000" &&
+      !anytrue([for key in keys(module.management_app.settings) : startswith(key, "CALLER_RECORD")])
+    )
+    error_message = "Only the runtime configures the record store and its independent retention windows."
+  }
+
+  assert {
     condition     = module.runtime_app.settings["CALLER_MODE"] == "live" && module.management_app.settings["CALLER_MODE"] == "live"
     error_message = "Both apps start in live mode."
   }

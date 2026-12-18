@@ -60,9 +60,17 @@ def application_names(path: Path) -> set[str]:
 def test_runtime_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Runtime")
     assert expected, "the contract table was not found"
-    assert terraform_names("runtime_app") == expected | RECORDING_STORE | {RECORDING_FLAG}
-    runtime = application_names(ROOT / "code/backend/src/caller_runtime/settings.py")
-    assert runtime == expected | RECORDING_STORE | {RECORDING_FLAG}
+    # Feature 118 extends the original environment contract for the runtime only.
+    records = {
+        "CALLER_RECORDS_ENABLED",
+        "CALLER_RECORD_PRODUCTION_TTL_SECONDS",
+        "CALLER_RECORD_TEST_TTL_SECONDS",
+    }
+    expected |= records | RECORDING_STORE | {RECORDING_FLAG}
+    check = (ROOT / "code/tools/scripts/check_environment.py").read_text(encoding="utf-8")
+    assert all(name in check for name in records)
+    assert terraform_names("runtime_app") == expected
+    assert application_names(ROOT / "code/backend/src/caller_runtime/settings.py") == expected
 
 
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:

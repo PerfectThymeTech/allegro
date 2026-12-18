@@ -170,20 +170,24 @@ def test_speech_handover_keeps_the_one_live_session_and_its_generation(live_case
 
 
 @pytest.mark.parametrize(
-    "outcome", ["success", "revoked", "unknown", "stopped", "late", "redirect"]
+    "outcome",
+    ["success", "revoked", "unknown", "stopped", "late", "redirect", "gateway-timeout"],
 )
 def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_case, outcome):
     from types import SimpleNamespace
 
     import httpx
 
-    from caller_runtime.adapters.capability_client import ConversationCapabilityClient
+    from caller_runtime.adapters.capability_client import (
+        CapabilityTimeout,
+        ConversationCapabilityClient,
+    )
     from caller_runtime.domain.conversation import SessionLimits, WorkBudget
     from caller_runtime.services.cleanup import CleanupObservations
     from caller_runtime.services.conversation_policy import ConversationPolicy
 
     service, repository, container, clock, permit, cache = admission_case
-    requests, scopes = [], []
+    requests, scopes, recorded = [], [], []
 
     class Credentials:
         async def get_token(self, scope):
@@ -215,6 +219,8 @@ def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_
             )
         if outcome == "revoked":
             return httpx.Response(403, json={"code": "capability_not_allowed"})
+        if outcome == "gateway-timeout":
+            return httpx.Response(504, text="synthetic-private-error-payload")
         if outcome == "late":
             clock.advance(11)
         return httpx.Response(
@@ -248,6 +254,10 @@ def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_
             return True
 
         observations.register(policy.slot, disposed=disposed)
+        policy.observer = SimpleNamespace(
+            tool=lambda *call: recorded.append(call[-1]),
+            writer=SimpleNamespace(utc_now=clock.utc_now),
+        )
         client = ConversationCapabilityClient(
             endpoint="https://management.fixture.example",
             approved_hosts=frozenset({"management.fixture.example"}),
@@ -265,6 +275,10 @@ def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_
             with pytest.raises((PermissionError, RuntimeError)) as failure:
                 await policy.capability(client, "beta-tool", "public-lookup", {}, work)
             assert "synthetic-private-error-payload" not in str(failure.value)
+            if outcome in {"late", "gateway-timeout"}:
+                assert isinstance(failure.value, CapabilityTimeout)
+                assert failure.value.args == ("capability_unavailable",)
+                assert recorded == ["timeout"]
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
@@ -273,7 +287,7 @@ def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_
         assert progress.attempted == (0 if outcome == "stopped" else 1)
         if outcome in {"success", "revoked", "late"}:
             assert progress.settled == progress.attempted
-        elif outcome in {"unknown", "redirect"}:
+        elif outcome in {"unknown", "redirect", "gateway-timeout"}:
             assert progress.settled == 0
             with pytest.raises((PermissionError, RuntimeError)):
                 await policy.capability(client, "beta-tool", "public-lookup", {}, work)
@@ -282,7 +296,7 @@ def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_
         assert observed.resources["live"].attempted == 0
         terminal = await service.mark_terminal(policy.slot.session_id, policy.slot.owner_epoch)
         proof = await observations.observe(terminal, asyncio.get_running_loop().time() + 1)
-        assert (proof is not None) == (outcome not in {"unknown", "redirect"})
+        assert (proof is not None) == (outcome not in {"unknown", "redirect", "gateway-timeout"})
 
     policy = work = None
     asyncio.run(scenario())

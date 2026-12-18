@@ -48,6 +48,9 @@ def complete() -> dict[str, str]:
 
 
 TUNING = (
+    "CALLER_RECORDS_ENABLED",
+    "CALLER_RECORD_PRODUCTION_TTL_SECONDS",
+    "CALLER_RECORD_TEST_TTL_SECONDS",
     "CALLER_TRANSCRIPTION_WAIT_SECONDS",
     "CALLER_REASONING_EFFORT",
     "CALLER_VOICE_DELEGATION_UPDATES",
@@ -75,6 +78,37 @@ def test_a_complete_set_gives_the_frozen_live_settings(monkeypatch: pytest.Monke
 
 def test_live_startup_accepts_a_complete_set(monkeypatch: pytest.MonkeyPatch) -> None:
     load(monkeypatch, complete()).validate_startup()
+
+
+def test_record_retention_is_independent_of_text_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    from caller_runtime.live import runtime_options
+
+    defaults = runtime_options(load(monkeypatch, complete()).live())
+    assert defaults.record_production_ttl_seconds == 90 * 86400
+    assert defaults.record_test_ttl_seconds == 30 * 86400
+    for switch in ("true", "false"):
+        values = complete() | {
+            "CALLER_RECORDS_ENABLED": switch,
+            "CALLER_RECORD_PRODUCTION_TTL_SECONDS": "1800",
+            "CALLER_RECORD_TEST_TTL_SECONDS": "600",
+        }
+        options = runtime_options(load(monkeypatch, values).live())
+        assert options.records_enabled is (switch == "true")
+        assert options.record_production_ttl_seconds == 1800
+        assert options.record_test_ttl_seconds == 600
+        assert options.text_history_ttl_seconds == 86400
+
+
+@pytest.mark.parametrize("key", ["PRODUCTION", "TEST"])
+@pytest.mark.parametrize("value", ["-1", "0", "1.5", "2147483648", "invalid", ""])
+def test_invalid_record_retention_is_rejected(monkeypatch, key, value):
+    with pytest.raises(StartupError):
+        load(monkeypatch, complete() | {f"CALLER_RECORD_{key}_TTL_SECONDS": value}).live()
+
+
+def test_invalid_record_switch_is_rejected(monkeypatch):
+    with pytest.raises(StartupError):
+        load(monkeypatch, complete() | {"CALLER_RECORDS_ENABLED": "maybe"}).live()
 
 
 @pytest.mark.parametrize("deployment", ["gpt-6.2-sol", "gpt-6.1-sol"])

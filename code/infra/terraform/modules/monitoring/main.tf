@@ -30,6 +30,10 @@ locals {
   # Log-query alerts over the applications' structured events. The event fields are confirmed on the
   # first deployment (research R-18).
   query_alerts = {
+    record-drops = {
+      query     = "ContainerAppConsoleLogs_CL | extend entry = parse_json(Log_s) | where tostring(entry['service']) == 'caller-runtime' and tostring(entry['event']) == 'conversation_record.write' and tostring(entry['reason_code']) == 'dropped' | summarize by bin(TimeGenerated, 5m) | summarize Count = count()"
+      threshold = 1
+    }
     dependency-failures = {
       query     = "ContainerAppConsoleLogs_CL | where Log_s has '\"outcome\":\"failure\"' and Log_s has 'dependency' | summarize Count = count()"
       threshold = var.alerts.dependency_count

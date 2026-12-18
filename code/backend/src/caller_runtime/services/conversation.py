@@ -243,7 +243,7 @@ class ConversationExecutor:
         self._cleanup_observations = cleanup_observations
         self._telemetry = telemetry
         # One correlation id per session for its events (FR-018).
-        self._cleanup_correlation = uuid4().hex
+        self._cleanup_correlation = policy.correlation_id
         # Per running item: the first handling role, applied handovers, and the handoff whose
         # destination has not produced output yet (when, path), for `handover_seconds`.
         self._first_role: str | None = None
@@ -508,10 +508,14 @@ class ConversationExecutor:
                 return str(agent["role"])
         return "ordinary"
 
-    def _handover_event(self, record: Handover) -> None:
+    def _handover_event(self, record: Handover, *, application_forced: bool = False) -> None:
         """`test.handover` for an applied or refused handover, and `test.history` at an applied
         one with the size of the history the destination continues with (FR-019)."""
         applied = record.outcome == "applied"
+        if observer := self.policy.observer:
+            observer.handover(record, application_forced=application_forced)
+            if applied:
+                observer.position(self.policy.active_agent_id, self.policy.active_community_id)
         self._event(
             "test.handover",
             "success" if applied else "failure",
@@ -800,7 +804,7 @@ class ConversationExecutor:
             raise PermissionError("mode_mismatch")
         record = await self.policy.end_lifecycle(work)
         if record is not None:
-            self._handover_event(record)
+            self._handover_event(record, application_forced=True)
         goodbye = next(
             agent
             for agent in self.policy.snapshot.for_runtime()["agents"]
@@ -1503,6 +1507,7 @@ class ConversationExecutor:
                             item, segment, item.receipt.delegation_id, answer
                         )
                         if delivered.strip():
+                            self.policy.answered(slot.active_agent_id)
                             self._record_item(item, "delegation_result", delivered)
                         if dropped.strip():
                             self._record_item(
@@ -1518,6 +1523,8 @@ class ConversationExecutor:
                                 "generation": slot.generation,
                             }
                         )
+                        if answer.strip():
+                            self.policy.answered(slot.active_agent_id)
                     return
                 finally:
                     run.cancel()
@@ -1570,7 +1577,7 @@ class ConversationExecutor:
 
     def interrupt_speech(self) -> None:
         """Verified caller speech or a new delegation: drop the reply parts not yet sent."""
-        if self._speaking:
+        if self._speaking and not self._interrupted.is_set():
             self._interrupted.set()
 
     async def _speak(
@@ -1746,6 +1753,10 @@ class ConversationExecutor:
             except PermissionError as error:
                 if error.args == ("work_deadline_exceeded",):
                     # The pending item expired while earlier work ran; it is dropped, not run.
+                    if self.policy.observer:
+                        self.policy.observer.facts(
+                            working=self.working, last_answer=False, tool_timeout=False
+                        )
                     await self._work_error(emit, active=True)
                     return True
                 self._failed = True
@@ -1760,6 +1771,8 @@ class ConversationExecutor:
             failed_here = False
             ending = False
             executed = False
+            if self.policy.observer:
+                self.policy.observer.facts(working=True, last_answer=False, tool_timeout=False)
             try:
                 await self._execute(item, emit)
                 executed = True
@@ -1814,6 +1827,8 @@ class ConversationExecutor:
                 # A run that returned has answered; one cancelled from outside was cancelled.
                 self.end_waits("answer" if executed else "cancelled", item.receipt.task_id)
                 self.queue.finish(item.receipt)
+                if self.policy.observer and not self._closing_started:
+                    self.policy.observer.facts(working=self.working)
                 self._speech.pop(item.receipt.task_id, None)
                 self._progress.pop(item.receipt.task_id, None)
                 if item.receipt.delegation_id is not None:

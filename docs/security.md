@@ -453,7 +453,7 @@ every agent of a conversation sees its whole history (see
 [Shared Conversation History](#shared-conversation-history)), and none is independent customer
 isolation.
 Management owns configuration/current permission/audit data; runtime owns the admission authority,
-the text history and its audit metadata and never reads management's private container. Actual Azure permissions
+text history, conversation records and model last calls and never reads management's private container. Actual Azure permissions
 are additive and require effective negative-access review, not merely allowed-role definitions.
 
 Models cannot authorize tools, choose endpoints/credentials, grant operator identity or mutate
@@ -487,6 +487,43 @@ Docker socket, delegated plan/publisher authority, immutable artifact binding, u
 and persistent independent-removal guards. Read [release gates](acceptance/release-gates.md),
 [conversation endpoints](conversation-endpoints.md) and [capacity](capacity.md).
 
+## Conversation records and model last calls
+
+The runtime collects [operational metadata](architecture.md#conversation-records) from admitted
+text conversations and ready voice sessions. **This is not an audit trail.** Writes can drop,
+detail can truncate and items expire. A tool outcome cannot prove an action occurred or was
+authorized. Future write-capable tools require a separate audit of attempted, refused and
+executed writes (#170).
+
+- **Collection:** only the [closed record schema](conversation-endpoints.md#record-fields-and-compatibility),
+  lifecycle and concurrency metadata are stored. Agent, community, revision and tool ids refer
+  to configuration. The runtime sets the origin; no caller may supply provenance. Opaque
+  evaluation run/item ids can link to other systems. Treat these, conversation ids and event
+  times as sensitive even without content. There is no owner key, hash or "my tests" filter.
+- **Exclusion:** never store audio, transcripts, prompts, model output, tool arguments or
+  results, caller or owner identifiers, phone numbers, IP addresses, tenant or actor ids,
+  permits, tokens or credentials. Do not put them or record ids in metric labels, traces,
+  alerts or logs. Use route templates, fixed reason codes and sanitized correlation context.
+- **Access:** only the runtime managed identity has standing data access. Its container-scoped
+  role allows account metadata, query/change-feed reads and item read/create/replace, not
+  delete. Verify effective grants, including inherited ones. Management can read across
+  origins only through the [workload-authenticated API](conversation-endpoints.md#conversation-record-reads).
+  Neither a browser nor an operator gets Cosmos access. A compromised runtime could read
+  retained metadata; a compromised management workload could query it.
+- **Residency and protection:** `conversation-records` shares the environment's private,
+  single-region serverless Cosmos account (`environment.location`). Use the SQL private
+  endpoint, private DNS, TLS and platform-managed encryption at rest. Public network access
+  and key authentication are disabled. Approve the region and backup location before use.
+- **Deletion:** each conversation item expires from its latest successful write, including
+  a reopen. Defaults are 90 days for production and 30 days for **all** test origins.
+  The runtime excludes expired items even before Cosmos physically deletes them. Record
+  writes never extend text history or identifiable evaluation data retention. The two
+  model items have **no expiry**: only the latest call time and success/failure per model,
+  with no conversation link. Review their removal on decommissioning.
+- **Backups:** continuous backups can retain deleted data until the configured backup tier
+  ages it out. TTL does not erase backups. Follow the [record runbook](runbooks/conversation-records.md)
+  for restore checks, exceptional deletion and rollback.
+
 ## Test voice recordings
 
 Treat test voices and derived waveforms as personal data. Feature 122 replaces feature 007's
@@ -519,7 +556,8 @@ the threat assessment for that exception; the operational procedure is in the
 | Topic | Control |
 |-------|---------|
 | Data stored | The shared history of the conversation (history version 2, feature 007): user text, agent answers, tool calls and their results, handover records, progress updates and condensed summaries, each with its agent and community; the active agent, community and pending Routing destination, and timestamps, in one item per conversation. Never audio, voice transcripts, instructions or prompts, tool definitions, delegation updates, tokens or provider bodies. Items stored before version 2 are never read again: a request for one starts a new conversation |
-| Access | Only the backend runtime identity, with item read, create and replace on the `text-conversations` container; no delete. Management never reads it. Items are addressed by the owner's key (partition) and conversation id, so a foreign, unknown or expired id is indistinguishable (`conversation_not_found`) |
+| Access | Only the backend runtime identity uses item read, create, replace and the read-only `textOrder` projection on `text-conversations`; no application delete. Management never reads it. Items are addressed by the owner's key (partition) and conversation id, so a foreign, unknown or expired id is indistinguishable (`conversation_not_found`) |
+| Recording order | The existing history save carries only saved and first-goodbye orders in addition to the previous fields. The primary check returns ETag equality and orders only. The bounded admission window links opaque conversation and turn keys for 22 seconds after release, never content or proof of persistence. No key identifying the owner, ETag or history entry enters record storage or telemetry. |
 | At rest | Cosmos encryption at rest with platform-managed keys, continuous backup; no local key authentication on the account |
 | In transit | TLS 1.2 or later over a private endpoint; the account has no public network access |
 | Identity | Workload identity (managed identity) on the runtime pod; no secret, key or connection string |

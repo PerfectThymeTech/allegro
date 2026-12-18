@@ -4,7 +4,7 @@ Implementations are supplied by the reviewed composition, never discovered. They
 event loop, and their failures must not carry credential or storage detail to callers.
 """
 
-from collections.abc import Mapping
+from collections.abc import AsyncIterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -34,6 +34,14 @@ class ContainerPort(Protocol):
         match_condition: MatchConditions,
         **keywords: Any,
     ) -> Mapping[str, Any]: ...
+
+
+class RecordContainerPort(ContainerPort, Protocol):
+    """Only the isolated records client needs cross-partition reads."""
+
+    def query_items(
+        self, query: str, *, parameters: list[dict[str, Any]], **keywords: Any
+    ) -> AsyncIterable[Mapping[str, Any]]: ...
 
 
 class ReadinessPort(Protocol):

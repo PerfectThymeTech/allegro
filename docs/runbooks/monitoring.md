@@ -293,6 +293,44 @@ window were refused. Its owner is the runtime on-call.
 5. Record the cause and the action in the incident; close the alert only after the failure share
    is back below 20 %.
 
+## Conversation record drops
+
+`alert-record-drops` notifies the environment's action group when **two or more distinct
+five-minute UTC bins** in the last 15 minutes contain a runtime write drop. It evaluates
+every five minutes. A burst in one bin does not trigger it. The configured `alerts.owner`
+owns the incident and coordinates with the runtime on-call.
+See the [conversation records runbook](conversation-records.md) for deployment settings,
+read and status diagnostics, restore checks and rollback.
+
+1. Check caller availability and `/v1/status` first. Recording is best effort: keep calls
+   running. During a store outage, record reads can return `503 records_unavailable`.
+   Treat missing counts and timelines for the affected period as incomplete, not zero.
+2. Run this query in the environment workspace. Compare `dropped` with `written` and
+   `failed` and check read latency. Count only `dropped` for loss: a failed write can
+   also cause a drop. Successful retries, late turns after goodbye and confirmed missing
+   continuations are not drops. An unresolved continuation at the deadline is a drop.
+
+   ```kusto
+   ContainerAppConsoleLogs_CL
+   | where TimeGenerated >= ago(15m)
+   | extend entry = parse_json(Log_s)
+   | where tostring(entry.service) == "caller-runtime"
+   | where tostring(entry.event) in ("conversation_record.write", "conversation_record.read")
+   | summarize events = count(), p95_ms = percentile(todouble(entry.value), 95)
+       by bin(TimeGenerated, 5m), operation = tostring(entry.event), reason = tostring(entry.reason_code)
+   | order by TimeGenerated desc
+   ```
+
+3. Check Cosmos availability, throttling and latency, runtime identity access to
+   `conversation-records`, private connectivity and recent deployment changes. For queue
+   pressure, compare traffic and turn cadence with the write budget. Do not bypass the
+   rate limit, grant operators database access or enable payload logging.
+4. After recovery, verify new writes resume within 30 seconds under traffic without
+   restarting. Confirm authenticated reads succeed and new conversations finish normally.
+   Escalate if writes do not resume or callers are affected. Record the gap and corrective
+   action, and verify drops stop across a full evaluation window. **Do not backfill**
+   from transcripts, audio or text history, or replay calls to reconstruct records.
+
 ## Recording alerts
 
 Operations owns the five severity-2 `alert-recording-*` rules when storage is bound.
@@ -357,6 +395,7 @@ flowchart LR
 | `dependency failures` | Log query over the apps' structured events | More than `alerts.dependency_count` events with a failure outcome and the dependency category | Check the named dependency (data store, vault, Foundry account) and the private endpoint state |
 | `latency` | Log query over `latency_ms` in the structured events | More than five events slower than `alerts.latency_ms` | Compare with model latency; the deployment has no measured capacity target ([capacity](../capacity.md)) |
 | `handover-failures` | Log query over `test.handover` | More than 20 % of at least 10 handovers refused | Follow [Handover failures](#handover-failures) |
+| `record-drops` | Runtime `conversation_record.write` with `reason_code=dropped` | More than one affected five-minute bin in 15 minutes | Follow [Conversation record drops](#conversation-record-drops) |
 
 The log-query alerts match the structured event fields the applications write. A change to those fields needs
 a change to the queries.
@@ -373,12 +412,15 @@ shown to deliver.
 | `caller.requests` | Completed HTTP middleware responses, with fixed route/method/status-class dimensions |
 | `caller.errors` | Subset of completed HTTP responses with status 500-599, not every rejected input |
 | `caller.request.duration` | HTTP middleware response time in seconds; not streamed-body completion, WebSocket duration or speech latency |
-| `caller.dependency.failures` | Generic readiness failures in both services; management gateway configuration/public-tool/MCP failure or deadline category at the failed stage |
-| `caller.saturation` runtime | Bounded 0-1 ratio for `session_slots`, `model_sessions` or `admission_queue`; defined but no producer is wired in the current runtime |
+| `caller.dependency.failures` | Generic readiness failures in both services; runtime record store failures; management gateway configuration/public-tool/MCP failure or deadline category at the failed stage |
+| `caller.saturation` runtime | `record_queue` is the fraction of 256 pending slots in use per replica, excluding in-flight writes |
+| `caller.records` runtime | `result` is `written`, `failed`, `dropped`, `missing` or `late`; only `late` has an `origin` label |
+| `caller.record.duration` runtime | Seconds by operation (`read` or `write`), including queue time for writes. Structured events use `measurement=latency_ms` and `value` in milliseconds |
 | `caller.saturation` management | Latest completed capability operation's original deadline budget consumed, not CPU, request concurrency or a fleet percentile |
 | `caller.admissions` | Runtime admission outcomes (admitted, duplicate, unavailable); defined but no producer is wired in the current runtime |
 
-Request routes are `health`, `readiness`, `text`, `voice` and `unmatched`. HTTP middleware does not
+Runtime request routes include `health`, `readiness`, `text`, `voice`, `status`, `record_list`,
+`record_detail`, `record_aggregates` and `unmatched`. HTTP middleware does not
 see WebSocket traffic, so voice sessions are not counted. Admission and cleanup behavior is observed through the
 `test.alert` events above and the `test.*` telemetry events instead of metrics.
 

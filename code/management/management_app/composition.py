@@ -38,6 +38,7 @@ from management_app.adapters.public_tools import (
     SecretPort,
     resolve_public,
 )
+from management_app.adapters.record_client import RecordClient
 from management_app.adapters.runtime_status_client import RuntimeStatusClient
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision
@@ -377,6 +378,7 @@ async def compose_management(
                 ManagementMetrics(mode=settings.mode),
             )
             signer: TestPermitSigner | None = None
+            record_client = None
             if request.tests is not None and resolved.tests is not None:
                 signer = TestPermitSigner(
                     issuer=request.tests.issuer,
@@ -405,12 +407,18 @@ async def compose_management(
                         document["id"], document["revisionNumber"], welcome, int(idle)
                     )
 
+                runtime_hosts = frozenset({str(urlsplit(request.tests.runtime_endpoint).hostname)})
+                record_client = RecordClient(
+                    endpoint=request.tests.runtime_endpoint,
+                    audience=request.tests.runtime_audience,
+                    approved_hosts=runtime_hosts,
+                    credential=resolved.tests.credential,
+                    transport=resolved.tests.transport,
+                )
                 startup.test_relay = TestSessionClient(
                     endpoint=request.tests.runtime_endpoint,
                     audience=request.tests.runtime_audience,
-                    approved_hosts=frozenset(
-                        {str(urlsplit(request.tests.runtime_endpoint).hostname)}
-                    ),
+                    approved_hosts=runtime_hosts,
                     credential=resolved.tests.credential,
                     utc_now=lambda: datetime.now(UTC),
                     monotonic=time.monotonic,
@@ -436,6 +444,7 @@ async def compose_management(
             api = create_health_api(settings, dependencies=resolved.readiness, metrics=metrics)
             api.state.telemetry = telemetry
             api.state.management_startup = startup
+            api.state.record_client = record_client
             api.state.management_configuration = True
             api.include_router(
                 configuration_router(

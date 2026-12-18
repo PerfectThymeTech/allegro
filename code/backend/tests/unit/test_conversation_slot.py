@@ -68,6 +68,105 @@ def authority(slots=(), **changes) -> TestAuthority:
     return TestAuthority.load(json.dumps(authority_document(slots, **changes)))
 
 
+def test_released_text_predecessors_are_per_conversation_bounded_and_expire():
+    from caller_runtime.adapters.admission_repository import _AuthorityBody
+
+    current = authority()
+    now = current.utc_high_water
+    for i in range(101):
+        order = current.next_order("chat", now)
+        if i == 16:
+            assert len(order.predecessors) == 16
+        if i > 16:
+            assert order.predecessors is None
+        slot = slot_document(mode="text", textOrder=order.model_dump(mode="json"))
+        prior = current.model_copy(
+            update={"slots": [TestSlot.model_validate_json(json.dumps(slot))]}
+        )
+        prepared = _AuthorityBody.prepare(prior).transition(authority())
+        current = current.with_releases(prior)
+        assert prepared.model == current
+        assert prepared.document() == current.model_dump(mode="json", by_alias=True)
+        assert prepared.wire_size == len(current.model_dump_json(by_alias=True).encode())
+        if i < 100:
+            assert current.next_order("other", now).predecessors == ()
+    assert len(current.released_turns) == 100
+    assert current.next_order("chat", now).nonce > order.nonce
+    assert current.next_order("other", now).predecessors is None
+    later = authority(utcHighWater=at(722)).with_releases(current)
+    assert (
+        not later.released_turns
+        and later.next_order("chat", later.utc_high_water).predecessors == ()
+    )
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_reservation_orders_after_the_largest_unexpired_matching_predecessor(expired):
+    from caller_runtime.adapters.admission_repository import _AuthorityBody
+
+    rows = [
+        {"key": key, "nonce": nonce * 32, "until": at(expiry)}
+        for key, nonce, expiry in (
+            ("chat", "b", 719),
+            ("other", "e", 720),
+            ("chat", "9", 721),
+        )
+    ]
+    if expired:
+        rows.insert(0, {"key": "chat", "nonce": "f" * 32, "until": at(700)})
+    previous = authority(releasedTurns=rows)
+    order = previous.next_order("chat", previous.utc_high_water)
+    assert order.predecessors == ("b" * 32, "9" * 32)
+    assert order.nonce == "b" * 31 + "c"
+    added = authority([slot_document(mode="text", textOrder=order.model_dump(mode="json"))])
+    prepared = _AuthorityBody.prepare(previous).transition(added)
+    expected = added.with_releases(previous)
+    assert prepared.document() == expected.model_dump(mode="json", by_alias=True)
+
+
+def test_release_window_tracks_the_first_expiry_even_for_unsorted_rows():
+    from caller_runtime.adapters.admission_repository import _AuthorityBody
+
+    rows = [
+        {"key": "chat", "nonce": f"{i:032x}", "until": at(expiry)}
+        for i, expiry in enumerate((719, 703, 715))
+    ]
+    current = authority(releasedTurns=rows, orderGapUntil=at(701))
+    prepared = _AuthorityBody.prepare(current)
+    for second, expected in ((700, 3), (701, 3), (703, 2), (715, 1), (719, 0)):
+        changed = authority(utcHighWater=at(second))
+        prepared = prepared.transition(changed)
+        assert len(prepared.model.released_turns) == expected
+        assert (prepared.model.order_gap_until is not None) == (second < 701)
+        assert prepared.document() == json.loads(prepared.model.model_dump_json(by_alias=True))
+        assert prepared.wire_size == len(prepared.model.model_dump_json(by_alias=True).encode())
+
+
+def test_prepared_authority_isolates_and_rechecks_nonce_expiries():
+    from caller_runtime.adapters.admission_repository import _AuthorityBody
+
+    nonces = {f"{n:064x}": at(701 + n / 1000) for n in range(100)}
+    original = authority(consumedNonces=nonces)
+    prepared = _AuthorityBody.prepare(original)
+    same = prepared.transition(original)
+    outgoing = same.document()
+    assert outgoing == original.model_dump(mode="json", by_alias=True)
+    assert same.wire_size == len(original.model_dump_json(by_alias=True).encode())
+    assert same.matches(outgoing)
+    outgoing["consumedNonces"].clear()
+    assert not same.matches(outgoing)
+    assert prepared.document() == same.document() == original.model_dump(mode="json", by_alias=True)
+
+    del nonces[f"{0:064x}"]
+    nonces["a" * 64] = at(730)
+    renewed = authority(utcHighWater=at(701), consumedNonces=nonces)
+    changed = same.transition(renewed)
+    assert not same.matches(changed.document())
+    assert not changed.matches(same.document())
+    assert changed.document() == renewed.model_dump(mode="json", by_alias=True)
+    assert changed.wire_size == len(renewed.model_dump_json(by_alias=True).encode())
+
+
 def closing(reason, started, close_by):
     return {"reason": reason, "startedAt": at(started), "closeBy": at(close_by)}
 

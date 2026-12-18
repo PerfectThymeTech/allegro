@@ -61,6 +61,9 @@ class LiveSettings:
     cosmos_endpoint: str
     cosmos_database: str
     text_history_ttl_seconds: int
+    records_enabled: bool
+    record_production_ttl_seconds: int
+    record_test_ttl_seconds: int
     management_endpoint: str
     management_audience: str
     text_endpoint: str
@@ -117,10 +120,10 @@ def _effort(value: str | None) -> ReasoningEffort:
     raise StartupError("settings_invalid")
 
 
-def _switch(value: str | None) -> bool:
+def _switch(value: str | None, *, default: bool = VOICE_DELEGATION_UPDATES) -> bool:
     text = _optional(value)
     if text is None:
-        return VOICE_DELEGATION_UPDATES
+        return default
     if text not in {"true", "false"}:
         raise StartupError("settings_invalid")
     return text == "true"
@@ -144,6 +147,12 @@ def _number(value: str | None, low: int, high: int) -> int:
     if re.fullmatch(r"[0-9]{1,9}", text) is None or not low <= int(text) <= high:
         raise StartupError("settings_invalid")
     return int(text)
+
+
+def _record_ttl(value: str) -> int:
+    if not re.fullmatch(r"[0-9]{1,10}", value) or not 1 <= int(value) <= 2_147_483_647:
+        raise StartupError("settings_invalid")
+    return int(value)
 
 
 def _keys(value: str | None) -> dict[str, str]:
@@ -190,6 +199,9 @@ class Settings(BaseSettings):
     cosmos_endpoint: str | None = None
     cosmos_database: str | None = None
     text_history_ttl_seconds: str | None = None
+    records_enabled: str = "false"
+    record_production_ttl_seconds: str = "7776000"
+    record_test_ttl_seconds: str = "2592000"
     management_endpoint: str | None = None
     management_audience: str | None = None
     text_endpoint: str | None = None
@@ -258,6 +270,9 @@ class Settings(BaseSettings):
             cosmos_endpoint=_match(ORIGIN, self.cosmos_endpoint),
             cosmos_database=_match(DATABASE, self.cosmos_database),
             text_history_ttl_seconds=_number(self.text_history_ttl_seconds, 1, 2_592_000),
+            records_enabled=_switch(self.records_enabled, default=False),
+            record_production_ttl_seconds=_record_ttl(self.record_production_ttl_seconds),
+            record_test_ttl_seconds=_record_ttl(self.record_test_ttl_seconds),
             management_endpoint=_match(ORIGIN, self.management_endpoint),
             management_audience=_match(GUID, self.management_audience),
             text_endpoint=_match(ORIGIN, self.text_endpoint),

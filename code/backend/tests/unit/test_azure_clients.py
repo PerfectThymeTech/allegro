@@ -33,6 +33,7 @@ class FakeCredential:
 class FakeContainer:
     def __init__(self, name: str) -> None:
         self.name = name
+        self.scripts = SimpleNamespace(container=name)
 
     async def create_item(self, body: dict[str, Any], **keywords: Any) -> dict[str, Any]:
         return body
@@ -103,6 +104,27 @@ def test_containers_come_from_the_configured_database_and_only_the_runtime_names
             asyncio.run(clients.container(forbidden))
 
 
+def test_records_use_a_separate_identity_only_client_outside_readiness(clients: AzureClients):
+    assert asyncio.run(clients.ready())
+    assert clients._records is None
+    records = asyncio.run(clients.container("conversation-records"))
+    assert records.name == "conversation-records"
+    isolated = clients._records
+    assert isolated is not clients._cosmos
+    assert isolated.keywords["credential"] is clients._credential
+    assert isolated.keywords["retry_total"] == 0
+    assert isolated.requested == [("caller", "conversation-records")]
+    assert clients._cosmos.requested == []
+    assert asyncio.run(clients.ready())
+    assert len(isolated.requested) == 1
+    assert clients.history_scripts().container == "text-conversations"
+    assert isolated.requested[-1] == ("caller", "text-conversations")
+    assert clients._cosmos.requested == []
+    asyncio.run(clients.close())
+    asyncio.run(clients.close())
+    assert isolated.closed == clients._cosmos.closed == clients._credential.closed == 1
+
+
 def test_readiness_answers_within_its_limit_and_hides_failures(clients: AzureClients) -> None:
     started = time.perf_counter()
     assert asyncio.run(clients.ready()) is True
@@ -128,6 +150,12 @@ def test_the_real_clients_construct_with_their_async_transport(
     async def construct() -> None:
         clients = AzureClients(live)
         await clients.container("call-sessions")
+        await clients.container("conversation-records")
+        policy = clients._records.client_connection.connection_policy
+        assert policy.RetryOptions.MaxRetryAttemptCount == 0
+        assert policy.ConnectionRetryConfiguration.total_retries == 0
+        assert not policy.RetryNonIdempotentWrites
+        assert clients._cosmos.client_connection.connection_policy is not policy
         await clients.close()
 
     asyncio.run(construct())

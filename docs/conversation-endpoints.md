@@ -1,6 +1,6 @@
 # Conversation endpoints
 
-The backend runtime serves two public conversation endpoints, a status endpoint for management and
+The backend runtime serves two conversation endpoints, management-only status and record reads, and
 two operational probes. The conversation endpoints
 share one connection contract, so a caller handles errors, limits and settings the same way for
 text and voice. Everything else a caller might try (the retired call, provider-callback, drain and
@@ -11,6 +11,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | Text turn | `POST /v1/conversations/text` | HTTP request, `text/event-stream` response |
 | Voice session | `GET /v1/conversations/voice` (upgrade) | WebSocket, subprotocol `caller.voice.v1` |
 | Service status | `GET /v1/status` | HTTP JSON, management workload only |
+| [Conversation records](#conversation-record-reads) | `GET /v1/conversation-records`, `/{id}`, `/aggregates`, `/live` under that base | HTTP JSON, management workload only |
 | Liveness and readiness | `GET /healthz`, `GET /readyz` | HTTP, operational only |
 
 Both conversation endpoints require TLS, accept no query string and are reached by the
@@ -187,7 +188,10 @@ its id is the first event; with it the turn continues from the stored conversati
   `invalid_request` and reason `conversation_not_found`.
 - The stored document holds the conversation's shared history (`historyVersion: 2`, see
   [Shared history](#shared-history)): its entries, the active agent and community, and a pending
-  Routing destination. A completed turn writes it with an etag-conditioned update; a failed turn
+  Routing destination. With recording enabled the same save also carries content-free ordering
+  and the first successful goodbye. Neither is sent to the caller or model. Later turns still
+  chat normally; they cannot mutate the goodbye record even before its final write is visible.
+  A completed turn writes history with an etag-conditioned update; a failed turn
   leaves it unchanged. A concurrent update fails with `capacity_unavailable` and reason
   `work_busy`.
 - A conversation stored before history version 2 is not read again: the request starts a new
@@ -559,6 +563,142 @@ The runtime reports each server-side end as `test.session.end` with the reason, 
 (`delivered`, `fallback` or `not_delivered`), `cancelled_wait` and `goodbye_seconds`, without
 content (see [monitoring](runbooks/monitoring.md)).
 
+## Conversation record reads
+
+The [OpenAPI 1.0.0 contract](../code/contracts/conversation-records.openapi.json) is for
+the management **server**, using HTTPS and the same workload identity and role as
+`GET /v1/status`. A browser cookie or conversation permit is not sufficient. Responses use
+`Cache-Control: no-store`. The management client rejects redirects and invalid response shapes.
+
+```mermaid
+sequenceDiagram
+    accTitle: Management reads committed conversation metadata
+    accDescr: The runtime verifies the management workload before parsing inputs. It excludes expired data and returns a complete result or a fixed error, never a partial aggregate.
+    participant M as Management server
+    participant R as Runtime API
+    participant I as Workload verifier
+    participant D as Record store
+    M->>R: HTTPS GET with workload token
+    R->>I: Verify identity and role
+    alt Access denied
+        R-->>M: 401 or 403
+    else Authorized
+        R->>R: Validate parameters and capacity
+        alt Invalid input
+            R-->>M: 400
+        else Valid and admitted
+            R->>D: Point read or query committed records
+            D-->>R: Candidates
+            R->>R: Exclude expired records and apply lifecycle deadlines
+            R-->>M: List page, detail, aggregates or live array, or 404 for absent detail
+        else Unavailable, overloaded or timed out
+            R-->>M: 503 without partial data
+        end
+    end
+```
+
+Example requests (credential omitted):
+
+```http
+GET /v1/conversation-records?from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z&origin=console_test&pageSize=100
+GET /v1/conversation-records/c1
+GET /v1/conversation-records/aggregates?from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z&bucket=hour
+GET /v1/conversation-records/live
+```
+
+- **List:** up to 31 days. Read `items` in descending `startedAt`, then descending `id`
+  order. `pageSize` is 1–100 (default 100). Repeat the same range, filters and page size
+  with the returned `continuationToken` until it is `null`. The token is an opaque position,
+  not authorization or a snapshot across pages.
+- **Detail:** one retained record by id. No query parameters.
+- **Aggregates:** specify `bucket=5m` (up to 24 hours), `hour` (31 days) or `day` (366 days).
+  No paging. `buckets` contains UTC-aligned `start` and `counts`, including empty buckets
+  and partial edges. `totals` covers the whole range. Both report `total`, `byChannel`,
+  `switches`, `byOutcome`, `byFirstCommunity` (first community after Routing) and `interrupts`.
+  Ordered text turns use admission order before visit offsets, even if detail was truncated.
+  Legacy visits without admission order still use the earliest retained offset.
+  Missing map keys mean zero. Active records count toward totals and channels, not outcomes.
+- **Live:** no parameters, paging or range limit. Returns all currently active positions
+  across origins, including waiting text before idle expiry. `elapsedSeconds` excludes closed
+  gaps. Example response:
+
+```json
+[{"id":"c1","startedAt":"2026-12-01T00:00:00Z","channels":["text"],"currentAgentId":"welcome","currentCommunityId":null,"elapsedSeconds":12}]
+```
+
+List and aggregates require UTC `from` and `to` ending in `Z`. The original start must be
+at or after `from` and strictly before `to`. Combine exact filters with AND: `recordId`,
+`origin`, `channel`, `outcome`, `revisionId`, `communityId`, `agentId`, `toolId`. All origins
+are included unless selected; consuming screens choose and display their own defaults.
+Only retained evidence matches: a refused handover is not a visit. Both responses include
+`potentiallyIncomplete`. It is true if a truncated record anywhere in the range passes the
+first four applicable filters but lacks evidence for a requested revision, community, agent
+or tool. This warning can accompany an empty page or zero totals. It never adds speculative
+matches. Without those four evidence-dependent filters, counts are exact for retained records.
+
+### Record fields and compatibility
+
+Each `schemaVersion: "1.0.0"` record has the live position fields except `elapsedSeconds`,
+plus `status`, `lastCheckpointAt`, entry agent, first community, start `revision` (id and
+number) and `revisionsUsed` (start and up to seven most recently used others). `id` is the
+text `conversationId` or the ready voice session id. Admission fixes `origin`: `console_test`
+for Test Lab, `production` for a future client, or `simulated_caller` / `quality_run` for
+evaluation. Only the latter two may include opaque `runId` and `itemId`. There is no owner field.
+
+`handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
+result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start
+offset, duration in milliseconds and outcome (`ok`, `error`, `timeout`, `denied`), not payloads.
+`interruptOffsetsMs` marks verified caller speech while audible assistant output is queued or
+awaiting playback acknowledgement, including greetings. The first audible output after a new
+delegation can be interrupted separately even if playback of the prior reply is still unconfirmed.
+Duplicate delegations and silent frames do not start another reply. Text adds `lastReplyAt`, `failedTurns`
+and `reopenOffsetsMs`. The opening greeting and turn replies use the `text.completed` timestamp,
+not the time the later handover or history save finishes. Offsets are milliseconds from the
+original start, including closed gaps.
+At 256 combined event rows or the 32 KiB item limit, further detail may be omitted. Use the
+separate counters, not array lengths. `truncated` also signals revision overflow.
+Delayed evidence from earlier admissions is reconciled **before** the goodbye commit. No
+replacement follows it. A disconnect before the completed goodbye enters the conditional
+history save records `lost_client` and leaves the conversation open. If the stream closes
+while that save is in flight, a successful save confirms the already completed goodbye;
+a rejected save keeps the disconnect time and does not fence a later turn. If the
+acknowledgment is lost, only a matching first-goodbye marker on the primary permits
+finalization. The worker rechecks within the same two-second budget and counts one
+unresolved loss if the outcome remains uncertain. It never repeats the history write
+or changes the error reported to the caller.
+
+Only ended records include `endedAt`, `lengthSeconds`, `endReason` and one `outcome`.
+The [lifecycle](architecture.md#conversation-records) determines the end reason. The first
+matching outcome wins:
+
+1. `error`: voice failure or lost client, restart, or the last text turn failed.
+2. `tool_timeout`: a tool deadline or work timeout during a tool call, with no later answer.
+3. `advisor`: reserved for future human transfer; not produced today.
+4. `ended_at_routing`: the Routing agent chose Goodbye before a community answered; a forced
+   server-side goodbye does not count.
+5. `caller_left`: stop or inactivity while work ran or before a community answered.
+6. `resolved`: a community answered the last request and the conversation ended normally. A newer
+   queued request that expired or was cancelled at session close did not receive an answer.
+7. `unresolved`: otherwise. The real end reason remains available.
+
+These are operational proxies, not proof of caller success or an audit trail. Version 1.0.0
+has one channel, empty `switches`, and no timing percentiles. Coordinate additive minor
+versions with the strict client for switching (#121) or timing (#125). Future p50/p95/p99
+use all turns per bucket or range, never an average of bucket percentiles.
+
+### Record read errors
+
+Errors contain only a fixed code, for example `{"error":{"code":"record_not_found"}}`.
+Do not interpret an unavailable store as zero conversations.
+
+| HTTP | Code | Meaning |
+|---|---|---|
+| 400 | `invalid_request` | Invalid range, id, filter, bucket or cursor, repeated or unknown parameter |
+| 401 | `unauthorized` | Workload verification failed |
+| 403 | `forbidden` | Transport or access denied |
+| 404 | `record_not_found` | Unknown or expired detail id |
+| 503 | `records_unavailable` | Disabled, busy, dependency failure, invalid stored data, response over 4 MiB or five-second deadline exceeded |
+
 ## Test recordings v1
 
 Only a bound runtime adds `voice.testRecordingAvailable` to workload-only `GET /v1/status`.
@@ -628,7 +768,17 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 
 - `text` and `voice` name the model host (never a URL, key or token), the text deployment, the
   voice region and the voice model (`gpt-live-1`), with `reachable`, `checkedAt` and the outcome
-  and time of the last real model call.
+  and time of the last real model call. `lastCallOutcome` (`success` or `failure`) and
+  `lastCallAt` (UTC) are a pair, both null if no call is known. A voice connection alone does
+  not count as success: the runtime observes the session's terminal result or a failed start.
+  Only `close_requested` and `expired` count as successful voice closures. A provider-initiated
+  `remote_hangup` counts as failure even when the runtime receives a valid closure receipt.
+- With recording enabled, each replica writes the newest pair at most once per model per minute.
+  It flushes pending changes when the minute ends, even without more traffic. A read failure before
+  the write leaves the newest pair pending for retry after backoff. A restart recovers the last
+  committed pair, not an unflushed update. Status selects the newer local or committed
+  pair. Each store read runs alongside the probes with a one-second timeout; a failed read
+  falls back to that model's local pair without changing reachability.
 - Reachability means a token for the Foundry scope was obtained and a TLS connection to the host
   succeeded within 2 seconds; no model request is sent. Results are reused for 60 seconds and at
   most one check per model runs at a time. Each check emits `status.probe`.

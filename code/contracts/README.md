@@ -116,6 +116,38 @@ and the ordered revocation admission. Retryable dependency errors do not replay 
 work. The runtime confirms its own owner/generation-bound intent before dispatch and does not
 release uncertain capacity after cancellation, transport failure or ambiguous 5xx outcomes.
 
+## Conversation records
+
+[conversation-records.openapi.json](conversation-records.openapi.json) is the runtime-owned
+copy of the [approved 1.0.0 contract](../../specs/118-conversation-records/contracts/conversation-records.openapi.json).
+It defines four HTTPS reads under `GET /v1/conversation-records`: the collection,
+`/{id}`, `/aggregates` and `/live`. Publishing the contract does not enable the routes.
+Management's server uses the same workload ****** as `GET /v1/status`, never a
+browser session, conversation permit or direct store access. Validate responses against
+the closed schemas, reject redirects and unexpected fields, and do not cache responses.
+Treat `400` as invalid input, `401`/`403` as access failures, `404` as unknown or expired
+and `503` as unavailable, not an empty result.
+
+Ranges use UTC start times in `[from, to)`. All origins are included by default; consumers
+choose and display their own filters. Repeat the same query with the returned continuation
+token until it is null. Use server aggregates for totals, not page sizes. Active records
+count toward totals but not outcomes. `potentiallyIncomplete` warns that truncation may
+hide matches for agent, community, revision or tool filters. Unfiltered totals remain exact
+for retained records. `resolved` describes a community answer, not proof of caller success.
+
+Admission fixes the origin for the lifetime of the record, including reopened text conversations.
+Both Test Lab channels use `console_test`; callers cannot set the origin or supply linkage.
+Only trusted `simulated_caller` and `quality_run` admissions may attach opaque `runId` and
+`itemId` values. These and console tests use test retention; `production` uses production
+retention. An `origin` filter selects records without changing their classification.
+
+Records contain operational metadata only. Tool calls carry the tool id, action name,
+offset, duration and outcome, never arguments or results. Records can be dropped, truncated
+or expired and are **not an audit trail**. Write-capable tools require separate audit evidence.
+Version 1.0.0 has one channel, no switches and no turn timings. Coordinate additive minor
+versions for switching and timing with both services and their contract tests before use;
+do not relax validation or change the existing status schema.
+
 ## Permit vector
 
 [permit_vector.py](permit_vector.py) is a throwaway test vector for the start permit (feature 004, FR-051):
