@@ -1,0 +1,327 @@
+"""Data-driven Console charts with native text and table equivalents."""
+
+from collections.abc import Sequence
+from typing import cast
+
+import reflex as rx
+from reflex_base.utils.imports import ImportDict, ImportVar
+
+from management_app.components.display import card
+from management_app.theme import var
+
+type Series = tuple[str, str, Sequence[int]]
+
+
+def _label(value: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Expected a nonblank chart label")
+    return value
+
+
+def _ink(tone: str) -> str:
+    if tone not in ("voice", "text", "agent"):
+        raise ValueError("Unsupported chart tone")
+    return var(f"{tone}-ink")
+
+
+def legend(entries: Sequence[tuple[str, str]]) -> rx.Component:
+    """Key the lower solid and upper dashed boundaries to their series names."""
+    if len(entries) != 2:
+        raise ValueError("Expected two legend entries")
+    return cast(
+        rx.Component,
+        rx.el.ul(
+            *(
+                rx.el.li(
+                    rx.el.span(
+                        aria_hidden="true",
+                        border_top=f"3px {style} {_ink(tone)}",
+                        width="18px",
+                        flex_shrink="0",
+                    ),
+                    _label(name),
+                    display="flex",
+                    align_items="center",
+                    gap=var("sp-6"),
+                )
+                for (name, tone), style in zip(entries, ("solid", "dashed"), strict=True)
+            ),
+            aria_label="Series",
+            display="flex",
+            flex_wrap="wrap",
+            gap=var("sp-10"),
+            max_width="50%",
+            margin="0",
+            padding="0",
+            font_size=var("fs-12"),
+            color=var("fg-2"),
+        ),
+    )
+
+
+class _PlotFrame(rx.Component):
+    """Fit intermediate tick labels locally without resending chart data."""
+
+    tag = "AllegroPlotFrame"
+
+    def add_imports(self) -> ImportDict:
+        return {"react": [ImportVar(tag=t) for t in ("createElement", "useLayoutEffect", "useRef")]}
+
+    def add_custom_code(self) -> list[str]:
+        return [
+            """
+function AllegroPlotFrame({children}) {
+    const ref = useRef(null);
+    useLayoutEffect(() => {
+        const plot = ref.current;
+        let timer, width;
+        function layout() {
+            const next = plot.clientWidth;
+            if (!next || next === width) return;
+            width = next;
+            const ticks = [...plot.querySelectorAll("[data-tick]")];
+            const space = Math.max(...ticks.map(t => t.offsetWidth)) + 12;
+            const compact = width < space * ticks.length * 1.5;
+            for (const tick of ticks.slice(1, -1)) {
+                tick.style.visibility = compact ? "hidden" : "visible";
+            }
+        }
+        layout();
+        const observer = new ResizeObserver(() => {
+            clearTimeout(timer);
+            timer = setTimeout(layout, 100);
+        });
+        observer.observe(plot);
+        return () => { clearTimeout(timer); observer.disconnect(); };
+    }, [children]);
+    return createElement("div", {ref}, children);
+}
+"""
+        ]
+
+
+def _scale(maximum: int) -> list[int]:
+    """Choose a rounded step with a full tick above even an exact maximum."""
+    magnitude = 10 ** (len(str(max(1, maximum // 4))) - 1)
+    steps = [n * magnitude for n in (1, 2, 5, 10)]
+    if magnitude >= 10:
+        steps.append(25 * (magnitude // 10))
+    step = min(steps, key=lambda n: abs(4 * n - maximum))
+    return list(range(0, maximum + step + 1, step))
+
+
+def _line(points: str, tone: str, *, dashed: bool = False) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.svg.path(
+            d=f"M{points}",
+            custom_attrs={
+                "stroke": _ink(tone),
+                "strokeWidth": 2,
+                "strokeDasharray": "6 3" if dashed else "none",
+                "strokeLinejoin": "round",
+                "vectorEffect": "non-scaling-stroke",
+                "fill": "none",
+            },
+        ),
+    )
+
+
+def _band(points: str, tone: str) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.svg.path(d=f"M{points}Z", fill=var(tone), style={"fill_opacity": 0.18}),
+    )
+
+
+def _plot(
+    times: Sequence[str],
+    lower: Sequence[int],
+    totals: Sequence[int],
+    tones: tuple[str, str],
+    peak: int,
+    ticks: Sequence[int],
+) -> rx.Component:
+    last = len(times) - 1
+
+    def x(i: int) -> float:
+        return 100 * i / last
+
+    def points(values: Sequence[int]) -> list[str]:
+        return [f"{x(i):g},{100 - 100 * value / ticks[-1]:g}" for i, value in enumerate(values)]
+
+    base = points(lower)
+    boundary = " ".join(base)
+    top = " ".join(points(totals))
+    peak_x = f"{x(peak):g}%"
+    peak_height = f"{100 * totals[peak] / ticks[-1]:g}%"
+    drawing = rx.el.svg(
+        _band(f"0,100 {boundary} 100,100", tones[0]),
+        _band(f"{top} {' '.join(reversed(base))}", tones[1]),
+        _line(boundary, tones[0]),
+        _line(top, tones[1], dashed=True),
+        view_box="0 0 100 100",
+        preserve_aspect_ratio="none",
+        width="100%",
+        height="100%",
+        style={"position": "absolute", "overflow": "visible"},
+    )
+    return cast(
+        rx.Component,
+        rx.el.div(
+            *(
+                rx.el.div(
+                    rx.el.span(
+                        str(tick),
+                        position="absolute",
+                        right="calc(100% + 6px)",
+                        transform="translateY(-50%)",
+                    ),
+                    position="absolute",
+                    bottom=f"{100 * tick / ticks[-1]:g}%",
+                    width="100%",
+                    border_top=f"1px solid {var('line-soft')}",
+                )
+                for tick in ticks
+            ),
+            drawing,
+            rx.el.div(
+                data_peak="true",
+                position="absolute",
+                left=peak_x,
+                bottom="0",
+                height=peak_height,
+                min_height="6px",
+                border_left=f"1px dashed {var('fg-muted')}",
+            ),
+            rx.el.strong(
+                f"peak {totals[peak]} at {times[peak]}",
+                position="absolute",
+                left=peak_x,
+                transform=f"translateX(-{peak_x})",
+                bottom=f"calc({peak_height} + 6px)",
+                color=var("fg"),
+                background=var("surface"),
+                font_size=var("fs-12"),
+                width="max-content",
+                max_width="100%",
+            ),
+            *(
+                rx.el.span(
+                    times[i],
+                    data_tick="true",
+                    position="absolute",
+                    top="calc(100% + 6px)",
+                    left=f"{x(i):g}%",
+                    transform="translateX(-100%)" if i == last else "translateX(-50%)" if i else "",
+                    white_space="nowrap",
+                )
+                for i in sorted({0, last, *(round(len(times) * n / 4) for n in range(1, 4))})
+                if i <= last
+            ),
+            position="relative",
+            height="134px",
+            font_size=var("fs-10-5"),
+            font_variant_numeric="tabular-nums",
+            color=var("fg-subtle"),
+        ),
+    )
+
+
+def _data_table(
+    title: str, times: Sequence[str], series: Sequence[Series], totals: Sequence[int]
+) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.details(
+            rx.el.summary(
+                "Show data",
+                cursor="pointer",
+                padding="6px 0",
+                color=var("voice-ink"),
+                font_weight=var("fw-650"),
+            ),
+            rx.el.div(
+                rx.el.table(
+                    rx.el.thead(
+                        rx.el.tr(
+                            *(
+                                rx.el.th(name, scope="col")
+                                for name in ("Time", series[0][0], series[1][0], "Total")
+                            )
+                        )
+                    ),
+                    rx.el.tbody(
+                        *(
+                            rx.el.tr(
+                                rx.el.th(time, scope="row"),
+                                rx.el.td(str(series[0][2][i])),
+                                rx.el.td(str(series[1][2][i])),
+                                rx.el.td(str(totals[i])),
+                            )
+                            for i, time in enumerate(times)
+                        )
+                    ),
+                    aria_label=title,
+                    width="100%",
+                    font_variant_numeric="tabular-nums",
+                    style={
+                        "& th, & td": {"text_align": "end", "padding": "4px 8px"},
+                        "& th:first-child": {"text_align": "start"},
+                        "& tbody tr:nth-child(odd)": {"background": var("surface-2")},
+                    },
+                ),
+                overflow_x="auto",
+                tab_index=0,
+                role="region",
+                aria_label=f"{title} data",
+            ),
+            font_size=var("fs-13"),
+        ),
+    )
+
+
+def stacked_area(
+    times: Sequence[str],
+    series: Sequence[Series],
+    *,
+    title: str,
+    subtitle: str,
+    summary: str,
+    peak_index: int | None = None,
+) -> rx.Component:
+    """Stack two (name, tone, counts) series and expose every observation."""
+    if len(times) < 2 or len(series) != 2:
+        raise ValueError("Expected two series and at least two observations")
+    for time in times:
+        _label(time)
+    for _, _, counts in series:
+        if len(counts) != len(times) or any(type(v) is not int or v < 0 for v in counts):
+            raise ValueError("Expected one nonnegative integer per observation")
+    first, second = series
+    totals = [a + b for a, b in zip(first[2], second[2], strict=True)]
+    maximum = max(totals)
+    if peak_index is None:
+        peak_index = totals.index(maximum)
+    elif (
+        type(peak_index) is not int
+        or not 0 <= peak_index < len(times)
+        or totals[peak_index] != maximum
+    ):
+        raise ValueError("Expected an index of a maximum combined count")
+    keys = legend([(name, tone) for name, tone, _ in series])
+    ticks = _scale(maximum)
+    return card(
+        rx.el.div(
+            _PlotFrame.create(
+                _plot(times, first[2], totals, (first[1], second[1]), peak_index, ticks)
+            ),
+            role="img",
+            aria_label=_label(summary),
+            padding=f"24px 8px 24px {len(str(ticks[-1])) + 2}ch",
+        ),
+        _data_table(title, times, series, totals),
+        title=_label(title),
+        subtext=_label(subtitle),
+        right=keys,
+    )

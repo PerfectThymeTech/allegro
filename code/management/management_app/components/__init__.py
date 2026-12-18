@@ -1,5 +1,6 @@
 """Shared Console component factories for use by page owners."""
 
+from management_app.components.charts import legend, stacked_area
 from management_app.components.control_fields import byte_counter, field, text_input, textarea
 from management_app.components.control_selection import (
     Choice,
@@ -79,6 +80,7 @@ __all__ = [
     "key_hint",
     "kpi_card",
     "large_number",
+    "legend",
     "list_row",
     "loading_state",
     "meter",
@@ -94,6 +96,7 @@ __all__ = [
     "separator",
     "shared_control_styles",
     "slider",
+    "stacked_area",
     "status_dot",
     "stepper",
     "switch",

@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -51,3 +51,5 @@ on the human's behalf.
 - 2026-12-18 — tasks created or updated: seven independently verifiable pushes; tests and component changes paired, shared gallery and export paths sequenced.
 - 2026-12-18 — analyze passed after 1 pass(es); waiting for approval. Design bb68862f1d319032b8da87f72dad288d5e6ae0ae: FR-001–010 and SC-001–004 covered by T001–T007; field citations, per-push checks and dependencies consistent. Checklist 16/16; no findings or accepted risks. Approval pending for Standard fixture-only intent, not activation.
 - 2026-12-18 — approved for implementation by @marvinbuss (PR #283, https://github.com/PerfectThymeTech/allegro/pull/283#issuecomment-7850345968): spec, plan and T001–T007 at bb68862f1d319032b8da87f72dad288d5e6ae0ae under Constitution v7. Both themes, synthetic gallery only; no new dependencies, real audio, production pages, deployment, activation or merge.
+- 2026-12-18 — implement session: T001–T002 (Phase 3: US1 — Traffic and routing)
+- 2026-12-18 — T001: missing factories reproduced first. Quick and Test passed. Focused 22 chart cases and Chromium gallery passed after checking actual SVG opacity, marker alignment, all 24 paired totals (101 at 16:00), keyboard disclosure, theme switch, viewport and parent resize, and observer cleanup. Ruff and strict management types passed.

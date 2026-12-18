@@ -21,6 +21,94 @@ def gallery_host(editor_host_factory):
         yield host
 
 
+def test_traffic_gallery(browser: Browser, gallery_host):
+    with browser.new_context(ignore_https_errors=True, color_scheme="light") as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        page.add_init_script("""window.ResizeObserver = class extends ResizeObserver {
+            constructor(callback) {
+                super(callback);
+                this.notify = callback;
+            }
+            observe(el, options) {
+                if (el.querySelector(':scope > * > [data-peak]')) window.plotObserver = this;
+                super.observe(el, options);
+            }
+            disconnect() {
+                this.disconnected = true;
+                super.disconnect();
+            }
+        }""")
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        section = page.get_by_role("region", name="Charts and audio visuals")
+        header = section.get_by_role("heading", name="Voice and text").locator("../..")
+        keys = header.get_by_role("list", name="Series").get_by_role("listitem")
+        expect(keys).to_have_text(["Voice", "Text"])
+        expect(keys.first.locator("span")).to_have_css("border-top-style", "solid")
+        expect(keys.last.locator("span")).to_have_css("border-top-style", "dashed")
+        image = section.get_by_role("img", name="Hourly conversations by voice and text")
+        expect(image.get_by_text("peak 101 at 16:00")).to_be_visible()
+        expect(image.locator("[data-peak]")).to_have_css("border-left-style", "dashed")
+        expect(image.locator("svg")).to_have_attribute("preserveAspectRatio", "none")
+        expect(image.locator("path").first).to_have_css("fill-opacity", "0.18")
+        lines = image.locator("path[vector-effect]")
+        expect(lines).to_have_count(2)
+        expect(lines.last).to_have_attribute("stroke-dasharray", "6 3")
+        assert lines.last.evaluate("""line => {
+            const peak = line.getBoundingClientRect().top;
+            const marker = line.closest('[role=img]').querySelector('[data-peak]');
+            return Math.abs(marker.getBoundingClientRect().top - peak) < 1;
+        }""")
+        light = lines.first.evaluate("line => getComputedStyle(line).stroke")
+        page.get_by_test_id("theme-toggle").click()
+        expect(page.locator("html")).to_contain_class("dark")
+        expect(lines.first).not_to_have_css("stroke", light)
+
+        disclosure = section.locator("summary", has_text="Show data")
+        table = section.get_by_role("table", name="Voice and text")
+        expect(table).to_have_count(0)
+        disclosure.focus()
+        page.keyboard.press("Enter")
+        expect(table.get_by_role("columnheader")).to_have_text(["Time", "Voice", "Text", "Total"])
+        rows = table.locator("tbody tr")
+        expect(rows).to_have_count(24)
+        for hour, row in enumerate(rows.all()):
+            expect(row.get_by_role("rowheader")).to_have_text(f"{hour:02}:00")
+            voice, text, total = map(int, row.get_by_role("cell").all_text_contents())
+            assert total == voice + text <= 101
+        expect(rows.nth(16).get_by_role("cell")).to_have_text(["63", "38", "101"])
+
+        page.set_viewport_size({"width": 320, "height": 720})
+        expect(image.get_by_text("12:00")).to_be_hidden()
+        expect(image.get_by_text("peak 101 at 16:00")).to_be_visible()
+        assert image.evaluate("el => el.scrollWidth <= el.clientWidth")
+        page.set_viewport_size({"width": 1280, "height": 720})
+        expect(image.get_by_text("12:00")).to_be_visible()
+        expect(disclosure).to_be_focused()
+        expect(table).to_be_visible()
+        page.keyboard.press("Space")
+        expect(table).to_have_count(0)
+
+        # A burst of parent-only resizes must not redraw synchronously.
+        assert (
+            image.evaluate("""el => {
+            for (const size of [210, 215, 220]) {
+                el.style.width = `${size}px`;
+                window.plotObserver.notify();
+            }
+            return getComputedStyle(el.querySelectorAll('[data-tick]')[2]).visibility;
+        }""")
+            == "visible"
+        )
+        expect(image.get_by_text("12:00")).to_be_hidden()
+        page.evaluate("""() => {
+            window.plotObserver.notify();
+            history.pushState({}, '', '/');
+            dispatchEvent(new PopStateEvent('popstate'));
+        }""")
+        page.wait_for_function("window.plotObserver.disconnected")
+
+
 def _check_catalogue(section: Locator):
     catalogue = {
         "group": [

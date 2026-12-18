@@ -1,0 +1,51 @@
+"""Synthetic chart and activity examples for the fixture host only."""
+
+import reflex as rx
+
+from management_app.components import stacked_area
+from management_app.theme import var
+
+
+def visuals_section() -> rx.Component:
+    voice = [
+        9,
+        7,
+        5,
+        4,
+        4,
+        8,
+        15,
+        23,
+        31,
+        45,
+        49,
+        43,
+        36,
+        42,
+        52,
+        57,
+        63,
+        56,
+        44,
+        36,
+        31,
+        26,
+        18,
+        12,
+    ]
+    text = [5, 4, 3, 3, 5, 6, 10, 14, 18, 23, 28, 26, 24, 27, 30, 35, 38, 33, 29, 22, 17, 14, 12, 8]
+    return rx.el.section(
+        rx.heading("Charts and audio visuals", as_="h2", id="visuals-title", size="4"),
+        stacked_area(
+            [f"{hour:02}:00" for hour in range(24)],
+            [("Voice", "voice", voice), ("Text", "text", text)],
+            title="Voice and text",
+            subtitle="Conversations per hour, today",
+            summary="Hourly conversations by voice and text, peaking at 101 at 16:00",
+        ),
+        aria_labelledby="visuals-title",
+        display="grid",
+        grid_template_columns="minmax(0, 1fr)",
+        gap=var("sp-14"),
+        margin_top=var("sp-14"),
+    )

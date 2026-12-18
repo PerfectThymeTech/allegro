@@ -32,7 +32,7 @@ Use the same `gallery_host` and scope locators to the new section. Apply
 
 Goal: read the peak and inspect the same values by keyboard.
 
-- [ ] T001 [US1] Test first in `code/management/tests/unit/test_charts.py`
+- [X] T001 [US1] Test first in `code/management/tests/unit/test_charts.py`
   and implement `stacked_area` and `legend` in `code/management/management_app/components/charts.py`.
   Cover [data-model.md](data-model.md) `Traffic.times`, `Traffic.series`,
   `Traffic.peak_index` and `Traffic.ceiling`: zero, tied and edge maxima,
