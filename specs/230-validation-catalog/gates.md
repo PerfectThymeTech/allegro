@@ -1,13 +1,13 @@
 ---
 feature: 230-validation-catalog
 issue: 230
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-18 — clarify passed after 0 rounds; fresh scan found no remaining questions. Issue #230 specifies the three coverage categories, reuse boundary and non-goals. No human answers or deferrals needed.
 - 2026-12-18 — plan created or updated: Compact, guide only. See research.md for selector verification and limits at beb09e4.
 - 2026-12-18 — tasks created or updated: T001 selection, T002 handoff; each includes verification.
+- 2026-12-18 — analyze passed after 1 pass; waiting for approval of design at 26860c94563c9ca2649f58dbc05bf675030e016a. All four requirements and three success criteria covered by T001–T002; no findings, accepted risks or deferrals.
