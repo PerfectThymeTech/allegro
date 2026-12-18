@@ -1,13 +1,13 @@
 ---
 feature: 225-streamline-journey-setup
 issue: 225
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-18 — clarify passed after 0 rounds; fresh scan found no remaining questions. Issue #225 limits the change to journey setup and specifies failure handling, checks and exclusions. No human answers or deferrals required.
 - 2026-12-18 — plan created: Compact, dedicated Foundation CI journey change. See research.md for local clean-start and failure evidence at 4855144. No deferrals.
 - 2026-12-18 — tasks created: one test-first change keeps workflow, regression checks and rollback instructions together.
+- 2026-12-18 — analyze passed after 1 pass; waiting for approval of design 26a71f2. T001 covers FR-001/SC-001 (locked clean journey), FR-002/SC-002 (failures and recovery), FR-003/SC-003 (unchanged checks and rollback). No findings, accepted risks or unchecked checklist items.
