@@ -1,9 +1,9 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
-clarify: in-progress
-clarify_rounds: 4
+awaiting: agent
+clarify: passed
+clarify_rounds: 5
 plan: pending
 tasks: pending
 analyze: pending
@@ -39,43 +39,27 @@ on the human's behalf.
 
 ## Proposed review boundary
 
-**Enhanced overall (v6 VIII/X/XI), no deferral.** `4136d3a7`, `6babd6cf`
-and the [maintainer's Option A direction](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7814873180)
-do not approve this [revised scope](plan.md#provisioning-boundary).
-All T056–T064 remain open. Only distribution of this proposal can
-proceed under XV without implementation approval.
+**Enhanced infrastructure; routine scope proposed under v6 VIII/X/XI.**
+Only the empty `int` storage increment in [the spec](spec.md) is proposed
+for ordinary maintainer design and task approval. No disabled-increment
+exception, retrospective approval or partial sign-off. The existing mixed
+code is not that increment; its removal is part of the proposed work.
+The owner reported no prior deployment, inventory or pending erasure.
+Recheck before any operation. Uncertain isolation, changed access, existing
+duties, destructive effects or material/unbounded cost stop routine work
+for affected independent reviews and renewed approval.
 
-| Scope | Decision and evidence |
-| --- | --- |
-| Reversible private `int` infrastructure only (T062) | Ordinary human scope, design and task approval under XI suffices **if** [VIII conditions](plan.md#routine-eligibility-and-exit-conditions) are proven. No independent review just for adding empty private resources. No automatic eligibility for the shared account or mixed plans. |
-| Access, trust, retention, deletion and activation (T063, T056–T061, T064) | Independent reviews below before approval of affected work. The **current** module always adds deletion and role definitions. Separating those effects must not weaken existing protections. No routine authorization covers these tasks. |
-| Delivery | No invocation requested. Existing protected main-only workflow remains mandatory. Missing evidence, material cost, unexpected effects or uncertain isolation require the stricter path. |
+The evaluation team owns the code. @marvinbuss owns subsequent deployment
+after main and arranging independent platform, security and privacy review
+for [#273](https://github.com/PerfectThymeTech/allegro/issues/273), including
+Option A. No reviews are marked complete or waived. No data, activation,
+automatic expiry or permission change is part of #183. #252 remains separate.
 
-The user confirmed no prior provisioning (including storage only), use,
-inventory or pending cleanup in any environment. This is not a live check.
-
-@marvinbuss arranges independent decisions for the changed Enhanced scope
-and owns later deployment after main. Reuse unaffected evidence only where
-the original scope is established. One consolidated record may cover all domains.
-Record reviewer, domain, revision, environment, decision, conditions and
-non-sensitive evidence here. No implementer self-review. The
-[earlier review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
-does not establish a decision on this revision.
-
-| Independent owner | Required review | Status |
-| --- | --- | --- |
-| Platform | Recovery and rollback across independent purge, scheduling, inventory and shared dependencies; any unbounded cost or uncertain isolation | Pending |
-| Security / IAM | Effective authority for cleanup-only writes and restricted tags; no content, ratings or audit mutation; new trust and role boundaries | Pending |
-| Privacy | Restricted-only lifecycle deletion, original deadlines across copies, verified erasure and reference cleanup, failure alerts and no resurrection | Pending |
-
-One ledger covers this draft: no partial approval or implementation is
-inferred for T062. Resolve findings, repeat clarification and analysis,
-then obtain fresh explicit approval of the exact design and tasks. Require [offline proof](quickstart.md#provisioning-proof-matrix),
-convergence, CI and independent PR reviews before human merge. No new
-grants or live actions here. [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
-tracks subsequent operational checks and authorization, not delayed
-design review. Its disabled-increment wording needs reconciliation by
-the maintainer. #252 alone owns real data and model qualification.
+**Pending evidence:** candidate-specific empty-resource and regression
+proof, CI, independent code/spec reviews, convergence and human merge.
+Live state, effective access, isolation, cost ceiling, duration, cleanup
+owner and recovery evidence remain unverified. Preserve existing protected
+delivery gates. Do not deploy, publish images or activate from this decision.
 
 **Merge hold (XIII):** #183 currently has both `Closes #119` and `Fixes #119`
 and GitHub reports #119 as closing. Before merge, the maintainer must
@@ -182,3 +166,5 @@ No remote metadata change is part of this proposal.
 - 2026-12-18 — Reopened dependent decisions on 14219e25 after main 931e6302 (Constitution 6.0.0). Maintainer direction: retain explicit int storage and Option A but separate routine resources from privileges, deletion and activation. No retroactive waiver, independent sign-off, implementation approval or live authorization.
 - 2026-12-18 — Round 5 remains open for one consolidated independent decision on the affected Enhanced risks only. V6 proposes seven empty int resources, conditional on isolation, existing privileges, reversibility and bounded exposure/cost. Lifecycle, tag/role authority, trust, purge and sensitive activation excluded. No change implemented. Prior Option A direction retained; fresh analysis and approval still pending.
 - 2026-12-18 — Merge validation at 14219e25: evaluation remains in quick and full suites alongside management profiling. 94 targeted checks passed; opt-in real Mermaid regression timed out in the unchanged upstream renderer on its own synthetic example. No timeout or isolation change. Management type checks and document links passed. Draft evidence only; no green CI or merge readiness inferred.
+- 2026-12-18 — Scope revision from 5d3a3e59: maintainer selected an empty storage-only increment in #183. Reopen all affected gates. #273 owns Option A, permissions, retention, deletion and activation; #119 remains the parent. Prior approvals, reviews, deferrals and completion counts do not approve this revision.
+- 2026-12-18 — Clarify round 5: human selected empty private storage only. The combined review question is superseded here, not answered or waived. #273 updated in place under open parent #119. Fresh scan clear, no deferrals, 16/16 checklist; no role, deletion or activation decisions in scope. No implementation until fresh approval.
