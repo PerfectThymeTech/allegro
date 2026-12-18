@@ -6,7 +6,7 @@ only encoded control snapshots and begin events back to Reflex. Audio and transc
 leave the browser except over the relay socket.
 """
 
-from typing import Any
+from typing import Any, cast
 
 import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
@@ -17,6 +17,75 @@ from management_app.components.live_audio_js import (
     HOOK_CODE,
     WORKLET_SOURCE_CODE,
 )
+from management_app.theme import var
+
+
+def recording_controls() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.flex(
+                rx.flex(
+                    rx.icon("info", size=16, flex_shrink="0", aria_hidden="true"),
+                    rx.el.span(
+                        "Turn on Record this session to keep this voice session for playback. "
+                        "Only you can play it. It is deleted 30 days after recording.",
+                        id="test-record-note",
+                        role="status",
+                    ),
+                    align="center",
+                    gap=var("sp-6"),
+                    flex="1 1 360px",
+                    min_width="0",
+                    font_size=var("fs-12"),
+                    color=var("fg-subtle"),
+                ),
+                rx.el.button(
+                    rx.el.span(
+                        rx.el.span(
+                            display="block",
+                            width="12px",
+                            height="12px",
+                            border_radius=var("r-pill"),
+                            background="currentColor",
+                        ),
+                        display="flex",
+                        width="32px",
+                        padding="3px",
+                        border="1px solid currentColor",
+                        border_radius=var("r-pill"),
+                    ),
+                    "Record this session",
+                    type="button",
+                    role="switch",
+                    aria_checked="false",
+                    aria_describedby="test-record-note",
+                    id="test-record",
+                    display="inline-flex",
+                    align_items="center",
+                    gap=var("sp-8"),
+                    min_height="40px",
+                    font_size=var("fs-14"),
+                    color=var("fg"),
+                    style={
+                        "&[aria-checked=true] > span": {
+                            "justify_content": "flex-end",
+                            "background": var("fg"),
+                            "color": var("surface"),
+                            "border_color": var("fg"),
+                        },
+                    },
+                ),
+                align="center",
+                wrap="wrap",
+                gap=var("sp-8"),
+                width="100%",
+            ),
+            id="test-recording",
+            hidden=True,
+            width="100%",
+        ),
+    )
 
 
 def control_args(encoded: rx.Var[str]) -> tuple[rx.Var[str]]:

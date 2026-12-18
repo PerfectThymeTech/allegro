@@ -43,12 +43,40 @@ class TestMetadata(BaseModel):
 class TicketRequest(TestMetadata):
     mode: Mode
     request_id: Identifier = Field(alias="requestId")
+    record: bool = False
+
+    @model_validator(mode="after")
+    def speech_only(self) -> Self:
+        if self.mode != "speech" and "record" in self.model_fields_set:
+            raise ValueError("invalid_recording_choice")
+        return self
 
 
 class Authenticate(TestMetadata):
     type: Literal["authenticate"]
     permit: str = Field(min_length=1, max_length=6144, repr=False)
     request_id: Identifier = Field(alias="requestId")
+
+
+class RecordingRequest(TestMetadata):
+    model_config = ConfigDict(validate_by_name=False, validate_by_alias=True)
+    v: int = Field(ge=1, le=1)
+    requested: bool
+    source: Literal["test_lab", "simulated_caller", "quality_run"]
+    run_id: str | None = Field(
+        default=None,
+        alias="runId",
+        pattern=r"^[0-9a-f]{32}$",
+        exclude_if=lambda value: value is None,
+    )
+
+    @model_validator(mode="after")
+    def requested_source(self) -> Self:
+        if not self.requested or (
+            "run_id" in self.model_fields_set if self.source == "test_lab" else self.run_id is None
+        ):
+            raise ValueError("invalid_recording_request")
+        return self
 
 
 class StartPermit(TestMetadata):
@@ -66,6 +94,7 @@ class StartPermit(TestMetadata):
     request_id: Identifier = Field(alias="requestId")
     nonce: Digest
     auth_expires_at: AwareTime = Field(alias="authExpiresAt")
+    recording: RecordingRequest | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def actor_key(self) -> str:
@@ -77,6 +106,10 @@ class StartPermit(TestMetadata):
 
     @model_validator(mode="after")
     def original_startup_budget(self) -> Self:
+        if "recording" in self.model_fields_set and (
+            self.mode != "speech" or self.recording is None
+        ):
+            raise ValueError("invalid_recording_request")
         if (
             self.issued_epoch != int(self.issued_at.timestamp())
             or not 0 < self.expires_epoch - self.issued_epoch <= 30

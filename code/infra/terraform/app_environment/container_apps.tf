@@ -1,3 +1,13 @@
+locals {
+  recording_settings = local.recordings == null ? {} : {
+    CALLER_RECORDING_ACCOUNT     = local.recording_name
+    CALLER_RECORDING_ENVIRONMENT = var.environment.name
+  }
+  capture_setting = local.recordings == null ? {} : {
+    CALLER_TEST_RECORDING_ENABLED = tostring(local.recordings.enabled)
+  }
+}
+
 module "container_app_environment" {
   source = "../modules/container-app-environment"
 
@@ -27,7 +37,7 @@ module "runtime_app" {
   allowed_cidrs                = var.environment.public_access.allowed_cidrs
   tags                         = local.tags
 
-  settings = {
+  settings = merge(local.recording_settings, local.capture_setting, {
     CALLER_MODE                     = "live"
     AZURE_CLIENT_ID                 = data.azurerm_user_assigned_identity.runtime.client_id
     CALLER_REVIEW_REFERENCE         = var.app_environment.application.review_reference
@@ -57,9 +67,14 @@ module "runtime_app" {
     CALLER_TRANSCRIPTION_WAIT_SECONDS = local.runtime_tuning.transcription_wait_seconds
     CALLER_REASONING_EFFORT           = local.runtime_tuning.reasoning_effort
     CALLER_VOICE_DELEGATION_UPDATES   = local.runtime_tuning.voice_delegation_updates
-  }
+  })
 
-  depends_on = [module.secret_store, module.data_store, module.model_access]
+  depends_on = [
+    module.secret_store, module.data_store, module.model_access,
+    module.recording_endpoint, azurerm_role_assignment.recordings,
+    azapi_resource.recording_policy, azurerm_monitor_diagnostic_setting.recordings,
+    azurerm_monitor_scheduled_query_rules_alert_v2.recordings,
+  ]
 }
 
 module "management_app" {
@@ -79,7 +94,7 @@ module "management_app" {
   allowed_cidrs                = var.environment.public_access.allowed_cidrs
   tags                         = local.tags
 
-  settings = merge({
+  settings = merge(local.recording_settings, {
     CALLER_MODE                    = "live"
     AZURE_CLIENT_ID                = module.management_identity.client_id
     CALLER_REVIEW_REFERENCE        = var.app_environment.application.review_reference
@@ -115,5 +130,10 @@ module "management_app" {
     CALLER_EVALUATION_KEY_PEM = module.evaluation_secret[0].secret_id
   } : {})
 
-  depends_on = [module.secret_store, module.data_store]
+  depends_on = [
+    module.secret_store, module.data_store,
+    module.recording_endpoint, azurerm_role_assignment.recordings,
+    azapi_resource.recording_policy, azurerm_monitor_diagnostic_setting.recordings,
+    azurerm_monitor_scheduled_query_rules_alert_v2.recordings,
+  ]
 }

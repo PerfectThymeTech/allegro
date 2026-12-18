@@ -1,19 +1,37 @@
 """The backend verifies the committed permit vector with one to four keys (FR-051)."""
 
 import asyncio
+import json
 import runpy
 from datetime import UTC, datetime
 from pathlib import Path
 
+import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from caller_runtime.adapters.identity import TestPermitVerifier
+from caller_runtime.domain.conversation import StartPermit
 
 VECTOR = runpy.run_path(str(Path(__file__).parents[3] / "contracts" / "permit_vector.py"))["VECTOR"]
 NOW = datetime(2026, 11, 5, 12, 0, 0, tzinfo=UTC)
 OLD, NEW = "vector-key-old", "vector-key-new"
+PERMITS = runpy.run_path(str(Path(__file__).parents[3] / "contracts/recording_vectors.py"))[
+    "PERMITS"
+]
+
+
+@pytest.mark.parametrize("source", PERMITS)
+def test_optional_recording_claim_roundtrips_without_changing_legacy_payload(source):
+    claims = jwt.decode(VECTOR["keys"][NEW]["token"], options={"verify_signature": False})
+    document = claims | PERMITS[source]
+    permit = StartPermit.model_validate_json(json.dumps(document))
+    assert permit.model_dump(mode="json", by_alias=True) == document
+    if "recording" in document:
+        assert permit.recording.source == source
+    else:
+        assert permit.recording is None
 
 
 def public_pem() -> bytes:

@@ -6,6 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACT = ROOT / "specs/004-int-environment-setup/contracts/application-settings.md"
 TERRAFORM = ROOT / "code/infra/terraform/app_environment/container_apps.tf"
+RECORDING_STORE = {"CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"}
+RECORDING_FLAG = "CALLER_TEST_RECORDING_ENABLED"
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -34,10 +36,19 @@ def terraform_names(module: str, *, evaluation: bool = False, secrets: bool = Fa
     names: set[str] = set()
     keys = ("secret_references",) if secrets else ("settings", "secret_references")
     for key in keys:
-        part = re.search(rf"{key}\s*=\s*(?:merge\()?\{{(.*?)\n  \}}", block.group(1), re.DOTALL)
+        part = re.search(rf"{key}\s*=\s*merge\((.*?)\{{(.*?)\n  \}}", block.group(1), re.DOTALL)
         if part:
-            base, _, optional = part.group(1).partition("}, local.evaluation_client ? {")
+            base, _, optional = part.group(2).partition("}, local.evaluation_client ? {")
             values = optional if evaluation else base
+            if not evaluation:
+                for local in re.findall(r"local\.(\w+)", part.group(1)):
+                    recording = re.search(
+                        rf"^  {local}\s*= local\.recordings == null \? \{{\}} : \{{(.*?)\n  \}}",
+                        text,
+                        re.MULTILINE | re.DOTALL,
+                    )
+                    assert recording is not None
+                    values += "\n" + recording.group(1)
             entries = re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=\s*(.+)$", values, re.MULTILINE)
             for name, value in entries:
                 assert name not in names
@@ -60,14 +71,15 @@ def application_names(path: Path) -> set[str]:
 def test_runtime_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Runtime")
     assert expected, "the contract table was not found"
-    assert terraform_names("runtime_app") == expected
-    assert application_names(ROOT / "code/backend/src/caller_runtime/settings.py") == expected
+    assert terraform_names("runtime_app") == expected | RECORDING_STORE | {RECORDING_FLAG}
+    runtime = application_names(ROOT / "code/backend/src/caller_runtime/settings.py")
+    assert runtime == expected | RECORDING_STORE | {RECORDING_FLAG}
 
 
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Management")
     assert expected, "the contract table was not found"
-    assert terraform_names("management_app") == expected
+    assert terraform_names("management_app") == expected | RECORDING_STORE
     # The optional evaluation binding is independent of the original int deployment.
     evaluation = {
         "CALLER_EVALUATION_ENDPOINT",
@@ -75,10 +87,9 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
         "CALLER_EVALUATION_KEY_PEM",
     }
     assert terraform_names("management_app", evaluation=True) == evaluation
-    assert (
-        application_names(ROOT / "code/management/management_app/settings.py")
-        == expected | evaluation
-    )
+    management = application_names(ROOT / "code/management/management_app/settings.py")
+    assert management == expected | RECORDING_STORE | evaluation
+    assert RECORDING_FLAG not in management
 
 
 def test_secret_settings_are_only_key_vault_references_in_terraform() -> None:

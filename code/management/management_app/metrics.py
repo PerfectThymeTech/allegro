@@ -22,7 +22,16 @@ from opentelemetry.sdk.metrics.export import (
 )
 from opentelemetry.sdk.resources import Resource
 
-ROUTES = frozenset(
+RECORDING_ROUTES = frozenset(
+    {
+        "recording_audio",
+        "recording_peaks",
+        "recording_delete",
+        "recording_run_delete",
+        "recording_availability",
+    }
+)
+ROUTES = RECORDING_ROUTES | frozenset(
     {
         "health",
         "readiness",
@@ -40,6 +49,7 @@ DEPENDENCIES = frozenset(
         "readiness",
         "configuration_store",
         "audit_store",
+        "recording_store",
         "identity",
         "public_tool",
         "mcp",
@@ -47,7 +57,7 @@ DEPENDENCIES = frozenset(
     }
 )
 REASONS = frozenset({"unavailable", "deadline", "quota", "rejected"})
-SATURATION = frozenset({"event_queue", "requests", "dependency_budget"})
+SATURATION = frozenset({"event_queue", "requests", "dependency_budget", "recording_streams"})
 
 
 def finite(value: float, *, maximum: float) -> float:
@@ -169,17 +179,31 @@ class ManagementMetrics:
             explicit_bucket_boundaries_advisory=(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30),
         )
         self._dependencies = meter.create_counter("caller.dependency.failures", unit="{failure}")
+        self._recording_duration = meter.create_histogram("caller.recording.duration", unit="s")
+        self._sweep_lag = meter.create_gauge("caller.recording.sweep.lag", unit="s")
         self._saturation = meter.create_gauge("caller.saturation", unit="1")
         self._closed = False
 
     @staticmethod
     def route_for(path: str) -> str:
+        if path.startswith("/v1/recordings/"):
+            match path.removeprefix("/v1/recordings/").split("/", 2):
+                case ["runs", run_id] if run_id:
+                    return "recording_run_delete"
+                case [identifier, "audio"] if identifier:
+                    return "recording_audio"
+                case [identifier, "peaks"] if identifier:
+                    return "recording_peaks"
+                case [identifier] if identifier:
+                    return "recording_delete"
+            return "unmatched"
         routes = {
             "/healthz": "health",
             "/readyz": "readiness",
             "/v2/configuration": "configuration",
             "/v1/runtime/capabilities/execute": "capability_execute",
             "/v1/security/revocations": "revocations",
+            "/v1/console/recording-availability": "recording_availability",
             "/v2/runtime/configuration": "runtime_configuration",
             "/auth/session": "auth",
             "/auth/callback": "auth",
@@ -206,6 +230,16 @@ class ManagementMetrics:
         self._duration.record(duration, attributes)
         if status >= 500:
             self._errors.add(1, attributes)
+
+    def recording_latency(self, operation: str, seconds: float) -> None:
+        self._open()
+        if operation not in {"first_byte", "store", "audit"}:
+            raise ValueError("invalid_recording_operation")
+        self._recording_duration.record(finite(seconds, maximum=3600), {"operation": operation})
+
+    def recording_sweep_lag(self, seconds: float) -> None:
+        self._open()
+        self._sweep_lag.set(finite(seconds, maximum=2**31))
 
     def dependency_failure(self, dependency: str, reason: str) -> None:
         self._open()

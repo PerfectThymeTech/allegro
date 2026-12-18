@@ -214,6 +214,26 @@ Both commands use `AZURE_CLIENT_ID` for their distinct identities. Terraform sup
 `EVALUATION_AUDIENCE`, `EVALUATION_TESTER_ROLE` and `EVALUATION_VERIFICATION_KEYS`.
 Only the API needs `EVALUATION_CATALOGUE`. No SAS, account keys or model credentials.
 
+## Test recording binding
+
+The disabled increment keeps every environment, including `int`, unbound. Preserve both
+image references and the reviewed fingerprint. No recording resources, grants, settings
+or alerts are added. Reject invalid inputs before rollout and retain the working pair.
+The first binding is separate work under [#267](https://github.com/PerfectThymeTech/allegro/issues/267).
+
+`app_environment.recordings` is optional. Omit it for unbound environments. Binding
+`account_name` provisions dedicated private regional storage, endpoint, grants, deletion
+policy, diagnostics and alerts even when `enabled` is false (the default). Only `int` may
+enable new test recordings. Never use the state account. Disabling capture is not permission
+to destroy the store. The binding changes management's [reviewed fingerprint](runbooks/application-live-mode.md#compute-the-management-fingerprint):
+use the runtime managed identity client ID from the protected plan, **not** the app registration
+or principal ID. Check both reviewed image versions before applying new settings.
+
+Compare the deployment manifest, both apps' settings and `recording-storage` with the
+reviewed inputs after deployment. Stop rollout on drift, unexpected replacement, incorrect
+residency, public access, retained copies or failed DNS, permissions or alerts. Follow
+[recording operations](runbooks/recordings.md) for rollout order, deletion and rollback.
+
 ## Conversation tuning
 
 Three runtime settings tune the shared conversation history (feature 007). Each comes from

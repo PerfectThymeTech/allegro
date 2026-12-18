@@ -1,6 +1,7 @@
 """Browser-test tickets and raw WebSockets must use verified cookie/Origin permission."""
 
 import asyncio
+import hashlib
 import json
 import time
 from datetime import UTC, datetime, timedelta
@@ -622,6 +623,138 @@ def ticket_api(browser_identity, signing_key, monkeypatch):
         yield client, identity, ticket, signer, clock, ticks, telemetry
     finally:
         telemetry.close()
+
+
+@pytest.mark.parametrize("record", [False, True])
+def test_speech_ticket_binds_each_choice_to_request_and_cookie(ticket_api, record):
+    client, identity, ticket, signer, *_ = ticket_api
+    headers = browser_headers(identity, ticket)
+    path = "/v1/console/tickets"
+    body = {"mode": "speech", "requestId": "voice-one", "record": record}
+    assert client.post(path, json=body, headers=headers | {"X-CSRF-Token": ""}).status_code == 403
+    response = client.post(path, json=body, headers=headers)
+    assert response.status_code == 200
+    raw = response.json()["permit"]
+    claims = signer.verify(
+        raw,
+        management_session_digest=identity.sessions.digest(ticket.cookie),
+        tenant_id=identity.policy.tenant_id,
+        actor_id="browser-test-manager",
+    ).model_dump(mode="json", by_alias=True)
+    if record:
+        assert claims["recording"] == {"v": 1, "requested": True, "source": "test_lab"}
+    else:
+        assert "recording" not in claims
+    assert client.post(path, json=body, headers=headers).json() == response.json()
+    assert client.post(path, json=body | {"record": not record}, headers=headers).status_code == 409
+    del body["record"]
+    assert client.post(path, json=body, headers=headers).status_code == (409 if record else 200)
+
+
+def test_recording_ticket_for_tester_application_is_bound_to_its_token(ticket_api, signing_key):
+    from tests.unit.test_security import ACTOR, signed
+
+    client, identity, ticket, signer, clock, *_ = ticket_api
+    token = signed(
+        signing_key,
+        roles=["Configuration.Test"],
+        idtyp="app",
+        scp="",
+        exp=max(int(clock[0].timestamp()), int(time.time())) + 900,
+    )
+    headers = {"Authorization": "Bearer " + token}
+    path = "/v1/console/tickets"
+    body = {"mode": "speech", "requestId": "app-one", "record": True}
+    mixed = headers | browser_headers(identity, ticket)
+    assert client.post(path, json=body, headers=mixed).status_code in {401, 403}
+    response = client.post(path, json=body, headers=headers)
+    assert response.status_code == 200
+    permit = signer.verify(
+        response.json()["permit"],
+        management_session_digest=hashlib.sha256(b"bearer\0" + token.encode()).hexdigest(),
+        tenant_id=identity.policy.tenant_id,
+        actor_id=ACTOR,
+    )
+    assert permit.recording.source == "test_lab"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"record": "true"},
+        {"record": 1},
+        {"record": None},
+        {"mode": "text", "record": True},
+        {"mode": "text", "record": False},
+        {"source": "quality_run"},
+        {"runId": "1" * 32},
+        {"ownerKey": "2" * 64},
+        {"recording": {"requested": True}},
+    ],
+)
+def test_recording_ticket_rejects_coercion_text_and_forged_authority(ticket_api, extra):
+    client, identity, ticket, *_ = ticket_api
+    response = client.post(
+        "/v1/console/tickets",
+        json={"mode": "speech", "requestId": "bad-choice", "record": True} | extra,
+        headers=browser_headers(identity, ticket),
+    )
+    assert response.status_code == 422
+
+
+def test_relay_only_accepts_exact_recording_decisions_for_opted_in_speech():
+    from management_app.models.test_session import StartPermit
+    from tests.unit.test_test_console import build_active_relay_case
+
+    relay, _, _, legacy, *_, envelope = build_active_relay_case()
+    requested = StartPermit.model_validate_json(
+        json.dumps(
+            permit_document()
+            | {
+                "recording": {"v": 1, "requested": True, "source": "test_lab"},
+            }
+        )
+    )
+    try:
+        assert relay._ready(json.dumps(envelope), legacy).status == "ready"
+        with pytest.raises(PermissionError):
+            relay._ready(json.dumps(envelope), requested)
+        for decision in ({"active": False}, {"active": True, "id": "t_" + "a" * 32}):
+            raw = json.dumps(envelope | {"recording": decision})
+            assert relay._ready(raw, requested).status == "ready"
+            with pytest.raises(PermissionError):
+                relay._ready(raw, legacy)
+        for invalid in (
+            None,
+            {"active": 0},
+            {"active": True},
+            {"active": False, "id": "bad"},
+            {"active": True, "id": "https://invalid.example"},
+            {"active": True, "id": "r_" + "a" * 32 + "_" + "b" * 32},
+            {"active": False, "url": "private"},
+        ):
+            with pytest.raises(PermissionError):
+                relay._ready(json.dumps(envelope | {"recording": invalid}), requested)
+        run = StartPermit.model_validate_json(
+            json.dumps(
+                permit_document()
+                | {
+                    "recording": {
+                        "v": 1,
+                        "requested": True,
+                        "source": "quality_run",
+                        "runId": "a" * 32,
+                    }
+                }
+            )
+        )
+        decision = {"active": True, "id": "r_" + "a" * 32 + "_" + "c" * 32}
+        assert relay._ready(json.dumps(envelope | {"recording": decision}), run).status == "ready"
+        decision["id"] = "r_" + "b" * 32 + "_" + "c" * 32
+        with pytest.raises(PermissionError):
+            relay._ready(json.dumps(envelope | {"recording": decision}), run)
+    finally:
+        asyncio.run(relay.close())
 
 
 def test_ticket_post_has_fixed_path_short_signed_scope_and_no_provider_credentials(ticket_api):

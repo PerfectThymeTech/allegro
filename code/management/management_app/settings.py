@@ -80,8 +80,16 @@ class LiveSettings:
     evaluation_endpoint: str | None = None
     evaluation_key_id: str | None = None
     evaluation_key_pem: str | None = field(default=None, repr=False)
+    recording_account: str | None = None
+    recording_environment: str | None = None
 
-    def non_secret(self) -> dict[str, str | int]:
+    @property
+    def recording_endpoint(self) -> str | None:
+        if self.recording_account is None:
+            return None
+        return f"https://{self.recording_account}.blob.core.windows.net"
+
+    def non_secret(self) -> dict[str, str | int | None]:
         """Every setting that is not a secret, for the reviewed-composition fingerprint."""
         return {
             name: value
@@ -156,6 +164,8 @@ class Settings(BaseSettings):
     evaluation_endpoint: str | None = None
     evaluation_key_id: str | None = None
     evaluation_key_pem: SecretStr | None = Field(default=None, repr=False)
+    recording_account: str | None = None
+    recording_environment: str | None = None
 
     @model_validator(mode="after")
     def validate_privacy(self) -> Self:
@@ -204,6 +214,15 @@ class Settings(BaseSettings):
             pem = _secret(self.signing_key_pem)
             if len(pem) > 8192 or PRIVATE_KEY.fullmatch(pem) is None:
                 raise StartupError("key_invalid")
+        account = self.recording_account or None
+        environment = self.recording_environment or None
+        if account or environment:
+            if not account or not environment:
+                raise StartupError("settings_missing")
+            if environment not in {"int", "dev", "tst", "prd"} or not re.fullmatch(
+                r"[a-z0-9]{3,24}", account
+            ):
+                raise StartupError("settings_invalid")
         return LiveSettings(
             azure_client_id=client,
             review_reference=reference,
@@ -231,6 +250,8 @@ class Settings(BaseSettings):
             evaluation_endpoint=endpoint,
             evaluation_key_id=key_id,
             evaluation_key_pem=evaluation_pem,
+            recording_account=account,
+            recording_environment=environment,
         )
 
     def require_fingerprint(self, computed: str) -> None:

@@ -613,6 +613,7 @@ def test_protected_reflex_boundary_denies_uploads_without_dispatching(security) 
 
     with TestClient(ProtectedReflexBoundary(app)) as client:
         assert client.post("/_upload", content=b"fixture").status_code == 403
+        assert client.delete("/v1/recordings/invalid/path").status_code == 403
 
 
 def test_identity_transport_rejects_an_unapproved_destination_before_network(security) -> None:

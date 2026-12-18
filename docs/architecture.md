@@ -111,6 +111,62 @@ For text the console keeps only the `conversationId` of the open test, mints a n
 server for every turn and never shows it to the browser; the backend stores the history and the
 console never reads it. Backend errors surface with their public code and reason unchanged.
 
+## Test voice recording
+
+The voice backend owns capture, policy and the [v1 media exchange](../specs/122-test-voice-recordings/contracts/media.md).
+Management consumes that versioned contract, owns access, audit and erasure, and never records
+the browser or reads runtime databases. One private append blob per recorded leg holds both
+tracks, frame timing, peaks and cumulative seek index. There is no separate waveform or mix to
+reconcile on deletion. See [data protection](security.md#test-voice-recordings).
+
+```mermaid
+sequenceDiagram
+    participant T as Test client
+    participant M as Management
+    participant V as Voice backend
+    participant W as Recording worker
+    participant B as Regional Blob container
+    participant A as Call audit
+    T->>M: Speech ticket with per-session choice
+    M->>V: Workload identity and signed permit
+    V->>V: Admit call, check test policy and reserve if eligible
+    V-->>M: ready with decision if requested
+    M-->>T: Relay ready
+    opt Accepted at ready
+        loop Caller received or assistant sent
+            V--)W: Offer timestamped PCM without waiting
+            W->>B: Create once and conditionally append paired windows
+        end
+        V--)W: Stop capture and release call independently
+        W->>B: Finalize acknowledged prefix if possible
+    end
+    T->>M: Audio range, peaks or deletion
+    M->>M: Authenticate and check role
+    opt Eligible principal and locator
+        M->>B: Check scope, owner, expiry and state
+    end
+    alt Authorized
+        M->>A: Reserve attempt before effects
+        M->>B: Read indexed bytes or conditionally delete
+        opt Audio stream
+            M-->>T: Inline audio
+        end
+        M->>A: Record outcome including interruptions
+        opt Non-stream response
+            M-->>T: Peaks or empty deletion result
+        end
+    else Missing or denied
+        M->>A: Audit denial
+        M-->>T: Not found
+    end
+```
+
+The session clock starts at `ready`, not at first speech. Agent changes never reset it.
+Workers compress five-second windows off the audio path. When full, refuse a new recording;
+on overflow or storage failure stop recording, not the call. Management reads under one ETag
+and mixes only on demand. It completes non-stream audit before releasing the response; a
+stream reserves before the first byte and completes after delivery or disconnect.
+
 ## Speaking Model and Working Agents
 
 A voice session has two kinds of model. The **speaking model** (GPT-Live) talks with the caller;
@@ -300,7 +356,7 @@ to pending and cannot turn a manifest into live approval.
 ## Text Conversation History
 
 Text conversations are stored by the backend runtime so a follow-up turn can continue on any
-instance; this is the only conversation content that is persisted (feature 003). The runtime is the
+instance (feature 003). The runtime is the
 only reader and writer. The management service and the browser never read the container: the
 console relays turns and conversation ids, and a stored conversation is addressed by the owner
 key inside the signed start permit.
@@ -318,7 +374,7 @@ flowchart LR
 Each item is keyed by owner (partition `/ownerKey`) and conversation id, holds the conversation's
 shared history (history version 2: user text, agent answers, tool calls and results, handovers,
 progress and condensed accounts) plus the agent position and a pending Routing destination, and
-carries a 30-day `ttl` rewritten on every update. Voice sessions write nothing. See
+carries a 30-day `ttl` rewritten on every update. Voice sessions write nothing here. See
 [conversation endpoints](conversation-endpoints.md), the
 [text history runbook](runbooks/text-history.md) and the
 [threat assessment](security.md#shared-conversation-history).

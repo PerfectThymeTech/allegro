@@ -498,9 +498,10 @@ application traces and rejects content/destination combinations that cannot meet
 provider realtime tracing remains unavailable. Trace context excludes baggage, arbitrary labels
 and raw exceptions. No recording/transcript/prompt/tool payload dump, SDK session store, durable
 voice history, unreviewed exporter, public/key fallback, redirect or alternate feed is a repair
-path. The stored text history below is the only durable conversation content.
+path. The only durable conversation content is stored text history and the explicitly
+requested test audio described below.
 
-Before live use, accountable owners must approve applicable caller disclosure/consent,
+Before production use, accountable owners must approve applicable caller disclosure/consent,
 jurisdiction/residency, retention/deletion/backups, provider/model handling, secret-reference
 registry, network/identity grants, test data and on-call access. No legal jurisdiction or
 compliance certification is claimed. Release threat review must also cover trusted tooling's
@@ -508,11 +509,32 @@ Docker socket, delegated plan/publisher authority, immutable artifact binding, u
 and persistent independent-removal guards. Read [release gates](acceptance/release-gates.md),
 [conversation endpoints](conversation-endpoints.md) and [capacity](capacity.md).
 
+## Test voice recordings
+
+Treat test voices and derived waveforms as personal data. Feature 122 replaces feature 007's
+no-audio-storage rule **only for authorized test legs**. Voice history and transcripts still
+expire with the session. Do not use customer data in tests.
+
+| Risk | Control and residual risk |
+|---|---|
+| Accidental production capture | The central voice backend requires enabled `int` test policy, normal admission and a signed v1 recording request for Test Lab, simulated caller or quality run. Missing consent or an invalid scope cannot enable capture. Production, customer and telephony calls are excluded. A model, browser field or deployment mode cannot grant permission. Protect the issuer and review every new ingress separately. |
+| Unintended collection | Disclose owner-only playback and 30-day expiry before microphone permission. Require a fresh affirmative Test page choice every time. Record only received caller and sent assistant PCM; microphone mute sends nothing, reply mute affects local listening only. Synthetic runs bind the starter and run ID. Store timing, peaks, completeness, sizes, leg, conversation, revision, source, start, environment and pseudonymous owner, not transcripts, prompts or model payloads. Speech itself can reveal sensitive information. |
+| Unauthorized playback or deletion | Management verifies identity, environment, object scope and expiry on every request, including seeks and peaks. Test page: owning tester only. Synthetic: environment tester or editor may listen; only the starter may delete an item or drained run. Enforce browser origin and CSRF on mutations. An ID grants nothing; denials look like missing objects. |
+| Exfiltration | Keep the private `recordings` container in the environment subscription and region, encrypted at rest, over TLS 1.2+ via private endpoint and DNS. Use local redundancy only. Disable public and shared-key access. Scope managed identities to the container: runtime write/add, management read/list/delete. Check inherited grants too. Stream inline with private no-store responses, no storage URL, SAS, key or download action. Authorized listeners can still copy output; restrict tester membership and investigate unusual access. |
+| Retained copies | Deny access 30 days from UTC start, not last play. Delete the entire object including metadata and peaks by creation-age lifecycle plus hourly expiry sweep; verify absence by day 31. Allow earlier finalized owner or drained-run erasure. No versioning, soft delete, snapshots, independent exports or backup restores. No dataset copy here; #158 must check both permissions and disclose destination rules without extending source lifetime. |
+| Missing evidence or content in logs | Reserve a management `call-audit` record before disclosure or mutation; fail closed on outage. Record actor key, target ID, action, UTC time, outcome and run count, including denials. Completed audit TTL is one day; unfinished run progress lasts at most 31 days from the first request. Restrict audit and StorageDelete diagnostics to authorized operators. Never log media, peaks, credentials or conversation content. |
+
+The [recording flow](architecture.md#test-voice-recording) is not authorization to deploy.
+Non-production test recording, including `int`, needs no separate jurisdictional review.
+**Before any production recording**, review recording, consent and disclosure requirements
+for every applicable jurisdiction and approve the data handling and access controls. No such
+review is attested here; #198 is neither approval nor a dependency.
+
 ## Stored Text Conversation History
 
 Feature 003 deliberately narrows the earlier guarantee that no conversation content is persisted:
-text conversations (and only text) are stored so follow-up turns work on any backend instance.
-Voice conversations remain volatile, and nothing else in this document relaxes. This section is
+text history is stored so follow-up turns work on any backend instance.
+Voice history remains volatile; test recordings are separate. This section is
 the threat assessment for that exception; the operational procedure is in the
 [text history runbook](runbooks/text-history.md).
 

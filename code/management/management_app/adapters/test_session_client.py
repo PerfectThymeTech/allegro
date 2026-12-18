@@ -197,6 +197,26 @@ class TestSessionClient:
             "idleExpiresAt",
             "bounds",
         }
+        if permit.recording is not None:
+            expected.add("recording")
+            decision = envelope.get("recording")
+            if (
+                permit.mode != "speech"
+                or not isinstance(decision, dict)
+                or type(decision.get("active")) is not bool
+            ):
+                raise PermissionError("invalid_test_ready")
+            run = permit.recording.run_id
+            prefix = f"r_{run}_" if run else "t_"
+            if decision["active"]:
+                if (
+                    set(decision) != {"active", "id"}
+                    or not isinstance(decision["id"], str)
+                    or not re.fullmatch(prefix + r"[0-9a-f]{32}", decision["id"])
+                ):
+                    raise PermissionError("invalid_test_ready")
+            elif set(decision) != {"active"}:
+                raise PermissionError("invalid_test_ready")
         if (
             set(envelope) != expected | {"audioFormat"}
             or envelope["type"] != "ready"

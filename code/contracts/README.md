@@ -175,3 +175,18 @@ release uncertain capacity after cancellation, transport failure or ambiguous 5x
 two public keys and two signed tokens, with the private keys discarded. The management signer's contract
 test checks that a fresh signature has the same header and claims, and the runtime's contract test checks that
 its verifier accepts both tokens with one to four keys, which proves the overlap during a key rotation.
+
+## Test recording vectors
+
+Load [recording_vectors.py](recording_vectors.py) with `runpy.run_path` in tests only.
+Merge a `PERMITS` fragment into fresh synthetic claims **before** test signing.
+Legacy speech and text omit `recording`; the three requested sources follow
+[admission v1](../../specs/122-test-voice-recordings/contracts/admission.md).
+
+Feed `FRAMES` as `(sample offset from ready, PCM16LE bytes)` at 24 kHz. Compare
+decoded tracks to `PCM`, not compressed byte identity. `OPEN_PREFIX` models an
+interrupted write before the final index; `COMPLETE` adds that index. Reject
+each `CORRUPT` object under [media v1](../../specs/122-test-voice-recordings/contracts/media.md).
+`SLICES` gives `(track, startMs, first, last, expected bytes)` for inclusive
+[WAV ranges](../../specs/122-test-voice-recordings/contracts/management.md#audio-and-peaks)
+after seeking. All samples are synthetic; neither app ships these fixtures.
