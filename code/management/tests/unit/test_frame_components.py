@@ -274,6 +274,31 @@ def test_candidate_export_binds_canonical_pages_and_redirects_without_probes():
         assert "CallerSessionProbe" not in rendered
 
 
+def test_candidate_groups_and_overview_cards_follow_the_registry():
+    from management_app.components.frame import _shell_sidebar
+    from management_app.page_registry import V2
+    from management_app.pages.dashboard import dashboard_content
+
+    sidebar = _shell_sidebar(V2, "studio")
+    rendered = str(sidebar.render())
+    cards = str(dashboard_content(V2).render())
+    assert "dashboard-overview" not in cards
+    assert (
+        rendered.index("Overview")
+        < rendered.index("BUILD")
+        < rendered.index("TEST")
+        < rendered.index("OPERATE")
+    )
+    assert rendered.count("CallerNavLink") == 5 and rendered.count("current:true") == 1
+    for page in V2.pages:
+        assert f'page:"{page.id}"' in rendered and f'route:"{page.route}"' in rendered
+        if page.route != "/":
+            assert f"dashboard-{page.id}" in cards and page.description in cards
+            assert f'page:"{page.id}"' in cards and f'to:"{page.route}"' in cards
+    code = "\n".join(sidebar._get_all_custom_code())
+    assert "accessibleText" in code and "aria-current" in code
+
+
 @pytest.mark.parametrize("page_id", ["overview", "studio", "channels", "test", "status"])
 def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     import reflex as rx

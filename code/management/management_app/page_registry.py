@@ -7,14 +7,31 @@ when building the app, before Reflex forks its registration context.
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 if TYPE_CHECKING:
     import reflex as rx
 
+    from management_app.security import Principal
+
 Binding = tuple[Callable[[], "rx.Component"], Any]
+BadgeVariant = Literal["default", "live", "warn", "ok", "draft"]
 
 COMMUNITY_BOOKMARK = "/configuration/communities/[community_id]"
+
+
+@dataclass(frozen=True)
+class Badge:
+    text: str
+    variant: BadgeVariant
+    accessible_text: str
+
+    def __post_init__(self) -> None:
+        if self.variant not in get_args(BadgeVariant):
+            raise ValueError("invalid_badge_variant")
+        for value in (self.text, self.accessible_text):
+            if not isinstance(value, str) or not value.strip() or not value.isprintable():
+                raise ValueError("invalid_badge_text")
 
 
 @dataclass(frozen=True)
@@ -37,7 +54,7 @@ class Page:
     bind: Callable[[Registry], Binding]
     description: str = ""
     aliases: tuple[str, ...] = ()
-    badge_provider: Callable[..., object] | None = None
+    badge_provider: Callable[[Principal], Badge | None] | None = None
     legacy: Legacy | None = None
 
     @property
@@ -101,6 +118,24 @@ class Registry:
             for page in self.pages
             if page.permits(editor=editor, tester=tester, tester_only_tests=tester_only_tests)
         ]
+
+    def badges(self, principal: Principal, permitted: list[str]) -> dict[str, dict[str, str]]:
+        result = {}
+        for page in self.pages:
+            if page.id not in permitted or page.badge_provider is None:
+                continue
+            try:
+                badge = page.badge_provider(principal)
+            except Exception:
+                # A local provider cannot break sign-in or expose exception details.
+                continue
+            if isinstance(badge, Badge):
+                result[page.id] = {
+                    "text": badge.text,
+                    "variant": badge.variant,
+                    "accessibleText": badge.accessible_text,
+                }
+        return result
 
 
 def _overview(registry: Registry) -> Binding:

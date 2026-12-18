@@ -216,6 +216,61 @@ def test_v2_router_requires_display(security, signing_key):
         sign_in_app(security[0], signing_key, roles=[], shell={"registry": V2})
 
 
+def test_badges_only_resolve_for_permitted_pages_and_never_go_stale(security, signing_key):
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    from management_app.page_registry import V2, Badge
+    from management_app.settings import Display
+
+    provider = Mock(
+        side_effect=[
+            Badge("2", "warn", "2 warnings"),
+            None,
+            RuntimeError("private failure"),
+            "invalid",
+        ]
+    )
+    denied = Mock()
+    registry = replace(
+        V2,
+        pages=(
+            replace(V2.pages[0], badge_provider=provider),
+            replace(V2.pages[1], badge_provider=denied),
+            *V2.pages[2:],
+        ),
+    )
+    shell = {"registry": registry, "display": Display("TST", "Test", "Isolated", "Fixture")}
+    app = sign_in_app(security[0], signing_key, roles=[TESTER], shell=shell)
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert client.get("/auth/session").status_code == 401
+        provider.assert_not_called()
+        complete(client)
+        session = client.get("/auth/session").json()
+        assert session["badges"] == {
+            "overview": {"text": "2", "variant": "warn", "accessibleText": "2 warnings"}
+        }
+        assert provider.call_args.args[0].actor_id == session["actor_ref"]
+        headers = {"Origin": ORIGIN, "X-CSRF-Token": session["csrf"]}
+        assert "badges" not in client.post("/auth/session/extend", headers=headers).json()
+        for _ in range(2):
+            response = client.get("/auth/session")
+            assert response.status_code == 200 and "badges" not in response.json()
+            assert "private failure" not in response.text
+    assert provider.call_count == 4
+    denied.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "fields", [("", "live", "blank"), ("1", "unknown", "one"), ("2", "ok", "bad\nlabel")]
+)
+def test_invalid_badges_are_rejected(fields):
+    from management_app.page_registry import Badge
+
+    with pytest.raises(ValueError, match="invalid_badge"):
+        Badge(*fields)
+
+
 def test_tester_only_switch_ships_off_and_opens_the_test_page(security, signing_key, monkeypatch):
     from management_app import security as module
 

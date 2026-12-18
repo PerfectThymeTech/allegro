@@ -860,6 +860,8 @@ def create_auth_router(
             "tokenExpiresAt": _instant(stored.principal.expires_at),
         }
         if display is not None:
+            if badges := registry.badges(stored.principal, body["pages"]):
+                body["badges"] = badges
             body.update(
                 environmentCode=display.code,
                 environmentName=display.name,

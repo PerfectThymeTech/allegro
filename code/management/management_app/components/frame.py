@@ -10,17 +10,22 @@ collapses behind a menu button below 768 px. Colours are theme tokens (`manageme
 the page background, text colour and font come from the token stylesheet's body rule.
 """
 
+import json
 from collections.abc import Callable
-from typing import Any, cast
+from itertools import groupby
+from typing import Any, cast, get_args
 
 import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.brand import brand_mark
 from management_app.components.control_styles import control_styles
+from management_app.components.controls import count_badge_classes
+from management_app.components.icons import IconName
+from management_app.components.icons import icon as design_icon
 from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
-from management_app.page_registry import RELEASE, Page, Registry
+from management_app.page_registry import RELEASE, BadgeVariant, Page, Registry
 from management_app.security import PAGE_ROUTES
 from management_app.theme import NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
@@ -78,12 +83,13 @@ function CallerSessionProbe({page, titleStem}) {
     }, [titleStem, session]);
     return null;
 }
-function CallerSessionGate({when, page, children}) {
+function CallerSessionGate({when, page, pages, children}) {
     const session = useCallerSession();
     const status = callerSessionStatus(session, page);
     let shown = status === when;
     if (when === "signed_in") shown = status === "allowed" || status === "role_required";
     if (when === "has_page") shown = !!session && session.pages.includes(page);
+    if (when === "has_group") shown = !!session && pages.some(id => session.pages.includes(id));
     return shown ? createElement(Fragment, null, children) : null;
 }
 function CallerSessionText({field}) {
@@ -182,13 +188,35 @@ function CallerEnvironment({card, children}) {
     const session = useCallerSession();
     if (!session?.environmentCode) return null;
     const explanation = `${session.environmentName} · ${session.environmentDescription}`;
-    return createElement(EnvironmentTooltip, {content: explanation},
+    return createElement(ShellTooltip, {content: explanation},
         createElement("span", {
             className: card ? "caller-environment-card" : "caller-environment-pill",
             tabIndex: 0, role: "group", "aria-label": `Environment: ${session.environmentCode}`
         }, children));
 }
 """
+
+BADGE_CLASSES = {variant: count_badge_classes(variant) for variant in get_args(BadgeVariant)}
+NAV_CODE = (
+    f"const callerBadgeClasses = {json.dumps(BADGE_CLASSES)};"
+    + """
+function CallerNavLink({page, route, label, current, children}) {
+    const session = useCallerSession();
+    if (!session?.pages.includes(page)) return null;
+    const badge = session.badges?.[page];
+    const name = badge ? `${label}, ${badge.accessibleText}` : label;
+    return createElement(ShellTooltip, {content: name},
+        createElement(ShellLink, {
+            to: route, className: "caller-nav-link", "data-testid": "nav-" + page,
+            "aria-current": current ? "page" : undefined, "aria-label": name
+        }, children, createElement("span", {className: "caller-nav-label"}, label),
+        badge && createElement("span", {
+            className: callerBadgeClasses[badge.variant], "aria-hidden": true
+        }, badge.variant === "live" && createElement("span", {className: "allegro-dot"}),
+        badge.text)));
+}
+"""
+)
 
 FRAME_CSS = f"""
 .caller-frame {{ display: grid; grid-template-columns: {SIDEBAR_WIDTH} minmax(0, 1fr);
@@ -235,6 +263,17 @@ SHELL_CSS = f"""
   background: {var("tempo")}; z-index: 10; pointer-events: none; }}
 .caller-shell .caller-sidebar {{ grid-area: 1 / 1 / 3 / 2; position: sticky; top: 0;
   height: 100vh; overflow-y: auto; padding: 14px 12px 12px; }}
+.caller-shell .caller-nav-group {{ margin: 16px 12px 6px; color: {var("fg-subtle")};
+  font-size: {var("fs-10-5")}; font-weight: {var("fw-700")}; }}
+.caller-shell .caller-sidebar .caller-nav-link {{ position: relative; min-height: 36px;
+  padding: 6px 12px; border-radius: {var("r-9")}; color: {var("fg-2")};
+  font-size: {var("fs-13-5")}; }}
+.caller-shell .caller-nav-link:hover {{ background: {var("hover")}; }}
+.caller-shell .caller-sidebar .caller-nav-link[aria-current] {{
+  color: {var("fg")}; background: {var("active-bg")}; }}
+.caller-shell .caller-nav-link[aria-current]::before {{ content: ""; position: absolute;
+  inset: 8px auto 8px 0; width: 3px; background: {var("tempo")}; }}
+.caller-nav-link .allegro-badge {{ margin-inline-start: auto; }}
 .caller-shell .caller-topbar {{ grid-column: 2; display: flex; align-items: center; gap: 12px;
   position: sticky; top: 0; z-index: 2; min-height: {var("top-h")}; padding: 0 24px;
   background: {var("surface")}; border-bottom: 1px solid {var("line")}; }}
@@ -287,25 +326,38 @@ class SessionProbe(_FrameComponent):
     title_stem: rx.Var[str]
 
 
-class Environment(_FrameComponent):
+class _TooltipComponent(_FrameComponent):
+    def add_imports(self) -> ImportDict:
+        return {"@radix-ui/themes": [ImportVar(tag="Tooltip", alias="ShellTooltip", install=False)]}
+
+
+class Environment(_TooltipComponent):
     tag = "CallerEnvironment"
     card: rx.Var[bool]
 
-    def add_imports(self) -> ImportDict:
-        return {
-            "@radix-ui/themes": [
-                ImportVar(tag="Tooltip", alias="EnvironmentTooltip", install=False)
-            ]
-        }
-
     def add_custom_code(self) -> list[str]:
         return [ENVIRONMENT_CODE]
+
+
+class NavLink(_TooltipComponent):
+    tag = "CallerNavLink"
+    page: rx.Var[str]
+    route: rx.Var[str]
+    label: rx.Var[str]
+    current: rx.Var[bool]
+
+    def add_imports(self) -> ImportDict:
+        return {"react-router": [ImportVar(tag="Link", alias="ShellLink", install=False)]}
+
+    def add_custom_code(self) -> list[str]:
+        return [NAV_CODE]
 
 
 class SessionGate(_FrameComponent):
     tag = "CallerSessionGate"
     when: rx.Var[str]
     page: rx.Var[str]
+    pages: rx.Var[list[str]]
 
 
 class SessionText(_FrameComponent):
@@ -428,7 +480,29 @@ def _environment(*, card: bool) -> rx.Component:
     )
 
 
-def _shell_sidebar(home: Page) -> rx.Component:
+def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
+    home = registry.pages[0]
+    links: list[rx.Component] = []
+    for group, entries in groupby(registry.pages, key=lambda page: page.group):
+        pages = list(entries)
+        if group:
+            links.append(
+                SessionGate.create(
+                    rx.el.div(group, class_name="caller-nav-group"),
+                    when="has_group",
+                    pages=[page.id for page in pages],
+                )
+            )
+        links.extend(
+            NavLink.create(
+                design_icon(cast(IconName, page.icon)),
+                page=page.id,
+                route=page.route,
+                label=page.label,
+                current=page.id == current,
+            )
+            for page in pages
+        )
     return Menu.create(
         rx.link(
             brand_mark("34px", var("r-10")),
@@ -445,6 +519,7 @@ def _shell_sidebar(home: Page) -> rx.Component:
             aria_label=f"Allegro — {home.label}",
         ),
         _environment(card=True),
+        *links,
         label="Menu",
     )
 
@@ -508,7 +583,7 @@ def frame(
     if current is None:
         raise ValueError("unknown_page")
     chrome = (
-        (_shell_sidebar(registry.pages[0]), _shell_header(current))
+        (_shell_sidebar(registry, page), _shell_header(current))
         if registry.v2
         else (_top_bar(page), _sidebar(page))
     )
@@ -517,7 +592,7 @@ def frame(
         rx.box(
             rx.el.style(FRAME_CSS + (SHELL_CSS if registry.v2 else "")),
             control_styles()
-            if page in {"communities", "settings", "studio", "channels", "status"}
+            if registry.v2 or page in {"communities", "settings", "status"}
             else None,
             SessionProbe.create(page=page, title_stem=current.title if registry.v2 else ""),
             gate("loading", _loading()),
