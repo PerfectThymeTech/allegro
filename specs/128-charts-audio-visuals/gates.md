@@ -1,8 +1,8 @@
 ---
 feature: 128-charts-audio-visuals
 issue: 128
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-18 — Standard track: reusable gallery visuals with synthetic fixtures only. Retain #117 tokens, #124 meter, Reflex elements and SVG, CSS-only motion and no new dependency. No live audio, page integration or privacy change.
+- 2026-12-18 — clarify round 1: 1 question posted on visual structure and reading the combined peak
