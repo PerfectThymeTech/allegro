@@ -1,4 +1,4 @@
-"""The commands CI and developers run: prepare, check, frontend, test, quick and diagnostics.
+"""The commands CI and developers run, plus explicit local management profiling.
 
 Each command runs its child processes in order and stops at the first failure with a non-zero exit.
 `prepare` builds the three locked environments, `check` runs lint, types, module reachability,
@@ -24,11 +24,12 @@ import tomllib
 import warnings
 from collections import deque
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from threading import Thread
 from typing import TYPE_CHECKING, BinaryIO
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 if TYPE_CHECKING:
     import psutil
@@ -256,6 +257,7 @@ def local_feed_settings(values: dict[str, str]) -> dict[str, str]:
 
 def environment() -> dict[str, str]:
     values = dict(os.environ)
+    values.pop("ALLEGRO_MANAGEMENT_PROFILE", None)
     values.pop("VIRTUAL_ENV", None)
     values.pop("UV_PROJECT_ENVIRONMENT", None)
     settings = local_feed_settings(values)
@@ -533,7 +535,10 @@ def owned_process(
                     terminate_group(process, session=session)
             finally:
                 if process.poll() is None:
-                    process.kill()
+                    try:
+                        process.kill()
+                    except ProcessLookupError, psutil.NoSuchProcess:
+                        pass  # Job termination can finish between the poll and the kill.
                 process.wait(timeout=5)
                 if reader.ident is None:
                     process.stdout.close()
@@ -626,7 +631,67 @@ def pytest_summary(output: ChildOutput) -> str:
     return json.dumps(rows, separators=(",", ":")) if rows else "unclassified"
 
 
-def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: int = 1800) -> None:
+@contextmanager
+def _record_phase(snapshot: dict, project: Path, command: tuple[str, ...]) -> Iterator[None]:
+    """Exchange only a validated v1 checkpoint before the disposable project is removed."""
+    import management_profile as profile
+    import psutil
+
+    export = snapshot["phases"][0]
+    testing = command[:2] == ("-m", "pytest")
+    if testing:
+        child = project / "test-results/management-profile-v1.json"
+        _check_profile_path(child)
+        profile.write_checkpoint(child, snapshot)
+    elif command[:3] == ("-m", "reflex", "export"):
+        export["outcome"] = "incomplete"
+    else:
+        yield
+        return
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        error = sys.exception()
+        elapsed = time.monotonic() - start
+        if testing:
+            snapshot["suite_seconds"] = elapsed
+            try:
+                _check_profile_path(child)
+                current = profile.read_profile(child, expected=(snapshot["run_id"], 1, "local"))
+                if current["phases"] != [export] or current["kind"] != snapshot["kind"]:
+                    raise profile.ProfileError("profile_mismatch")
+                snapshot.update(modules=current["modules"], outcome=current["outcome"])
+            except profile.ProfileError:
+                if error is None:
+                    raise
+                print("profile_checkpoint_failed", file=sys.stderr)
+        else:
+            outcome = "passed" if error is None else "failed"
+            if isinstance(error, (subprocess.TimeoutExpired, TimeoutError, psutil.TimeoutExpired)):
+                outcome = "timeout"
+            export.update(seconds=elapsed, outcome=outcome)
+
+
+def _check_profile_path(path: Path) -> None:
+    import management_profile as profile
+
+    try:
+        for entry in (path.parents[2], path.parents[1], path.parent, path):
+            if entry.exists() or entry.is_symlink() or entry.is_junction():
+                check_entry(entry)
+                if entry.is_dir() == (entry == path):
+                    raise ValueError
+    except OSError, ValueError:
+        raise profile.ProfileError("profile_path_invalid") from None
+
+
+def management(
+    *commands: tuple[str, ...],
+    ui_url: str | None = None,
+    timeout: int = 1800,
+    snapshot: dict | None = None,
+) -> None:
     run("uv", "lock", "--check", "--offline", "--project", "code/management")
     with management_workspace() as work:
         values = project_environment(work, "management")
@@ -641,18 +706,22 @@ def management(*commands: tuple[str, ...], ui_url: str | None = None, timeout: i
                     "PYTEST_ADDOPTS": values.get("PYTEST_ADDOPTS", "")
                     + " -p no:cacheprovider -p pytest_summary",
                 }
-            with owned_process(
-                [str(project_python("management")), *command],
-                cwd=work / "code/management",
-                env=env,
-            ) as (process, log):
-                result = process.wait(timeout=timeout)
-            if result:
-                phase = command[1] if command[0] == "-m" else "initialization"
-                if phase == "pytest":
-                    # Exit both CLI entry points without a supervisor traceback or absolute paths.
-                    raise SystemExit(f"management_pytest_failed:{pytest_summary(log)}")
-                raise RuntimeError(f"management_{phase}_failed:{build_failure_category(log)}")
+                if snapshot is not None:
+                    env["ALLEGRO_MANAGEMENT_PROFILE"] = snapshot["run_id"] + ":1:local"
+                    command = (*command, "--output=test-results/playwright")
+            project = work / "code/management"
+            with (
+                _record_phase(snapshot, project, command) if snapshot is not None else nullcontext()
+            ):
+                with owned_process(
+                    [str(project_python("management")), *command], cwd=project, env=env
+                ) as (process, log):
+                    result = process.wait(timeout=timeout)
+                if result:
+                    phase = command[1] if command[0] == "-m" else "initialization"
+                    if phase == "pytest":
+                        raise SystemExit(f"management_pytest_failed:{pytest_summary(log)}")
+                    raise RuntimeError(f"management_{phase}_failed:{build_failure_category(log)}")
 
 
 def prepare_local() -> None:
@@ -880,32 +949,132 @@ def check() -> None:
     run("uv", "run", "--locked", "--project", "code/tools", "pytest", "code/tools/tests", "-q")
 
 
+def _profile_key(command: str) -> tuple[str, int, str] | None:
+    """Recognize validation identities for compatibility, never as recording consent."""
+    if command not in ("frontend", "test") or os.getenv("GITHUB_ACTIONS") != "true":
+        return None
+    repository = os.getenv("GITHUB_REPOSITORY")
+    workflow, _, ref = os.getenv("GITHUB_WORKFLOW_REF", "").partition("@")
+    if not repository or not ref:
+        return None
+    event = os.getenv("GITHUB_EVENT_NAME")
+    identity = os.getenv("GITHUB_WORKFLOW"), os.getenv("GITHUB_JOB"), os.getenv("RUNNER_OS")
+    if (
+        workflow == f"{repository}/.github/workflows/windows-validation.yml"
+        and identity == ("Windows validation", "windows", "Windows")
+        and event in ("schedule", "workflow_dispatch")
+    ):
+        platform = "windows"
+    elif (
+        workflow == f"{repository}/.github/workflows/ci.yml"
+        and identity == ("Foundation CI", "native", "Linux")
+        and event in ("pull_request", "merge_group", "push", "workflow_dispatch")
+    ):
+        platform = "ubuntu"
+    else:
+        return None
+
+    import management_profile as profile
+
+    try:
+        return os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"]), platform
+    except KeyError, ValueError:
+        raise profile.ProfileError("profile_identity_invalid") from None
+
+
+def _frontend(snapshot: dict | None = None) -> None:
+    management(
+        ("-m", "reflex", "init", "--no-agents"),
+        ("-m", "reflex", "export", "--frontend-only", "--no-zip"),
+        ("-m", "playwright", "install", "chromium"),
+        snapshot=snapshot,
+    )
+
+
+def _tests(*, quick: bool, snapshot: dict | None = None) -> None:
+    clear_editor_diagnostic()
+    options = ("-m", "quick") if quick else ("--tb=short",)
+    tests = ("pytest", "-q", *options)
+    run("uv", "run", "--directory", "code/backend", "--locked", "python", "-m", *tests)
+    # Quick tests need the PostCSS skeleton but never install packages or export a UI.
+    init = (
+        (
+            "-c",
+            "from reflex.utils.frontend_skeleton import initialize_web_directory; "
+            "initialize_web_directory()",
+        )
+        if quick
+        else ("-m", "reflex", "init", "--no-agents")
+    )
+    management(init, ("-m", *tests), snapshot=snapshot)
+
+
+def _local_profile() -> None:
+    import management_profile as profile
+
+    if any(os.getenv(key, "").lower() in ("true", "1") for key in ("CI", "GITHUB_ACTIONS")):
+        raise profile.ProfileError("profile_local_only")
+    path = ROOT / "code/management/test-results/management-profile-v1.json"
+    markdown = path.with_suffix(".md")
+    _check_profile_path(path)
+    _check_profile_path(markdown)
+    signals = {"true": True, "false": False}
+    snapshot = {
+        "run_id": f"local-{uuid4().hex}",
+        "attempt": 1,
+        "platform": "local",
+        "kind": profile.run_kind(
+            signals.get(os.getenv("ALLEGRO_DEPENDENCY_CACHE_HIT", "")),
+            signals.get(os.getenv("ALLEGRO_FRONTEND_CACHE_HIT", "")),
+        ),
+        "outcome": "incomplete",
+        "suite_seconds": None,
+        "phases": [{"name": "export", "seconds": None, "outcome": "not_run"}],
+        "modules": [],
+    }
+    profile.publish(path, snapshot, None)
+
+    def output_state() -> tuple[bytes, bytes]:
+        _check_profile_path(path)
+        _check_profile_path(markdown)
+        try:
+            return path.read_bytes(), markdown.read_bytes()
+        except OSError:
+            raise profile.ProfileError("profile_output_conflict") from None
+
+    initial = output_state()
+    try:
+        _frontend(snapshot)
+        _tests(quick=False, snapshot=snapshot)
+    finally:
+        primary = sys.exception()
+        if primary and snapshot["outcome"] == "passed":
+            snapshot["outcome"] = "failed"
+        try:
+            if output_state() != initial:
+                raise profile.ProfileError("profile_output_conflict")
+            profile.publish(path, snapshot, None)
+        except profile.ProfileError:
+            if primary is None:
+                raise
+            print("profile_publication_failed", file=sys.stderr)
+    if snapshot["outcome"] != "passed":
+        raise profile.ProfileError("profile_not_passed")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "command", choices=("prepare", "check", "frontend", "test", "e2e", "quick", "diagnostics")
+        "command",
+        choices=("prepare", "check", "frontend", "test", "profile", "e2e", "quick", "diagnostics"),
     )
     arguments = parser.parse_args()
     if arguments.command == "prepare":
         prepare()
     elif arguments.command in ("quick", "test"):
-        clear_editor_diagnostic()
-        # Fast tier only: unit and contract tests; the full tier (`test`) stays the required gate.
-        quick = arguments.command == "quick"
-        options = ("-m", "quick") if quick else ("--tb=short",)
-        tests = ("pytest", "-q", *options)
-        run("uv", "run", "--directory", "code/backend", "--locked", "python", "-m", *tests)
-        # Quick tests need the PostCSS skeleton but never install packages or export a UI.
-        init = (
-            (
-                "-c",
-                "from reflex.utils.frontend_skeleton import initialize_web_directory; "
-                "initialize_web_directory()",
-            )
-            if quick
-            else ("-m", "reflex", "init", "--no-agents")
-        )
-        management(init, ("-m", *tests))
+        _tests(quick=arguments.command == "quick")
+    elif arguments.command == "profile":
+        _local_profile()
     elif arguments.command == "diagnostics":
         collect_editor_diagnostic()
     elif arguments.command == "e2e":
@@ -922,14 +1091,15 @@ def main() -> None:
             "--tb=short",
         )
     elif arguments.command == "frontend":
-        management(
-            ("-m", "reflex", "init", "--no-agents"),
-            ("-m", "reflex", "export", "--frontend-only", "--no-zip"),
-            ("-m", "playwright", "install", "chromium"),
-        )
+        _frontend()
     else:
         check()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        if sys.argv[1:] != ["profile"]:
+            raise
+        raise SystemExit(error.returncode) from None
