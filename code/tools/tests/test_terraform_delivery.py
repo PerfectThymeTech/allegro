@@ -813,6 +813,81 @@ def preservation_case(evaluation_case, execution_case, monkeypatch):
     return prepare
 
 
+@pytest.mark.parametrize("action", ["read", "no-op"])
+@pytest.mark.parametrize("changed", [(), ("runtime",)])
+def test_preservation_accepts_only_unchanged_root_data(preservation_case, changed, action):
+    deliver, _, _, doc, _, _, _, reads = preservation_case(*changed)
+    for address in (
+        "data.terraform_remote_state.bootstrap",
+        "data.azurerm_resources.runtime_identity",
+        "data.azurerm_user_assigned_identity.runtime",
+    ):
+        value = {"id": address}
+        for view in (doc["prior_state"]["values"], doc["planned_values"]):
+            view["root_module"]["resources"].append(
+                {"address": address, "mode": "data", "values": value.copy()}
+            )
+        doc["resource_changes"].append(
+            {
+                "address": address,
+                "mode": "data",
+                "change": {
+                    "actions": [action],
+                    "before": value,
+                    "after": value,
+                    "after_unknown": {},
+                },
+            }
+        )
+    plan = deliver()
+    assert plan["changes"] == 2 * len(changed)
+    deliver("apply", plan["plan_sha256"])
+    assert reads == ["plan", "apply"]
+
+
+@pytest.mark.parametrize(
+    "fault", ["drift", "unknown", "write", "moved", "duplicate", "spoof", "changed_at_apply"]
+)
+def test_preservation_rejects_unsafe_data_reads(preservation_case, fault):
+    deliver, commands, _, doc, *_ = preservation_case()
+    address = "data.terraform_remote_state.bootstrap"
+    value = {"id": "fixture"}
+    row = {
+        "address": address,
+        "mode": "data",
+        "change": {"actions": ["read"], "before": value, "after": value, "after_unknown": {}},
+    }
+    for view in (doc["prior_state"]["values"], doc["planned_values"]):
+        view["root_module"]["resources"].append(
+            {"address": address, "mode": "data", "values": value.copy()}
+        )
+    doc["resource_changes"].append(row)
+    if fault == "drift":
+        doc["planned_values"]["root_module"]["resources"][-1]["values"]["id"] = "changed"
+    elif fault == "unknown":
+        row["change"]["after_unknown"] = {"id": True}
+    elif fault == "write":
+        row["change"]["actions"] = ["update"]
+    elif fault == "moved":
+        row["previous_address"] = "data.other"
+    elif fault == "duplicate":
+        doc["resource_changes"].append(row)
+    elif fault == "spoof":
+        row["address"] = doc["resource_changes"][0]["address"]
+    elif fault == "changed_at_apply":
+        saved = deliver()["plan_sha256"]
+        value["id"] = "changed"
+        for view in (doc["prior_state"]["values"], doc["planned_values"]):
+            view["root_module"]["resources"][-1]["values"] = value.copy()
+        with pytest.raises(ValueError, match="synthetic_preservation"):
+            deliver("apply", saved)
+        assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+        return
+    with pytest.raises(ValueError, match="synthetic_preservation_denied"):
+        deliver()
+    assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+
+
 @pytest.mark.parametrize("changed", [(), ("runtime",), ("management",), ("runtime", "management")])
 def test_preservation_rechecks_the_exact_reviewed_plan(preservation_case, changed):
     deliver, commands, blobs, _, _, proof, _, reads = preservation_case(*changed)

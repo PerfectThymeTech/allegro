@@ -5,6 +5,46 @@ locals {
   control         = var.app_environment.synthetic_controller
   limits          = local.evaluating ? local.evaluation.sizing.cost_controls : null
   schedule        = local.evaluating ? local.evaluation.sizing.schedule : null
+  sizing          = local.evaluating ? local.evaluation.sizing : null
+  workloads       = try(local.sizing.workloads, {})
+  prices          = try(local.sizing.prices, null)
+  evidence        = try({ for item in local.evaluation.evidence : item.category => item }, {})
+  model_proof     = try(local.evidence.model.value_or_ref, null)
+  language_proof  = try(local.evidence.language.value_or_ref, null)
+  reference       = "(?i)^[a-z0-9][a-z0-9_-]{0,38}$"
+  placeholder     = "(?i)^(catalog(ue)?([-_].*)?|unknown|none|pending|tbd)$"
+
+  proof_references = try(concat(
+    [for item in local.evaluation.evidence : item.owner],
+    [local.model_proof.eligibility, local.language_proof.availability, local.evidence.sizing.value_or_ref],
+    [for key in ["model_private_endpoint", "language_private_endpoint", "private_dns", "managed_identities"] : local.evidence.network_identity.value_or_ref[key]],
+    [for key in ["data_use", "provider_access", "monitoring", "retention", "deletion"] : local.evidence.handling.value_or_ref[key]],
+    flatten([for w in local.workloads : [for source in w.sources : source.ref]])
+  ), null)
+  input_dates = try(concat(
+    [local.prices.observed],
+    [for item in local.evaluation.evidence : item.observed],
+    flatten([for w in local.workloads : [for source in w.sources : source.observed]])
+  ), null)
+  # Charge both workloads at their simultaneous peaks, plus the owner reserve.
+  demand = try({
+    rpm                  = sum([for w in local.workloads : w.r])
+    tpm                  = sum([for w in local.workloads : w.r * w.k])
+    detection_rpm        = sum([for w in local.workloads : w.d])
+    pii_rpm              = sum([for w in local.workloads : w.p])
+    requests_per_second  = sum([for w in local.workloads : w.maxima.burst_per_second])
+    tokens_per_second    = sum([for w in local.workloads : w.maxima.burst_per_second * w.k])
+    detection_per_second = sum([for w in local.workloads : w.maxima.burst_per_second])
+    pii_per_second       = sum([for w in local.workloads : w.maxima.burst_per_second])
+  }, null)
+  compute_per_second = try(local.limits.replicas * (
+    local.limits.cpu * local.prices.per_cpu_second + local.limits.memory_gib * local.prices.per_gib_second
+  ), null)
+  cost_per_case = try(
+    local.workloads.ci.k * local.prices.per_thousand_tokens / 1000 +
+    (local.workloads.ci.maxima.detection_per_case + local.workloads.ci.maxima.pii_per_case) *
+    local.workloads.ci.maxima.documents * local.prices.per_language_transaction, null
+  )
 
   synthetic_zones = local.evaluating ? {
     model    = [local.zones.openai, local.zones.cognitive, local.zones.ai_services]
@@ -52,16 +92,87 @@ resource "terraform_data" "synthetic" {
     precondition {
       condition = try(
         can(regex("^[0-9a-f]{64}$", local.evaluation.sizing.fingerprint)) &&
-        length(local.evaluation.evidence) == 5 &&
-        toset(local.evaluation.evidence[*].category) == toset(["model", "language", "network_identity", "handling", "sizing"]) &&
+        startswith(jsonencode(local.evaluation.evidence), "[") &&
+        toset(keys(local.evidence)) == toset(["model", "language", "network_identity", "handling", "sizing"]) &&
         alltrue([for item in local.evaluation.evidence :
-          trimspace(item.owner) != "" &&
-          timecmp("${item.observed}T00:00:00Z", plantimestamp()) <= 0 &&
-          timecmp("${item.observed}T00:00:00Z", timeadd(plantimestamp(), "-744h")) > 0 &&
-          (item.expiry == null ? true : timecmp("${item.expiry}T23:59:59Z", plantimestamp()) >= 0)
+          length(setsubtract(keys(item), ["category", "owner", "observed", "expiry", "value_or_ref"])) == 0 &&
+          (!contains(keys(item), "expiry") ? true : timecmp("${item.expiry}T23:59:59Z", plantimestamp()) >= 0)
+        ]) &&
+        alltrue([for date in local.input_dates :
+          timecmp("${date}T00:00:00Z", plantimestamp()) <= 0 &&
+          timecmp("${date}T00:00:00Z", timeadd(plantimestamp(), "-744h")) > 0 &&
+          timecmp("${date}T00:00:00Z", "${local.evidence.sizing.observed}T00:00:00Z") <= 0
+        ]) &&
+        alltrue([for ref in local.proof_references :
+          ref == tostring(ref) && can(regex(local.reference, ref)) && !can(regex(local.placeholder, ref))
+        ]) &&
+        length(keys(local.model_proof)) == 14 && length(keys(local.language_proof)) == 10 &&
+        length(keys(local.evidence.network_identity.value_or_ref)) == 4 &&
+        length(keys(local.evidence.handling.value_or_ref)) == 7 &&
+        local.evidence.handling.value_or_ref.regional_processing_and_storage == "swedencentral" &&
+        local.evidence.handling.value_or_ref.global_processing == "inference-only" &&
+        local.model_proof.subscription_id == var.environment.subscription_id &&
+        local.model_proof.deployment == "gpt-6-luna" && local.model_proof.version == "2026-09-22" &&
+        local.model_proof.sku == "GlobalStandard" &&
+        local.language_proof.tier == local.evaluation.language_tier && local.language_proof.language == "en",
+        false
+      )
+      error_message = "Synthetic allocation requires complete, current model, Language, private access, handling and sizing evidence for this subscription."
+    }
+
+    precondition {
+      condition = try(
+        toset(keys(local.workloads)) == toset(["ci", "application"]) &&
+        local.workloads.ci.concurrency == 1 &&
+        toset(keys(local.sizing.reserve)) == toset(keys(local.demand)) &&
+        alltrue([for key, peak in local.demand :
+          local.sizing.reserve[key] > 0 && floor(local.sizing.reserve[key]) == local.sizing.reserve[key] &&
+          try(local.model_proof[key], local.language_proof[key]) >= peak + local.sizing.reserve[key]
+        ]) &&
+        alltrue([for key in ["rpm", "tpm"] :
+          local.evaluation.capacity * local.model_proof["${key}_per_unit"] >= local.demand[key] + local.sizing.reserve[key]
+        ]) &&
+        alltrue([for n in concat(
+          [for k in ["rpm", "tpm", "rpm_per_unit", "tpm_per_unit", "requests_per_second", "tokens_per_second", "input_tokens", "output_tokens", "context_tokens"] : local.model_proof[k]],
+          [for k in ["detection_rpm", "pii_rpm", "detection_per_second", "pii_per_second", "documents", "document_chars", "request_bytes"] : local.language_proof[k]],
+          values(local.schedule)
+        ) : n == floor(n) && n > 0]) &&
+        alltrue([for key, w in local.workloads :
+          length(w.sources) > 0 && length(w.maxima) == 10 &&
+          alltrue([for n in concat([w.r, w.k, w.d, w.p, w.time_budget, w.concurrency], values(w.maxima)) : n > 0 && floor(n) == n]) &&
+          w.maxima.input_tokens + w.maxima.output_tokens <= min(w.k, w.maxima.context_tokens) &&
+          w.d >= w.r * w.maxima.detection_per_case && w.p >= w.r * w.maxima.pii_per_case &&
+          w.maxima.burst_per_second * 60 >= max(w.r, w.d, w.p) &&
+          alltrue([for field in ["input_tokens", "output_tokens", "context_tokens"] : w.maxima[field] <= local.model_proof[field]]) &&
+          alltrue([for field in ["documents", "document_chars", "request_bytes"] : w.maxima[field] <= local.language_proof[field]])
         ]), false
       )
-      error_message = "Synthetic allocation requires current reviewed evidence for all categories and a sizing fingerprint."
+      error_message = "Synthetic capacity must cover both complete workloads, model units, Language limits, bursts and reserves."
+    }
+
+    precondition {
+      condition = try(
+        sum([for k, n in local.schedule : n if endswith(k, "_seconds") && k != "backlog_drain_seconds"]) < 1800 &&
+        local.schedule.evaluation_seconds <= local.limits.timeout_seconds &&
+        alltrue([for name, window in {
+          ci          = { cases = local.schedule.model_calls, seconds = local.schedule.evaluation_seconds }
+          application = { cases = local.schedule.backlog_cases, seconds = local.schedule.backlog_drain_seconds }
+          } : window.seconds <= local.workloads[name].time_budget &&
+          ceil(window.cases / local.workloads[name].concurrency) * local.workloads[name].maxima.seconds_per_case <= window.seconds &&
+          window.cases * 60 <= local.workloads[name].r * window.seconds &&
+          window.cases * 60 * local.workloads[name].maxima.detection_per_case <= local.workloads[name].d * window.seconds &&
+          window.cases * 60 * local.workloads[name].maxima.pii_per_case <= local.workloads[name].p * window.seconds
+        ]) &&
+        can(regex("^[A-Z]{3}$", local.prices.currency)) && local.prices.currency == local.limits.currency &&
+        alltrue([for key, price in local.prices : price > 0 if !contains(["currency", "observed"], key)]) &&
+        alltrue([for address in [local.limits.recipient, local.limits.escalation] : can(regex("^[A-Za-z0-9._+-]{1,39}@[A-Za-z0-9-]{1,39}(\\.[A-Za-z0-9-]{1,39})+$", address))]) &&
+        lower(local.limits.recipient) != lower(local.limits.escalation) &&
+        floor(local.limits.period_hours) == local.limits.period_hours &&
+        floor(local.limits.timeout_seconds) == local.limits.timeout_seconds &&
+        local.limits.planned_run >= local.schedule.model_calls * local.cost_per_case + local.schedule.evaluation_seconds * local.compute_per_second + local.prices.control_per_run + local.prices.telemetry_per_run &&
+        local.limits.residual_per_hour >= 3600 * local.compute_per_second + local.prices.standing_per_hour, false
+      )
+      error_message = "Synthetic schedules must fit both workloads and the dispatch deadline, with current prices, alert contacts and sufficient run and residual cost bounds."
     }
   }
 }

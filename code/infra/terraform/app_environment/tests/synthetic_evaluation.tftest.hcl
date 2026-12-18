@@ -110,13 +110,35 @@ variables {
       expected_calls  = { model = 2, detection = 2, pii = 2 }
     }
     sizing = {
-      workloads     = { ci = { r = 2, k = 1000, d = 4, p = 6, concurrency = 1, time_budget = 120, maxima = { input_tokens = 500, output_tokens = 500 } } }
+      workloads = {
+        ci = {
+          r       = 2, k = 1000, d = 4, p = 6, concurrency = 1, time_budget = 120
+          maxima  = { input_tokens = 500, output_tokens = 500, context_tokens = 1000, documents = 1, document_chars = 200, request_bytes = 1000, burst_per_second = 1, seconds_per_case = 20, detection_per_case = 2, pii_per_case = 3 }
+          sources = [{ observed = formatdate("YYYY-MM-DD", timestamp()), ref = "fixture-ci" }]
+        }
+        application = {
+          r       = 3, k = 2000, d = 3, p = 3, concurrency = 1, time_budget = 120
+          maxima  = { input_tokens = 1000, output_tokens = 1000, context_tokens = 2000, documents = 1, document_chars = 200, request_bytes = 1000, burst_per_second = 1, seconds_per_case = 20, detection_per_case = 1, pii_per_case = 1 }
+          sources = [{ observed = formatdate("YYYY-MM-DD", timestamp()), ref = "fixture-app" }]
+        }
+      }
+      reserve       = { rpm = 1, tpm = 1000, detection_rpm = 1, pii_rpm = 1, requests_per_second = 1, tokens_per_second = 1000, detection_per_second = 1, pii_per_second = 1 }
       fingerprint   = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-      schedule      = { model_calls = 2, startup_seconds = 60, verification_seconds = 30, cancellation_margin_seconds = 30, evaluation_seconds = 120 }
-      cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, planned_run = 0.32, residual_per_hour = 5.9, alert_threshold = 10, period_hours = 24, currency = "USD" }
+      schedule      = { model_calls = 2, approval_seconds = 300, queue_seconds = 60, startup_seconds = 60, verification_seconds = 30, cancellation_margin_seconds = 30, evaluation_seconds = 120, backlog_cases = 3, backlog_drain_seconds = 60 }
+      prices        = { observed = formatdate("YYYY-MM-DD", timestamp()), currency = "USD", per_thousand_tokens = 0.01, per_language_transaction = 0.01, per_cpu_second = 0.001, per_gib_second = 0.001, control_per_run = 0.01, telemetry_per_run = 0.01, standing_per_hour = 0.5 }
+      cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, planned_run = 0.32, residual_per_hour = 5.9, alert_threshold = 10, period_hours = 24, currency = "USD", recipient = "owner@example.invalid", escalation = "escalation@example.invalid" }
     }
-    evidence = [for category in ["model", "language", "network_identity", "handling", "sizing"] : {
-      category = category, owner = "fixture", observed = formatdate("YYYY-MM-DD", timestamp())
+    evidence = [for category, payload in {
+      model = {
+        subscription_id = "00000000-0000-4000-8000-000000000002", eligibility = "fixture-eligibility", deployment = "gpt-6-luna", version = "2026-09-22", sku = "GlobalStandard"
+        rpm             = 6, tpm = 9000, rpm_per_unit = 3, tpm_per_unit = 5000, requests_per_second = 3, tokens_per_second = 4000, input_tokens = 1000, output_tokens = 1000, context_tokens = 2000
+      }
+      language         = { availability = "fixture-language", tier = "S0", language = "en", detection_rpm = 8, pii_rpm = 10, detection_per_second = 3, pii_per_second = 3, documents = 1, document_chars = 200, request_bytes = 1000 }
+      network_identity = { model_private_endpoint = "fixture-model", language_private_endpoint = "fixture-language", private_dns = "fixture-dns", managed_identities = "fixture-roles" }
+      handling         = { data_use = "fixture-use", provider_access = "fixture-access", monitoring = "fixture-monitoring", retention = "fixture-retention", deletion = "fixture-deletion", regional_processing_and_storage = "swedencentral", global_processing = "inference-only" }
+      sizing           = "fixture-calculation"
+      } : {
+      category = category, owner = "fixture", observed = formatdate("YYYY-MM-DD", timestamp()), value_or_ref = payload
     }]
   }
   control = {
@@ -289,6 +311,18 @@ run "rollback_to_omitted" {
 
 run "isolated_allocation" {
   command = plan
+
+  assert {
+    condition = (
+      local.evaluation.sizing.workloads.application.r == 3 &&
+      local.evaluation.sizing.reserve.tpm == 1000 && local.evaluation.sizing.prices.per_cpu_second == 0.001 &&
+      local.evaluation.sizing.schedule.backlog_cases == 3 &&
+      one([for item in local.evaluation.evidence : item.value_or_ref.tpm if item.category == "model"]) == 9000 &&
+      !contains(keys(jsondecode(local.control_settings.COST_CONTROLS)), "recipient") &&
+      !contains(keys(jsondecode(local.supervisor_settings.WORKLOAD_LIMITS)), "sources")
+    )
+    error_message = "Validate joint inputs in the root without copying owner contacts or evidence into the containers."
+  }
 
   override_resource {
     target          = azurerm_cognitive_account.synthetic["model"]
@@ -533,6 +567,124 @@ run "reject_reused_controller_image" {
     app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = merge(var.control, { digest = var.evaluation.release.digest }) })
   }
   expect_failures = [var.app_environment]
+}
+
+run "reject_invalid_controller_uuid" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = merge(var.control, { api_client_id = "not-a-uuid" }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_deployment_audience" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = merge(var.control, { api_client_id = var.environment.client_id }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_runtime_audience" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = merge(var.control, { api_client_id = var.app_environment.identity.runtime_app_client_id }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_management_audience" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = merge(var.control, { api_client_id = var.app_environment.identity.management_app_client_id }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_missing_evidence_payloads" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, {
+        evidence = [for item in var.evaluation.evidence : { category = item.category, owner = item.owner, observed = item.observed }]
+      })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "reject_catalogue_only" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, {
+        evidence = [for item in var.evaluation.evidence : item.category == "model" ? merge(item, { value_or_ref = merge(item.value_or_ref, { eligibility = "catalogue" }) }) : item]
+      })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "reject_ci_only_sizing" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { sizing = merge(var.evaluation.sizing, { workloads = { ci = var.evaluation.sizing.workloads.ci } }) })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "reject_joint_overcommit" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { sizing = merge(var.evaluation.sizing, {
+        reserve = merge(var.evaluation.sizing.reserve, { tpm = 1001 })
+      }) })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "reject_infeasible_backlog" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { sizing = merge(var.evaluation.sizing, {
+        schedule = merge(var.evaluation.sizing.schedule, { backlog_drain_seconds = 59 })
+      }) })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "reject_underpriced_run" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { sizing = merge(var.evaluation.sizing, {
+        prices = merge(var.evaluation.sizing.prices, { per_thousand_tokens = 1 })
+      }) })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
 }
 
 run "reject_expired_evidence" {

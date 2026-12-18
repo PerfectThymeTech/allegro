@@ -19,6 +19,13 @@ type Record = dict[str, Any]
 CONTROLLER = "azurerm_container_app.synthetic[0]"
 JOB = "azurerm_container_app_job.synthetic[0]"
 ENVIRONMENT = "module.container_app_environment.azurerm_container_app_environment.this"
+ROOT_DATA = frozenset(
+    {
+        "data.terraform_remote_state.bootstrap",
+        "data.azurerm_resources.runtime_identity",
+        "data.azurerm_user_assigned_identity.runtime",
+    }
+)
 ALERTS = ("failure", "latency", "dependency", "saturation", "cost", "quarantine", "missing")
 APP_ADDRESSES = {
     f"module.{name}_app.azurerm_container_app.this": name for name in ("runtime", "management")
@@ -162,7 +169,9 @@ def state_digest(state: Any) -> str:
 def preservation_required(document: Record) -> bool:
     """An enabled plan without a synthetic lifecycle write needs positive proof, even a no-op."""
     return not any(
-        _synthetic(item["address"]) and item["change"]["actions"] != ["no-op"]
+        item.get("mode") != "data"
+        and _synthetic(item["address"])
+        and item["change"]["actions"] != ["no-op"]
         for item in document["resource_changes"]
     )
 
@@ -189,13 +198,19 @@ def _check_delta(change: Record, before: Record, after: Record) -> None:
         raise ValueError("synthetic_preservation_delta")
 
 
-def _check_values(values: Record, resources: Record, outputs: Record) -> None:
-    actual = _resources(values["root_module"], include_data=True)
+def _check_values(values: Record, resources: Record, outputs: Record) -> Record:
+    root = values["root_module"]
+    actual = _resources(root, include_data=True)
+    managed = _resources(root)
+    data = {addr: value for addr, value in actual.items() if addr not in managed}
     projected = {key: item["value"] for key, item in values["outputs"].items()}
-    if state_digest(actual) != state_digest(resources) or state_digest(projected) != state_digest(
-        outputs
+    if (
+        not data.keys() <= ROOT_DATA
+        or state_digest(managed) != state_digest(resources)
+        or state_digest(projected) != state_digest(outputs)
     ):
         raise ValueError("synthetic_preservation_state")
+    return data
 
 
 def _project_image(app: Record, name: str, resource: Record, manifest: Record) -> None:
@@ -305,34 +320,39 @@ def preservation_digest(
     }
     if outputs["evaluation_services"] != services:
         raise ValueError("synthetic_preservation_services")
-    _check_values(document["prior_state"]["values"], resources, outputs)
+    prior_data = _check_values(document["prior_state"]["values"], resources, outputs)
     planned = deepcopy(resources)
     result = deepcopy(outputs)
     seen: set[str] = set()
     for item in document["resource_changes"]:
         address = item["address"]
-        if (
-            address in seen
-            or address not in resources
-            or "previous_address" in item
-            or "deposed" in item
-            or item["mode"] not in ("managed", "data")
-        ):
+        if address in seen or "previous_address" in item or "deposed" in item:
             raise ValueError("synthetic_preservation_inventory")
         seen.add(address)
+        if item["mode"] == "data":
+            # Only the root's known, fully resolved reads can be outside the
+            # managed inventory. Bind their values to both sides of the plan.
+            change = item["change"]
+            if not prior_data.get(address) or change["actions"] not in (["no-op"], ["read"]):
+                raise ValueError("synthetic_preservation_data")
+            _check_delta({**change, "actions": ["no-op"]}, prior_data[address], prior_data[address])
+            continue
+        if item["mode"] != "managed" or address not in resources:
+            raise ValueError("synthetic_preservation_inventory")
         if address in APP_ADDRESSES:
-            if item["mode"] != "managed":
-                raise ValueError("synthetic_preservation_image")
             name = APP_ADDRESSES[address]
             entry = result["environment_manifest"]["container_apps"][name]
             _project_image(app, name, planned[address], entry)
         _check_delta(item["change"], resources[address], planned[address])
-    if seen != resources.keys() or document["output_changes"].keys() != outputs.keys():
+    if not resources.keys() <= seen or document["output_changes"].keys() != outputs.keys():
         raise ValueError("synthetic_preservation_incomplete")
     for key, change in document["output_changes"].items():
         _check_delta(change, outputs[key], result[key])
-    _check_values(document["planned_values"], planned, result)
-    return boundary
+    planned_data = _check_values(document["planned_values"], planned, result)
+    if state_digest(prior_data) != state_digest(planned_data):
+        raise ValueError("synthetic_preservation_data")
+    # Also reject a different, internally consistent set of reads at apply.
+    return state_digest({"reviewed": baseline, "data": prior_data}) if prior_data else boundary
 
 
 def verify_routes(

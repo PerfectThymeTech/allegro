@@ -154,6 +154,13 @@ for the exact environment review comments, fingerprints and build inputs.
 
 ## Check isolation and authorize activation
 
+The Terraform root checks all five evidence payloads, the dedicated controller
+API identity and both workloads' peak, reserve, schedule and price assumptions.
+Keep the source references and alert contacts out of the containers. The
+protected delivery checks still bind the full reviewed record and fingerprint.
+For preservation, only fully known, unchanged bootstrap and runtime identity
+reads can sit outside managed inventory; their values must match again at apply.
+
 **Stop before activation.** This revision refuses unfreeze and new admissions,
 even with a previously open slot. Freeze, cancellation and reconciliation remain
 available. Removing the holds requires reviewed code and evidence for both

@@ -70,7 +70,7 @@ locals {
     JOB_ID             = azurerm_container_app_job.synthetic[0].id
     JOB_SETTINGS       = jsonencode(local.supervisor_settings)
     RELEASE            = jsonencode(local.evaluation.release)
-    COST_CONTROLS      = jsonencode(local.limits)
+    COST_CONTROLS      = jsonencode({ for k, v in local.limits : k => v if !contains(["recipient", "escalation"], k) })
     CONTROL_STATE      = "https://${local.evaluation.names.storage}.blob.core.windows.net/admission"
     CONTROL_PRIVATE_IP = module.synthetic_blob_endpoint[0].private_ip_address
   } : {}

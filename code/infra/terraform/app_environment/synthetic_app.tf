@@ -19,8 +19,8 @@ locals {
     LANGUAGE_PRIVATE_IP = module.synthetic_endpoint["language"].private_ip_address
     LANGUAGE            = "en"
     RELEASE             = jsonencode(local.evaluation.release)
-    SCHEDULE            = jsonencode(local.schedule)
-    WORKLOAD_LIMITS     = jsonencode(local.evaluation.sizing.workloads.ci)
+    SCHEDULE            = jsonencode({ for k, v in local.schedule : k => v if contains(["model_calls", "startup_seconds", "verification_seconds", "cancellation_margin_seconds", "evaluation_seconds"], k) })
+    WORKLOAD_LIMITS     = jsonencode({ for k, v in local.evaluation.sizing.workloads.ci : k => v if k != "sources" })
     SIZING_FINGERPRINT  = local.evaluation.sizing.fingerprint
   } : {}
 }

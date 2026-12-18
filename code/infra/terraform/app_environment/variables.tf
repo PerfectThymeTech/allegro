@@ -99,31 +99,43 @@ variable "app_environment" {
         expected_counts = object({ cases = number, checks = number })
         expected_calls  = object({ model = number, detection = number, pii = number })
       }))
-      evidence = optional(list(object({
-        category = string
-        owner    = string
-        observed = string
-        expiry   = optional(string)
-      })))
+      # value_or_ref is a category-specific object or a sizing reference. A
+      # homogeneous list would coerce these payloads before validation.
+      evidence = optional(any)
       sizing = optional(object({
         fingerprint = string
-        workloads = object({
-          ci = object({
-            r           = number
-            k           = number
-            d           = number
-            p           = number
-            concurrency = number
-            time_budget = number
-            maxima      = map(number)
-          })
-        })
+        workloads = map(object({
+          r           = number
+          k           = number
+          d           = number
+          p           = number
+          concurrency = number
+          time_budget = number
+          maxima      = map(number)
+          sources     = list(object({ observed = string, ref = string }))
+        }))
+        reserve = map(number)
         schedule = object({
           model_calls                 = number
+          approval_seconds            = number
+          queue_seconds               = number
           startup_seconds             = number
           verification_seconds        = number
           cancellation_margin_seconds = number
           evaluation_seconds          = number
+          backlog_cases               = number
+          backlog_drain_seconds       = number
+        })
+        prices = object({
+          observed                 = string
+          currency                 = string
+          per_thousand_tokens      = number
+          per_language_transaction = number
+          per_cpu_second           = number
+          per_gib_second           = number
+          control_per_run          = number
+          telemetry_per_run        = number
+          standing_per_hour        = number
         })
         cost_controls = object({
           cpu               = number
@@ -135,6 +147,8 @@ variable "app_environment" {
           alert_threshold   = number
           period_hours      = number
           currency          = string
+          recipient         = string
+          escalation        = string
         })
       }))
     }))
@@ -257,6 +271,12 @@ variable "app_environment" {
         contains(["enabled", "retire"], var.app_environment.synthetic_evaluation.mode) &&
         can(regex("^sha256:[0-9a-f]{64}$", var.app_environment.synthetic_controller.digest)) &&
         can(regex("^[0-9a-f]{40}$", var.app_environment.synthetic_controller.source_sha)) &&
+        can(regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$", var.app_environment.synthetic_controller.api_client_id)) &&
+        !contains([
+          lower(var.environment.client_id),
+          lower(var.app_environment.identity.management_app_client_id),
+          lower(var.app_environment.identity.runtime_app_client_id)
+        ], lower(var.app_environment.synthetic_controller.api_client_id)) &&
         can(regex("^[1-9][0-9]*$", var.app_environment.synthetic_controller.owner_id)) &&
         length(var.app_environment.synthetic_controller.reviewers) > 0 &&
         var.app_environment.synthetic_controller.digest != var.app_environment.synthetic_evaluation.release.digest &&
