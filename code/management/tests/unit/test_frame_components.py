@@ -122,21 +122,21 @@ def test_the_header_and_the_sign_in_page_name_allegro():
         assert OLD_NAME.lower() not in rendered.lower()
 
 
-def test_every_page_title_ends_with_allegro():
-    import ast
-    import inspect
+def test_default_export_keeps_legacy_routes_and_titles_in_order():
+    from management_app.management_app import export_app
 
-    from management_app import management_app
-
-    titles = [
-        node.value.value
-        for node in ast.walk(ast.parse(inspect.getsource(management_app)))
-        if isinstance(node, ast.keyword)
-        and node.arg == "title"
-        and isinstance(node.value, ast.Constant)
+    pages = export_app()._unevaluated_pages
+    assert [(route, page.title) for route, page in pages.items()] == [
+        ("index", "Dashboard | Allegro"),
+        ("login", "Sign in | Allegro"),
+        ("communities", "Community and Agent | Allegro"),
+        ("test", "Test | Allegro"),
+        ("status", "Status | Allegro"),
+        ("settings", "Settings | Allegro"),
+        ("configuration", "Allegro"),
+        ("configuration/communities/[community_id]", "Allegro"),
+        ("configuration/test", "Allegro"),
     ]
-    assert len(titles) == 7
-    assert all(title == "Allegro" or title.endswith(" | Allegro") for title in titles), titles
 
 
 def test_the_management_api_is_titled_allegro_management():

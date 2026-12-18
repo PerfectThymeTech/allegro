@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -51,3 +51,5 @@ on the human's behalf.
 - 2026-12-18 — tasks created: T001–T012, including test-first checks for both shell versions, paired settings-contract updates and rollback. Model field references checked.
 - 2026-12-18 — analyze passed after 1 pass; waiting for approval. Design 4a5ef87: 13/13 FRs and 5/5 SCs mapped across T001–T012; 16/16 model fields cited. Checked each push against Project checks, companion tests and v7. Checklist 12/12; no findings, accepted risks or review deferrals. Implementation and activation not approved.
 - 2026-12-18 — approved for implementation by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/282#issuecomment-7850345907): spec, plan and T001–T012 at 4a5ef873c3d22fed92c85704170a33babff69668. Isolated build and tests only; preserve permissions, session privacy, accessible responsive navigation and rollback. Keep legacy active and int tenant label unset. No deployment, activation or merge.
+- 2026-12-18 — implement session: T001 (Phase 1: Setup)
+- 2026-12-18 — T001: against unchanged application caef744, all three targeted management modules, Ruff check and format, and ci.py quick passed offline. Pinned legacy export order and titles, exact non-cacheable session fields on read and extension, return filtering, page events and startup acceptance of the unbound fingerprint. No production or environment changes.

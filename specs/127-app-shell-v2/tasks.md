@@ -10,7 +10,7 @@ Run the `ci.py` commands via the [quickstart](quickstart.md) from the root.
 
 ## Phase 1: Setup
 
-- [ ] T001 Establish the legacy baseline in `tests/unit/test_frame_components.py`, `tests/unit/test_session_profile.py` and `tests/contract/test_entrypoint.py` (FR-013, SC-005). Reuse existing assertions; fill gaps for default export, route order, profile shape, titles, page events and unbound fingerprint. Check: `ci.py quick` (quickstart) passes against the unchanged shell.
+- [X] T001 Establish the legacy baseline in `tests/unit/test_frame_components.py`, `tests/unit/test_session_profile.py` and `tests/contract/test_entrypoint.py` (FR-013, SC-005). Reuse existing assertions; fill gaps for default export, route order, profile shape, titles, page events and unbound fingerprint. Check: `ci.py quick` (quickstart) passes against the unchanged shell.
 
 ## Phase 2: Foundational prerequisites
 

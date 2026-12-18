@@ -20,6 +20,16 @@ from tests.unit.test_security import (  # noqa: F401 - shared fixtures
 )
 
 TESTER = "Conversation.Tester"
+LEGACY_PROFILE_FIELDS = {
+    "actor_ref",
+    "csrf",
+    "roles",
+    "pages",
+    "displayName",
+    "account",
+    "expiresAt",
+    "tokenExpiresAt",
+}
 
 
 def sign_in_app(identity, signing_key, *, roles, telemetry=None, **claims):
@@ -66,6 +76,8 @@ def complete(client, return_to=None):
         ("/communities", "/communities"),
         ("/settings", "/settings"),
         ("/test", "/test"),
+        ("/studio", "/"),
+        ("/channels", "/"),
         ("https://evil.example/status", "/"),
         ("//evil.example", "/"),
         ("\\\\evil.example", "/"),
@@ -105,7 +117,10 @@ def test_any_role_mix_signs_in_and_the_session_reports_its_profile(
     app = sign_in_app(identity, signing_key, roles=roles, **claims)
     with TestClient(app, base_url=ORIGIN) as client:
         assert complete(client).status_code == 303
-        body = client.get("/auth/session").json()
+        response = client.get("/auth/session")
+    assert response.headers["Cache-Control"] == "no-store"
+    body = response.json()
+    assert set(body) == LEGACY_PROFILE_FIELDS
     assert body["roles"] == expected_roles and body["pages"] == pages
     assert body["displayName"] == "Example Editor"
     assert body["account"] == "editor@example.invalid"
@@ -159,6 +174,8 @@ def test_session_extend_requires_csrf_and_is_capped_by_the_token(security, signi
         headers = {"Origin": ORIGIN, "X-CSRF-Token": ticket.csrf}
         extended = client.post("/auth/session/extend", headers=headers)
         assert extended.status_code == 200
+        assert extended.headers["Cache-Control"] == "no-store"
+        assert set(extended.json()) == LEGACY_PROFILE_FIELDS
         # now + 15 minutes would be 2500; the sign-in token ends at 2200.
         assert extended.json()["expiresAt"] == extended.json()["tokenExpiresAt"]
         now[0] = 2300.0
@@ -185,6 +202,29 @@ def test_session_extend_moves_expiry_to_fifteen_minutes_from_now(security):
         )
     assert extended.status_code == 200
     assert identity.sessions.resolve(ticket.cookie).expires_at == 1600.0 + 900
+
+
+@pytest.mark.parametrize(
+    "roles,outcome", [(["Configuration.Manager", TESTER], "shown"), ([], "no_access")]
+)
+def test_legacy_page_views(security, signing_key, roles, outcome):
+    from management_app.observability import Telemetry
+
+    identity, _keys = security
+    telemetry = Telemetry("management", "local")
+    app = sign_in_app(identity, signing_key, roles=roles, telemetry=telemetry)
+    pages = ["dashboard", "communities", "test", "status", "settings"]
+    try:
+        with TestClient(app, base_url=ORIGIN) as client:
+            assert complete(client).status_code == 303
+            for page in [*pages, "login", "studio", "channels"]:
+                assert client.get("/auth/session", params={"page": page}).status_code == 200
+        views = [event for event in telemetry.events if event["event"] == "ui.page_view"]
+        assert [(event["page"], event["outcome"]) for event in views] == [
+            (page, outcome) for page in pages
+        ]
+    finally:
+        telemetry.close()
 
 
 def test_frontend_events_carry_no_names_accounts_or_tokens(security, signing_key):

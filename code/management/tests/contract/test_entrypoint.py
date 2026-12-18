@@ -117,9 +117,11 @@ def test_local_mode_keeps_the_existing_shell(monkeypatch: pytest.MonkeyPatch) ->
 def test_only_a_bound_recording_store_changes_the_reviewed_manifest(monkeypatch) -> None:
     for name in ("CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"):
         monkeypatch.delenv(name, raising=False)
-    values = complete()
-    assert load(monkeypatch, values).live().recording_endpoint is None
+    values = complete() | {"CALLER_REVIEWED_FINGERPRINT": UNBOUND_FINGERPRINT}
+    unbound = load(monkeypatch, values)
+    assert unbound.live().recording_endpoint is None
     assert fingerprint_of(values) == UNBOUND_FINGERPRINT
+    unbound.require_fingerprint(reviewed_fingerprint(unbound.live()))
     values.update(CALLER_RECORDING_ACCOUNT="synthetic123", CALLER_RECORDING_ENVIRONMENT="int")
     values["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(values)
     settings = load(monkeypatch, values)
