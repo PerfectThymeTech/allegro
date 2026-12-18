@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 5
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 6
 accepted_risks: 0
@@ -169,3 +169,4 @@ No remote metadata change is part of this proposal.
 - 2026-12-18 — Scope revision from 5d3a3e59: maintainer selected an empty storage-only increment in #183. Reopen all affected gates. #273 owns Option A, permissions, retention, deletion and activation; #119 remains the parent. Prior approvals, reviews, deferrals and completion counts do not approve this revision.
 - 2026-12-18 — Clarify round 5: human selected empty private storage only. The combined review question is superseded here, not answered or waived. #273 updated in place under open parent #119. Fresh scan clear, no deferrals, 16/16 checklist; no role, deletion or activation decisions in scope. No implementation until fresh approval.
 - 2026-12-18 — Changed plan: storage-only contract, seven private empty additions, no activation settings, role targets, expiry or deletion, explicit removal of mixed code, tests and documentation after approval. Shared state, inherited grants, cost and rollback need evidence before any operation. No new authority.
+- 2026-12-18 — Storage checklist replaces the combined checklist at 5d3a3e59. T062 reduces the entire mixed tree atomically with companion checks; T065 covers isolation and rollback; T064 verifies delivery. Zero completed under this scope. T056-T061 and T063 transferred, not passed.

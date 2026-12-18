@@ -15,7 +15,13 @@ not live IDs. No default expiry, TTL, purge or tag-based deletion policy.
 | `module.data_store.azurerm_cosmosdb_sql_container.this["evaluation-records"]` | Empty, partition `/bucket` |
 | `module.data_store.azurerm_cosmosdb_sql_container.this["evaluation-audit"]` | Empty, partition `/dayBucket`; no writer or audit data |
 
-Selection and account constraints are defined in the [input contract](contracts/evaluation.md).
+Canonical configuration fields: `app_environment.evaluation` is optional
+and off when absent or null. `evaluation.storage_account` is its only
+field, a required lowercase alphanumeric string of length 3–24 when
+selected; it must be distinct from existing storage names. The internal
+`data-store.evaluation_storage` boolean defaults to false.
+`environment_manifest.private_endpoints` preserves all existing entries
+and appends the single selected endpoint ID. See the [input contract](contracts/evaluation.md).
 The three new Cosmos keys are not in the grant allowlist. The five existing
 keys, partition paths, TTLs, backup policy, roles and scoped principals stay
 unchanged. Do not turn on item TTL with `-1` for the new containers.
