@@ -187,10 +187,11 @@ variable "app_environment" {
       can(regex("^[a-z0-9]{3,24}$", var.app_environment.evaluation.storage_account)) &&
       var.app_environment.evaluation.storage_account != var.state.storage_account_name &&
       var.app_environment.evaluation.storage_account != try(var.app_environment.recordings.account_name, null) &&
+      var.environment.name == "int" &&
       var.environment.location == "swedencentral",
       false
     )
-    error_message = "app_environment.evaluation accepts only a distinct storage_account string of 3-24 lowercase letters or digits in Sweden Central."
+    error_message = "app_environment.evaluation accepts only a distinct storage_account string of 3-24 lowercase letters or digits in the int environment in Sweden Central."
   }
 
   validation {

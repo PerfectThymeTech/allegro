@@ -160,6 +160,14 @@ run "reject_other_region" {
   expect_failures = [var.app_environment]
 }
 
+run "reject_non_int_environment" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { name = "dev" })
+  }
+  expect_failures = [var.app_environment]
+}
+
 run "reject_stale_activation" {
   command = plan
   variables {
