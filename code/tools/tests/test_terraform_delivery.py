@@ -813,6 +813,20 @@ def preservation_case(evaluation_case, execution_case, monkeypatch):
     return prepare
 
 
+@pytest.mark.parametrize("address", ["data.terraform_remote_state.bootstrap", "data.other.app"])
+def test_evaluation_lifecycle_read_requires_known_root_source(evaluation_case, address):
+    _, deliver, commands, _, _, _, document, _ = evaluation_case
+    document["resource_changes"].append(
+        {"address": address, "mode": "data", "change": {"actions": ["read"], "after_unknown": {}}}
+    )
+    if address == "data.other.app":
+        with pytest.raises(ValueError, match="synthetic_unowned_change"):
+            deliver()
+        assert not any(command[:2] == ["terraform", "apply"] for command in commands)
+    else:
+        assert deliver()["result"] == "terraform_plan_stored"
+
+
 @pytest.mark.parametrize("action", ["read", "no-op"])
 @pytest.mark.parametrize("changed", [(), ("runtime",)])
 def test_preservation_accepts_only_unchanged_root_data(preservation_case, changed, action):

@@ -110,7 +110,18 @@ def check_changes(document: Record, app: Record, status: Record, destroy: bool) 
             continue
         if item.get("previous_address") or item.get("deposed") or change.get("importing"):
             raise ValueError("synthetic_unowned_change")
-        if actions == ["no-op"] or (actions == ["read"] and item.get("mode") == "data"):
+        if item.get("mode") == "data":
+            if (
+                address not in ROOT_DATA
+                or address in seen
+                or actions not in (["read"], ["no-op"])
+                or not _known(change["after_unknown"])
+                or change.get("replace_paths")
+            ):
+                raise ValueError("synthetic_unowned_change")
+            seen.add(address)
+            continue
+        if actions == ["no-op"]:
             continue
         if address not in allowed or address in seen:
             raise ValueError("synthetic_unowned_change")
@@ -131,7 +142,7 @@ def check_changes(document: Record, app: Record, status: Record, destroy: bool) 
                 raise ValueError("synthetic_resource_mismatch")
             if address in (CONTROLLER, JOB):
                 _check_image(address, after, app)
-    if retiring and (not seen or seen != prior.keys()):
+    if retiring and (not prior or seen - ROOT_DATA != prior.keys()):
         raise ValueError("synthetic_incomplete_retirement")
     for name, output in document.get("output_changes", {}).items():
         if output["actions"] == ["no-op"]:

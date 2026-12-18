@@ -1607,9 +1607,6 @@ def synthetic_jobs(monkeypatch):
         "head_sha": release["control_sha"],
         "conclusion": "success",
     }
-    # The later run uses trusted main after promotion, not the build workflow's revision.
-    github["dispatch"]["head_sha"] = "1" * 40
-
     trusted = {
         "runs-on": "ubuntu-24.04",
         "timeout-minutes": 30,
@@ -1735,7 +1732,18 @@ def test_synthetic_jobs_accept_reviewed_unmerged_head(synthetic_jobs):
     record, github, jobs = synthetic_jobs
     assert not github["pull"]["merged"]
     assert jobs["build"]["ref"] != jobs["publish"]["ref"]
+    assert jobs["run"]["ref"] == jobs["publish"]["ref"]
     _check_synthetic_jobs(record, github, jobs)
+
+
+def test_synthetic_jobs_reject_later_unreviewed_main_even_with_matching_approval(synthetic_jobs):
+    from scripts import synthetic_control as caller
+
+    record, github, jobs = synthetic_jobs
+    github["dispatch"]["head_sha"] = jobs["run"]["ref"] = "1" * 40
+    jobs["run"]["approval"] = caller.approval_key(github["dispatch"], record)
+    with pytest.raises(ValueError, match="synthetic_request_refused"):
+        _check_synthetic_jobs(record, github, jobs)
 
 
 @pytest.mark.parametrize(
