@@ -9,6 +9,7 @@ from tests.browser.test_configuration_editor import keyboard_reach
 from tests.browser.test_theme import token as theme_token
 from tests.conftest import configuration_graph_document
 from tests.icon_reference import assert_design_drawings
+from tests.unit.test_theme import contrast, flatten
 
 pytestmark = pytest.mark.browser
 
@@ -165,6 +166,92 @@ def _check_audio(section: Locator, *, reduced: bool):
             }""")
 
 
+def _check_visual_contrast(section: Locator):
+    """Measure computed paints, including cell tints and both sides of chart boundaries."""
+    samples = section.evaluate(r"""section => {
+        const samples = [];
+        const paint = (el, prop, opacity = 1) => {
+            const style = getComputedStyle(el);
+            const [r,g,b,a=1] = style[prop].match(/[\d.]+/g).map(Number);
+            return [r,g,b,a * style.opacity * opacity];
+        };
+        const behind = el => {
+            const layers = [];
+            for (; el; el = el.parentElement) {
+                const layer = paint(el, 'backgroundColor');
+                if (layer[3]) layers.push(layer);
+                if (layer[3] === 1) break;
+            }
+            return layers;
+        };
+        const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const el = node.parentElement;
+            if (!node.data.trim() || !el.checkVisibility({visibilityProperty: true})) continue;
+            const layers = behind(el);
+            const tint = el.closest('td')?.querySelector(':scope > [aria-hidden=true]');
+            if (tint) layers.unshift(paint(tint, 'backgroundColor'));
+            samples.push([node.data.trim(), paint(el, 'color'), layers, 4.5]);
+        }
+        for (const line of section.querySelectorAll('path[vector-effect]')) {
+            const layers = behind(line);
+            const stroke = paint(line, 'stroke');
+            samples.push(['stroke', stroke, layers, 3]);
+            for (const band of line.ownerSVGElement.querySelectorAll('path:not([vector-effect])')) {
+                const tint = paint(band, 'fill', getComputedStyle(band).fillOpacity);
+                samples.push(['stroke on band', stroke, [tint, ...layers], 3]);
+                const peak = line.closest('[role=img]')?.querySelector('[data-peak]');
+                if (peak)
+                    samples.push(['peak', paint(peak, 'borderLeftColor'), [tint, ...layers], 3]);
+            }
+        }
+        for (const el of section.querySelectorAll(
+            '[aria-hidden=true] :is(span,div):empty, li > span[aria-hidden=true], td[title]'
+        )) {
+            if (!el.getBoundingClientRect().width) continue;
+            const style = getComputedStyle(el);
+            const prop = style.borderTopStyle === 'none' ? 'backgroundColor' : 'borderTopColor';
+            const layers = behind(el.parentElement);
+            // The meter target has a solid one-pixel surround over the fill.
+            if (style.boxShadow !== 'none') {
+                layers.unshift(style.boxShadow.match(/[\d.]+/g).slice(0,3).map(Number).concat(1));
+            }
+            samples.push([el.closest('[aria-label]')?.ariaLabel, paint(el, prop), layers, 3]);
+        }
+        return samples;
+    }""")
+    assert samples
+    for label, foreground, layers, minimum in samples:
+        ratio = contrast(flatten([foreground, *layers]), flatten(layers))
+        assert ratio >= minimum, (label, ratio, foreground, layers)
+
+
+def _check_visual_layout(section: Locator, image: Locator, disclosure: Locator):
+    """Keep overflow local to keyboard-scrollable tables at any tested width."""
+    expect(disclosure).to_be_focused()
+    expect(disclosure).to_have_css("outline-style", "solid")
+    assert image.evaluate("""image => {
+        const bounds = image.getBoundingClientRect();
+        return [...image.querySelectorAll('span, strong')].every(label => {
+            if (getComputedStyle(label).visibility === 'hidden') return true;
+            const rect = label.getBoundingClientRect();
+            return rect.left >= bounds.left && rect.right <= bounds.right
+                && rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+        });
+    }""")
+    assert section.evaluate("""section => {
+        const bounds = section.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.right <= innerWidth
+            && section.scrollWidth <= section.clientWidth
+            && !section.getAnimations({subtree: true}).length
+            && [...section.querySelectorAll('table')].every(table => {
+                const wrapper = table.parentElement;
+                return wrapper.tabIndex === 0 && getComputedStyle(wrapper).overflowX === 'auto'
+                    && wrapper.getBoundingClientRect().right <= innerWidth;
+            });
+    }""")
+
+
 def test_traffic_gallery(browser: Browser, gallery_host):
     with browser.new_context(ignore_https_errors=True, color_scheme="light") as context:
         context.add_cookies(gallery_host["sessions"]["gallery-user"])
@@ -184,6 +271,8 @@ def test_traffic_gallery(browser: Browser, gallery_host):
             }
         }""")
         page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        requests = []
+        page.on("request", lambda request: requests.append(request.resource_type))
         section = page.get_by_role("region", name="Charts and audio visuals")
         _check_trends(section)
         _check_latency(section)
@@ -197,6 +286,9 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         expect(keys.first.locator("span")).to_have_css("border-top-style", "solid")
         expect(keys.last.locator("span")).to_have_css("border-top-style", "dashed")
         image = section.get_by_role("img", name="Hourly conversations by voice and text")
+        expect(image).to_have_accessible_name(
+            "Hourly conversations by voice and text, peaking at 101 at 16:00"
+        )
         expect(image.get_by_text("peak 101 at 16:00")).to_be_visible()
         expect(image.locator("[data-peak]")).to_have_css("border-left-style", "dashed")
         expect(image.locator("svg")).to_have_attribute("preserveAspectRatio", "none")
@@ -210,6 +302,19 @@ def test_traffic_gallery(browser: Browser, gallery_host):
             return Math.abs(marker.getBoundingClientRect().top - peak) < 1;
         }""")
         light = lines.first.evaluate("line => getComputedStyle(line).stroke")
+        disclosure = section.locator("summary", has_text="Show data")
+        table = section.get_by_role("table", name="Voice and text")
+        expect(table).to_have_count(0)
+        keyboard_reach(page, disclosure)
+        page.keyboard.press("Enter")
+        expect(table).to_be_visible()
+        _check_visual_contrast(section)
+        _check_visual_layout(section, image, disclosure)
+        page.set_viewport_size({"width": 320, "height": 720})
+        expect(image.get_by_text("12:00")).to_be_hidden()
+        _check_visual_layout(section, image, disclosure)
+        page.set_viewport_size({"width": 1280, "height": 720})
+        expect(image.get_by_text("12:00")).to_be_visible()
         page.get_by_test_id("theme-toggle").click()
         expect(page.locator("html")).to_contain_class("dark")
         expect(lines.first).not_to_have_css("stroke", light)
@@ -218,22 +323,49 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         _check_count_tables(section)
         _check_audio(section, reduced=True)
 
-        disclosure = section.locator("summary", has_text="Show data")
-        table = section.get_by_role("table", name="Voice and text")
-        expect(table).to_have_count(0)
-        disclosure.focus()
-        page.keyboard.press("Enter")
+        keyboard_reach(page, disclosure)
+        _check_visual_contrast(section)
         expect(table.get_by_role("columnheader")).to_have_text(["Time", "Voice", "Text", "Total"])
         rows = table.locator("tbody tr")
         expect(rows).to_have_count(24)
+        voice_counts = [9, 7, 5, 4, 4, 8, 15, 23, 31, 45, 49, 43] + [
+            36,
+            42,
+            52,
+            57,
+            63,
+            56,
+            44,
+            36,
+            31,
+            26,
+            18,
+            12,
+        ]
+        text_counts = [5, 4, 3, 3, 5, 6, 10, 14, 18, 23, 28, 26] + [
+            24,
+            27,
+            30,
+            35,
+            38,
+            33,
+            29,
+            22,
+            17,
+            14,
+            12,
+            8,
+        ]
         for hour, row in enumerate(rows.all()):
             expect(row.get_by_role("rowheader")).to_have_text(f"{hour:02}:00")
             voice, text, total = map(int, row.get_by_role("cell").all_text_contents())
+            assert (voice, text) == (voice_counts[hour], text_counts[hour])
             assert total == voice + text <= 101
         expect(rows.nth(16).get_by_role("cell")).to_have_text(["63", "38", "101"])
 
         page.set_viewport_size({"width": 320, "height": 720})
         expect(image.get_by_text("12:00")).to_be_hidden()
+        _check_visual_layout(section, image, disclosure)
         _check_audio(section, reduced=True)
         coverage = section.get_by_role("table", name="Cases per scenario and source")
         assert coverage.evaluate("""table => {
@@ -245,7 +377,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         assert image.evaluate("el => el.scrollWidth <= el.clientWidth")
         page.set_viewport_size({"width": 1280, "height": 720})
         expect(image.get_by_text("12:00")).to_be_visible()
-        expect(disclosure).to_be_focused()
+        _check_visual_layout(section, image, disclosure)
         expect(table).to_be_visible()
         page.keyboard.press("Space")
         expect(table).to_have_count(0)
@@ -262,6 +394,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
             == "visible"
         )
         expect(image.get_by_text("12:00")).to_be_hidden()
+        assert not {"document", "fetch", "xhr"}.intersection(requests)
         page.evaluate("""() => {
             window.plotObserver.notify();
             history.pushState({}, '', '/');

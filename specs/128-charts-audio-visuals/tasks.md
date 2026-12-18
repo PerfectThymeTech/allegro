@@ -95,7 +95,7 @@ Goal: recognise a clip and identify voice and typing without motion.
 
 ## Phase 7: Cross-cutting checks and handoff
 
-- [ ] T006 Extend `code/management/tests/browser/test_display.py` with shared
+- [X] T006 Extend `code/management/tests/browser/test_display.py` with shared
   checks across the complete section (FR-001, FR-010, SC-001–004). Reuse
   theme contrast helpers and test actual backgrounds including tints.
   Check: Frontend then Test (quickstart) pass with both themes, 320 px and
