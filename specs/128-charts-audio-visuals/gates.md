@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: in-progress
-converge_passes: 1
+converge: converged
+converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-18
@@ -78,3 +78,5 @@ on the human's behalf.
 - 2026-12-18 — implement session: T008 (Phase 8: Convergence)
 - 2026-12-18 — T008: reproduced 21 failures in 22 malformed-input cases before implementation. Chart axes, rows, share objects and decorative flags now fail with value-free ValueError before use. All 167 focused chart, audio and theme tests passed. Quick, Frontend, full Test, Check, Ruff and strict management types passed.
 - 2026-12-18 — implementation complete
+- 2026-12-18 — Convergence pass 2: T008 closed F1. Checked FR-001–010, SC-001–004, all nine story scenarios, plan and T001–T008. No remaining implementation gaps. Quick, Frontend, full Test and Check passed on 1501b18; CodeQL reported no alerts. Independent reviews and required CI remain separate merge checks.
+- 2026-12-18 — converged after 2 pass(es); tests green
