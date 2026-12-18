@@ -116,3 +116,14 @@ not the complete merge scope. All four stories are required. No parallel
 pushes: the stories share the gallery, exports and browser suite. Within
 each story, independent expected data can be prepared alongside visual
 design (peak totals, interval sums, matrix outcomes or clip lengths).
+
+## Phase 8: Convergence
+
+- [ ] T008 Enforce the [visual input contract](contracts/visuals.md) for
+  malformed chart inputs per FR-002–005 and FR-007 (partial). In
+  `code/management/tests/unit/test_charts.py` first reproduce string time
+  axes, missing or malformed series, legend, share and timing rows, and
+  non-boolean sparkline `decorative` flags. In
+  `code/management/management_app/components/charts.py` validate shapes
+  before unpacking or reading fields. Expect value-free `ValueError`s,
+  unchanged valid visuals and passing Quick, Test and Check.

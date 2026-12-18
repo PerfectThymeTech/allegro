@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-18
 ---
@@ -71,3 +71,5 @@ on the human's behalf.
 - 2026-12-18 — implement session: T006–T007 (Phase 7: Cross-cutting checks and handoff)
 - 2026-12-18 — T006: Frontend, targeted Chromium, full Test and Ruff passed. Browser checks cover both themes at 320 px and wide, all 24 input pairs and totals, keyboard focus and disclosure, chart label bounds, local table scrolling, reduced motion, and resize bursts without document/fetch/XHR requests. Composited text and meaningful graphic samples met 4.5:1 and 3:1 respectively. Existing fixture-only export and neighbouring suites passed.
 - 2026-12-18 — T007: compared all public visual factories, failure semantics, owner and peak privacy rules against the contract and quickstart. Updated both maintained guides. Check passed including types, lint, reachability, publication, offline secrets and credential-free Terraform (tools: 1239 passed, 5 skipped; existing integration CIDR warning). No manual screen-reader run claimed. Record browser and assistive technology results separately before release; consuming page owners verify their actual layouts, data, accessibility and audio lifecycle.
+- 2026-12-18 — implementation complete
+- 2026-12-18 — Convergence pass 1: F1 (partial, medium) — chart container validation does not consistently meet the value-free ValueError contract. In charts.py stacked_area accepts a string time axis; percentage_bars reads row.percent before validating a Share; malformed tuples can fail on unpack and decorative uses truthiness. Appended T008 without changing approved wording.
