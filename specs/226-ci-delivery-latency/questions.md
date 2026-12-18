@@ -1,11 +1,41 @@
 ---
 feature: 226-ci-delivery-latency
-gate: implement
-round: 3
-status: answered
+gate: analyze
+round: 11
+status: open
 ---
 
 # Design decisions and approval
+
+## Q12: Renewed approval for the offline tools
+
+**Question:** Do you approve the revised offline-only spec, plan and tasks at fe7ff54b (T015 then T029), require both Q11 proofs on #232 before first activation and renew all four Q8 design-review deferrals?
+
+Why it matters: Q11 changed two acceptance deadlines, not the results.
+The previous approval does not cover this revision. Pass 11 found no
+unresolved issues; both remaining tasks are unchecked.
+
+**Recommended:** A. Keep the tools disabled. Require all four reviews before first activation or any affected live operation, whichever comes first. No operational change or merge is authorized.
+
+Under the [revised proposal](https://github.com/PerfectThymeTech/allegro/tree/fe7ff54beb811ec414f7f29de9aa2fdb07374ebe/specs/226-ci-delivery-latency):
+
+- **T015:** verify reporting, interrupted runs, cross-digest fixture parity
+  under simulated quota and real isolated overhead below 10 s per job on
+  success and failure. Confirm the activation handoff.
+- **T029:** verify inactive defaults in every environment, upgrades, rollback,
+  configuration comparisons, workflow lint and pins, documents, scans and
+  the full existing candidate suite and independent checks. Independent
+  code and spec reviews and human merge remain mandatory.
+- **Before first activation:** CI maintainers must complete both
+  [pending #232 proofs](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214):
+  independent real-history comparison for the same UTC window and cutoff,
+  separating scheduled and manual Windows, and timed maintainer diagnosis
+  within 120 seconds. Neither is satisfied by offline tests.
+
+| Option | Reply on #236 |
+| --- | --- |
+| A | `@copilot Q12: A. I approve the offline-only spec, plan and tasks at fe7ff54b (T015 then T029), require both Q11 proofs on #232 before first activation, and defer CI/check policy, Actions security, runner/API cost and affected producer design reviews until before first activation or any affected live operation, whichever comes first. All other controls stand.` |
+| B | `@copilot Q12: B` with required changes, or require outstanding independent design reviews before approval. |
 
 ## Answered question: implementation round 3
 
