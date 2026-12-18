@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 10
 converge_gap_passes: 0
-review_rounds: 15
+review_rounds: 16
 updated: 2026-12-18
 ---
 
@@ -223,3 +223,4 @@ live authorization or waiver is recorded here.
 - 2026-12-18 — T069 offline refresh for #192 maintainer @marvinbuss: [current base and candidate](https://github.com/PerfectThymeTech/allegro/compare/931e6302a8c2f4965a27ec2462c7a03e74ca3854...94c81ecaee062973cc865401b2044eac4fe3f2ec), code tree 379e94129b86dc0af82c53bfbb8e872f5942ba68. Repeated git ls-tree/diff, load_inputs and the five-run Terraform 1.17.2 mocked shared-state replay above on the merged and corrected trees. Only int/int.tfvars.json and the int state, bootstrap and app_environment backend files; no opt-in or override. All 26 workflow files and ordinary image inputs match main. Upgrade with omission, explicit off and source rollback each produced 48 no-op resources and unchanged ordinary outputs, no synthetic grants or service. Both individual and combined holds block reservation and unfreeze; invalid input and stale plans refused. No new live effects, Azure operations or publication of images.
 - 2026-12-18 — Convergence pass 10: 71/71 tasks; 776 selected tools pytest cases passed (test_synthetic*.py, test_static_checks.py, test_validate_environment.py, test_terraform_delivery.py with -k "synthetic or terraform_delivery or validate_environment"), 33 backend test_synthetic_azure.py cases and 86 mocked Terraform cases (verify_terraform.py check --no-scan) passed on the identical code tree. Rechecked 190 controller/worker tests, 33 adapter cases and base replay after retaining the triage-only history. Ruff, contributor hooks and complete publication scan passed. Converged for the approved offline corrections only; separate review findings, independent checks and human dispositions remain outstanding. #250/#251 and deferred owner reviews remain required, #183 independent, #252 owns live T033.
 - 2026-12-18 — review round 15: 0 applied, 0 rejected, 3 escalated (triage round limit reached)
+- 2026-12-18 — review round 16: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
