@@ -59,4 +59,4 @@ on the human's behalf.
 - 2026-12-18 — implementation complete: T001 at 8a690c1 and T002 at 305d7f7d7e664217579719176497dec2e4e52162.
 - 2026-12-18 — converged after 1 pass; tests green. At 305d7f7 on Linux x86_64, walkthrough steps 1–4 covered FR-001–004 and SC-001–003 with no gaps. All 52 documentation tests passed with CALLER_MERMAID_TESTS=1; verify_docs.py verified 283 documents and rendered 110 diagrams. Publication check passed. No gallery, actual image or human acceptance run claimed; required CI and independent reviews remain.
 - 2026-12-18 — review round 1: 1 applied, 0 rejected, 0 escalated. Sample handoff commands in docs/testing.md now use the uv tools wrapper; 51 verify_docs tests passed (1 Mermaid case skipped without Chromium), 37 image scan tests passed with the example command. Full verify_docs.py not run: Chromium unavailable on the triage runner.
-- 2026-12-18 — review round 2: 1 applied (fix pushed; local verify_docs denied, awaiting CI), 0 rejected, 1 escalated for verification
+- 2026-12-18 — review round 2: 0 applied, 0 rejected, 1 escalated (fix pushed; local verify_docs denied, awaiting CI verification)
