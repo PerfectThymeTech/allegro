@@ -1,11 +1,28 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: analyze
-round: 9
-status: answered
+round: 10
+status: open
 ---
 
 # Protected evaluation design decisions
+
+## Q1: Revised offline design, T072–T077 and three review deferrals
+
+**Question:** Do you approve the revised design at 6ca46eabddc6baef0bfdf7d975611de7fcbddf2c and T072–T077 for disabled offline work only, explicitly deferring all three independent domain design reviews until after implementation and merge but before first activation or any affected live operation, whichever comes first?
+
+Why it matters: the [five choices](spec.md#session-2026-12-18) change success
+criteria, cost and trust boundaries. The earlier approval did not cover
+these changes. Review the [exact proposal](https://github.com/PerfectThymeTech/allegro/tree/6ca46eabddc6baef0bfdf7d975611de7fcbddf2c/specs/192-azure-synthetic-evaluation),
+[tasks](tasks.md#phase-16-us1--verify-first-deployment-and-joint-exposure-p1)
+and [ownership, proof and rollback obligations](gates.md#proposed-review-deferral).
+
+**Recommended:** Option A only if you accept deployment-only first lease, verified successful exit before any passing projection, joint workload pricing, separate exact publisher and run-control revisions, and independent deployment manifest authentication. No approval here implements trusted build provenance or authorizes publishing, grants, live planning, deployment, activation or merge.
+
+| Option | One comment on #193 |
+| --- | --- |
+| A | `@copilot approve design 6ca46eabddc6baef0bfdf7d975611de7fcbddf2c and T072–T077 for disabled offline implementation only; explicitly defer Azure platform/identity, Terraform delivery/networking and evaluation/privacy design reviews until after implementation and merge but before first activation or any affected live operation, whichever comes first.` |
+| B | Request changes or require the three reviews before implementation approval. |
 
 ## Answered Q1: Disabled design, tasks and all three review deferrals
 
