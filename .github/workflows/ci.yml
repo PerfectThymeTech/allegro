@@ -344,13 +344,6 @@ jobs:
           version: "0.13.10"
           enable-cache: true
           cache-dependency-glob: "code/*/uv.lock"
-      - name: Set up pinned frontend and documentation runtime
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24.22.3"
-          package-manager-cache: false
-      - name: Prepare locked environments
-        run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
       - name: Run the journey of both live applications with fake ports
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py e2e
 
