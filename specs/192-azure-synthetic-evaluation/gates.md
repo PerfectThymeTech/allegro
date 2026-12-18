@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 10
 converge_gap_passes: 0
-review_rounds: 16
+review_rounds: 17
 updated: 2026-12-18
 ---
 
@@ -224,3 +224,4 @@ live authorization or waiver is recorded here.
 - 2026-12-18 — Convergence pass 10: 71/71 tasks; 776 selected tools pytest cases passed (test_synthetic*.py, test_static_checks.py, test_validate_environment.py, test_terraform_delivery.py with -k "synthetic or terraform_delivery or validate_environment"), 33 backend test_synthetic_azure.py cases and 86 mocked Terraform cases (verify_terraform.py check --no-scan) passed on the identical code tree. Rechecked 190 controller/worker tests, 33 adapter cases and base replay after retaining the triage-only history. Ruff, contributor hooks and complete publication scan passed. Converged for the approved offline corrections only; separate review findings, independent checks and human dispositions remain outstanding. #250/#251 and deferred owner reviews remain required, #183 independent, #252 owns live T033.
 - 2026-12-18 — review round 15: 0 applied, 0 rejected, 3 escalated (triage round limit reached)
 - 2026-12-18 — review round 16: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
+- 2026-12-18 — review round 17: 0 applied, 1 rejected, 7 escalated (triage round limit reached; 1 maintainer reject carried out, 1 maintainer offline-fix handoff)
