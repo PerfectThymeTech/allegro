@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -48,3 +48,7 @@ on the human's behalf.
 - 2026-12-18 — tasks created: one test-first change keeps workflow, regression checks and rollback instructions together.
 - 2026-12-18 — analyze passed after 1 pass; waiting for approval of design 26a71f2. T001 covers FR-001/SC-001 (locked clean journey), FR-002/SC-002 (failures and recovery), FR-003/SC-003 (unchanged checks and rollback). No findings, accepted risks or unchecked checklist items.
 - 2026-12-18 — approved for implementation by @marvinbuss: [PR #284 decision](https://github.com/PerfectThymeTech/allegro/pull/284#issuecomment-7849929303) covers spec, plan and T001 at 26a71f2. Only remove Node and full preparation in e2e; retain locked execution, tests, rollback and all required checks. No merge.
+- 2026-12-18 — implement session: T001 (Phase 1: Same journey from a clean checkout)
+- 2026-12-18 — T001: old workflow failed the new step-count assertion (5 vs 3); after deleting only the two e2e steps, 10 targeted and all 216 static checks passed, including Windows batching and parity. Action pins, Ruff, whitespace, document links and four offline lock checks passed. Project checks accepted five successes and rejected failed, skipped, cancelled and missing results.
+- 2026-12-18 — T001: clean export, offline package cache, no infrastructure or general setup: six journey cases passed, only tools and e2e environments created. Missing and malformed locks in either environment failed. A stale e2e manifest failed during offline resolution; a deliberate assertion mismatch returned 1 (one failed, five passed). Restoration passed all six; all four locks unchanged. Hosted CI and independent reviews remain required.
+- 2026-12-18 — implementation complete

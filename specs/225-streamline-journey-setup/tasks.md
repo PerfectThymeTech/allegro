@@ -5,7 +5,7 @@
 One reversible change after intent approval. No new infrastructure or
 parallel tasks: the workflow, regression test and instructions must agree.
 
-- [ ] T001 [US1] First extend `code/tools/tests/test_static_checks.py` to
+- [X] T001 [US1] First extend `code/tools/tests/test_static_checks.py` to
   enforce the [journey contract](contracts/journey.md) (FR-001–003). Require
   only checkout, pinned uv and unchanged locked dispatch; retain all common
   checks and Node assertions for the other jobs. Cover missing/invalid inputs
