@@ -35,6 +35,36 @@ replace required CI, security checks, independent review or human acceptance.
 
   `uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_image_scans.py`
 
+## Hand off validation evidence
+
+Copy this format into the PR or gate ledger and replace the sample values.
+Group only checks with the same tested context. Link redacted evidence when available;
+omit credentials, caller data and raw logs.
+
+```text
+Synthetic example — not a PR result
+Revision: 0123456789abcdef0123456789abcdef01234567 | Ubuntu 24.04 x86_64
+Inputs: clean checkout, locked tools environment and image definitions at this commit
+PASS — python -m pytest -q code/tools/tests/test_image_scans.py (stubbed Docker)
+Evidence: https://example.invalid/runs/42/image-policy
+DENIED — python code/tools/scripts/test_images.py (actual images); runner policy forbids Docker.
+Next: PR author to link the Linux image health and browser smoke job for this commit before merge.
+```
+
+**Failed** means the check ran and found a problem, such as an assertion mismatch.
+**Skipped** means the suite omitted a case. **Unavailable** means a prerequisite was
+missing (for example, Chromium). **Denied** means policy refused execution. None is a pass.
+
+For a blocked check, use an approved local environment on the exact revision or ask
+an authorized operator to run it in the protected environment. Never expand PR access.
+Keep required checks open until they pass. Fixtures cannot replace required human
+[keyboard, accessibility, speech or usability checks](#shared-controls-gallery).
+
+To avoid repeating work, cite the original revision and result only when the relevant
+code, fixtures, configuration, dependencies, platform and scope are equivalent. Recheck
+anything changed or uncertain. A stub cannot prove an [actual scan](#actual-image-smoke-scans),
+and another revision's result never satisfies a required check on this one.
+
 ## Running management tests
 
 Use the [prepared environments](development-setup.md#frontend-and-browser-preparation) and

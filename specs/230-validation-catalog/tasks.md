@@ -16,7 +16,7 @@ limitations in ledger history, not here.
 
 ## Phase 2: Hand off the result (P1)
 
-- [ ] T002 [US2] Add one short, copyable synthetic example and reuse rules in
+- [X] T002 [US2] Add one short, copyable synthetic example and reuse rules in
   `docs/testing.md` (FR-002–004, SC-002–003). Check [all fields](data-model.md)
   and [fallbacks](contracts/handoff.md) with walkthrough steps 2–3. Expect success
   and a reasoned block, distinct failure/skip/unavailable/denied outcomes, and clear
