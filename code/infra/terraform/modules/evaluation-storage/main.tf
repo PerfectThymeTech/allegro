@@ -41,28 +41,3 @@ resource "azapi_resource" "container" {
   parent_id = azapi_resource.blobs.id
   body      = { properties = { publicAccess = "None" } }
 }
-
-resource "azapi_resource" "lifecycle" {
-  type      = "Microsoft.Storage/storageAccounts/managementPolicies@2025-01-01"
-  name      = "default"
-  parent_id = azapi_resource.account.id
-  body = {
-    properties = {
-      policy = {
-        rules = [{
-          name    = "restricted-originals"
-          type    = "Lifecycle"
-          enabled = true
-          definition = {
-            filters = {
-              blobTypes      = ["blockBlob"]
-              prefixMatch    = ["evaluation/"]
-              blobIndexMatch = [{ name = "classification", op = "==", value = "real" }]
-            }
-            actions = { baseBlob = { delete = { daysAfterCreationGreaterThan = 89 } } }
-          }
-        }]
-      }
-    }
-  }
-}

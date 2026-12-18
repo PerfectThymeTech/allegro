@@ -121,19 +121,8 @@ variable "app_environment" {
       })
     })
 
-    evaluation = optional(object({
-      name            = string
-      storage_account = string
-      key_id          = string
-      image_digest    = optional(string)
-      bind_management = optional(bool, false)
-      catalogue = object({
-        version     = string
-        scenarios   = list(string)
-        agents      = list(string)
-        communities = list(string)
-      })
-    }))
+    # Preserve unknown keys and raw types for validation before object conversion.
+    evaluation = optional(any)
 
     data_store = object({
       name                    = string
@@ -192,26 +181,25 @@ variable "app_environment" {
   })
 
   validation {
+    condition = var.app_environment.evaluation == null ? true : try(
+      length(keys(var.app_environment.evaluation)) == 1 &&
+      var.app_environment.evaluation.storage_account == tostring(var.app_environment.evaluation.storage_account) &&
+      can(regex("^[a-z0-9]{3,24}$", var.app_environment.evaluation.storage_account)) &&
+      var.app_environment.evaluation.storage_account != var.state.storage_account_name &&
+      var.app_environment.evaluation.storage_account != try(var.app_environment.recordings.account_name, null) &&
+      var.environment.location == "swedencentral",
+      false
+    )
+    error_message = "app_environment.evaluation accepts only a distinct storage_account string of 3-24 lowercase letters or digits in Sweden Central."
+  }
+
+  validation {
     condition = var.app_environment.recordings == null ? true : (
       can(regex("^[a-z0-9]{3,24}$", var.app_environment.recordings.account_name)) &&
       var.app_environment.recordings.account_name != var.state.storage_account_name &&
       (!var.app_environment.recordings.enabled || var.environment.name == "int")
     )
     error_message = "Recordings require a dedicated Azure storage account name. Only int may enable test recording."
-  }
-
-  validation {
-    condition = var.app_environment.evaluation == null ? true : (
-      var.environment.location == "swedencentral" &&
-      can(regex("^[a-z0-9][a-z0-9-]{0,24}[a-z0-9]$", var.app_environment.evaluation.name)) &&
-      can(regex("^[a-z0-9]{3,24}$", var.app_environment.evaluation.storage_account)) &&
-      var.app_environment.evaluation.storage_account != var.state.storage_account_name &&
-      !contains(keys(var.evaluation_previous_public_keys), var.app_environment.evaluation.key_id) &&
-      (var.app_environment.evaluation.image_digest == null ?
-        !var.app_environment.evaluation.bind_management :
-      can(regex("^sha256:[0-9a-f]{64}$", var.app_environment.evaluation.image_digest)))
-    )
-    error_message = "Use a separate Sweden Central store and an approved digest before binding management."
   }
 
   validation {
@@ -277,19 +265,6 @@ variable "app_environment" {
   validation {
     condition     = can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.app_environment.identity.user_group_id))
     error_message = "app_environment.identity.user_group_id must be a GUID."
-  }
-}
-
-variable "evaluation_previous_public_keys" {
-  description = "Previous RSA verification keys during an evaluation-only signing rotation."
-  type        = map(string)
-  default     = {}
-  validation {
-    condition = length(var.evaluation_previous_public_keys) <= 3 && alltrue([
-      for id, pem in var.evaluation_previous_public_keys :
-      can(regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$", id)) && startswith(pem, "-----BEGIN PUBLIC KEY-----")
-    ])
-    error_message = "Supply at most three previous public verification keys."
   }
 }
 

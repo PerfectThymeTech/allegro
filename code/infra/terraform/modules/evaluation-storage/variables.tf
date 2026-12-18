@@ -4,7 +4,7 @@ variable "name" {
 }
 
 variable "location" {
-  description = "Application region for all originals."
+  description = "Application region for the new empty storage account."
   type        = string
 }
 

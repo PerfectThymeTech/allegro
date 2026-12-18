@@ -31,39 +31,42 @@ run "containers_and_partition_keys_match_the_repositories" {
   command = plan
 
   assert {
-    condition     = toset(keys(azurerm_cosmosdb_sql_container.this)) == toset(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations", "evaluation-control", "evaluation-records", "evaluation-audit"])
+    condition     = toset(keys(azurerm_cosmosdb_sql_container.this)) == toset(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"])
     error_message = "The container list must match the repositories exactly."
   }
 }
 
-run "evaluation_metadata_has_separate_partitions_and_grants" {
+run "evaluation_adds_only_empty_containers" {
   command = plan
   variables {
-    data_roles = {
-      for role in ["evaluation", "purge"] : role => {
-        principal_id = uuidv5("dns", role)
-        containers   = ["evaluation-control", "evaluation-records", "evaluation-audit"]
-      }
-    }
+    evaluation_storage = true
   }
   assert {
     condition = alltrue([for name, path in {
       evaluation-control = "/organizationId", evaluation-records = "/bucket", evaluation-audit = "/dayBucket"
       } : azurerm_cosmosdb_sql_container.this[name].partition_key_paths == tolist([path]) &&
-      azurerm_cosmosdb_sql_container.this[name].default_ttl == -1
+      azurerm_cosmosdb_sql_container.this[name].default_ttl == null
     ])
-    error_message = "Evaluation TTL is item-specific, not a substitute for deletion."
+    error_message = "The three empty containers must have the expected keys and no TTL."
   }
   assert {
     condition = (
-      length(azurerm_cosmosdb_sql_role_assignment.this) == 6 &&
-      length(azurerm_cosmosdb_account.this.geo_location) == 1 &&
-      local.role_assignments["purge/evaluation-records"].access == "erase" &&
-      local.role_assignments["purge/evaluation-audit"].access == "append" &&
-      local.role_assignments["evaluation/evaluation-audit"].access == "append"
+      length(azurerm_cosmosdb_sql_container.this) == 8 &&
+      toset(keys(azurerm_cosmosdb_sql_role_assignment.this)) == toset(["runtime/call-sessions", "runtime/text-conversations", "management/configuration", "management/configuration-audit", "management/call-audit"])
     )
-    error_message = "Evaluation grants must be container scoped and storage regional."
+    error_message = "Enabling storage must not add a data role assignment."
   }
+}
+
+run "evaluation_containers_are_not_grant_targets" {
+  command = plan
+  variables {
+    evaluation_storage = true
+    data_roles = {
+      runtime = { principal_id = "00000000-0000-4000-8000-000000000010", containers = ["evaluation-records"] }
+    }
+  }
+  expect_failures = [var.data_roles]
 }
 
 run "legacy_partitions_and_ttls" {

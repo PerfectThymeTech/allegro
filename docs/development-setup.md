@@ -3,7 +3,7 @@
 ## Scope and Prerequisites
 
 Use native Windows PowerShell or a Linux shell, Git, uv 0.13.10, Python 3.15.2 for the applications
-(`code/backend`, `code/management`, `code/evaluation`, `code/e2e`) and Python 3.14.10 for the development tools (`code/tools`).
+(`code/backend`, `code/management`, `code/e2e`) and Python 3.14.10 for the development tools (`code/tools`).
 The tools stay on 3.14 because `google-re2` publishes no CPython 3.15 wheel; see
 [library decisions](library-decisions.md#versions-kept-below-the-latest).
 Each application and the development tools have independent environments and committed locks.
@@ -359,9 +359,10 @@ without echoing their values. Do not commit this file or local lock backups. TLS
 
 For local preparation, the helper exports exact hashed requirements from the checked public
 locks, installs through the automatically configured mirror into each project's own environment,
-and installs the backend, management and evaluation applications as editable packages
-without changing dependency versions. Prepared verification uses no-sync internally,
-while `ci.py check` validates every public Python lock offline. No frozen/stale-lock bypass is used.
+and installs the two editable local applications without changing dependency versions. The real
+three-environment preparation and Terraform preparation passed with all public Python locks
+byte-identical afterward. Prepared verification uses no-sync internally, while `ci.py check`
+still explicitly validates all three public locks offline. No frozen/stale-lock bypass is used.
 Frontend, management test and smoke/editor commands use the same process-local mirror
 settings, but generate files only in [disposable projects](#frontend-and-browser-preparation).
 The publication guard remains independent and rejects private origins even if someone
@@ -426,7 +427,6 @@ Run from repository root, using either native shell:
 uv python install 3.15.2 3.14.10
 uv sync --project code/backend --locked --group dev
 uv sync --project code/management --locked --group dev
-uv sync --project code/evaluation --locked --group dev
 uv sync --project code/tools --locked
 ```
 
@@ -444,20 +444,6 @@ file is evaluated as shell code and no workstation configuration is loaded by th
 Missing or stale locks must fail. Do not replace `--locked` with an implicit dependency update.
 The backend alone includes the OpenAI Agents SDK; configuration CRUD does not require that
 dependency in management. Neither preparation nor imports prove live SDK or Azure compatibility.
-
-### Evaluation without cloud access
-
-Use the separate `code/evaluation` lock above. Run
-`uv run --directory code/evaluation --locked python -m pytest` for synthetic fixtures,
-temporary signing keys, an in-process API and storage doubles. Run
-`uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
-for the signed client contract tests in a disposable management project.
-Neither command needs model settings, cloud credentials or
-an emulator. Never use caller recordings or copied production data.
-
-The image runs `python -EB -m evaluation.main api` by default; `purge` instead performs
-one maintenance pass and exits. Both require [private application settings](environments.md#private-evaluation-settings).
-Use the offline image smoke test rather than point either command at a deployed store.
 
 ## Frontend and Browser Preparation
 

@@ -1,6 +1,6 @@
 mock_provider "azapi" {}
 
-run "regional_erasable_objects" {
+run "empty_private_storage" {
   command = plan
   variables {
     name              = "syntheticevaluation"
@@ -14,7 +14,12 @@ run "regional_erasable_objects" {
       azapi_resource.account.body.properties.publicNetworkAccess == "Disabled" &&
       !azapi_resource.account.body.properties.allowSharedKeyAccess &&
       !azapi_resource.account.body.properties.allowBlobPublicAccess &&
+      !azapi_resource.account.body.properties.allowCrossTenantReplication &&
+      azapi_resource.account.body.properties.networkAcls.defaultAction == "Deny" &&
+      azapi_resource.account.body.properties.networkAcls.bypass == "None" &&
+      azapi_resource.account.body.properties.minimumTlsVersion == "TLS1_2" &&
       azapi_resource.account.body.properties.supportsHttpsTrafficOnly &&
+      azapi_resource.container.name == "evaluation" &&
       azapi_resource.container.body.properties.publicAccess == "None"
     )
     error_message = "Use regional private identity-only Blob storage."
@@ -25,11 +30,8 @@ run "regional_erasable_objects" {
       !azapi_resource.blobs.body.properties.deleteRetentionPolicy.enabled &&
       !azapi_resource.blobs.body.properties.containerDeleteRetentionPolicy.enabled &&
       !azapi_resource.blobs.body.properties.restorePolicy.enabled &&
-      length(azapi_resource.lifecycle.body.properties.policy.rules) == 1 &&
-      azapi_resource.lifecycle.body.properties.policy.rules[0].definition.filters.blobIndexMatch[0].name == "classification" &&
-      azapi_resource.lifecycle.body.properties.policy.rules[0].definition.filters.blobIndexMatch[0].value == "real" &&
-      azapi_resource.lifecycle.body.properties.policy.rules[0].definition.actions.baseBlob.delete.daysAfterCreationGreaterThan == 89
+      !azapi_resource.blobs.body.properties.changeFeed.enabled
     )
-    error_message = "No recoverable originals; lifecycle must apply only to restricted objects."
+    error_message = "Do not enable versioning, soft delete, restore or change feeds on this new empty store."
   }
 }

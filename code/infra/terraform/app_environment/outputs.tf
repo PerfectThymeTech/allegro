@@ -54,7 +54,7 @@ output "environment_manifest" {
       roles                    = var.app_environment.identity.roles
     }
     redirect_uri       = "${local.management_origin}/auth/callback"
-    vault_secret_names = concat(["management-signin-secret", "permit-private-key"], local.evaluation_active ? ["evaluation-private-key"] : [])
+    vault_secret_names = ["management-signin-secret", "permit-private-key"]
     network = {
       network_security_group_id = local.network.network_security_group_id
       route_table_id            = local.network.route_table_id

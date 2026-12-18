@@ -336,7 +336,7 @@ def test_local_prepare_uses_hashed_mirror_install_without_rewriting_locks(monkey
     )
     commands = []
     monkeypatch.setattr(ci, "run", lambda *arguments: commands.append(arguments))
-    for name in ("backend", "management", "evaluation", "tools"):
+    for name in ("backend", "management", "tools"):
         project = tmp_path / "code" / name
         project.mkdir(parents=True)
         (project / ".python-version").write_text("3.15.2\n")
@@ -345,14 +345,14 @@ def test_local_prepare_uses_hashed_mirror_install_without_rewriting_locks(monkey
     assert not any(command[:2] == ("uv", "sync") for command in commands)
     exports = [command for command in commands if command[:2] == ("uv", "export")]
     installs = [command for command in commands if command[:3] == ("uv", "pip", "sync")]
-    assert len(exports) == len(installs) == 4
+    assert len(exports) == len(installs) == 3
     assert all("--locked" in command and "--no-emit-project" in command for command in exports)
     assert all("--require-hashes" in command and "--python" in command for command in installs)
     assert all(
         (tmp_path / "code" / name / "uv.lock").read_text() == "unchanged-lock\n"
-        for name in ("backend", "management", "evaluation", "tools")
+        for name in ("backend", "management", "tools")
     )
-    assert len([command for command in commands if "--editable" in command]) == 3
+    assert len([command for command in commands if "--editable" in command]) == 2
 
 
 @pytest.fixture
@@ -879,41 +879,20 @@ def test_management_build_stage_requires_patched_curl_and_libcurl() -> None:
     )
 
 
-SCANNED_PYTHON_STAGES = [
-    ("backend/Dockerfile", -1),
-    ("management/Dockerfile", 2),
-    ("management/Dockerfile", -1),
-    ("evaluation/Dockerfile", -1),
-]
-
-
-def test_evaluation_image_contains_only_application_and_locked_runtime() -> None:
-    project = SCRIPTS.parents[1] / "evaluation"
-    dockerfile = (project / "Dockerfile").read_text()
-    assert " AS application" in dockerfile and "synthetic" not in dockerfile
-    assert "uv export --locked --offline --no-dev --no-emit-project" in dockerfile
-    assert "--no-emit-package" not in dockerfile and "--require-hashes" in dockerfile
-    assert "COPY src/evaluation/ ./evaluation/" in dockerfile
-    assert "tests/" not in dockerfile and "deidentification" not in dockerfile
-    assert (project / ".dockerignore").read_text().splitlines() == [
-        "**",
-        "!.python-version",
-        "!pyproject.toml",
-        "!uv.lock",
-        "!src/evaluation/*.py",
-    ]
-    assert not (project / "src/evaluation/deidentification.py").exists()
-    assert not (project / "tests/evaluation/v1.json").exists()
-
-
-@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
 def test_python_alpine_stages_upgrade_patched_krb5_libs(dockerfile: str, stage: int) -> None:
     # The pinned Python base ships krb5-libs with HIGH CVEs; the image scan fails without this.
     installs = apk_installs_by_stage(dockerfile)[stage]
     assert ["apk", "add", "--no-cache", "--upgrade", "krb5-libs>=1.22.3-r0"] in installs
 
 
-@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
 def test_python_alpine_stages_upgrade_patched_busybox(dockerfile: str, stage: int) -> None:
     # The pinned Python base ships busybox 1.37.0-r31 (CVE-2026-140044, HIGH).
     installs = apk_installs_by_stage(dockerfile)[stage]
@@ -921,14 +900,20 @@ def test_python_alpine_stages_upgrade_patched_busybox(dockerfile: str, stage: in
     assert any(command[3] == "--upgrade" and patched <= set(command[4:]) for command in installs)
 
 
-@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
 def test_python_alpine_stages_upgrade_patched_sqlite_libs(dockerfile: str, stage: int) -> None:
     # The pinned Python base ships sqlite-libs 3.53.4-r0 (CVE-2026-119373, -119374, -119379, HIGH).
     installs = apk_installs_by_stage(dockerfile)[stage]
     assert ["apk", "add", "--no-cache", "--upgrade", "sqlite-libs>=3.54.1-r0"] in installs
 
 
-@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
 def test_python_alpine_stages_document_sqlite_upgrade_removal(dockerfile: str, stage: int) -> None:
     source = (SCRIPTS.parents[1] / dockerfile).read_text(encoding="utf-8")
     stages: list[list[str]] = []
@@ -944,7 +929,10 @@ def test_python_alpine_stages_document_sqlite_upgrade_removal(dockerfile: str, s
     ) in "\n".join(stages[stage])
 
 
-@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
 def test_python_alpine_stages_explain_sqlite_upgrade(dockerfile: str, stage: int) -> None:
     source = (SCRIPTS.parents[1] / dockerfile).read_text(encoding="utf-8")
     stages = re.split(r"(?m)^FROM ", source)[1:]
@@ -1395,7 +1383,10 @@ def test_int_copy_delivery_row_matches_cli_guidance(int_copy_usage: str) -> None
         assert term in step and term in int_copy_usage
 
 
-@pytest.mark.parametrize("dockerfile,stage", SCANNED_PYTHON_STAGES)
+@pytest.mark.parametrize(
+    "dockerfile,stage",
+    [("backend/Dockerfile", -1), ("management/Dockerfile", 2), ("management/Dockerfile", -1)],
+)
 def test_scanned_python_stages_remove_the_unused_base_pip(dockerfile: str, stage: int) -> None:
     # The base pip vendors urllib3 and msgpack with HIGH CVEs; the image scan fails while it stays.
     assert ["python", "-m", "pip", "uninstall", "--yes", "pip"] in commands_by_stage(dockerfile)[
@@ -2182,9 +2173,8 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
     monkeypatch.setattr(ci, "owned_process", spawn)
     monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
     ci.main()
-    backend, locked, init, management, evaluation = commands
+    backend, locked, init, management = commands
     assert backend[:7] == ("uv", "run", "--directory", "code/backend", "--locked", "python", "-m")
-    assert evaluation == (*backend[:3], "code/evaluation", *backend[4:])
     assert locked == ("uv", "lock", "--check", "--offline", "--project", "code/management")
     assert init[1:] == ("-m", "reflex", "init", "--no-agents")
     assert Path(management[0]).is_relative_to(lock.parent / ".venv")
@@ -2798,9 +2788,7 @@ def test_terraform_check_uses_validate_and_mocked_tests_only(terraform_checks, m
     terraform_checks.check()
     names = [arguments[0] for arguments in calls]
     assert names[0] == "fmt"
-    assert names[1:] == ["validate", "test"] * (
-        len(terraform_checks.ROOTS) + len(terraform_checks.modules())
-    )
+    assert names[1:] == ["validate", "test"] * (len(terraform_checks.ROOTS) + 13)
     assert terraform_checks.ROOTS[-1] == terraform_checks.BASE / "app_environment"
 
 

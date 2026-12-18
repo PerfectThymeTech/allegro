@@ -15,59 +15,6 @@ Contract changes require review of the design source, both application consumers
 tests and documentation in the same change. Breaking changes require an explicit version
 and compatibility decision; do not silently diverge the implementation-owned copy.
 
-## Evaluation 1.0.0
-
-[evaluation.openapi.json](evaluation.openapi.json) defines the private `/v1`
-interface for versioned callers, datasets, judges, private drafts and ratings.
-It is a contract, not a deployed endpoint. See the
-[design](../../specs/119-evaluation-foundation/contracts/evaluation.md) for
-authorization, retention and compatibility rules. `x-maxUtf8Bytes` measures
-decoded text before normalization, summed across turn texts for arrays.
-Run the [schema tests](../evaluation/tests/contract/test_schema.py) with
-`uv run --directory code/evaluation --locked python -m pytest tests/contract`.
-
-Judges of type `llm` or `audio_judge` require a deployment and a fixed model
-version at publication. Other types omit `model`. Saving a judge never invokes
-or provisions it. Caller drafts and saves check `callers` scope on the exact
-judge version. Changing or deleting a judge never repoints an existing caller.
-
-Migration: deploy the compatible API and purge image before enabling the management
-binding. Existing configuration and call stores are not evaluation sources; start
-with empty assets. Never migrate recordings, prompts or generated enrichment.
-Earlier draft clients must remove checked fields, use explicit publication with
-`If-Match` and handle `409` by reloading, not overwriting. Preserve exact version IDs
-and tombstones; never substitute the latest version for an unavailable pin.
-
-`trusted_source_reference` fails closed without a trusted owner (none configured
-in the foundation host). The contract requires each source type to have an issuer and
-dedicated RSA key. Its RS256 `evaluation-source+jwt` binds `iss`, `aud`, `tid`,
-`iat`, `exp`, `sourceType`, `sourceId`, `classification`, offset-aware
-`firstStoredAt` and `sha256` (lowercase SHA-256 of the case without `origin`,
-serialized with Python `json.dumps(sort_keys=True, separators=(",", ":"))`).
-For staged voice include `audioSha256` over the headerless PCM. Submit both
-parts before expiry. Never submit source credentials or a fetch URL.
-
-Only `none` and `synthetic` data are eligible. No role or configuration
-enables real ingestion, reads, copies, staging, ratings or recording-derived
-callers. Otherwise authorized real requests return `403 real_data_disabled`;
-mislabelled recorded calls return `422 recorded_calls_require_real`.
-Editors can delete by ID or discard their own drafts without reading content.
-
-Restricted versions are never pinnable. Internal resolution tracks
-`nextExpiryAt`, `expiredCases`, `pinnable` and `reasonCode` without exposing
-them on denial. At day 89 from first storage, only structured expiry metadata
-remains for referenced cases. Verify deletion of originals, staged data,
-copies and legacy results by day 90 even if primary maintenance stalls.
-
-For audio, reserve a case in the owner's dataset draft before sending a
-canonical mono 24 kHz PCM16 WAV. Use each returned draft ETag for the next
-change. Stage cases individually for datasets larger than the 4,000,000-byte
-direct JSON request limit. A failed save leaves the draft available for
-correction; a successful save publishes one ordered manifest. Playback returns
-headerless PCM through the API, never a Blob address. The
-[offline media tests](../evaluation/tests/integration/test_media.py)
-exercise interrupted publication and cleanup using synthetic samples.
-
 ## Configuration V2
 
 Feature-002 application alert events use fixed `test.alert` reasons `cleanup_uncertain`,

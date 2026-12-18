@@ -83,29 +83,48 @@ def test_recordings_require_a_dedicated_account_and_explicit_int_only_enablement
         assert any(key.startswith(setting) for key, _ in problems(base))
 
 
-@pytest.mark.parametrize(
-    "field,value",
-    [
-        ("public_access", True),
-        ("allow_real", True),
-        ("model", "unexpected"),
-        ("storage_account", "invalid-account"),
-        ("image_digest", "latest"),
-        ("bind_management", True),
-        ("catalogue.scenarios", "unexpected"),
-    ],
-)
-def test_evaluation_rejects_unreviewed_bindings(base, field, value):
-    mutate(base, "app_environment.evaluation." + field, value)
-    assert any(path.startswith("app_environment.evaluation") for path, _ in problems(base))
-
-
-def test_evaluation_requires_swedish_region_and_pinned_rollout(base):
-    mutate(base, "app_environment.evaluation.image_digest", "sha256:" + "a" * 64)
-    mutate(base, "app_environment.evaluation.bind_management", True)
-    assert not problems(base)
+def test_evaluation_selects_empty_storage_only(base):
+    setting = "app_environment.evaluation"
+    selection = {"storage_account": "callerintevaluation"}
+    assert read(base)["app_environment"]["evaluation"] == selection
+    for value in (None, KeyError, selection):
+        mutate(base, setting, value)
+        assert not problems(base)
     mutate(base, "environment.location", "eastus2")
     assert ("environment.location", "invalid_format") in problems(base)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"name": "ca-test"},
+        {"key_id": "eval-1"},
+        {"catalogue": {}},
+        {"image_digest": "sha256:" + "a" * 64},
+        {"bind_management": False},
+        {"allow_real": True},
+        {"public_access": True},
+        {"model": "unexpected"},
+    ],
+)
+def test_evaluation_rejects_non_storage_settings(base, extra):
+    setting = "app_environment.evaluation"
+    mutate(base, setting, {"storage_account": "callerintevaluation"} | extra)
+    assert (setting, "unknown_key") in problems(base)
+
+
+@pytest.mark.parametrize("account", [123, None, "not-an-account", "ab", "a" * 25])
+def test_evaluation_requires_a_storage_name(base, account):
+    mutate(base, "app_environment.evaluation", {"storage_account": account})
+    assert ("app_environment.evaluation.storage_account", "invalid_format") in problems(base)
+
+
+def test_evaluation_cannot_reuse_recording_or_state_storage(base):
+    setting = "app_environment.evaluation.storage_account"
+    mutate(base, "app_environment.recordings", {"account_name": "callerintrecordings"})
+    for name in ("callerintrecordings", read(base)["state"]["storage_account_name"]):
+        mutate(base, setting, name)
+        assert (setting, "must_differ") in problems(base)
 
 
 @pytest.mark.parametrize(
@@ -405,7 +424,7 @@ def test_second_environment_with_distinct_names_and_capture_off_is_valid(base):
     data["state"]["storage_account_name"] = "callerdevstate0001"
     data["app_environment"]["recordings"] = {"account_name": "callerdevrecordings"}
     data["app_environment"]["data_store"]["name"] = "cosmos-caller-dev"
-    data["app_environment"]["evaluation"]["storage_account"] = "callerdevevaluation"
+    data["app_environment"].pop("evaluation")
     data["app_environment"]["secret_store"]["name"] = "kv-caller-dev"
     data["app_environment"]["model"]["account_name"] = "aif-caller-dev"
     write(base, data, "dev")
@@ -434,7 +453,7 @@ def test_other_environment_problems_are_reported_only_for_itself(base):
     clone(base, "dev")
     data = read(base, "dev")
     data["environment"]["subscription_id"] = "00000000-0000-4000-8000-0000000000bb"
-    data["app_environment"]["evaluation"]["storage_account"] = "callerdevevaluation"
+    data["app_environment"].pop("evaluation")
     data["app_environment"].pop("recordings", None)
     data["app_environment"]["data_store"]["name"] = "cosmos-caller-dev"
     data["app_environment"]["secret_store"]["name"] = "kv-caller-dev"

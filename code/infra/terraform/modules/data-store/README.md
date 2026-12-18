@@ -1,16 +1,19 @@
 # data-store
 
-Creates a serverless Cosmos DB for NoSQL account with one database and the eight containers the
+Creates a serverless Cosmos DB for NoSQL account with one database and the five containers the
 applications use, with identity-only data roles scoped per container.
 
 ## Purpose
 
 Holds the agent configuration, its audit entries, call sessions, call audit entries and text
-conversation history, plus evaluation metadata. Erasable case content stays in Blob storage.
+conversation history.
 
 ## Inputs
 
 See [variables.tf](variables.tf). `data_roles` maps a name to a principal and the containers it may use.
+`evaluation_storage` defaults to false. When selected, it creates three empty containers without
+TTL: `evaluation-control` (`/organizationId`), `evaluation-records` (`/bucket`) and
+`evaluation-audit` (`/dayBucket`). None is a valid role target.
 
 ## Outputs
 
@@ -20,9 +23,6 @@ See [outputs.tf](outputs.tf): account ID, name, endpoint and database name.
 
 - Containers: `configuration` (`/organizationId`, no default TTL), `configuration-audit` and `call-audit`
   (`/dayBucket`), `call-sessions` (`/id`), `text-conversations` (`/ownerKey`, item TTL).
-- Evaluation: `evaluation-control` (`/organizationId`), `evaluation-records` (`/bucket`)
-  and append-only `evaluation-audit` (`/dayBucket`). Purge can read and erase records,
-  update control state and append audit evidence. TTL does not verify erasure.
 - A role naming another container fails validation.
 
 ## Security assumptions

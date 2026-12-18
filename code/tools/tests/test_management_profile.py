@@ -561,7 +561,6 @@ def _assert_unsplit_commands(commands, *, recorded=False):
         lock,
         init,
         pytest_args[1:] + (("--output=test-results/playwright",) if recorded else ()),
-        ("uv", "run", "--directory", "code/evaluation", "--locked", *pytest_args),
     ]
 
 
@@ -599,16 +598,7 @@ def test_local_command_replaces_stale_run_and_quick_leaves_it_alone(local, profi
     _assert_unsplit_commands(commands, recorded=True)
     invoke("quick")
     assert profile.read_profile(path) == recorded
-    assert commands[-2] == ("-m", "pytest", "-q", "-m", "quick")
-    assert commands[-1] == (
-        "uv",
-        "run",
-        "--directory",
-        "code/evaluation",
-        "--locked",
-        "python",
-        *commands[-2],
-    )
+    assert commands[-1] == ("-m", "pytest", "-q", "-m", "quick")
 
 
 def test_local_rejects_another_attempt_before_use(local, monkeypatch, profile):

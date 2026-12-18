@@ -45,6 +45,12 @@ variable "call_session_ttl" {
   type        = number
 }
 
+variable "evaluation_storage" {
+  description = "Add three empty evaluation containers without TTL or data roles."
+  type        = bool
+  default     = false
+}
+
 variable "data_roles" {
   description = "Data role assignments by name. Each principal may use only the listed containers."
   type = map(object({
@@ -56,10 +62,10 @@ variable "data_roles" {
   validation {
     condition = alltrue([
       for role in values(var.data_roles) : alltrue([
-        for c in role.containers : contains(keys(local.containers), c)
+        for c in role.containers : contains(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"], c)
       ])
     ])
-    error_message = "A data role may name only the containers that the module creates."
+    error_message = "A data role may name only the five application containers."
   }
 }
 

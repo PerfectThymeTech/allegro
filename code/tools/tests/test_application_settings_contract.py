@@ -29,33 +29,22 @@ def contract_names(section: str) -> set[str]:
     return names
 
 
-def terraform_names(module: str, *, evaluation: bool = False, secrets: bool = False) -> set[str]:
+def terraform_names(module: str) -> set[str]:
     text = TERRAFORM.read_text(encoding="utf-8")
     block = re.search(rf'module "{module}" \{{(.*?)\n\}}\n', text, re.DOTALL)
     assert block is not None
-    names: set[str] = set()
-    keys = ("secret_references",) if secrets else ("settings", "secret_references")
-    for key in keys:
-        part = re.search(rf"{key}\s*=\s*merge\((.*?)\{{(.*?)\n  \}}", block.group(1), re.DOTALL)
-        if part:
-            base, _, optional = part.group(2).partition("}, local.evaluation_client ? {")
-            values = optional if evaluation else base
-            if not evaluation:
-                for local in re.findall(r"local\.(\w+)", part.group(1)):
-                    recording = re.search(
-                        rf"^  {local}\s*= local\.recordings == null \? \{{\}} : \{{(.*?)\n  \}}",
-                        text,
-                        re.MULTILINE | re.DOTALL,
-                    )
-                    assert recording is not None
-                    values += "\n" + recording.group(1)
-            entries = re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=\s*(.+)$", values, re.MULTILINE)
-            for name, value in entries:
-                assert name not in names
-                if key == "secret_references":
-                    assert value.endswith(".secret_id")
-                names.add(name)
-    return names
+    bodies = [block.group(1)]
+    merged = re.search(r"settings\s*=\s*merge\((.*?)\{", block.group(1), re.DOTALL)
+    assert merged is not None
+    for local in re.findall(r"local\.(\w+)", merged.group(1)):
+        optional = re.search(
+            rf"^  {local}\s*= local\.recordings == null \? \{{\}} : \{{(.*?)\n  \}}",
+            text,
+            re.MULTILINE | re.DOTALL,
+        )
+        assert optional is not None
+        bodies.append(optional.group(1))
+    return set(re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=", "\n".join(bodies), re.MULTILINE))
 
 
 def application_names(path: Path) -> set[str]:
@@ -80,26 +69,22 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     expected = contract_names("Management")
     assert expected, "the contract table was not found"
     assert terraform_names("management_app") == expected | RECORDING_STORE
-    # The optional evaluation binding is independent of the original int deployment.
-    evaluation = {
-        "CALLER_EVALUATION_ENDPOINT",
-        "CALLER_EVALUATION_KEY_ID",
-        "CALLER_EVALUATION_KEY_PEM",
-    }
-    assert terraform_names("management_app", evaluation=True) == evaluation
     management = application_names(ROOT / "code/management/management_app/settings.py")
-    assert management == expected | RECORDING_STORE | evaluation
+    assert management == expected | RECORDING_STORE
     assert RECORDING_FLAG not in management
 
 
-def test_secret_settings_are_only_key_vault_references_in_terraform() -> None:
+def test_the_two_secret_settings_are_only_key_vault_references_in_terraform() -> None:
+    text = TERRAFORM.read_text(encoding="utf-8")
+    block = re.search(r"secret_references\s*=\s*\{(.*?)\n  \}", text, re.DOTALL)
+    assert block is not None
+    assert set(re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=", block.group(1), re.MULTILINE)) == {
+        "CALLER_ENTRA_CLIENT_SECRET",
+        "CALLER_SIGNING_KEY_PEM",
+    }
     contract = CONTRACT.read_text(encoding="utf-8")
     secrets = re.findall(r"^\| `(CALLER_[A-Z_]+)` \| \*\*yes\*\*", contract, re.MULTILINE)
     assert set(secrets) == {"CALLER_ENTRA_CLIENT_SECRET", "CALLER_SIGNING_KEY_PEM"}
-    assert terraform_names("management_app", secrets=True) == set(secrets)
-    assert terraform_names("management_app", evaluation=True, secrets=True) == {
-        "CALLER_EVALUATION_KEY_PEM"
-    }
 
 
 def test_the_runtime_tuning_settings_come_only_from_the_optional_tuning_object() -> None:

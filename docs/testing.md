@@ -5,7 +5,7 @@ environment. No test is skipped or weakened for speed.
 
 | Tier | Command | Content |
 |------|---------|---------|
-| Quick | `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick` | Backend, management and evaluation unit and contract tests that build no frontend and start no host |
+| Quick | `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick` | Unit and contract tests that build no frontend and start no host |
 | Full | `ci.py test` and `pytest code/tools/tests` | Every test, including integration, owned-host and browser cases (the required gate) |
 | Checks | `ci.py check` | Lock, pre-commit (including `check_modules.py --strict`), Terraform verification and tooling tests |
 | Opt-in | not run by CI | Live provider, real-environment and device acceptance; they need separately approved access |
@@ -329,28 +329,11 @@ refreshing the sample must not fetch data. Compare all 52 symbols at four sizes 
   pressed buttons, facts, check states, meter values, timeline order and the Audit log name.
   Record the browser, screen reader and results; accessibility snapshots alone are not speech.
 
-## Evaluation foundation
-
-Use the [offline validation guide](../specs/119-evaluation-foundation/quickstart.md)
-with invented data and no provider configuration. Run the evaluation unit, contract
-and integration suites, management evaluation contracts and `ci.py e2e`. Verify exact
-pins, stale ETags, owner-only drafts, WAV limits, filtered counts, immutable ratings
-and real-data denial even with combined grants. Seed restricted states only in doubles.
-Advance the clock to day 89, stop primary maintenance, fail a delete, restart purge
-and verify absent objects by day 90, one audit outcome and no content in telemetry.
-
-Run `verify_terraform.py check` and `run_pester.py` from `code/tools/scripts` through the
-locked tools environment. Check the mocked storage-only and digest-bound plans,
-including identity separation, private DNS, lifecycle policy and alert thresholds.
-Preview role provisioning against the fake CLI, not a directory. Follow the
-[operations runbook](runbooks/evaluation.md) for separately authorized release checks;
-no offline result qualifies a model or proves live connectivity.
-
 ## Actual-image smoke scans
 
 `code/tools/scripts/test_images.py` (the **Linux image health and browser smoke** CI job) creates a
-Trivy cache first, then builds the runtime, management (with its `PUBLIC_API_URL` build argument)
-and evaluation application images, scanning each immediately after its build and before any container
+Trivy cache first, then builds the runtime and management images (the latter with its
+`PUBLIC_API_URL` build argument), scanning each immediately after its build and before any container
 starts. The image audit (`audit_dependencies.py --images`) shares the `scan_image` helper: both use
 the same digest-pinned Trivy image, vulnerability scanner only, `HIGH,CRITICAL`, exit code 1 and
 JSON output. The report must contain an Alpine `os-pkgs` result; clean results may omit
@@ -359,13 +342,6 @@ finding fail the run. Smoke cleanup removes only created containers, images and 
 every removal, and preserves the original error with cleanup failures as notes (or raises the first
 cleanup failure if there was no original error). `code/tools/tests/test_image_scans.py` checks the
 scans, shared arguments, failure cases and cleanup with a stubbed Docker.
-
-With networking disabled and a read-only filesystem, the evaluation smoke check
-verifies the module entry point, default `api` argument, non-root user, storage transport
-and packaged source hashes. It exercises both `api` and `purge` with SDK doubles,
-including the API lifespan, readiness, health and independent cleanup. Provider modules,
-qualification fixtures, unexpected network attempts or enablement settings fail
-the check. This does not qualify a model, publish an image or grant access to Azure.
 
 ## In-process end-to-end journey
 
@@ -376,11 +352,6 @@ runtime, and checks the stored history and the one correlation id in both apps' 
 `ci.py e2e` (a locked environment that installs both apps). To run it beside the other tests without that
 environment, use the management environment: `uv run --directory code/management python -m pytest ../e2e/tests`
 borrows the runtime's source and packages from `code/backend/.venv`.
-
-The evaluation journey uses the prepared `code/evaluation` source, environment and synthetic
-stores. It exercises management's signed requests, replayed case allocation and audio upload,
-publication, tester reads and filtered counts without a browser, runtime, model or Azure access.
-Prepare the evaluation environment before running `ci.py e2e`.
 
 Where the public package index is unreachable, install the same locked environment through a mirror that
 you set in your own shell (see `code/.local`, which is not committed). The lock is never rewritten: export

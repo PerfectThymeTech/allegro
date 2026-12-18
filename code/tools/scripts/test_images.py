@@ -6,8 +6,7 @@ run-unique label, and verifies `/healthz` and `/readyz` against the OpenAPI cont
 the `X-Caller-Instance` header so a response from someone else's container cannot pass. Before any
 container starts, each built image is scanned with `scan_image`, the same pinned Trivy policy as the
 image audit in `audit_dependencies.py`. The browser shell test then runs against the management
-image. The evaluation application is exercised offline with an empty inventory.
-Every container, image and scan cache it created is removed at the end, even when a step
+image. Every container, image and scan cache it created is removed at the end, even when a step
 fails, and a failed container removal fails the run.
 """
 
@@ -16,7 +15,6 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from hashlib import sha256
 from threading import Event
 from uuid import uuid4
 
@@ -204,91 +202,6 @@ with client:
     )
 
 
-def verify_evaluation(image: str) -> None:
-    """Check the application package and run the API lifespan and independent purge offline."""
-    config = json.loads(docker("image", "inspect", "--format", "{{json .Config}}", image))
-    if (
-        config["User"] != "10001:10001"
-        or config.get("Entrypoint") != ["/app/.venv/bin/python", "-EB", "-m", "evaluation.main"]
-        or config["Cmd"] != ["api"]
-        or any(
-            item.startswith(("AZURE_", "OPENAI_", "EVALUATION_")) for item in config.get("Env", [])
-        )
-        or config.get("Healthcheck")
-        or config.get("ExposedPorts")
-    ):
-        raise RuntimeError("unexpected_evaluation_configuration")
-    run = ("run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL")
-    source = """
-import asyncio, importlib.util, json, os, shutil, sys
-from hashlib import sha256
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
-
-attempts = []
-def offline(event, args):
-    if event in ('socket.connect', 'socket.getaddrinfo', 'socket.sendto'):
-        attempts.append(event)
-        raise RuntimeError('unexpected_network_access')
-
-sys.addaudithook(offline)
-from azure.core.pipeline.transport import AioHttpTransport
-from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from evaluation import main
-
-assert os.getuid() == 10001
-assert not any(shutil.which(tool) for tool in ('uv', 'node', 'bun', 'pip'))
-assert not Path('tests').exists()
-for module in ('evaluation.deidentification', 'openai', 'azure.ai'):
-    assert importlib.util.find_spec(module) is None
-
-async def serve(app):
-    async with app.router.lifespan_context(app):
-        await asyncio.sleep(0)
-        probes = {r.path: r.endpoint for r in app.routes if hasattr(r, 'endpoint')}
-        assert (await probes['/healthz']()).status_code == 200
-        assert (await probes['/readyz']()).status_code == 200
-
-async def smoke():
-    key = rsa.generate_private_key(65537, 2048).public_key()
-    pem = key.public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode()
-    os.environ.update(
-        AZURE_CLIENT_ID='11111111-1111-4111-8111-111111111111',
-        EVALUATION_ENVIRONMENT='smoke', EVALUATION_TENANT='local',
-        EVALUATION_COSMOS_ENDPOINT='https://test.documents.azure.com/',
-        EVALUATION_DATABASE='test', EVALUATION_BLOB_ENDPOINT='https://test.blob.core.windows.net/',
-        EVALUATION_ISSUER='https://management', EVALUATION_AUDIENCE='https://evaluation',
-        EVALUATION_TESTER_ROLE='tester', EVALUATION_VERIFICATION_KEYS=json.dumps({'local': pem}),
-        EVALUATION_CATALOGUE=json.dumps(
-            dict(version='v1', scenarios=[], agents=[], communities=[])),
-    )
-    main.serve = serve
-    main.CosmosClient = MagicMock()
-    main.ContainerClient = MagicMock()
-    cosmos = main.CosmosClient.return_value
-    cosmos.__aenter__.return_value = cosmos
-    container = cosmos.get_database_client.return_value.get_container_client.return_value
-    container.read = AsyncMock()
-    main.ContainerClient.return_value.get_container_properties = AsyncMock()
-    main.ContainerClient.return_value.close = AsyncMock()
-    assert await main.run('api') == 0 and container.query_items.called
-    container.reset_mock()
-    assert await main.run('purge') == 0 and container.query_items.called
-    assert cosmos.__aenter__.await_count == cosmos.__aexit__.await_count == 2
-
-asyncio.run(smoke())
-assert not attempts
-for path in sorted(Path('evaluation').iterdir()):
-    assert path.suffix == '.py'
-    print(sha256(path.read_bytes()).hexdigest())
-"""
-    hashes = docker(*run, "--entrypoint", "/app/.venv/bin/python", image, "-EB", "-c", source)
-    files = sorted((ROOT / "code/evaluation/src/evaluation").glob("*.py"))
-    if hashes.splitlines() != [sha256(path.read_bytes()).hexdigest() for path in files]:
-        raise RuntimeError("evaluation_image_content_mismatch")
-
-
 def verify_browser(url: str) -> None:
     values = environment()
     values["CALLER_UI_URL"] = url
@@ -350,7 +263,6 @@ def main() -> None:
     instance = uuid4().hex
     runtime = f"caller-runtime:smoke-{instance}"
     management = f"caller-management:smoke-{instance}"
-    evaluation = f"caller-evaluation:smoke-{instance}"
     cache = f"caller-smoke-scan-{instance}"
     urls = {
         "caller-runtime": f"http://127.0.0.1:{runtime_port}",
@@ -375,10 +287,6 @@ def main() -> None:
         )
         images.append(management)
         scan_image(management, cache, docker)
-        docker("build", "--tag", evaluation, "code/evaluation")
-        images.append(evaluation)
-        scan_image(evaluation, cache, docker)
-        verify_evaluation(evaluation)
         for image, service in ((runtime, "caller-runtime"), (management, "management")):
             offline(image, service)
             if docker("image", "inspect", "--format", "{{.Config.User}}", image) != "10001:10001":

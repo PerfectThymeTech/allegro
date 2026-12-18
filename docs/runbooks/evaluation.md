@@ -1,84 +1,63 @@
-# Evaluation storage, retention and recovery
+# Empty evaluation storage
 
-Evaluation on-call owns the API, maintenance, audit delivery and deletion evidence.
-Platform operations owns the network, storage and alert routing. The directory administrator
-owns [role changes](terraform-delivery.md). Escalate suspected caller data to the privacy
-owner immediately. Never put content, tokens, object addresses or keys in a ticket.
-This procedure does not authorize a deployment, role assignment, live test or real data.
+The evaluation team owns this infrastructure. `app_environment.evaluation` in
+[the int configuration](../../code/infra/environments/int/int.tfvars.json) selects
+only `storage_account: callerintevaluation` in Sweden Central. Omission or null
+means off. No application, identity, access grant, lifecycle rule, TTL, job,
+image or secret is part of this selection. Do not upload or generate any data,
+even synthetic samples. Storage readiness is not permission to use it.
 
-## Respond to an alert
+## Verify the boundary
 
-Use the environment, UTC window, event name, outcome, correlation ID and available trace ID.
-Check `/healthz` for process liveness and `/readyz` for Cosmos control, records, audit and
-Blob availability. Invalid policy or signing configuration prevents startup. Do not open
-public access or switch to a storage key to troubleshoot.
+Follow the [offline checks and proof matrix](../../specs/119-evaluation-foundation/quickstart.md)
+with mocked providers. Expect exactly [seven additions](../../specs/119-evaluation-foundation/data-model.md)
+on first introduction and no changes on repeat. The manifest appends only
+the Blob endpoint. Reject obsolete fields, malformed or shared names and
+changes to existing applications, recording, access, backups or expiry.
 
-| Alert routed to evaluation on-call | Trigger | First response |
-| --- | --- | --- |
-| Purge | Any `evaluation.purge.failure` or `evaluation.purge.late` | Page immediately. Check oldest original deadline, storage availability and scheduled executions. |
-| Heartbeat | No `evaluation.scheduled.heartbeat` in five minutes | Page immediately. Check job start, image, identity, exit status and log ingestion. An API heartbeat is not a substitute. |
-| Audit | Any `evaluation.dependency.audit` | Page immediately. Check create permissions, pending intents and projection recovery. Do not bypass audit. |
-| Failures | API errors or dependency failures above 1% of requests in five minutes | Separate store, audit and Blob events; check timeouts, throttling and private DNS. |
-| Latency | p95 above two seconds over five minutes | Check metadata requests, payload pressure, throttling and available replicas. |
-| Capacity | Above 80% of item or count limits, 20 GiB logical partition or 5 PiB storage budget | Pause growth and preserve headroom for audit and cleanup. Check quotas with platform operations. |
+The account uses locally redundant storage, HTTPS, TLS 1.2 or higher,
+identity-only access and default-deny networking. Azure encrypts both stores
+at rest. The new Blob service has no versions, soft delete, change feed or
+restore policy. The three empty containers share the existing private
+Cosmos account, not its five application containers' role assignments.
+Neither an empty resource nor a private endpoint proves isolation.
 
-The capacity check uses hourly account bytes and per-container Cosmos usage as a
-conservative bound on a partition. Verify actual partition headroom and the current
-subscription limit before increasing capacity. Never drop audit or reset timestamps.
+## Before any operation
 
-## Delete and verify
+@marvinbuss coordinates any later deployment through the existing
+[protected main-only process](terraform-delivery.md#protection). No live
+action is authorized by this document. Require evidence for the exact
+revision, reviewed inputs and target:
 
-1. Eligible synthetic and non-personal data remains until deleted. An editor deletes an
-   asset or dataset version by ID. A draft owner can discard a draft. Check the tombstone,
-   version number, counts and one metadata-only outcome. A hidden list item is not proof.
-2. Restricted originals are inaccessible immediately. At first storage plus 89 days,
-   block pins and retain only structured expiry information. The original clock survives
-   staging, copying and retries. No run, lease or outage extends the day-90 deadline.
-3. Verify removal through the service's cleanup and inventory checks, including staged
-   text, transcripts, audio, copies and legacy results. Ordinary shared objects survive
-   until their last eligible reference is gone; expiry applies across references. Require
-   confirmed absence, not a timeout, failed authorization or an unavailable container.
-   Check that versions, snapshots, backups and soft delete have not retained originals.
-4. Retain only the opaque entity/version IDs, correlation, timestamps, counts, deadline,
-   verified outcome and audit reference. Escalate any unverified deletion immediately;
-   if the deadline is threatened, notify privacy and platform owners and keep the incident
-   open until inventory and audit agree.
+- Verify locked, encrypted, access-controlled isolated state, no prior
+  resources or cleanup duties, the unique name, subnet capacity and existing
+  DNS zone. Check inherited permissions, routes and DNS audiences. No new
+  effective access or shared workload impact is acceptable.
+- Record owner, duration, cleanup date and a cost ceiling with currency.
+  Bound endpoint hours and traffic, Blob capacity and transactions, and
+  shared Cosmos storage and request charges. Seven resources do not cap cost.
+- Compare the entire proposed change with the allowlist. Stop on missing
+  evidence, drift, mixed effects, replacement, destruction, uncertain
+  isolation or unbounded cost. Return affected decisions for independent
+  review and renewed approval. Never use a targeted operation to hide drift.
 
-## Recover from an outage
+## Failure and rollback
 
-The API starts a primary pass on startup and wakes on changes and deadlines. The separate
-job runs the same image with `purge` every five minutes, even if the API is unavailable.
-Check both identities' container grants, endpoint DNS and vault key rotation. Restore the
-private path first. Keep real access denied and stop new writes if audit cannot recover.
-Under incident change control, restart the compatible job and watch it reclaim abandoned
-staging, resume pending deletions and drain the durable audit outbox. Check that a retry
-neither duplicates audit events nor resurrects content. Verify the next scheduled heartbeat
-and repeat the inventory check before reopening writes. Never restore expired data from
-a snapshot or treat the age-based Blob lifecycle policy as proof of removal.
+Revert unapplied configuration only. After partial or completed provisioning,
+stop, preserve state and keep storage private. Record affected addresses and
+non-sensitive outcomes, never raw plans, state, credentials or contents.
+Do not grant diagnostic access. Omission after provisioning may propose
+destruction. Retain the resources unless separate review establishes exclusive
+ownership, emptiness, no dependencies or pending duties and authorizes exact
+cleanup. Escalate unexpected data or uncertainty without resetting clocks
+or weakening existing safeguards.
 
 ## Separately authorized release checks
 
-1. After [offline checks](../testing.md#evaluation-foundation), review the protected
-   [Terraform plan](terraform-delivery.md) against the commit, environment and artifact
-   hash. Reject public ingress, shared keys, geo-replication, recoverable Blob copies,
-   store replacement, unscoped grants, CI data access or AI dependencies. Verify Sweden
-   Central, private DNS, service identities, management-only signing key access and the
-   action group. Apply only a separately approved saved plan.
-2. With a reviewed image digest and management still unbound, verify private resolution
-   and identity access from each workload. Confirm the API and job share the digest but
-   not identities. Verify alert delivery, liveness and readiness. Use synthetic fixtures
-   to measure bounded uploads, audit lag, p95 metadata latency and deletion throughput
-   under throttling. A full 2,000-case audio version can reach 57.6 GB. Verify a stalled
-   primary, failed deletion, restart and independent recovery within the original deadline.
-3. Only after those checks, review the new management fingerprint and enable
-   [the client binding](../environments.md#private-evaluation-settings). Rehearse a
-   version pin, replay and deletion. For rotation, retain the old public key under
-   `evaluation_previous_public_keys`, change `key_id`, review the new fingerprint and
-   remove the old key only after old replicas and outstanding assertions are gone.
-4. Roll back management first, with its matching fingerprint and binding. Then revert
-   the API and job to a compatible reviewed digest. Keep the stores, manifests,
-   deletion state and a working purge schedule. Do not remove the digest to roll back,
-   restore a model-enabled build or re-enable access to restricted inputs.
-
-Record synthetic evidence separately from any provider qualification. T033 has **not**
-passed; [#252](https://github.com/PerfectThymeTech/allegro/issues/252) owns that work.
+The former service release checks do not apply to empty storage. The
+[parent](https://github.com/PerfectThymeTech/allegro/issues/119) remains
+open for application work. [Controls](https://github.com/PerfectThymeTech/allegro/issues/273)
+including restricted tagging, isolated cleanup metadata, permissions, retention
+and verified deletion require separate approval before intake.
+[Model qualification](https://github.com/PerfectThymeTech/allegro/issues/252)
+and any future real-data activation remain separate.

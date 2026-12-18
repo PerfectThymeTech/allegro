@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parents[3]
 MODULE = ROOT / "code/infra/terraform/modules/data-store/main.tf"
 BACKEND = ROOT / "code/backend/src/caller_runtime"
 MANAGEMENT = ROOT / "code/management/management_app"
-EVALUATION = ROOT / "code/evaluation/src/evaluation"
 
 # container -> (partition key path, the source that writes it, the field that holds the key)
 REPOSITORY_KEYS = {
@@ -21,9 +20,6 @@ REPOSITORY_KEYS = {
     "configuration-audit": ("/dayBucket", MANAGEMENT / "adapters/audit_repository.py", "dayBucket"),
     "text-conversations": ("/ownerKey", BACKEND / "adapters/text_history_repository.py", None),
     "call-sessions": ("/id", BACKEND / "adapters/admission_repository.py", "id"),
-    "evaluation-control": ("/organizationId", EVALUATION / "main.py", "organizationId"),
-    "evaluation-records": ("/bucket", EVALUATION / "main.py", "bucket"),
-    "evaluation-audit": ("/dayBucket", EVALUATION / "audit.py", "dayBucket"),
 }
 
 

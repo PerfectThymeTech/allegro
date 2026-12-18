@@ -7,9 +7,8 @@ deliberately does not do, and which parts the project operates by hand. Step-by-
 
 ## What an environment is
 
-An environment is one Azure subscription that holds state storage, networking, the runtime and
-management apps, optional evaluation workloads, data stores, the secret store, monitoring
-and a Microsoft Foundry account with a text and a realtime
+An environment is one Azure subscription that holds the state storage, the network, the two container
+apps, the data store, the secret store, monitoring and a Microsoft Foundry account with a text and a realtime
 model deployment. Terraform builds everything except the sign-in registration and the runtime
 identity. The identity script creates those directory-side objects.
 
@@ -189,30 +188,14 @@ If either check fails, investigate the reported app and reason or roll back. Whe
 serving revision and full reference from the `images-running` pass detail as described in
 [Verify the deployment](runbooks/image-publishing.md#verify-the-deployment).
 
-## Private evaluation settings
+## Empty evaluation storage
 
-`app_environment.evaluation` configures a separate `storage_account`, application `name`,
-`key_id` and a reviewed `catalogue` of scenario, agent and community codes with a version.
-`int` uses Sweden Central and synthetic examples. The existing public entry-point setting
-does not apply. Blob uses the bootstrap `blob` private DNS zone. There is no AI binding,
-qualification identity or setting for enabling real data.
-
-1. Without `image_digest`, the configuration describes storage and its private endpoint
-   only. No publication or deployed service is implied.
-2. A reviewed `sha256:` digest selects the same evaluation image for the internal API
-   (1 CPU, 2 GiB, port 8000) and five-minute purge job (0.5 CPU, 1 GiB). With 16
-   concurrent requests, 16 maximum ten-minute PCM streams alone represent about 440 MiB;
-   verify buffering, overhead and cleanup throughput under synthetic load before release.
-3. Keep `bind_management` false until the API is ready. Review the management fingerprint
-   with `CALLER_EVALUATION_ENDPOINT` and `CALLER_EVALUATION_KEY_ID` before binding.
-   `CALLER_EVALUATION_KEY_PEM` is a Key Vault reference. Only public keys go to evaluation;
-   `evaluation_previous_public_keys` permits up to three during rotation.
-
-Both commands use `AZURE_CLIENT_ID` for their distinct identities. Terraform supplies
-`EVALUATION_ENVIRONMENT`, `EVALUATION_TENANT`, `EVALUATION_COSMOS_ENDPOINT`,
-`EVALUATION_DATABASE`, `EVALUATION_BLOB_ENDPOINT`, `EVALUATION_ISSUER`,
-`EVALUATION_AUDIENCE`, `EVALUATION_TESTER_ROLE` and `EVALUATION_VERIFICATION_KEYS`.
-Only the API needs `EVALUATION_CATALOGUE`. No SAS, account keys or model credentials.
+Only `int` selects `app_environment.evaluation`. Its sole field is
+`storage_account`, a distinct name of 3–24 lowercase letters or digits.
+Omit the object or set it to null for unconfigured environments. Do not
+remove a provisioned selection as a rollback shortcut. See the
+[storage boundary and recovery procedure](runbooks/evaluation.md).
+This does not enable recording, grant access or deploy a service.
 
 ## Test recording binding
 

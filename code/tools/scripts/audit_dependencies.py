@@ -22,7 +22,7 @@ from uuid import uuid4
 import httpx
 import json5
 import yaml
-from ci import PROJECTS, ROOT, check, environment, run
+from ci import ROOT, check, environment, run
 from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
 from test_images import SCANNER as SCANNER  # re-exported for verify_terraform.py
 from test_images import docker, scan_image
@@ -409,10 +409,6 @@ def audit_images() -> dict[str, int]:
         docker("build", "--target", "build", "--tag", builder, "code/management")
         images.append(builder)
         scan_image(builder, cache, docker)
-        evaluation = f"caller-evaluation:audit-{identifier}"
-        docker("build", "--tag", evaluation, "code/evaluation")
-        images.append(evaluation)
-        scan_image(evaluation, cache, docker)
         return {"images": len(images), "high_or_critical": 0}
     finally:
         try:
@@ -440,7 +436,10 @@ def main() -> None:
         return
     check()
     with tempfile.TemporaryDirectory(prefix="caller-audit-") as temporary:
-        python = [audit_python(project, Path(temporary), gaps=gaps) for project in PROJECTS]
+        python = [
+            audit_python(project, Path(temporary), gaps=gaps)
+            for project in ("backend", "management", "tools")
+        ]
     with httpx.Client(timeout=30) as client:
         frontend = audit_frontend(ROOT / "code/management/reflex.lock/bun.lock", client, gaps=gaps)
     result = {"python": python, "frontend": frontend}

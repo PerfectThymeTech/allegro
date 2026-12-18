@@ -27,8 +27,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
-# The guard also runs standalone under python -I -S, without the CI module.
-PROJECTS = ("backend", "management", "evaluation", "tools")
+PROJECTS = ("backend", "management", "tools")
 URLS = re.compile(r"https?://[^\s\x00\"'<>`]+", re.IGNORECASE)
 OBJECT_ID = re.compile(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 MAX_BATCH_BYTES = 16 * 1024 * 1024

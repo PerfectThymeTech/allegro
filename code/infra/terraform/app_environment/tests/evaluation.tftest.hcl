@@ -31,74 +31,63 @@ override_data {
   }
 }
 
-run "internal_evaluation_without_provider_handoff" {
+variables {
+  environment              = jsondecode(file("../../environments/int/int.tfvars.json")).environment
+  state                    = jsondecode(file("../../environments/int/int.tfvars.json")).state
+  management_signin_secret = "mock-signin" # pragma: allowlist secret
+  app_environment          = jsondecode(file("../../environments/int/int.tfvars.json")).app_environment
+}
+
+run "int_only_adds_empty_storage" {
   command = plan
-
-  variables {
-    environment              = jsondecode(file("../../environments/int/int.tfvars.json")).environment
-    state                    = jsondecode(file("../../environments/int/int.tfvars.json")).state
-    management_signin_secret = "mock-signin" # pragma: allowlist secret
-    app_environment = merge(jsondecode(file("../../environments/int/int.tfvars.json")).app_environment, {
-      evaluation = {
-        name            = "ca-test-evaluation"
-        storage_account = "testevalstorage"
-        key_id          = "eval-1"
-        image_digest    = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        bind_management = true
-        catalogue       = { version = "v1", scenarios = ["hours"], agents = ["shop"], communities = [] }
-      }
-    })
-  }
-
   assert {
     condition = (
-      !module.evaluation_app[0].public_access_enabled &&
-      module.evaluation_app[0].settings["EVALUATION_ENVIRONMENT"] == var.environment.name &&
-      module.management_app.settings["CALLER_EVALUATION_KEY_ID"] == "eval-1" &&
-      contains(module.management_app.secret_setting_names, "CALLER_EVALUATION_KEY_PEM") &&
-      alltrue([for k in keys(module.evaluation_app[0].settings) : !can(regex("OPENAI|MODEL|LANGUAGE|ALLOW_REAL|SAS|PRIVATE_KEY", k))])
+      length(module.evaluation_storage) == 1 && length(module.evaluation_endpoint) == 1 &&
+      length(output.environment_manifest.private_endpoints) == 4 &&
+      output.environment_manifest.recordings == null &&
+      toset(output.environment_manifest.vault_secret_names) == toset(["management-signin-secret", "permit-private-key"])
     )
-    error_message = "No public ingress, AI settings, real enablement or signing secret on evaluation."
+    error_message = "The only manifest addition is a private Blob endpoint."
   }
   assert {
-    condition = (
-      azurerm_container_app_job.purge[0].schedule_trigger_config[0].cron_expression == "*/5 * * * *" &&
-      azurerm_container_app_job.purge[0].template[0].container[0].args[0] == "purge" &&
-      length(azurerm_container_app_job.purge[0].secret) == 0 &&
-      toset(keys(azurerm_user_assigned_identity.evaluation)) == toset(["api", "purge"]) &&
-      toset(keys(azurerm_role_assignment.evaluation)) == toset(["api", "purge"]) &&
-      !contains(azurerm_role_definition.evaluation["purge"].permissions[0].data_actions, "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write")
-    )
-    error_message = "Independent cleanup must use a separate identity, no CI grants or secrets."
-  }
-  assert {
-    condition = (
-      toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.evaluation)) == toset(["purge", "heartbeat", "audit", "failures", "latency", "capacity"]) &&
-      length(azurerm_monitor_metric_alert.evaluation) == 4 &&
-      length(module.evaluation_endpoint) == 1
-    )
-    error_message = "Private Blob endpoint and operational alerts are mandatory."
+    condition = alltrue([
+      for name in concat(keys(module.runtime_app.settings), keys(module.management_app.settings), tolist(module.management_app.secret_setting_names)) :
+      !strcontains(name, "EVALUATION") && !strcontains(name, "RECORDING")
+    ])
+    error_message = "Selecting storage must not bind an application or enable recording."
   }
 }
 
-run "storage_before_image_publication" {
+run "evaluation_omitted" {
   command = plan
   variables {
-    environment              = jsondecode(file("../../environments/int/int.tfvars.json")).environment
-    state                    = jsondecode(file("../../environments/int/int.tfvars.json")).state
-    management_signin_secret = "mock-signin" # pragma: allowlist secret
-    app_environment = merge(jsondecode(file("../../environments/int/int.tfvars.json")).app_environment, {
-      evaluation = merge(jsondecode(file("../../environments/int/int.tfvars.json")).app_environment.evaluation, {
-        image_digest = null, bind_management = false
-      })
-    })
+    app_environment = { for key, value in var.app_environment : key => value if key != "evaluation" }
   }
   assert {
     condition = (
-      length(module.evaluation_endpoint) == 1 && length(module.evaluation_app) == 0 &&
-      length(azurerm_role_assignment.evaluation) == 0 &&
-      !contains(keys(module.management_app.settings), "CALLER_EVALUATION_ENDPOINT")
+      length(module.evaluation_storage) == 0 && length(module.evaluation_endpoint) == 0 &&
+      length(output.environment_manifest.private_endpoints) == 3
     )
-    error_message = "Do not fabricate a published image or change management's reviewed manifest."
+    error_message = "No evaluation object means no evaluation resources."
   }
+}
+
+run "reject_old_workload_fields" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      evaluation = merge(var.app_environment.evaluation, { bind_management = false })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_shared_recording_account" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      recordings = { account_name = var.app_environment.evaluation.storage_account }
+    })
+  }
+  expect_failures = [var.app_environment]
 }

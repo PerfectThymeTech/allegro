@@ -1,7 +1,7 @@
 """The commands CI and developers run, plus explicit local management profiling.
 
 Each command runs its child processes in order and stops at the first failure with a non-zero exit.
-`prepare` builds the locked environments, `check` runs lint, types, module reachability,
+`prepare` builds the three locked environments, `check` runs lint, types, module reachability,
 Terraform, secret and publication checks and the tools tests, `test` runs every suite and `quick`
 runs only the fast tier. Local mirror settings come from the ignored `code/.local/` files; CI uses
 public indexes.
@@ -35,7 +35,6 @@ if TYPE_CHECKING:
     import psutil
 
 ROOT = Path(__file__).resolve().parents[3]
-PROJECTS = ("backend", "management", "evaluation", "tools")
 BUILD_FAILED = b"Creating Production Build failed"
 PHASES = {
     "initialization": "initializing",
@@ -729,7 +728,7 @@ def prepare_local() -> None:
     directory = ROOT / "code/.local"
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="prepare-", dir=directory) as temporary:
-        for project in PROJECTS:
+        for project in ("backend", "management", "tools"):
             path = ROOT / "code" / project
             python = path / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
             if not python.is_file():
@@ -768,7 +767,7 @@ def prepare() -> None:
     if local_feed_settings(dict(os.environ)):
         prepare_local()
     else:
-        for project in PROJECTS:
+        for project in ("backend", "management", "tools"):
             arguments = ["uv", "sync", "--locked", "--project", f"code/{project}"]
             if project != "tools":
                 arguments.extend(("--group", "dev"))
@@ -876,9 +875,8 @@ def collect_editor_diagnostic() -> None:
 
 
 def check() -> None:
-    for project in (*PROJECTS, "e2e"):
+    for project in ("backend", "management", "tools", "e2e"):
         run("uv", "lock", "--check", "--offline", "--project", f"code/{project}")
-    run("uv", "run", "--directory", "code/evaluation", "--locked", "mypy")
     result = subprocess.run(
         [
             "git",
@@ -1009,7 +1007,6 @@ def _tests(*, quick: bool, snapshot: dict | None = None) -> None:
         else ("-m", "reflex", "init", "--no-agents")
     )
     management(init, ("-m", *tests), snapshot=snapshot)
-    run("uv", "run", "--directory", "code/evaluation", "--locked", "python", "-m", *tests)
 
 
 def _local_profile() -> None:

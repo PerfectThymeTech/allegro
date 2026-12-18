@@ -117,18 +117,13 @@ module "management_app" {
     CALLER_PERMIT_ISSUER           = local.management_origin
     CALLER_PERMIT_AUDIENCE         = local.runtime_origin
     CALLER_SIGNING_KEY_ID          = module.permit_key.key_id
-    }, local.evaluation_client ? {
-    CALLER_EVALUATION_ENDPOINT = local.evaluation_origin
-    CALLER_EVALUATION_KEY_ID   = local.evaluation.key_id
-  } : {})
+  })
 
   # Secrets reach the container only as Key Vault references.
-  secret_references = merge({
+  secret_references = {
     CALLER_ENTRA_CLIENT_SECRET = module.signin_secret.secret_id
     CALLER_SIGNING_KEY_PEM     = module.permit_private_key_secret.secret_id
-    }, local.evaluation_client ? {
-    CALLER_EVALUATION_KEY_PEM = module.evaluation_secret[0].secret_id
-  } : {})
+  }
 
   depends_on = [
     module.secret_store, module.data_store,

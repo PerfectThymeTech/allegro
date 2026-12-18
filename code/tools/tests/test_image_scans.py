@@ -8,7 +8,6 @@ replaced by a recorder; no image is built or scanned.
 import importlib.util
 import json
 import subprocess
-from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -30,11 +29,6 @@ CLEAN = json.dumps(
         ]
     }
 )
-APPLICATION = {
-    "Entrypoint": ["/app/.venv/bin/python", "-EB", "-m", "evaluation.main"],
-    "Cmd": ["api"],
-    "User": "10001:10001",
-}
 FAILURES = {
     "scanner_error": None,
     "vulnerable": json.dumps(
@@ -95,13 +89,6 @@ class Docker:
         self.calls.append(arguments)
         if arguments[:1] == ("info",):
             return "linux"
-        if "{{json .Config}}" in arguments:
-            return json.dumps(APPLICATION)
-        if "/app/.venv/bin/python" in arguments:
-            project = SCRIPTS.parents[1] / "evaluation/src/evaluation"
-            return "\n".join(
-                sha256(path.read_bytes()).hexdigest() for path in sorted(project.glob("*.py"))
-            )
         if PINNED_SCANNER in arguments:
             if self.report is None:
                 raise subprocess.CalledProcessError(1, ["docker", *arguments])
@@ -153,67 +140,22 @@ def test_smoke_scans_each_actual_built_image_before_removal(smoke, monkeypatch) 
     with pytest.raises(Halt):
         smoke.main()
     builds = docker.builds()
-    assert len(builds) == 3
-    runtime, management, evaluation = (tag(build) for build in builds)
+    assert len(builds) == 2
+    runtime, management = (tag(build) for build in builds)
     assert builds[0][-1] == "code/backend"
     assert builds[1][-1] == "code/management"
     assert any(item.startswith("PUBLIC_API_URL=http://127.0.0.1:") for item in builds[1])
-    assert builds[2][-1] == "code/evaluation"
-    assert "--target" not in builds[2]
-    assert [scan[-1] for scan in docker.scans()] == [runtime, management, evaluation]
-    (probe,) = [
-        c for c in docker.calls if c[0] == "run" and evaluation in c and PINNED_SCANNER not in c
-    ]
-    assert "/app/.venv/bin/python" in probe
-    assert "sys.addaudithook" in probe[-1] and "socket.connect" in probe[-1]
-    assert "await main.run('api')" in probe[-1] and "await main.run('purge')" in probe[-1]
-    assert probe[probe.index("--network") + 1] == "none"
-    assert "--read-only" in probe
-    assert docker.calls.index(docker.scans()[-1]) < docker.calls.index(probe)
+    assert [scan[-1] for scan in docker.scans()] == [runtime, management]
     last_scan = max(index for index, call in enumerate(docker.calls) if PINNED_SCANNER in call)
     first_removal = min(
         index for index, call in enumerate(docker.calls) if call[:2] == ("image", "rm")
     )
     assert last_scan < first_removal
-    assert sorted(docker.removed_images()) == sorted([runtime, management, evaluation])
+    assert sorted(docker.removed_images()) == sorted([runtime, management])
     assert len(docker.removed_volumes()) == 1
     assert ("volume", "create", docker.removed_volumes()[0]) in docker.calls
     cache_creation = ("volume", "create", docker.removed_volumes()[0])
     assert docker.calls.index(cache_creation) < docker.calls.index(builds[0])
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"Cmd": ["python"]},
-        {"Cmd": ["/bin/true"]},
-        {"Env": ["EVALUATION_ALLOW_REAL_PERSONAL_DATA=true"]},
-        {"Env": ["AZURE_OPENAI_ENDPOINT=unexpected"]},
-        {"Entrypoint": ["sh"]},
-        {"User": "root"},
-        {"ExposedPorts": {"80/tcp": {}}},
-        {"Healthcheck": {"Test": ["CMD", "python"]}},
-    ],
-)
-def test_evaluation_refuses_unexpected_configuration_before_boot(
-    smoke, monkeypatch, change
-) -> None:
-    def inspect(*args):
-        assert args[:2] == ("image", "inspect")
-        return json.dumps(APPLICATION | change)
-
-    monkeypatch.setattr(smoke, "docker", inspect)
-    with pytest.raises(RuntimeError, match="unexpected_evaluation_configuration"):
-        smoke.verify_evaluation("candidate")
-
-
-def test_evaluation_requires_matching_packaged_content(smoke, monkeypatch) -> None:
-    def stale(*args):
-        return "stale" if "--entrypoint" in args else Docker()(*args)
-
-    monkeypatch.setattr(smoke, "docker", stale)
-    with pytest.raises(RuntimeError, match="evaluation_image_content_mismatch"):
-        smoke.verify_evaluation("candidate")
 
 
 def test_smoke_and_audit_use_identical_scanner_arguments(smoke, monkeypatch) -> None:
@@ -224,11 +166,7 @@ def test_smoke_and_audit_use_identical_scanner_arguments(smoke, monkeypatch) -> 
     audits = load(monkeypatch, "audit_dependencies")
     audit_docker = Docker()
     monkeypatch.setattr(audits, "docker", audit_docker)
-    assert audits.audit_images() == {"images": 4, "high_or_critical": 0}
-    (evaluation,) = [build for build in audit_docker.builds() if build[-1] == "code/evaluation"]
-    assert "--target" not in evaluation
-    assert tag(evaluation) in [scan[-1] for scan in audit_docker.scans()]
-    assert tag(evaluation) in audit_docker.removed_images()
+    assert audits.audit_images() == {"images": 3, "high_or_critical": 0}
     smoke_shapes = {shape(scan) for scan in smoke_docker.scans()}
     audit_shapes = {shape(scan) for scan in audit_docker.scans()}
     assert len(smoke_shapes) == 1
@@ -275,7 +213,7 @@ def test_audit_fails_closed_and_still_removes_images_on_scan_failure(
     assert len(docker.removed_volumes()) == 1
 
 
-@pytest.mark.parametrize("failed_build", ["code/backend", "code/management", "code/evaluation"])
+@pytest.mark.parametrize("failed_build", ["code/backend", "code/management"])
 def test_smoke_removes_images_when_a_build_fails(smoke, monkeypatch, failed_build) -> None:
     docker = Docker()
     build_error = subprocess.CalledProcessError(1, ["docker", "build", failed_build])
@@ -290,8 +228,8 @@ def test_smoke_removes_images_when_a_build_fails(smoke, monkeypatch, failed_buil
     with pytest.raises(subprocess.CalledProcessError) as raised:
         smoke.main()
     assert raised.value is build_error
-    expected_images = [tag(build) for build in docker.builds()[:-1]]
-    assert docker.removed_images() == expected_images[::-1]
+    expected_images = [] if failed_build == "code/backend" else [tag(docker.builds()[0])]
+    assert docker.removed_images() == expected_images
     assert [scan[-1] for scan in docker.scans()] == expected_images
     assert len(docker.removed_volumes()) == 1
 
@@ -379,7 +317,7 @@ def test_smoke_fails_on_cleanup_error_without_a_primary_error(smoke, monkeypatch
     removal_error = subprocess.CalledProcessError(2, ["docker", "image", "rm"])
 
     def failing(*arguments: str) -> str:
-        if "{{.Config.User}}" in arguments:
+        if arguments[:3] == ("image", "inspect", "--format"):
             return "10001:10001"
         if arguments[:2] == ("image", "rm") and not docker.removed_images():
             docker.calls.append(arguments)
@@ -413,5 +351,5 @@ def test_smoke_fails_on_cleanup_error_without_a_primary_error(smoke, monkeypatch
     with pytest.raises(subprocess.CalledProcessError) as raised:
         smoke.main()
     assert raised.value is removal_error
-    assert len(docker.removed_images()) == 3
+    assert len(docker.removed_images()) == 2
     assert len(docker.removed_volumes()) == 1
