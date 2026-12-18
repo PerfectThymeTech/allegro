@@ -221,7 +221,10 @@ Neither kind is an alternative infrastructure-as-code tool. Each is listed below
 ## Synthetic control API prerequisite
 
 Evaluation is off by default. Do not enable the existing environment's public access
-to accommodate it. Only the control app needs external HTTPS; it must authenticate
+to accommodate it. The checked-in `int` foundation already permits external ingress.
+Both the proposed configuration and the prior deployed state must support it;
+on a private foundation, refuse evaluation rather than opening the environment
+or relaxing application ingress rules. Only the control app needs external HTTPS; it must authenticate
 every route. The supervisor job has no ingress. Both providers and the regional
 admission container are private. Terraform creates the container through ARM, not
 the Blob data plane. This storage is **not** the Terraform backend.

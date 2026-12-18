@@ -168,8 +168,9 @@ def oidc(client: httpx.Client, target: str) -> str:
     parts = urlsplit(url)
     require(
         parts.scheme == "https"
-        and parts.hostname
-        and parts.hostname.endswith(".actions.githubusercontent.com")
+        and parts.netloc == "token.actions.githubusercontent.com"
+        and parts.path.startswith("/")
+        and not parts.fragment
     )
     request = client.build_request(
         "GET",

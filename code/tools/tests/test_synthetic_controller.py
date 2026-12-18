@@ -337,6 +337,22 @@ def test_no_launch_overrides_or_replay(control):
     assert control.store.value["run"]["stop_at"] == control.binding["deadline"]
 
 
+def test_terminal_host_without_receipt_never_releases_a_pending_run(control):
+    from synthetic_control.admission import idle
+
+    control.start(control.binding)
+    control.clock[0] = fixed_clock(541).timestamp()
+    control.reconcile()
+    assert not idle(control.store.value)
+    incomplete = deepcopy(control.store.value)
+    incomplete["run"].update(status="pending", cleanup="confirmed")
+    assert not idle(incomplete)
+    control.clock[0] = control.binding["deadline"]
+    control.reconcile()
+    assert control.store.value["run"]["status"] == "fail"
+    assert idle(control.store.value)
+
+
 def test_missing_completion_deadline_includes_queue_time(control, capsys):
     binding = control.binding
     assert control.now() == fixed_clock(420).timestamp()
@@ -1205,6 +1221,33 @@ def test_original_start_restart_never_resumes_work(control, original, fault):
         assert not run["host_id"]
     with pytest.raises(ValueError):
         recovered.maintenance("freeze")
+
+
+def test_verified_late_reply_after_recovery_only_identifies_stop_target(control, original):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+
+    control.start(control.binding)
+    control.clock[0] += 1
+    recovered = Controller(
+        control.store, control.arm, control.job, control.record, control.now, offline=original
+    )
+    recovered.expected = control.expected
+
+    def delayed(*_):
+        reconcile(recovered)
+        assert control.store.value["run"]["uncertain"]
+        return control.responses["start"]
+
+    original.read.side_effect = delayed
+    control.reconcile()
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and run["cleanup"] == "quarantined" and run["uncertain"]
+    assert not run["claim"]
+    assert [p for m, p, _ in control.calls if m == "POST"] == [
+        control.responses["start"]["id"] + "/stop"
+    ]
+    original.read.assert_called_once()
 
 
 @pytest.mark.parametrize("race", ["identical", "conflict", "stale", "unrelated"])

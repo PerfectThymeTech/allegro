@@ -169,12 +169,23 @@ def test_bounded_nonroot_image(target):
     assert len(bases) == 3 and bases[1] == bases[2]
     assert all(re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", name) for name in bases)
     controller = target == "synthetic_control"
-    inputs = ["*.py"] if controller else ["worker.py", "supervisor.py", "fixture.json"]
+    inputs = (
+        ["__init__.py", "admission.py", "azure.py", "execution.py"]
+        if controller
+        else ["worker.py", "supervisor.py", "fixture.json"]
+    )
+    assert all((directory / name).is_file() for name in inputs)
     assert (directory / "Dockerfile.dockerignore").read_text().splitlines() == [
         "**",
+        "!backend/",
+        "backend/**",
         "!backend/pyproject.toml",
         "!backend/uv.lock",
+        "!tools/",
+        "tools/**",
         "!tools/synthetic_protocol.py",
+        f"!tools/{target}/",
+        f"tools/{target}/**",
         *(f"!tools/{target}/{file}" for file in inputs),
     ]
     assert "--mount=type=secret,id=package_index,env=UV_DEFAULT_INDEX,required=true" in docker

@@ -831,6 +831,33 @@ def test_evaluation_lifecycle_read_requires_known_root_source(evaluation_case, a
         assert deliver()["result"] == "terraform_plan_stored"
 
 
+def test_preservation_rejects_matching_tag_even_in_a_noop(preservation_case, evaluation_case):
+    _, _, _, _, _, _, _, app = evaluation_case
+    image = app["container_apps"]["runtime"]["image"]
+    image.pop("digest")
+    image["tag"] = "sha-" + "a" * 40
+    deliver, _, _, doc, _, proof, _, _ = preservation_case()
+    address = "module.runtime_app.azurerm_container_app.this"
+    tag = image["tag"]
+    for snapshot in (proof["reviewed"], proof["observed"]):
+        snapshot["resources"][address]["template"][0]["container"][0]["image"] = (
+            image["repository"] + ":" + tag
+        )
+        snapshot["outputs"]["environment_manifest"]["container_apps"]["runtime"]["image"] = tag
+    for view in (doc["prior_state"]["values"], doc["planned_values"]):
+        resource = next(x for x in view["root_module"]["resources"] if x["address"] == address)
+        resource["values"] = deepcopy(proof["reviewed"]["resources"][address])
+        view["outputs"]["environment_manifest"]["value"]["container_apps"]["runtime"]["image"] = tag
+    change = next(row["change"] for row in doc["resource_changes"] if row["address"] == address)
+    for side in ("before", "after"):
+        change[side] = deepcopy(proof["reviewed"]["resources"][address])
+        doc["output_changes"]["environment_manifest"][side]["container_apps"]["runtime"][
+            "image"
+        ] = tag
+    with pytest.raises(ValueError, match="synthetic_preservation_denied"):
+        deliver()
+
+
 @pytest.mark.parametrize("action", ["read", "no-op"])
 @pytest.mark.parametrize("changed", [(), ("runtime",)])
 def test_preservation_accepts_only_unchanged_root_data(preservation_case, changed, action):
@@ -1550,7 +1577,8 @@ def test_evaluation_environment_requires_owner_only_reviews(execution_case, monk
 
 
 @pytest.mark.parametrize(
-    "fault", ["first", "lost_state", "wrong_host", "uncertain", "dependent", "oversized", "none"]
+    "fault",
+    ["first", "private", "lost_state", "wrong_host", "uncertain", "dependent", "oversized", "none"],
 )
 def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatch, fault):
     import httpx
@@ -1566,7 +1594,7 @@ def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatc
     env = {
         "id": "environment",
         "name": app["container_apps"]["environment_name"],
-        "public_network_access": "Enabled",
+        "public_network_access": "Disabled" if fault == "private" else "Enabled",
         "default_domain": "test.swedencentral.azurecontainerapps.io",
     }
     manifest = {"environment": "int", "services": {"container_environment": env["id"]}}
@@ -1574,9 +1602,9 @@ def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatc
     resources = {synthetic_plan.ENVIRONMENT: env}
     host = "fixture-control." + env["default_domain"]
     release = {**record["release"], "digest": "sha256:" + "8" * 64}
-    if fault != "first":
+    if fault not in {"first", "private"}:
         outputs["evaluation_services"] = {"value": {}}
-    if fault not in {"first", "lost_state"}:
+    if fault not in {"first", "private", "lost_state"}:
         for addr, name in synthetic_plan.owned_names(record["names"]).items():
             resources[addr] = {"name": name, "id": addr}
         settings = {
@@ -1613,6 +1641,7 @@ def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatc
     def command(args):
         if args == ["terraform", "show", "-json"]:
             return json.dumps({"values": state})
+        assert fault != "private"
         assert args[:3] == ["az", "account", "get-access-token"]
         assert f"api://{audience}/.default" in args
         return "fixture"

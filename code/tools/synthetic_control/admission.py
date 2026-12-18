@@ -57,7 +57,13 @@ def signal(run: Record, event: str, **metrics: float) -> None:
 
 
 def idle(state: Record) -> bool:
-    return state["run"] is None or state["run"]["cleanup"] == "confirmed"
+    run = state["run"]
+    return run is None or (
+        run["cleanup"] == "confirmed"
+        and run["status"] in ("pass", "fail")
+        and not run["pending_calls"]
+        and not run.get("uncertain")
+    )
 
 
 def has_operation(run: Record) -> bool:

@@ -232,13 +232,7 @@ def _project_image(app: Record, name: str, resource: Record, manifest: Record) -
     if not repository or not resource["id"] or manifest["id"] != resource["id"]:
         raise ValueError("synthetic_preservation_image")
     if image.get("tag") is not None:
-        if (
-            image.get("digest") is not None
-            or manifest["image"] != image["tag"]
-            or container["image"] != repository + ":" + image["tag"]
-        ):
-            raise ValueError("synthetic_preservation_image")
-        return
+        raise ValueError("synthetic_preservation_image")
     old = manifest["image"]
     if (
         container["image"] != repository + "@" + old

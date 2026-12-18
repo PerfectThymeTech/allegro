@@ -13,10 +13,12 @@ import socket
 import ssl
 import time
 from collections.abc import Buffer, Callable, Iterator
+from concurrent.futures import Future
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import BoundedSemaphore, Thread
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -26,6 +28,7 @@ type Record = dict[str, Any]
 type Message = Callable[[str, Record], Record]
 REF = re.compile("[0-9a-f]{32}")
 _azure_deadline = ContextVar[float | None]("azure_deadline", default=None)
+_dns_slots = BoundedSemaphore(4)
 
 # Remove each hold only with its reviewed implementation and evidence (#250, #251).
 ACTIVATION_BLOCKERS: tuple[str, ...] = ("async_start_binding", "preservation_plan")
@@ -134,6 +137,38 @@ def digest(value: Any) -> str:
     return hashlib.sha256(encoded(value)).hexdigest()
 
 
+def _private_answers(host: str) -> list[str]:
+    """Never wait past the exchange cutoff for a non-cancellable OS resolver."""
+    cutoff = exchange_deadline()
+    result: Future[list[str]] = Future()
+
+    def resolve() -> None:
+        try:
+            records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+            result.set_result([str(row[4][0]) for row in records])
+        except OSError as error:
+            result.set_exception(error)
+        finally:
+            _dns_slots.release()
+
+    # Only the lookup may outlive the caller, never a connection or credential.
+    # Keep its slot until libc returns, even if this request already timed out.
+    if not _dns_slots.acquire(blocking=False):
+        raise TimeoutError("synthetic_exchange_timeout")
+    try:
+        Thread(target=resolve, daemon=True).start()
+    except RuntimeError:
+        _dns_slots.release()
+        raise
+    try:
+        answers = result.result(timeout=max(0, cutoff - time.monotonic()))
+    except TimeoutError:
+        raise TimeoutError("synthetic_exchange_timeout") from None
+    if time.monotonic() >= cutoff:
+        raise TimeoutError("synthetic_exchange_timeout")
+    return answers
+
+
 def private_host(url: str, ip: str, kind: str, answers: list[str] | None = None) -> str:
     suffix = {
         "model": "openai.azure.com",
@@ -150,7 +185,7 @@ def private_host(url: str, ip: str, kind: str, answers: list[str] | None = None)
         )
     )
     if answers is None:
-        answers = [str(x[4][0]) for x in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
+        answers = _private_answers(host)
     require(set(answers) == {ip})
     return host
 

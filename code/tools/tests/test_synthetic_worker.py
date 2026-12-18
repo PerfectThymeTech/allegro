@@ -54,6 +54,29 @@ def test_only_exact_private_addresses(worker, answers):
         worker.private_host(url + ".example.invalid", "10.0.0.1", "model", ["10.0.0.1"])
 
 
+def test_stalled_private_lookup_cannot_block_the_monitor(worker, monkeypatch):
+    import threading
+    import time
+
+    import synthetic_protocol as protocol
+
+    started, release = threading.Event(), threading.Event()
+
+    def stalled(*args, **kwargs):
+        started.set()
+        release.wait(2)
+        return [(None, None, None, None, ("10.0.0.1", 443))]
+
+    monkeypatch.setattr(protocol.socket, "getaddrinfo", stalled)
+    try:
+        with protocol._azure_deadline.set(time.monotonic() + 0.25):
+            with pytest.raises(TimeoutError, match="synthetic_exchange_timeout"):
+                protocol.private_host("https://fixture.blob.core.windows.net", "10.0.0.1", "blob")
+        assert started.is_set()
+    finally:
+        release.set()
+
+
 def responses():
     return {
         "model": {
@@ -178,9 +201,11 @@ def test_final_send_checks_deadline_fence_and_never_retries(worker, fault):
         assert settlements == [{"operation_id": "a" * 32, "outcome": outcome}]
 
 
-@pytest.mark.parametrize("fault", ["refused", "late", "lost", "settle_lost"])
+@pytest.mark.parametrize("fault", ["refused", "late", "lost", "settle_lost", "throttle", "http"])
 def test_signed_cleanup_preserves_failed_verdict_and_charges(control, worker, fault):
     from test_synthetic_controller import claim
+
+    from synthetic_protocol import Throttled
 
     signer = claim(control)
     deadline = control.now() + 1
@@ -202,19 +227,23 @@ def test_signed_cleanup_preserves_failed_verdict_and_charges(control, worker, fa
         control.clock[0] = deadline
         if fault == "lost":
             raise TimeoutError()
+        if fault == "throttle":
+            raise Throttled()
+        if fault == "http":
+            raise httpx.ReadError("incomplete_response")
         return responses()[kind]
 
     client = worker.Client(message, transport, control.now, deadline)
-    with pytest.raises((ValueError, TimeoutError)):
+    with pytest.raises((ValueError, TimeoutError, Throttled, httpx.ReadError)):
         client.call("model", {})
     run = control.store.value["run"]
     assert run["status"] == "fail" and not run["receipt"] and run["model_calls"] == 1
     assert not run.get("completed")
     assert len(control.store.value["rate_history"]) == 1
-    assert len(settlements) == int(fault != "lost")
+    assert len(settlements) == int(fault not in ("lost", "throttle", "http"))
     if settlements:
         assert settlements[0]["outcome"] == ("unsent" if fault == "refused" else "completed")
-    ambiguous = fault in ("lost", "settle_lost")
+    ambiguous = fault in ("lost", "settle_lost", "throttle", "http")
     assert bool(run["pending_calls"]) == ambiguous
     control.clock[0] = fixed_clock(541).timestamp()
     control.reconcile()

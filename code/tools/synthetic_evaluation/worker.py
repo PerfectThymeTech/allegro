@@ -11,6 +11,7 @@ from synthetic_protocol import (
     Message,
     PayloadNotSent,
     Record,
+    azure_budget,
     decoded,
     encoded,
     identity,
@@ -78,6 +79,7 @@ def score(data: Record) -> dict[str, bool]:
     return {kind: True for kind in data}
 
 
+@azure_budget()
 def send(kind: str, payload: Record, before_send: Callable[[], None]) -> Record:
     require(kind in ("model", "detection", "pii") and payload == payloads()[kind])
     service = "MODEL" if kind == "model" else "LANGUAGE"

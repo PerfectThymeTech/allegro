@@ -327,6 +327,26 @@ def test_dispatch_stops_reading_at_limit(hosted, capsys):
     assert "sentinel" not in str(capsys.readouterr())
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://other.actions.githubusercontent.com/fixture",
+        "https://token.actions.githubusercontent.com:9443/fixture",
+        "https://user@token.actions.githubusercontent.com/fixture",
+        "https://token.actions.githubusercontent.com/fixture#fragment",
+        "http://token.actions.githubusercontent.com/fixture",
+    ],
+)
+def test_oidc_rejects_untrusted_authority_before_credentials(caller, monkeypatch, url):
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_URL", url)
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "fixture")
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda _: pytest.fail("request sent"))
+    ) as client:
+        with pytest.raises(ValueError, match="synthetic_request_refused"):
+            caller.oidc(client, "api://AzureADTokenExchange")
+
+
 @pytest.mark.parametrize("encoding", ["identity", "gzip"])
 def test_bounded_response_checks_encoding_and_exact_limit(caller, encoding):
     stream = OversizedResponse(16384)

@@ -526,6 +526,30 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
 
 
 @pytest.mark.quick
+def test_arm_start_checks_once_at_header_write(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "tools"))
+    from synthetic_control import azure
+
+    events = []
+    monkeypatch.setattr(azure, "ENV", {"JOB_ID": "/jobs/fixture"})
+    monkeypatch.setattr(azure, "identity", lambda _: "fixture")
+
+    async def transport(request):
+        events.append("connected")
+        await request.extensions["trace"]("http11.send_request_headers.started", {})
+        events.append("sent")
+        return httpx.Response(202)
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(transport))
+    )
+    assert azure.arm(
+        "POST", "/jobs/fixture/start", before_start=lambda: events.append("checked")
+    ) == {"status": 202}
+    assert events == ["connected", "checked", "sent"]
+
+
+@pytest.mark.quick
 @pytest.mark.parametrize(
     "phase", ["identity_headers", "identity_body", "arm_headers", "arm_body", "ok"]
 )

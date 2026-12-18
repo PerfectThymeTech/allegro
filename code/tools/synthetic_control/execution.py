@@ -268,7 +268,6 @@ def complete_read(
             or not control.intact(run)
             or run["operation"]["handle"] != reserved["operation"]["handle"]
             or encoded(run["binding"]) != encoded(reserved["binding"])
-            or run.get("uncertain")
         ):
             return
         operation = run["operation"]
@@ -282,6 +281,8 @@ def complete_read(
                 host = execution_id(control.job, result)
             except KeyError, TypeError, ValueError:
                 result = None
+        if run.get("uncertain") and (not host or run["host_id"]):
+            return
         if run["host_id"]:
             if run["host_id"] == host:
                 return
@@ -289,7 +290,7 @@ def complete_read(
         elif not operation["in_flight"] or run["operation_digest"] != reserved["operation_digest"]:
             return
         elif host is not None:
-            # A late, verified name is still the only safe target for Stop.
+            # A matching late reply can identify a Stop target, never clear uncertainty.
             run["host_id"] = host
             operation["in_flight"] = None
         elif (

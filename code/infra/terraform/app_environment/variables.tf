@@ -275,7 +275,11 @@ variable "app_environment" {
       try(var.app_environment.synthetic_evaluation.mode, "off") == "off" ? var.app_environment.synthetic_controller == null : (
         contains(["enabled", "retire"], var.app_environment.synthetic_evaluation.mode) &&
         can(regex("^sha256:[0-9a-f]{64}$", var.app_environment.synthetic_controller.digest)) &&
-        can(regex("^[0-9a-f]{40}$", var.app_environment.synthetic_controller.source_sha)) &&
+        alltrue([for revision in [
+          var.app_environment.synthetic_controller.source_sha,
+          var.app_environment.synthetic_evaluation.release.source_sha,
+          var.app_environment.synthetic_evaluation.release.control_sha
+        ] : can(regex("^[0-9a-f]{40}$", revision)) && revision != "0000000000000000000000000000000000000000"]) &&
         can(regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$", var.app_environment.synthetic_controller.api_client_id)) &&
         !contains([
           lower(var.environment.client_id),
@@ -288,7 +292,6 @@ variable "app_environment" {
         var.app_environment.synthetic_evaluation.release.image == "ghcr.io/perfectthymetech/allegro/synthetic-evaluation" &&
         var.app_environment.synthetic_evaluation.release.model_version == "2026-09-22" &&
         can(regex("^sha256:[0-9a-f]{64}$", var.app_environment.synthetic_evaluation.release.digest)) &&
-        can(regex("^[0-9a-f]{40}$", var.app_environment.synthetic_evaluation.release.source_sha)) &&
         can(regex("^[0-9a-f]{64}$", var.app_environment.synthetic_evaluation.release.fixture_hash))
       ), false
     )

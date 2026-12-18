@@ -204,8 +204,7 @@ def arm(
     require((before_start is not None) == (path == ENV["JOB_ID"] + "/start"))
     require((before_stop is not None) == path.endswith("/stop"))
     authorization = identity(ARM + "/")
-    if before_start is not None:
-        before_start()
+    # The transport fences the only HTTP/1.1 header write, after connection setup.
     status, body = azure_response(
         method,
         ARM + path + "?api-version=2026-07-01",

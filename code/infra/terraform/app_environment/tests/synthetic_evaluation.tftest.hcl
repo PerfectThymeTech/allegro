@@ -569,6 +569,39 @@ run "reject_reused_controller_image" {
   expect_failures = [var.app_environment]
 }
 
+run "reject_zero_controller_source" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = merge(var.control, { source_sha = "0000000000000000000000000000000000000000" }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_zero_release_source" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { release = merge(var.evaluation.release, { source_sha = "0000000000000000000000000000000000000000" }) })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_zero_release_control" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { release = merge(var.evaluation.release, { control_sha = "0000000000000000000000000000000000000000" }) })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
 run "reject_invalid_controller_uuid" {
   command = plan
   variables {
