@@ -26,11 +26,11 @@ run "empty_private_storage" {
   }
   assert {
     condition = (
-      !azapi_resource.blobs.body.properties.isVersioningEnabled &&
-      !azapi_resource.blobs.body.properties.deleteRetentionPolicy.enabled &&
-      !azapi_resource.blobs.body.properties.containerDeleteRetentionPolicy.enabled &&
-      !azapi_resource.blobs.body.properties.restorePolicy.enabled &&
-      !azapi_resource.blobs.body.properties.changeFeed.enabled
+      !azapi_update_resource.blobs.body.properties.isVersioningEnabled &&
+      !azapi_update_resource.blobs.body.properties.deleteRetentionPolicy.enabled &&
+      !azapi_update_resource.blobs.body.properties.containerDeleteRetentionPolicy.enabled &&
+      !azapi_update_resource.blobs.body.properties.restorePolicy.enabled &&
+      !azapi_update_resource.blobs.body.properties.changeFeed.enabled
     )
     error_message = "Do not enable versioning, soft delete, restore or change feeds on this new empty store."
   }

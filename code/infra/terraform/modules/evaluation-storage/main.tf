@@ -20,7 +20,8 @@ resource "azapi_resource" "account" {
   }
 }
 
-resource "azapi_resource" "blobs" {
+# Azure creates the singleton default Blob service with its account.
+resource "azapi_update_resource" "blobs" {
   type      = "Microsoft.Storage/storageAccounts/blobServices@2025-01-01"
   name      = "default"
   parent_id = azapi_resource.account.id
@@ -38,6 +39,6 @@ resource "azapi_resource" "blobs" {
 resource "azapi_resource" "container" {
   type      = "Microsoft.Storage/storageAccounts/blobServices/containers@2025-01-01"
   name      = "evaluation"
-  parent_id = azapi_resource.blobs.id
+  parent_id = azapi_update_resource.blobs.id
   body      = { properties = { publicAccess = "None" } }
 }

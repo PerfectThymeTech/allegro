@@ -8,7 +8,7 @@ not live IDs. No default expiry, TTL, purge or tag-based deletion policy.
 | Address | Invariant |
 | --- | --- |
 | `module.evaluation_storage[0].azapi_resource.account` | New private regional StorageV2, Standard_LRS, TLS 1.2+, HTTPS only, public network, anonymous, shared-key and cross-tenant replication disabled |
-| `module.evaluation_storage[0].azapi_resource.blobs` | Blob service for this new empty account only; no automatic expiry, recovery changes to existing resources or application writes |
+| `module.evaluation_storage[0].azapi_update_resource.blobs` | Blob service for this new empty account only; no automatic expiry, recovery changes to existing resources or application writes |
 | `module.evaluation_storage[0].azapi_resource.container` | One empty private `evaluation` container; no read, write, delete or tag grants |
 | `module.evaluation_endpoint[0].azurerm_private_endpoint.this` | Blob endpoint in existing private endpoint subnet with zone group pointing to existing Blob zone; no separate zone or network |
 | `module.data_store.azurerm_cosmosdb_sql_container.this["evaluation-control"]` | Empty, partition `/organizationId` |
