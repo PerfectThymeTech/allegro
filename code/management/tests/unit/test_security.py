@@ -20,6 +20,16 @@ RUNTIME_AUDIENCE = str(uuid4())
 RUNTIME_CLIENT = str(uuid4())
 
 
+def test_candidate_return_targets_are_exact_and_exclude_aliases():
+    from management_app.page_registry import V2
+    from management_app.security import return_path
+
+    for path in ("/", "/studio", "/channels", "/test", "/status"):
+        assert return_path(path, registry=V2) == path
+    for path in (*V2.redirects, "/studio/", "/studio#x", "/channels?x", "/login", None):
+        assert return_path(path, registry=V2) is None
+
+
 @pytest.fixture(scope="module")
 def signing_key():
     return rsa.generate_private_key(public_exponent=65537, key_size=2048)

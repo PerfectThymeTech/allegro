@@ -7,6 +7,9 @@ calls behind the Status and Settings pages are in [conversation endpoints](conve
 
 ## Pages, Routes and Roles
 
+The shipped image uses the **legacy** shell in every environment. Follow these routes for
+normal operation. The [Console v2 candidate](#console-v2-candidate) runs only in isolated tests.
+
 | Page | Route | Editor | Tester | Purpose |
 |------|-------|--------|--------|---------|
 | Login | `/login` | yes | yes | Logo and one **Sign in** button; shows retry and session-ended messages |
@@ -25,19 +28,22 @@ not the boundary. The old `/configuration` routes redirect to `/communities`, an
 
 ```mermaid
 flowchart LR
-    Anonymous[No session] --> Login["/login"]
-    Login -->|Sign in, returnTo| Provider[Identity provider]
-    Provider -->|callback| Return[Requested page or Dashboard]
-    Return --> Dashboard["/ Dashboard"]
-    Dashboard --> Communities["/communities"]
-    Dashboard --> Test["/test"]
-    Dashboard --> Status["/status"]
-    Dashboard --> Settings["/settings"]
-    Communities -. sidebar .-> Status
-    Test -. sidebar .-> Settings
+    Visit[Page or bookmark] --> Registry{Selected shell}
+    Registry -->|Shipped| Legacy["Legacy: /settings stays /settings"]
+    Registry -->|Isolated test| Candidate["v2: replace /settings with /channels"]
+    Legacy --> Session{Signed in?}
+    Candidate --> Session
+    Session -->|No| Login[Sign in with canonical returnTo]
+    Login -->|Callback to validated path or root| Session
+    Session -->|Yes| Roles{Server checks roles}
+    Roles -->|Neither| None[No access and Sign out]
+    Roles -->|Page denied| Denied[Role required]
+    Roles -->|Allowed| Content[Existing page content]
 ```
 
 ## Frame and Session
+
+In the shipped shell:
 
 - The frame asks `GET /auth/session?page=<id>` before it renders, which also records `ui.page_view`.
   Without a session every route shows the login view; the sign-in link carries `returnTo` with
@@ -68,7 +74,51 @@ flowchart LR
 - Leaving the Test page during a running test stops it like an explicit stop; the next page
   shows a notice.
 - Below 768 px the sidebar collapses behind a **Menu** button. Every interactive element has a
-visible focus outline: 2 px `--focus`, 2 px offset, 6 px radius.
+  visible focus outline: 2 px `--focus`, 2 px offset, 6 px radius.
+
+## Console v2 candidate
+
+`management_app/page_registry.py` defines the pages once. Each entry binds existing content
+and its load handler to the access rule, labels, icon, group, route and aliases. The selected
+registry drives the links, home cards, breadcrumb, title, session pages and sign-in returns.
+The v2 fixture selects the same registry for export and serving. Neither a browser preference
+nor deployment labels can switch the shipped image.
+
+| Group | Page and route | Same access and content as | Bookmarks replaced in v2 |
+|---|---|---|---|
+| Ungrouped | Overview `/` | Dashboard | — |
+| BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
+| BUILD | Channels `/channels` | Settings | `/settings` |
+| TEST | Test Lab `/test` | Test | `/configuration/test` |
+| OPERATE | Status `/status` | Status | — |
+
+Replacement drops the identifier, query and fragment before sign-in. In either mode only
+exact canonical page paths qualify as `returnTo`; other values fall back to `/`. The server
+still checks each operation. For example, a tester without editor access following `/settings`
+in v2 reaches **Role required** at `/channels`, not the settings data.
+
+Successful session reads and extensions in v2 add `environmentCode`, `environmentName`,
+`environmentDescription` and `tenantDisplayName`. Optional `badges` come from local providers
+for permitted links only. An empty or failed result leaves the link usable without a badge.
+These values do not belong in exported HTML, login, URLs or
+[page-view events](runbooks/monitoring.md#frontend-and-status-events).
+
+After sign-in, check the environment in the sidebar and sticky header, and the tenant and
+current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
+clear the context. The existing theme, session warning and test-ended notice still apply.
+Header slots for search, draft and publish precede the theme switch; help and notifications
+follow it. Empty slots add no controls.
+
+Use **Skip to content** to bypass navigation. Above 1180 px the sidebar shows permitted
+groups and links. From 768 to 1180 px, focus or hover over a rail icon for its name. Below
+768 px open **Menu**; selecting a page focuses content and Escape returns to the opener.
+The tenant hides before the environment and page on narrow screens. Open the account menu
+with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
+Escape closes the menu or profile and restores focus.
+
+Keep `int` unbound. Activation requires a separate reviewed change with the owner's tenant
+name and matching [display settings and fingerprint](environments.md#console-v2-display-settings).
+The shell owner checks visual fit in `int` after activation and before release.
 
 ## Components
 

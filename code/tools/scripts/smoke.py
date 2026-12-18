@@ -265,6 +265,7 @@ def _running_configuration_editor(
     graph: dict,
     identities: tuple[str, ...],
     mode: str,
+    shell_v2: dict[str, str] | None = None,
     privacy_marker: str = "",
     phase: Phase | None = None,
 ) -> Iterator[dict]:
@@ -299,6 +300,7 @@ def _running_configuration_editor(
             json.dumps(
                 {
                     "mode": mode,
+                    "shell_v2": shell_v2,
                     "graph": graph,
                     "identities": identities,
                     "origin": origin,

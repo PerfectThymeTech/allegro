@@ -10,32 +10,28 @@ collapses behind a menu button below 768 px. Colours are theme tokens (`manageme
 the page background, text colour and font come from the token stylesheet's body rule.
 """
 
+import json
 from collections.abc import Callable
-from typing import Any, cast
+from dataclasses import dataclass
+from itertools import groupby
+from typing import Any, cast, get_args
 
 import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.brand import brand_mark
 from management_app.components.control_styles import control_styles
+from management_app.components.controls import count_badge_classes
+from management_app.components.icons import IconName
+from management_app.components.icons import icon as design_icon
 from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
+from management_app.page_registry import RELEASE, BadgeVariant, Page, Registry
 from management_app.security import PAGE_ROUTES
-from management_app.theme import NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
+from management_app.theme import BREAKPOINT_RAIL_PX, NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
-# Sidebar order and labels (contract ui-shell.md).
-SIDEBAR: tuple[tuple[str, str, str], ...] = (
-    ("dashboard", "Dashboard", "layout-dashboard"),
-    ("communities", "Community and Agent", "network"),
-    ("test", "Test", "messages-square"),
-    ("status", "Status", "activity"),
-    ("settings", "Settings", "settings"),
-)
-REDIRECTS: dict[str, str] = {
-    "/configuration": "/communities",
-    "/configuration/communities/[community_id]": "/communities",
-    "/configuration/test": "/test",
-}
+SIDEBAR = tuple((page.id, page.label, page.icon) for page in RELEASE.pages)
+REDIRECTS = RELEASE.redirects
 LOGIN_ROUTE = "/login"
 
 FRAME_CODE = """
@@ -77,34 +73,34 @@ function callerSessionStatus(session, page) {
     if (page && !session.pages.includes(page)) return "role_required";
     return "allowed";
 }
-function CallerSessionProbe({page}) {
+function CallerSessionProbe({page, titleStem}) {
+    const session = useCallerSession();
     useEffect(() => { callerLoadSession(page); }, [page]);
+    useEffect(() => {
+        if (!titleStem) return;
+        const code = session?.environmentCode;
+        document.title = code ? `${titleStem} · ${code} · Allegro Console` : "Allegro Console";
+        return () => { document.title = "Allegro Console"; };
+    }, [titleStem, session]);
     return null;
 }
-function CallerSessionGate({when, page, children}) {
+function CallerSessionGate({when, page, pages, children}) {
     const session = useCallerSession();
     const status = callerSessionStatus(session, page);
     let shown = status === when;
     if (when === "signed_in") shown = status === "allowed" || status === "role_required";
     if (when === "has_page") shown = !!session && session.pages.includes(page);
+    if (when === "has_group") shown = !!session && pages.some(id => session.pages.includes(id));
     return shown ? createElement(Fragment, null, children) : null;
 }
-function CallerSessionText({field}) {
+function CallerSessionText({field, separator = ", "}) {
     const session = useCallerSession();
     if (!session) return null;
     const value = session[field];
-    return Array.isArray(value) ? value.join(", ") : (typeof value === "string" ? value : "");
+    return Array.isArray(value) ? value.join(separator) : (typeof value === "string" ? value : "");
 }
-function callerReturnPath() {
-    const allowed = new Set(%(routes)s);
-    const path = window.location.pathname.replace(/\\/+$/, "") || "/";
-    return allowed.has(path) ? path : "/";
-}
-function CallerSignIn({label}) {
-    const [href, setHref] = useState("/auth/login");
-    useEffect(() => {
-        setHref("/auth/login?returnTo=" + encodeURIComponent(callerReturnPath()));
-    }, []);
+function CallerSignIn({label, route = "/"}) {
+    const href = "/auth/login?returnTo=" + encodeURIComponent(route);
     return createElement("a", {
         href, className: "caller-button caller-button-primary", "data-testid": "sign-in"
     }, label);
@@ -126,6 +122,7 @@ function callerSignOut() {
     const session = callerSessionStore.value;
     const done = () => {
         try { window.sessionStorage.clear(); } catch (error) {}
+        ++callerSessionStore.sequence;
         callerPublishSession(null);
         window.location.assign("%(login)s");
     };
@@ -187,6 +184,119 @@ function CallerDelayed({active, delay = 1000, children}) {
 }
 """
 
+SHELL_MENU_CODE = """
+function CallerShellMenu({children, page, narrow}) {
+    const [open, setOpen] = useState(false);
+    const button = useRef(null);
+    const nav = useRef(null);
+    const portal = useRef(null);
+    const focusContent = () => document.getElementById("caller-content")?.focus();
+    useEffect(() => {
+        if (open) {
+            nav.current.scrollTop = 0;
+            nav.current.scrollIntoView({block: "start"});
+        }
+    }, [open]);
+    useEffect(() => {
+        // The destination mounts after the old page (including its links) unmounts.
+        if (window.__callerFocusContent) {
+            delete window.__callerFocusContent;
+            focusContent();
+        }
+    }, [page]);
+    useEffect(() => {
+        const mobile = window.matchMedia(narrow);
+        let last = document.activeElement;
+        const remember = event => { last = event.target; };
+        const resize = () => {
+            if (mobile.matches && last === portal.current) {
+                // Keep the account trigger available for the portal's focus return.
+                setOpen(true);
+                return;
+            }
+            setOpen(false);
+            if (mobile.matches && nav.current.contains(last)) button.current.focus();
+            else if (!mobile.matches && last === button.current)
+                nav.current.querySelector("a").focus();
+        };
+        document.addEventListener("focusin", remember);
+        mobile.addEventListener("change", resize);
+        return () => {
+            document.removeEventListener("focusin", remember);
+            mobile.removeEventListener("change", resize);
+        };
+    }, [narrow]);
+    const dismiss = event => {
+        if (open && event.key === "Escape" && event.currentTarget.contains(event.target)) {
+            setOpen(false);
+            button.current.focus();
+        }
+    };
+    const select = event => {
+        const link = event.target.closest("a");
+        if (!open || !link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+            return;
+        setOpen(false);
+        if (link.pathname.replace(/\\/$/, "") === location.pathname.replace(/\\/$/, ""))
+            focusContent();
+        else window.__callerFocusContent = true;
+    };
+    return createElement(Fragment, null,
+        createElement("a", {className: "caller-skip", href: "#caller-content",
+            onClick: event => { event.preventDefault(); setOpen(false); focusContent(); }
+        }, "Skip to content"),
+        createElement("button", {
+            ref: button, type: "button", className: "caller-menu-button", "aria-expanded": open,
+            "aria-controls": "caller-sidebar", "aria-label": "Menu", onKeyDown: dismiss,
+            onClick: () => setOpen(!open)
+        }, createElement("span", {"aria-hidden": true}, "\\u2630")),
+        createElement("nav", {
+            ref: nav, id: "caller-sidebar", className: "caller-sidebar", "data-open": open,
+            "aria-label": "Main", onKeyDown: dismiss, onClick: select,
+            // React focus events bubble through the menu and dialog portals.
+            onFocus: event => {
+                portal.current = nav.current.contains(event.target) ? null : event.target;
+            }
+        }, children));
+}
+"""
+
+ENVIRONMENT_CODE = """
+function CallerEnvironment({card, children}) {
+    const session = useCallerSession();
+    if (!session?.environmentCode) return null;
+    const explanation = `${session.environmentName} · ${session.environmentDescription}`;
+    return createElement(ShellTooltip, {content: explanation},
+        createElement("span", {
+            className: card ? "caller-environment-card" : "caller-environment-pill",
+            tabIndex: 0, role: "group",
+            "aria-label": `Environment: ${session.environmentCode}, ${explanation}`
+        }, children));
+}
+"""
+
+BADGE_CLASSES = {variant: count_badge_classes(variant) for variant in get_args(BadgeVariant)}
+NAV_CODE = (
+    f"const callerBadgeClasses = {json.dumps(BADGE_CLASSES)};"
+    + """
+function CallerNavLink({page, route, label, current, children}) {
+    const session = useCallerSession();
+    if (!session?.pages.includes(page)) return null;
+    const badge = session.badges?.[page];
+    const name = badge ? `${label}, ${badge.accessibleText}` : label;
+    return createElement(ShellTooltip, {content: name},
+        createElement(ShellLink, {
+            to: route, className: "caller-nav-link", "data-testid": "nav-" + page,
+            "aria-current": current ? "page" : undefined, "aria-label": name
+        }, children, createElement("span", {className: "caller-nav-label"}, label),
+        badge && createElement("span", {
+            className: callerBadgeClasses[badge.variant], "aria-hidden": true
+        }, badge.variant === "live" && createElement("span", {className: "allegro-dot"}),
+        badge.text)));
+}
+"""
+)
+
 FRAME_CSS = f"""
 .caller-frame {{ display: grid; grid-template-columns: {SIDEBAR_WIDTH} minmax(0, 1fr);
   grid-template-rows: auto 1fr; min-height: 100vh; }}
@@ -226,10 +336,94 @@ FRAME_CSS = f"""
 }}
 """
 
+SHELL_CSS = f"""
+.caller-shell {{ grid-template-columns: {var("nav-w")} minmax(0, 1fr); }}
+.caller-shell::before {{ content: ""; position: fixed; inset: 0 0 auto; height: 2px;
+  background: {var("tempo")}; z-index: 10; pointer-events: none; }}
+.caller-skip {{ position: fixed; top: 8px; left: 8px; z-index: 11; padding: 8px 12px;
+  color: {var("fg")}; background: {var("surface")}; transform: translateY(-150%); }}
+.caller-skip:focus {{ transform: none; }}
+.caller-shell main {{ padding: 18px 24px 20px; }}
+.caller-shell .caller-content-flush {{ padding: 0; }}
+.caller-shell main, .caller-shell main :focus {{ scroll-margin-top: calc({var("top-h")} + 8px); }}
+.caller-shell main:focus-visible {{ outline-offset: -4px; }}
+.caller-shell .caller-sidebar {{ grid-area: 1 / 1 / 3 / 2; position: sticky; top: 0;
+  height: 100vh; overflow-y: auto; padding: 14px 12px 12px;
+  display: flex; flex-direction: column; }}
+.caller-shell .caller-sidebar > * {{ flex-shrink: 0; }}
+.caller-account {{ display: flex; align-items: center; gap: 8px; padding: 12px 6px;
+  margin-top: auto; border: 0; border-top: 1px solid {var("line")}; cursor: pointer;
+  background: none; text-align: start; color: {var("fg")}; font: inherit; }}
+.caller-account:hover {{ background: {var("hover")}; }}
+.caller-avatar {{ display: grid; place-items: center; flex: none; width: 32px; height: 32px;
+  border-radius: {var("r-pill")}; background: {var("avatar")}; color: {var("on-btn")};
+  font-size: {var("fs-12")}; font-weight: {var("fw-700")}; }}
+#caller-user {{ flex: 1; min-width: 0; }}
+.caller-name {{ display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: {var("fs-12")}; font-weight: {var("fw-700")}; }}
+.caller-roles {{ display: block; font-size: {var("fs-11-5")}; color: {var("fg-subtle")}; }}
+.caller-shell .caller-nav-group {{ margin: 16px 12px 6px; color: {var("fg-subtle")};
+  font-size: {var("fs-10-5")}; font-weight: {var("fw-700")}; }}
+.caller-shell .caller-sidebar .caller-nav-link {{ position: relative; min-height: 36px;
+  padding: 6px 12px; border-radius: {var("r-9")}; color: {var("fg-2")};
+  font-size: {var("fs-13-5")}; }}
+.caller-shell .caller-sidebar .caller-nav-link:hover {{ background: {var("hover")}; }}
+.caller-shell .caller-sidebar .caller-nav-link[aria-current] {{
+  color: {var("fg")}; background: {var("active-bg")}; }}
+.caller-shell .caller-nav-link[aria-current]::before {{ content: ""; position: absolute;
+  inset: 8px auto 8px 0; width: 3px; background: {var("tempo")}; }}
+.caller-nav-link .allegro-badge {{ margin-inline-start: auto; }}
+.caller-shell .caller-topbar {{ grid-area: 1 / 2 / 2 / -1; display: flex; align-items: center;
+  gap: 12px; position: sticky; top: 0; z-index: 2; min-height: {var("top-h")}; padding: 0 20px;
+  background: {var("top-bg")}; backdrop-filter: blur(12px);
+  border-bottom: 1px solid {var("line")}; }}
+.caller-separator {{ width: 1px; height: 22px; background: {var("line")}; }}
+.caller-environment-card, .caller-environment-pill, .caller-environment-tag {{
+  display: flex; align-items: center; gap: 8px; }}
+.caller-environment-card {{ padding: 8px 10px; margin: 12px 0; overflow-wrap: anywhere;
+  border: 1px solid {var("warn-line")}; border-radius: {var("r-10")};
+  background: {var("warn-ghost")}; }}
+.caller-environment-tag {{ flex: none; gap: 6px; min-height: 22px; padding: 0 7px;
+  color: {var("warn-ink")}; background: {var("warn-soft")}; border-radius: {var("r-6")};
+  font-weight: {var("fw-700")}; font-size: {var("fs-11")}; font-family: {var("mono")}; }}
+.caller-environment-pill .caller-environment-tag {{ border-radius: {var("r-pill")}; }}
+.caller-environment-tag::before {{ content: ""; width: 6px; height: 6px;
+  border-radius: {var("r-pill")}; background: {var("warn")}; }}
+.caller-breadcrumb {{ display: flex; align-items: center; gap: 8px; min-width: 0;
+  font-size: {var("fs-13")}; color: {var("fg-subtle")}; }}
+.caller-breadcrumb svg {{ flex: none; }}
+.caller-tenant {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.caller-breadcrumb [aria-current] {{ flex: none; font-weight: {var("fw-600")};
+  color: {var("fg")}; }}
+@media (min-width: {NARROW_BREAKPOINT_PX}px) and (max-width: {BREAKPOINT_RAIL_PX}px) {{
+  .caller-shell {{ grid-template-columns: {var("nav-w-rail")} minmax(0, 1fr); }}
+  .caller-shell .caller-sidebar {{ padding-inline: 6px; }}
+  .caller-shell .caller-sidebar a, .caller-shell .caller-sidebar .caller-nav-link,
+  .caller-account, .caller-environment-card {{ justify-content: center; padding-inline: 0; }}
+  .caller-environment-card {{ padding-block: 6px; }}
+  .caller-environment-card .caller-environment-tag {{ padding-inline: 4px; gap: 4px; }}
+  .caller-brand-text, .caller-environment-details, .caller-nav-label,
+  .caller-nav-link .allegro-badge, #caller-user, .caller-account .allegro-icon-button {{
+    display: none; }}
+  .caller-shell .caller-nav-group {{ visibility: hidden; height: 0; margin: 10px 0 0;
+    overflow: hidden; }}
+}}
+@media (width < {NARROW_BREAKPOINT_PX}px) {{
+  .caller-shell {{ grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; }}
+  .caller-breadcrumb > :not([aria-current]) {{ display: none; }}
+  .caller-shell .caller-topbar {{ gap: 8px; padding: 0 12px; }}
+  .caller-shell .caller-menu-button {{ display: inline-flex; position: sticky; top: 8px;
+    margin: 8px 0 8px 8px; z-index: 2; }}
+  .caller-shell .caller-sidebar {{ grid-area: 2 / 1 / 3 / -1; height: auto; position: static;
+    scroll-margin-top: {var("top-h")}; max-height: calc(100dvh - {var("top-h")}); }}
+  .caller-shell .caller-sidebar[data-open="false"] {{ display: none; }}
+  .caller-shell main {{ grid-area: 3 / 1 / 4 / -1; }}
+}}
+"""
+
 
 def _frame_code() -> str:
-    routes = "[" + ", ".join(f'"{route}"' for route in PAGE_ROUTES.values()) + "]"
-    return FRAME_CODE % {"routes": routes, "login": LOGIN_ROUTE}
+    return FRAME_CODE % {"login": LOGIN_ROUTE}
 
 
 class _FrameComponent(rx.Component):
@@ -248,22 +442,53 @@ class _FrameComponent(rx.Component):
 class SessionProbe(_FrameComponent):
     tag = "CallerSessionProbe"
     page: rx.Var[str]
+    title_stem: rx.Var[str]
+
+
+class _TooltipComponent(_FrameComponent):
+    def add_imports(self) -> ImportDict:
+        return {"@radix-ui/themes": [ImportVar(tag="Tooltip", alias="ShellTooltip", install=False)]}
+
+
+class Environment(_TooltipComponent):
+    tag = "CallerEnvironment"
+    card: rx.Var[bool]
+
+    def add_custom_code(self) -> list[str]:
+        return [ENVIRONMENT_CODE]
+
+
+class NavLink(_TooltipComponent):
+    tag = "CallerNavLink"
+    page: rx.Var[str]
+    route: rx.Var[str]
+    label: rx.Var[str]
+    current: rx.Var[bool]
+
+    def add_imports(self) -> ImportDict:
+        return {"react-router": [ImportVar(tag="Link", alias="ShellLink", install=False)]}
+
+    def add_custom_code(self) -> list[str]:
+        return [NAV_CODE]
 
 
 class SessionGate(_FrameComponent):
     tag = "CallerSessionGate"
     when: rx.Var[str]
     page: rx.Var[str]
+    pages: rx.Var[list[str]]
 
 
 class SessionText(_FrameComponent):
     tag = "CallerSessionText"
     field: rx.Var[str]
+    separator: rx.Var[str]
 
 
 class SignIn(_FrameComponent):
     tag = "CallerSignIn"
     label: rx.Var[str]
+    route: rx.Var[str]
 
 
 class LoginNotice(_FrameComponent):
@@ -283,6 +508,18 @@ class Redirect(_FrameComponent):
 class Menu(_FrameComponent):
     tag = "CallerMenu"
     label: rx.Var[str]
+
+
+class ShellMenu(_FrameComponent):
+    tag = "CallerShellMenu"
+    page: rx.Var[str]
+    narrow: rx.Var[str]
+
+    def add_imports(self) -> ImportDict:
+        return {"react": [ImportVar(tag="useRef")]}
+
+    def add_custom_code(self) -> list[str]:
+        return [SHELL_MENU_CODE]
 
 
 class Delayed(_FrameComponent):
@@ -355,6 +592,111 @@ def _top_bar(page: str) -> rx.Component:
     )
 
 
+def _environment(*, card: bool) -> rx.Component:
+    return Environment.create(
+        rx.el.span(
+            SessionText.create(field="environmentCode"), class_name="caller-environment-tag"
+        ),
+        rx.el.span(
+            rx.el.strong(SessionText.create(field="environmentName")),
+            rx.el.span(
+                SessionText.create(field="environmentDescription"),
+                display="block",
+                font_size=var("fs-11-5"),
+                color=var("fg-subtle"),
+            ),
+            class_name="caller-environment-details",
+        )
+        if card
+        else None,
+        card=card,
+    )
+
+
+def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
+    from management_app.components.profile import account_card
+
+    home = registry.pages[0]
+    links: list[rx.Component] = []
+    for group, entries in groupby(registry.pages, key=lambda page: page.group):
+        pages = list(entries)
+        if group:
+            links.append(
+                SessionGate.create(
+                    rx.el.div(group, class_name="caller-nav-group"),
+                    when="has_group",
+                    pages=[page.id for page in pages],
+                )
+            )
+        links.extend(
+            NavLink.create(
+                design_icon(cast(IconName, page.icon)),
+                page=page.id,
+                route=page.route,
+                label=page.label,
+                current=page.id == current,
+            )
+            for page in pages
+        )
+    return ShellMenu.create(
+        rx.link(
+            brand_mark("34px", var("r-10")),
+            rx.el.span(
+                rx.el.strong("Allegro", font_family=var("font-d"), font_size=var("fs-17")),
+                rx.el.span(
+                    "Voice and text agents",
+                    display="block",
+                    font_size=var("fs-11-5"),
+                    color=var("fg-subtle"),
+                ),
+                class_name="caller-brand-text",
+            ),
+            href=home.route,
+            aria_label=f"Allegro — {home.label}",
+        ),
+        _environment(card=True),
+        *links,
+        account_card(),
+        page=current,
+        narrow=f"(width < {NARROW_BREAKPOINT_PX}px)",
+    )
+
+
+@dataclass(frozen=True)
+class HeaderSlots:
+    search: rx.Component | None = None
+    draft: rx.Component | None = None
+    publish: rx.Component | None = None
+    help: rx.Component | None = None
+    notifications: rx.Component | None = None
+
+
+def _shell_header(page: Page, slots: HeaderSlots) -> rx.Component:
+    before = [item for item in (slots.search, slots.draft, slots.publish) if item is not None]
+    return cast(
+        rx.Component,
+        rx.el.header(
+            _environment(card=False),
+            rx.el.nav(
+                rx.el.span(
+                    SessionText.create(field="tenantDisplayName"), class_name="caller-tenant"
+                ),
+                design_icon("i-chev-r", size=14),
+                rx.el.span(page.breadcrumb, aria_current="page"),
+                aria_label="Breadcrumb",
+                class_name="caller-breadcrumb",
+            ),
+            rx.spacer(),
+            *before,
+            rx.el.span(class_name="caller-separator", aria_hidden="true") if before else None,
+            theme_toggle(),
+            slots.help,
+            slots.notifications,
+            class_name="caller-topbar",
+        ),
+    )
+
+
 def message_page(heading: str, text: str, *extra: rx.Component) -> rx.Component:
     return cast(
         rx.Component,
@@ -382,21 +724,36 @@ def _loading() -> rx.Component:
     )
 
 
-def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
+def frame(
+    page: str,
+    content: Callable[[], rx.Component],
+    *,
+    registry: Registry = RELEASE,
+    slots: HeaderSlots = HeaderSlots(),
+    flush: bool = False,
+) -> rx.Component:
     """The whole page for `page`: gate, login, no access, role required or the frame."""
     from management_app.components.session_warning import session_warning
     from management_app.pages.login import login_view
 
-    if page not in PAGE_ROUTES:
+    current = next((entry for entry in registry.pages if entry.id == page), None)
+    if current is None:
         raise ValueError("unknown_page")
+    chrome = (
+        (_shell_sidebar(registry, page), _shell_header(current, slots))
+        if registry.v2
+        else (_top_bar(page), _sidebar(page))
+    )
     return cast(
         rx.Component,
         rx.box(
-            rx.el.style(FRAME_CSS),
-            control_styles() if page in {"communities", "settings", "status"} else None,
-            SessionProbe.create(page=page),
+            rx.el.style(FRAME_CSS + (SHELL_CSS if registry.v2 else "")),
+            control_styles()
+            if registry.v2 or page in {"communities", "settings", "status"}
+            else None,
+            SessionProbe.create(page=page, title_stem=current.title if registry.v2 else ""),
             gate("loading", _loading()),
-            gate("anonymous", login_view()),
+            gate("anonymous", login_view(current.route)),
             gate(
                 "no_access",
                 rx.center(
@@ -414,8 +771,7 @@ def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
             gate(
                 "signed_in",
                 rx.box(
-                    _top_bar(page),
-                    _sidebar(page),
+                    *chrome,
                     rx.el.main(
                         LeaveNotice.create(),
                         gate(
@@ -427,12 +783,15 @@ def frame(page: str, content: Callable[[], rx.Component]) -> rx.Component:
                             page=page,
                         ),
                         gate("allowed", content(), page=page),
-                        padding=["20px 16px", "28px 32px"],
+                        id="caller-content" if registry.v2 else None,
+                        tab_index=-1 if registry.v2 else None,
+                        class_name="caller-content-flush" if registry.v2 and flush else None,
+                        padding=None if registry.v2 else ["20px 16px", "28px 32px"],
                         min_width="0",
                         role="main",
                     ),
-                    session_warning(),
-                    class_name="caller-frame",
+                    session_warning(current.route),
+                    class_name="caller-frame caller-shell" if registry.v2 else "caller-frame",
                 ),
                 page=page,
             ),

@@ -9,6 +9,7 @@ states are imported before that fork; moving those imports later breaks the fron
 
 import os
 from contextlib import AbstractContextManager, nullcontext
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 import reflex as rx
@@ -19,6 +20,7 @@ from starlette.types import ASGIApp
 
 from management_app import theme
 from management_app.health import create_health_api, lifecycle
+from management_app.page_registry import RELEASE, Registry
 from management_app.services.ports import ReadinessPort
 from management_app.settings import Settings
 
@@ -32,35 +34,24 @@ if TYPE_CHECKING:
     from management_app.state.editor_draft import EditorServices
 
 
-def index() -> rx.Component:
-    from management_app.components.frame import frame
-    from management_app.pages.dashboard import dashboard_content
-
-    return frame("dashboard", dashboard_content)
-
-
 def create_app(
     settings: Settings | None = None,
     *,
     dependencies: ReadinessPort | None = None,
     editor: EditorServices | None = None,
+    registry: Registry = RELEASE,
 ) -> rx.App:
-    from management_app.components.frame import REDIRECTS, redirect_page
+    from management_app.components.frame import frame, redirect_page
     from management_app.pages.login import login_page
 
     configuration = settings or Settings()
     api = editor.api if editor is not None else create_health_api(configuration, dependencies)
     if editor is not None:
         api.state.editor_services = editor
-        # States must register in the base context, so import them before the fork below.
-        from management_app.pages.community_agent import community_agent_page
-        from management_app.pages.settings import settings_page
-        from management_app.pages.status import status_page
-        from management_app.pages.test_console import test_console_page
-        from management_app.state.configuration_editor import ConfigurationEditorState
-        from management_app.state.settings import SettingsState
-        from management_app.state.status import StatusState
-        from management_app.state.test_console import TestConsoleState
+    selected = registry if editor is not None else RELEASE
+    pages = selected.pages if editor is not None else selected.pages[:1]
+    # State imports must register in the base context before the fork.
+    bindings = [(page, page.bind(selected)) for page in pages]
 
     registration = RegistrationContext.ensure_context()
     context: AbstractContextManager[object]
@@ -78,34 +69,17 @@ def create_app(
         )
         application.app_wraps[(5, "Overlay")] = _signed_in_overlay
         application.register_lifespan_task(lifecycle, api=api, settings=configuration)
-        application.add_page(index, route="/", title="Dashboard | Allegro")
-        application.add_page(login_page, route="/login", title="Sign in | Allegro")
+        for page, (content, on_load) in bindings:
+            application.add_page(
+                partial(frame, page.id, content, registry=selected),
+                route=page.route,
+                title="Allegro Console" if selected.v2 else f"{page.title} | Allegro",
+                on_load=on_load,
+            )
+            if page.route == "/":
+                application.add_page(login_page, route="/login", title="Sign in | Allegro")
         if editor is not None:
-            application.add_page(
-                community_agent_page,
-                route="/communities",
-                title="Community and Agent | Allegro",
-                on_load=ConfigurationEditorState.enter_view,
-            )
-            application.add_page(
-                test_console_page,
-                route="/test",
-                title="Test | Allegro",
-                on_load=TestConsoleState.enter_view,
-            )
-            application.add_page(
-                status_page,
-                route="/status",
-                title="Status | Allegro",
-                on_load=StatusState.load,
-            )
-            application.add_page(
-                settings_page,
-                route="/settings",
-                title="Settings | Allegro",
-                on_load=SettingsState.load,
-            )
-            for old, new in REDIRECTS.items():
+            for old, new in selected.redirects.items():
                 application.add_page(redirect_page(new), route=old, title="Allegro")
     return application
 
@@ -124,6 +98,7 @@ def _signed_in_overlay(stateful: bool) -> rx.Component | None:
 async def create_managed_app(
     settings: Settings | None = None,
     *,
+    registry: Registry = RELEASE,
     resources: ManagementResourcesFactory,
     authority: ManagementAuthority | None,
     request: ManagementRequest | None = None,
@@ -134,7 +109,11 @@ async def create_managed_app(
     from management_app.composition import compose_management
 
     return await compose_management(
-        settings or Settings(), request=request, resources=resources, authority=authority
+        settings or Settings(),
+        request=request,
+        resources=resources,
+        authority=authority,
+        registry=registry,
     )
 
 
@@ -169,11 +148,11 @@ def create_app_from_environment() -> ASGIApp:
     )
 
 
-def export_app() -> rx.App:
+def export_app(*, registry: Registry = RELEASE) -> rx.App:
     """The frontend export registers every page through a build-only stub (research R-12)."""
     from management_app.frontend_export import export_editor
 
-    return create_app(editor=export_editor())
+    return create_app(editor=export_editor(), registry=registry)
 
 
 app = export_app() if os.environ.get("CALLER_FRONTEND_EXPORT") == "1" else create_app()

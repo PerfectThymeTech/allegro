@@ -221,7 +221,7 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | File | Covers |
 |------|--------|
 | `test_shell.py` | Login page without a session |
-| `test_frame.py` | Sign-in gating, return paths, roles, navigation, session warning and re-sign-in, profile, responsive frame |
+| `test_frame.py` | Legacy and [isolated v2](management-frontend.md#console-v2-candidate) hosts: bookmarks, sign-in returns, roles, session renewal, keyboard account flow and responsive navigation in both themes |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
