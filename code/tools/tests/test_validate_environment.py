@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from synthetic_fixtures import synthetic_environment
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -450,3 +451,176 @@ def test_the_runtime_registration_must_differ_from_the_management_registration(b
 def test_the_management_role_name_is_required(base):
     mutate(base, "app_environment.identity.roles.management", "")
     assert ("app_environment.identity.roles.management", "missing") in problems(base)
+
+
+EVALUATION = "app_environment.synthetic_evaluation"
+
+
+@pytest.mark.parametrize("account", ["model", "language"])
+@pytest.mark.parametrize("length", [63, 64])
+def test_synthetic_account_label_boundary_before_provisioning(base, account, length):
+    import terraform_delivery
+
+    record = synthetic_environment()
+    label = "a" * length
+    record["names"][account] = label
+    mutate(base, EVALUATION, record)
+    report = validator.validate("int", base=base)
+    if length == 63:
+        assert not report.errors
+        return
+    assert [(e["setting"], e["problem"]) for e in report.errors] == [
+        (f"{EVALUATION}.names.{account}", "invalid_format")
+    ]
+    assert label not in str(report.errors)
+    with pytest.raises(terraform_delivery.EvidenceError) as refusal:
+        terraform_delivery.load_inputs("int", "app_environment", "tfplans", directory=base)
+    assert label not in str(refusal.value.findings)
+
+
+@pytest.mark.parametrize("mode", ["off", "enabled", "retire"])
+def test_synthetic_structure_is_not_a_deployment_decision(base, mode):
+    record = synthetic_environment()
+    if mode == "off":
+        record = {"mode": "off"}
+    elif mode == "retire":
+        record = {"mode": mode, "release": record["release"]}
+    mutate(base, EVALUATION, record)
+    assert not problems(base)
+
+
+def test_controller_is_closed_separate_and_inert_without_a_release(base):
+    path = "app_environment.synthetic_controller"
+    control = {
+        "digest": "sha256:" + "c" * 64,
+        "source_sha": "d" * 40,
+        "api_client_id": "00000000-0000-4000-8000-000000000040",
+        "owner_id": "101",
+        "reviewers": [103],
+    }
+    mutate(base, path, control)
+    assert problems(base)
+    record = synthetic_environment()
+    mutate(base, EVALUATION, record)
+    assert not problems(base)
+    for changes in (
+        {"digest": record["release"]["digest"]},
+        {"reviewers": [True]},
+        {"api_client_id": read(base)["environment"]["client_id"]},
+        {"untrusted-key": "not-echoed"},
+    ):
+        mutate(base, path, {**control, **changes})
+        assert problems(base)
+        assert "untrusted-key" not in str(problems(base))
+
+
+def test_duplicate_synthetic_field_is_rejected_at_load(base):
+    mutate(base, EVALUATION, {"mode": "off"})
+    path = base / "int/int.tfvars.json"
+    path.write_text(path.read_text().replace('"mode": "off"', '"mode": "enabled", "mode": "off"'))
+    assert problems(base) == {("$", "duplicate_key")}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [None, False, {}, {"mode": "disabled"}, {"mode": "off", "capacity": 2}, {"mode": "retire"}],
+)
+def test_invalid_synthetic_mode_cannot_silently_disable_or_retire(base, value):
+    mutate(base, EVALUATION, value)
+    assert any(key.startswith(EVALUATION) for key, _ in problems(base))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("region", "eastus"),
+        ("language_tier", "unknown"),
+        ("capacity", True),
+        ("capacity", 0),
+        ("names.job", "invalid/name"),
+        ("names.model", "fixture-language"),
+        ("names.storage", "invalid-name"),
+        ("sizing", []),
+        ("release", KeyError),
+        ("release.repository_id", 123),
+        ("release.source_sha", "a" * 39),
+        ("release.source_sha", "0" * 40),
+        ("release.control_sha", "A" * 40),
+        ("release.digest", "latest"),
+        ("release.pr", True),
+        ("release.review_id", 0),
+        ("release.workflow", "../workflow.yml"),
+        ("release.run_id", -1),
+        ("release.attempt", 2),
+        ("release.attempt", True),
+        ("release.artifact_id", 1.5),
+        ("release.checksum", "sha256:" + "b" * 64),
+        ("release.profile", "arbitrary"),
+        ("release.fixture_hash", "x" * 64),
+        ("release.expected_counts.cases", 0),
+        ("release.expected_counts.checks", False),
+        ("release.expected_calls.detection", 0),
+        ("release.image", "example.invalid/evaluator"),
+        ("release.scan", "skipped"),
+        ("release.model_version", "latest"),
+    ],
+)
+def test_synthetic_invalid_fields_are_identified(base, field, value):
+    mutate(base, EVALUATION, synthetic_environment())
+    mutate(base, f"{EVALUATION}.{field}", value)
+    assert f"{EVALUATION}.{field}" in {key for key, _ in problems(base)}
+
+
+def test_retirement_also_requires_the_original_release_shape(base):
+    release = synthetic_environment()["release"]
+    release.update(repository_id=1, attempt=2, checksum=release["digest"])
+    mutate(base, EVALUATION, {"mode": "retire", "release": release})
+    assert {setting for setting, _ in problems(base)} == {
+        f"{EVALUATION}.release.{field}" for field in ("repository_id", "attempt", "checksum")
+    }
+
+
+@pytest.mark.parametrize("field", ["environment.name", "environment.location"])
+def test_only_int_in_sweden_central_can_opt_in(base, field):
+    mutate(base, EVALUATION, synthetic_environment())
+    mutate(base, field, "dev" if field.endswith("name") else "eastus")
+    assert (EVALUATION, "unsupported_environment") in problems(base)
+
+
+def test_evaluation_names_must_not_alias_existing_resources(base):
+    data = read(base)
+    app = data["app_environment"]
+    record = synthetic_environment()
+    record["names"].update(
+        language=app["model"]["account_name"],
+        controller=app["container_apps"]["runtime"]["app_name"],
+        storage=data["state"]["storage_account_name"],
+    )
+    mutate(base, EVALUATION, record)
+    assert problems(base) >= {
+        (f"{EVALUATION}.names.{field}", "must_differ")
+        for field in ("language", "controller", "storage")
+    }
+
+
+@pytest.mark.parametrize("ref", ["../file", "https://example.invalid/?sig=value", "x\nlog", ""])
+def test_synthetic_references_are_opaque(base, ref):
+    record = synthetic_environment()
+    record["evidence"][-1]["value_or_ref"] = ref
+    mutate(base, EVALUATION, record)
+    assert f"{EVALUATION}.evidence.sizing.value_or_ref" in {key for key, _ in problems(base)}
+
+
+def test_unknown_synthetic_keys_and_categories_are_not_echoed(base):
+    record = synthetic_environment()
+    record["release"]["untrusted_token"] = "untrusted_value"
+    record["evidence"][0]["category"] = "untrusted_category"
+    record["sizing"]["workloads"]["ci"]["untrusted_override"] = 1
+    mutate(base, EVALUATION, record)
+    errors = validator.validate("int", base=base).errors
+    assert "untrusted" not in json.dumps(errors)
+    assert {e["setting"] for e in errors} >= {
+        f"{EVALUATION}.release",
+        f"{EVALUATION}.evidence",
+        f"{EVALUATION}.sizing.workloads.ci",
+    }

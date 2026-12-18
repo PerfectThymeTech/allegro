@@ -1,3 +1,8 @@
+output "evaluation_services" {
+  description = "Private synthetic model and Language services for same-root consumption, absent when disabled."
+  value       = local.evaluation_services
+}
+
 output "environment_manifest" {
   description = "Non-secret description of the deployed environment for the environment check. It holds no secret value."
   value = {

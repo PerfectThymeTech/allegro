@@ -35,7 +35,8 @@ flowchart TD
   the run, the inputs and a one-day window. The workflow prints the hash and the number of changes, never the plan.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`. The one exception is the replacement of the text model deployment
+  `destroy` or the [narrow evaluation retirement](#protected-evaluation-delivery).
+  The one replacement exception is the text model deployment
   (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
   replace a deployment to rename it.
 - **Failure.** A failed step prints `terraform_delivery_failed` with a fixed `reason` code, for example
@@ -76,6 +77,140 @@ run changes nothing, and periodically to find drift.
 `destroy: true` plans the removal of `app_environment` or `bootstrap` and still needs the protected apply. It is
 refused for `state`. Remove `app_environment` before `bootstrap`.
 
+## Protected evaluation delivery
+
+Keep the [optional inputs](../environments.md) absent until separately authorized.
+The existing hosted application workflow is the only delivery path. It refuses
+evaluation changes without the trusted publication verifier, protected approvals
+and a healthy existing foundation. No controller, promotion or live behavior
+is verified by the offline tests.
+
+1. Verify the [tenant prerequisite](#synthetic-control-api-prerequisite). Use
+   `int` with required individual platform-owner reviewers, self-review and
+   admin bypass disabled. Missing protection metadata blocks delivery. Review
+   both image bindings, the controller's code, permissions and exposure, and
+   the dated evidence and recalculated sizing on main. The calculation date must
+   be on or after every evidence, workload source and price observation, even
+   with a recomputed fingerprint. Both plan and apply check this. The controller reviewer
+   must be independent of its author. The shared publication verifier must
+   authenticate this review and both promotions; input fields cannot certify them.
+   The separate controller promotion needs an `int` environment review
+   `synthetic-control <source_sha> <digest> <configuration_sha256> permissions exposure`.
+   Re-promote with fresh independent approval for each changed configuration
+   even if the controller source and digest stay fixed. Retain the run references:
+   exactly one successful promotion must match that tuple across complete results.
+   Other configurations do not qualify. Duplicate matches, unavailable history
+   or more than 1,000 filtered runs block delivery; never choose the newest by default.
+   The trusted main publishers must finish a hosted `verified-<hash>` job only
+   after archive, scan and anonymous digest checks. For the controller the hash
+   is the digest without `sha256:`; for the evaluator it is SHA-256 of the
+   sorted, compact release JSON. Missing jobs, expired artifacts or unavailable
+   authenticated metadata block delivery. The workflow wiring is separate.
+   Plan and apply use the profile in the independently verified release binding,
+   never a dispatch option or candidate label. Smoke must match the exact
+   trusted fixture hash, one case, three checks and one call to each provider
+   operation. Allow at
+   least 206 input and 64 output tokens, 270 context and per-call tokens,
+   one 62-character document and 198 request bytes. Review changes to these
+   bounds together with the fixture and serialization. The `suite` profile
+   binds a separately reviewed fixture hash, case/check totals and per-operation
+   call totals to its own release. The model total must match the reviewed
+   schedule (maximum 500), and detection and PII totals must fit the CI sizing.
+   The smoke fixture cannot be promoted as a suite. Unknown profiles or
+   mismatched provenance, sizing or signed receipts fail closed.
+   Both builds use `code/` as context with Dockerfile-specific allowlists.
+   Pass only a credential-free package index via BuildKit's `package_index`
+   mount for hash-checked installs, never an authenticated URL or access token.
+   Do not embed private feed settings in source, build arguments or images.
+2. Obtain the configuration SHA-256 with the existing `--operation check` on the
+   exact checkout, root, environment and plan container. On the first attempt
+   only, approve the protected plan job with the environment review comment
+   `synthetic-plan <configuration_sha256> run-control <main_sha>`. Review the private plan.
+   Confirm evidence and sizing at apply with
+   `synthetic-apply <configuration_sha256> run-control <main_sha> <plan_sha256>`.
+   Name the full protected main SHA of this delivery, not the earlier publisher.
+   Retirement omits `run-control <main_sha>` because it promotes no dispatch.
+   These are authenticated **environment reviews**, not PR comments. Restart
+   from a fresh dispatch if inputs, evidence or approvals change.
+3. Both operations check the current release and freeze the prior controller
+   at its state-derived HTTPS origin. Initial creation needs an existing
+   application environment and no prior allocation. An occupied, incomplete
+   or ambiguous state stops delivery. Reject mixed drift or unrelated changes.
+   Recheck the saved plan before apply. Leave admission frozen even on success.
+   Neither job unfreezes it. **Activation is blocked in code** pending
+   [#250](https://github.com/PerfectThymeTech/allegro/issues/250) (one Start
+   bound to one execution under verified permissions) and
+   [#251](https://github.com/PerfectThymeTech/allegro/issues/251) (reviewed
+   preservation-only saved plans). `unfreeze` stops before consuming approval;
+   no input or approval can lift these holds. Reject unrelated application
+   changes while enabled. Do not disable evaluation to bypass retirement or
+   move a protected resource to another address. After both changes are
+   implemented, evidenced and independently reviewed, protected enablement must
+   confirm the same applied binding, verified alert routing and reviewed cost
+   controls with `synthetic-unfreeze <configuration_sha256> run-control <main_sha> <plan_sha256>`;
+   this is not a dispatch option or an instruction to enable now. A separately
+   reviewed downstream job in the **same run and first attempt** must call the
+   delivery helper's `--operation unfreeze` with the original plan checksum.
+   Shared workflow wiring is not present here. After apply, protected delivery
+   writes a create-only `applied.json` alongside the private plan, binding its
+   manifest and the hash of the resulting Terraform state view. Approval already
+   present at that point is invalid. Require exactly one successful `deploy / apply`
+   job (including its environment check) at the same SHA, unchanged state and a
+   still-valid plan. Recheck the frozen controller, sizing, costs and alerts.
+   The create-only `activation.json` consumes the approval before the maintenance
+   request. Neither marker proves activation. On uncertain delivery, confirm
+   actual admission state, freeze through protected delivery and restart review;
+   never delete a marker or retry an ambiguous activation.
+
+   **Dispatch evidence (offline only).** Independently authenticate the current
+   protected deployment version and promotion. Bind the SHA-256 of the original
+   `environment_manifest` bytes (1 to 65,536 bytes) and the exact run-control
+   SHA to the repository, workflow, tenant, `int` subscription, resource group,
+   Container Apps environment, controller name, image and API identity, dispatch
+   client, release digest and sizing fingerprint. This is not the plan manifest.
+   Verify before parsing or choosing the controller origin. Recheck the same
+   promotion after review, before requesting tokens. No trusted reader is wired:
+   absent, stale or changed proof blocks dispatch. A hash sent alongside a
+   replacement manifest cannot authorize it. Do not repair it from caller input.
+
+   **Application-only preservation is offline only (#251).** A frozen,
+   idle allocation must match the reviewed inventory, service outputs, state
+   lineage and serial, network, DNS, monitoring and effective access including
+   inherited grants. The only eligible writes are reviewed immutable image
+   digest changes on the existing runtime or management app and corresponding
+   manifest entries. A verified no-op issues no apply. Other application
+   resources, including any foundation resources, must remain unchanged;
+   no consumer grant is eligible. This rule does not require the independent
+   #183 foundation to be absent and does not alter ordinary off-mode delivery.
+
+   The delivery SHA still identifies the checkout, owner review and saved
+   plan. It does not replace the deployed `RUN_CONTROL_SHA` on an unchanged
+   release and controller image. Before planning, verify the single deployed
+   binding against the independently reviewed and freshly observed controller
+   environment. Keep that binding through apply and repeat the proof under
+   freeze. Reject missing, duplicate, stale or conflicting evidence; never
+   retry a failed preservation check as a promotion. Only initial deployment
+   or an explicitly reviewed, isolated release or controller image rotation
+   can install a new dispatch revision. A later main commit alone cannot.
+
+   The private version 2 manifest binds `class: preserve` and `boundary_sha256`
+   alongside the existing whole-configuration, run, checksum and expiry
+   controls. Apply requires fresh independent proof under the same exclusive
+   freeze and recomputes the class from the exact saved bytes. This class
+   produces no activation receipt. The live proof source is unavailable:
+   refuse rather than use plan data, a flag or a mock as owner evidence.
+   On missing proof, changed state or uncertain apply, keep admission frozen,
+   reconcile state and access with the delivery owner and restart review
+   with a new plan. Never retry an uncertain write, turn evaluation off to
+   bypass the guard, or mix application changes with rotation or retirement.
+4. To retire, retain the controller binding and supply `retire` with the exact
+   prior release. Require positive idle confirmation and zero dependent consumers.
+   Review only deletion of the exact evaluation inventory from remote state
+   and removal of its service output. A changed ID, unknown consumer count,
+   new write or replacement blocks retirement. Never use omission, `off`,
+   a whole-root destroy or direct state edits to bypass retirement. After
+   verified retirement remove both optional inputs.
+
 ## Administrative steps
 
 Steps outside Terraform, each documented, owned and verified (Constitution Principle VIII). Every step listed here
@@ -106,6 +241,111 @@ Neither kind is an alternative infrastructure-as-code tool. Each is listed below
 | Delete the test authority item `browser-test-authority-v1` | Only to roll the runtime back past feature 008 (authority 1.1.0), with no test active | Platform owner | [Runtime rollback across authority 1.1.0](scaling.md#runtime-rollback-across-authority-110) |
 | Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (Managed Identity Contributor on the deployment identity) | [Renaming the repository](#renaming-the-repository) |
 | Copy the int-pinned tags without changing digests. For a mirror, run `ci.py prepare` first, then use `--no-sync`; for CI or the public index, use `--locked`. Check Buildx in the temporary Docker session before running `copy_int_images.py`. | Once, after the first successful public publication under `ghcr.io/perfectthymetech/allegro/*` and before the next int deploy | Maintainer with read access to the sources and both destinations for preview. Only `--apply` also requires write access to both destination packages. | [One-time copy of the int tags](image-publishing.md#one-time-copy-of-the-int-tags) |
+
+## Synthetic control API prerequisite
+
+Evaluation is off by default. Do not enable the existing environment's public access
+to accommodate it. The checked-in `int` foundation already permits external ingress.
+Both the proposed configuration and the prior deployed state must support it;
+on a private foundation, refuse evaluation rather than opening the environment
+or relaxing application ingress rules. Only the control app needs external HTTPS; it must authenticate
+every route. The supervisor job has no ingress. Both providers and the regional
+admission container are private. Terraform creates the container through ARM, not
+the Blob data plane. This storage is **not** the Terraform backend.
+
+Before proposing an enabled plan, the directory administrator checks an **existing**,
+dedicated, single-tenant Entra API and enterprise application in the deployment tenant.
+Preview with read-only `az ad app show --id <api-client-id>` and
+`az ad sp show --id <api-client-id>` in that tenant. Check `AzureADMyOrg`,
+`api://<api-client-id>`, v2 access tokens, and an `optionalClaims.accessToken`
+entry with `name: idtyp` on the **API** application (not on the callers).
+Require no delegated access, credentials or redirect URIs, and no reuse of
+runtime or management audiences. Record only the
+client ID in `app_environment.synthetic_controller.api_client_id`. If missing,
+ambiguous or incorrect, stop. Directory creation/repair requires a separately
+reviewed, tested, idempotent administrator script with preview and rollback per
+the checklist above. The existing application registration script does not set
+up this API. Never grant directory writes to delivery or evaluation.
+
+Verify the immutable GitHub owner and repository IDs, `int-evaluation` main-only
+policy, no bypass or self-review, and the exact federated subject. Once the caller
+identities exist, verify tokens actually issued for this API to dispatch, job and
+maintenance before signing off delivery or activating admission. Each token must
+have `idtyp=app`, no `scp`, and the expected tenant, audience and route-specific
+principal. Verify that other callers and cross-route requests are rejected. Record
+the check outcomes, not the tokens.
+Verify effective assignments including inherited ones. Only the controller can
+start the job: its role cannot enforce a bodyless Start. Review the actual code,
+digest promotion, ingress, rights and cost separately. Language's `analyze-text`
+permission covers the operation; enforce English detection and PII only in the job.
+If verification fails, keep admission frozen. To roll back, confirm shutdown and
+retire through protected delivery before the directory administrator removes
+dedicated access or registration via its owning procedure. Never delete shared
+identities or remove Terraform-managed bindings in the directory.
+
+The controller reads one private `admission/slot.json` record and updates it
+only by ETag under an infinite Blob lease. It never creates or resets a missing record. A separately authorized
+first deployment needs a private initialization procedure for the new, unused
+container: frozen, fence and exposure zero, empty `charges`, `rate_history` and used markers,
+no run, verified consumer count, and alerts unverified. Only deployment may
+create the slot with `If-None-Match: *`. On that creation ETag, acquire the
+infinite lease (`x-ms-lease-action: acquire`, `x-ms-lease-duration: -1`,
+`If-Match` set to the creation ETag). Propose the UUIDv5 URL-namespace ID
+of the exact HTTPS slot URL followed by `#` and the quoted ETag. Verify the
+returned lease ID and read back the same frozen record and ETag under lease
+before any further initialization. A conflict, lost reply or changed record
+blocks use; never retry by overwriting the slot or assuming acquisition.
+This is modeled offline only, not a controller startup action.
+The ID is a continuity check, not a credential. Each read requires
+both that lease and the matching ETag. After each conditional write, change the
+lease to the new ETag's ID under `If-Match`; this preserves `Last-Modified`.
+Use the same protocol for protected initialization updates. A restored copy,
+missing lease or interrupted rotation must block admission, including after
+restart. Escalate to the platform owner for reconciliation; never break or
+reacquire a lease to force recovery. This assumes the authorized storage owner
+does not roll back both the record and lease together. Before activation, verify routing and
+bind the review to the hash of the deployed controller's release and sizing
+projection. Missing initialization, uncertain history or a changed projection
+blocks use. Never recreate a lost record to clear a run. A signed receipt and
+timely workflow confirmation decide the outcome, not a Start response or a
+clean exit. Even after success, retain the slot until the exact named execution
+has corroborating terminal status, end time, expected exits and no pending calls.
+
+Confirmation consumes the projection once. The conditional decision write is
+not a pass by itself: read the same Blob version over the private connection
+and check `Last-Modified` against the original deadline, reserving two seconds
+for HTTP date precision and clock uncertainty. Verify clock alignment and
+header availability before enabling. Missing, inconsistent or late timing
+evidence fails closed. Cleanup preserves the resolved outcome; never recover
+a passing workflow from the slot after losing the final reply.
+
+The regional workspace watches controller events keyed by opaque `execution_ref`.
+Emit `admitted`, `completed`, `failure`, `dependency_failure` and `quarantine`;
+report numeric `elapsed_seconds`, `cpu_percent`, `memory_percent`, `period_exposure`
+(the reviewed currency and rolling period) and `residual_per_hour`, never sample
+content. An admission without completion after 30 minutes alerts independently
+of the verdict. Before enabling, verify ingestion and the existing action group's
+recipient and escalation routing. Alert delays or missing telemetry must never
+extend the deadline or release the slot. Cost alerts are not billing caps.
+
+The slot retains timestamped planned charges across releases. Count admissions
+strictly newer than `now - period_hours` plus the proposed run. Keep an outstanding
+reservation even past that boundary. The planned charge covers the first
+`evaluation_seconds` from admission, even on early cancellation. Accrue the
+original residual hourly rate from the end of that interval, **not** from the
+dispatch deadline. Estimate through now while work is uncertain; settle once
+against the corroborated end time, not the later observation time. A projected threshold
+hit freezes admission; a declined run incurs no reservation. Escalate to the
+reviewed owner and backup, reconcile actual Azure charges, and obtain a fresh
+protected unfreeze. Time alone never clears a freeze. A currency change, missing
+history or widening the period into discarded history blocks use; do not reset
+the slot to work around it.
+
+Keep `rate_history` across runs, restarts and release changes. Model, detection
+and PII each use rolling 60-second and one-second windows; per-run counters
+are separate. Count a reservation even if unsent, and count a completed or
+remotely cancelled request from settlement so delayed sends do not shorten the
+window. Never initialize an empty history to recover an existing slot.
 
 ## Renaming the repository
 

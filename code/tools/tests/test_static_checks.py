@@ -1587,6 +1587,534 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     assert "id-token" not in source
 
 
+@pytest.fixture
+def synthetic_jobs(monkeypatch):
+    """Resolved job inputs and ordered operations, not an executable Actions workflow."""
+    from synthetic_fixtures import github_responses, synthetic_environment
+
+    monkeypatch.syspath_prepend(str(SCRIPTS.parent))
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    monkeypatch.syspath_prepend(str(SCRIPTS.parents[2] / "tooling/ci"))
+    from scripts import synthetic_control as caller
+
+    record = synthetic_environment()
+    release = record["release"]
+    github = github_responses()
+    github["pull"]["merged"] = False
+    github["prepare"] = {
+        **github["dispatch"],
+        "id": release["run_id"],
+        "head_sha": release["control_sha"],
+        "conclusion": "success",
+    }
+    trusted = {
+        "runs-on": "ubuntu-24.04",
+        "timeout-minutes": 30,
+        "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+        "ref": github["prepare"]["head_sha"],
+        "persist-credentials": False,
+    }
+    jobs = {
+        "build": {
+            **trusted,
+            "permissions": {"contents": "read"},
+            "ref": github["pull"]["head"]["sha"],
+            "steps": ["verify-head", "build-oci", "upload-artifact"],
+        },
+        "publish": {
+            **trusted,
+            "needs": "build",
+            "permissions": {"actions": "read", "packages": "write"},
+            "steps": [
+                "verify-artifact",
+                "scan-secrets",
+                "scan-high-critical",
+                "push",
+                "verify-pull",
+            ],
+            "image": f"{release['image']}@{release['digest']}",
+        },
+        "run": {
+            **trusted,
+            "ref": github["dispatch"]["head_sha"],
+            "approval": caller.approval_key(github["dispatch"], record),
+            "permissions": {
+                "contents": "read",
+                "actions": "read",
+                "pull-requests": "read",
+                "id-token": "write",
+            },
+            "environment": "int-evaluation",
+            "steps": ["POST /v1/runs", "GET /v1/runs/{ref}", "POST /v1/runs/{ref}/confirm"],
+        },
+    }
+    return record, github, jobs
+
+
+def _check_synthetic_jobs(record, github, jobs):
+    import check_action_pins
+    import synthetic_publication as publication
+    from synthetic_fixtures import RUN_CONTROL_SHA, fixed_clock
+
+    from scripts import synthetic_control as caller
+
+    release, dispatch = record["release"], github["dispatch"]
+    publication.review(release, github)
+    assert set(jobs) == {"build", "publish", "run"}
+    for job in jobs.values():
+        assert job["runs-on"] == "ubuntu-24.04" and 0 < job["timeout-minutes"] <= 30
+        assert job["uses"].startswith("actions/checkout@")
+        assert not check_action_pins.problems_in("uses: " + job["uses"])
+        assert job["persist-credentials"] is False
+        assert not ({"env", "secrets", "container", "services"} & job.keys())
+    build, publish, run = jobs["build"], jobs["publish"], jobs["run"]
+    publication.check_permissions("build", build["permissions"])
+    assert "environment" not in build and build["ref"] == release["source_sha"]
+    assert build["steps"] == ["verify-head", "build-oci", "upload-artifact"]
+    publication.check_permissions("publish", publish["permissions"])
+    publication.artifact_binding(release, github["artifact"])
+    assert publish["needs"] == "build" and "environment" not in publish
+    assert publish["ref"] == release["control_sha"]
+    assert publish["image"] == f"{release['image']}@{release['digest']}"
+    first, *scans, push, last = publish["steps"]
+    assert (first, push, last) == ("verify-artifact", "push", "verify-pull")
+    assert sorted(scans) == ["scan-high-critical", "scan-secrets"]
+    binding = caller.digest(release)
+    verified = {
+        "name": f"verified-{binding}",
+        "head_sha": publish["ref"],
+        "labels": [publish["runs-on"]],
+        "conclusion": "success",
+    }
+
+    def fetch_jobs(path):
+        assert path == f"actions/runs/{release['run_id']}/attempts/1/jobs?per_page=100"
+        return {"total_count": 1, "jobs": [verified]}
+
+    publication.publisher(
+        fetch_jobs,
+        github["prepare"],
+        release["control_sha"],
+        release["workflow"],
+        binding,
+    )
+    assert run["environment"] == caller.ENVIRONMENT and run["ref"] == dispatch["head_sha"]
+    assert run["permissions"] == {
+        "contents": "read",
+        "actions": "read",
+        "pull-requests": "read",
+        "id-token": "write",
+    }
+    inputs = {"operation": "run", "pr": release["pr"], "sha": release["source_sha"]}
+    now = fixed_clock(120).timestamp()
+    grant = caller.grant(dispatch, inputs, record, run["approval"], now, RUN_CONTROL_SHA)
+    ref = grant["execution_ref"]
+    projection = caller.summary(grant, "pass")
+    calls = []
+
+    def controller(method, path, body):
+        assert len(calls) < 3
+        calls.append(f"{method} {path}")
+        if path == "/v1/runs":
+            assert body == grant
+            return {"status": "pending", "execution_ref": ref}
+        if path == f"/v1/runs/{ref}":
+            return {"status": "pending", "projection": projection}
+        assert path == f"/v1/runs/{ref}/confirm"
+        assert body == {"projection": caller.digest(projection)}
+        return projection
+
+    assert caller.observe(grant, controller, lambda: now, lambda _: None) == projection
+    assert calls == [step.format(ref=ref) for step in run["steps"]]
+
+
+def test_synthetic_jobs_accept_reviewed_unmerged_head(synthetic_jobs):
+    record, github, jobs = synthetic_jobs
+    assert not github["pull"]["merged"]
+    assert jobs["build"]["ref"] != jobs["publish"]["ref"]
+    assert jobs["run"]["ref"] != jobs["publish"]["ref"]
+    _check_synthetic_jobs(record, github, jobs)
+
+
+def test_synthetic_jobs_reject_later_unreviewed_main_even_with_matching_approval(synthetic_jobs):
+    from scripts import synthetic_control as caller
+
+    record, github, jobs = synthetic_jobs
+    github["dispatch"]["head_sha"] = jobs["run"]["ref"] = "1" * 40
+    jobs["run"]["approval"] = caller.approval_key(github["dispatch"], record)
+    with pytest.raises(ValueError, match="synthetic_request_refused"):
+        _check_synthetic_jobs(record, github, jobs)
+
+
+@pytest.mark.parametrize(
+    "job, changes",
+    [
+        ("build", {"runs-on": "self-hosted"}),
+        ("build", {"uses": "actions/checkout@main"}),
+        ("build", {"ref": "refs/pull/101/merge"}),
+        ("build", {"persist-credentials": True}),
+        ("build", {"permissions": {"contents": "read", "id-token": "write"}}),
+        ("build", {"permissions": {"contents": "read", "packages": "write"}}),
+        ("build", {"env": {"AZURE_CLIENT_ID": "unexpected"}}),
+        ("publish", {"ref": "a" * 40}),
+        ("publish", {"image": "ghcr.io/perfectthymetech/allegro/synthetic-evaluation:latest"}),
+        ("publish", {"steps": ["verify-artifact", "push", "verify-pull"]}),
+        ("publish", {"steps": ["verify-artifact", "scan-secrets", "push", "verify-pull"]}),
+        ("publish", {"steps": ["verify-artifact", "scan-high-critical", "push", "verify-pull"]}),
+        ("publish", {"permissions": {"actions": "read", "packages": "write", "id-token": "write"}}),
+        ("run", {"environment": "int"}),
+        ("run", {"approval": ""}),
+        ("run", {"ref": "a" * 40}),
+        ("run", {"permissions": {"contents": "write", "id-token": "write"}}),
+        ("run", {"steps": ["POST /v1/runs", "GET /v1/runs/{ref}"]}),
+        ("run", {"steps": ["az containerapp job start"]}),
+    ],
+)
+def test_synthetic_jobs_reject_unsafe_handoffs(synthetic_jobs, job, changes):
+    record, github, jobs = synthetic_jobs
+    jobs[job].update(changes)
+    with pytest.raises((AssertionError, ValueError)):
+        _check_synthetic_jobs(record, github, jobs)
+
+
+def test_synthetic_jobs_reject_another_prepare_run(synthetic_jobs):
+    record, github, jobs = synthetic_jobs
+    github["prepare"]["id"] += 1
+    with pytest.raises(AssertionError):
+        _check_synthetic_jobs(record, github, jobs)
+
+
+@pytest.mark.parametrize(
+    "stage, changes",
+    [
+        ("prepare", {"event": "pull_request_target"}),
+        ("prepare", {"head_branch": "feature"}),
+        ("dispatch", {"event": "pull_request"}),
+        ("dispatch", {"event": "push"}),
+        ("dispatch", {"head_branch": "feature"}),
+        ("dispatch", {"repository": {"id": 42, "full_name": "fork/allegro"}}),
+        ("dispatch", {"id": 106}),
+    ],
+)
+def test_synthetic_jobs_require_trusted_manual_dispatch(synthetic_jobs, stage, changes):
+    record, github, jobs = synthetic_jobs
+    github[stage].update(changes)
+    with pytest.raises(ValueError):
+        _check_synthetic_jobs(record, github, jobs)
+
+
+def test_synthetic_caller_keeps_existing_delivery_paths_separate():
+    workflows = SCRIPTS.parents[2] / ".github/workflows"
+
+    def load(name):
+        source = (workflows / name).read_text(encoding="utf-8")
+        assert "synthetic-evaluation" not in source and "synthetic-control" not in source
+        assert "synthetic_control.py" not in source and "containerapp job start" not in source
+        return yaml.load(source, Loader=yaml.BaseLoader)
+
+    caller = load("terraform-app-environment.yml")
+    permissions = {"contents": "read", "actions": "read", "id-token": "write"}
+    assert set(caller["on"]) == {"workflow_dispatch"}
+    assert caller["permissions"] == permissions
+    deploy = caller["jobs"]["deploy"]
+    assert deploy["uses"] == "./.github/workflows/terraform-deploy.yml"
+    assert deploy["with"]["root"] == "app_environment"
+    assert '["ubuntu-24.04"]' in deploy["with"]["runner_labels"]
+    delivery = load("terraform-deploy.yml")
+    assert set(delivery["on"]) == {"workflow_call"}
+    assert set(delivery["jobs"]) == {"plan", "apply"}
+    assert all(job["permissions"] == permissions for job in delivery["jobs"].values())
+    assert "pull_request" in load("ci.yml")["on"]
+    images = load("images.yml")
+    assert set(images["on"]) == {"push", "workflow_dispatch"}
+    assert images["jobs"]["publish"]["permissions"] == {"contents": "read", "packages": "write"}
+    assert images["on"]["push"] == {"branches": ["main"], "tags": ["v*"]}
+    assert images["jobs"]["publish"]["strategy"]["matrix"]["include"] == [
+        {"image": "runtime", "context": "code/backend"},
+        {"image": "management", "context": "code/management"},
+    ]
+
+
+def test_synthetic_runbook_opens_with_deployment_map_then_run_sequence(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from verify_docs import validate_documents
+
+    root = SCRIPTS.parents[2]
+    path = root / "docs/runbooks/synthetic-evaluation.md"
+    opening = path.read_text(encoding="utf-8").split("\n## ", 1)[0]
+    topology, sequence = (diagram.source for diagram in validate_documents([path], root)[:2])
+    assert topology in opening and sequence in opening
+    assert topology.startswith("flowchart LR")
+    assert (
+        topology.index("GitHub")
+        < topology.index("Azure control plane")
+        < topology.index("Private workload")
+    )
+    for edge in ("authenticated Blob", "private endpoint", "inference only", "named GET"):
+        assert edge in topology
+    assert sequence.startswith("sequenceDiagram")
+    offset = 0
+    for event in ("Approve", "apply", "Dispatch", "Start", "Observe", "Confirm", "Final status"):
+        offset = sequence.index(event, offset) + len(event)
+    assert "Stop exact execution" in sequence
+
+
+def test_synthetic_runbook_covers_operation_and_recovery():
+    path = SCRIPTS.parents[2] / "docs/runbooks/synthetic-evaluation.md"
+    body = " ".join(path.read_text(encoding="utf-8").partition("\n## ")[2].split())
+    for control in (
+        "default-off",
+        "independent controller review",
+        "platform owner",
+        "FR-023",
+        "saved plan",
+        "GHCR",
+        "anonymous pull",
+        "private DNS",
+        "network-policy refusal",
+        "int-evaluation",
+        "1,800 seconds",
+        "500 model requests",
+        "zero retries",
+        "/v1/runs/{ref}/cancel",
+        "terminal state",
+        "end time",
+        "expected exits",
+        "pending calls",
+        "residual",
+        "alert",
+        "escalate",
+        "rollback",
+        "retire",
+        "T046",
+    ):
+        assert control.casefold() in body.casefold()
+    for field in (
+        "status",
+        "commit_sha",
+        "image_digest",
+        "model_version",
+        "execution_ref",
+        "counts",
+    ):
+        assert f"`{field}`" in body
+    assert "No live result" in body
+    assert not re.search(r"(?i)\b(?:deployment|smoke|T033) (?:has )?(?:passed|succeeded)\b", body)
+
+
+@pytest.fixture(scope="module")
+def handoff_artifacts():
+    root = SCRIPTS.parents[2]
+    feature = root / "specs/192-azure-synthetic-evaluation"
+    paths = {
+        "spec": feature / "spec.md",
+        "plan": feature / "plan.md",
+        "tasks": feature / "tasks.md",
+        "contract": feature / "contracts/evaluation.md",
+        "quickstart": feature / "quickstart.md",
+        "runbook": root / "docs/runbooks/synthetic-evaluation.md",
+        "testing": root / "docs/testing.md",
+    }
+    return {name: path.read_text(encoding="utf-8") for name, path in paths.items()}
+
+
+def _assert_synthetic_handoff(bodies):
+    active = {}
+    for name, body in bodies.items():
+        # Only the marked historical answers, not the requirements following them,
+        # may retain the superseded consumer and sequencing.
+        if name == "spec":
+            body = re.sub(r"(?ms)^\*\*Historical answers\.\*\*.*?(?=^## )", "", body)
+        if name == "testing":
+            body = body.partition("## Protected synthetic evaluation")[2].split("\n## ", 1)[0]
+        text = " ".join(body.split())
+        active[name] = text
+        assert "#250" in text and "#251" in text, name
+        assert not re.search(
+            r"(?i)#183(?:'s)?(?: foundation)? (?:must |shall )?"
+            r"(?:owns|depends on|requires?|needs?|waits for|pass|consumes?) "
+            r"(?!no\b|neither\b)(?:live |the |AI |evaluation )*(?:AI|T033|grants|outputs|#192|#252)"
+            r"|before #183 merge|T033 (?:is |has )?(?:passed|complete|unblocked|waived)\b",
+            text,
+        ), name
+
+    spec = active["spec"]
+    assert "#252 owns its separate design approval" in spec
+    reuse = spec.partition("**FR-002**:")[2].partition("**FR-003**")[0]
+    assert "#252 MUST reuse their outputs" in reuse
+    handover = spec.partition("**FR-024**:")[2].partition("##")[0]
+    assert "identify #252 as the consumer of #119 and #192" in handover
+    assert "never make #183 depend on AI or live T033" in handover
+    assert (
+        "T033 MUST pass on #252's actual transformation and reviewed fixtures, bound to the "
+        "exact independently reviewed SHA and immutable digest, before model integration "
+        "and before #252 merges" in handover
+    )
+    assert "FR-033, SC-014, privacy, deletion and release gates" in handover
+    assert "**SC-007**: A mock #252 consumer" in spec
+    assert "**SC-008**: The #252 maintainer" in spec
+    assert "0 dependencies of #183 on AI services or qualification" in spec
+
+    plan = active["plan"]
+    assert "#252 depends on both #119 and #192" in plan
+    assert "#183 foundation needs no AI outputs, grants, workflow or live T033" in plan
+    assert "Live T033 on the exact reviewed SHA and digest precedes" in plan
+    assert "before model integration and before #252 merges" in plan
+    assert "Both #250 and #251 must have accepted implementation and evidence" in plan
+    assert "FR-033/SC-014, privacy and release gates" in plan
+    tasks = active["tasks"]
+    assert "#119/#183 foundation and #192 are independent. #252 consumes both" in tasks
+    task28 = tasks.partition("] T028 ")[2].partition("## Phase")[0]
+    assert (
+        "live T033 on the exact reviewed transformation, fixtures, SHA and digest "
+        "before #252 model integration and merge" in task28
+    )
+    assert "FR-033/SC-014, release and privacy gates" in task28
+    task30 = tasks.partition("] T030 ")[2].partition("(SC-001")[0]
+    assert "smoke and #252's actual suite" in task30
+    assert "Neither smoke nor offline checks qualify the model or gate the foundation" in task30
+    assert "application and [#252]" in active["contract"]
+    assert "Compose #252 in the same root" in active["contract"]
+    quick = active["quickstart"]
+    assert "#183 requires no AI grants, evaluation outputs or live T033" in quick
+    assert "fresh review of #252's actual suite SHA and digest" in quick
+    assert "Live T033 still precedes that integration and #252 merge" in quick
+    assert "FR-033, SC-014, privacy and release gates" in quick
+    runbook = active["runbook"]
+    assert "No live result" in runbook and "Keep T033 blocked" in runbook
+    assert "moves live T033 and the AI consumer portion of T046 to [#252]" in runbook
+    assert "exact suite SHA and digest" in runbook
+    assert (
+        "reviewed fixtures before integrating the model consumer and before #252 merges" in runbook
+    )
+    assert "requires separate approval, privacy and jurisdictional review" in runbook
+
+    handoff = active["testing"]
+    for required in (
+        "runbooks/synthetic-evaluation.md",
+        "pull/193",
+        "pull/183",
+        "issues/250",
+        "issues/251",
+        "issues/252",
+        "#183 foundation",
+        "no evaluation outputs, AI grants or live T033",
+        "T033 remains blocked",
+        "Plan",
+        "Dependencies",
+        "Implementation question",
+        "FR-023",
+        "joint sizing",
+        "plan and apply",
+        "private connectivity",
+        "SHA",
+        "digest",
+        "actual transformation",
+        "reviewed fixtures",
+        "exact unmerged head SHA",
+        "immutable image digest",
+        "Require accepted implementation and evidence for both",
+        "application stores",
+        "FR-033",
+        "SC-014",
+        "release and privacy gates",
+        "evaluation_services",
+        "model_account_id",
+        "model_endpoint",
+        "deployment",
+        "model_version",
+        "language_account_id",
+        "language_endpoint",
+    ):
+        assert required in handoff
+    assert re.search(r"only .{0,60}T044.{0,100}after T031", handoff, re.I)
+    assert "#252 depends on both #119 and #192" in handoff
+    assert (
+        "Live T033 must pass before the model integration formerly in T046 and before #252 merges"
+        in handoff
+    )
+    assert "Smoke does not replace T033" in handoff
+
+
+def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision(handoff_artifacts):
+    _assert_synthetic_handoff(handoff_artifacts)
+    history = "**Historical answers.**"
+    spec = handoff_artifacts["spec"]
+    assert history in spec
+    historical = spec.replace(history, history + " #183 depends on live T033.", 1)
+    _assert_synthetic_handoff({**handoff_artifacts, "spec": historical})
+    with pytest.raises(AssertionError):
+        _assert_synthetic_handoff(
+            {**handoff_artifacts, "spec": spec + "\n#183 depends on live T033."}
+        )
+
+
+@pytest.mark.parametrize(
+    "name,old,new",
+    [
+        ("spec", "#252 MUST reuse", "#183 MUST reuse"),
+        ("spec", "identify #252 as the consumer", "identify #183 as the consumer"),
+        ("spec", "exact independently", "previously"),
+        ("spec", "A mock #252 consumer", "A mock #183 consumer"),
+        ("spec", "**SC-008**: The #252", "**SC-008**: The #183"),
+        ("spec", "#252 owns", "#183 owns"),
+        ("plan", "#252 depends on both #119 and #192", "#183 depends on live T033"),
+        ("plan", "Both #250 and #251", "Only #251"),
+        ("plan", "Both #250 and #251", "Only #250"),
+        ("tasks", "exact reviewed transformation", "unreviewed transformation"),
+        ("tasks", "smoke and #252's actual suite", "smoke and #183's actual suite"),
+        ("contract", "Compose #252", "Compose #183"),
+        ("quickstart", "Live T033 still precedes", "Live T033 is waived before"),
+        ("quickstart", "privacy and release gates unchanged", "release gates unchanged"),
+        ("runbook", "No live result", "Live T033 passed"),
+        ("runbook", "exact\nsuite SHA and digest", "latest suite"),
+        ("testing", "T033 remains blocked", "T033 has passed"),
+        ("testing", "exact unmerged head SHA", "any commit"),
+        ("testing", "and all release and privacy gates", "and all privacy gates"),
+    ],
+)
+def test_synthetic_handoff_mutations_reject_obsolete_dependencies(
+    handoff_artifacts, name, old, new
+):
+    body = handoff_artifacts[name]
+    assert old in body
+    with pytest.raises(AssertionError):
+        _assert_synthetic_handoff({**handoff_artifacts, name: body.replace(old, new, 1)})
+
+
+def test_synthetic_disabled_increment_proof_inventory():
+    root = SCRIPTS.parents[2]
+    stages = [p for p in (root / "code/infra/environments").iterdir() if p.is_dir()]
+    assert stages
+    for stage in stages:
+        variables = stage / f"{stage.name}.tfvars.json"
+        assert set(stage.glob("*.tfvars*")) == {variables}
+        app = json.loads(variables.read_text(encoding="utf-8"))["app_environment"]
+        assert app.get("synthetic_evaluation", {"mode": "off"}) == {"mode": "off"}
+        assert "synthetic_controller" not in app
+    for context in ("backend", "management"):
+        directory = root / "code" / context
+        assert "tests" in (directory / ".dockerignore").read_text().splitlines()
+        assert "synthetic" not in (directory / "Dockerfile").read_text().lower()
+    quickstart = (root / "specs/192-azure-synthetic-evaluation/quickstart.md").read_text(
+        encoding="utf-8"
+    )
+    gates = (root / "specs/192-azure-synthetic-evaluation/gates.md").read_text(encoding="utf-8")
+
+    for required in (
+        "Missing, explicit off and invalid input",
+        "Upgrade and rollback",
+        "Effective workflows and publication",
+        "Privacy and cost",
+        "No synthetic resources or grants",
+        "no evaluation publication",
+        "provider call",
+    ):
+        assert required in quickstart
+    assert "T069" in gates
+    assert "#250" in gates and "#251" in gates
+
+
 def test_native_documentation_steps_are_full_and_sequential() -> None:
     source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     workflow = yaml.load(source, Loader=yaml.BaseLoader)

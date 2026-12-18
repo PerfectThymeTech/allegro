@@ -60,6 +60,100 @@ variable "app_environment" {
   type = object({
     resource_group_name = string
 
+    synthetic_controller = optional(object({
+      run_control_sha = optional(string)
+      digest          = string
+      source_sha      = string
+      api_client_id   = string
+      owner_id        = string
+      reviewers       = set(number)
+    }))
+    synthetic_evaluation = optional(object({
+      mode          = string
+      region        = optional(string)
+      capacity      = optional(number)
+      language_tier = optional(string)
+      names = optional(object({
+        model      = string
+        language   = string
+        job        = string
+        controller = string
+        storage    = string
+      }))
+      release = optional(object({
+        repository_id   = number
+        pr              = number
+        review_id       = number
+        workflow        = string
+        control_sha     = string
+        run_id          = number
+        attempt         = number
+        artifact_id     = number
+        checksum        = string
+        scan            = string
+        source_sha      = string
+        digest          = string
+        profile         = string
+        fixture_hash    = string
+        image           = string
+        model_version   = string
+        expected_counts = object({ cases = number, checks = number })
+        expected_calls  = object({ model = number, detection = number, pii = number })
+      }))
+      # value_or_ref is a category-specific object or a sizing reference. A
+      # homogeneous list would coerce these payloads before validation.
+      evidence = optional(any)
+      sizing = optional(object({
+        fingerprint = string
+        workloads = map(object({
+          r           = number
+          k           = number
+          d           = number
+          p           = number
+          concurrency = number
+          time_budget = number
+          maxima      = map(number)
+          sources     = list(object({ observed = string, ref = string }))
+        }))
+        reserve = map(number)
+        schedule = object({
+          model_calls                 = number
+          approval_seconds            = number
+          queue_seconds               = number
+          startup_seconds             = number
+          verification_seconds        = number
+          cancellation_margin_seconds = number
+          evaluation_seconds          = number
+          backlog_cases               = number
+          backlog_drain_seconds       = number
+        })
+        prices = object({
+          observed                 = string
+          currency                 = string
+          per_thousand_tokens      = number
+          per_language_transaction = number
+          per_cpu_second           = number
+          per_gib_second           = number
+          control_per_run          = number
+          telemetry_per_run        = number
+          standing_per_hour        = number
+        })
+        cost_controls = object({
+          cpu               = number
+          memory_gib        = number
+          replicas          = number
+          timeout_seconds   = number
+          planned_run       = number # CI plus application backlog, including abandoned calls
+          residual_per_hour = number
+          alert_threshold   = number
+          period_hours      = number
+          currency          = string
+          recipient         = string
+          escalation        = string
+        })
+      }))
+    }))
+
     recordings = optional(object({
       account_name = string
       enabled      = optional(bool, false)
@@ -176,6 +270,39 @@ variable "app_environment" {
       })
     })
   })
+
+  validation {
+    condition = try(
+      try(var.app_environment.synthetic_evaluation.mode, "off") == "off" ? var.app_environment.synthetic_controller == null : (
+        contains(["enabled", "retire"], var.app_environment.synthetic_evaluation.mode) &&
+        (var.app_environment.synthetic_evaluation.mode == "retire" || (
+          can(regex("^[0-9a-f]{40}$", var.app_environment.synthetic_controller.run_control_sha)) &&
+          var.app_environment.synthetic_controller.run_control_sha != "0000000000000000000000000000000000000000" &&
+          var.app_environment.synthetic_controller.run_control_sha != var.app_environment.synthetic_evaluation.release.control_sha
+        )) &&
+        can(regex("^sha256:[0-9a-f]{64}$", var.app_environment.synthetic_controller.digest)) &&
+        alltrue([for revision in [
+          var.app_environment.synthetic_controller.source_sha,
+          var.app_environment.synthetic_evaluation.release.source_sha,
+          var.app_environment.synthetic_evaluation.release.control_sha
+        ] : can(regex("^[0-9a-f]{40}$", revision)) && revision != "0000000000000000000000000000000000000000"]) &&
+        can(regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$", var.app_environment.synthetic_controller.api_client_id)) &&
+        !contains([
+          lower(var.environment.client_id),
+          lower(var.app_environment.identity.management_app_client_id),
+          lower(var.app_environment.identity.runtime_app_client_id)
+        ], lower(var.app_environment.synthetic_controller.api_client_id)) &&
+        can(regex("^[1-9][0-9]*$", var.app_environment.synthetic_controller.owner_id)) &&
+        length(var.app_environment.synthetic_controller.reviewers) > 0 &&
+        var.app_environment.synthetic_controller.digest != var.app_environment.synthetic_evaluation.release.digest &&
+        var.app_environment.synthetic_evaluation.release.image == "ghcr.io/perfectthymetech/allegro/synthetic-evaluation" &&
+        var.app_environment.synthetic_evaluation.release.model_version == "2026-09-22" &&
+        can(regex("^sha256:[0-9a-f]{64}$", var.app_environment.synthetic_evaluation.release.digest)) &&
+        can(regex("^[0-9a-f]{64}$", var.app_environment.synthetic_evaluation.release.fixture_hash))
+      ), false
+    )
+    error_message = "Synthetic delivery requires separate pinned evaluator and controller releases."
+  }
 
   validation {
     condition = var.app_environment.recordings == null ? true : (
