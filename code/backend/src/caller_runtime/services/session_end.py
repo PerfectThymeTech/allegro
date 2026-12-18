@@ -161,8 +161,12 @@ async def end_session(
         session.listening.stop()
         session.listening.producing(True)
     cancelled = session.begin_closing()
-    if session.policy.observer:
-        session.policy.observer.facts(working=cancelled)
+    if observer := session.policy.observer:
+        if cancelled:
+            # A queued request can be discarded before the worker clears the prior answer.
+            observer.facts(working=True, last_answer=False)
+        else:
+            observer.facts(working=False)
     text: str | None = None
     try:
         written = utc(utc_now())

@@ -677,7 +677,7 @@ matching outcome wins:
    server-side goodbye does not count.
 5. `caller_left`: stop or inactivity while work ran or before a community answered.
 6. `resolved`: a community answered the last request and the conversation ended normally. A newer
-   queued request that expired without running did not receive an answer.
+   queued request that expired or was cancelled at session close did not receive an answer.
 7. `unresolved`: otherwise. The real end reason remains available.
 
 These are operational proxies, not proof of caller success or an audit trail. Version 1.0.0

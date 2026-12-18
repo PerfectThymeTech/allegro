@@ -268,6 +268,65 @@ async def advance_live_voice(endpoint, clock, seconds):
     clock.advance(seconds)
 
 
+def queue_delegation(executor):
+    slot = executor.policy.slot
+    return executor.queue.accept(
+        slot,
+        task_id="queued-work",
+        text=None,
+        now=executor.utc_now(),
+        provider_session_id=slot.resources["live"].attempt.provider_session_id,
+        delegation_id="queued-work",
+    ).receipt
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+@pytest.mark.parametrize(
+    ("reason", "queued", "timeout", "code", "outcome"),
+    [
+        ("time_limit", True, False, "time_limit", "unresolved"),
+        ("other", True, False, "ended_by_server", "unresolved"),
+        ("other", False, False, "ended_by_server", "resolved"),
+        ("inactivity", True, False, "inactivity", "caller_left"),
+        ("time_limit", True, True, "time_limit", "tool_timeout"),
+    ],
+)
+def test_server_close_after_community_answer(
+    endpoint, monkeypatch, reason, queued, timeout, code, outcome
+):
+    from caller_runtime.api import voice
+
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        key = browser.ready["sessionId"]
+
+        def prepare_close():
+            executor = endpoint.runtime._sessions[key]
+            executor.policy.answered("b-entry")
+            if queued:
+                # Leave the delegation accepted but not yet taken by the worker.
+                queue_delegation(executor)
+            if timeout:
+                executor.policy.observer.facts(tool_timeout=True)
+            monkeypatch.setattr(voice, "due", lambda *args, **kwargs: reason)
+
+        endpoint.client.portal.call(prepare_close)
+        wait_for(lambda: said(provider, GOODBYE))
+        speak(endpoint, GOODBYE)
+        assert browser.until_ended()[-1]["code"] == code
+        assert browser.closed().code == 1000
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    [final] = [
+        v.document for v in endpoint.records._versions[key] if v.document["status"] == "ended"
+    ]
+    assert (final["endReason"], final["outcome"]) == (code, outcome)
+    assert final["facts"]["community_answer"]
+    assert final["facts"]["working"] is queued
+    assert final["facts"]["last_answer"] is not queued
+
+
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 def test_expired_queue_clears_the_previous_community_answer(endpoint, admission_case):
     with endpoint.connect() as socket:
@@ -278,15 +337,7 @@ def test_expired_queue_clears_the_previous_community_answer(endpoint, admission_
         async def exercise():
             executor = endpoint.runtime._sessions[key]
             executor.policy.answered("b-entry")
-            slot = executor.policy.slot
-            receipt = executor.queue.accept(
-                slot,
-                task_id="expired-work",
-                text=None,
-                now=executor.utc_now(),
-                provider_session_id=slot.resources["live"].attempt.provider_session_id,
-                delegation_id="expired-work",
-            ).receipt
+            receipt = queue_delegation(executor)
             await advance_live_voice(
                 endpoint, admission_case[3], receipt.work.remaining(executor.utc_now())
             )
