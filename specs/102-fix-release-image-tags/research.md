@@ -1,6 +1,48 @@
 # Release tag publication decisions
 
+## Parent reassessment under Constitution 6.0.0
+
+At [65024149](https://github.com/PerfectThymeTech/allegro/commit/65024149aadea22c5b4a31684ffcc7a67e9e2336),
+the merge of [931e6302](https://github.com/PerfectThymeTech/allegro/commit/931e6302a8c2f4965a27ec2462c7a03e74ca3854)
+changed the policy, not the parent commitments or the publishing controls.
+The [constitution](../../.specify/memory/constitution.md) distinguishes
+distribution from activation. The earlier assessment of a `main` trigger
+alone is not a reason to classify distribution as a live operation.
+The [explicit hold](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7810330740)
+still applies to both writers. No review deferral or new scope follows.
+
+| Operation | Decision at this revision |
+| --- | --- |
+| Source proposal, build or offline scan | XV permits routine distribution without extra domain approval. It does not approve implementation or replace CI, independent reviews or human merge. |
+| Immutable `sha-<commit>` distribution | No extra publication approval **if** the trusted publisher enforces scans, integrity, source provenance, overwrite and conflict prevention, and all holds. A disabled feature may ship this way. Stop on any unverified control. A separate effect needs authorization before its trigger. |
+| Actual commit path here (FR-005–008, FR-014–019) | Not cleared. `main` groups by ref. The PR changes grouping, export, scan and provenance, but [both publishers](../../.github/workflows/images.yml) can still write without an enforced hold. A group ends with the run. Neither the absence check nor an expiring summary excludes an earlier write settling late. Real export and content verification remain unproved. |
+| Version promotion, reruns and repair | A version tag is not routine, even at an unchanged digest. Neither a rerun nor the direct copy in the [runbook](../../docs/runbooks/image-publishing.md) may bypass a claim. A signal, lost response or later 404 cannot clear uncertainty. Keep recovery read-only. Any future missing-only repair needs audited clearance for that attempt, fresh checks and a new exclusive claim. |
+| Journal and cutover | X and VIII do not exempt the proposed shared write authority, new federation or irreversible effects as routine development infrastructure. The parent is Enhanced and reachable, not disabled. No Azure action, new access, deployment or release follows from XV. |
+
+**Path forward without changing the design.** CI and release owners must
+independently substantiate the [FR-019 protected hold](contracts/publication.md#protected-hold-and-legacy-cutover-fr-009010-fr-019).
+Record the reviewed revision, protected scope, responsible owners and
+redacted evidence that both packages deny both writers, old refs, historical
+reruns, absent/invalid settings and direct manual copies. Separate proof
+of denial from a decision to lift a hold. A ledger entry, a failed workflow
+or a new branch guard alone cannot establish either. If there is no such
+proof, keep the hold and route the gap to those owners; do not test a live
+write. Only after proof may CI transfer the shared diff and its assertions
+under separate ownership without an unprotected interval.
+
+The [four independent reviews](plan.md#independent-reviews-and-current-status)
+can proceed in parallel with collecting existing evidence. Keep the parent
+blocked before T038 pending that evidence, completed analysis and fresh
+human approval. The seven [review findings](questions.md#disposition-and-coverage)
+still require individual dispositions and implementation evidence; the
+real Linux round trip is a later completion check, not evidence to invent
+before coding. Only the hold owners can lift their holds. Retain the
+separate activation and release decisions.
+
 ## Inactive boundary
+
+Historical v5 assessment only. [Option B](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7810330740)
+parked the replay; the proposal below is not an active work item.
 
 Compared [main at 04be7209](https://github.com/PerfectThymeTech/allegro/tree/04be7209139035cbe09bc5db921cf7137f403905)
 with [the existing PR implementation](https://github.com/PerfectThymeTech/allegro/tree/0abaf9dbfc389c7f797f5f112a3f082617133845).
@@ -14,7 +56,7 @@ No workflow was moved or disabled by this assessment.
 | Shared verifier and manual routes | Both revisions call `verify_published_images.py` directly; `copy_int_images.py` imports it and can apply historical copies. The PR runbook still describes reruns and direct `imagetools create` repair outside the coordinator. Treat these as blocked routes, not instructions to execute. |
 | Clean child → `ci.py check` | Existing native CI discovers `code/tools/tests` with pytest. Neither image context (`code/backend`, `code/management`) contains it. `Project checks` also requires images, Terraform, e2e and candidate history. No CI edit or production import is needed. |
 
-**Decision:** use one test-only replay on clean `main`. A helper added to
+**Parked proposal:** use one test-only replay on clean `main`. A helper added to
 the shared verifier would change reachable code; even an unused helper on
 #196 would leave active changes in the same merge. Reusing branch-only
 fixtures would couple the child to that implementation. A feature flag

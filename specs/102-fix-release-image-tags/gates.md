@@ -7,7 +7,7 @@ clarify_rounds: 6
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 5
+analyze_passes: 6
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 10
 converge_gap_passes: 0
 review_rounds: 14
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Gate ledger: 102-fix-release-image-tags
@@ -155,3 +155,5 @@ on the human's behalf.
 - 2026-12-17 — Tasks updated: O1–O3 are a two-step handoff to a separate child, not selectable on #196. Keep 37 historical tasks, 11 gated parent tasks; bind tests to behavior changes, serialize shared release tests, require transfer proof with workflow assertions and read-only recovery. Approval stays pending.
 - 2026-12-17 — Analyze pass 5 on design 78262508bbd077fccac39e0f4c23193c4d8f2f15: 1 critical finding posted as a question (X1). Active callers and shared workflow exclude #196 from disabled treatment. Request only a child boundary decision. All 26 parent FR/SC and 26 constrained fields mapped; O1–O3 separate. Seven unresolved reviews; no risk acceptance, review deferral, hold evidence or implementation approval.
 - 2026-12-17 — Pass 5 Q1 answered B by @marvinbuss at f3a58fcb0b8d5bba04de82c2a8a3671ae6d6e6f0 ([decision](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7810330740)): park the standalone replay proposed at 78262508. No child or implementation. X1 remains blocking, not accepted risk; analysis awaits human evidence. Keep #102, T038–T048 and publication on hold, seven findings open and recovery read-only. Release/registry, CI, security/identity and Azure platform reviews, protected-hold proof and fresh approval remain required. No deferral, workflow transfer, retry, repair, live operation or merge authorized.
+- 2026-12-18 — Analyze pass 6 at 65024149aadea22c5b4a31684ffcc7a67e9e2336 after the maintainer merged 931e6302: [v6 reconciliation](research.md#parent-reassessment-under-constitution-600). XV permits qualifying distribution, not promotion or overrides of unverified controls and explicit holds. No change to parent commitments, design or tasks. Pass 5 B remains parked. X1 remains critical; one evidence question for CI/release. Four independent reviews, protected-hold proof and fresh approval pending; no accepted risk, no implementation or operational authorization.
+- 2026-12-18 — Evidence at 65024149: [candidate history passed](https://github.com/PerfectThymeTech/allegro/actions/runs/50195914703/job/154804780274); [SDD blocked](https://github.com/PerfectThymeTech/allegro/actions/runs/50195914836/job/154804780216) with seven escalated threads and T038–T048 pending. All 26 FR/SC and 26 model fields mapped. Existing four focused quickstart suites passed offline on Windows (477 tests). Synthetic results do not qualify the Linux export, content proof, signal cleanup, durable claims, protected transfer or repair.

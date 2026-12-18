@@ -1,11 +1,37 @@
 ---
 feature: 102-fix-release-image-tags
 gate: analyze
-round: 5
-status: answered
+round: 6
+status: open
 ---
 
-# Analysis pass 5: standalone replay parked
+# Analysis pass 6: parent evidence under Constitution 6.0.0
+
+## Q1: Protected hold evidence
+
+**Question:** Where is the independent CI and release evidence for the protected hold on both image writers, or who owns the missing proof? (X1, CRITICAL; FR-019, SC-007)
+
+Why it matters: [routine distribution](research.md#parent-reassessment-under-constitution-600)
+is not activation. It still requires verified controls and respect for
+existing holds. The parent changes active writers and recovery paths.
+The [post-merge review](https://github.com/PerfectThymeTech/allegro/pull/196#pullrequestreview-6402936734)
+does not establish a protected hold.
+
+**Recommended:** Link the owner-reviewed denial evidence if available. Otherwise name the CI and release owners responsible for the gap and keep both writers held.
+
+On [#196](https://github.com/PerfectThymeTech/allegro/pull/196), identify
+**pass 6 Q1** and provide the owners and a redacted evidence link, or
+state that proof is pending. Cover the exact revision and both packages,
+including old refs, historical reruns, missing/invalid activation and direct
+manual copies. Do not attempt a real write to answer. Naming owners is
+not proof. This asks for neither implementation approval nor release of
+the hold. No workflow transfer, live operation or thread resolution follows.
+
+The [four reviews](plan.md#independent-reviews-and-current-status) remain
+pending. Analysis is blocked, not waived. No new requirement or task was
+added; T038–T048 remain on hold. Recovery is read-only.
+
+## Pass 5 decision: standalone replay parked
 
 **Answer: B — park.** On 2026-12-17 [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7810330740)
 answered pass 5 Q1 at [f3a58fcb](https://github.com/PerfectThymeTech/allegro/commit/f3a58fcb0b8d5bba04de82c2a8a3671ae6d6e6f0).
@@ -15,7 +41,7 @@ are historical only. Do not create a child issue or start implementation.
 The [earlier Q1/Q2 answers](https://github.com/PerfectThymeTech/allegro/pull/196#issuecomment-7799683748)
 stand. This is **not** a request to approve implementation on #196.
 
-## Q1: Separate the offline replay
+### Pass 5 Q1: Separate the offline replay
 
 **Question:** Accept only the O1–O3 boundary for a separate release-tooling child of #102 from clean main, keeping #196 on hold? (X1, CRITICAL)
 
@@ -29,7 +55,7 @@ reverting tests on `main` can trigger publication. No hold is proved.
 | A | Accept the split at `78262508` and have release tooling prepare only the child design and tasks. Require fresh child approval before code. |
 | B | Park the child. Keep all work on hold pending the parent reviews and protected-hold evidence. |
 
-**Pending:** Q1 is answered, but X1 remains blocking, not an accepted
+**Pending:** Pass 5 Q1 is answered, but X1 remains blocking, not an accepted
 risk. Analysis stays in progress awaiting the required independent reviews
 and protected-hold evidence. Keep #102 and T038–T048 on hold. All seven
 findings remain open. Interim recovery is read-only. No review deferral,
