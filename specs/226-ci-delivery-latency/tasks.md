@@ -90,19 +90,19 @@ selection; report both and leave the same full result. No enforcement mode.
 ## Phase 7: Cross-cutting verification
 
 - [X] T030 Document the #232 handoff in `docs/testing.md`: CI maintainers verify the live schedule, ≥30 comparable real runs per event class and matched pre/post-batching demand, coverage, misses and signal distributions before considering #241. Exercise the comparison on fixtures only for acceptance; never claim live results from simulations or dispatch benchmarks (FR-018, FR-019; SC-002, SC-004, SC-005).
-- [ ] T015 [US1] Document offline reporting, `--windows` replay, retention, failure modes, rollback and Mermaid timing sequence in `docs/testing.md`. Verify [slice parity](contracts/delivery.md#incremental-collection) across digests under simulated quota in `code/tools/tests/test_ci_delivery.py`. Follow [pre-merge checks](quickstart.md#pre-merge-evidence-after-approval) for retained organic history, interrupted runs, two-minute diagnosis and real isolated observer overhead under 10 s per job. Record samples and gaps separately from fixtures in `specs/226-ci-delivery-latency/gates.md` (FR-007, FR-008; SC-001–SC-003).
-- [ ] T029 Run the #236 [quickstart](quickstart.md) checks, workflow lint, pins and documentation validation. Require every environment's base/candidate configuration comparisons, inactivity, upgrade and rollback regressions, quota fixture parity, retained organic history, measured overhead and real full-suite evidence for this tools revision (applicable jobs, independent checks, counts and scans). Record digests, owners, environments, results and gaps in `specs/226-ci-delivery-latency/gates.md`; block merge on missing proof. Never claim live W1–W5 evidence (FR-020; SC-001–SC-003, SC-006, SC-007).
+- [ ] T015 [US1] Verify offline reporting, `--windows` replay, retention, failure modes, rollback and the Mermaid timing sequence in `docs/testing.md`. Run the [delivery/observer pytest pair](quickstart.md#offline-checks-first) for cross-digest weekly/on-demand fixture parity under simulated quota, interrupted runs and visible queue, phase, outcome and exclusion fields. Verify [real isolated observer overhead](quickstart.md#pre-merge-evidence-after-approval) below 10 s per job on success and failure. Confirm both [#232 activation proofs](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214) remain tracked separately. Record samples and gaps apart from fixtures in `specs/226-ci-delivery-latency/gates.md` (FR-007, FR-008; SC-001–SC-003).
+- [ ] T029 Run the #236 [offline and pre-merge checks](quickstart.md#pre-merge-evidence-after-approval), workflow lint, pins and documentation validation. Require every environment's base/candidate configuration comparisons, inactivity, upgrade and rollback regressions, quota fixture parity, measured overhead and real full-suite evidence for this tools revision (applicable jobs, independent checks, counts and scans). Record digests, owners, environments, results and gaps in `specs/226-ci-delivery-latency/gates.md`; block merge on missing pre-merge proof. Never claim #232 activation or live W1–W5 evidence (FR-020; SC-001–SC-003, SC-006, SC-007).
 
 ## Dependencies and execution order
 
 T001 → T002/T003 → T004 → T005 → US1 through T014 → US2 → US3 → US4 → T030 → T015 → T029.
 T016–T028 and T030 use offline inputs and do not depend on T015 evidence.
-T015 remains mandatory before T029, convergence and merge, even if later
-stories are deferred. Require retained Foundation and separate nightly/manual
-Windows history, independent comparison at the same UTC cutoff, a timed
-maintainer diagnosis (≤120 seconds) and real isolated observer overhead
-below 10 seconds per job on success and failure. Missing evidence blocks
-merge; synthetic replay cannot replace it or authorize live collection.
+T015 and then T029 remain mandatory before convergence and merge. Under
+Q11, CI maintainers must complete the [two #232 proofs](quickstart.md#before-first-activation)
+before first activation, not as tools merge checks: independent real-history
+comparison for the same UTC window and cutoff, including separate scheduled
+and manual Windows observations, and a timed maintainer diagnosis (≤120 s).
+Missing proof blocks activation. No fixture or previous approval replaces it.
 
 Follow listed order (T012 → T031 → T013) except for independent `[P]`
 tasks within a phase: US1 T006/T007/T008, US2 T016/T017, US3 T021/T022,
