@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 9
 converge_gap_passes: 0
-review_rounds: 13
+review_rounds: 14
 updated: 2026-12-18
 ---
 
@@ -217,3 +217,4 @@ live authorization or waiver is recorded here.
 - 2026-12-17 — review round 11: 0 applied, 0 rejected, 1 escalated
 - 2026-12-18 — review round 12: 0 applied, 0 rejected, 1 escalated (triage round limit reached; same-process host_id/operation_ack race in reconcile, execution.py:389)
 - 2026-12-18 — review round 13: 0 applied, 0 rejected, 4 escalated (triage round limit reached)
+- 2026-12-18 — review round 14: 0 applied, 0 rejected, 3 escalated (triage round limit reached)
