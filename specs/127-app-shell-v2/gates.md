@@ -4,7 +4,7 @@ issue: 127
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -47,3 +47,4 @@ on the human's behalf.
 - 2026-12-18 — clarify round 1: 2 questions posted (responsive layout and integration tenant display name)
 - 2026-12-18 — clarify round 1: 2 answered, 0 deferred by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/282#issuecomment-7849929130). Q1 A: keep environment and page visible; Q2 A: no int label or activation here. Not implementation approval.
 - 2026-12-18 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 12/12; visual structure confirmed; synthetic tests only. Environment owner supplies reviewed name separately before activation.
+- 2026-12-18 — plan created: Standard under Constitution v7, matched legacy export and server by default, isolated v2 fixture and no int binding. No trust, live operations or Enhanced deferrals.
