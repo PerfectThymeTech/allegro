@@ -29,6 +29,12 @@ NAV = {
     "settings": "Settings",
 }
 USERS = ("frame-one", "frame-two", "frame-three")
+DISPLAY = {
+    "code": "TST",
+    "name": "Synthetic test",
+    "description": "Isolated browser fixture",
+    "tenant": "Fixture <North>",
+}
 ROUTE_PAGES = {
     "/": "dashboard",
     "/communities": "communities",
@@ -44,6 +50,16 @@ def frame_host(editor_host_factory):
 
     with editor_host_factory(
         graph=configuration_graph_document(), identities=USERS, mode="local"
+    ) as host:
+        yield host
+
+
+@pytest.fixture(scope="module")
+def candidate_host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(), identities=USERS, mode="local", shell_v2=DISPLAY
     ) as host:
         yield host
 
@@ -146,6 +162,100 @@ def test_deep_link_returns_to_the_requested_page_after_sign_in(browser: Browser,
     expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible(timeout=15000)
     assert urlsplit(page.url).path.rstrip("/") == "/status", page.url
     context.close()
+
+
+def assert_no_display_labels(page: Page) -> None:
+    text = page.locator("html").text_content() or ""
+    assert not any(label in text for label in DISPLAY.values())
+
+
+def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_host):
+    host = candidate_host
+    with browser.new_context(ignore_https_errors=True) as context:
+        answer_identity_provider(context, host, "frame-two:editor+tester")
+        page = context.new_page()
+        probes = []
+        page.on(
+            "request",
+            lambda request: probes.append(request.url) if "/auth/session?" in request.url else None,
+        )
+        sign_in = page.get_by_role("link", name="Sign in", exact=True)
+        for alias, target in (
+            ("/communities", "studio"),
+            ("/configuration", "studio"),
+            ("/configuration/communities/alpha", "studio"),
+            ("/configuration/test", "test"),
+            ("/settings", "channels"),
+        ):
+            probes.clear()
+            page.goto(host["ui"] + alias + "?old=1#discard")
+            expect(sign_in).to_have_attribute("href", "/auth/login?returnTo=%2F" + target)
+            expect(page).to_have_title("Allegro Console")
+            assert page.url.rstrip("/") == host["ui"] + "/" + target
+            assert probes == [host["ui"] + "/auth/session?page=" + target]
+            assert_no_display_labels(page)
+        sign_in.click()
+        expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+        expect(page).to_have_title("Channels · TST · Allegro Console")
+        breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
+        expect(breadcrumb).to_contain_text(DISPLAY["tenant"])
+        expect(page.locator(".caller-environment-card")).to_contain_text(DISPLAY["name"])
+        expect(page.locator(".caller-environment-card")).to_contain_text(DISPLAY["description"])
+        expect(page.locator(".caller-environment-pill")).to_have_text("TST")
+        nav = page.get_by_role("navigation", name="Main")
+        expect(nav.locator(".caller-nav-group")).to_have_text(["BUILD", "TEST", "OPERATE"])
+        expect(nav.locator(".allegro-badge")).to_have_text(["2"])
+        expect(nav.get_by_role("link", name="Overview, 2 warnings", exact=True)).to_be_visible()
+        for key, label, heading in (
+            ("overview", "Overview", "Welcome to Allegro"),
+            ("studio", "Agent Studio", "Community and Agent"),
+            ("channels", "Channels", "Settings"),
+            ("test", "Test Lab", "Test"),
+            ("status", "Status", "Status"),
+        ):
+            link = page.get_by_test_id("nav-" + key)
+            link.click()
+            expect(link).to_have_attribute("aria-current", "page")
+            expect(nav.locator("[aria-current]")).to_have_count(1)
+            expect(breadcrumb.locator("[aria-current=page]")).to_have_text(label)
+            expect(page).to_have_title(label + " · TST · Allegro Console")
+            expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+            if key == "overview":
+                expect(page.get_by_test_id("dashboard-studio")).to_have_attribute("href", "/studio")
+                expect(page.get_by_test_id("dashboard-channels")).to_have_attribute(
+                    "href", "/channels"
+                )
+
+
+def test_candidate_denied_destination_and_filtered_cards(browser: Browser, candidate_host):
+    with browser.new_context(ignore_https_errors=True) as context:
+        answer_identity_provider(context, candidate_host, "frame-one:tester")
+        page = context.new_page()
+        page.goto(candidate_host["ui"] + "/settings")
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        expect(page.get_by_role("heading", name="Role required")).to_be_visible()
+        assert urlsplit(page.url).path.rstrip("/") == "/channels"
+        expect(page.get_by_role("heading", name="Settings")).to_have_count(0)
+        assert context.request.get(candidate_host["ui"] + "/v2/configuration").status == 403
+        nav = page.get_by_role("navigation", name="Main")
+        expect(nav.locator(".caller-nav-group")).to_have_text(["OPERATE"])
+        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview", "Status"])
+        page.get_by_test_id("nav-overview").click()
+        cards = page.get_by_test_id("dashboard-widgets").get_by_role("link")
+        expect(cards).to_have_count(1)
+        expect(cards).to_have_attribute("href", "/status")
+
+
+def test_candidate_expiry_clears_display_and_title(browser: Browser, candidate_host):
+    context, page = signed_in(browser, candidate_host, target="/studio", session_seconds=5)
+    try:
+        expect(page).to_have_title("Agent Studio · TST · Allegro Console")
+        wait_for_login(page, "expired=1", timeout=15000)
+        expect(page).to_have_title("Sign in | Allegro")
+        expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+        assert_no_display_labels(page)
+    finally:
+        context.close()
 
 
 def test_sign_in_reaches_the_first_page_quickly(browser: Browser, frame_host):
