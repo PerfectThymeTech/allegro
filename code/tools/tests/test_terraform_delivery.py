@@ -1054,7 +1054,7 @@ def test_preservation_requires_the_deployed_dispatch_binding(preservation_case, 
         assert not any(cmd[:2] == ["terraform", "plan"] for cmd in commands)
 
 
-@pytest.mark.parametrize("fault", ["none", "prior", "proposed"])
+@pytest.mark.parametrize("fault", ["none", "prior", "proposed", "audience"])
 def test_explicit_reviewed_release_rotation_promotes_delivery_revision(preservation_case, fault):
     import synthetic_plan
     from synthetic_fixtures import RUN_CONTROL_SHA
@@ -1072,9 +1072,12 @@ def test_explicit_reviewed_release_rotation_promotes_delivery_revision(preservat
         status["release"]
     )
     env[-1]["value"] = RUN_CONTROL_SHA
+    if fault == "audience":
+        env.append({"name": "CONTROL_AUDIENCE", "value": "arbitrary-audience"})
     if fault != "none":
         side = "before" if fault == "prior" else "after"
-        change[side]["template"][0]["container"][0]["env"][-1]["value"] = "8" * 40
+        if fault in ("prior", "proposed"):
+            change[side]["template"][0]["container"][0]["env"][-1]["value"] = "8" * 40
         with pytest.raises(ValueError, match="synthetic_rotation_denied"):
             deliver()
         assert not blobs

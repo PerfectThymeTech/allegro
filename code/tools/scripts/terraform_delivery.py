@@ -905,6 +905,8 @@ def deliver(
                 for key, value in sorted(inputs.backend.items())
             )
             if operation == "plan":
+                if destroy and evaluation["mode"] == "enabled":
+                    raise ValueError("terraform_destroy_forbidden")
                 command(initialization)
                 command([binary, "validate", "-no-color"])
                 status = guard(destroy)

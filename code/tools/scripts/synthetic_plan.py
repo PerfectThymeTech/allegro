@@ -280,12 +280,28 @@ def verify_rotation(document: Record, app: Record, status: Record, revision: str
         row["change"] for row in document["resource_changes"] if row["address"] == CONTROLLER
     )
     before = change["before"]
+    after = change["after"]
     if (
         change["actions"] != ["update"]
         or before["template"][0]["container"][0]["image"] != status["controller_image"]
+        or after["template"][0]["container"][0]["image"]
+        != CONTROL_IMAGE + app["synthetic_controller"]["digest"]
         or _dispatch_revision(before, status["release"]) != status["run_control_sha"]
-        or _dispatch_revision(change["after"], app["synthetic_evaluation"]["release"]) != revision
+        or _dispatch_revision(after, app["synthetic_evaluation"]["release"]) != revision
     ):
+        raise ValueError("synthetic_rotation_mismatch")
+
+    before_exact = deepcopy(before)
+    after_exact = deepcopy(after)
+    for side in (before_exact, after_exact):
+        container = side["template"][0]["container"][0]
+        container.pop("image", None)
+        container["env"] = [
+            item
+            for item in container.get("env", [])
+            if item.get("name") not in ("RELEASE", "RUN_CONTROL_SHA")
+        ]
+    if before_exact != after_exact:
         raise ValueError("synthetic_rotation_mismatch")
 
 

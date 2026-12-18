@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: in-progress
-converge_passes: 11
-converge_gap_passes: 0
+converge: converged
+converge_passes: 13
+converge_gap_passes: 1
 review_rounds: 32
 updated: 2026-12-18
 ---
@@ -280,3 +280,5 @@ live authorization or waiver is recorded here.
 - 2026-12-18 — Constitution [7.0.0](https://github.com/PerfectThymeTech/allegro/commit/a3345df247971d3419b83df2fd3cfd8fca61a356) IX-XI, XIV-XV and governance: retain Enhanced scope, @marvinbuss approval of 6ca46eab in 12ffd0ad and all three explicit deferrals and deadlines. Option 2 restores the approved no-op / immutable application-only boundary; no commitment moves. #192 maintainer: repeat T077 inactivity and rollback proof on the integrated head and current base, verify publisher controls before any merge trigger, required CI and independent code/spec rechecks before merge. #250/#251, #252 exact live T033, OIDC host decision and independent trusted build provenance remain outstanding. No publication, new trust, live access or activation.
 - 2026-12-18 — T078: 11 focused failures before repair, including all four no-op/app image variants, conflicting frozen revision and an unexpected controller write. Recheck under the exclusive proof lease before planning and on exact saved-plan apply; bind the reviewed environment into the existing v2 digest. Preserve delivery SHA for owner review and plan identity. Reject missing, stale, duplicate, zero, publisher or inconsistent dispatch evidence and mismatched rotation. Offline pytest test_terraform_delivery.py test_synthetic_control.py test_static_checks.py -k "terraform_delivery or synthetic": 439 passed, including replay refusal, promotion, holds and ordinary off delivery. Ruff check/format and offline secret check passed. Retained review round 32, no thread disposition.
 - 2026-12-18 — paused after T078 at maintainer-requested local checkpoint; cloud continuation: reconverge the changed delivery path, repeat T077 on current base/head, obtain independent reviews and CI. No new review exception or release authority.
+- 2026-12-18 — Convergence pass 12: appended T079-T081 for exact controller rotation, destroy/image promotion regressions and repeat T077 evidence at 08b32825ddbafb7068c7d57e4ddf39c38fb2abb8 versus a3345df247971d3419b83df2fd3cfd8fca61a356; independent code/spec findings recorded, no thread disposition or activation authority
+- 2026-12-18 — Converged after 13 passes for integrated head 08b32825ddbafb7068c7d57e4ddf39c38fb2abb8 versus base a3345df247971d3419b83df2fd3cfd8fca61a356; T079-T081 complete, 649 focused tests and ci.py check 2017 passed/5 skipped, publication guard passed. Independent code/spec rechecks found no remaining implementation gap except reported review evidence/holds; no review disposition, publication, live operation or activation authority

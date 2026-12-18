@@ -229,3 +229,9 @@ workflow, publication or activation.
 ## Phase 19: Convergence
 
 - [X] T078 [US1] Reproduce E4981008970 in `code/tools/tests/test_terraform_delivery.py` with distinct delivery and deployed dispatch revisions. In `code/tools/scripts/{terraform_delivery,synthetic_plan}.py` preserve the independently verified controller binding for no-op and application-only plans through locked apply; refuse missing, conflicting or changed proof without falling back to promotion. Retain checkout, review and saved-plan identity and test explicit promotion separately. Update `docs/runbooks/terraform-delivery.md` and record offline results in ledger history (FR-002/005/018, SC-007, T062/T063/T074; partial).
+
+## Phase 20: Convergence
+
+- [X] T079 [US1] Constrain explicit controller rotation in `code/tools/scripts/synthetic_plan.py` to an exact before-to-after controller delta. Permit only reviewed image, `RELEASE`, and `RUN_CONTROL_SHA` changes and preserve every other frozen controller field; add the failing and passing regressions to `code/tools/tests/test_terraform_delivery.py` for FR-002/005/018 and SC-007.
+- [X] T080 [US1] Add explicit image-only promotion and preserved-deployment destroy regressions to `code/tools/tests/test_terraform_delivery.py`; image-only promotion must preserve all unrelated controller fields and reject mismatched prior or proposed revisions, while destroy must be refused before preservation evidence or apply (FR-002/005/018, SC-007).
+- [X] T081 [US3] Repeat T068/T069/T077 on integrated head `08b32825ddbafb7068c7d57e4ddf39c38fb2abb8` against current base `a3345df247971d3419b83df2fd3cfd8fca61a356`. Run the quickstart offline matrix, Terraform mock state upgrade/off/rollback replay and workflow/image inventory; require unchanged ordinary behavior, no live effects, both holds and the #252 exact-revision T033 handoff, then log base, head, owner and results in `gates.md` per FR-001/023/024 and SC-001–SC-008.
