@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from sys import float_info
 from typing import Literal, cast
 
@@ -224,6 +225,189 @@ def percentage_bars(rows: Sequence[Share], *, name: str) -> rx.Component:
             padding="0",
             list_style="none",
             font_size=var("fs-13"),
+        ),
+    )
+
+
+def _duration(value: float, *, positive: bool = False) -> Decimal:
+    if (
+        type(value) not in (int, float)
+        or not 0 <= value <= float_info.max
+        or (positive and not value)
+    ):
+        raise ValueError("Expected a finite duration in range")
+    # Compare and sum owner-supplied decimal times without binary rounding at boundaries.
+    return Decimal(str(value))
+
+
+_TIMINGS = {
+    "display": "grid",
+    "gap": var("sp-10"),
+    "margin": "0",
+    "padding": "0",
+    "list_style": "none",
+    "font_size": var("fs-13"),
+    "font_variant_numeric": "tabular-nums",
+}
+
+
+def percentile_meters(
+    values: Sequence[tuple[str, float]], *, name: str, target: float, unit: str
+) -> rx.Component:
+    """Compare ordered percentiles with a common target on the same scale."""
+    if not values:
+        raise ValueError("Expected at least one percentile")
+    _label(unit)
+    limit = _duration(target, positive=True)
+    times = [_duration(value) for _, value in values]
+    scale = max(limit, max(times))
+    marker = float(limit / scale * 100)
+    rows = []
+    for (label, value), time in zip(values, times, strict=True):
+        over = time > limit
+        text = f"{_label(label)} {value} {unit}"
+        fill = MeterSegment(float(time / scale * 100), "warn" if over else "voice")
+        rows.append(
+            rx.el.li(
+                meter(text + (" · over target" if over else ""), [fill], height=7, target=marker),
+                color=var("warn-ink" if over else "fg"),
+            )
+        )
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.p(
+                f"Marker shows the {target} {unit} target",
+                margin=f"0 0 {var('sp-10')}",
+                color=var("fg-muted"),
+                font_size=var("fs-12"),
+            ),
+            rx.el.ul(*rows, role="list", aria_label=_label(name), style=_TIMINGS),
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class WaterfallStep:
+    """An interval relative to the start of a trace, optionally a nested operation."""
+
+    label: str
+    start: float
+    duration: float
+    tone: Tone = "muted"
+    nested: bool = False
+
+
+def _timing_fill(tone: Tone) -> str:
+    _ink(tone)
+    return var("fg-muted" if tone == "muted" else tone)
+
+
+def waterfall(
+    steps: Sequence[WaterfallStep], *, total_label: str, elapsed: float, unit: str
+) -> rx.Component:
+    """Position ordered intervals against elapsed time, allowing overlapping work."""
+    if not steps:
+        raise ValueError("Expected at least one interval")
+    scale = _duration(elapsed, positive=True)
+    _label(unit)
+    rows = []
+    for step in steps:
+        if not isinstance(step, WaterfallStep) or type(step.nested) is not bool:
+            raise ValueError("Expected a trace step")
+        start, duration = _duration(step.start), _duration(step.duration)
+        if start + duration > scale:
+            raise ValueError("Invalid trace interval")
+        label = _label(step.label)
+        if step.nested:
+            label = f"Substep: {label}"
+        rows.append(
+            rx.el.li(
+                rx.el.div(
+                    f"{label} {step.duration} {unit} · start {step.start} {unit}",
+                    padding_left=var("sp-12") if step.nested else "0",
+                    color=var("fg-muted" if step.nested else "fg"),
+                ),
+                rx.el.div(
+                    rx.el.div(
+                        position="absolute",
+                        left=f"{start / scale * 100}%",
+                        width=f"{duration / scale * 100}%",
+                        height="100%",
+                        background=_timing_fill(step.tone),
+                        border_radius=var("r-legacy-4"),
+                    ),
+                    aria_hidden="true",
+                    position="relative",
+                    height="10px",
+                    background=var("surface-3"),
+                    border_radius=var("r-legacy-4"),
+                ),
+            )
+        )
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.ol(*rows, role="list", aria_label=_label(total_label), style=_TIMINGS),
+            rx.el.div(
+                f"{total_label} {elapsed} {unit}",
+                border_top=f"1px dashed {var('line')}",
+                margin_top=var("sp-12"),
+                padding_top=var("sp-8"),
+                font_weight=var("fw-650"),
+            ),
+        ),
+    )
+
+
+def sequence_bar(
+    steps: Sequence[tuple[str, float, Tone]], *, total_label: str, unit: str
+) -> rx.Component:
+    """Divide consecutive durations proportionally and retain instant steps in the legend."""
+    times = [_duration(duration) for _, duration, _ in steps]
+    total = sum(times, Decimal(0))
+    if not 0 < total <= float_info.max:
+        raise ValueError("Expected a positive finite sequence duration")
+    _label(unit)
+    segments = []
+    entries = []
+    for (label, duration, tone), time in zip(steps, times, strict=True):
+        fill = _timing_fill(tone)
+        if time:
+            segments.append(rx.el.span(flex=f"{time / total * 100} 1 0", background=fill))
+        entries.append(
+            rx.el.li(
+                rx.el.span(
+                    aria_hidden="true",
+                    display="inline-block",
+                    width="9px",
+                    height="9px",
+                    margin_right=var("sp-6"),
+                    background=fill,
+                ),
+                f"{_label(label)} {duration} {unit}",
+            )
+        )
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.strong(f"{_label(total_label)} {total.normalize():f} {unit}"),
+            rx.el.div(
+                *segments,
+                aria_hidden="true",
+                display="flex",
+                height="10px",
+                gap=var("sp-2"),
+                margin_block=var("sp-8"),
+                border_radius=var("r-legacy-4"),
+                overflow="hidden",
+            ),
+            rx.el.ol(
+                *entries,
+                role="list",
+                aria_label=total_label,
+                style={**_TIMINGS, "display": "flex", "flex_wrap": "wrap"},
+            ),
         ),
     )
 

@@ -5,12 +5,16 @@ import reflex as rx
 from management_app.components import (
     KpiDelta,
     Share,
+    WaterfallStep,
     card,
     card_grid,
     kpi_card,
     percentage_bars,
+    percentile_meters,
+    sequence_bar,
     sparkline,
     stacked_area,
+    waterfall,
 )
 from management_app.theme import var
 
@@ -81,6 +85,45 @@ def visuals_section() -> rx.Component:
                 name="Routing shares",
             ),
             title="Routing",
+        ),
+        card_grid(
+            card(
+                percentile_meters(
+                    [("p50", 1.2), ("p95", 1.9), ("p99", 2.6)],
+                    name="Latency percentiles",
+                    target=2.0,
+                    unit="s",
+                ),
+                title="Latency percentiles",
+            ),
+            card(
+                waterfall(
+                    [
+                        WaterfallStep("Message received", 0, 0, "text"),
+                        WaterfallStep("Delegated to agents", 0, 40, "agent"),
+                        WaterfallStep("Billing Desk reasons", 40, 560, "agent"),
+                        WaterfallStep("get_credit_note", 180, 290, "tool", nested=True),
+                        WaterfallStep("Reply streamed", 600, 250, "text"),
+                    ],
+                    total_label="Message → reply shown",
+                    elapsed=850,
+                    unit="ms",
+                ),
+                title="Message trace",
+            ),
+            columns=2,
+        ),
+        card(
+            sequence_bar(
+                [
+                    ("End of turn", 0.35, "voice"),
+                    ("Agents", 0.84, "agent"),
+                    ("Speech starts", 0.41, "voice"),
+                ],
+                total_label="Caller stops → first audio",
+                unit="s",
+            ),
+            title="Voice trace",
         ),
         aria_labelledby="visuals-title",
         display="grid",

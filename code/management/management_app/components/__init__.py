@@ -1,6 +1,16 @@
 """Shared Console component factories for use by page owners."""
 
-from management_app.components.charts import Share, legend, percentage_bars, sparkline, stacked_area
+from management_app.components.charts import (
+    Share,
+    WaterfallStep,
+    legend,
+    percentage_bars,
+    percentile_meters,
+    sequence_bar,
+    sparkline,
+    stacked_area,
+    waterfall,
+)
 from management_app.components.control_fields import byte_counter, field, text_input, textarea
 from management_app.components.control_selection import (
     Choice,
@@ -59,6 +69,7 @@ __all__ = [
     "Share",
     "TableColumn",
     "TableRow",
+    "WaterfallStep",
     "audit_log",
     "audit_row",
     "button",
@@ -90,12 +101,14 @@ __all__ = [
     "page_container",
     "page_header",
     "percentage_bars",
+    "percentile_meters",
     "row_group",
     "section_label",
     "segmented",
     "select_trigger",
     "selectable_row",
     "separator",
+    "sequence_bar",
     "shared_control_styles",
     "slider",
     "sparkline",
@@ -111,4 +124,5 @@ __all__ = [
     "timeline",
     "timeline_event",
     "toast_region",
+    "waterfall",
 ]

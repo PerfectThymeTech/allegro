@@ -2,7 +2,17 @@
 
 import pytest
 
-from management_app.components import Share, legend, percentage_bars, sparkline, stacked_area
+from management_app.components import (
+    Share,
+    WaterfallStep,
+    legend,
+    percentage_bars,
+    percentile_meters,
+    sequence_bar,
+    sparkline,
+    stacked_area,
+    waterfall,
+)
 from management_app.components.charts import _scale
 
 
@@ -139,3 +149,92 @@ def test_invalid_shares_are_not_silently_clamped(percent):
 def test_percentage_bars_require_named_rows_and_explicit_warnings(rows):
     with pytest.raises(ValueError):
         percentage_bars(rows, name="Channels")
+
+
+def test_percentiles_use_one_scale_and_only_flag_values_above_target():
+    result = percentile_meters(
+        [("First", 0), ("Median", 2), ("High", 2.00001), ("Last", 4)],
+        target=2,
+        unit="ms",
+        name="Service times",
+    )
+    rows = result.children[1].children
+    assert ["over target" in str(row.render()) for row in rows] == [False, False, True, True]
+    assert "High 2.00001 ms" in str(rows[2].render())
+    for row in rows:
+        assert "50% - 1px" in str(row.render())
+    assert "var(--voice)" in str(rows[1].render())
+    assert "var(--warn)" in str(rows[2].render())
+    below = percentile_meters([("First", 2)], name="Fast", target=8, unit="s")
+    assert "25%" in str(below.render()) and "100% - 1px" in str(below.render())
+
+
+def test_waterfall_accepts_decimal_boundaries_and_keeps_elapsed_separate():
+    result = waterfall(
+        [
+            WaterfallStep("First", 0, 0.3),
+            WaterfallStep("Nested", 0.1, 0.2, nested=True),
+            WaterfallStep("End", 0.3, 0),
+        ],
+        elapsed=0.3,
+        total_label="Elapsed",
+        unit="s",
+    )
+    rendered = str(result.render())
+    assert rendered.index("First") < rendered.index("Nested") < rendered.index("End")
+    nested = str(result.children[0].children[1].render())
+    assert "Substep: Nested 0.2 s" in nested and "start 0.1 s" in nested
+    assert "Elapsed 0.3 s" in rendered
+
+
+def test_sequence_sums_decimal_durations_and_keeps_zero_in_legend_only():
+    result = sequence_bar(
+        [("A", 0.1, "voice"), ("Instant", 0, "agent"), ("B", 0.2, "voice")],
+        total_label="Total",
+        unit="s",
+    )
+    assert "Total 0.3 s" in str(result.render())
+    assert "Instant 0 s" in str(result.render())
+    assert len(result.children[1].children) == 2
+
+
+@pytest.mark.parametrize("bad", [-1, True, float("nan"), float("inf"), "private"])
+def test_invalid_timings_are_rejected_without_echoing_values(bad):
+    for render in (
+        lambda: percentile_meters([("A", bad)], name="Group", target=1, unit="s"),
+        lambda: percentile_meters([("A", 1)], name="Group", target=bad, unit="s"),
+        lambda: waterfall([WaterfallStep("A", bad, 0)], total_label="Total", elapsed=1, unit="s"),
+        lambda: waterfall([WaterfallStep("A", 0, bad)], total_label="Total", elapsed=1, unit="s"),
+        lambda: waterfall([WaterfallStep("A", 0, 0)], total_label="Total", elapsed=bad, unit="s"),
+        lambda: sequence_bar([("A", bad, "text")], total_label="Total", unit="s"),
+    ):
+        with pytest.raises(ValueError) as caught:
+            render()
+        assert "private" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "render",
+    [
+        lambda: percentile_meters([], name="Group", target=1, unit="s"),
+        lambda: percentile_meters([("A", 1)], name="Group", target=0, unit="s"),
+        lambda: percentile_meters([(" ", 1)], name="Group", target=1, unit="s"),
+        lambda: waterfall([], total_label="Total", elapsed=1, unit="s"),
+        lambda: waterfall([WaterfallStep("A", 0, 0)], total_label="Total", elapsed=0, unit="s"),
+        lambda: waterfall([WaterfallStep("A", 2, 3)], total_label="Total", elapsed=4, unit="s"),
+        lambda: waterfall([WaterfallStep("A", 5, 0)], total_label="Total", elapsed=4, unit="s"),
+        lambda: waterfall(
+            [WaterfallStep("A", 0, 1, "bad")], total_label="Total", elapsed=4, unit="s"
+        ),
+        lambda: sequence_bar([], total_label="Total", unit="s"),
+        lambda: sequence_bar([("A", 0, "voice")], total_label="Total", unit="s"),
+        lambda: sequence_bar([("A", 1, "url(example)")], total_label="Total", unit="s"),
+        lambda: sequence_bar([("A", 1, "text")], total_label="Total", unit=" "),
+        lambda: sequence_bar(
+            [("A", 1e308, "agent"), ("B", 1e308, "agent")], total_label="Total", unit="s"
+        ),
+    ],
+)
+def test_latency_rejects_invalid_groups_scales_and_intervals(render):
+    with pytest.raises(ValueError):
+        render()

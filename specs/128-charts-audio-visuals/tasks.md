@@ -55,7 +55,7 @@ Goal: read the peak and inspect the same values by keyboard.
 
 Goal: distinguish missed targets, overlapping work and consecutive steps.
 
-- [ ] T003 [US2] Test in `code/management/tests/unit/test_charts.py` before
+- [X] T003 [US2] Test in `code/management/tests/unit/test_charts.py` before
   adding percentile meters, waterfall and sequence bar to
   `code/management/management_app/components/charts.py` (FR-005, FR-007).
   Cover [data-model.md](data-model.md) `Percentile.values`, `Percentile.target`,

@@ -38,6 +38,61 @@ def _check_trends(section: Locator):
         assert width == pytest.approx(percent, abs=0.1)
 
 
+def _check_latency(section: Locator):
+    percentiles = section.get_by_role("list", name="Latency percentiles")
+    expect(section.get_by_text("Marker shows the 2.0 s target")).to_be_visible()
+    expect(percentiles.get_by_role("listitem")).to_have_text(
+        ["p50 1.2 s", "p95 1.9 s", "p99 2.6 s · over target"]
+    )
+    for drawing, value in zip(
+        percentiles.locator('[aria-hidden="true"]').all(), (1.2, 1.9, 2.6), strict=True
+    ):
+        fill, marker = drawing.evaluate("""el => {
+            const track = el.getBoundingClientRect();
+            const mark = el.lastElementChild.getBoundingClientRect();
+            const width = el.firstElementChild.firstElementChild.getBoundingClientRect().width;
+            return [width / track.width,
+                    (mark.left + mark.width / 2 - track.left) / track.width];
+        }""")
+        assert (fill, marker) == pytest.approx((value / 2.6, 2 / 2.6), abs=0.001)
+
+    trace = section.get_by_role("list", name="Message → reply shown")
+    steps = trace.get_by_role("listitem")
+    expect(steps).to_have_text(
+        [
+            "Message received 0 ms · start 0 ms",
+            "Delegated to agents 40 ms · start 0 ms",
+            "Billing Desk reasons 560 ms · start 40 ms",
+            "Substep: get_credit_note 290 ms · start 180 ms",
+            "Reply streamed 250 ms · start 600 ms",
+        ]
+    )
+    expect(section.get_by_text("Message → reply shown 850 ms")).to_be_visible()
+    for index, (start, duration) in enumerate(((0, 0), (0, 40), (40, 560), (180, 290), (600, 250))):
+        drawing = steps.nth(index).locator('[aria-hidden="true"]')
+        offset, width = drawing.evaluate("""el => {
+            const track = el.getBoundingClientRect();
+            const bar = el.firstElementChild.getBoundingClientRect();
+            return [(bar.left - track.left) / track.width, bar.width / track.width];
+        }""")
+        assert (offset, width) == pytest.approx((start / 850, duration / 850), abs=0.001)
+    expect(steps.nth(3).locator("div").first).to_have_css("padding-left", "12px")
+
+    legend = section.get_by_role("list", name="Caller stops → first audio")
+    expect(legend.get_by_role("listitem")).to_have_text(
+        ["End of turn 0.35 s", "Agents 0.84 s", "Speech starts 0.41 s"]
+    )
+    expect(section.get_by_text("Caller stops → first audio 1.6 s")).to_be_visible()
+    bar = legend.locator("..").locator(':scope > [aria-hidden="true"]')
+    assert bar.evaluate("el => parseFloat(getComputedStyle(el).columnGap) >= 2")
+    widths = bar.locator(":scope > *").evaluate_all(
+        "parts => parts.map(part => part.getBoundingClientRect().width)"
+    )
+    assert [w / sum(widths) for w in widths] == pytest.approx(
+        [0.35 / 1.6, 0.84 / 1.6, 0.41 / 1.6], abs=0.001
+    )
+
+
 def test_traffic_gallery(browser: Browser, gallery_host):
     with browser.new_context(ignore_https_errors=True, color_scheme="light") as context:
         context.add_cookies(gallery_host["sessions"]["gallery-user"])
@@ -59,6 +114,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
         section = page.get_by_role("region", name="Charts and audio visuals")
         _check_trends(section)
+        _check_latency(section)
         header = section.get_by_role("heading", name="Voice and text").locator("../..")
         keys = header.get_by_role("list", name="Series").get_by_role("listitem")
         expect(keys).to_have_text(["Voice", "Text"])
@@ -82,6 +138,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         expect(page.locator("html")).to_contain_class("dark")
         expect(lines.first).not_to_have_css("stroke", light)
         _check_trends(section)
+        _check_latency(section)
 
         disclosure = section.locator("summary", has_text="Show data")
         table = section.get_by_role("table", name="Voice and text")
