@@ -55,6 +55,18 @@ qualification. Each action still needs separate authorization.
 
 ## Clarifications
 
+### Session 2026-12-18
+
+Maintainer decisions for the disabled revision, subject to fresh design
+approval. The stricter success criterion supersedes the earlier timing answer
+for passing runs; failed runs can still require cleanup after expiry.
+
+- Q: Who establishes the first admission lock? → A: Only separately authorized deployment, never the controller on startup or recovery.
+- Q: When can a passing result be proposed? → A: Only after verified successful termination of the exact execution with matching end time and exit code zero, before the original deadline.
+- Q: Which demand must the estimate cover? → A: Both the application backlog and CI, including abandoned calls.
+- Q: Which control revision authorizes a run? → A: The exact revision independently approved at promotion, separate from the publisher revision.
+- Q: What authenticates the deployed destination? → A: A deployment manifest hash authenticated independently of the caller and manifest.
+
 ### Session 2026-12-17
 
 [Maintainer direction](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7789665595)
@@ -274,7 +286,7 @@ refused without any Azure execution.
    cancels local operations, durably revokes access and permanently fails
    the unfinished run. It requests named stop as soon as possible and
    tracks outstanding remote work separately.
-9. **Given** a verdict but no proof of shutdown, **When** another revision
+9. **Given** a failed verdict but no proof of shutdown, **When** another revision
    requests a run, **Then** admission remains closed until termination is
    confirmed and no work remains pending. Confirmation does not change the verdict.
 10. **Given** a competing, replayed, untrusted or mismatched claim or receipt,
@@ -405,7 +417,8 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   at protected apply. Before deploying the control service a second authorized
   user MUST independently review its actual code, separate promotion of the
   pinned image and narrowly scoped authority. Before enabling any runs the
-  owner MUST review resource limits, priced exposure including pending work,
+  owner MUST review resource limits, priced exposure for both CI and the
+  application backlog including abandoned calls and pending work,
   alert thresholds, recipients and escalation. Alerts are not a billing cap.
   Application-only delivery MUST retain whole-configuration review, owner
   approval, exact saved-plan identity, lock, expiry, freeze and positive idle
@@ -461,6 +474,9 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   reading runs of the one synthetic workload. Cancellation MUST target only
   the authorized execution. The identity MUST NOT change infrastructure,
   control other workloads or assume the workload identity (FR-012).
+  Before requesting credentials, verify the deployment manifest against a
+  hash authenticated independently of the supplied manifest and dispatch.
+  Never send credentials to a destination derived from unverified input.
 - **FR-015**: Before building, the workflow MUST verify an approving review
   by someone other than the author for the exact selected SHA, including
   unmerged revisions. It MUST build from that SHA without Azure credentials.
@@ -482,12 +498,17 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   privileges or be able to start, change or read the evaluation workload.
 - **FR-018**: Approvals, evidence references and results MUST be bound to the
   commit SHA and image digest they apply to. Run approval and the result
-  MUST also identify the same unique request.
+  MUST also identify the same unique request. Preserve the publisher revision
+  separately. Promotion MUST independently approve one exact run-control
+  revision; neither a newer default branch nor a publisher approval substitutes.
 
 #### Bounds and outcomes
 
 - **FR-019**: The workload MUST admit at most one run across all revisions,
   allow zero automatic retries and refuse model request 501 before sending.
+  Only deployment may establish the initial non-expiring admission lock
+  on new, unused state. Missing or uncertain ownership MUST block admission;
+  never initialize or reacquire the lock on startup or recovery.
   The deadline is 1,800 seconds from the original run request, including
   queueing and startup, independent of GitHub availability. Expired starts
   MUST be refused. By expiry the application MUST permanently fail unfinished
@@ -506,8 +527,10 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   outcome. Only a complete signed receipt from the authenticated claimant,
   jointly verified by the
   protected workflow and isolated application for that authorization and
-  execution before the deadline MAY pass. A start, identifier or healthy
-  workload is insufficient. Late results MUST NOT reverse failure. Expose
+  execution before the deadline MAY pass. Before proposing or confirming a
+  pass, verify that exact execution ended successfully, with a consistent end
+  time and matching zero exit code before expiry. A running workload cannot
+  pass, even with a receipt. Late results MUST NOT reverse failure. Expose
   only the verified content-free summary (FR-021).
 
 #### Reporting and smoke fixture
@@ -595,6 +618,8 @@ and operation. Never report them from offline tests or require them to build.
   invocations occur on boot, deployment or restart.
   Offline direct and resolvable asynchronous cases each bind exactly one
   execution from one Start; 0 unresolved or mismatched operations grant work.
+  Zero dispatches with a substituted control revision or unauthenticated
+  deployment manifest obtain credentials.
 - **SC-004**: Even with delayed start or runner loss, at 1,800 seconds from
   the original request 100 % of unfinished runs have failed permanently and
   revoked authorization durably. Zero expired starts, local evaluation work or
@@ -604,7 +629,8 @@ and operation. Never report them from offline tests or require them to build.
   on cancellation or expiry, or on first identification if later. Zero
   wrong-run cancellations and zero passes from start
   acknowledgements, limit violations, cancellation, failure, missing, malformed,
-  unauthenticated, late or mismatched results.
+  unauthenticated, late or mismatched results. Zero passing projections or
+  decisions without timely verified successful exit and a matching receipt.
   Offline cancellation, expiry and restart cases permit 0 additional Starts
   and 0 new claims; late identification targets only the bound execution for
   cleanup. Unresolved cases permit 0 slot reuse.
